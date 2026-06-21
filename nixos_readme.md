@@ -34,10 +34,11 @@ config into shared modules.
 | Hostname | `nixos` |
 | Primary user | `simmeringc` (Conner Simmering) |
 | CPU | AMD (`kvm-amd`, redistributable microcode) |
-| GPU | Dual: NVIDIA RTX 5080 (Blackwell, `10de:2c02`, display here) + AMD Granite Ridge iGPU (`1002:13c0`, idle). NVIDIA open modules, driver 595.80, `my.hardware.nvidia.enable`; Hyprland pinned to the 5080 via `AQ_DRM_DEVICES` |
+| GPU | Dual: NVIDIA RTX 5080 (Blackwell, `10de:2c02`, display here) + AMD Granite Ridge iGPU (`1002:13c0`, idle). NVIDIA open modules, driver 595.80, `my.hardware.nvidia.enable` |
 | Disk | single NVMe, `ext4` root and `vfat` `/boot` |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
-| Desktop | Hyprland (Wayland) via GDM; GNOME kept as a toggle (`my.desktop.environment`). PipeWire audio |
+| Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
+| Desktop | GNOME (Wayland) via GDM; KDE Plasma 6 selectable via `my.desktop.environment`. PipeWire audio |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -73,31 +74,39 @@ options namespace yields composable, movable, reusable building blocks.
 ~/nixos/
 ├── flake.nix                  # Thin entrypoint: inputs + flake-parts mkFlake + import-tree
 ├── flake.lock
-├── hardware-configuration.nix # generated, machine-specific, do not edit; kept outside modules/
-├── nix_init.sh                # bootstrap: regen hardware-config, rebuild (keep)
+├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── nixos_readme.md            # this file
+│
+├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
+│   └── nixos.nix              # this machine's scan; do not edit by hand
 │
 ├── modules/                   # the dendritic tree; every .nix here is auto-imported
 │   ├── flake/                 # flake-level wiring (not feature config)
 │   │   ├── dendritic.nix      # declares flake.modules.<class>.<name> (the storage option)
 │   │   ├── systems.nix        # systems = [ "x86_64-linux" ]
+│   │   ├── fmt.nix            # formatter = nixfmt
 │   │   └── shells.nix         # perSystem devShells (nixd, statix, deadnix, nvd)
 │   │
 │   ├── features/              # the heart of the config: one concern per file
+│   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options.nix + gnome.nix, hyprland.nix (my.desktop.environment)
+│   │   ├── desktop/           # options.nix + gnome.nix, plasma.nix (my.desktop.environment)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
-│   │   ├── dev/               # zed.nix, ghostty.nix (editor + terminal, declarative)
-│   │   ├── apps/              # obsidian.nix, firefox.nix (user GUI apps)
-│   │   ├── ai/                # claude/  (claude-code.nix + CLAUDE.md together)
+│   │   ├── dev/               # zed.nix, ghostty.nix, zsh.nix, git.nix, tmux.nix, ...
+│   │   ├── apps/              # discord.nix, firefox.nix, vlc.nix, ... (user GUI apps)
+│   │   ├── ai/                # claude/ (claude-code.nix + CLAUDE.md), handy.nix
+│   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
+│   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia.nix (my.hardware.nvidia.enable); more vendors planned
 │   │   ├── security/          # (planned) firewall, hardening, sops/luks/lanzaboote
 │   │   └── storage/           # (planned) disko profiles, impermanence
 │   │
 │   └── hosts/                 # thin composers: one file per machine
-│       └── nixos.nix          # this machine: flips my.* options, assembles the system
+│       ├── mkHost.nix         # flake.lib.mkHost: shared host wiring (HM, module imports)
+│       ├── nixos.nix          # this machine: picks a profile, flips host my.* options
+│       └── _template.nix.example  # copy to <hostname>.nix to add a host (inert .example)
 │
 └── (no manual imports anywhere; import-tree walks modules/)
 ```
@@ -109,11 +118,12 @@ options namespace yields composable, movable, reusable building blocks.
 - **`flake.nix` and `default.nix` are entry points, not modules** (dendritic
   convention). So the per-host file is named `nixos.nix`, not `default.nix`; it *is* a
   module and must be auto-imported. Never name a real module `default.nix`.
-- `hardware-configuration.nix` is generated per machine by `nixos-generate-config`
-  (see `nix_init.sh`). It lives at the **repo root, outside `modules/`**, on purpose:
-  it is a raw NixOS module (not a flake-parts module), so import-tree must not pick it
-  up. The host file imports it by relative path. It is the one legitimately
-  machine-bound file, so never hand-edit or share it between hosts.
+- Each machine's hardware scan (`hardware/<hostname>.nix`) is generated by
+  `nixos-generate-config` (see `nix_init.sh`). These live under **`hardware/`, outside
+  `modules/`**, on purpose: they are raw NixOS modules (not flake-parts modules), so
+  import-tree must not pick them up. `mkHost` imports the right one by relative path.
+  They are the only legitimately machine-bound files, so never hand-edit or share one
+  between hosts.
 
 ---
 
@@ -193,7 +203,7 @@ A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
     in {
       # NixOS-layer option that any host can flip:
       options.my.desktop.environment = lib.mkOption {
-        type = lib.types.enum [ "gnome" "wayland" "headless" ];
+        type = lib.types.enum [ "gnome" "plasma" "headless" ];
         default = "gnome";
         description = "Which desktop this host runs.";
       };
@@ -208,34 +218,28 @@ A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
 ```
 
 ```nix
-# modules/hosts/nixos.nix  (thin: assemble and declare)
-{ inputs, config, ... }:
+# modules/hosts/nixos.nix  (thin: pick a profile, point at hardware, flip host facts)
+{ config, ... }:
 {
-  flake.nixosConfigurations.nixos = inputs.nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
-    specialArgs = { inherit inputs; };
-    modules =
-      # Pull in every nixos-class dendritic module (gated internally by my.*).
-      builtins.attrValues config.flake.modules.nixos
-      ++ [
-        ../../hardware-configuration.nix
-        inputs.home-manager.nixosModules.home-manager
-        {
-          networking.hostName     = "nixos";
-          my.desktop.environment  = "gnome";   # flip a knob, don't paste config
-          # Pull in every homeManager-class dendritic module, into the user.
-          home-manager.users.simmeringc.imports =
-            builtins.attrValues config.flake.modules.homeManager;
-        }
-      ];
+  flake.nixosConfigurations.nixos = config.flake.lib.mkHost {
+    hostname = "nixos";
+    hardware = ../../hardware/nixos.nix;
+    modules = [
+      {
+        my.profiles.workstation.enable = true;  # desktop + GUI apps + full dev
+        my.hardware.nvidia.enable      = true;  # host hardware (not implied by profile)
+        my.desktop.environment         = "gnome";
+      }
+    ];
   };
 }
 ```
 
 The point: structure (features) is reusable; data (host choices) is a short
-declaration. The host imports *all* modules and lets the `my.*` options decide what
-actually turns on. When this machine and a future Framework laptop both want GNOME,
-they both set `my.desktop.environment = "gnome"`, with zero duplication.
+declaration. The host picks a profile and the `my.*` options decide what turns on. All
+the wiring that is identical across machines lives in `mkHost` (§5.5), so a second host
+is another ~10-line file. When this machine and a future Framework laptop both want
+GNOME, they both set `my.profiles.workstation.enable = true`, with zero duplication.
 
 ### 5.3 Cross-layer features
 
@@ -250,9 +254,51 @@ dendritic advantage over a rigid `nixos/` vs `home/` split.
 Home Manager runs as a **NixOS module** (integrated, not standalone) for this
 desktop machine. It is the simplest path and keeps one `nixos-rebuild` as the single
 activation command. User config is authored as `flake.modules.homeManager.<name>`
-modules; the host wires them into `home-manager.users.simmeringc.imports`. (If we
+modules; `mkHost` (§5.5) wires them into `home-manager.users.simmeringc.imports`. (If we
 later need user environments on non-NixOS hosts, we add standalone `homeConfigurations`
 then, not now.)
+
+Because Home Manager is integrated, every HM module receives **`osConfig`**: the full
+evaluated NixOS system config. That is how a user-level feature reads a system-level
+decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, §5.5).
+
+### 5.5 Profiles, roles, and hosts
+
+A host should not flip fifteen feature toggles. Instead it picks a **profile**, and the
+profile sets **roles** that features gate on.
+
+- **Profiles** (`modules/features/profiles/profiles.nix`) are the host-facing knob:
+  `my.profiles.workstation.enable` (desktop + GUI apps + full dev toolchain) and
+  `my.profiles.server.enable` (CLI dev toolchain + networking, no GUI).
+- **Roles** are derived from the profile: `my.roles.graphical` (set by `workstation`)
+  and `my.roles.cli` (set by either profile).
+- **Features gate on a role**, not on a profile name, so they stay decoupled from the
+  profile set. A NixOS feature reads `config.my.roles.*`; a Home Manager feature reads
+  `osConfig.my.roles.*`. Example: `pipewire.nix` is `lib.mkIf config.my.roles.graphical`;
+  `discord.nix` is `lib.mkIf osConfig.my.roles.graphical`.
+
+Host-specific hardware and services (NVIDIA, Tailscale, libvirt, ...) keep their own
+`my.<area>.<name>.enable` toggles and are set per host, since a profile cannot know a
+machine has an NVIDIA GPU. To add a finer per-feature toggle to a profile-driven feature
+later, give it a `my.<area>.<name>.enable` option defaulting from its role and gate on
+that instead of the role directly.
+
+**`mkHost`** (`modules/hosts/mkHost.nix`) is the host builder. It declares the
+`flake.lib.mkHost` helper that assembles a `nixosSystem`: it pulls in every nixos-class
+module, integrates Home Manager, imports every homeManager-class module into the user,
+and applies the shared defaults (`stateVersion`, the HM `backupFileExtension`, etc.). All
+the cross-host boilerplate lives there once. It takes `{ hostname, hardware, system ?
+"x86_64-linux", modules ? [ ] }`.
+
+**Adding a host:**
+
+1. `cp modules/hosts/_template.nix.example modules/hosts/<hostname>.nix` and edit it
+   (set the hostname, pick a profile, flip host-specific toggles).
+2. On the new machine, generate its hardware scan (or just run `bash ~/nixos/nix_init.sh`,
+   which does this and rebuilds):
+   `sudo nixos-generate-config --show-hardware-config > ~/nixos/hardware/<hostname>.nix`
+3. `git add` the new files (the flake cannot see untracked files).
+4. `sudo nixos-rebuild switch --flake ~/nixos#<hostname>`.
 
 ---
 
@@ -420,7 +466,8 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
 **Core:** flakes, the NixOS module system, `flake-parts`, `import-tree` (vic), the
 dendritic pattern, Home Manager (as a NixOS module).
 
-**Staged (wired with `follows = "nixpkgs"`, features start disabled):**
+**Staged (not yet in `flake.nix`; added with `follows = "nixpkgs"` when its step lands,
+features start disabled):**
 
 | Concern | Tool | Enabled at step |
 |---|---|---|
@@ -446,7 +493,7 @@ import wiring; per-host config duplication.
 # Rebuild this machine (passwordless for simmeringc):
 sudo nixos-rebuild switch --flake ~/nixos#nixos
 
-# Bootstrap / re-bootstrap (regenerates hardware-configuration.nix if missing):
+# Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix_init.sh
 
 # Update inputs, then rebuild:
@@ -482,7 +529,7 @@ nix develop
    impermanence speculatively; each is a deliberate, verified step.
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
    report failures with their output.
-7. Never edit `hardware-configuration.nix` by hand or bump `stateVersion`.
+7. Never edit a host's `hardware/<host>.nix` scan by hand or bump `stateVersion`.
 
 ---
 
