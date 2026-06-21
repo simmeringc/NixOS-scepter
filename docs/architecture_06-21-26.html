@@ -205,6 +205,15 @@
   inputs (disko, sops-nix, lanzaboote, impermanence, mcp-nixos) are not wired yet; see the
   roadmap in &sect;9.</p>
 
+  <h3>Two outputs (two doors to the same modules)</h3>
+  <p class="sub">The flake produces two things from one module tree:
+  <code>nixosConfigurations.nixos</code> builds this whole machine (OS + user, one
+  <code>nixos-rebuild</code>); <code>homeConfigurations.simmeringc</code>
+  (<code>hosts/home.nix</code>) builds <strong>only</strong> the Home Manager layer, so the
+  same dotfiles run on a non-NixOS box via <code>home-manager switch --flake ~/nixos#simmeringc</code>.
+  Same modules, reused, not forked. Standalone there is no system config, so
+  <code>home.nix</code> injects a stub <code>osConfig</code> (both roles on) for the role gates.</p>
+
   <!-- 3 -->
   <h2><span class="n">3</span>The dendritic mechanism</h2>
   <p class="sub">One option, declared in <code>flake/dendritic.nix</code>, is the spine of the
@@ -420,6 +429,7 @@
       <ul>
         <li><span class="fn">mkHost.nix</span> &mdash; <code>flake.lib.mkHost</code> builder</li>
         <li><span class="fn">nixos.nix</span> &mdash; this machine</li>
+        <li><span class="fn">home.nix</span> &mdash; standalone HM output (portable dotfiles)</li>
         <li><span class="fn">_template.nix.example</span> &mdash; next host</li>
       </ul>
     </div>
@@ -431,6 +441,11 @@
   activates both system and user. That also means every HM module receives <code>osConfig</code>:
   the full system config. So a user feature reads a system decision with
   <code>osConfig.my.roles.*</code>, while a system feature reads <code>config.my.roles.*</code>.</p>
+  <p class="sub">The same HM modules also run <em>standalone</em> via
+  <code>homeConfigurations.simmeringc</code> (&sect;2) on non-NixOS machines. There is no
+  <code>osConfig</code> there, so <code>hosts/home.nix</code> supplies a stub one (both roles
+  on) and the machine&rsquo;s username/home directory; everything else is the identical module
+  set. The standalone path manages only the user layer, never system services or drivers.</p>
   <p class="sub">Three features span both layers and put both halves in one file:</p>
   <table>
     <thead><tr><th>Feature</th><th>NixOS half</th><th>Home Manager half</th></tr></thead>

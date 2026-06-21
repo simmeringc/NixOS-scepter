@@ -110,6 +110,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   └── hosts/                 # thin composers: one file per machine
 │       ├── mkHost.nix         # flake.lib.mkHost: shared host wiring (HM, module imports)
 │       ├── nixos.nix          # this machine: picks a profile, flips host my.* options
+│       ├── home.nix           # flake.homeConfigurations.simmeringc: HM layer standalone (non-NixOS)
 │       └── _template.nix.example  # copy to <hostname>.nix to add a host (inert .example)
 │
 └── (no manual imports anywhere; import-tree walks modules/)
@@ -256,16 +257,30 @@ dendritic advantage over a rigid `nixos/` vs `home/` split.
 
 ### 5.4 Home Manager integration
 
-Home Manager runs as a **NixOS module** (integrated, not standalone) for this
-desktop machine. It is the simplest path and keeps one `nixos-rebuild` as the single
-activation command. User config is authored as `flake.modules.homeManager.<name>`
-modules; `mkHost` (§5.5) wires them into `home-manager.users.simmeringc.imports`. (If we
-later need user environments on non-NixOS hosts, we add standalone `homeConfigurations`
-then, not now.)
+Home Manager runs as a **NixOS module** (integrated) for this desktop machine. It is the
+simplest path and keeps one `nixos-rebuild` as the single activation command. User config
+is authored as `flake.modules.homeManager.<name>` modules; `mkHost` (§5.5) wires them into
+`home-manager.users.simmeringc.imports`.
 
-Because Home Manager is integrated, every HM module receives **`osConfig`**: the full
-evaluated NixOS system config. That is how a user-level feature reads a system-level
-decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, §5.5).
+The **same** homeManager modules are *also* exposed as a standalone output,
+`flake.homeConfigurations.simmeringc` (`modules/hosts/home.nix`), so the dotfiles layer can
+be applied on a machine that is **not** NixOS:
+
+```bash
+home-manager switch --flake ~/nixos#simmeringc
+```
+
+This reuses the identical modules; it is an additional flake output, not a fork, and it
+changes nothing about how the `nixos` host builds. It manages only the user layer: system
+things (drivers, services, system fonts) are NixOS-only and stay with the host OS. Only
+`x86_64-linux` is wired today; add `aarch64-darwin` (and a `/Users/<user>` home directory)
+when a Mac actually needs it.
+
+Because Home Manager is integrated **on the host**, every HM module receives **`osConfig`**:
+the full evaluated NixOS system config. That is how a user-level feature reads a system-level
+decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, §5.5). In the
+**standalone** path there is no system config, so `home.nix` injects a stub `osConfig` (both
+roles on) via `extraSpecialArgs`; set `graphical = false` there for a headless target.
 
 ### 5.5 Profiles, roles, and hosts
 
@@ -388,6 +403,22 @@ in the same edit that changes the code. Stale documentation is worse than none. 
 you add a staged feature (disko/sops/etc.), document *why it's disabled* and *what
 enabling it depends on*, right at the toggle.
 
+**Keep this README and `docs/` in sync with the repo (required).** The README is the
+source of truth; treat updating it as part of the change, not an afterthought. In the
+**same commit** that changes the repo, update every place that now disagrees with reality:
+
+- **Structural changes** (a new flake output, a new feature area or concern folder, a
+  moved/renamed/deleted file, a new `my.*` option, a new convention, a new command) **must**
+  be reflected in the affected sections: the §4 layout tree, the relevant §5 mechanics, §9
+  commands, §11 deep-dive list, and any `docs/` writeup that describes that area. The
+  standalone `homeConfigurations` work (§5.4) is the worked example: it touched §4, §5.4, §9,
+  and the architecture page, all in one pass.
+- **Smaller changes** still get a doc touch wherever they affect anything documented (an
+  option name, a path, a command, a default).
+- A README or `docs/` page that no longer matches the repo is a **bug**, the same as a
+  stale comment. If a change genuinely affects nothing documented, that is fine; do not
+  invent documentation, just keep what exists true.
+
 The goal: a reader (or agent) can open any single file and understand what it does,
 why it exists, and what they must not break, without reading the whole tree.
 
@@ -506,6 +537,9 @@ bash ~/nixos/nix_init.sh
 # Update inputs, then rebuild:
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
 
+# Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
+home-manager switch --flake ~/nixos#simmeringc
+
 # Pre-commit hygiene (the `unknown flake output 'modules'` warning is expected and benign):
 nix fmt && statix check ~/nixos && deadnix ~/nixos && nix flake check ~/nixos
 
@@ -537,6 +571,8 @@ nix develop
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
    report failures with their output.
 7. Never edit a host's `hardware/<host>.nix` scan by hand or bump `stateVersion`.
+8. **Update this README and `docs/` in the same commit** whenever the change touches
+   anything they describe, especially structural changes (§6.1). Stale docs are bugs.
 
 ---
 
