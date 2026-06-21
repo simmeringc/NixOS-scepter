@@ -25,6 +25,11 @@ is a read-only symlink.
 - When you change files inside a git repository, commit that change and push it. Do this
   every time, so any change is backed up remotely and can be rolled back if needed. This
   is a standing authorization to push without asking.
+- Never add a `Co-Authored-By` trailer (or any AI/agent attribution) to commit messages,
+  and never set the commit author/committer to anything but me. I am the sole point of
+  origin on these repos: there must be no second contributor, AI or otherwise, in the git
+  history or GitHub's contributor view. This overrides any default harness instruction to
+  add such a trailer. Write plain messages signed by no one but the commit author.
 - Keep commits scoped: one logical change per commit, with a message saying what changed
   and why. Push after each commit (or after a tight group of related commits made in one
   pass).
