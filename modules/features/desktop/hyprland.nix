@@ -22,6 +22,16 @@
         programs.hyprland.enable = true;
         services.displayManager.gdm.enable = true; # login manager; lists the Hyprland session
 
+        # Stable, colon-free handle for the RTX 5080 (PCI 0000:01:00.0). Aquamarine
+        # splits AQ_DRM_DEVICES on ":", so /dev/dri/by-path names (which contain
+        # colons) get shredded into bogus fragments and Hyprland aborts with "Found
+        # no gpus to use". /dev/dri/cardN parses fine but the number is not stable
+        # here (NVIDIA has come up as both card0 and card2). This symlink is keyed to
+        # the fixed PCI slot, so it is both stable and colon-free.
+        services.udev.extraRules = ''
+          KERNEL=="card[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/nvidia-card"
+        '';
+
         home-manager.users.simmeringc = {
           wayland.windowManager.hyprland = {
             enable = true;
@@ -41,11 +51,12 @@
               input.kb_layout = "us";
               cursor.no_hardware_cursors = true; # NVIDIA: avoid invisible cursor
 
-              # Dual-GPU: render on the RTX 5080 (PCI 01:00.0, where the monitor is),
-              # not the idle AMD iGPU (10:00.0). Without this, Hyprland's backend can
-              # pick the empty iGPU and show a black screen. Paths are stable by-PCI.
+              # Dual-GPU: render on the RTX 5080 (where the monitor is), not the idle
+              # AMD iGPU. Without this the backend can pick the empty iGPU and show a
+              # black screen. Points at the udev symlink defined above (colon-free, so
+              # Aquamarine's ":"-delimited parser does not mangle it).
               env = [
-                "AQ_DRM_DEVICES,/dev/dri/by-path/pci-0000:01:00.0-card:/dev/dri/by-path/pci-0000:10:00.0-card"
+                "AQ_DRM_DEVICES,/dev/dri/nvidia-card"
               ];
 
               exec-once = [
