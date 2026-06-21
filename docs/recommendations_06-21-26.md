@@ -1,4 +1,4 @@
-# recommendations.md: apps and features to consider
+# recommendations_06-21-26.md: apps and features to consider
 
 _Snapshot: 2026-06-21._
 
