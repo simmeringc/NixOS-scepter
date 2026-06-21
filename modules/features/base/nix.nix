@@ -1,5 +1,5 @@
 # Nix daemon + nixpkgs baseline. Always on.
-# (No-arg module written as a bare attrset; see nixos_readme.md §6.1 on the module-signature idiom.)
+# (No-arg module: written as a bare attrset because it reads no config/lib/pkgs.)
 {
   flake.modules.nixos.base = {
     nix.settings.experimental-features = [
