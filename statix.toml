@@ -1,0 +1,4 @@
+# statix lint config.
+# Ignore the generated hardware scan. It is machine-generated, not ours to edit
+# or restyle (see nixos_readme.md §4).
+ignore = ["hardware-configuration.nix"]

@@ -1,0 +1,525 @@
+# nixos_readme.md: Architecture and Paradigm
+
+> **Read this first.** This file is the source of truth for *how* this NixOS
+> configuration is structured and *why*. Any agent (Claude included) editing this
+> repo should read this before touching modules, so changes stay aligned with the
+> paradigm instead of fighting it.
+
+---
+
+## 1. TL;DR
+
+- **One flake** is the single source of truth for every machine and user environment.
+- **Dendritic pattern**: every `.nix` file (except `flake.nix`) is a `flake-parts`
+  module, auto-imported by `import-tree`. There is no manual import wiring.
+- **Feature/aspect-oriented**, not `nixos/` vs `home/`. A single feature file can
+  configure the NixOS layer *and* the Home Manager layer for the same concern.
+- **Structure and data are separated.** Features declare `options.my.*`; hosts are
+  thin files that *flip options*. Reuse means "import the module, set the option,"
+  never copy-paste between hosts.
+- **Staged rollout.** The advanced layers (disko, secrets, LUKS/TPM, lanzaboote,
+  impermanence) are stubbed and enabled **one at a time**, verifying boot between
+  each. We do not turn everything on at once on a fresh install.
+
+If you only remember one rule: **add behavior by writing a feature module that
+declares an option, then enable that option in a host.** Don't inline machine-specific
+config into shared modules.
+
+---
+
+## 2. This machine (current ground truth)
+
+| Fact | Value |
+|---|---|
+| Hostname | `nixos` |
+| Primary user | `simmeringc` (Conner Simmering) |
+| CPU | AMD (`kvm-amd`, redistributable microcode) |
+| GPU | Dual: NVIDIA RTX 5080 (Blackwell, `10de:2c02`, display here) + AMD Granite Ridge iGPU (`1002:13c0`, idle). NVIDIA open modules, driver 595.80, `my.hardware.nvidia.enable`; Hyprland pinned to the 5080 via `AQ_DRM_DEVICES` |
+| Disk | single NVMe, `ext4` root and `vfat` `/boot` |
+| Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
+| Desktop | Hyprland (Wayland) via GDM; GNOME kept as a toggle (`my.desktop.environment`). PipeWire audio |
+| nixpkgs | `nixos-unstable` |
+| `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
+| Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
+
+These are the defaults the migration must preserve. The dendritic refactor is a
+**structural** change. The resulting system should be behaviorally identical to the
+current `configuration.nix` until we deliberately add features.
+
+---
+
+## 3. Why this paradigm
+
+We are migrating from a single inline `configuration.nix` to a modular flake because:
+
+1. **Scale.** This flake will eventually manage multiple machines (Framework,
+   System76, ThinkPads, test VMs, a gaming rig) from one repo.
+2. **Reuse over duplication.** Hardware-agnostic features with per-host overrides
+   beat copy-pasting blocks between machines.
+3. **AI ergonomics.** Small, single-concern modules with clear feature boundaries
+   mean an agent can make a precise, low-risk edit with minimal context and a low
+   hallucination surface. This is a primary design goal, not an afterthought.
+4. **Auditability and reproducibility.** Declarative storage (disko), declarative
+   secrets (sops-nix), and `nix flake check` make the whole system reviewable.
+
+The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
+options namespace yields composable, movable, reusable building blocks.
+
+---
+
+## 4. Target repository layout
+
+```
+~/nixos/
+├── flake.nix                  # Thin entrypoint: inputs + flake-parts mkFlake + import-tree
+├── flake.lock
+├── hardware-configuration.nix # generated, machine-specific, do not edit; kept outside modules/
+├── nix_init.sh                # bootstrap: regen hardware-config, rebuild (keep)
+├── nixos_readme.md            # this file
+│
+├── modules/                   # the dendritic tree; every .nix here is auto-imported
+│   ├── flake/                 # flake-level wiring (not feature config)
+│   │   ├── dendritic.nix      # declares flake.modules.<class>.<name> (the storage option)
+│   │   ├── systems.nix        # systems = [ "x86_64-linux" ]
+│   │   └── shells.nix         # perSystem devShells (nixd, statix, deadnix, nvd)
+│   │
+│   ├── features/              # the heart of the config: one concern per file
+│   │   ├── base/              # system baseline: nix, boot, locale, networking, users
+│   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
+│   │   ├── desktop/           # options.nix + gnome.nix, hyprland.nix (my.desktop.environment)
+│   │   ├── audio/             # pipewire.nix
+│   │   ├── printing/          # printing.nix
+│   │   ├── dev/               # zed.nix, ghostty.nix (editor + terminal, declarative)
+│   │   ├── apps/              # obsidian.nix, firefox.nix (user GUI apps)
+│   │   ├── ai/                # claude/  (claude-code.nix + CLAUDE.md together)
+│   │   ├── hardware/          # nvidia.nix (my.hardware.nvidia.enable); more vendors planned
+│   │   ├── security/          # (planned) firewall, hardening, sops/luks/lanzaboote
+│   │   └── storage/           # (planned) disko profiles, impermanence
+│   │
+│   └── hosts/                 # thin composers: one file per machine
+│       └── nixos.nix          # this machine: flips my.* options, assembles the system
+│
+└── (no manual imports anywhere; import-tree walks modules/)
+```
+
+**Rules of the tree:**
+
+- A file's *location* is documentation, not wiring. `import-tree` imports the whole
+  `modules/` directory regardless of nesting. Move files freely to reflect intent.
+- **`flake.nix` and `default.nix` are entry points, not modules** (dendritic
+  convention). So the per-host file is named `nixos.nix`, not `default.nix`; it *is* a
+  module and must be auto-imported. Never name a real module `default.nix`.
+- `hardware-configuration.nix` is generated per machine by `nixos-generate-config`
+  (see `nix_init.sh`). It lives at the **repo root, outside `modules/`**, on purpose:
+  it is a raw NixOS module (not a flake-parts module), so import-tree must not pick it
+  up. The host file imports it by relative path. It is the one legitimately
+  machine-bound file, so never hand-edit or share it between hosts.
+
+---
+
+## 5. The dendritic mechanics
+
+### 5.1 Every file is a flake-parts module
+
+`flake.nix` does almost nothing except declare inputs and hand the `modules/` tree to
+`import-tree`:
+
+```nix
+# flake.nix  (thin entrypoint, illustrative)
+{
+  inputs = {
+    nixpkgs.url      = "github:NixOS/nixpkgs/nixos-unstable";
+    flake-parts.url  = "github:hercules-ci/flake-parts";
+    import-tree.url  = "github:vic/import-tree";
+    home-manager = {
+      url = "github:nix-community/home-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # Staged inputs (wired but features start disabled):
+    # disko, sops-nix, lanzaboote, impermanence, mcp-nixos
+  };
+
+  outputs = inputs@{ flake-parts, import-tree, ... }:
+    flake-parts.lib.mkFlake { inherit inputs; }
+      (import-tree ./modules);
+}
+```
+
+Each module under `modules/` is a `flake-parts` module; it can define
+`flake.nixosConfigurations`, `perSystem` outputs, custom options, and so on. Because
+they all merge, a feature can contribute to many places at once.
+
+### 5.1a Module storage: `flake.modules.<class>.<name>`
+
+This is the canonical dendritic mechanic. `modules/flake/dendritic.nix` declares one
+option:
+
+```nix
+flake.modules = <lazyAttrsOf (lazyAttrsOf deferredModule)>;
+#               class (nixos | homeManager | darwin) ... name (deferredModule)
+```
+
+Feature files store their config there: `flake.modules.nixos.<name>` for system
+config, `flake.modules.homeManager.<name>` for user config. Because the leaves are
+**`deferredModule`**, many files may contribute to the same name and they merge.
+That is why all of `base/*` (nix, boot, locale, networking, users) write to a single
+`flake.modules.nixos.base`. Five small files become one cohesive "base" aspect:
+
+```nix
+# modules/features/base/boot.nix
+{ flake.modules.nixos.base = { boot.loader.systemd-boot.enable = true; }; }
+# modules/features/base/locale.nix
+{ flake.modules.nixos.base = { time.timeZone = "America/Denver"; }; }
+# these two (and the rest of base/*) merge into one modules.nixos.base
+```
+
+A cross-cutting feature can write to `flake.modules.nixos.foo` *and*
+`flake.modules.homeManager.foo` in the same file, co-locating the system and user
+layers.
+
+> Use `flake.modules.<class>.<name>`, **not** the older `flake.nixosModules.<name>`.
+> The former merges by name and is the recognized dendritic form; the latter requires
+> a unique key per file and does not merge.
+
+### 5.2 Features declare options; hosts set them
+
+A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
+
+```nix
+# modules/features/desktop/gnome.nix  (illustrative)
+{
+  flake.modules.nixos.desktop = { config, lib, ... }:
+    let cfg = config.my.desktop;
+    in {
+      # NixOS-layer option that any host can flip:
+      options.my.desktop.environment = lib.mkOption {
+        type = lib.types.enum [ "gnome" "wayland" "headless" ];
+        default = "gnome";
+        description = "Which desktop this host runs.";
+      };
+
+      config = lib.mkIf (cfg.environment == "gnome") {
+        services.xserver.enable = true;
+        services.displayManager.gdm.enable = true;
+        services.desktopManager.gnome.enable = true;
+      };
+    };
+}
+```
+
+```nix
+# modules/hosts/nixos.nix  (thin: assemble and declare)
+{ inputs, config, ... }:
+{
+  flake.nixosConfigurations.nixos = inputs.nixpkgs.lib.nixosSystem {
+    system = "x86_64-linux";
+    specialArgs = { inherit inputs; };
+    modules =
+      # Pull in every nixos-class dendritic module (gated internally by my.*).
+      builtins.attrValues config.flake.modules.nixos
+      ++ [
+        ../../hardware-configuration.nix
+        inputs.home-manager.nixosModules.home-manager
+        {
+          networking.hostName     = "nixos";
+          my.desktop.environment  = "gnome";   # flip a knob, don't paste config
+          # Pull in every homeManager-class dendritic module, into the user.
+          home-manager.users.simmeringc.imports =
+            builtins.attrValues config.flake.modules.homeManager;
+        }
+      ];
+  };
+}
+```
+
+The point: structure (features) is reusable; data (host choices) is a short
+declaration. The host imports *all* modules and lets the `my.*` options decide what
+actually turns on. When this machine and a future Framework laptop both want GNOME,
+they both set `my.desktop.environment = "gnome"`, with zero duplication.
+
+### 5.3 Cross-layer features
+
+When a concern spans system and user space (for example, a remote-desktop feature
+needs a firewall rule *and* a Home Manager service), put both in the same feature
+file: write `flake.modules.nixos.remote-desktop` *and*
+`flake.modules.homeManager.remote-desktop` side by side. That co-location is the
+dendritic advantage over a rigid `nixos/` vs `home/` split.
+
+### 5.4 Home Manager integration
+
+Home Manager runs as a **NixOS module** (integrated, not standalone) for this
+desktop machine. It is the simplest path and keeps one `nixos-rebuild` as the single
+activation command. User config is authored as `flake.modules.homeManager.<name>`
+modules; the host wires them into `home-manager.users.simmeringc.imports`. (If we
+later need user environments on non-NixOS hosts, we add standalone `homeConfigurations`
+then, not now.)
+
+---
+
+## 6. Conventions (follow these when editing)
+
+- **Document as you go (required).** Every file and every non-obvious choice is
+  commented in plain English. This is a hard rule, not a nicety. See §6.1.
+- **Store modules under `flake.modules.<class>.<name>`.** Use `flake.modules.nixos.*`
+  and `flake.modules.homeManager.*` (deferredModule storage from §5.1a), never the
+  bare `flake.nixosModules.*` / `flake.homeModules.*` outputs. Contribute to an
+  existing `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
+- **Entry points are not modules.** `flake.nix` and `default.nix` are entry points;
+  every other `.nix` is a module. Never name a real module `default.nix`.
+- **Options namespace is `my.*`.** All custom options live under `my.` (for example
+  `my.desktop`, `my.dev`, `my.security`). Never invent a second namespace.
+- **One concern per file.** If a file does two unrelated things, split it.
+- **Organize folders by concern, named for what they hold.** Use `audio/`, `dev/`,
+  `apps/`, `ai/`, not module-class names like `home/`. See §6.2 for the full layout
+  rules.
+- **Prefer a `programs.*` module over a bare package** when one exists, so config is
+  declarative. Package-only is an acceptable starting scaffold. See §6.3.
+- **Keep user software at the user level.** Install user apps as
+  `flake.modules.homeManager.*` features; use a system-level `programs.*` (nixos class)
+  only when it genuinely must be system-wide.
+- **Composition with `mkDefault` / `mkForce`.** Features set sane defaults with
+  `lib.mkDefault`; hosts override with plain values; use `mkForce` only when you must
+  and leave a comment saying why.
+- **Hosts contain no `pkgs.*` package lists of substance.** A host declares features
+  and host-specific facts (hostname, hardware vendor, disk). Packages belong to the
+  relevant feature.
+- **Keep the entry point (`flake.nix`) thin.** No business logic; it only hands
+  `modules/` to import-tree.
+- **Don't bump `system.stateVersion`.** It is `26.05` and pins state-format
+  compatibility; changing it is a migration, not a cleanup.
+- **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc`; the agent
+  workflow depends on it. It lives in the `base` config.
+- **Format and lint before declaring done:** `nix fmt`, `statix check`, `deadnix`,
+  and `nix flake check`. A dev shell provides these.
+
+### 6.1 Documentation and comments (required)
+
+A config is only as maintainable as it is readable. Because modules are small and
+edited by both humans and AI with little surrounding context, **the comments are the
+context.** Treat them as part of the code, not decoration.
+
+**Every module file must:**
+
+1. **Open with a header comment** of one to three lines, stating *what concern this
+   file owns* and any non-obvious *why*. Look at the existing files for the house
+   style:
+   ```nix
+   # Bootloader baseline: systemd-boot on UEFI.
+   # (LUKS / TPM / lanzaboote are staged later. See nixos_readme.md §7.)
+   ```
+
+2. **Document every option it declares.** An `lib.mkOption` always has a `description`
+   string (it shows up in generated docs), and gets an inline comment if the *intent*
+   isn't obvious from the description.
+
+3. **Explain the "why", not the "what".** Don't restate what Nix plainly says
+   (`# enable firefox` above `programs.firefox.enable = true` is noise). Do explain
+   trade-offs, ordering constraints, upstream quirks, and anything surprising:
+   ```nix
+   services.pulseaudio.enable = false;  # PipeWire replaces it; both on = broken audio
+   ```
+
+4. **Comment host option selections when they aren't self-evident.** A bare
+   `my.desktop.environment = "gnome";` is fine; anything with a reason gets the reason.
+
+5. **Flag preserved behavior and landmines.** When a line exists to match the
+   pre-migration system, mirror an upstream default, or must-not-be-removed, say so
+   (for example the passwordless-sudo note in `base/users.nix`). These comments
+   prevent an agent from "cleaning up" something load-bearing.
+
+6. **Point to the readme for cross-cutting context.** Reference sections like
+   `# see nixos_readme.md §7` rather than re-explaining the staged rollout in each file.
+
+**Maintenance rule:** a comment that no longer matches the code is a **bug**; fix it
+in the same edit that changes the code. Stale documentation is worse than none. When
+you add a staged feature (disko/sops/etc.), document *why it's disabled* and *what
+enabling it depends on*, right at the toggle.
+
+The goal: a reader (or agent) can open any single file and understand what it does,
+why it exists, and what they must not break, without reading the whole tree.
+
+### 6.2 File and folder layout
+
+Folder structure is documentation (import-tree ignores nesting), so make it say what
+the code is.
+
+- **Name folders by concern, not by module class.** `audio/`, `desktop/`, `dev/`,
+  `apps/`, `ai/`. Do not create class-named buckets like `home/` or `nixos/`; the class
+  lives in each file's `flake.modules.<class>` declaration, not in the path.
+- **Keep the two baselines separate.** System baseline lives in `base/` (boot, locale,
+  networking, nix, users, all merging into `modules.nixos.base`). The Home Manager
+  baseline (state version, self-management) lives in `home_manager/`, not in `base/`.
+- **Group a module with its data files in a folder, and put the module file inside it.**
+  A feature that ships data (a CLAUDE.md, a theme, a script) gets a folder holding both,
+  and the module references the data by relative path. Examples:
+  `ai/claude/claude-code.nix` beside `ai/claude/CLAUDE.md` (`context = ./CLAUDE.md`),
+  and `home_manager/home_manager.nix`. Name the module file for the folder or the tool,
+  never `default.nix` (that is a reserved entry-point name, §4).
+- **Single-concern files may be flat or foldered.** A lone module with no data files can
+  sit as `concern/<tool>.nix`. Once it grows companion files, give it a folder.
+
+### 6.3 Application config: declarative vs app-managed
+
+App config under `~` falls into three buckets. Only one belongs in Nix.
+
+- **Authored config (declare it):** things you write and want reproducible, such as a
+  package choice, a global `CLAUDE.md`, editor settings, keymaps, extensions. These go
+  in a feature module.
+- **App-maintained state (leave it):** files the app rewrites itself, such as session
+  history, caches, and live preference toggles. Treat these like browser cache. They
+  stay mutable and out of Nix.
+- **Secrets (never in Nix):** tokens and credentials. The Nix store is world-readable,
+  so a secret symlinked from it is exposed. Let the app write these at runtime, or use
+  the staged secrets layer (sops-nix, §7) later.
+
+For a config file the app rewrites live (theme, model, window state):
+
+- If the program's Home Manager module offers a **writable merge** (for example
+  `programs.zed-editor` with `mutableUserSettings = true`, which deep-merges declared
+  settings into the real file and leaves it writable), use it: you get declarative
+  defaults *and* live in-app edits.
+- If the module only writes a **read-only symlink** and the app rewrites that file (for
+  example `programs.claude-code`'s `settings.json`), prefer to leave it app-managed.
+  Owning it makes the file read-only and breaks the app's live writes. Declare only the
+  parts the app does not rewrite (package, `CLAUDE.md`).
+
+Worked example, `~/.claude`: declare the `claude-code` package and the global
+`CLAUDE.md` (`modules/features/ai/claude/`); leave `settings.json`, session state,
+history, caches, and `.credentials.json` alone.
+
+---
+
+## 7. Build order (staged; do not do these all at once)
+
+Each step is verified (boot, `nixos-rebuild switch`, reboot where relevant) before the
+next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
+**disabled features** so they can be toggled on individually.
+
+1. **Flake, Home Manager, and dendritic skeleton.** Reproduce today's behavior
+   exactly, just modularized. Stakes are low here, so get the structure right.
+2. **`mcp-nixos` wiring.** Hook the NixOS/HM/nixpkgs option MCP server into the AI
+   workflow *early* so module edits stop hallucinating option names. This accelerates
+   everything after.
+3. **Disko**, then a clean reinstall via **`nixos-anywhere`.** This both gives
+   declarative partitioning and *proves* the config is truly reproducible.
+4. **Secrets (`sops-nix`)** with age keys derived from the SSH host key. Needed before
+   the security layer because later steps depend on persisted keys.
+5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
+   between each*. Keep a USB rescue stick handy.
+6. **Impermanence, last.** Only once we actually know what needs persisting, learned
+   the easy way rather than by losing data.
+
+> Why this order: each layer depends on the previous one's persisted state or proven
+> reproducibility. Doing them simultaneously on a two-day-old install is how people end
+> up reinstalling.
+
+---
+
+## 8. Toolchain and inputs
+
+**Core:** flakes, the NixOS module system, `flake-parts`, `import-tree` (vic), the
+dendritic pattern, Home Manager (as a NixOS module).
+
+**Staged (wired with `follows = "nixpkgs"`, features start disabled):**
+
+| Concern | Tool | Enabled at step |
+|---|---|---|
+| AI option lookup | `mcp-nixos` | 2 |
+| Declarative disk | `disko` | 3 |
+| Remote install | `nixos-anywhere` | 3 |
+| Secrets | `sops-nix` (age) | 4 |
+| Secure boot | `lanzaboote` | 5 |
+| Ephemeral root | `impermanence` | 6 |
+
+**Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project; LSP via
+`nixd`; lint via `statix` and `deadnix`; format via `nixfmt`; inspect with `nvd`,
+`nix-diff`, and `nix-tree`.
+
+**Avoid:** `flake-utils` (superseded here by `flake-parts` and `import-tree`); manual
+import wiring; per-host config duplication.
+
+---
+
+## 9. Everyday commands
+
+```bash
+# Rebuild this machine (passwordless for simmeringc):
+sudo nixos-rebuild switch --flake ~/nixos#nixos
+
+# Bootstrap / re-bootstrap (regenerates hardware-configuration.nix if missing):
+bash ~/nixos/nix_init.sh
+
+# Update inputs, then rebuild:
+nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
+
+# Pre-commit hygiene (the `unknown flake output 'modules'` warning is expected and benign):
+nix fmt && statix check ~/nixos && deadnix ~/nixos && nix flake check ~/nixos
+
+# Inspect what a rebuild would change (nvd lives in the dev shell):
+nixos-rebuild build --flake ~/nixos#nixos
+nix store diff-closures /run/current-system ./result   # always available
+nix develop -c nvd diff /run/current-system ./result   # prettier, needs dev shell
+
+# Dev shell (nixd, statix, deadnix, nvd):
+nix develop
+```
+
+---
+
+## 10. For the agent editing this repo
+
+1. **Read this file**, then read the host file (`modules/hosts/nixos.nix`) to
+   see what's enabled before changing a feature.
+2. To add capability, **write or extend a feature module under
+   `flake.modules.nixos.<name>` (or `homeManager`) that declares a `my.*` option**,
+   then enable it in the host. Merge into an existing aspect name, or add a new one.
+   Do not inline it into a shared base.
+3. Keep modules single-concern and small; that is what makes your edits safe.
+4. **Comment every file and every non-obvious line (§6.1).** A header on each module,
+   a `description` on each option, "why" not "what" inline, and update any comment you
+   make stale in the same edit. Undocumented code is an incomplete edit.
+5. Respect the staged build order in §7. Do not enable disko/sops/luks/lanzaboote/
+   impermanence speculatively; each is a deliberate, verified step.
+6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
+   report failures with their output.
+7. Never edit `hardware-configuration.nix` by hand or bump `stateVersion`.
+
+---
+
+## 11. Sources and references
+
+### The dendritic pattern (consulted when verifying this repo is to-spec)
+
+- [mightyiam/dendritic](https://github.com/mightyiam/dendritic): the formal pattern
+  definition. Source for the `flake.modules.<class>.<name>` plus `deferredModule`
+  storage convention this repo follows (§5.1a).
+- [The Dendritic Pattern with flake-parts (nix-book)](https://saylesss88.github.io/flakes/dendritic_flake_parts.html):
+  a practical, code-first walkthrough; the closest match to how this repo is wired.
+- [DeepWiki: Dendritic Pattern (vic/import-tree)](https://deepwiki.com/vic/import-tree/4.4-dendritic-pattern):
+  explains the module-per-file rule and `deferredModule` value-merging.
+- [NixOS Discourse: the dendritic pattern](https://discourse.nixos.org/t/the-dendritic-pattern/61271):
+  community discussion and rationale.
+- [Dendrix](http://dendrix.oeiuwq.com/Dendritic.html): community-driven dendritic
+  configs (the ecosystem our `flake.modules` output is shareable with).
+
+### Core tooling
+
+- [flake-parts](https://flake.parts/) ([repo](https://github.com/hercules-ci/flake-parts)):
+  the module system structuring our flake (`mkFlake`, `perSystem`, `flake.*`).
+- [vic/import-tree](https://github.com/vic/import-tree): auto-imports every file
+  under `modules/`; the `import-tree ./modules` in `flake.nix`.
+- [Home Manager](https://github.com/nix-community/home-manager)
+  ([manual](https://nix-community.github.io/home-manager/)): user environment,
+  integrated as a NixOS module (§5.4).
+- [NixOS options search](https://search.nixos.org/options) and
+  [Home Manager options search](https://home-manager-options.extranix.com/): verify
+  option names and paths instead of guessing (until `mcp-nixos` is wired, §7 step 2).
+
+### Staged layers (links for when each step lands, §7)
+
+- [mcp-nixos](https://github.com/utensils/mcp-nixos): AI option lookup (step 2)
+- [disko](https://github.com/nix-community/disko): declarative partitioning (step 3)
+- [nixos-anywhere](https://github.com/nix-community/nixos-anywhere): remote install (step 3)
+- [sops-nix](https://github.com/Mic92/sops-nix): secrets (step 4)
+- [lanzaboote](https://github.com/nix-community/lanzaboote): secure boot (step 5)
+- [impermanence](https://github.com/nix-community/impermanence): ephemeral root (step 6)
