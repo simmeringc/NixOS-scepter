@@ -11,12 +11,14 @@
         enable = true;
         package = pkgs.ghostty;
 
-        # Ghostty config keys, for example:
-        #   theme = "catppuccin-mocha";
-        #   font-family = "JetBrains Mono";
-        #   font-size = 12;
-        #   keybind = [ "ctrl+a>c=new_tab" ];
-        settings = { };
+        # Ghostty config keys. Theme is a bundled Catppuccin variant (matches the tmux
+        # status line). Font is the Nerd Font installed in desktop/fonts.nix so prompt
+        # and eza glyphs render; the family name is exactly as fontconfig reports it.
+        settings = {
+          theme = "Catppuccin Mocha";
+          font-family = "JetBrainsMono Nerd Font";
+          font-size = 11;
+        };
       };
     };
 }
