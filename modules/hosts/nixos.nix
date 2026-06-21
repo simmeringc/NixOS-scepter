@@ -26,6 +26,7 @@
           my.desktop.environment = "hyprland"; # set to "gnome" and rebuild to switch back
           my.hardware.nvidia.enable = true; # RTX 50-series (Blackwell)
           my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
+          my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
 
           home-manager = {
             useGlobalPkgs = true; # HM uses the system nixpkgs/overlays (one pkgs set)
