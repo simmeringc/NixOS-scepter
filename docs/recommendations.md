@@ -1,5 +1,7 @@
 # recommendations.md: apps and features to consider
 
+_Snapshot: 2026-06-21._
+
 > A working backlog of apps, tooling, and hardening to consider for this machine
 > (graphical dev daily driver: AMD CPU, RTX 5080, GNOME on Wayland). This is advice,
 > not committed work. The staged build order in `README.md` §7 (sops, disko, LUKS,
