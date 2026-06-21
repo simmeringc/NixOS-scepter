@@ -28,6 +28,11 @@
           my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
           my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
 
+          # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
+          # lightweight container tier. See modules/features/virtualization/.
+          my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
+          my.virtualization.podman.enable = true; # rootless Podman containers (Docker-compatible)
+
           home-manager = {
             useGlobalPkgs = true; # HM uses the system nixpkgs/overlays (one pkgs set)
             useUserPackages = true; # install user pkgs into /etc/profiles, not ~/.nix-profile
