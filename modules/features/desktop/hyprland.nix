@@ -25,6 +25,12 @@
         home-manager.users.simmeringc = {
           wayland.windowManager.hyprland = {
             enable = true;
+            # Home Manager's stateVersion-26.05 default flips configType to "lua",
+            # which writes a hyprland.lua Hyprland cannot use with the hyprlang-style
+            # settings below ($mod, bind, ...) and leaves no hyprland.conf, so the
+            # session fails to start. Pin the classic hyprlang format that writes
+            # hyprland.conf. (Revisit only if these settings are ported to Lua.)
+            configType = "hyprlang";
             package = null; # reuse the system programs.hyprland package
             portalPackage = null; # reuse the system xdg-desktop-portal-hyprland
             settings = {
