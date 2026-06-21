@@ -3,7 +3,8 @@
 > **Read this first.** This file is the source of truth for *how* this NixOS
 > configuration is structured and *why*. Any agent (Claude included) editing this
 > repo should read this before touching modules, so changes stay aligned with the
-> paradigm instead of fighting it.
+> paradigm instead of fighting it. It also serves as this repo's Claude instructions:
+> the global `~/.claude/CLAUDE.md` points here for project-specific rules.
 
 ---
 
@@ -43,15 +44,16 @@ config into shared modules.
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
 
-These are the defaults the migration must preserve. The dendritic refactor is a
-**structural** change. The resulting system should be behaviorally identical to the
-current `configuration.nix` until we deliberately add features.
+The dendritic migration off the original inline `configuration.nix` is complete and
+preserved these defaults. The refactor was **structural**; behavior changes only when a
+feature is added deliberately, as several have been since (virtualization, Syncthing, the
+GUI apps, profiles/roles).
 
 ---
 
 ## 3. Why this paradigm
 
-We are migrating from a single inline `configuration.nix` to a modular flake because:
+This config moved from a single inline `configuration.nix` to a modular flake because:
 
 1. **Scale.** This flake will eventually manage multiple machines (Framework,
    System76, ThinkPads, test VMs, a gaming rig) from one repo.
@@ -75,7 +77,9 @@ options namespace yields composable, movable, reusable building blocks.
 ├── flake.nix                  # Thin entrypoint: inputs + flake-parts mkFlake + import-tree
 ├── flake.lock
 ├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
-├── README.md            # this file
+├── README.md                  # this file (architecture, conventions, agent + Claude guide)
+├── docs/                      # supplementary writeups: architecture.html, dendritic_migration.html,
+│                              #   profiling_before_after.html, recommendations.md
 │
 ├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
 │   └── nixos.nix              # this machine's scan; do not edit by hand
@@ -145,8 +149,9 @@ options namespace yields composable, movable, reusable building blocks.
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Staged inputs (wired but features start disabled):
-    # disko, sops-nix, lanzaboote, impermanence, mcp-nixos
+    # Staged inputs are NOT here yet: each is added (with inputs.nixpkgs.follows =
+    # "nixpkgs") only when its build-order step lands (see §7, §8). Those are:
+    # mcp-nixos, disko, nixos-anywhere, sops-nix, lanzaboote, impermanence.
   };
 
   outputs = inputs@{ flake-parts, import-tree, ... }:
@@ -536,6 +541,15 @@ nix develop
 ---
 
 ## 11. Sources and references
+
+### In-repo deep dives (`docs/`)
+
+Supplementary, not load-bearing; this README is the source of truth.
+
+- `docs/architecture.html`: rendered architecture overview.
+- `docs/dendritic_migration.html`: the migration writeup (inline `configuration.nix` to dendritic).
+- `docs/profiling_before_after.html`: build/eval profiling around the refactor.
+- `docs/recommendations.md`: advisory backlog of apps/features/security to consider (not committed work).
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 
