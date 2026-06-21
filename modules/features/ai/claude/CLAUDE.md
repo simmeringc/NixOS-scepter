@@ -21,12 +21,13 @@ is a read-only symlink.
 
 ## Version control
 
-- When you change files inside a git repository, also make a contextual commit for that
-  change. The intention is to commit early and often where possible, so any change can
-  be rolled back if needed.
+- When you change files inside a git repository, commit that change and push it. Do this
+  every time, so any change is backed up remotely and can be rolled back if needed. This
+  is a standing authorization to push without asking.
 - Keep commits scoped: one logical change per commit, with a message saying what changed
-  and why.
-- Commit as you go; push later (when asked, or when a unit of work is complete), not
-  necessarily on every commit.
+  and why. Push after each commit (or after a tight group of related commits made in one
+  pass).
+- If a push fails (no remote, no upstream, auth, or a rejected non-fast-forward), do not
+  silently swallow it: report the failure with its output and leave the commit in place.
 - If a repo is not initialized or git is unavailable, note that instead of silently
   skipping the commit.
