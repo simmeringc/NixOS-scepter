@@ -1,7 +1,7 @@
 # NVIDIA GPU support. Enable per host with my.hardware.nvidia.enable.
 #
 # This machine has an RTX 50-series (Blackwell) GPU. Blackwell requires the open kernel
-# modules (open = true) and a recent driver, and Wayland (Hyprland) requires kernel
+# modules (open = true) and a recent driver, and Wayland sessions require kernel
 # modesetting. The session variables are the standard Wayland-on-NVIDIA hints; mostly
 # belt-and-suspenders with modern explicit-sync drivers, but harmless and recommended.
 {

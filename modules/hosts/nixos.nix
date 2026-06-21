@@ -23,7 +23,7 @@
           system.stateVersion = "26.05";
 
           # Feature selections.
-          my.desktop.environment = "hyprland"; # set to "gnome" and rebuild to switch back
+          my.desktop.environment = "gnome"; # GNOME on X11 via GDM (also the default)
           my.hardware.nvidia.enable = true; # RTX 50-series (Blackwell)
           my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
           my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
@@ -33,7 +33,7 @@
             useUserPackages = true; # install user pkgs into /etc/profiles, not ~/.nix-profile
             # Back up an unmanaged file instead of aborting activation when it would be
             # clobbered by a HM-managed one. Without this, a stray ~/.config file makes
-            # activation fail, which silently breaks the Hyprland session at login.
+            # activation fail, which silently breaks the user session at login.
             backupFileExtension = "backup";
             # Every homeManager-class dendritic module, into the primary user.
             users.simmeringc.imports = builtins.attrValues config.flake.modules.homeManager;
