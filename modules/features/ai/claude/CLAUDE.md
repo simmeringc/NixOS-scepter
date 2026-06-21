@@ -1,7 +1,8 @@
 # Global instructions
 
 These apply to every project. Project-specific rules live in that project's own
-CLAUDE.md (for the nixos config, that is `~/nixos/CLAUDE.md`).
+CLAUDE.md. For the nixos config those rules are in `~/nixos/README.md`; read it when
+working in that repo.
 
 This file is managed by Home Manager from the nixos repo. Edit it at
 `modules/features/ai/claude/CLAUDE.md` and rebuild; the copy at `~/.claude/CLAUDE.md`

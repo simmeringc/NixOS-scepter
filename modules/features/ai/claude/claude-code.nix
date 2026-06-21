@@ -28,7 +28,7 @@
           # Global instructions, applied in every project. Source of truth is the
           # CLAUDE.md beside this file; Home Manager installs it (read-only) to
           # ~/.claude/CLAUDE.md, so edit it in the repo and rebuild. Project-specific
-          # rules live in each repo's own CLAUDE.md instead (for this repo, ~/nixos/CLAUDE.md).
+          # rules live in each repo's own CLAUDE.md instead (for this repo, ~/nixos/README.md).
           context = ./CLAUDE.md;
 
           # mcpServers: added when mcp-nixos is wired (build order step 2).
