@@ -16,20 +16,35 @@
 # `handy --toggle-transcription` instead. GNOME shortcuts cannot be a bare modifier, so a
 # plain Left Ctrl is not possible: use a key combo, and it is press-to-toggle rather than
 # hold-to-talk.
+#
+# Gated on the graphical role (desktop dictation): rides with the workstation profile, off
+# on a headless host. See modules/features/profiles/profiles.nix.
 {
   # System layer: the uinput device dotool needs, plus write access to it for the user.
-  flake.modules.nixos.handy = {
-    hardware.uinput.enable = true; # /dev/uinput, for dotool text injection
-    users.users.simmeringc.extraGroups = [ "uinput" ]; # merges with base/users.nix
-  };
+  flake.modules.nixos.handy =
+    { config, lib, ... }:
+    {
+      config = lib.mkIf config.my.roles.graphical {
+        hardware.uinput.enable = true; # /dev/uinput, for dotool text injection
+        users.users.simmeringc.extraGroups = [ "uinput" ]; # merges with base/users.nix
+      };
+    };
 
   # User layer: the app plus its GNOME-Wayland-compatible text-injection backend.
+  # Reads the system role via osConfig (HM runs as a NixOS module).
   flake.modules.homeManager.handy =
-    { pkgs, ... }:
     {
-      home.packages = with pkgs; [
-        handy # the dictation app
-        dotool # uinput text-injection backend (works under GNOME/Mutter)
-      ];
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    {
+      config = lib.mkIf osConfig.my.roles.graphical {
+        home.packages = with pkgs; [
+          handy # the dictation app
+          dotool # uinput text-injection backend (works under GNOME/Mutter)
+        ];
+      };
     };
 }

@@ -7,29 +7,38 @@
 #
 # This is the scaffold: the package is wired and each config section is ready to fill.
 # Empty sections are no-ops, so the build stays identical until we add settings.
+#
+# Gated on the graphical role (GUI editor); reads it via osConfig. See profiles/profiles.nix.
 {
   flake.modules.homeManager.zed =
-    { pkgs, ... }:
     {
-      programs.zed-editor = {
-        enable = true;
-        package = pkgs.zed-editor;
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    {
+      config = lib.mkIf osConfig.my.roles.graphical {
+        programs.zed-editor = {
+          enable = true;
+          package = pkgs.zed-editor;
 
-        # Base settings, deep-merged into settings.json. Examples:
-        #   theme = "One Dark";
-        #   vim_mode = true;
-        #   buffer_font_size = 14;
-        #   telemetry = { metrics = false; diagnostics = false; };
-        userSettings = { };
+          # Base settings, deep-merged into settings.json. Examples:
+          #   theme = "One Dark";
+          #   vim_mode = true;
+          #   buffer_font_size = 14;
+          #   telemetry = { metrics = false; diagnostics = false; };
+          userSettings = { };
 
-        # Keybindings (keymap.json). Each entry is { context = "..."; bindings = { ... }; }.
-        userKeymaps = [ ];
+          # Keybindings (keymap.json). Each entry is { context = "..."; bindings = { ... }; }.
+          userKeymaps = [ ];
 
-        # Editor extensions installed declaratively, e.g. [ "nix" "toml" ].
-        extensions = [ ];
+          # Editor extensions installed declaratively, e.g. [ "nix" "toml" ].
+          extensions = [ ];
 
-        # Tools placed on Zed's PATH (language servers, formatters), e.g. [ pkgs.nixd ].
-        extraPackages = [ ];
+          # Tools placed on Zed's PATH (language servers, formatters), e.g. [ pkgs.nixd ].
+          extraPackages = [ ];
+        };
       };
     };
 }

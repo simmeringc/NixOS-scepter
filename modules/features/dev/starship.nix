@@ -5,28 +5,35 @@
 #
 # Icons (git branch glyph, etc.) need a Nerd Font; that is provided by desktop/fonts.nix
 # and selected in Ghostty. Without it the prompt still works, just with fallback glyphs.
+#
+# Gated on the cli role (every interactive host wants it); reads it via osConfig.
+# See modules/features/profiles/profiles.nix.
 {
-  flake.modules.homeManager.starship = {
-    programs.starship = {
-      enable = true;
+  flake.modules.homeManager.starship =
+    { osConfig, lib, ... }:
+    {
+      config = lib.mkIf osConfig.my.roles.cli {
+        programs.starship = {
+          enable = true;
 
-      # settings maps to starship.toml. Kept close to the sensible defaults; only a few
-      # tweaks for a terminal that is often inside tmux and Nix shells.
-      settings = {
-        add_newline = true; # blank line between prompts for breathing room
+          # settings maps to starship.toml. Kept close to the sensible defaults; only a few
+          # tweaks for a terminal that is often inside tmux and Nix shells.
+          settings = {
+            add_newline = true; # blank line between prompts for breathing room
 
-        # Show how long the last command took once it crosses a threshold.
-        cmd_duration = {
-          min_time = 2000; # ms
-          format = "took [$duration]($style) ";
-        };
+            # Show how long the last command took once it crosses a threshold.
+            cmd_duration = {
+              min_time = 2000; # ms
+              format = "took [$duration]($style) ";
+            };
 
-        # Nix shell indicator: makes "am I in a devshell?" obvious at a glance.
-        nix_shell = {
-          format = "via [$symbol$state]($style) ";
-          symbol = "❄️ ";
+            # Nix shell indicator: makes "am I in a devshell?" obvious at a glance.
+            nix_shell = {
+              format = "via [$symbol$state]($style) ";
+              symbol = "❄️ ";
+            };
+          };
         };
       };
     };
-  };
 }

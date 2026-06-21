@@ -1,0 +1,43 @@
+# TEMPLATE for a second host. This file is inert: import-tree only picks up files ending
+# in `.nix`, so the `.nix.example` suffix keeps it out of the build until you copy it.
+#
+# To add a host:
+#   1. cp modules/hosts/_template.nix.example modules/hosts/<hostname>.nix
+#   2. On the new machine, generate its hardware scan (or run bash ~/nixos/nix_init.sh,
+#      which does this and rebuilds):
+#        sudo nixos-generate-config --show-hardware-config > ~/nixos/hardware/<hostname>.nix
+#   3. git add the new files (the flake cannot see untracked files).
+#   4. Edit the declarations below, replacing REPLACE_ME with <hostname>.
+#   5. sudo nixos-rebuild switch --flake ~/nixos#<hostname>
+#
+# A host file is thin on purpose: pick a profile, point at the hardware scan, set the few
+# host-specific facts. Everything else comes from the shared feature modules. The mkHost
+# helper (modules/hosts/mkHost.nix) supplies all the cross-host wiring. See nixos_readme.md.
+{ config, ... }:
+{
+  flake.nixosConfigurations.REPLACE_ME = config.flake.lib.mkHost {
+    hostname = "REPLACE_ME";
+    hardware = ../../hardware/REPLACE_ME.nix;
+    modules = [
+      {
+        # Pick ONE profile (or set my.roles.* directly for a custom mix):
+        #   my.profiles.workstation.enable = true;  # desktop + GUI apps + full dev toolchain
+        #   my.profiles.server.enable      = true;  # CLI dev toolchain + networking, no GUI
+        my.profiles.server.enable = true;
+
+        # Host-specific hardware and services (none are implied by a profile):
+        # my.hardware.nvidia.enable    = true;  # only on NVIDIA machines
+        # my.network.tailscale.enable  = true;  # mesh VPN; run `sudo tailscale up` once
+        # my.network.mosh.enable       = true;  # roaming-resilient SSH
+        # my.virtualization.podman.enable = true;
+
+        # A server defaults to no desktop. For a graphical host, the workstation profile
+        # defaults to GNOME; override with:
+        # my.desktop.environment = "plasma";
+
+        # If this machine was installed on a different NixOS release, pin its state format:
+        # system.stateVersion = "25.05";
+      }
+    ];
+  };
+}
