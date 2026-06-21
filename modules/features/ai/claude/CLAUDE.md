@@ -37,3 +37,32 @@ is a read-only symlink.
   silently swallow it: report the failure with its output and leave the commit in place.
 - If a repo is not initialized or git is unavailable, note that instead of silently
   skipping the commit.
+
+### Commit and PR message format (Conventional Commits)
+
+Use Conventional Commits for every commit subject and every PR title, so the history is
+consistent across projects.
+
+- **Subject:** `type(scope): summary`
+  - **type** is one of `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+    `chore`. Choose by intent, not by file kind: a behavior fix is `fix`, a docs-only
+    change is `docs`, a pure restructure is `refactor`.
+  - **scope** (optional but preferred) is the lowercase area touched: the feature area,
+    module, or directory (in this repo, for example `apps`, `network`, `hosts`, `readme`,
+    `flake`). Omit only when a change is genuinely repo-wide.
+  - **summary** is imperative mood, lowercase first word, no trailing period, about 50
+    characters ("add", not "added" or "adds").
+- **Body** (when the change needs explaining): one blank line after the subject, wrapped
+  near 72 columns, stating what changed and why (the reasoning and trade-off, not a
+  line-by-line how).
+- **Breaking changes:** add a `BREAKING CHANGE: <what changed and how to migrate>` footer.
+- **One type per commit.** If a change is both a feature and a fix, split it.
+
+### Pull requests
+
+- **Title:** the same `type(scope): summary` form, so a squash-merge stays conventional.
+- **Body:** short and structured, with these labeled sections:
+  - **Summary:** what this does and why.
+  - **Changes:** the notable changes, as bullets.
+  - **Testing:** how it was verified (commands run and their result).
+  - **Notes:** follow-ups, risks, or out-of-scope items (optional).
