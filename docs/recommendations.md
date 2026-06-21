@@ -2,12 +2,12 @@
 
 > A working backlog of apps, tooling, and hardening to consider for this machine
 > (graphical dev daily driver: AMD CPU, RTX 5080, GNOME on Wayland). This is advice,
-> not committed work. The staged build order in `nixos_readme.md` §7 (sops, disko, LUKS,
+> not committed work. The staged build order in `README.md` §7 (sops, disko, LUKS,
 > lanzaboote, impermanence) is the actual roadmap; this file is the menu we draw from.
 
 ## How this maps to the paradigm
 
-Everything here slots into the existing structure (see `nixos_readme.md` and
+Everything here slots into the existing structure (see `README.md` and
 `modules/features/profiles/profiles.nix`):
 
 - **Role-gated capabilities.** Generic things that come with a profile. GUI apps gate on
@@ -124,7 +124,7 @@ worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools ga
 |---|---|---|
 | LUKS full-disk encryption | ⭐⭐ | Staged (§7 step 5) but not done. Plaintext disk = a lost/stolen machine or pulled drive exposes all of `/home`, the `.kdbx`, SSH keys, tokens. If the machine ever travels, move this to the front. Pair with TPM unlock to avoid a passphrase every boot. |
 | SSH hardening + tailnet-only sshd | ⭐ | `PasswordAuthentication = false`, `PermitRootLogin = "no"`, key-only. Bind sshd to the Tailscale interface (or use Tailscale SSH) so it is unreachable on the public/LAN side. Removes us from internet SSH scanning, which makes fail2ban unnecessary. |
-| sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store (see `nixos_readme.md` §6.3). The declarative-secrets backbone. |
+| sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store (see `README.md` §6.3). The declarative-secrets backbone. |
 | restic backups | ⭐ | Also a security control: ransomware/corruption/`rm -rf` recovery. Encrypted, versioned, offsite. (Same as section 1.) |
 
 ### Sandboxing untrusted code

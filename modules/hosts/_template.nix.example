@@ -12,7 +12,7 @@
 #
 # A host file is thin on purpose: pick a profile, point at the hardware scan, set the few
 # host-specific facts. Everything else comes from the shared feature modules. The mkHost
-# helper (modules/hosts/mkHost.nix) supplies all the cross-host wiring. See nixos_readme.md.
+# helper (modules/hosts/mkHost.nix) supplies all the cross-host wiring. See README.md.
 { config, ... }:
 {
   flake.nixosConfigurations.REPLACE_ME = config.flake.lib.mkHost {

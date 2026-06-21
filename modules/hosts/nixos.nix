@@ -1,7 +1,7 @@
 # Host: nixos (this machine). Thin composer built through flake.lib.mkHost: it declares
 # the hardware scan, the profile, and which host-specific my.* options to flip. All the
 # cross-host wiring (Home Manager integration, importing the module tree) lives in
-# modules/hosts/mkHost.nix. See nixos_readme.md §10.
+# modules/hosts/mkHost.nix. See README.md §10.
 #
 # Named `nixos.nix` (not default.nix): in the dendritic convention `default.nix` and
 # `flake.nix` are entry points and are not treated as modules. This file is a module.

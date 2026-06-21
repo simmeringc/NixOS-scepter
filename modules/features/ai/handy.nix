@@ -2,7 +2,7 @@
 # Whisper runs locally with Vulkan GPU acceleration (the nixpkgs build is compiled with
 # the vulkan backend), so on the RTX 5080 the large / large-v3-turbo models transcribe a
 # spoken sentence in well under a second. Models download in-app on first use and stay
-# app-managed (nixos_readme.md §6.3).
+# app-managed (README.md §6.3).
 #
 # Wayland injection: this host runs GNOME on Wayland (GNOME 50 dropped the X11 session).
 # So Handy cannot use X11's xdotool, and wtype does not work under GNOME/Mutter (Mutter

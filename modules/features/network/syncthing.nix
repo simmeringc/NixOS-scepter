@@ -2,7 +2,7 @@
 # it can sync files in the user's home, for example the KeePassXC .kdbx database
 # (apps/keepassxc.nix) across desktop and phone with no cloud in the middle.
 #
-# Cross-layer (nixos_readme.md §5.3): the daemon is a Home Manager user service, but the
+# Cross-layer (README.md §5.3): the daemon is a Home Manager user service, but the
 # firewall ports are system config, so both layers live here. Ports: 22000 TCP/UDP carry
 # sync traffic; 21027 UDP is LAN discovery. Global discovery and relays are outbound-only
 # and need no open port, so sync still works off-LAN (including over Tailscale, whose

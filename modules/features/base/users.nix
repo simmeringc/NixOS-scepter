@@ -1,5 +1,5 @@
 # Primary user + the passwordless nixos-rebuild rule the agent workflow depends on.
-# Do not remove the sudo rule without updating nixos_readme.md.
+# Do not remove the sudo rule without updating README.md.
 {
   flake.modules.nixos.base = {
     users.users.simmeringc = {

@@ -16,7 +16,7 @@
 
   # Thin entrypoint: hand the whole modules/ tree to import-tree.
   # Every .nix file under modules/ is a flake-parts module, auto-imported.
-  # See nixos_readme.md for the paradigm.
+  # See README.md for the paradigm.
   outputs =
     inputs@{ flake-parts, import-tree, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } (import-tree ./modules);

@@ -54,7 +54,7 @@
               networking.hostName = hostname;
 
               # Pins the state format. mkDefault so a host installed on a different NixOS
-              # release can override it; never bump casually (see nixos_readme.md).
+              # release can override it; never bump casually (see README.md).
               system.stateVersion = lib.mkDefault "26.05";
 
               home-manager = {

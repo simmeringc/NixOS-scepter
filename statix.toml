@@ -1,7 +1,7 @@
 # statix lint config.
 
 # Ignore the generated hardware scans. They are machine-generated, not ours to edit
-# or restyle (see nixos_readme.md §4). The scan is hardware/<hostname>.nix (for example
+# or restyle (see README.md §4). The scan is hardware/<hostname>.nix (for example
 # hardware/nixos.nix), so ignore the whole hardware/ directory rather than a filename:
 # the old upstream name hardware-configuration.nix no longer exists here, and matching by
 # basename ("nixos.nix") would wrongly also silence the real host file modules/hosts/nixos.nix.
