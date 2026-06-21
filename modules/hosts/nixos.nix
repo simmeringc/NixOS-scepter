@@ -23,7 +23,7 @@
           system.stateVersion = "26.05";
 
           # Feature selections.
-          my.desktop.environment = "plasma"; # KDE Plasma 6 (Wayland); set "gnome" to switch back
+          my.desktop.environment = "gnome"; # GNOME (Wayland); set "plasma" for KDE Plasma 6
           my.hardware.nvidia.enable = true; # RTX 50-series (Blackwell)
           my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
           my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
