@@ -104,7 +104,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
 │   │   ├── dev/               # zed.nix, ghostty.nix, zsh.nix, git.nix, lazygit.nix, tmux.nix, ...
-│   │   ├── apps/              # discord.nix, firefox.nix, vlc.nix, ... (user GUI apps)
+│   │   ├── apps/              # discord.nix, firefox.nix, chrome.nix (google-chrome + Bitwarden force-install policy), vlc.nix, ... (user GUI apps)
 │   │   ├── ai/                # claude/ (claude-code.nix + CLAUDE.md), handy.nix
 │   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
