@@ -587,8 +587,10 @@ nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#ni
 # Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
 home-manager switch --flake ~/nixos#simmeringc
 
-# Pre-commit hygiene (the `unknown flake output 'modules'` warning is expected and benign):
-nix fmt && statix check ~/nixos && deadnix ~/nixos && nix flake check ~/nixos
+# Pre-commit hygiene (the `unknown flake output 'modules'` warning is expected and benign).
+# deadnix excludes hardware/: those are generated, do-not-edit scans (§4) and
+# nixos-generate-config emits an unused `pkgs` arg we are not allowed to remove by hand.
+nix fmt && statix check ~/nixos && deadnix --exclude ~/nixos/hardware ~/nixos && nix flake check ~/nixos
 
 # Inspect what a rebuild would change (nvd lives in the dev shell):
 nixos-rebuild build --flake ~/nixos#nixos
