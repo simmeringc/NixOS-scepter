@@ -71,6 +71,26 @@
             background-image-fit = "cover";
             background-image-position = "center";
             background-opacity = 1;
+
+            # Clipboard: behave like the rest of the system (GUI apps already do Ctrl+C/V).
+            #
+            # Ctrl+V pastes. Ctrl+C is deliberately NOT rebound: in a terminal it must stay
+            # SIGINT (interrupt the running command), the universal Unix convention. Copy
+            # therefore happens two ways instead: copy-on-select below (just highlight), and
+            # the stock Ctrl+Shift+C. Caveat: this Ctrl+V shadows readline's quoted-insert and
+            # vim's visual-block / literal-insert inside the terminal; accepted to keep paste
+            # uniform with every GUI app.
+            keybind = [
+              "ctrl+v=paste_from_clipboard"
+            ];
+
+            # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
+            # Ctrl+V (or Ctrl+Shift+V) pastes it. Must be `clipboard`, not `true`: on Linux
+            # `true` copies only to the primary selection (middle-click), which Ctrl+V does not
+            # read, so highlight-then-Ctrl+V would silently paste nothing. `clipboard` writes
+            # both. Trade-off: selecting text to read/scroll overwrites the clipboard; flip to
+            # false if that becomes annoying (copy then stays Ctrl+Shift+C only).
+            copy-on-select = "clipboard";
           };
         };
       };
