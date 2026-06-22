@@ -1,25 +1,32 @@
-# niri color-temperature (f.lux equivalent), held at a constant 3100K all day.
+# niri color-temperature (f.lux equivalent), held at a constant 3100K all day, driven by
+# Noctalia's BUILT-IN night light rather than our own wlsunset service.
 #
-# This is the niri counterpart of the GNOME Night Light in desktop/gnome/gnome-dconf.nix:
-# the same 3100K, but driven differently because niri is a wlroots-style compositor, not
-# Mutter. GNOME's built-in Night Light only exists under Mutter; niri has no such feature,
-# so we use wlsunset, which warms the display through the wlr-gamma-control protocol that
-# niri implements. (redshift/gammastep one-shot modes do NOT persist here: a Wayland
-# compositor resets the gamma ramps the moment the client disconnects, so a long-lived
-# process is required, not a fire-and-exit command.)
+# Noctalia (the niri session shell) ships a night light that itself shells out to wlsunset.
+# So this file does two things, the same "repo drives Noctalia" pattern as the wallpaper and
+# colour-scheme pushes in niri-session.nix (concerns 5 and 6):
 #
-# "Constant 3100K" trick: wlsunset always interpolates between a day (high) and a night
-# (low) temperature on a sunrise/sunset schedule, with no single-value mode. Setting the
-# two temperatures one kelvin apart (3101 day, 3100 night) makes the schedule irrelevant:
-# the output is ~3100K at every hour, the 1K transition being imperceptible. The sunrise/
-# sunset times are therefore dummies, present only because wlsunset requires either a
-# location or explicit times to start. To change the warmth, edit both temperatures
-# together (and the matching 3100 in gnome-dconf.nix) so the two desktops stay in sync.
+#   1. Put wlsunset on PATH. It is Noctalia's night-light BACKEND, not ours to run: Noctalia
+#      checks `command -v wlsunset` and refuses to enable night light without it, and its
+#      NightLightService `pkill -x wlsunset` on startup would kill any wlsunset we ran
+#      ourselves. (This replaces the previous approach, a standalone wlsunset systemd service;
+#      that fought Noctalia and is gone.)
+#   2. Push a constant-3100K night light into Noctalia's settings on each login. Unlike
+#      wallpaper/colour-scheme there is no IPC verb to SET the temperature (the nightLight IPC
+#      target only exposes `toggle()`), so the reproducible path is to merge the desired keys
+#      into Noctalia's app-managed settings.json (README.md §6.3): a jq MERGE that preserves
+#      every other key, written atomically. Noctalia watches that file (watchChanges=true) and
+#      reloads, so the change applies live; worst case it applies on the next shell start.
 #
-# Runs as a systemd user service bound to graphical-session.target with Restart=on-failure,
-# the same pattern and rationale as niri-session.nix's services (a crash is logged and
-# self-heals). Gated on the niri desktop, so it is inert under gnome/plasma; the osConfig
-# read uses an `or` default for the standalone Home Manager path (README.md §5.4, §6).
+# How "constant 3100K" maps to Noctalia's model (Services/Location/NightLightService.qml):
+# with `forced = true` Noctalia runs `wlsunset -t nightTemp -T dayTemp -S 23:59 -s 00:00 -d 1`,
+# i.e. the schedule is pinned so it is always in the night phase. So enabled + forced +
+# nightTemp 3100 yields a steady 3100K, time- and location-independent. dayTemp is irrelevant
+# in forced mode. This matches the 3100K GNOME Night Light in desktop/gnome/gnome-dconf.nix;
+# change both together to keep the two desktops in sync.
+#
+# The repo wins on every login: set the warmth here, not in Noctalia's UI (a UI change is
+# reasserted next login). Gated on the niri desktop; the osConfig read uses an `or` default
+# for the standalone Home Manager path (README.md §5.4, §6), like the other niri modules.
 {
   flake.modules.homeManager.niri =
     {
@@ -30,25 +37,63 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+
+      # Merge the constant-3100K night light into Noctalia's settings.json (concern 2). Retries
+      # because the file is created by Noctalia on first run and may not exist the instant this
+      # oneshot fires; waits up to 30s for it. Idempotent: exits early if already correct, so a
+      # shell restart does not needlessly rewrite the file. Merges (does not overwrite) so the
+      # ~two dozen other keys survive, and writes via a temp file in the same directory so the
+      # replace is an atomic rename. Gives up quietly if Noctalia never writes its settings.
+      setNoctaliaNightLight = pkgs.writeShellApplication {
+        name = "noctalia-set-nightlight";
+        runtimeInputs = [
+          pkgs.jq
+          pkgs.coreutils
+        ];
+        text = ''
+          settings="$HOME/.config/noctalia/settings.json"
+          for _ in $(seq 1 30); do
+            if [ -f "$settings" ]; then
+              # Already a forced 3100K night light? Nothing to do.
+              if [ "$(jq -r '.nightLight | (.enabled and .forced and (.autoSchedule | not) and .nightTemp == "3100")' "$settings" 2>/dev/null)" = "true" ]; then
+                exit 0
+              fi
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq '.nightLight.enabled = true
+                   | .nightLight.forced = true
+                   | .nightLight.autoSchedule = false
+                   | .nightLight.nightTemp = "3100"' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+                exit 0
+              fi
+              rm -f "$tmp"
+            fi
+            sleep 1
+          done
+          exit 0
+        '';
+      };
     in
     {
       config = lib.mkIf onNiri {
-        # On PATH for manual one-off tweaks (e.g. `wlsunset -T 4000 -t 4000`) while testing.
+        # wlsunset is Noctalia's night-light backend (see header, concern 1), not run by us.
         home.packages = [ pkgs.wlsunset ];
 
-        systemd.user.services.wlsunset = {
+        # Oneshot bound to noctalia-shell (see header, concern 2), the same shape as the
+        # wallpaper and colour-scheme syncs in niri-session.nix: runs once the shell is up and
+        # re-runs whenever it restarts. RemainAfterExit keeps it "active" after success.
+        systemd.user.services.noctalia-nightlight = {
           Unit = {
-            Description = "wlsunset color temperature (niri session, constant 3100K)";
-            PartOf = [ "graphical-session.target" ];
-            After = [ "graphical-session.target" ];
+            Description = "Set Noctalia night light to a constant 3100K (niri session)";
+            PartOf = [ "noctalia-shell.service" ];
+            After = [ "noctalia-shell.service" ];
+            Requires = [ "noctalia-shell.service" ];
           };
-          Install.WantedBy = [ "graphical-session.target" ];
+          Install.WantedBy = [ "noctalia-shell.service" ];
           Service = {
-            # -T day / -t night temps one kelvin apart => effectively constant 3100K (see
-            # header). -S/-s are dummy times, required only so wlsunset has a schedule.
-            ExecStart = "${pkgs.wlsunset}/bin/wlsunset -T 3101 -t 3100 -S 07:00 -s 19:00";
-            Restart = "on-failure";
-            RestartSec = 1;
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${setNoctaliaNightLight}/bin/noctalia-set-nightlight";
           };
         };
       };
