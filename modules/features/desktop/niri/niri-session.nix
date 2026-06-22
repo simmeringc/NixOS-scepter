@@ -8,7 +8,9 @@
 # self-heals, so a crash is visible and recovered. This matters because niri's empty backdrop
 # is solid grey: when the shell died silently under spawn-at-startup, the result was an
 # unrecoverable "grey screen" with no logs. Services plus the swaybg floor (concern 2) make
-# that state impossible to reach.
+# that state impossible to reach. (Concern 5 is the one exception: a oneshot bound to
+# noctalia-shell rather than a long-lived graphical-session service, since it sets the
+# wallpaper once and exits.)
 #
 # Five concerns, all specific to running niri:
 #   1. Noctalia, the session shell (bar, launcher, notifications, lock, OSD). Its own settings
