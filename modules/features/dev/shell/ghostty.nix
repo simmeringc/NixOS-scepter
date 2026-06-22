@@ -62,10 +62,10 @@
             # store. `cover` scales it to fill the window; background-opacity makes the whole
             # terminal lightly translucent over the desktop (window blur is unavailable on
             # GNOME Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
-            background-image = "${./shell_background/amber_terminal-100.png}";
+            background-image = "${./shell_background/amber_terminal-90.png}";
             background-image-fit = "cover";
             background-image-position = "center";
-            background-opacity = 0.9;
+            background-opacity = 1;
           };
         };
       };
