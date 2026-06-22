@@ -102,7 +102,7 @@
           #   mkBefore -> the instant-prompt block must sit near the top, before anything
           #              prints, so the prompt paints immediately on shell start.
           #   default  -> small shell options.
-          #   mkAfter  -> source ~/.p10k.zsh after the theme plugin has loaded.
+          #   mkAfter  -> source the vendored p10k config after the theme plugin has loaded.
           initContent = lib.mkMerge [
             (lib.mkBefore ''
               # Enable Powerlevel10k instant prompt. Keep above everything that may print.
@@ -116,13 +116,13 @@
               zstyle ':bracketed-paste-magic' active-widgets '.self-*'
             ''
             (lib.mkAfter ''
-              # Prompt config, vendored from `p10k configure` and sourced from the store so
-              # it is reproducible. A live ~/.p10k.zsh (if present) is sourced last as an
-              # override: re-run `p10k configure` to tune, then copy the result over
-              # modules/features/dev/p10k.zsh and commit. Sourcing twice is safe because the
-              # generated file unsets all prior POWERLEVEL9K_* settings on load.
+              # Prompt config: vendored from `p10k configure` and sourced read-only from the
+              # store, so this committed file is the single source of truth and the prompt is
+              # byte-identical on every machine. We don't tune p10k past the initial wizard;
+              # to change it, run `p10k configure` (it applies live in that shell), then copy
+              # the resulting ~/.p10k.zsh over this file and commit. No ~/.p10k.zsh is needed
+              # at runtime, so none is symlinked.
               source ${./p10k.zsh}
-              [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
             '')
           ];
         };
