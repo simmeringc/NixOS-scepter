@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Claude Code statusline — Max-plan aware
 # Layout:  dir on branch +A -R · model · ctx ▰▰▰▱▱▱▱▱▱▱ 28% · 5h ▰▰▱▱▱▱▱▱▱▱ 23% (3h12m) · wk 41%
 # Replaces $cost (meaningless on Max) with native rate_limits (Claude Code v2.1.80+).

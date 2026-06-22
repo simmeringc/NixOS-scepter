@@ -39,6 +39,12 @@
           # we link the live repo file below, for rebuild-free edits.
         };
 
+        # jq is a hard runtime dependency of the statusline script (scripts/statusline.sh
+        # parses the session JSON with it; without jq every field is empty). Claude Code runs
+        # the statusLine command in the user's session, so a user-profile package is on PATH.
+        # git is also used by the script but degrades gracefully when absent.
+        home.packages = [ pkgs.jq ];
+
         # Global instructions, applied in every project. Linked as an OUT-OF-STORE symlink
         # straight to the live repo file, so ~/.claude/CLAUDE.md -> the working tree and
         # edits take effect immediately, no rebuild. The whole flake is already backed up
