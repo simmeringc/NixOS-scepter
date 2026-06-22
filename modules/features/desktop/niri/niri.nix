@@ -27,6 +27,28 @@
       ...
     }:
     {
+      # Noctalia color scheme, declared here (not in the desktop-neutral options.nix) because
+      # it is Noctalia-specific: only the niri session consumes it. niri-session.nix pushes this
+      # into Noctalia over IPC on each login, so the repo wins over the GUI (README.md §6.3),
+      # the same pattern as my.desktop.wallpaper. Values are the predefined schemes that ship in
+      # the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
+      options.my.desktop.niri.colorScheme = lib.mkOption {
+        type = lib.types.enum [
+          "Ayu"
+          "Catppuccin"
+          "Dracula"
+          "Eldritch"
+          "Gruvbox"
+          "Kanagawa"
+          "Noctalia-default"
+          "Nord"
+          "Rosepine"
+          "Tokyo-Night"
+        ];
+        default = "Noctalia-default";
+        description = "Predefined Noctalia color scheme, applied over IPC on each niri login.";
+      };
+
       config = lib.mkIf (config.my.desktop.environment == "niri") {
         programs.niri.enable = true;
 

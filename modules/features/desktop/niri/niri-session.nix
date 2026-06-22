@@ -36,6 +36,13 @@
 #      `noctalia-shell ipc call wallpaper set`. The repo wins on every login: change the
 #      wallpaper by editing my.desktop.wallpaper, not Noctalia's UI (a UI change is reverted
 #      next login). Bound to noctalia-shell so it re-pushes if the shell restarts.
+#   6. Push my.desktop.niri.colorScheme into Noctalia over IPC, the colour-scheme analogue of
+#      concern 5: pin a predefined scheme (dark variant) on each login instead of letting the
+#      GUI-managed theme drift. Noctalia's theme is app-managed runtime state too, so the repo
+#      wins by SETting generation method + scheme + dark mode every login. Unlike wallpaper there
+#      is no IPC `get` to verify against, so it is best-effort: retry until the calls succeed
+#      (the socket is ready), then exit. Change the theme by editing my.desktop.niri.colorScheme,
+#      not Noctalia's UI. Also a oneshot bound to noctalia-shell, so it re-pushes on restart.
 {
   flake.modules.homeManager.niri =
     {
@@ -50,6 +57,7 @@
       # null in the standalone HM path (the stub osConfig carries only my.roles, README.md §6);
       # then the swaybg service is dropped, matching gnome-background.nix's null handling.
       wallpaper = osConfig.my.desktop.wallpaper or null;
+      colorScheme = osConfig.my.desktop.niri.colorScheme or "Noctalia-default";
 
       # Push the configured wallpaper into Noctalia once its IPC answers (concern 5). Retries
       # because the noctalia-shell service being "started" (Type=simple) does not mean its IPC
@@ -67,6 +75,29 @@
           for _ in $(seq 1 30); do
             noctalia-shell ipc call wallpaper set "${toString wallpaper}" >/dev/null 2>&1 || true
             if [ "$(noctalia-shell ipc call wallpaper get 2>/dev/null)" = "${toString wallpaper}" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 0
+        '';
+      };
+
+      # Pin Noctalia's colour scheme (concern 6). Sets the predefined generation method, the
+      # scheme name, and the dark variant. Retries because, like the wallpaper push, the shell
+      # being "started" does not mean its IPC socket answers yet; each call's exit status is the
+      # readiness probe (there is no `get` to verify the scheme). Gives up quietly after 30s.
+      setNoctaliaColorScheme = pkgs.writeShellApplication {
+        name = "noctalia-set-colorscheme";
+        runtimeInputs = [
+          pkgs.noctalia-shell
+          pkgs.coreutils
+        ];
+        text = ''
+          for _ in $(seq 1 30); do
+            if noctalia-shell ipc call colorScheme setGenerationMethod predefined >/dev/null 2>&1 \
+              && noctalia-shell ipc call colorScheme set "${colorScheme}" >/dev/null 2>&1 \
+              && noctalia-shell ipc call darkMode setDark >/dev/null 2>&1; then
               exit 0
             fi
             sleep 1
@@ -111,6 +142,24 @@
 
           # 4. Graphical polkit authentication agent (see header, concern 4).
           polkit-gnome-authentication-agent-1 = graphicalService "polkit-gnome authentication agent" "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
+
+          # 6. Sync Noctalia's colour scheme to my.desktop.niri.colorScheme (see header, concern 6).
+          # Oneshot bound to noctalia-shell, same shape as the wallpaper sync below, so it runs once
+          # the shell is up and re-runs whenever the shell restarts. Not gated on wallpaper.
+          noctalia-colorscheme = {
+            Unit = {
+              Description = "Sync Noctalia colour scheme to my.desktop.niri.colorScheme (niri session)";
+              PartOf = [ "noctalia-shell.service" ];
+              After = [ "noctalia-shell.service" ];
+              Requires = [ "noctalia-shell.service" ];
+            };
+            Install.WantedBy = [ "noctalia-shell.service" ];
+            Service = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = "${setNoctaliaColorScheme}/bin/noctalia-set-colorscheme";
+            };
+          };
         }
         # 2. Wallpaper safety net (see header, concern 2). swaybg with no -o applies the image
         # to every output; --mode fill scales to cover. Dropped when no wallpaper is set.
