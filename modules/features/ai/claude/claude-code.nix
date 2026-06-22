@@ -26,9 +26,11 @@
           package = pkgs.claude-code;
 
           # Global instructions, applied in every project. Source of truth is the
-          # CLAUDE.md beside this file; Home Manager installs it (read-only) to
-          # ~/.claude/CLAUDE.md, so edit it in the repo and rebuild. Project-specific
-          # rules live in each repo's own CLAUDE.md instead (for this repo, ~/nixos/README.md).
+          # CLAUDE.md beside this file; Home Manager installs it as a read-only store copy
+          # at ~/.claude/CLAUDE.md, so edit it in the repo and rebuild. We keep it a pure
+          # store copy on purpose (not an out-of-store symlink for live edits); see the
+          # purity convention in README.md §6.3. Project-specific rules live in each repo's
+          # own CLAUDE.md instead (for this repo, ~/nixos/README.md).
           context = ./CLAUDE.md;
 
           # mcpServers: added when mcp-nixos is wired (build order step 2).

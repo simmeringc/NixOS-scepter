@@ -471,6 +471,20 @@ Worked example, `~/.claude`: declare the `claude-code` package and the global
 `CLAUDE.md` (`modules/features/ai/claude/`); leave `settings.json`, session state,
 history, caches, and `.credentials.json` alone.
 
+**Convention: declared files stay pure store copies; edit-and-rebuild to change them.**
+A file we declare (like `CLAUDE.md` via `context = ./CLAUDE.md`) is installed as a
+**read-only copy in the Nix store**, so its content is pinned in the system closure and is
+self-contained (present even with no repo checked out). The cost is that updating it means
+editing the source in this repo and running `nixos-rebuild switch`; there is no live edit,
+because a store path is immutable by design. We **deliberately do not** use Home Manager's
+out-of-store symlink (`config.lib.file.mkOutOfStoreSymlink`) to point these at the working
+tree for live, rebuild-free edits: that would make the file editable but move its *content*
+reproducibility out of the Nix store and onto "whatever git has checked out at that path"
+(and risk a dangling symlink on a machine without the repo). For authored config we value
+the store-pinned guarantee over edit convenience, and accept the rebuild as the price of
+purity. (Live-editable cases are instead handled the supported way above: a writable merge
+like `mutableUserSettings`, or leaving the file app-managed.)
+
 ---
 
 ## 7. Build order (staged; do not do these all at once)
