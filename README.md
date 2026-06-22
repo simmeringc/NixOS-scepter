@@ -500,8 +500,14 @@ For a config file the app rewrites live (theme, model, window state):
   parts the app does not rewrite (package, `CLAUDE.md`).
 
 Worked example, `~/.claude`: declare the `claude-code` package and the global
-`CLAUDE.md` (`modules/features/ai/claude/`); leave `settings.json`, session state,
-history, caches, and `.credentials.json` alone.
+`CLAUDE.md`, plus the `skills/` and `scripts/` dirs as out-of-store symlinks
+(`modules/features/ai/claude/`); leave the user's `settings.json`, session state, history,
+caches, and `.credentials.json` alone. The one setting we fix declaratively, the statusline,
+goes in Claude Code's system *managed-settings* policy file (`/etc/claude-code/managed-settings.json`
+via `environment.etc`), not the user's `settings.json`: managed settings *merge* and override
+only the keys they define, so the statusline is pinned while theme/model/permissions stay
+app-managed and live. That is the general escape hatch for "declare one setting without owning
+the whole app-rewritten file."
 
 **Convention: authored config we iterate on is an out-of-store symlink to the repo, so
 edits are live.** For a declared file we edit often (the global `CLAUDE.md`), we link it
@@ -644,7 +650,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/dendritic_migration_06-21-26.html`: the migration writeup (inline `configuration.nix` to dendritic).
 - `docs/profiling_before_after_06-21-26.html`: build/eval profiling around the refactor.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider (not committed work).
-- `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (`Mod+W`) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
+- `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (the `toggle-column-tabbed-display` action, currently unbound since `Mod+W` was reassigned to close-window) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 

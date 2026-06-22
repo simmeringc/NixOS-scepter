@@ -2,15 +2,21 @@
 # ~/.claude. We capture what we write and want reproducible across machines: the
 # package and the global instructions file (CLAUDE.md), which sits beside this file.
 #
-# We deliberately do not manage settings.json, session state, history, caches, or
+# We deliberately do not manage the user's settings.json, session state, history, caches, or
 # credentials. Those are app-maintained or secret, so they stay mutable or out of Nix.
-# Leaving `settings` and `marketplaces` unset means this module does not write
+# Leaving `settings` and `marketplaces` unset means this module does not write the user's
 # settings.json, so the app keeps managing theme/model/permissions live.
+#
+# The one setting we DO fix declaratively is the statusline, via Claude Code's system "managed
+# settings" policy file (/etc/claude-code/managed-settings.json, the nixos-class block below).
+# Managed settings MERGE and override only the keys they define, so statusLine is pinned by Nix
+# while the user's own settings.json stays app-managed and live. This is a cross-layer feature
+# (README.md §5.3): the homeManager block installs the script, the nixos block sets the policy.
 #
 # The package is pinned here (via programs.claude-code), not in the baseline.
 #
-# Gated on the cli role (a CLI tool wanted on every interactive host); reads it via
-# osConfig. See modules/features/profiles/profiles.nix.
+# Gated on the cli role (a CLI tool wanted on every interactive host); the HM block reads it via
+# osConfig, the nixos block via config. See modules/features/profiles/profiles.nix.
 {
   flake.modules.homeManager.claude =
     {
@@ -48,12 +54,38 @@
         # repo tree, so adding or editing a skill or the script takes effect with no rebuild.
         # Claude Code discovers skills at ~/.claude/skills/<name>/SKILL.md (flat, the loader
         # does not recurse; see the Skills section in CLAUDE.md). The statusline script is
-        # inert until settings.json (app-managed, not declared here) points statusLine at
-        # ~/.claude/scripts/statusline.sh.
+        # activated by the nixos-class managed-settings block below, which points Claude Code's
+        # statusLine at $HOME/.claude/scripts/statusline.sh.
         home.file.".claude/skills".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/skills";
         home.file.".claude/scripts".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/scripts";
+      };
+    };
+
+  # Statusline, declared system-side via Claude Code's "managed settings" policy file. We use
+  # the managed file rather than the user's ~/.claude/settings.json on purpose: managed settings
+  # MERGE and override only the keys they define (confirmed against the Claude Code docs), so
+  # statusLine is fixed by Nix while theme/model/permissions stay app-managed and live in the
+  # user's own settings.json (preserving the README §6.3 decision). The command runs via a shell
+  # with $HOME set and reads the session JSON on stdin; it targets the out-of-store-symlinked
+  # script (homeManager block above), so edits to the repo script take effect with no rebuild.
+  # Cross-layer companion to the homeManager block (README.md §5.3).
+  flake.modules.nixos.claude =
+    {
+      config,
+      lib,
+      ...
+    }:
+    {
+      config = lib.mkIf config.my.roles.cli {
+        environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
+          statusLine = {
+            type = "command";
+            command = "$HOME/.claude/scripts/statusline.sh";
+            padding = 0;
+          };
+        };
       };
     };
 }

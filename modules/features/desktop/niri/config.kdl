@@ -46,7 +46,7 @@ binds {
     // Settings -> Launcher -> Clipboard, or the popup opens empty.
     Mod+Shift+C { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
 
-    Mod+Q { close-window; }
+    Mod+W { close-window; }
 
     // Overview: zoomed-out view of all workspaces and windows (niri built-in).
     Mod+O           { toggle-overview; }
@@ -105,9 +105,6 @@ binds {
     Mod+C       { center-column; }
     Mod+V       { toggle-window-floating; }
     Mod+Shift+V { switch-focus-between-floating-and-tiling; }
-
-    // Tabbed column: show a column's windows as tabs instead of splitting vertically.
-    Mod+W       { toggle-column-tabbed-display; }
 
     // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
     // width the dimension you tune most, so it gets the easy keys.

@@ -38,9 +38,14 @@ Current binds that matter here (see `config.kdl`):
 | `Mod+[` / `Mod+]` | Consume/expel a window left/right (build & break a column) |
 | `Mod+↑` / `Mod+↓` | Focus window up/down within the column |
 | `Mod+Shift+↑` / `Mod+Shift+↓` | Move window up/down within the column |
-| `Mod+W` | Toggle the focused column between split and tabbed display |
+| `toggle-column-tabbed-display` | Toggle the focused column between split and tabbed display (currently UNBOUND, see note) |
 
-## Tabbed columns (`Mod+W`)
+## Tabbed columns
+
+> Note: the `Mod+W` bind for this was removed; `Mod+W` now closes the focused window
+> (it took over `Mod+Q`). The `toggle-column-tabbed-display` action below is therefore
+> unbound. To follow the recipe, temporarily bind it to a free key in config.kdl, e.g.
+> `Mod+T { toggle-column-tabbed-display; }`, and substitute that key for `Mod+W` below.
 
 A column can show its windows two ways:
 
