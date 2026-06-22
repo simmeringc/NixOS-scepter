@@ -56,12 +56,13 @@
               "15=#f5f5f5"
             ];
 
-            # Amber CRT-glow background image, co-located like desktop/wallpaper and copied
-            # into the store by the relative path. `cover` scales it to fill the window;
-            # background-opacity makes the whole terminal lightly translucent over the
-            # desktop (window blur is unavailable on GNOME Wayland, so the desktop shows
-            # through unblurred). Tune opacity to taste; 1.0 is fully opaque.
-            background-image = "${./amber_terminal-100.png}";
+            # Amber CRT-glow background image. The available images live in
+            # shell_background/ (amber and green, several brightness bakes); swap the
+            # filename below to switch. The relative path copies the chosen one into the
+            # store. `cover` scales it to fill the window; background-opacity makes the whole
+            # terminal lightly translucent over the desktop (window blur is unavailable on
+            # GNOME Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
+            background-image = "${./shell_background/amber_terminal-100.png}";
             background-image-fit = "cover";
             background-image-position = "center";
             background-opacity = 0.9;
