@@ -81,7 +81,7 @@ options namespace yields composable, movable, reusable building blocks.
 ├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
 ├── docs/                      # supplementary writeups: architecture_06-21-26.html, dendritic_migration_06-21-26.html,
-│                              #   profiling_before_after_06-21-26.html, recommendations_06-21-26.md
+│                              #   profiling_before_after_06-21-26.html, recommendations_06-21-26.md, niri-layout-experiments_06-22-26.md
 │
 ├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
 │   └── nixos.nix              # this machine's scan; do not edit by hand
@@ -644,6 +644,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/dendritic_migration_06-21-26.html`: the migration writeup (inline `configuration.nix` to dendritic).
 - `docs/profiling_before_after_06-21-26.html`: build/eval profiling around the refactor.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider (not committed work).
+- `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (`Mod+W`) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 
