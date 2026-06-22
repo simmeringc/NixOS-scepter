@@ -39,7 +39,7 @@ config into shared modules.
 | Disk | single NVMe, `ext4` root and `vfat` `/boot` |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | KDE Plasma 6 (Wayland) via SDDM (KDE config via `plasma-manager`); GNOME and niri (scrollable-tiling, Noctalia shell) also selectable via `my.desktop.environment`. PipeWire audio |
+| Desktop | niri (scrollable-tiling Wayland compositor) + Noctalia shell, via SDDM; KDE Plasma 6 (config via `plasma-manager`) and GNOME also selectable via `my.desktop.environment`. PipeWire audio |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: always high-performance profile, never auto-suspend/blank/lock from inactivity |
 | Peripherals | Bluetooth (`my.hardware.bluetooth.enable`) + Logitech/Solaar (`my.hardware.logitech.enable`) for the MX Master mouse |
 | nixpkgs | `nixos-unstable` |

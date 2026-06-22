@@ -30,8 +30,9 @@
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
         my.virtualization.podman.enable = true; # rootless Podman containers (Docker-compatible)
 
-        # KDE Plasma 6 is the daily desktop here; set "gnome" to switch back.
-        my.desktop.environment = "plasma";
+        # niri (scrollable-tiling Wayland compositor) + Noctalia shell is the daily desktop
+        # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
+        my.desktop.environment = "niri";
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
