@@ -44,10 +44,6 @@
         # a visualizer), then assign the output. See desktop/input-remapper.nix.
         my.desktop.inputRemapper.enable = true;
 
-        # On-screen keyboard input monitor (showmethekey + wev). Lighter diagnostic, kept
-        # available but off; input-remapper's record view covers the same need more nicely.
-        my.desktop.keyboardMonitor.enable = false;
-
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
         # blank, or lock from inactivity. Applies under whichever desktop is active.

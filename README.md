@@ -97,7 +97,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options.nix, fonts.nix, keyboard-monitor.nix (my.desktop.keyboardMonitor: showmethekey + wev input visualizer), input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
+│   │   ├── desktop/           # options.nix, fonts.nix, input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
 │   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light) + gnome-background.nix (wallpaper) + gnome-color-mode.nix (my.desktop.gnome.srgbColorMode: mutter sdr-native sRGB clamp on wide-gamut panels)
 │   │   │   └── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
