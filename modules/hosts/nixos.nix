@@ -34,9 +34,9 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
-        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Gruvbox is
-        # a warm low-contrast dark palette that pairs with the constant-3100K wlsunset warmth.
-        my.desktop.niri.colorScheme = "Gruvbox";
+        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Catppuccin
+        # (Mocha) is a soft pastel dark palette.
+        my.desktop.niri.colorScheme = "Catppuccin";
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
