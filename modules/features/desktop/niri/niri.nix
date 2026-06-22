@@ -15,6 +15,12 @@
 # Login manager stays SDDM, shared with the plasma desktop and DE-neutral; programs.niri adds
 # the niri entry to its session list. The NVIDIA Wayland environment is handled centrally by
 # hardware/nvidia.nix, so nothing GPU-specific is needed here.
+#
+# Unlike plasma6 (which enables an X server implicitly), niri pulls in no X server, so SDDM
+# would have no greeter backend (it requires either an X server or its experimental Wayland
+# greeter). We enable services.xserver purely for the SDDM greeter: the X11 greeter is the
+# stable choice on this NVIDIA host (same call plasma.nix documents). The niri session itself
+# is pure Wayland, and programs.niri still keeps Xwayland off for apps (see header).
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:
@@ -24,10 +30,13 @@
 
         services = {
           displayManager.sddm.enable = true;
-          # Keyboard layout for the greeter/session (same knob gnome.nix and plasma.nix use).
-          xserver.xkb = {
-            layout = "us";
-            variant = "";
+          xserver = {
+            enable = true; # greeter backend only; niri runs Wayland (see header)
+            # Keyboard layout for the greeter/session (same knob gnome.nix and plasma.nix use).
+            xkb = {
+              layout = "us";
+              variant = "";
+            };
           };
         };
       };
