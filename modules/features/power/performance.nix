@@ -1,9 +1,12 @@
 # High-performance power profile, always. Implements my.power.performance.enable.
 #
-# power-profiles-daemon (pulled in by GNOME and KDE) does not persist the selected
-# profile across reboots; it starts at "balanced". So a oneshot service re-asserts
-# "performance" on every boot, after the daemon is up. This is the desktop-neutral knob:
-# both GNOME's and KDE's power-mode UI read the daemon, so they will show "Performance".
+# We enable power-profiles-daemon ourselves rather than relying on the desktop to pull it
+# in: GNOME and KDE both enable it, but a bare compositor like niri does not, and without
+# the daemon the oneshot below fails at boot. Owning the dependency keeps this knob truly
+# desktop-neutral. ppd does not persist the selected profile across reboots (it starts at
+# "balanced"), so a oneshot service re-asserts "performance" on every boot, after the
+# daemon is up. GNOME's and KDE's power-mode UI read the same daemon, so they show
+# "Performance" too.
 #
 # We force the profile rather than set powerManagement.cpuFreqGovernor, because when ppd
 # is running it owns the CPU governor and would override a statically-set one. Working
@@ -18,6 +21,9 @@
     }:
     {
       config = lib.mkIf config.my.power.performance.enable {
+        # Own the daemon (see header): GNOME/KDE enable it, niri does not.
+        services.power-profiles-daemon.enable = true;
+
         systemd.services.power-profile-performance = {
           description = "Force power-profiles-daemon to the performance profile";
           # Needs the daemon and the system bus up before powerprofilesctl can talk to it.
