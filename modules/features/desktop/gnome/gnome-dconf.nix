@@ -42,13 +42,15 @@
           };
           # Night Light: GNOME's built-in f.lux equivalent (the right choice on Wayland,
           # where third-party gamma tools like redshift/gammastep cannot drive Mutter).
-          # Automatic schedule warms the screen from sunset to sunrise using the location
-          # from geoclue. 3000K night temperature is a comfortable warm; raise toward 4700
-          # for subtler, lower toward 2700 for warmer. uint32 per the schema.
+          # Held constant at 3100K all day: a manual (non-automatic) schedule with equal
+          # from/to is how GNOME expresses "always on" (the active window spans 24h).
+          # Lower the temperature toward 2700 for warmer, raise toward 4700 for subtler.
           "org/gnome/settings-daemon/plugins/color" = {
             night-light-enabled = true;
-            night-light-schedule-automatic = true;
-            night-light-temperature = lib.hm.gvariant.mkUint32 3000;
+            night-light-schedule-automatic = false;
+            night-light-schedule-from = 0.0;
+            night-light-schedule-to = 0.0;
+            night-light-temperature = lib.hm.gvariant.mkUint32 3100;
           };
         }
         // lib.optionalAttrs preventIdle {
