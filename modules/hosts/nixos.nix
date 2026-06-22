@@ -34,6 +34,11 @@
         # clarity. Set "plasma" for KDE Plasma 6.
         my.desktop.environment = "gnome";
 
+        # Gamut-map sRGB onto the wide-gamut LG panel so colors are not oversaturated, via
+        # GNOME 50's mutter sdr-native color mode (desktop/gnome/gnome-color-mode.nix).
+        # Experimental on NVIDIA; harmless if it ends up a no-op.
+        my.desktop.gnome.srgbColorMode.enable = true;
+
         # On-screen keyboard input monitor (showmethekey + wev). Temporary diagnostic while
         # working out the Cmd-style copy/paste remap: confirms which key/modifier the NuPhy
         # bottom row actually sends. Flip off once the keymap is settled.
