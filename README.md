@@ -97,8 +97,9 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options.nix + gnome.nix, plasma.nix (my.desktop.environment);
-│   │   │                      #   per-user session: gnome-dconf.nix, plasma-config.nix (plasma-manager)
+│   │   ├── desktop/           # options.nix, fonts.nix (desktop-neutral); per-DE subfolders:
+│   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle)
+│   │   │   └── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
@@ -206,7 +207,7 @@ layers.
 A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
 
 ```nix
-# modules/features/desktop/gnome.nix  (illustrative)
+# modules/features/desktop/gnome/gnome.nix  (illustrative)
 {
   flake.modules.nixos.desktop = { config, lib, ... }:
     let cfg = config.my.desktop;
@@ -291,7 +292,7 @@ module that reads any other system option through `osConfig` (for example
 `osConfig.my.desktop.environment` or `osConfig.my.power.*`) must default it with `or`:
 `osConfig.my.desktop.environment or "gnome"`. A bare access throws `attribute 'desktop'
 missing` and breaks the `homeConfigurations` output, since the stub has no such attribute.
-See the convention in §6 and the worked example in `desktop/gnome-dconf.nix`.
+See the convention in §6 and the worked example in `desktop/gnome/gnome-dconf.nix`.
 
 ### 5.5 Profiles, roles, and hosts
 
@@ -360,7 +361,7 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   for KDE (the prefer-a-module rule above), wired into Home Manager in `mkHost.nix` and
   `home.nix`. It seeds defaults while leaving KDE's System Settings editable, so it does not
   trip the read-only-symlink caveat in §6.3. The GNOME counterpart is plain `dconf.settings`
-  (`desktop/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
+  (`desktop/gnome/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
 - **Default `osConfig` reads in Home Manager modules.** A homeManager module that reads a
   system option beyond `my.roles` must use an `or` default
   (`osConfig.my.desktop.environment or "gnome"`), or the standalone `homeConfigurations`

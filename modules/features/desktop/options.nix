@@ -1,5 +1,5 @@
 # Desktop selection knob: one option, many desktop modules. Each desktop module
-# (gnome.nix, plasma.nix) gates its config on this value. Declared here (not in a
+# (gnome/gnome.nix, kde/plasma.nix) gates its config on this value. Declared here (not in a
 # specific desktop) so it is desktop-neutral and a new desktop can be added by adding
 # another enum value plus a module that gates on it.
 {

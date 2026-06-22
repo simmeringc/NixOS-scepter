@@ -1,5 +1,5 @@
 # KDE Plasma per-user session settings, via plasma-manager (programs.plasma.*). The KDE
-# counterpart of desktop/gnome-dconf.nix: when my.power.preventIdle.enable is set, KDE
+# counterpart of desktop/gnome/gnome-dconf.nix: when my.power.preventIdle.enable is set, KDE
 # never auto-suspends, blanks, dims, or locks from inactivity, and the power profile is
 # pinned to performance to match my.power.performance.enable (powerdevil reads the same
 # power-profiles-daemon that power/performance.nix forces).

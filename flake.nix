@@ -14,7 +14,7 @@
     };
 
     # Declarative KDE Plasma config (programs.plasma.*), used by the plasma desktop's
-    # session module (modules/features/desktop/plasma-config.nix). Follows our nixpkgs
+    # session module (modules/features/desktop/kde/plasma-config.nix). Follows our nixpkgs
     # and home-manager so it cannot drift onto a second copy of either.
     plasma-manager = {
       url = "github:nix-community/plasma-manager";

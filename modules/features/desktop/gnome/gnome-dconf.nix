@@ -10,7 +10,7 @@
 #     from inactivity. The system-level half lives in power/idle.nix; this is the GNOME half.
 #
 # Gated on the GNOME desktop, so it does not bind under Plasma (KDE manages its own theming
-# and idle via desktop/plasma-config.nix). Switching the host to plasma leaves these inert;
+# and idle via desktop/kde/plasma-config.nix). Switching the host to plasma leaves these inert;
 # switching back to GNOME re-asserts them on the next activation.
 #
 # osConfig reads use `or` defaults: in the standalone Home Manager path (README.md §5.4) the

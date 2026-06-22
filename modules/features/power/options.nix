@@ -1,6 +1,6 @@
 # Power-policy options: desktop-neutral knobs a host flips. The implementations live
 # beside this file (performance.nix, idle.nix) and in the per-desktop session modules
-# (desktop/gnome-dconf.nix, desktop/plasma-config.nix), all gating on these. Declared
+# (desktop/gnome/gnome-dconf.nix, desktop/kde/plasma-config.nix), all gating on these. Declared
 # here (not in a specific impl) so the namespace is one place, mirroring desktop/options.nix.
 {
   flake.modules.nixos.power =
@@ -23,8 +23,8 @@
           description = ''
             Never auto-suspend, blank the screen, or lock from inactivity. Spans layers:
             a logind backstop (idle.nix) plus the active desktop's session settings
-            (GNOME dconf in desktop/gnome-dconf.nix, KDE powerdevil/kscreenlocker in
-            desktop/plasma-config.nix). Manual suspend/lock stay available; only the
+            (GNOME dconf in desktop/gnome/gnome-dconf.nix, KDE powerdevil/kscreenlocker in
+            desktop/kde/plasma-config.nix). Manual suspend/lock stay available; only the
             inactivity-triggered actions are disabled.
           '';
         };
