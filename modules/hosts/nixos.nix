@@ -31,6 +31,12 @@
         # The workstation profile already defaults this to "gnome"; stated explicitly for
         # clarity. Set "plasma" for KDE Plasma 6.
         my.desktop.environment = "gnome";
+
+        # Desktop power policy (see modules/features/power/). This workstation stays awake
+        # and at full speed: always the high-performance profile, and never auto-suspend,
+        # blank, or lock from inactivity. Applies under whichever desktop is active.
+        my.power.performance.enable = true;
+        my.power.preventIdle.enable = true;
       }
     ];
   };

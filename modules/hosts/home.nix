@@ -40,6 +40,9 @@ in
     };
 
     modules = builtins.attrValues config.flake.modules.homeManager ++ [
+      # plasma-manager module, same as the integrated path (mkHost.nix). Inert here unless a
+      # plasma host enables it; standalone keeps it available without forcing KDE config.
+      inputs.plasma-manager.homeModules.plasma-manager
       {
         # Standalone HM must be told who and where it manages; the integrated path gets this
         # from the NixOS user instead. Override homeDirectory on macOS (/Users/<user>).

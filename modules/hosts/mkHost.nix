@@ -64,8 +64,12 @@
                 # file would clobber it. Without this, a stray ~/.config file fails activation
                 # and silently breaks the user session at login.
                 backupFileExtension = "backup";
-                # Every homeManager-class dendritic module, into the primary user.
-                users.simmeringc.imports = builtins.attrValues config.flake.modules.homeManager;
+                # Every homeManager-class dendritic module, into the primary user. The
+                # plasma-manager module is appended so desktop/plasma-config.nix can use
+                # programs.plasma.*; it is inert unless that module enables it (plasma host).
+                users.simmeringc.imports = builtins.attrValues config.flake.modules.homeManager ++ [
+                  inputs.plasma-manager.homeModules.plasma-manager
+                ];
               };
             }
           )

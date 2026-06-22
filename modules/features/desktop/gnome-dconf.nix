@@ -1,25 +1,35 @@
-# GNOME per-user session settings (dconf). Pins the cursor and icon themes and enables
-# fractional-scaling support, so a session restart cannot silently fall back to a theme
-# that is not installed.
+# GNOME per-user session settings (dconf). Two concerns, both keyed off system state:
 #
-# This is the durable form of the runtime fixes applied after the KDE -> GNOME switch:
-# Plasma had left `breeze_cursors`/`breeze` selected in dconf, and GNOME ships only
-# Adwaita, so those stale values produced a broken cursor and missing icons. Pinning them
-# here means any future desktop restart re-asserts a theme that is actually installed.
+#  1. Theme pinning (always): cursor and icon themes pinned to Adwaita, plus fractional
+#     scaling enabled. This is the durable form of the runtime fix after the KDE -> GNOME
+#     switch left Plasma's breeze_cursors/breeze selected; GNOME ships only Adwaita, so the
+#     stale values produced a broken cursor and missing icons. Pinning them means a session
+#     restart re-asserts a theme that is actually installed.
 #
-# Gated on the GNOME desktop via osConfig, so it does NOT bind under Plasma. Switching the
-# host to my.desktop.environment = "plasma" leaves KDE free to manage its own theming
-# (Plasma ships and selects breeze itself); switching back to GNOME re-asserts these on the
-# next activation. That symmetry is the point: the pins fix GNOME without fighting KDE.
+#  2. Idle behavior (when my.power.preventIdle.enable): never auto-suspend, blank, or lock
+#     from inactivity. The system-level half lives in power/idle.nix; this is the GNOME half.
+#
+# Gated on the GNOME desktop, so it does not bind under Plasma (KDE manages its own theming
+# and idle via desktop/plasma-config.nix). Switching the host to plasma leaves these inert;
+# switching back to GNOME re-asserts them on the next activation.
+#
+# osConfig reads use `or` defaults: in the standalone Home Manager path (README.md §5.4) the
+# injected osConfig stub carries only my.roles, not my.desktop / my.power, so a bare
+# osConfig.my.desktop.environment would throw "attribute missing" and break the
+# homeConfigurations output. Defaulting keeps standalone evaluating (desktop assumed GNOME,
+# idle policy off unless a NixOS host opts in). See the convention note in README.md §6.
 #
 # Per-monitor display scale (e.g. 150% on a 4K panel) is deliberately NOT set here: it is
-# hardware-specific and GNOME stores it in ~/.config/monitors.xml, which stays runtime
-# state rather than something baked per-host into the config.
+# hardware-specific and GNOME stores it in ~/.config/monitors.xml, which stays runtime state.
 {
   flake.modules.homeManager.gnome-dconf =
     { osConfig, lib, ... }:
+    let
+      onGnome = (osConfig.my.desktop.environment or "gnome") == "gnome";
+      preventIdle = osConfig.my.power.preventIdle.enable or false;
+    in
     {
-      config = lib.mkIf (osConfig.my.desktop.environment == "gnome") {
+      config = lib.mkIf onGnome {
         dconf.settings = {
           "org/gnome/desktop/interface" = {
             cursor-theme = "Adwaita";
@@ -29,6 +39,25 @@
           # are offered and persist. Without this, GNOME only exposes 100%/200%.
           "org/gnome/mutter" = {
             experimental-features = [ "scale-monitor-framebuffer" ];
+          };
+        }
+        // lib.optionalAttrs preventIdle {
+          # Never suspend on idle, on AC or battery ("nothing" = take no action).
+          "org/gnome/settings-daemon/plugins/power" = {
+            sleep-inactive-ac-type = "nothing";
+            sleep-inactive-battery-type = "nothing";
+            sleep-inactive-ac-timeout = 0;
+            sleep-inactive-battery-timeout = 0;
+            idle-dim = false; # do not dim the screen on idle either
+          };
+          # Never blank the screen (idle-delay 0 = never). uint32 per the schema.
+          "org/gnome/desktop/session" = {
+            idle-delay = lib.hm.gvariant.mkUint32 0;
+          };
+          # Never auto-activate the screensaver or lock from inactivity.
+          "org/gnome/desktop/screensaver" = {
+            idle-activation-enabled = false;
+            lock-enabled = false;
           };
         };
       };

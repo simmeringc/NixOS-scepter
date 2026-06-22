@@ -39,7 +39,8 @@ config into shared modules.
 | Disk | single NVMe, `ext4` root and `vfat` `/boot` |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | GNOME (Wayland) via GDM; KDE Plasma 6 selectable via `my.desktop.environment`. PipeWire audio |
+| Desktop | GNOME (Wayland) via GDM; KDE Plasma 6 selectable via `my.desktop.environment` (KDE config via `plasma-manager`). PipeWire audio |
+| Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: always high-performance profile, never auto-suspend/blank/lock from inactivity |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -95,7 +96,9 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options.nix + gnome.nix, plasma.nix (my.desktop.environment)
+│   │   ├── desktop/           # options.nix + gnome.nix, plasma.nix (my.desktop.environment);
+│   │   │                      #   per-user session: gnome-dconf.nix, plasma-config.nix (plasma-manager)
+│   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
 │   │   ├── dev/               # zed.nix, ghostty.nix, zsh.nix, git.nix, lazygit.nix, tmux.nix, ...
@@ -282,6 +285,13 @@ decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, §5.5)
 **standalone** path there is no system config, so `home.nix` injects a stub `osConfig` (both
 roles on) via `extraSpecialArgs`; set `graphical = false` there for a headless target.
 
+The stub carries **only `my.roles`**, not the rest of the `my.*` namespace. So a Home Manager
+module that reads any other system option through `osConfig` (for example
+`osConfig.my.desktop.environment` or `osConfig.my.power.*`) must default it with `or`:
+`osConfig.my.desktop.environment or "gnome"`. A bare access throws `attribute 'desktop'
+missing` and breaks the `homeConfigurations` output, since the stub has no such attribute.
+See the convention in §6 and the worked example in `desktop/gnome-dconf.nix`.
+
 ### 5.5 Profiles, roles, and hosts
 
 A host should not flip fifteen feature toggles. Instead it picks a **profile**, and the
@@ -345,6 +355,15 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 - **Keep user software at the user level.** Install user apps as
   `flake.modules.homeManager.*` features; use a system-level `programs.*` (nixos class)
   only when it genuinely must be system-wide.
+- **Manage KDE Plasma config with `plasma-manager`.** It is the `programs.plasma.*` module
+  for KDE (the prefer-a-module rule above), wired into Home Manager in `mkHost.nix` and
+  `home.nix`. It seeds defaults while leaving KDE's System Settings editable, so it does not
+  trip the read-only-symlink caveat in §6.3. The GNOME counterpart is plain `dconf.settings`
+  (`desktop/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
+- **Default `osConfig` reads in Home Manager modules.** A homeManager module that reads a
+  system option beyond `my.roles` must use an `or` default
+  (`osConfig.my.desktop.environment or "gnome"`), or the standalone `homeConfigurations`
+  output (§5.4) fails to evaluate. The stub `osConfig` there only defines `my.roles`.
 - **Composition with `mkDefault` / `mkForce`.** Features set sane defaults with
   `lib.mkDefault`; hosts override with plain values; use `mkForce` only when you must
   and leave a comment saying why.
@@ -516,7 +535,8 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
 ## 8. Toolchain and inputs
 
 **Core:** flakes, the NixOS module system, `flake-parts`, `import-tree` (vic), the
-dendritic pattern, Home Manager (as a NixOS module).
+dendritic pattern, Home Manager (as a NixOS module), and `plasma-manager` (declarative
+KDE Plasma config; inert unless a host selects the plasma desktop).
 
 **Staged (not yet in `flake.nix`; added with `follows = "nixpkgs"` when its step lands,
 features start disabled):**

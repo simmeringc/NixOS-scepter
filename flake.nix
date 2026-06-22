@@ -12,6 +12,15 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Declarative KDE Plasma config (programs.plasma.*), used by the plasma desktop's
+    # session module (modules/features/desktop/plasma-config.nix). Follows our nixpkgs
+    # and home-manager so it cannot drift onto a second copy of either.
+    plasma-manager = {
+      url = "github:nix-community/plasma-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
   };
 
   # Thin entrypoint: hand the whole modules/ tree to import-tree.
