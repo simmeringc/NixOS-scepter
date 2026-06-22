@@ -39,7 +39,7 @@ config into shared modules.
 | Disk | single NVMe, `ext4` root and `vfat` `/boot` |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | niri (scrollable-tiling Wayland compositor) + Noctalia shell, via SDDM; KDE Plasma 6 (config via `plasma-manager`) and GNOME also selectable via `my.desktop.environment`. PipeWire audio |
+| Desktop | niri (scrollable-tiling Wayland compositor) + Noctalia shell, via greetd + tuigreet; KDE Plasma 6 (config via `plasma-manager`, SDDM) and GNOME (GDM) also selectable via `my.desktop.environment`. PipeWire audio |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: always high-performance profile, never auto-suspend/blank/lock from inactivity |
 | Peripherals | Bluetooth (`my.hardware.bluetooth.enable`) + Logitech/Solaar (`my.hardware.logitech.enable`) for the MX Master mouse |
 | nixpkgs | `nixos-unstable` |
@@ -100,7 +100,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── desktop/           # options.nix, fonts.nix, input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
 │   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light) + gnome-background.nix (wallpaper)
 │   │   │   ├── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
-│   │   │   └── niri/          #   niri.nix (programs.niri/SDDM) + niri-session.nix (HM: Noctalia shell + polkit agent) + config.kdl (out-of-store symlink, hot-reloaded)
+│   │   │   └── niri/          #   niri.nix (programs.niri + greetd/tuigreet) + niri-session.nix (HM: Noctalia shell, swaybg wallpaper, polkit agent, all as restartable user services) + config.kdl (out-of-store symlink, hot-reloaded)
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix

@@ -1,17 +1,29 @@
 # niri user session, via Home Manager. The niri counterpart of kde/plasma-config.nix and
 # gnome/gnome-dconf.nix: the per-user pieces of the niri desktop. Gated on the niri desktop,
-# so it is inert under gnome/plasma. The osConfig read uses an `or` default for the standalone
+# so it is inert under gnome/plasma. The osConfig reads use `or` defaults for the standalone
 # Home Manager path (README.md §5.4, §6), same reason as the other session modules.
 #
-# Three concerns, all specific to running niri:
-#   1. Noctalia, the session shell (bar, launcher, notifications, wallpaper, lock, OSD). Its own
-#      settings are TOML the app rewrites live (GUI-managed, hot-reloaded), so they are left
-#      app-managed (README.md §6.3); only the package is declared here. niri spawns it at
-#      startup (see config.kdl).
-#   2. The niri config (config.kdl), linked as an OUT-OF-STORE symlink straight to the repo
+# Every long-lived piece runs as a systemd user service bound to graphical-session.target with
+# Restart=on-failure, NOT as a niri spawn-at-startup. A service logs to the journal and
+# self-heals, so a crash is visible and recovered. This matters because niri's empty backdrop
+# is solid grey: when the shell died silently under spawn-at-startup, the result was an
+# unrecoverable "grey screen" with no logs. Services plus the swaybg floor (concern 2) make
+# that state impossible to reach.
+#
+# Four concerns, all specific to running niri:
+#   1. Noctalia, the session shell (bar, launcher, notifications, lock, OSD). Its own settings
+#      are TOML the app rewrites live (GUI-managed, hot-reloaded), so they stay app-managed
+#      (README.md §6.3); only the package and its service are declared here. The launcher/lock
+#      keybinds drive it over Noctalia's IPC from config.kdl; if a bind does nothing, confirm
+#      the IPC verbs against the running service with `noctalia-shell ipc show`.
+#   2. swaybg paints my.desktop.wallpaper as a guaranteed background: the safety net. Even if
+#      Noctalia is down, the screen shows the wallpaper, never bare grey. If Noctalia also draws
+#      a wallpaper it simply stacks on top; swaybg is the floor. (Reuses the desktop-neutral
+#      my.desktop.wallpaper from desktop/wallpaper/wallpaper.nix, the same image GNOME uses.)
+#   3. The niri config (config.kdl), linked as an OUT-OF-STORE symlink straight to the repo
 #      working-tree file so niri's hot-reload picks up edits with no rebuild (README.md §6.3,
 #      mirroring ai/claude/claude-code.nix). Validate edits with `niri validate`.
-#   3. A graphical polkit agent. programs.niri enables only the polkit framework, not an agent,
+#   4. A graphical polkit agent. programs.niri enables only the polkit framework, not an agent,
 #      so privileged prompts (NetworkManager, removable-media mounts) would have nowhere to
 #      appear. Run polkit-gnome as a user service bound to the graphical session.
 {
@@ -25,29 +37,51 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      # null in the standalone HM path (the stub osConfig carries only my.roles, README.md §6);
+      # then the swaybg service is dropped, matching gnome-background.nix's null handling.
+      wallpaper = osConfig.my.desktop.wallpaper or null;
+
+      # A user service that is part of the graphical session: start it once niri's session is
+      # up, keep it running, and log to the journal. Shared by all three services below.
+      graphicalService = description: execStart: {
+        Unit = {
+          Description = description; # capital D: systemd unit keys are case-sensitive
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+        Service = {
+          ExecStart = execStart;
+          Restart = "on-failure";
+          RestartSec = 1;
+        };
+      };
     in
     {
       config = lib.mkIf onNiri {
-        # Session shell. The terminal (ghostty) and wpctl (pipewire) come from their own
-        # modules; noctalia-shell is the niri-specific addition.
-        home.packages = [ pkgs.noctalia-shell ];
+        # Session shell + wallpaper tool. The terminal (ghostty) and wpctl (pipewire) come from
+        # their own modules; noctalia-shell and swaybg are the niri-specific additions.
+        # noctalia-shell must be on PATH too: the IPC keybinds in config.kdl spawn it by name.
+        home.packages = [
+          pkgs.noctalia-shell
+          pkgs.swaybg
+        ];
 
         # Live-edited working-tree config; niri hot-reloads it. Assumes this repo is at ~/nixos.
         xdg.configFile."niri/config.kdl".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/config.kdl";
 
-        # Graphical polkit authentication agent (see header, concern 3).
-        systemd.user.services.polkit-gnome-authentication-agent-1 = {
-          Unit = {
-            Description = "polkit-gnome authentication agent";
-            PartOf = [ "graphical-session.target" ];
-            After = [ "graphical-session.target" ];
-          };
-          Install.WantedBy = [ "graphical-session.target" ];
-          Service = {
-            ExecStart = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
-            Restart = "on-failure";
-          };
+        systemd.user.services = {
+          # 1. Session shell (see header, concern 1).
+          noctalia-shell = graphicalService "Noctalia desktop shell (niri session)" "${pkgs.noctalia-shell}/bin/noctalia-shell";
+
+          # 4. Graphical polkit authentication agent (see header, concern 4).
+          polkit-gnome-authentication-agent-1 = graphicalService "polkit-gnome authentication agent" "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
+        }
+        # 2. Wallpaper safety net (see header, concern 2). swaybg with no -o applies the image
+        # to every output; --mode fill scales to cover. Dropped when no wallpaper is set.
+        // lib.optionalAttrs (wallpaper != null) {
+          swaybg = graphicalService "swaybg wallpaper (niri session)" "${pkgs.swaybg}/bin/swaybg --mode fill --image ${wallpaper}";
         };
       };
     };

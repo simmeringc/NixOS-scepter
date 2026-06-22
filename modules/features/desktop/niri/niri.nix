@@ -7,36 +7,39 @@
 # the polkit framework, the swaylock PAM service, and dconf. It leaves XWayland off, so legacy
 # X11-only apps need xwayland-satellite (add later only if a specific app needs it).
 #
-# This module owns just the system layer. The user session (the Noctalia shell, the niri
-# config, and a polkit auth agent, which programs.niri does not provide) lives in
-# niri-session.nix. The wallpaper is owned by Noctalia (app-managed state, README.md §6.3),
-# not my.desktop.wallpaper.
+# This module owns just the system layer. The user session (the Noctalia shell, the wallpaper,
+# the niri config, and a polkit auth agent, which programs.niri does not provide) lives in
+# niri-session.nix.
 #
-# Login manager stays SDDM, shared with the plasma desktop and DE-neutral; programs.niri adds
-# the niri entry to its session list. The NVIDIA Wayland environment is handled centrally by
-# hardware/nvidia.nix, so nothing GPU-specific is needed here.
-#
-# Unlike plasma6 (which enables an X server implicitly), niri pulls in no X server, so SDDM
-# would have no greeter backend (it requires either an X server or its experimental Wayland
-# greeter). We enable services.xserver purely for the SDDM greeter: the X11 greeter is the
-# stable choice on this NVIDIA host (same call plasma.nix documents). The niri session itself
-# is pure Wayland, and programs.niri still keeps Xwayland off for apps (see header).
+# Login manager: greetd + tuigreet, not SDDM. niri is pure Wayland and pulls in no X server, so
+# SDDM had to spin up a whole Xorg stack (an X server plus the NVIDIA X11 driver) just to paint
+# its greeter, the stable path SDDM needs on this NVIDIA host. That greeter also disagreed with
+# niri on connector names (it saw the monitor as DP-4, niri as DP-3). greetd needs none of that:
+# tuigreet draws a small text login directly on a VT and launches niri-session on Wayland. It is
+# lighter, Wayland-native, and a VT switch (Ctrl+Alt+F-key) stays a real escape hatch if a
+# session ever breaks. The NVIDIA Wayland environment is handled centrally by hardware/nvidia.nix.
 {
   flake.modules.nixos.desktop =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       config = lib.mkIf (config.my.desktop.environment == "niri") {
         programs.niri.enable = true;
 
-        services = {
-          displayManager.sddm.enable = true;
-          xserver = {
-            enable = true; # greeter backend only; niri runs Wayland (see header)
-            # Keyboard layout for the greeter/session (same knob gnome.nix and plasma.nix use).
-            xkb = {
-              layout = "us";
-              variant = "";
-            };
+        # greetd with the tuigreet front-end. tuigreet runs on the console (no X, no Qt) and
+        # launches niri-session, the systemd-managed session that programs.niri registers.
+        # --time shows a clock; --remember keeps the last username. Only the niri session is
+        # installed on this host (the gnome/plasma modules are gated off when niri is selected),
+        # so launching it directly via --cmd is unambiguous; no session picker is needed.
+        services.greetd = {
+          enable = true;
+          settings.default_session = {
+            command = "${pkgs.greetd.tuigreet}/bin/tuigreet --time --remember --cmd niri-session";
+            user = "greeter";
           };
         };
       };

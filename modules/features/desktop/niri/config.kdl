@@ -6,8 +6,11 @@
 // rebuild. Edit this file in the repo; validate any change with `niri validate` before commit.
 //
 // niri owns only the compositor and keybinds. The session shell (top bar, app launcher,
-// notifications, wallpaper, lock screen, OSD) is Noctalia, spawned at startup below. A polkit
-// agent runs as a systemd user service from niri-session.nix, not here.
+// notifications, lock screen, OSD) is Noctalia; the wallpaper is swaybg; a polkit agent runs
+// alongside. All three are systemd user services from niri-session.nix, NOT spawn-at-startup
+// here, so they log to the journal and restart on failure. niri's empty backdrop is solid
+// grey, so a silently-dead shell used to look like a stuck "grey screen"; running them as
+// supervised services (plus swaybg as a guaranteed wallpaper floor) prevents that.
 
 input {
     keyboard {
@@ -23,8 +26,8 @@ input {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
-// Session shell: Noctalia provides the bar, launcher, notifications, wallpaper, lock, and OSD.
-spawn-at-startup "noctalia-shell"
+// The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
+// services started from niri-session.nix, so nothing is spawned at startup here (see header).
 
 binds {
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
