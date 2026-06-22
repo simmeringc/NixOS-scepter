@@ -30,12 +30,15 @@
       # Noctalia color scheme, declared here (not in the desktop-neutral options.nix) because
       # it is Noctalia-specific: only the niri session consumes it. niri-session.nix pushes this
       # into Noctalia over IPC on each login, so the repo wins over the GUI (README.md §6.3),
-      # the same pattern as my.desktop.wallpaper. Values are the predefined schemes that ship in
-      # the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
+      # the same pattern as my.desktop.wallpaper. Most values are the predefined schemes that ship
+      # in the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
+      # Catppuccin-Blue is a custom scheme this repo ships (noctalia-colorschemes.nix): Mocha with
+      # a blue accent to match the GTK theme.
       options.my.desktop.niri.colorScheme = lib.mkOption {
         type = lib.types.enum [
           "Ayu"
           "Catppuccin"
+          "Catppuccin-Blue"
           "Dracula"
           "Eldritch"
           "Gruvbox"
@@ -46,7 +49,7 @@
           "Tokyo-Night"
         ];
         default = "Noctalia-default";
-        description = "Predefined Noctalia color scheme, applied over IPC on each niri login.";
+        description = "Noctalia color scheme, applied over IPC on each niri login. Predefined names ship in the package; Catppuccin-Blue is shipped by this repo.";
       };
 
       config = lib.mkIf (config.my.desktop.environment == "niri") {

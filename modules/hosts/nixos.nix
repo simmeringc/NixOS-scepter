@@ -34,9 +34,10 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
-        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Catppuccin
-        # (Mocha) is a soft pastel dark palette.
-        my.desktop.niri.colorScheme = "Catppuccin";
+        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Catppuccin-Blue
+        # is this repo's custom Mocha-with-blue-accent scheme (noctalia-colorschemes.nix), matching
+        # the GTK/Thunar theme's blue accent.
+        my.desktop.niri.colorScheme = "Catppuccin-Blue";
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
