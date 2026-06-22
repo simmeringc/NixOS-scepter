@@ -39,6 +39,15 @@
             autoLock = false;
             lockOnResume = false;
           };
+
+          # Night Color: KDE's built-in f.lux equivalent (the GNOME Night Light counterpart).
+          # Automatic warms the screen from sunset to sunrise using geoclue; 3000K at night
+          # matches the GNOME side (desktop/gnome/gnome-dconf.nix).
+          kwin.nightLight = {
+            enable = true;
+            mode = "automatic";
+            temperature.night = 3000;
+          };
         };
       };
     };

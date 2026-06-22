@@ -98,7 +98,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
 │   │   ├── desktop/           # options.nix, fonts.nix (desktop-neutral); per-DE subfolders:
-│   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle)
+│   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light)
 │   │   │   └── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
