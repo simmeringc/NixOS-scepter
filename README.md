@@ -550,6 +550,13 @@ nix develop -c nvd diff /run/current-system ./result   # prettier, needs dev she
 
 # Dev shell (nixd, statix, deadnix, nvd):
 nix develop
+
+# Garbage collection. A weekly automatic GC runs already (base/nix.nix), but it is
+# generation-preserving: it frees dead store paths only and never deletes a bootable
+# generation. Pruning old generations is always a deliberate manual act:
+sudo nix-collect-garbage --delete-older-than 30d   # drop generations older than 30 days
+sudo nix-collect-garbage -d                        # drop ALL old generations (keep current)
+nix-store --optimise                               # one-off dedupe of the existing store
 ```
 
 ---
