@@ -86,6 +86,12 @@ binds {
     Mod+Shift+WheelScrollDown { focus-column-right; }
     Mod+Shift+WheelScrollUp   { focus-column-left; }
 
+    // MX Master thumb wheel (horizontal scroll) focuses columns directly, no modifier.
+    // These are bare wheel binds, so niri captures horizontal scroll globally instead of
+    // passing it to apps; acceptable because the thumb wheel is rarely used in-app.
+    WheelScrollRight { focus-column-right; }
+    WheelScrollLeft  { focus-column-left; }
+
     Mod+F       { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
     Mod+Ctrl+F  { expand-column-to-available-width; }
