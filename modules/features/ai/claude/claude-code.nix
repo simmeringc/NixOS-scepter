@@ -7,11 +7,13 @@
 # Leaving `settings` and `marketplaces` unset means this module does not write the user's
 # settings.json, so the app keeps managing theme/model/permissions live.
 #
-# The one setting we DO fix declaratively is the statusline, via Claude Code's system "managed
-# settings" policy file (/etc/claude-code/managed-settings.json, the nixos-class block below).
-# Managed settings MERGE and override only the keys they define, so statusLine is pinned by Nix
-# while the user's own settings.json stays app-managed and live. This is a cross-layer feature
-# (README.md §5.3): the homeManager block installs the script, the nixos block sets the policy.
+# What we DO fix declaratively are policy bits and the statusline, via Claude Code's system
+# "managed settings" file (/etc/claude-code/managed-settings.json, the nixos-class block below):
+# no Co-Authored-By trailer, skip the dangerous-mode prompt, and the statusline command. Managed
+# settings MERGE and override only the keys they define, so these are pinned by Nix while the
+# user's own settings.json (model, theme, permissions) stays app-managed and live. This is a
+# cross-layer feature (README.md §5.3): the homeManager block installs the script, the nixos
+# block sets the policy.
 #
 # The package is pinned here (via programs.claude-code), not in the baseline.
 #
@@ -86,6 +88,12 @@
     {
       config = lib.mkIf config.my.roles.cli {
         environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
+          # Only stable "always true, everywhere" policy belongs here, since managed settings
+          # override the matching keys for good (the user cannot toggle them live). Volatile
+          # preferences (model, theme, permissions) stay out, in the app-managed settings.json,
+          # so /model, /config, and permission prompts keep saving.
+          includeCoAuthoredBy = false; # enforce the no-AI-attribution commit rule (CLAUDE.md) in-tool
+          skipDangerousModePermissionPrompt = true; # stable preference, reproducible on every host
           statusLine = {
             type = "command";
             command = "$HOME/.claude/scripts/statusline.sh";
