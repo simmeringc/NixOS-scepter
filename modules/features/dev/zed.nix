@@ -5,8 +5,10 @@
 # writable, so Zed can still persist in-app changes on top of our declared defaults.
 # Set it to false for a fully locked, read-only settings.json.
 #
-# This is the scaffold: the package is wired and each config section is ready to fill.
-# Empty sections are no-ops, so the build stays identical until we add settings.
+# userSettings below were synced from the in-app GUI (~/.config/zed/settings.json) so the
+# preferences are reproducible. To capture future GUI tweaks, copy the new keys from that
+# file into userSettings here. The remaining sections (keymaps, extensions, extraPackages)
+# stay empty scaffolds and are no-ops until filled.
 #
 # Gated on the graphical role (GUI editor); reads it via osConfig. See profiles/profiles.nix.
 {
@@ -23,12 +25,22 @@
           enable = true;
           package = pkgs.zed-editor;
 
-          # Base settings, deep-merged into settings.json. Examples:
-          #   theme = "One Dark";
-          #   vim_mode = true;
-          #   buffer_font_size = 14;
-          #   telemetry = { metrics = false; diagnostics = false; };
-          userSettings = { };
+          # Base settings, deep-merged into settings.json. Synced from the Zed GUI.
+          userSettings = {
+            ui_font_size = 16;
+            buffer_font_size = 15;
+            theme = {
+              mode = "dark";
+              light = "One Light";
+              dark = "One Dark";
+            };
+            telemetry = {
+              metrics = false;
+              diagnostics = false;
+              anthropic_retention = false;
+            };
+            session.trust_all_worktrees = true;
+          };
 
           # Keybindings (keymap.json). Each entry is { context = "..."; bindings = { ... }; }.
           userKeymaps = [ ];
