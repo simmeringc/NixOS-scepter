@@ -57,6 +57,7 @@
             la = "eza -la --group-directories-first --icons --git";
             tree = "eza --tree --icons";
             cat = "bat --paging=never";
+            lg = "lazygit"; # git TUI (dev/lazygit.nix)
           };
 
           # initContent is the current Home Manager hook (replaced initExtra). Keep it small:
