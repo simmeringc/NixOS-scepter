@@ -1,16 +1,23 @@
-# Dynamic generation naming. Stamp each system generation's boot-menu label with a
-# readable identity (date, host, profile, roles, desktop), and record the flake's git
-# commit so `nixos-rebuild list-generations` maps a generation back to a commit.
+# Dynamic generation naming. Sets each generation's boot-menu label (which also becomes
+# the system derivation name) to a readable identity, and records the flake's git commit
+# so `nixos-rebuild list-generations` maps a generation back to a commit.
 #
-# The date is mm-dd-yy taken from the flake's lastModifiedDate (the building commit's
-# date, or the current time when the tree is dirty). It is pure when committed, so this
-# needs no --impure; a dirty tree stamps "now" and therefore rebuilds each time, which is
-# the expected behavior for an uncommitted build.
+# Label format (order is deliberate; generations already list newest-first by number, so
+# the timestamp is for readability, not for sorting, hence mm-dd-yy is kept):
 #
-# We set system.nixos.label directly rather than system.nixos.tags, because tags are
-# sorted into the label and we want this exact component order. The label charset is
-# limited to [A-Za-z0-9:_.-], so every component below uses only those characters (roles
-# are separate parts, not joined with a "+").
+#   <mm-dd-yy>_<HHhMMmSSs>-<host>-<profile>-<desktop>-<release>
+#   e.g. 06-22-26_18h30m45s-nixos-workstation-gnome-26.11
+#
+# - Timestamp comes from the flake lastModifiedDate (the building commit's time, in UTC,
+#   or now when the tree is dirty), so it is pure when committed and needs no --impure.
+# - Time uses h/m/s separators, not "HH:MM:SS", because the label becomes part of the Nix
+#   store path and ":" is not a legal store-path character.
+# - Roles are intentionally dropped: a profile implies its roles (workstation => graphical
+#   + cli), so listing both is redundant.
+# - The release is system.nixos.release (tracks nixpkgs, e.g. 26.11 on unstable), which is
+#   distinct from system.stateVersion.
+# - The label is set directly, not via system.nixos.tags, to keep this exact component
+#   order; tags get sorted.
 {
   flake.modules.nixos.generations =
     {
@@ -20,11 +27,12 @@
       ...
     }:
     let
-      ts = inputs.self.lastModifiedDate; # "YYYYMMDDHHMMSS"
-      date = "${builtins.substring 4 2 ts}-${builtins.substring 6 2 ts}-${builtins.substring 2 2 ts}";
+      ts = inputs.self.lastModifiedDate; # "YYYYMMDDHHMMSS", UTC
+      part = start: builtins.substring start 2 ts;
+      # mm-dd-yy_HHhMMmSSs
+      stamp = "${part 4}-${part 6}-${part 2}_${part 8}h${part 10}m${part 12}s";
 
-      # The single enabled profile (workstation/server), or a marker when a host runs off
-      # profile by setting roles directly.
+      # The single enabled profile, or a marker when a host runs off profile.
       profile =
         if config.my.profiles.workstation.enable then
           "workstation"
@@ -32,22 +40,15 @@
           "server"
         else
           "noprofile";
-
-      # Active roles, each its own label part.
-      roles =
-        lib.optional config.my.roles.graphical "graphical" ++ lib.optional config.my.roles.cli "cli";
-
-      parts = [
-        date
-        config.networking.hostName
-        profile
-      ]
-      ++ roles
-      ++ [ config.my.desktop.environment ];
     in
     {
-      # Boot-menu label, for example: 06-21-26-nixos-workstation-graphical-cli-gnome
-      system.nixos.label = lib.concatStringsSep "-" parts;
+      system.nixos.label = lib.concatStringsSep "-" [
+        stamp
+        config.networking.hostName
+        profile
+        config.my.desktop.environment
+        config.system.nixos.release
+      ];
 
       # Full git commit in `nixos-rebuild list-generations` (Configuration Revision).
       system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or "dirty";
