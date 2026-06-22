@@ -20,6 +20,8 @@
         # Host hardware and services. These are explicit per host, not implied by the
         # profile (another workstation may have no NVIDIA GPU, no VMs, etc.).
         my.hardware.nvidia.enable = true; # RTX 50-series (Blackwell)
+        my.hardware.bluetooth.enable = true; # BlueZ stack (pair the MX Master mouse, etc.)
+        my.hardware.logitech.enable = true; # Solaar + receiver support for the MX Master
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
 

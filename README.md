@@ -41,6 +41,7 @@ config into shared modules.
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
 | Desktop | GNOME (Wayland) via GDM; KDE Plasma 6 selectable via `my.desktop.environment` (KDE config via `plasma-manager`). PipeWire audio |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: always high-performance profile, never auto-suspend/blank/lock from inactivity |
+| Peripherals | Bluetooth (`my.hardware.bluetooth.enable`) + Logitech/Solaar (`my.hardware.logitech.enable`) for the MX Master mouse |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -106,7 +107,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── ai/                # claude/ (claude-code.nix + CLAUDE.md), handy.nix
 │   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
-│   │   ├── hardware/          # nvidia.nix (my.hardware.nvidia.enable); more vendors planned
+│   │   ├── hardware/          # nvidia.nix, bluetooth.nix, logitech.nix (my.hardware.*.enable)
 │   │   ├── security/          # (planned) firewall, hardening, sops/luks/lanzaboote
 │   │   └── storage/           # (planned) disko profiles, impermanence
 │   │
