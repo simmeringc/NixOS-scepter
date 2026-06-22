@@ -75,3 +75,55 @@ consistent across projects.
   - **Changes:** the notable changes, as bullets.
   - **Testing:** how it was verified (commands run and their result).
   - **Notes:** follow-ups, risks, or out-of-scope items (optional).
+
+### Git safety
+
+- Before yielding with uncommitted changes, say so explicitly and list the files. I hop
+  branches and hard-reset often; uncommitted work gets lost. At a clear checkpoint, commit it
+  (on a feature branch, never main/staging).
+- Never run branch- or history-changing git without asking first: switching branches,
+  `reset --hard`, `stash`, `clean`, `rebase`, force-push. Reading git state is always fine.
+
+## Skills
+
+All skills live flat at `~/.claude/skills/<name>/SKILL.md`. The Claude Code loader requires
+this: it does not recurse into subdirectories. Naming convention: `<category>-<skill>` (for
+example `workflow-implement`, `planning-bug`). The prefix groups related skills
+alphabetically when listed. Directory-based categorization does not load.
+
+The skills are managed by Home Manager from the nixos repo (out-of-store symlink, like this
+file), at `modules/features/ai/claude/skills/`. Add or edit a skill there and it takes effect
+immediately; commit so the backup stays current. The statusline script lives beside them at
+`modules/features/ai/claude/scripts/statusline.sh` (set `statusLine` in settings.json to use
+it).
+
+### graphify
+
+**graphify** (`~/.claude/skills/graphify/SKILL.md`): any input to knowledge graph. Trigger:
+`/graphify`. When the user types `/graphify`, invoke the Skill tool with `skill: "graphify"`
+before doing anything else.
+
+If the current project has a `graphify-out/` directory at its root, a knowledge graph of the
+codebase exists. **Code is authoritative; the graph is a summary that may be stale, so verify
+edges against actual code before acting on them.**
+
+Consult the graph before changes when:
+
+- Refactoring a function that may have many callers (check god nodes first)
+- Asked "is there already something that does X?": the graph has `semantically_similar_to`
+  edges across files
+- Tracing a flow across modules (for example checkout to subscription to webhook)
+- Orienting in an unfamiliar area before reading code
+
+Useful invocations:
+
+- `/graphify explain "FunctionName"`: neighbors of one node
+- `/graphify query "<question>"`: BFS, "what connects to X"
+- `/graphify path "A" "B"`: shortest path between two concepts
+- Skim `graphify-out/GRAPH_REPORT.md` for community labels and god nodes
+
+Skip the graph when bug-fixing within one or two files, adding features inside a familiar
+module, or when `grep` answers it faster.
+
+INFERRED edges are model guesses (each carries a `confidence_score`). EXTRACTED edges are
+AST-truth. Don't propose changes based solely on INFERRED edges without reading the code.

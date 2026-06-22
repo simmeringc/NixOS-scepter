@@ -42,6 +42,18 @@
         # Project-specific rules live in each repo's own CLAUDE.md (for this repo, README.md).
         home.file.".claude/CLAUDE.md".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
+
+        # Skills and the statusline script, same out-of-store treatment as CLAUDE.md (authored
+        # config we iterate on, README.md §6.3): the whole directory is symlinked to the live
+        # repo tree, so adding or editing a skill or the script takes effect with no rebuild.
+        # Claude Code discovers skills at ~/.claude/skills/<name>/SKILL.md (flat, the loader
+        # does not recurse; see the Skills section in CLAUDE.md). The statusline script is
+        # inert until settings.json (app-managed, not declared here) points statusLine at
+        # ~/.claude/scripts/statusline.sh.
+        home.file.".claude/skills".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/skills";
+        home.file.".claude/scripts".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/scripts";
       };
     };
 }
