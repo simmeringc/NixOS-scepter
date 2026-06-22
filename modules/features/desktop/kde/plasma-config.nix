@@ -11,6 +11,18 @@
 #
 # Gated on the Plasma desktop, so it is inert under GNOME. osConfig reads use `or` defaults
 # for the standalone Home Manager path, same reason as gnome-dconf.nix (README.md §5.4, §6).
+#
+# Wide-gamut sRGB clamp (this host's LG is ~95% DCI-P3): KWin does this natively via each
+# display's "Color Profile Source". Set to EDID (or "Built-in", the default since Plasma 6.4),
+# KWin reads the panel's real primaries and gamut-maps sRGB into them, so sRGB content is not
+# oversaturated. This is the mature KWin replacement for GNOME's mutter sdr-native, which was a
+# no-op on this NVIDIA host (the old desktop/gnome/gnome-color-mode.nix, now removed).
+# It is intentionally NOT managed here: the setting lives in ~/.config/kwinoutputconfig.json,
+# which is JSON keyed by a hardware-specific output id and rewritten by KWin on every display
+# change, i.e. app-managed state (README.md §6.3). Forcing it from Nix would fight KWin, and
+# plasma-manager only writes KConfig INI, not that JSON. If a display still looks oversaturated,
+# set Color Profile Source = EDID once in System Settings -> Display & Monitor -> Display
+# Configuration; the choice persists.
 {
   flake.modules.homeManager.plasma =
     { osConfig, lib, ... }:

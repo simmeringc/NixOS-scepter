@@ -30,14 +30,11 @@
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
         my.virtualization.podman.enable = true; # rootless Podman containers (Docker-compatible)
 
-        # The workstation profile already defaults this to "gnome"; stated explicitly for
-        # clarity. Set "plasma" for KDE Plasma 6.
-        my.desktop.environment = "gnome";
-
-        # Gamut-map sRGB onto the wide-gamut LG panel so colors are not oversaturated, via
-        # GNOME 50's mutter sdr-native color mode (desktop/gnome/gnome-color-mode.nix).
-        # Experimental on NVIDIA; harmless if it ends up a no-op.
-        my.desktop.gnome.srgbColorMode.enable = true;
+        # KDE Plasma 6 is the daily desktop here. KWin handles wide-gamut sRGB clamping
+        # natively (per-display Color Profile Source; see desktop/kde/plasma-config.nix),
+        # unlike GNOME's mutter sdr-native which was a no-op on this NVIDIA host. Set "gnome"
+        # to switch back.
+        my.desktop.environment = "plasma";
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
