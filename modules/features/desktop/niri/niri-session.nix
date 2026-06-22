@@ -10,22 +10,30 @@
 # unrecoverable "grey screen" with no logs. Services plus the swaybg floor (concern 2) make
 # that state impossible to reach.
 #
-# Four concerns, all specific to running niri:
+# Five concerns, all specific to running niri:
 #   1. Noctalia, the session shell (bar, launcher, notifications, lock, OSD). Its own settings
 #      are TOML the app rewrites live (GUI-managed, hot-reloaded), so they stay app-managed
 #      (README.md §6.3); only the package and its service are declared here. The launcher/lock
 #      keybinds drive it over Noctalia's IPC from config.kdl; if a bind does nothing, confirm
 #      the IPC verbs against the running service with `noctalia-shell ipc show`.
 #   2. swaybg paints my.desktop.wallpaper as a guaranteed background: the safety net. Even if
-#      Noctalia is down, the screen shows the wallpaper, never bare grey. If Noctalia also draws
-#      a wallpaper it simply stacks on top; swaybg is the floor. (Reuses the desktop-neutral
-#      my.desktop.wallpaper from desktop/wallpaper/wallpaper.nix, the same image GNOME uses.)
+#      Noctalia is down, the screen shows the wallpaper, never bare grey. swaybg is only the
+#      FLOOR, though: Noctalia draws its own wallpaper on top and hides it (concern 5 makes
+#      them match). (Reuses the desktop-neutral my.desktop.wallpaper from
+#      desktop/wallpaper/wallpaper.nix, the same image GNOME uses.)
 #   3. The niri config (config.kdl), linked as an OUT-OF-STORE symlink straight to the repo
 #      working-tree file so niri's hot-reload picks up edits with no rebuild (README.md §6.3,
 #      mirroring ai/claude/claude-code.nix). Validate edits with `niri validate`.
 #   4. A graphical polkit agent. programs.niri enables only the polkit framework, not an agent,
 #      so privileged prompts (NetworkManager, removable-media mounts) would have nowhere to
 #      appear. Run polkit-gnome as a user service bound to the graphical session.
+#   5. Push my.desktop.wallpaper into Noctalia over IPC, so the one repo image drives both the
+#      swaybg floor (concern 2) AND Noctalia's own wallpaper, instead of Noctalia showing its
+#      packaged default (an owl) on top. Noctalia's wallpaper is app-managed runtime state, not
+#      a file we own (README.md §6.3), so the reproducible path is to SET it on each login via
+#      `noctalia-shell ipc call wallpaper set`. The repo wins on every login: change the
+#      wallpaper by editing my.desktop.wallpaper, not Noctalia's UI (a UI change is reverted
+#      next login). Bound to noctalia-shell so it re-pushes if the shell restarts.
 {
   flake.modules.homeManager.niri =
     {
@@ -40,6 +48,30 @@
       # null in the standalone HM path (the stub osConfig carries only my.roles, README.md §6);
       # then the swaybg service is dropped, matching gnome-background.nix's null handling.
       wallpaper = osConfig.my.desktop.wallpaper or null;
+
+      # Push the configured wallpaper into Noctalia once its IPC answers (concern 5). Retries
+      # because the noctalia-shell service being "started" (Type=simple) does not mean its IPC
+      # socket is ready yet. Verifies with `get`, then exits 0; if Noctalia never comes up it
+      # gives up quietly rather than failing the session, since swaybg (the floor) still shows
+      # the same image. Only referenced when wallpaper != null, so the null path never forces
+      # the string interpolation below.
+      setNoctaliaWallpaper = pkgs.writeShellApplication {
+        name = "noctalia-set-wallpaper";
+        runtimeInputs = [
+          pkgs.noctalia-shell
+          pkgs.coreutils
+        ];
+        text = ''
+          for _ in $(seq 1 30); do
+            noctalia-shell ipc call wallpaper set "${toString wallpaper}" >/dev/null 2>&1 || true
+            if [ "$(noctalia-shell ipc call wallpaper get 2>/dev/null)" = "${toString wallpaper}" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 0
+        '';
+      };
 
       # A user service that is part of the graphical session: start it once niri's session is
       # up, keep it running, and log to the journal. Shared by all three services below.
@@ -82,6 +114,24 @@
         # to every output; --mode fill scales to cover. Dropped when no wallpaper is set.
         // lib.optionalAttrs (wallpaper != null) {
           swaybg = graphicalService "swaybg wallpaper (niri session)" "${pkgs.swaybg}/bin/swaybg --mode fill --image ${wallpaper}";
+
+          # 5. Sync Noctalia's wallpaper to my.desktop.wallpaper (see header, concern 5). Oneshot,
+          # ordered after the shell and bound to it (PartOf), so it runs once the shell is up and
+          # re-runs whenever the shell restarts. RemainAfterExit keeps it "active" after success.
+          noctalia-wallpaper = {
+            Unit = {
+              Description = "Sync Noctalia wallpaper to my.desktop.wallpaper (niri session)";
+              PartOf = [ "noctalia-shell.service" ];
+              After = [ "noctalia-shell.service" ];
+              Requires = [ "noctalia-shell.service" ];
+            };
+            Install.WantedBy = [ "noctalia-shell.service" ];
+            Service = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = "${setNoctaliaWallpaper}/bin/noctalia-set-wallpaper";
+            };
+          };
         };
       };
     };
