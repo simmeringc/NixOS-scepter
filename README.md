@@ -380,6 +380,13 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   workflow depends on it. It lives in the `base` config.
 - **Format and lint before declaring done:** `nix fmt`, `statix check`, `deadnix`,
   and `nix flake check`. A dev shell provides these.
+- **Scan for secrets before every commit (required).** This repo is public on GitHub and
+  the Nix store is world-readable, so a committed secret is an exposed secret, and git
+  history keeps it exposed even after a later removal. Before staging, review the diff
+  (`git diff --cached`) for tokens, API keys, passwords, private keys, `.credentials.json`
+  or keyring material, and anything in the §6.3 secrets bucket. A secret that genuinely
+  must live in the config goes through the staged sops-nix layer (§7), never as plaintext.
+  When unsure, leave it out and ask.
 
 ### 6.1 Documentation and comments (required)
 
@@ -616,6 +623,8 @@ nix-store --optimise                               # one-off dedupe of the exist
 7. Never edit a host's `hardware/<host>.nix` scan by hand or bump `stateVersion`.
 8. **Update this README and `docs/` in the same commit** whenever the change touches
    anything they describe, especially structural changes (§6.1). Stale docs are bugs.
+9. **Scan the staged diff for secrets before committing (§6).** Never commit tokens, keys,
+   passwords, or credentials: the store is world-readable and this repo is public.
 
 ---
 
