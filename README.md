@@ -95,7 +95,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │
 │   ├── features/              # the heart of the config: one concern per file
 │   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
-│   │   ├── base/              # system baseline: nix, boot, locale, networking, users
+│   │   ├── base/              # system baseline: nix, boot, locale, networking, users (merge into modules.nixos.base) + generations.nix (boot-menu labels, own modules.nixos.generations)
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
 │   │   ├── desktop/           # options.nix, fonts.nix, input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
 │   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light) + gnome-background.nix (wallpaper)
@@ -103,8 +103,8 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
-│   │   ├── dev/               # zed.nix, ghostty.nix, zsh.nix, git.nix, lazygit.nix, tmux.nix, ...
-│   │   ├── apps/              # discord.nix, firefox.nix, chrome.nix (google-chrome + Bitwarden force-install policy), vlc.nix, ... (user GUI apps)
+│   │   ├── dev/               # zed.nix, git.nix, lazygit.nix; shell/ (the shell stack: zsh.nix, ghostty.nix, tmux.nix, shell-tools.nix + p10k.zsh, shell_background/ images)
+│   │   ├── apps/              # discord.nix, firefox.nix, chrome.nix (google-chrome + Bitwarden force-install policy), vlc.nix, keepassxc.nix, obsidian.nix (user GUI apps)
 │   │   ├── ai/                # claude/ (claude-code.nix + CLAUDE.md), handy.nix
 │   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
@@ -183,15 +183,18 @@ flake.modules = <lazyAttrsOf (lazyAttrsOf deferredModule)>;
 Feature files store their config there: `flake.modules.nixos.<name>` for system
 config, `flake.modules.homeManager.<name>` for user config. Because the leaves are
 **`deferredModule`**, many files may contribute to the same name and they merge.
-That is why all of `base/*` (nix, boot, locale, networking, users) write to a single
-`flake.modules.nixos.base`. Five small files become one cohesive "base" aspect:
+That is why the baseline files `base/{nix,boot,locale,networking,users}.nix` all write to a
+single `flake.modules.nixos.base`. Five small files become one cohesive "base" aspect.
+(Folder location is just documentation, §4: `base/generations.nix` sits beside them for
+intent but writes its own `flake.modules.nixos.generations`, so it does not merge into
+`base`.)
 
 ```nix
 # modules/features/base/boot.nix
 { flake.modules.nixos.base = { boot.loader.systemd-boot.enable = true; }; }
 # modules/features/base/locale.nix
 { flake.modules.nixos.base = { time.timeZone = "America/Denver"; }; }
-# these two (and the rest of base/*) merge into one modules.nixos.base
+# these two (and the other base baseline files) merge into one modules.nixos.base
 ```
 
 A cross-cutting feature can write to `flake.modules.nixos.foo` *and*
