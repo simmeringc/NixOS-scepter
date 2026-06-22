@@ -57,6 +57,14 @@ consistent across projects.
   line-by-line how).
 - **Breaking changes:** add a `BREAKING CHANGE: <what changed and how to migrate>` footer.
 - **One type per commit.** If a change is both a feature and a fix, split it.
+- **Doc updates ride with the change; new rules do not.** Updating the README or docs to
+  reflect a change ships in the *same* commit as that change (it is part of it, not a
+  separate `docs` commit). But changing a convention/rule itself, or an otherwise unrelated
+  doc edit, is its own logical change and gets its own commit. Never bundle a new rule into
+  a feature commit.
+- **Keep the summary within the budget.** Aim for about 50 characters and treat 50 as the
+  ceiling for the summary text after `type(scope): `; move detail into the body rather than
+  letting the subject sprawl.
 
 ### Pull requests
 
