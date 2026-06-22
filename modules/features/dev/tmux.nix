@@ -51,9 +51,9 @@
             }
           ];
 
-          # Hand-rolled config: truecolor passthrough, ergonomic keybindings, and a
-          # Catppuccin Mocha status line written by hand (the upstream catppuccin v2 plugin
-          # needs a fiddly module setup; inlining the palette is simpler and never breaks).
+          # Hand-rolled config: truecolor passthrough, ergonomic keybindings, and an
+          # Afterglow status line written by hand (matches the Ghostty palette in
+          # dev/ghostty.nix; inlining the colors is simpler than a plugin and never breaks).
           extraConfig = ''
             # Truecolor (24-bit) so themes inside tmux match the host terminal.
             set -ga terminal-overrides ",*256col*:Tc"
@@ -82,23 +82,24 @@
             bind -T copy-mode-vi v send -X begin-selection
             bind -T copy-mode-vi y send -X copy-selection-and-cancel
 
-            # --- Catppuccin Mocha status line (palette inlined) ---
+            # --- Afterglow status line (palette inlined; amber #e5b567 accent matches the
+            #     terminal background image and Ghostty palette in dev/ghostty.nix) ---
             set -g status-position top
             set -g status-interval 5
-            set -g status-style "bg=default,fg=#cdd6f4"
+            set -g status-style "bg=default,fg=#d0d0d0"
 
             set -g status-left-length 30
-            set -g status-left "#[fg=#1e1e2e,bg=#89b4fa,bold] #S #[fg=#89b4fa,bg=default] "
+            set -g status-left "#[fg=#151515,bg=#e5b567,bold] #S #[fg=#e5b567,bg=default] "
 
             set -g status-right-length 40
-            set -g status-right "#[fg=#a6adc8]%a %d %b  %H:%M  #[fg=#89b4fa,bold]#h "
+            set -g status-right "#[fg=#808080]%a %d %b  %H:%M  #[fg=#e5b567,bold]#h "
 
-            set -g window-status-current-format "#[fg=#cba6f7,bold] #I:#W "
-            set -g window-status-format "#[fg=#6c7086] #I:#W "
+            set -g window-status-current-format "#[fg=#e5b567,bold] #I:#W "
+            set -g window-status-format "#[fg=#808080] #I:#W "
 
-            set -g pane-border-style "fg=#313244"
-            set -g pane-active-border-style "fg=#89b4fa"
-            set -g message-style "bg=#313244,fg=#cdd6f4"
+            set -g pane-border-style "fg=#303030"
+            set -g pane-active-border-style "fg=#e5b567"
+            set -g message-style "bg=#303030,fg=#d0d0d0"
           '';
         };
       };
