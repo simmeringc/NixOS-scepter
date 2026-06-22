@@ -1,6 +1,8 @@
 # GTK theming for the niri session. niri pulls in no desktop environment, so GTK apps (Thunar,
-# etc.) fall back to an unstyled default with the brown Tango folder icons. Set a clean dark GTK
-# theme and icon set so they look consistent with the dark wallpaper and Noctalia shell.
+# etc.) fall back to an unstyled default with the brown Tango folder icons. Set a Catppuccin
+# Mocha GTK theme and a dark icon set so they match the Noctalia shell (also on Catppuccin, see
+# my.desktop.niri.colorScheme) and the dark wallpaper. Mauve is Catppuccin's default accent, the
+# same one Noctalia's Catppuccin scheme leads with.
 #
 # Gated to niri: GNOME and KDE theme their own GTK apps (gnome-dconf.nix / plasma-config.nix),
 # so applying this everywhere would fight them. The osConfig read uses an `or` default for the
@@ -15,14 +17,21 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      # Catppuccin Mocha, mauve accent, standard size. The override fixes the flavour/accent so
+      # the build only ships the one variant we use; the resulting theme dir is named below.
+      catppuccinGtk = pkgs.catppuccin-gtk.override {
+        accents = [ "mauve" ];
+        variant = "mocha";
+        size = "standard";
+      };
     in
     {
       config = lib.mkIf onNiri {
         gtk = {
           enable = true;
           theme = {
-            name = "Adwaita-dark";
-            package = pkgs.gnome-themes-extra; # ships the Adwaita-dark GTK theme
+            name = "catppuccin-mocha-mauve-standard";
+            package = catppuccinGtk;
           };
           iconTheme = {
             name = "Papirus-Dark";
