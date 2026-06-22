@@ -19,13 +19,16 @@
           enable = true;
           package = pkgs.ghostty;
 
-          # Ghostty config keys. Font is the Nerd Font installed in desktop/fonts.nix so
-          # prompt and eza glyphs render; the family name is exactly as fontconfig reports
-          # it. MesloLGS is Powerlevel10k's recommended font (dev/zsh.nix); size 12 matches
-          # the old iTerm profile.
+          # Ghostty config keys.
           settings = {
-            font-family = "MesloLGS Nerd Font";
-            font-size = 12;
+            # Font: using Ghostty's built-in default (JetBrains Mono). Ghostty ships an
+            # automatic Nerd Font symbol fallback, so Powerlevel10k (dev/zsh.nix) and eza
+            # glyphs still render without an explicit Nerd Font. Kept (commented) for when we
+            # want them: pin the MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's
+            # recommended font, family name exactly as fontconfig reports it) at size 12 to
+            # match the old iTerm profile.
+            # font-family = "MesloLGS Nerd Font";
+            # font-size = 12;
 
             # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
@@ -56,13 +59,14 @@
               "15=#f5f5f5"
             ];
 
-            # Amber CRT-glow background image. The available images live in
-            # shell_background/ (amber and green, several brightness bakes); swap the
-            # filename below to switch. The relative path copies the chosen one into the
-            # store. `cover` scales it to fill the window; background-opacity makes the whole
-            # terminal lightly translucent over the desktop (window blur is unavailable on
-            # GNOME Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
-            background-image = "${./shell_background/amber_terminal-90.png}";
+            # Green CRT-glow background image. The available images live in
+            # shell_background/ (green and amber); swap the filename below to switch. The amber
+            # bakes (amber_terminal-90.png, -100, -110, increasing brightness) are kept for
+            # when we want them. The relative path copies the chosen one into the store.
+            # `cover` scales it to fill the window; background-opacity makes the whole terminal
+            # lightly translucent over the desktop (window blur is unavailable on GNOME
+            # Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
+            background-image = "${./shell_background/green_terminal.png}";
             background-image-fit = "cover";
             background-image-position = "center";
             background-opacity = 1;
