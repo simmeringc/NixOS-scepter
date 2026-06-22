@@ -61,11 +61,16 @@ binds {
     Mod+BracketLeft  { consume-or-expel-window-left; }
     Mod+BracketRight { consume-or-expel-window-right; }
 
-    // Workspaces (niri stacks workspaces vertically).
+    // Workspaces (niri stacks workspaces vertically). Mod+N focuses a workspace;
+    // Mod+Shift+N sends the focused column to it.
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
     Mod+4 { focus-workspace 4; }
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
 
     // Move up/down the workspace stack, and send the focused column with you.
     Mod+Page_Up         { focus-workspace-up; }
@@ -73,10 +78,23 @@ binds {
     Mod+Shift+Page_Up   { move-column-to-workspace-up; }
     Mod+Shift+Page_Down { move-column-to-workspace-down; }
 
+    // Mouse-wheel navigation (handy on the MX Master, my.hardware.logitech): Mod+wheel
+    // through the workspace stack, Mod+Shift+wheel through columns. cooldown-ms throttles
+    // workspace switching so one flick does not skip several.
+    Mod+WheelScrollDown       cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp         cooldown-ms=150 { focus-workspace-up; }
+    Mod+Shift+WheelScrollDown { focus-column-right; }
+    Mod+Shift+WheelScrollUp   { focus-column-left; }
+
     Mod+F       { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
+    Mod+Ctrl+F  { expand-column-to-available-width; }
     Mod+C       { center-column; }
     Mod+V       { toggle-window-floating; }
+    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+
+    // Tabbed column: show a column's windows as tabs instead of splitting vertically.
+    Mod+W       { toggle-column-tabbed-display; }
 
     // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
     // width the dimension you tune most, so it gets the easy keys.
