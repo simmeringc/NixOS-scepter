@@ -14,6 +14,7 @@
 {
   flake.modules.homeManager.claude =
     {
+      config,
       osConfig,
       lib,
       pkgs,
@@ -25,16 +26,22 @@
           enable = true;
           package = pkgs.claude-code;
 
-          # Global instructions, applied in every project. Source of truth is the
-          # CLAUDE.md beside this file; Home Manager installs it as a read-only store copy
-          # at ~/.claude/CLAUDE.md, so edit it in the repo and rebuild. We keep it a pure
-          # store copy on purpose (not an out-of-store symlink for live edits); see the
-          # purity convention in README.md §6.3. Project-specific rules live in each repo's
-          # own CLAUDE.md instead (for this repo, ~/nixos/README.md).
-          context = ./CLAUDE.md;
-
           # mcpServers: added when mcp-nixos is wired (build order step 2).
+
+          # NB: we intentionally do NOT set `context = ./CLAUDE.md` here. That would bake a
+          # read-only store copy of the instructions, so every edit needs a rebuild. Instead
+          # we link the live repo file below, for rebuild-free edits.
         };
+
+        # Global instructions, applied in every project. Linked as an OUT-OF-STORE symlink
+        # straight to the live repo file, so ~/.claude/CLAUDE.md -> the working tree and
+        # edits take effect immediately, no rebuild. The whole flake is already backed up
+        # and reproduced via git, so the file's content reproducibility riding on git
+        # (rather than the Nix store closure) matches how everything else here is handled;
+        # see the convention in README.md §6.3. Assumes this repo lives at ~/nixos.
+        # Project-specific rules live in each repo's own CLAUDE.md (for this repo, README.md).
+        home.file.".claude/CLAUDE.md".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
       };
     };
 }

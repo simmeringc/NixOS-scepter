@@ -471,19 +471,19 @@ Worked example, `~/.claude`: declare the `claude-code` package and the global
 `CLAUDE.md` (`modules/features/ai/claude/`); leave `settings.json`, session state,
 history, caches, and `.credentials.json` alone.
 
-**Convention: declared files stay pure store copies; edit-and-rebuild to change them.**
-A file we declare (like `CLAUDE.md` via `context = ./CLAUDE.md`) is installed as a
-**read-only copy in the Nix store**, so its content is pinned in the system closure and is
-self-contained (present even with no repo checked out). The cost is that updating it means
-editing the source in this repo and running `nixos-rebuild switch`; there is no live edit,
-because a store path is immutable by design. We **deliberately do not** use Home Manager's
-out-of-store symlink (`config.lib.file.mkOutOfStoreSymlink`) to point these at the working
-tree for live, rebuild-free edits: that would make the file editable but move its *content*
-reproducibility out of the Nix store and onto "whatever git has checked out at that path"
-(and risk a dangling symlink on a machine without the repo). For authored config we value
-the store-pinned guarantee over edit convenience, and accept the rebuild as the price of
-purity. (Live-editable cases are instead handled the supported way above: a writable merge
-like `mutableUserSettings`, or leaving the file app-managed.)
+**Convention: authored config we iterate on is an out-of-store symlink to the repo, so
+edits are live.** For a declared file we edit often (the global `CLAUDE.md`), we link it
+with Home Manager's `config.lib.file.mkOutOfStoreSymlink` so `~/.claude/CLAUDE.md` points
+**straight at the working-tree file** in this repo. Editing the source in `~/nixos` takes
+effect immediately, with no rebuild. The trade-off, accepted deliberately: the file's
+*content* is no longer pinned in the Nix store closure; its reproducibility now rides on
+**git** (the file is committed here) and on the repo being checked out at `~/nixos`. That is
+acceptable because the entire flake is already backed up and reproduced via git in exactly
+the same way, so this file is no less durable than the rest of the config; the only practical
+caveat is a dangling symlink on a machine where the repo is absent. We use the store-copy
+form (`context = ./CLAUDE.md`, pinned and self-contained but rebuild-to-change) only when a
+file genuinely must survive without the repo present. (Files the app rewrites live are still
+handled the other way above: a writable merge like `mutableUserSettings`, or app-managed.)
 
 ---
 
