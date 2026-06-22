@@ -34,6 +34,11 @@
         # clarity. Set "plasma" for KDE Plasma 6.
         my.desktop.environment = "gnome";
 
+        # On-screen keyboard input monitor (showmethekey + wev). Temporary diagnostic while
+        # working out the Cmd-style copy/paste remap: confirms which key/modifier the NuPhy
+        # bottom row actually sends. Flip off once the keymap is settled.
+        my.desktop.keyboardMonitor.enable = true;
+
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
         # blank, or lock from inactivity. Applies under whichever desktop is active.
