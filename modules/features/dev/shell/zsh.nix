@@ -101,7 +101,9 @@
 
           # initContent ordering matters for Powerlevel10k:
           #   mkBefore -> the instant-prompt block must sit near the top, before anything
-          #              prints, so the prompt paints immediately on shell start.
+          #              prints, so the prompt paints immediately on shell start. The
+          #              docker-completion chmod also lives here: it must run before oh-my-zsh
+          #              sources the docker plugin, and is silent so it is safe in the preamble.
           #   default  -> small shell options.
           #   mkAfter  -> source the vendored p10k config after the theme plugin has loaded.
           initContent = lib.mkMerge [
@@ -110,6 +112,19 @@
               if [[ -r "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh" ]]; then
                 source "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh"
               fi
+
+              # Make the oh-my-zsh docker-plugin completion cache writable before omz loads.
+              # That plugin refreshes ~/.cache/oh-my-zsh/completions/_docker on every start by
+              # copying the bundled completion; our `docker` is podman's dockerCompat shim
+              # (virtualization/podman.nix), whose 5.x version always trips the plugin's legacy
+              # `cp` branch, which copies the read-only (0444) store file. The cached copy then
+              # inherits 0444, so the next `cp` fails with a "Permission denied" that prints to
+              # the console and trips p10k's instant-prompt "console output" warning. Pre-chmod
+              # makes the in-place overwrite succeed silently (and keeps it 0644 thereafter).
+              # Silent, so it is safe to run inside the instant-prompt preamble.
+              [[ -f "''${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh/completions/_docker" ]] && \
+                chmod u+w "''${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh/completions/_docker" 2>/dev/null
+              true
             '')
             ''
               setopt AUTO_CD          # `foo` with no command cds into ./foo
