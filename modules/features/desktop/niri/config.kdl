@@ -47,6 +47,8 @@ binds {
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
     Mod+Left        { focus-column-left; }
     Mod+Right       { focus-column-right; }
+    Mod+Home        { focus-column-first; }
+    Mod+End         { focus-column-last; }
     Mod+Up          { focus-window-up; }
     Mod+Down        { focus-window-down; }
     Mod+Shift+Left  { move-column-left; }
