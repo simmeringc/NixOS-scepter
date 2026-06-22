@@ -21,12 +21,13 @@
 
           # Ghostty config keys.
           settings = {
-            # Font: using Ghostty's built-in default (JetBrains Mono). Ghostty ships an
-            # automatic Nerd Font symbol fallback, so Powerlevel10k (dev/zsh.nix) and eza
-            # glyphs still render without an explicit Nerd Font. Kept (commented) for when we
-            # want them: pin the MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's
-            # recommended font, family name exactly as fontconfig reports it) at size 12 to
-            # match the old iTerm profile.
+            # Font: pin Ghostty's built-in default explicitly. Ghostty embeds "JetBrainsMono
+            # Nerd Font" and falls back to it when font-family is unset; naming it here makes
+            # the choice reproducible and visible rather than implicit. Being a Nerd Font,
+            # Powerlevel10k (dev/zsh.nix) and eza glyphs render directly. To switch to the
+            # MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's recommended font) at
+            # size 12 to match the old iTerm profile, swap the family below and uncomment size.
+            font-family = "JetBrainsMono Nerd Font";
             # font-family = "MesloLGS Nerd Font";
             # font-size = 12;
 
