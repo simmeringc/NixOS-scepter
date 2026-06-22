@@ -116,7 +116,12 @@
               zstyle ':bracketed-paste-magic' active-widgets '.self-*'
             ''
             (lib.mkAfter ''
-              # Prompt config. Run `p10k configure` once to (re)generate this file.
+              # Prompt config, vendored from `p10k configure` and sourced from the store so
+              # it is reproducible. A live ~/.p10k.zsh (if present) is sourced last as an
+              # override: re-run `p10k configure` to tune, then copy the result over
+              # modules/features/dev/p10k.zsh and commit. Sourcing twice is safe because the
+              # generated file unsets all prior POWERLEVEL9K_* settings on load.
+              source ${./p10k.zsh}
               [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
             '')
           ];
