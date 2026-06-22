@@ -42,7 +42,8 @@ binds {
     Mod+Q { close-window; }
 
     // Overview: zoomed-out view of all workspaces and windows (niri built-in).
-    Mod+O { toggle-overview; }
+    Mod+O           { toggle-overview; }
+    Mod+MouseMiddle { toggle-overview; }
 
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
     Mod+Left        { focus-column-left; }
