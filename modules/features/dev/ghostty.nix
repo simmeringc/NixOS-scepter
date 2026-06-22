@@ -22,9 +22,10 @@
           # Ghostty config keys. Theme is a bundled Catppuccin variant (matches the tmux
           # status line). Font is the Nerd Font installed in desktop/fonts.nix so prompt
           # and eza glyphs render; the family name is exactly as fontconfig reports it.
+          # MesloLGS is Powerlevel10k's recommended font (dev/zsh.nix).
           settings = {
             theme = "Catppuccin Mocha";
-            font-family = "JetBrainsMono Nerd Font";
+            font-family = "MesloLGS Nerd Font";
             font-size = 11;
           };
         };

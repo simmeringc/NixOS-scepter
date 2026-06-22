@@ -4,8 +4,16 @@
 # enabled at the NixOS level (/etc/shells, completion wiring) while the rc config is
 # per-user.
 #
-# Starship (the prompt) and the fzf/zoxide/direnv hooks live in their own modules and
-# attach themselves to this zsh automatically through Home Manager's integrations.
+# Prompt: Powerlevel10k, loaded as a zsh plugin and configured by ~/.p10k.zsh (run
+# `p10k configure` once after the first rebuild to generate it). Framework: oh-my-zsh for
+# its plugin set (git aliases, sudo double-ESC, etc.). The fzf/zoxide/direnv hooks live in
+# their own modules and attach themselves to this zsh automatically through Home Manager.
+#
+# This recreates the macOS setup. The mac-only plugins are dropped (no Homebrew, no macos
+# plugin on Linux) and the duplicates are folded into native Home Manager equivalents:
+#   z                      -> zoxide (dev/shell-tools.nix) already binds `z`
+#   zsh-autosuggestions    -> programs.zsh.autosuggestion below
+#   zsh-syntax-highlighting -> programs.zsh.syntaxHighlighting below (sourced last by HM)
 #
 # Gated on the cli role: every interactive host (workstation or server) wants the shell.
 # See modules/features/profiles/profiles.nix.
@@ -29,7 +37,12 @@
 
   # User: the interactive zsh experience. Reads the system role via osConfig.
   flake.modules.homeManager.zsh =
-    { osConfig, lib, ... }:
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       config = lib.mkIf osConfig.my.roles.cli {
         programs.zsh = {
@@ -48,6 +61,30 @@
             extended = true; # record timestamps with each entry
           };
 
+          # oh-my-zsh for its plugin set. Theme left empty: the prompt is Powerlevel10k,
+          # loaded as a plugin below, not an omz theme. Only Linux-relevant plugins are kept
+          # (macos/brew dropped); z/autosuggestions/syntax-highlighting are provided natively.
+          oh-my-zsh = {
+            enable = true;
+            theme = "";
+            plugins = [
+              "git" # the familiar g* aliases (gst, gco, gcm, ...) and git completion
+              "docker" # docker/compose completion and aliases (podman is docker-compatible)
+              "sudo" # press ESC twice to prepend sudo to the current/last command
+              "last-working-dir" # new shells open in the directory the last one left
+            ];
+          };
+
+          # Powerlevel10k prompt, sourced as a plugin after oh-my-zsh. The config in
+          # ~/.p10k.zsh (sourced at the end of initContent) drives the actual look.
+          plugins = [
+            {
+              name = "powerlevel10k";
+              src = pkgs.zsh-powerlevel10k;
+              file = "share/zsh/themes/powerlevel10k/powerlevel10k.zsh-theme";
+            }
+          ];
+
           # Interactive replacements. Aliased here (not via each tool's module) so the whole
           # set is visible in one place. bat passes through untouched when piped, so aliasing
           # cat is safe; eza is only ever interactive.
@@ -58,14 +95,31 @@
             tree = "eza --tree --icons";
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
+            dc = "docker compose"; # carried over from the macOS config
           };
 
-          # initContent is the current Home Manager hook (replaced initExtra). Keep it small:
-          # the heavy lifting is done by options above and the integration modules.
-          initContent = ''
-            setopt AUTO_CD          # `foo` with no command cds into ./foo
-            setopt INTERACTIVE_COMMENTS  # allow # comments when typing interactively
-          '';
+          # initContent ordering matters for Powerlevel10k:
+          #   mkBefore -> the instant-prompt block must sit near the top, before anything
+          #              prints, so the prompt paints immediately on shell start.
+          #   default  -> small shell options.
+          #   mkAfter  -> source ~/.p10k.zsh after the theme plugin has loaded.
+          initContent = lib.mkMerge [
+            (lib.mkBefore ''
+              # Enable Powerlevel10k instant prompt. Keep above everything that may print.
+              if [[ -r "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh" ]]; then
+                source "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh"
+              fi
+            '')
+            ''
+              setopt AUTO_CD          # `foo` with no command cds into ./foo
+              setopt INTERACTIVE_COMMENTS  # allow # comments when typing interactively
+              zstyle ':bracketed-paste-magic' active-widgets '.self-*'
+            ''
+            (lib.mkAfter ''
+              # Prompt config. Run `p10k configure` once to (re)generate this file.
+              [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+            '')
+          ];
         };
       };
     };

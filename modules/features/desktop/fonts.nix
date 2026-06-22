@@ -1,6 +1,7 @@
-# System fonts. A Nerd Font is required for the terminal stack: Starship's prompt glyphs
-# and eza's file-type icons render as boxes without one. JetBrainsMono Nerd Font is the
-# monospace family selected in Ghostty (dev/ghostty.nix).
+# System fonts. A Nerd Font is required for the terminal stack: Powerlevel10k's prompt
+# glyphs and eza's file-type icons render as boxes without one. MesloLGS Nerd Font is the
+# family selected in Ghostty (dev/ghostty.nix); it is the Nerd Fonts build of the font
+# Powerlevel10k recommends ("MesloLGS NF"). JetBrainsMono stays available for other apps.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the
 # closure. nerd-fonts is the split packaging (one font per attribute) that replaced the
@@ -15,7 +16,10 @@
     }:
     {
       config = lib.mkIf config.my.roles.graphical {
-        fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
+        fonts.packages = [
+          pkgs.nerd-fonts.meslo-lg # terminal/prompt font (MesloLGS Nerd Font)
+          pkgs.nerd-fonts.jetbrains-mono # kept for other apps that reference it
+        ];
       };
     };
 }
