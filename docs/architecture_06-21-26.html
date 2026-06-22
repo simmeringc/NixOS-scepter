@@ -492,7 +492,40 @@
   See <code>docs/recommendations_06-21-26.md</code> for the wider backlog.</div>
 
   <!-- 10 -->
-  <h2><span class="n">10</span>Working on it</h2>
+  <h2><span class="n">10</span>Config delivery and disk hygiene</h2>
+
+  <h3>How each config file reaches <code>~</code></h3>
+  <p class="sub">Four ways a user config is delivered, chosen per file by how it is authored and
+  how often it changes (README &sect;6.3). The crucial nuance: an out-of-store symlink only works
+  for a <strong>verbatim</strong> file; the <code>programs.*</code> configs are <em>generated</em>
+  from Nix options, so there is no source file to point at and they cannot be made live without
+  abandoning the module.</p>
+  <table>
+    <thead><tr><th>Approach</th><th>For</th><th>Example here</th><th>Editing</th></tr></thead>
+    <tbody>
+      <tr><td class="f">declarative (store)</td><td>generated/authored config you want pinned in the closure</td><td>zsh, git, tmux, starship, ghostty (<code>programs.*</code>); <code>base</code></td><td>edit Nix, rebuild</td></tr>
+      <tr><td class="f">out-of-store symlink</td><td>verbatim file edited often; reproduced via git</td><td><code>CLAUDE.md</code> (<code>mkOutOfStoreSymlink</code>)</td><td>edit the repo file, live (no rebuild)</td></tr>
+      <tr><td class="f">writable merge</td><td>app rewrites its own settings; want defaults <em>and</em> live edits</td><td>Zed (<code>mutableUserSettings</code>)</td><td>declared defaults, app writes on top</td></tr>
+      <tr><td class="f">app-managed / out of Nix</td><td>app state, caches, secrets</td><td><code>settings.json</code>, history, <code>.credentials.json</code></td><td>left mutable, untouched</td></tr>
+    </tbody>
+  </table>
+  <div class="note">Trade-off of the out-of-store symlink: the file&rsquo;s content is no longer
+  pinned in the store closure; its reproducibility rides on git and on the repo living at
+  <code>~/nixos</code>. Accepted deliberately because the whole flake is backed up and reproduced
+  via git in the same way. The store-copy form is kept for files that must survive with no repo
+  present.</div>
+
+  <h3>Garbage collection and the store</h3>
+  <p class="sub">A weekly, <strong>generation-preserving</strong> GC runs automatically
+  (<code>base/nix.nix</code>): <code>nix.gc</code> with <code>options</code> left empty, so it
+  frees only dead store paths (build leftovers, fetched sources, stale <code>./result</code> and
+  dev-shell roots) and <strong>never deletes a bootable generation</strong>.
+  <code>auto-optimise-store</code> hardlinks identical files as they are added, reclaiming space
+  without deleting anything. Pruning generations stays a deliberate manual act
+  (<code>sudo nix-collect-garbage --delete-older-than 30d</code>).</p>
+
+  <!-- 11 -->
+  <h2><span class="n">11</span>Working on it</h2>
   <div class="two">
     <div class="card">
       <h4>Everyday commands</h4>
