@@ -39,10 +39,14 @@
         # Experimental on NVIDIA; harmless if it ends up a no-op.
         my.desktop.gnome.srgbColorMode.enable = true;
 
-        # On-screen keyboard input monitor (showmethekey + wev). Temporary diagnostic while
-        # working out the Cmd-style copy/paste remap: confirms which key/modifier the NuPhy
-        # bottom row actually sends. Flip off once the keymap is settled.
-        my.desktop.keyboardMonitor.enable = true;
+        # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
+        # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
+        # a visualizer), then assign the output. See desktop/input-remapper.nix.
+        my.desktop.inputRemapper.enable = true;
+
+        # On-screen keyboard input monitor (showmethekey + wev). Lighter diagnostic, kept
+        # available but off; input-remapper's record view covers the same need more nicely.
+        my.desktop.keyboardMonitor.enable = false;
 
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
