@@ -48,6 +48,16 @@
             mode = "constant";
             temperature.night = 3100;
           };
+
+          # 12-hour clock with AM/PM. KDE's digital clock has no global toggle: the only
+          # per-widget knob (programs.plasma.panels.*.widgets digitalclock time.format = "12h")
+          # would require declaring panels here, which replaces the whole (currently unmanaged,
+          # default) panel layout. Instead we pin Plasma's region time format to a 12h locale;
+          # the digital clock in its default "use region defaults" mode then renders 12h AM/PM.
+          # en_US matches the system locale (base/locale.nix), so this only makes the existing
+          # default explicit and durable. Caveat: if the clock widget was manually switched to
+          # 24h, reset it to "use region defaults" in its settings for this to take effect.
+          configFile."plasma-localerc"."Formats"."LANG" = "en_US.UTF-8";
         };
       };
     };

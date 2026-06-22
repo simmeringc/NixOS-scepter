@@ -1,10 +1,11 @@
 # GNOME per-user session settings (dconf). Two concerns, both keyed off system state:
 #
-#  1. Theme pinning (always): cursor and icon themes pinned to Adwaita, plus fractional
-#     scaling enabled. This is the durable form of the runtime fix after the KDE -> GNOME
-#     switch left Plasma's breeze_cursors/breeze selected; GNOME ships only Adwaita, so the
-#     stale values produced a broken cursor and missing icons. Pinning them means a session
-#     restart re-asserts a theme that is actually installed.
+#  1. Interface pinning (always): cursor and icon themes pinned to Adwaita, a 12-hour
+#     (AM/PM) clock, plus fractional scaling enabled. The theme pin is the durable form of
+#     the runtime fix after the KDE -> GNOME switch left Plasma's breeze_cursors/breeze
+#     selected; GNOME ships only Adwaita, so the stale values produced a broken cursor and
+#     missing icons. Pinning them means a session restart re-asserts a theme that is actually
+#     installed.
 #
 #  2. Idle behavior (when my.power.preventIdle.enable): never auto-suspend, blank, or lock
 #     from inactivity. The system-level half lives in power/idle.nix; this is the GNOME half.
@@ -34,6 +35,9 @@
           "org/gnome/desktop/interface" = {
             cursor-theme = "Adwaita";
             icon-theme = "Adwaita";
+            # 12-hour clock with AM/PM (GNOME's enum is "12h" | "24h"; 12h implies the AM/PM
+            # suffix). Explicit so the top bar clock does not depend on the locale default.
+            clock-format = "12h";
           };
           # Enables fractional scaling under Wayland, so non-integer scales (125/150/175%)
           # are offered and persist. Without this, GNOME only exposes 100%/200%.
