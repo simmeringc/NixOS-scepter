@@ -7,8 +7,8 @@
 #
 # userSettings below were synced from the in-app GUI (~/.config/zed/settings.json) so the
 # preferences are reproducible. To capture future GUI tweaks, copy the new keys from that
-# file into userSettings here. The remaining sections (keymaps, extensions, extraPackages)
-# stay empty scaffolds and are no-ops until filled.
+# file into userSettings here. extensions/extraPackages carry the Nix language support
+# (the "nix" extension plus the nixd language server on PATH); keymaps stays an empty scaffold.
 #
 # Gated on the graphical role (GUI editor); reads it via osConfig. See profiles/profiles.nix.
 {
@@ -40,16 +40,23 @@
               anthropic_retention = false;
             };
             session.trust_all_worktrees = true;
+
+            # Use nixd (the repo's Nix LSP, README 8) for .nix files and disable the
+            # extension's default nil, so it matches the language server used elsewhere.
+            languages.Nix.language_servers = [
+              "nixd"
+              "!nil"
+            ];
           };
 
           # Keybindings (keymap.json). Each entry is { context = "..."; bindings = { ... }; }.
           userKeymaps = [ ];
 
-          # Editor extensions installed declaratively, e.g. [ "nix" "toml" ].
-          extensions = [ ];
+          # Editor extensions, auto-installed by Zed. "nix" gives .nix syntax + LSP wiring.
+          extensions = [ "nix" ];
 
-          # Tools placed on Zed's PATH (language servers, formatters), e.g. [ pkgs.nixd ].
-          extraPackages = [ ];
+          # Tools placed on Zed's PATH: nixd is the language server the nix extension drives.
+          extraPackages = [ pkgs.nixd ];
         };
       };
     };
