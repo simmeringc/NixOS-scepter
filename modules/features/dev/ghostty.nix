@@ -56,12 +56,12 @@
               "15=#f5f5f5"
             ];
 
-            # Green CRT-glow background image, co-located like desktop/wallpaper and copied
+            # Amber CRT-glow background image, co-located like desktop/wallpaper and copied
             # into the store by the relative path. `cover` scales it to fill the window;
             # background-opacity makes the whole terminal lightly translucent over the
             # desktop (window blur is unavailable on GNOME Wayland, so the desktop shows
             # through unblurred). Tune opacity to taste; 1.0 is fully opaque.
-            background-image = "${./green_terminal.png}";
+            background-image = "${./amber_terminal-100.png}";
             background-image-fit = "cover";
             background-image-position = "center";
             background-opacity = 0.9;
