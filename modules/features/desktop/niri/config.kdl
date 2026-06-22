@@ -33,6 +33,9 @@ binds {
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
     Mod+Return { spawn "ghostty"; }
 
+    // GUI file manager (apps/thunar.nix). yazi covers keyboard-driven file work in the terminal.
+    Mod+E { spawn "thunar"; }
+
     // App launcher and lock via Noctalia IPC. The target/action names are from Noctalia's
     // IPC surface; confirm them with `noctalia-shell ipc show` against a running instance and
     // adjust if the packaged 4.7.7 differs. These strings only affect runtime, not validation.
