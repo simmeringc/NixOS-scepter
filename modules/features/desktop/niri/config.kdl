@@ -51,6 +51,13 @@ binds {
     Mod+Down        { focus-window-down; }
     Mod+Shift+Left  { move-column-left; }
     Mod+Shift+Right { move-column-right; }
+    Mod+Shift+Up    { move-window-up; }
+    Mod+Shift+Down  { move-window-down; }
+
+    // Pull the adjacent window into this column, or push the focused one back out.
+    // This is the core scrolling-layout action: it builds and breaks up columns.
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
 
     // Workspaces (niri stacks workspaces vertically).
     Mod+1 { focus-workspace 1; }
@@ -58,8 +65,26 @@ binds {
     Mod+3 { focus-workspace 3; }
     Mod+4 { focus-workspace 4; }
 
+    // Move up/down the workspace stack, and send the focused column with you.
+    Mod+Page_Up         { focus-workspace-up; }
+    Mod+Page_Down       { focus-workspace-down; }
+    Mod+Shift+Page_Up   { move-column-to-workspace-up; }
+    Mod+Shift+Page_Down { move-column-to-workspace-down; }
+
     Mod+F       { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
+    Mod+C       { center-column; }
+    Mod+V       { toggle-window-floating; }
+
+    // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
+    // width the dimension you tune most, so it gets the easy keys.
+    Mod+R     { switch-preset-column-width; }
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    // Window height within a stacked column.
+    Mod+Shift+R     { switch-preset-window-height; }
+    Mod+Shift+Minus { set-window-height "-10%"; }
+    Mod+Shift+Equal { set-window-height "+10%"; }
 
     // Screenshots (niri built-in).
     Print     { screenshot; }
