@@ -97,7 +97,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # profiles.nix: my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # system baseline: nix, boot, locale, networking, users (merge into modules.nixos.base) + generations.nix (boot-menu labels, own modules.nixos.generations)
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options.nix, fonts.nix, input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
+│   │   ├── desktop/           # options.nix, fonts.nix, gtk.nix (niri-gated GTK theme + icons, since niri has no DE to theme GTK apps), input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
 │   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light) + gnome-background.nix (wallpaper)
 │   │   │   ├── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
 │   │   │   └── niri/          #   niri.nix (programs.niri + greetd/tuigreet) + niri-session.nix (HM: Noctalia shell, swaybg wallpaper floor, polkit agent, and a oneshot that pushes my.desktop.wallpaper into Noctalia over IPC so one image drives both layers, all as user services) + config.kdl (out-of-store symlink, hot-reloaded)
