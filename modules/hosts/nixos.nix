@@ -30,10 +30,7 @@
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
         my.virtualization.podman.enable = true; # rootless Podman containers (Docker-compatible)
 
-        # KDE Plasma 6 is the daily desktop here. KWin handles wide-gamut sRGB clamping
-        # natively (per-display Color Profile Source; see desktop/kde/plasma-config.nix),
-        # unlike GNOME's mutter sdr-native which was a no-op on this NVIDIA host. Set "gnome"
-        # to switch back.
+        # KDE Plasma 6 is the daily desktop here; set "gnome" to switch back.
         my.desktop.environment = "plasma";
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out

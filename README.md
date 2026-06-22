@@ -39,7 +39,7 @@ config into shared modules.
 | Disk | single NVMe, `ext4` root and `vfat` `/boot` |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | KDE Plasma 6 (Wayland) via SDDM (KDE config via `plasma-manager`); GNOME selectable via `my.desktop.environment`. PipeWire audio. Wide-gamut sRGB clamp is native to KWin (per-display Color Profile Source), not a Nix module |
+| Desktop | KDE Plasma 6 (Wayland) via SDDM (KDE config via `plasma-manager`); GNOME selectable via `my.desktop.environment`. PipeWire audio |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: always high-performance profile, never auto-suspend/blank/lock from inactivity |
 | Peripherals | Bluetooth (`my.hardware.bluetooth.enable`) + Logitech/Solaar (`my.hardware.logitech.enable`) for the MX Master mouse |
 | nixpkgs | `nixos-unstable` |
@@ -99,7 +99,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── home_manager/      # home_manager.nix: HM baseline (stateVersion, self-management)
 │   │   ├── desktop/           # options.nix, fonts.nix, input-remapper.nix (my.desktop.inputRemapper: GUI key remapper, Karabiner-style), wallpaper/ (desktop-neutral: my.desktop.wallpaper + bundled image); per-DE subfolders:
 │   │   │   ├── gnome/         #   gnome.nix (GDM/GNOME) + gnome-dconf.nix (session: theme, idle, night light) + gnome-background.nix (wallpaper)
-│   │   │   └── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager; wide-gamut sRGB clamp is native KWin Color Profile Source, app-managed, not a Nix module)
+│   │   │   └── kde/           #   plasma.nix (SDDM/Plasma) + plasma-config.nix (session, plasma-manager)
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
