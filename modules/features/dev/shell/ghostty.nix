@@ -35,29 +35,42 @@
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
             # stock Afterglow. Inlined rather than referencing a theme file, matching the
             # tmux module's approach. The #212121 background sits under the green image.
-            background = "#212121";
-            foreground = "#d0d0d0";
+            #
+            # sRGB gamut clamp (this host's wide-gamut LG panel only): niri has no color
+            # management (only the 1D wlr-gamma-control night light), so it cannot gamut-map
+            # sRGB content; on the ~95% DCI-P3 LG panel ("LG HDR 4K", EDID card2-DP-3) that
+            # leaves sRGB colors oversaturated. We cannot fix this compositor-wide in niri, so
+            # as a scoped test we bake the compression into Ghostty's own colors: each value
+            # below is the Afterglow color pushed through C = inv(M_panel) * M_sRGB in linear
+            # light, where M_panel comes from the panel's measured EDID primaries (R 0.680/0.315,
+            # G 0.280/0.674, B 0.152/0.050, white D65). The panel then displays these
+            # pre-compressed drive values at true sRGB appearance. Because both spaces share the
+            # D65 white point, grays/whites are identity (unchanged); only the saturated entries
+            # move. Original Afterglow hex is in the trailing comment; recompute if the palette
+            # or panel changes. This only affects Ghostty: every other app stays oversaturated.
+            background = "#212121"; # neutral, identity under the clamp
+            foreground = "#d0d0d0"; # neutral, identity
             cursor-color = "#d0d0d0";
             cursor-text = "#151515";
             selection-background = "#303030";
             selection-foreground = "#d0d0d0";
             palette = [
-              "0=#151515"
-              "1=#ac4142"
-              "2=#b9d069"
-              "3=#e5b567"
-              "4=#5188ad"
-              "5=#9f4e85"
-              "6=#7dd6cf"
-              "7=#d0d0d0"
-              "8=#505050"
-              "9=#ac4142"
-              "10=#b8cf68"
-              "11=#e5b567"
-              "12=#5087ac"
-              "13=#9f4e85"
-              "14=#7dd6cf"
-              "15=#f5f5f5"
+              "0=#151515" # unchanged (neutral)
+              "1=#a44945" # was #ac4142
+              "2=#bdce76" # was #b9d069
+              "3=#e1b672" # was #e5b567
+              "4=#5987aa" # was #5188ad
+              "5=#985583" # was #9f4e85
+              "6=#8cd3cf" # was #7dd6cf
+              "7=#d0d0d0" # unchanged (neutral)
+              "8=#505050" # unchanged (neutral)
+              "9=#a44945" # was #ac4142
+              "10=#bccd75" # was #b8cf68
+              "11=#e1b672" # was #e5b567
+              "12=#5886a9" # was #5087ac
+              "13=#985583" # was #9f4e85
+              "14=#8cd3cf" # was #7dd6cf
+              "15=#f5f5f5" # unchanged (neutral)
             ];
 
             # Green CRT-glow background image. The available images live in

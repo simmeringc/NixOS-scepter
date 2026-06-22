@@ -132,6 +132,16 @@
               zstyle ':bracketed-paste-magic' active-widgets '.self-*'
             ''
             (lib.mkAfter ''
+              # Window/tab title = the current directory, so each shell is identifiable by its
+              # project in window switchers (niri overview on Mod+O, the Noctalia window list on
+              # Mod+Tab). Overrides oh-my-zsh's default "%n@%m:%~": user@host is identical across
+              # all our shells, so it only wastes title width and pushes the useful cwd toward
+              # truncation; "%~" leads with the directory instead. While a command runs, oh-my-zsh
+              # already retitles to that command, so busy shells advertise what they are doing.
+              # Must be set AFTER oh-my-zsh's termsupport.zsh (it assigns the default at load), so
+              # this lives in the post-omz mkAfter block; its precmd re-reads the var each prompt.
+              ZSH_THEME_TERM_TITLE_IDLE="%~"
+
               # Prompt config: vendored from `p10k configure` and sourced read-only from the
               # store, so this committed file is the single source of truth and the prompt is
               # byte-identical on every machine. We don't tune p10k past the initial wizard;

@@ -45,6 +45,11 @@ binds {
     // Backed by cliphist + wl-clipboard from niri-clipboard.nix; enable it once in Noctalia
     // Settings -> Launcher -> Clipboard, or the popup opens empty.
     Mod+Shift+C { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
+    // Window switcher: a searchable menu of every open window by title, for jumping between
+    // many shells/windows by context. Each idle shell's title is its directory (see the title
+    // setup in dev/shell/zsh.nix), so the list reads as a directory menu; type to filter,
+    // Enter to focus. Complements Mod+O (the spatial overview) with a text/keyboard menu.
+    Mod+Tab { spawn "noctalia-shell" "ipc" "call" "launcher" "windows"; }
 
     Mod+W { close-window; }
 
