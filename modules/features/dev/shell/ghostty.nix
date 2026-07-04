@@ -21,15 +21,19 @@
 
           # Ghostty config keys.
           settings = {
-            # Font: pin Ghostty's built-in default explicitly. Ghostty embeds "JetBrainsMono
-            # Nerd Font" and falls back to it when font-family is unset; naming it here makes
-            # the choice reproducible and visible rather than implicit. Being a Nerd Font,
-            # Powerlevel10k (dev/zsh.nix) and eza glyphs render directly. To switch to the
-            # MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's recommended font) at
-            # size 12 to match the old iTerm profile, swap the family below and uncomment size.
+            # Font: pin Ghostty's built-in default family explicitly. Ghostty embeds
+            # "JetBrainsMono Nerd Font" and falls back to it when font-family is unset; naming
+            # it here makes the choice reproducible and visible rather than implicit. Being a
+            # Nerd Font, Powerlevel10k (dev/zsh.nix) and eza glyphs render directly. To switch
+            # to the MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's recommended
+            # font), swap the family below.
             font-family = "JetBrainsMono Nerd Font";
             # font-family = "MesloLGS Nerd Font";
-            # font-size = 12;
+
+            # One point below Ghostty's built-in default of 12 (a single Ctrl+- step), which
+            # reads a touch large on this display. Ctrl+- / Ctrl+= still adjust size live per
+            # window; this only sets the starting default.
+            font-size = 11;
 
             # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
