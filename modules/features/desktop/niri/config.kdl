@@ -39,9 +39,9 @@ binds {
     // App launcher (program/command palette) and lock via Noctalia IPC. The target/action
     // names are from Noctalia's IPC surface; confirm them with `noctalia-shell ipc show`
     // against a running instance and adjust if the packaged 4.7.7 differs. These strings only
-    // affect runtime, not validation. Mod+O is the searchable launcher; Mod+D is the niri
-    // overview (below).
-    Mod+O { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
+    // affect runtime, not validation. Mod+Space is the searchable launcher (Spotlight-style);
+    // Mod+D is the niri overview (below).
+    Mod+Space { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
     Mod+L { spawn "noctalia-shell" "ipc" "call" "lockScreen" "toggle"; }
     // Clipboard history popup (Maccy equivalent), same chord as Maccy's macOS default.
     // Backed by cliphist + wl-clipboard from niri-clipboard.nix; enable it once in Noctalia
