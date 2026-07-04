@@ -51,6 +51,10 @@ binds {
     // Enter to focus. Complements Mod+O (the spatial overview) with a text/keyboard menu.
     Mod+Tab { spawn "noctalia-shell" "ipc" "call" "launcher" "windows"; }
 
+    // Show the "Important Hotkeys" overlay (niri built-in). Cmd/Mod+Shift+? lists the binds
+    // that carry a hotkey-overlay-title, matching niri's own default chord for this action.
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
     Mod+W { close-window; }
 
     // Overview: zoomed-out view of all workspaces and windows (niri built-in).
