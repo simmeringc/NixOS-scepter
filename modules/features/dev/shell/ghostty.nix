@@ -45,7 +45,7 @@
             # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
             # stock Afterglow. Inlined rather than referencing a theme file, matching the
-            # tmux module's approach. The #212121 background sits under the green image.
+            # zellij module's approach. The #212121 background sits under the green image.
             #
             # sRGB gamut clamp (this host's wide-gamut LG panel only): niri has no color
             # management (only the 1D wlr-gamma-control night light), so it cannot gamut-map

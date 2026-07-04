@@ -4,8 +4,8 @@
 #
 # settings maps to lazygit's config.yml. Nerd Font icons are turned on (the JetBrainsMono
 # Nerd Font from desktop/fonts.nix renders them) and the theme is Catppuccin Mocha to match
-# the tmux status line and Ghostty. The `lg` shorthand is aliased in the zsh module, where
-# all aliases live (dev/zsh.nix).
+# the desktop's Catppuccin theming (niri + Noctalia). The `lg` shorthand is aliased in the
+# zsh module, where all aliases live (dev/zsh.nix).
 #
 # Gated on the cli role (every interactive host wants it); reads it via osConfig.
 # See modules/features/profiles/profiles.nix.
