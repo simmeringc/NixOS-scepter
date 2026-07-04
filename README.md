@@ -110,6 +110,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia.nix, bluetooth.nix, logitech.nix (my.hardware.*.enable)
+│   │   ├── monitoring/        # monitoring.nix: perf TUIs (btop, nvtop, lm_sensors, bandwhich), cli-role
 │   │   ├── security/          # (planned) firewall, hardening, sops/luks/lanzaboote
 │   │   └── storage/           # (planned) disko profiles, impermanence
 │   │
