@@ -35,6 +35,13 @@
             # window; this only sets the starting default.
             font-size = 11;
 
+            # Every new window/tab starts at font-size above, instead of inheriting the size
+            # of the currently focused window. Ghostty defaults this to true, so a new shell
+            # would adopt whatever size the last window happened to be zoomed to; we want a
+            # new shell to always open at 11. Ctrl+- / Ctrl+= still resize the live window,
+            # the change just does not leak into the next one.
+            window-inherit-font-size = false;
+
             # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
             # stock Afterglow. Inlined rather than referencing a theme file, matching the
