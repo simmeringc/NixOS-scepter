@@ -133,7 +133,7 @@
             ''
             (lib.mkAfter ''
               # Window/tab title = the current directory, so each shell is identifiable by its
-              # project in window switchers (niri overview on Mod+O, the Noctalia window list on
+              # project in window switchers (niri overview on Mod+D, the Noctalia window list on
               # Mod+Tab). Overrides oh-my-zsh's default "%n@%m:%~": user@host is identical across
               # all our shells, so it only wastes title width and pushes the useful cwd toward
               # truncation; "%~" leads with the directory instead. While a command runs, oh-my-zsh
