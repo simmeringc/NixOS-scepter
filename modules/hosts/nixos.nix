@@ -39,6 +39,13 @@
         # the GTK/Thunar theme's blue accent.
         my.desktop.niri.colorScheme = "Catppuccin-Blue";
 
+        # sRGB gamut clamp: patch niri to program the CRTC CTM so the wide-gamut LG panel
+        # stops oversaturating sRGB content (see desktop/niri/niri-srgb-clamp.nix and
+        # docs/srgb-color-management_*.md). Phase 0 probe: ships an R<->B swap TEST matrix, so
+        # while this is on the screen's reds/blues are swapped on purpose. Rebuild, log out and
+        # back in to load the patched niri, and confirm the swap before we install the real matrix.
+        my.desktop.niri.srgbClamp.enable = true;
+
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
         # a visualizer), then assign the output. See desktop/input-remapper.nix.

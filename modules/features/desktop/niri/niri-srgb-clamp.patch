@@ -1,0 +1,160 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 5368c7e..9ed1321 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -376,6 +376,7 @@ struct Surface {
+     connector: connector::Handle,
+     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+     gamma_props: Option<GammaProps>,
++    ctm_props: Option<CtmProps>,
+     /// Gamma change to apply upon session resume.
+     pending_gamma_change: Option<Option<Vec<u16>>>,
+     /// Tracy frame that goes from vblank to vblank.
+@@ -401,6 +402,14 @@ struct GammaProps {
+     previous_blob: Option<NonZeroU64>,
+ }
+ 
++struct CtmProps {
++    crtc: crtc::Handle,
++    ctm: property::Handle,
++    /// Row-major S31.32 sign-magnitude 3x3 matrix currently programmed.
++    matrix: [u64; 9],
++    previous_blob: Option<NonZeroU64>,
++}
++
+ struct ConnectorProperties<'a> {
+     device: &'a DrmDevice,
+     connector: connector::Handle,
+@@ -702,6 +711,12 @@ impl Tty {
+                                 warn!("error restoring gamma: {err:?}");
+                             }
+                         }
++
++                        if let Some(ctm_props) = &mut surface.ctm_props {
++                            if let Err(err) = ctm_props.apply(&device.drm) {
++                                warn!("error restoring CTM: {err:?}");
++                            }
++                        }
+                     }
+                 }
+ 
+@@ -1332,6 +1347,25 @@ impl Tty {
+             debug!("couldn't reset gamma: {err:?}");
+         }
+ 
++        // sRGB gamut clamp (Phase 0 probe). Program the CRTC CTM directly, the same
++        // out-of-band path niri uses for GAMMA_LUT. The test matrix swaps R<->B so an
++        // honored CTM is unmistakable on screen; if nothing changes, NVIDIA is dropping
++        // the legacy-set property and we must fold CTM into the atomic commit.
++        let mut ctm_props = {
++            // Row-major S31.32 sign-magnitude; 1.0 == 1<<32. R<->B swap [0 0 1/0 1 0/1 0 0].
++            const ONE: u64 = 1 << 32;
++            const TEST_CTM: [u64; 9] = [0, 0, ONE, 0, ONE, 0, ONE, 0, 0];
++            CtmProps::new(&device.drm, crtc, TEST_CTM)
++                .map_err(|err| debug!("couldn't get CTM properties: {err:?}"))
++                .ok()
++        };
++        if let Some(ctm_props) = &mut ctm_props {
++            match ctm_props.apply(&device.drm) {
++                Ok(()) => debug!("applied sRGB-clamp CTM (Phase 0 R<->B test matrix)"),
++                Err(err) => debug!("couldn't set CTM: {err:?}"),
++            }
++        }
++
+         let surface = device
+             .drm
+             .create_surface(crtc, mode, &[connector.handle()])?;
+@@ -1531,6 +1565,7 @@ impl Tty {
+             compositor,
+             dmabuf_feedback,
+             gamma_props,
++            ctm_props,
+             pending_gamma_change: None,
+             vblank_frame: None,
+             vblank_frame_name,
+@@ -2584,6 +2619,85 @@ impl Tty {
+     }
+ }
+ 
++impl CtmProps {
++    fn new(device: &DrmDevice, crtc: crtc::Handle, matrix: [u64; 9]) -> anyhow::Result<Self> {
++        let mut ctm = None;
++
++        let props = device
++            .get_properties(crtc)
++            .context("error getting properties")?;
++        for (prop, _) in props {
++            let Ok(info) = device.get_property(prop) else {
++                continue;
++            };
++
++            let Ok(name) = info.name().to_str() else {
++                continue;
++            };
++
++            if name == "CTM" {
++                ensure!(
++                    matches!(info.value_type(), property::ValueType::Blob),
++                    "wrong CTM value type"
++                );
++                ctm = Some(prop);
++            }
++        }
++
++        let ctm = ctm.context("missing CTM property")?;
++
++        Ok(Self {
++            crtc,
++            ctm,
++            matrix,
++            previous_blob: None,
++        })
++    }
++
++    /// Program `self.matrix` onto the CRTC CTM property, freeing any blob we set before.
++    fn apply(&mut self, device: &DrmDevice) -> anyhow::Result<()> {
++        let _span = tracy_client::span!("CtmProps::apply");
++
++        #[allow(non_camel_case_types)]
++        #[repr(C)]
++        #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
++        pub struct drm_color_ctm {
++            pub matrix: [u64; 9],
++        }
++
++        let mut data = [drm_color_ctm { matrix: self.matrix }];
++        let data = cast_slice_mut(&mut data);
++
++        let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
++            .context("error creating CTM property blob")?;
++        let blob = NonZeroU64::new(u64::from(blob.blob_id));
++
++        {
++            let _span = tracy_client::span!("set_property");
++
++            let blob_id = blob.map(NonZeroU64::get).unwrap_or(0);
++            device
++                .set_property(self.crtc, self.ctm, property::Value::Blob(blob_id).into())
++                .context("error setting CTM")
++                .inspect_err(|_| {
++                    if blob_id != 0 {
++                        if let Err(err) = device.destroy_property_blob(blob_id) {
++                            warn!("error destroying CTM property blob: {err:?}");
++                        }
++                    }
++                })?;
++        }
++
++        if let Some(old) = mem::replace(&mut self.previous_blob, blob) {
++            if let Err(err) = device.destroy_property_blob(old.get()) {
++                warn!("error destroying previous CTM blob: {err:?}");
++            }
++        }
++
++        Ok(())
++    }
++}
++
+ impl GammaProps {
+     fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
+         let mut gamma_lut = None;
