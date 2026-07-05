@@ -1,0 +1,134 @@
+---
+name: niri-control
+description: Drive the niri Wayland desktop through its IPC (niri msg) instead of screenshots or blind keystrokes. Introspect windows/workspaces, spawn and arrange windows, build grids and splits, jump or create workspaces, and route to Noctalia/audio/media controls. Use when the user asks to control their desktop, open/tile/arrange/move/split windows, lay tools out in a grid, jump or make a workspace, or "do that thing you did with my desktop" on the niri machine. Trigger phrases: 'open X in a grid', 'tile these', '4-corner split', 'new workspace with', 'control my desktop', 'arrange my windows'.
+user-invocable: true
+---
+
+# niri desktop control
+
+You can operate this machine's desktop directly, because niri exposes a structured IPC
+(`niri msg`), not just a GUI. Prefer that API over screenshots or blind keystrokes. This box
+runs niri + Noctalia + ghostty; the config lives in the nixos repo under
+`modules/features/desktop/niri/` (keybinds in `config.kdl`).
+
+## Prime directive: pick the most structured interface
+
+1. **Structured IPC first** (`niri msg`, `noctalia-shell ipc`, `wpctl`, `playerctl`, D-Bus).
+   Deterministic and introspectable. ~90% of desktop tasks live here.
+2. **Input injection** (`dotool`, uinput) only for apps with no API. Brittle: depends on
+   focus and timing.
+3. **Vision / screenshot computer-use** is the last resort.
+
+If a `niri-*` helper exists on PATH (e.g. `niri-grid`, `niri-monitoring`), prefer calling it
+over hand-rolling the sequences below (check `command -v niri-grid`). The primitives here are
+the fallback and the source of truth.
+
+## Talk to niri
+
+- The socket is in `$NIRI_SOCKET` for any process niri spawned (already set in your shells).
+  If unset: `export NIRI_SOCKET=$(ls /run/user/$(id -u)/niri.*.sock | head -1)`.
+- Human-readable: `niri msg workspaces`, `niri msg windows`, `niri msg outputs`.
+- Machine-readable (use this): add `-j` for JSON, parse with `jq` (installed). List every
+  action with `niri msg action --help`.
+
+## Introspect before you act
+
+Always read current state first; never assume.
+
+```bash
+# workspaces: idx, focus, and whether empty (active_window_id null == empty)
+niri msg -j workspaces | jq -r 'sort_by(.idx)[] | "idx=\(.idx) id=\(.id) focused=\(.is_focused) empty=\(.active_window_id==null)"'
+# windows with grid position [column,row] (both 1-based) and title
+niri msg -j windows | jq -r '.[] | "ws=\(.workspace_id) [\(.layout.pos_in_scrolling_layout|join(","))] \(.title)"'
+```
+
+`.layout.pos_in_scrolling_layout` is `[column, row]`. This is how you verify a layout worked.
+
+## Core actions (`niri msg action ...`)
+
+- **Spawn:** `spawn -- <cmd> [args]` (execs directly, no shell; opens on the focused workspace).
+- **Focus:** `focus-workspace <idx>`, `focus-column-left|right|first|last`, `focus-window-up|down`.
+- **Move:** `move-column-left|right`, `move-window-up|down`, `move-column-to-workspace <idx>`.
+- **Columns:** `consume-window-into-column` (pull the window to the right into this column,
+  stacking it below), `expel-window-from-column` (the inverse).
+- **Size:** `set-column-width "50%"` / `"+10%"` / `"-10%"`; `set-window-height ...`.
+  A percent with no sign is absolute; with `+`/`-` it is relative.
+- **Overview:** `toggle-overview` (zoomed-out view of all workspaces).
+
+niri's layout is a scrolling row of **columns** (horizontal), each holding one or more
+**windows** stacked vertically. A "row of N" is N columns; a "grid/split" is columns with
+stacked windows.
+
+## Recipe: open a command in its own terminal window
+
+ghostty runs single-instance here, so a plain `ghostty -e CMD` can be swallowed by the running
+instance (it opens a shell window and ignores the command). Force a fresh instance:
+
+```bash
+niri msg action spawn -- ghostty --gtk-single-instance=false -e btop
+# wrap one-shot or non-terminal commands in a shell:
+niri msg action spawn -- ghostty --gtk-single-instance=false -e sh -c 'watch -n 2 sensors'
+```
+
+## Recipe: N tools tiled on a fresh workspace
+
+```bash
+# 1. find an empty workspace (niri keeps a trailing empty one) and focus it
+empty=$(niri msg -j workspaces | jq -r 'map(select(.active_window_id==null)) | sort_by(.idx) | .[0].idx')
+niri msg action focus-workspace "$empty"
+# 2. spawn each tool; they land as columns on this now-focused workspace
+for c in 'btop' 'nvtop' 'watch -n 2 sensors'; do
+  niri msg action spawn -- ghostty --gtk-single-instance=false -e sh -c "$c"
+done
+```
+
+## Recipe: 2x2 grid (four windows into four corners)
+
+Start from four single-window columns, merge into two columns of two, size to half-width:
+
+```bash
+niri msg action focus-column-first
+niri msg action consume-window-into-column      # col1 eats col2 -> [A/B][C][D]
+niri msg action focus-column-right
+niri msg action consume-window-into-column      # -> [A/B][C/D]
+niri msg action focus-column-first; niri msg action set-column-width "50%"
+niri msg action focus-column-right; niri msg action set-column-width "50%"
+niri msg action focus-column-first               # land on the top-left
+```
+
+Verify: positions should read `[1,1] [1,2] [2,1] [2,2]` and tile sizes should be equal.
+Generalize to an N-column grid by consuming `(rows - 1)` times per column.
+
+## Gotchas (learned the hard way)
+
+- **ghostty single-instance:** always `--gtk-single-instance=false -e CMD`, or the tool may
+  not run in the new window.
+- **Order of operations, not sleeps:** some harnesses block foreground `sleep`. Spawn windows
+  first, then in a *later* step (once they exist) do the focus/consume/size work. Do not race
+  window creation.
+- **Focusing a workspace moves the user's view** to it. Wanted for "show me"; avoid it for
+  background spawns you don't want them yanked to.
+- **List order is not spatial:** the array from `niri msg -j windows` is not left-to-right.
+  Navigate spatially with `focus-column-first`/`focus-column-right`, don't trust index order.
+- **Privileged tools:** `bandwhich` needs root (CAP_NET_RAW). Spawn
+  `sh -c 'sudo bandwhich; exec zsh'` so the window survives a cancelled prompt. General `sudo`
+  prompts for a password (only `nixos-rebuild` is passwordless on this box).
+
+## Other desktop IPC on this box
+
+- **Noctalia shell** (launcher, lock, clipboard, window switcher):
+  `noctalia-shell ipc call launcher toggle|clipboard|windows`, `... lockScreen toggle`.
+  Enumerate the surface with `noctalia-shell ipc show`.
+- **Audio (PipeWire):** `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+`,
+  `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle`, `wpctl status`.
+- **Screenshots:** `niri msg action screenshot` / `screenshot-window`.
+- **Media / brightness:** `playerctl ...`, `brightnessctl ...` when present (`command -v` first).
+- **Input injection fallback** (no-API apps): `dotool` (installed via `handy.nix`) types and
+  presses keys through uinput on Wayland. `xdotool`/`wtype` do NOT work here.
+
+## Safety
+
+Lean read-heavy and additive: introspect, spawn, and arrange freely. Ask first before anything
+destructive or session-ending: `quit` (ends the session), closing windows you did not open,
+`sudo`, killing processes. Do not change persistent config from this skill: keybinds and
+defaults belong in the nixos repo (`desktop/niri/config.kdl`), committed, not set at runtime.
