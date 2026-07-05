@@ -7,10 +7,12 @@
 # terminal emulator can draw tabs but cannot detach a running session or carry it to
 # another machine, which is the multiplexer's reason to exist.
 #
-# Not auto-started (enableZshIntegration left off on purpose): like the old tmux setup you
-# launch it by hand with `zellij`, and resume a saved session with `zellij attach` or the
-# session manager (Ctrl-o, then w). Auto-launching on every shell would nest a multiplexer
-# inside each niri terminal, which we do not want.
+# Zsh integration is left off on purpose (enableZshIntegration unset): auto-starting zellij from
+# the shell rc would nest a multiplexer inside every terminal, including panes and shells spawned
+# from within zellij, which we do not want. Instead the niri Mod+Return keybind launches ghostty
+# with `-e zellij` (see desktop/niri/config.kdl), so exactly the opt-enter terminal opens inside
+# zellij while bare `ghostty` and nested shells stay plain. Launch one by hand anywhere with
+# `zellij`, and resume a saved session with `zellij attach` or the session manager (Ctrl-o, w).
 #
 # What carried over from tmux, and what changed:
 #   mouse, deep scrollback, copy-on-select to the system clipboard -> mirrored below.
