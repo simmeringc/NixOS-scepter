@@ -16,14 +16,14 @@
 # Gunmetal: a self-contained dark palette (not derived from a bundled scheme) built around three
 # roles the bar reads directly. mSurface is gunmetal (the transparent bar/panel background; the
 # transparency is the bar's own backgroundOpacity, an app-managed setting, not a palette value).
-# mPrimary is a muted imperial red and mSecondary is white, which is what makes the workspace
-# pills land where we want them: the Workspace widget resolves its focused pill to `primary` and
-# its occupied/empty pills to `secondary` (WorkspacePill.qml -> Color.resolveColorKey), so the
-# ACTIVE workspace is imperial red and INACTIVE workspaces are white with no per-widget edits.
-# The trade-off: mPrimary is the shell-wide accent, so making it imperial red also tints other
+# mPrimary is goldenrod and mSecondary is white, which is what makes the workspace pills land
+# where we want them: the Workspace widget resolves its focused pill to `primary` and its
+# occupied/empty pills to `secondary` (WorkspacePill.qml -> Color.resolveColorKey), so the ACTIVE
+# workspace is goldenrod and INACTIVE workspaces are white with no per-widget settings edits.
+# The trade-off: mPrimary is the shell-wide accent, so making it goldenrod also tints other
 # primary-tinted bits (indicators, unread badges, launcher highlight). That is the coherent
-# reading of an imperial-red-accented theme; scope it to only the pill by pointing the widget at
-# a different role if ever wanted.
+# reading of a goldenrod-accented theme; scope it to only the pill by pointing the widget at a
+# different role if ever wanted.
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri.
 {
@@ -51,12 +51,12 @@
         };
       };
 
-      # Gunmetal: transparent gunmetal surface, muted imperial-red primary (active workspace),
+      # Gunmetal: transparent gunmetal surface, goldenrod primary (active workspace),
       # white secondary (inactive workspaces). See the header for how the bar reads these.
       gunmetal = {
         dark = {
-          mPrimary = "#be3742"; # muted imperial red: active workspace + shell accent
-          mOnPrimary = "#ffffff"; # white glyphs on the imperial-red pill
+          mPrimary = "#daa520"; # goldenrod: active workspace + shell accent
+          mOnPrimary = "#1b2327"; # dark gunmetal glyphs on the goldenrod pill
           mSecondary = "#ffffff"; # white: inactive (occupied/empty) workspaces
           mOnSecondary = "#1b2327"; # dark gunmetal glyphs on the white pill
           mTertiary = "#8aa0ab"; # muted steel accent
@@ -97,14 +97,14 @@
             selectionFg = "#e6eaec";
             selectionBg = "#4a5a62";
             cursorText = "#2a3439";
-            cursor = "#be3742";
+            cursor = "#daa520";
           };
         };
         # Noctalia runs dark here; a sensible light variant for completeness. On a light surface
         # "white inactive" is invisible, so the light secondary is gunmetal instead.
         light = {
-          mPrimary = "#a83240";
-          mOnPrimary = "#ffffff";
+          mPrimary = "#b8860b";
+          mOnPrimary = "#1b2327";
           mSecondary = "#2a3439";
           mOnSecondary = "#ffffff";
           mTertiary = "#4a6570";
@@ -145,7 +145,7 @@
             selectionFg = "#1b2327";
             selectionBg = "#9fadb4";
             cursorText = "#e7ebed";
-            cursor = "#a83240";
+            cursor = "#b8860b";
           };
         };
       };
