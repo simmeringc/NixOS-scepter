@@ -68,6 +68,11 @@
             # border feels heavy.
             pane_frames = true;
 
+            # Suppress the rotating "Tip of the day" banner shown in the status bar at
+            # startup. The discoverable on-screen hint bar (the reason for the tmux -> zellij
+            # switch) stays; only the startup tips are silenced.
+            show_startup_tips = false;
+
             # Session persistence, replacing tmux-resurrect + tmux-continuum: Zellij
             # serializes running sessions to disk, including the visible pane contents
             # (serialize_pane_viewport mirrors resurrect's capture-pane-contents). A crashed
