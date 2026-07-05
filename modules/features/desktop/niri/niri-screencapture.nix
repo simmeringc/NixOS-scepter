@@ -1,25 +1,34 @@
-# CleanShot-X-style screenshot / screen-capture stack for the niri session.
+# CleanShot-X-style screenshot / screen-capture stack for the niri session, bound to the Caps
+# (Hyper) key 1-5 in config.kdl. Caps = Ctrl+Alt+Shift+Super (desktop/caps-hyper.nix), so the
+# binds are Mod+Ctrl+Alt+Shift+<n>.
 #
 # macOS ships one unified app (CleanShot X). Wayland deliberately forbids any single app from
 # grabbing the whole screen (a privacy boundary), so the same capability is assembled from small
-# single-purpose tools piped together. This module ships those tools and wraps each pipeline in a
+# single-purpose tools piped together. This module ships those tools and wraps each pipeline as a
 # self-contained script, so config.kdl can call them by bare name with no nested-quote escaping in
-# KDL. The keybinds live in config.kdl (the Print-key family); this file owns the tools + scripts.
+# KDL. The keybinds live in config.kdl; this file owns the tools + scripts.
 #
-# The pipeline:
-#   grim                capture raw pixels from the compositor.
-#   slurp               interactive drag-to-select region (grim -g "$(slurp)").
-#   satty               annotation editor (arrows, boxes, blur, text): the CleanShot-like part.
-#   tesseract           OCR (recognize text in a selected region), copied to the clipboard.
-#   gpu-screen-recorder video via NVENC on the NVIDIA GPU (ShadowPlay-style), through the
-#                       xdg-desktop-portal screencast source that programs.niri wires up. kooha is
-#                       the simple one-click GUI recorder (no keybind; launch from Mod+Space).
-#   wl-copy             (wl-clipboard, also provided by niri-clipboard.nix) puts results on the
-#                       Wayland clipboard. Re-listed as a script runtimeInput so each script is
-#                       self-contained and does not depend on module load order.
+# The five capture actions (script -> Caps binding -> behavior):
+#   shot-region-copy  Caps+1  region select -> PNG straight to the clipboard, no editor.
+#   shot-ocr          Caps+2  region select -> OCR (tesseract) -> recognized text to clipboard.
+#   shot-region-edit  Caps+3  region select -> satty annotation editor; Enter saves to disk and
+#                             exits, the clipboard is left untouched.
+#   shot-screen-edit  Caps+4  whole screen -> satty editor; Enter saves to disk, no clipboard.
+#   screenrec-toggle  Caps+5  start/stop screen recording (gpu-screen-recorder, NVENC).
 #
-# Captures never touch disk unless you save from satty; satty copies the annotated result to the
-# clipboard itself. Saved files land in ~/Pictures/Screenshots, recordings in ~/Videos.
+# The pipeline tools:
+#   grim     capture raw pixels from the compositor.
+#   slurp    interactive drag-to-select region (grim -g "$(slurp)").
+#   satty    annotation editor (arrows, boxes, blur, text): the CleanShot-like part.
+#   tesseract  OCR.
+#   gpu-screen-recorder  video via NVENC through the xdg-desktop-portal screencast source
+#            (programs.niri wires the portals); kooha is the simple GUI recorder (no keybind,
+#            launch from Mod+Space).
+#   wl-copy  (wl-clipboard, also provided by niri-clipboard.nix) puts results on the Wayland
+#            clipboard. Re-listed as a script runtimeInput so each script is self-contained and
+#            does not depend on module load order.
+#
+# Saved screenshots land in ~/Pictures/Screenshots, recordings in ~/Videos.
 #
 # Gated on the niri desktop (inert under gnome/plasma, which have their own tooling); the osConfig
 # read uses an `or` default for the standalone Home Manager path (README.md §5.4, §6), matching the
@@ -35,52 +44,31 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      # Save locations. The scripts mkdir these because neither grim nor satty creates parents.
-      # These are literal shell strings ($HOME expands at runtime), not Nix paths.
+      # Save locations. The editor scripts mkdir these because neither grim nor satty creates
+      # parents. Literal shell strings ($HOME expands at runtime), not Nix paths.
       shotDir = "$HOME/Pictures/Screenshots";
       recDir = "$HOME/Videos";
 
-      # Region -> annotate: the everyday CleanShot capture. slurp -d shows pixel dimensions while
-      # dragging; a cancelled selection (Escape) exits cleanly before anything is captured. grim
-      # pipes the PNG into satty over stdin (--filename -); satty copies the annotated result via
-      # wl-copy and closes after the first action (--early-exit).
-      shotRegion = pkgs.writeShellApplication {
-        name = "shot-region";
+      # Caps+1: region -> clipboard, no editor. wl-copy needs an explicit image MIME type or it
+      # would offer grim's PNG bytes as text and paste targets would not treat it as an image. A
+      # cancelled selection (Escape) exits cleanly before anything is captured.
+      shotRegionCopy = pkgs.writeShellApplication {
+        name = "shot-region-copy";
         runtimeInputs = [
           pkgs.grim
           pkgs.slurp
-          pkgs.satty
           pkgs.wl-clipboard
-          pkgs.coreutils
+          pkgs.libnotify
         ];
         text = ''
-          mkdir -p "${shotDir}"
           region=$(slurp -d) || exit 0
-          grim -g "$region" - \
-            | satty --filename - --copy-command wl-copy --early-exit \
-                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
+          grim -g "$region" - | wl-copy --type image/png
+          notify-send "Screenshot" "Region copied to clipboard" || true
         '';
       };
 
-      # Whole screen -> annotate. grim with no -g grabs the full layout (single monitor here).
-      shotScreen = pkgs.writeShellApplication {
-        name = "shot-screen";
-        runtimeInputs = [
-          pkgs.grim
-          pkgs.satty
-          pkgs.wl-clipboard
-          pkgs.coreutils
-        ];
-        text = ''
-          mkdir -p "${shotDir}"
-          grim - \
-            | satty --filename - --copy-command wl-copy --early-exit \
-                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
-        '';
-      };
-
-      # OCR: select a region, recognize its text, copy it to the clipboard (CleanShot's
-      # text-recognition feature). tesseract reads the PNG on stdin and writes plain text on stdout.
+      # Caps+2: region -> OCR -> text to clipboard (CleanShot's text-recognition). tesseract reads
+      # the PNG on stdin and writes plain text on stdout.
       shotOcr = pkgs.writeShellApplication {
         name = "shot-ocr";
         runtimeInputs = [
@@ -97,12 +85,55 @@
         '';
       };
 
-      # Screen-recording toggle: first press starts, second stops. gpu-screen-recorder uses NVENC on
-      # the NVIDIA GPU and the xdg-desktop-portal screencast source (-w portal), the universal
-      # Wayland path; -restore-portal-session yes reuses the picker choice so it only prompts once.
-      # -a default_output records desktop audio. setsid -f fully detaches it so it survives this
-      # script exiting; stopping with SIGINT flushes and finalizes the mp4. pkill/pgrep match on the
-      # full command line (-f) because the process name is truncated to 15 chars in /proc comm.
+      # Caps+3: region -> satty editor -> save to disk, no clipboard. --actions-on-enter
+      # save-to-file makes Enter write the file (never the clipboard) and --early-exit=save closes
+      # satty once saved. No --copy-command is set, so nothing auto-copies; satty's manual copy
+      # button still works (wl-clipboard is on PATH) if you ever want it.
+      shotRegionEdit = pkgs.writeShellApplication {
+        name = "shot-region-edit";
+        runtimeInputs = [
+          pkgs.grim
+          pkgs.slurp
+          pkgs.satty
+          pkgs.wl-clipboard
+          pkgs.coreutils
+        ];
+        text = ''
+          mkdir -p "${shotDir}"
+          region=$(slurp -d) || exit 0
+          grim -g "$region" - \
+            | satty --filename - \
+                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                --actions-on-enter save-to-file --early-exit=save
+        '';
+      };
+
+      # Caps+4: whole screen -> satty editor -> save to disk, no clipboard. grim with no -g grabs
+      # the full layout (single monitor here). Same save-not-copy behavior as Caps+3.
+      shotScreenEdit = pkgs.writeShellApplication {
+        name = "shot-screen-edit";
+        runtimeInputs = [
+          pkgs.grim
+          pkgs.satty
+          pkgs.wl-clipboard
+          pkgs.coreutils
+        ];
+        text = ''
+          mkdir -p "${shotDir}"
+          grim - \
+            | satty --filename - \
+                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                --actions-on-enter save-to-file --early-exit=save
+        '';
+      };
+
+      # Caps+5: screen-recording toggle. First press starts, second stops. gpu-screen-recorder uses
+      # NVENC on the NVIDIA GPU and the xdg-desktop-portal screencast source (-w portal), the
+      # universal Wayland path; -restore-portal-session yes reuses the picker choice so it only
+      # prompts once. -a default_output records desktop audio. setsid -f fully detaches it so it
+      # survives this script exiting; stopping with SIGINT flushes and finalizes the mp4.
+      # pkill/pgrep match the full command line (-f) because the process name is truncated to 15
+      # chars in /proc comm.
       screenrecToggle = pkgs.writeShellApplication {
         name = "screenrec-toggle";
         runtimeInputs = [
@@ -128,9 +159,10 @@
     {
       config = lib.mkIf onNiri {
         home.packages = [
-          shotRegion
-          shotScreen
+          shotRegionCopy
           shotOcr
+          shotRegionEdit
+          shotScreenEdit
           screenrecToggle
           # Also on PATH for direct/manual use and the app launcher:
           pkgs.satty
