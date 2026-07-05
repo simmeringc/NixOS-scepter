@@ -30,10 +30,10 @@
             font-family = "JetBrainsMono Nerd Font";
             # font-family = "MesloLGS Nerd Font";
 
-            # One point below Ghostty's built-in default of 12 (one Ctrl+- step); the
-            # comfortable starting size on this display. Ctrl+- / Ctrl+= still adjust size
-            # live per window; this only sets the default.
-            font-size = 11;
+            # 1.5 points below Ghostty's built-in default of 12; the comfortable starting
+            # size on this display. Ghostty accepts fractional sizes. Ctrl+- / Ctrl+= still
+            # adjust size live per window; this only sets the default.
+            font-size = 10.5;
 
             # Every new window/tab starts at font-size above, instead of inheriting the size
             # of the currently focused window. Ghostty defaults this to true, so a new shell
