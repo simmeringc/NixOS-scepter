@@ -32,8 +32,9 @@
       # into Noctalia over IPC on each login, so the repo wins over the GUI (README.md §6.3),
       # the same pattern as my.desktop.wallpaper. Most values are the predefined schemes that ship
       # in the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
-      # Catppuccin-Blue is a custom scheme this repo ships (noctalia-colorschemes.nix): Mocha with
-      # a blue accent to match the GTK theme.
+      # Catppuccin-Blue and Gunmetal are custom schemes this repo ships (noctalia-colorschemes.nix):
+      # Catppuccin-Blue is Mocha with a blue accent to match the GTK theme; Gunmetal is a
+      # transparent-gunmetal theme with an imperial-red active workspace and white inactive ones.
       options.my.desktop.niri.colorScheme = lib.mkOption {
         type = lib.types.enum [
           "Ayu"
@@ -42,6 +43,7 @@
           "Dracula"
           "Eldritch"
           "Gruvbox"
+          "Gunmetal"
           "Kanagawa"
           "Noctalia-default"
           "Nord"
@@ -49,7 +51,7 @@
           "Tokyo-Night"
         ];
         default = "Noctalia-default";
-        description = "Noctalia color scheme, applied over IPC on each niri login. Predefined names ship in the package; Catppuccin-Blue is shipped by this repo.";
+        description = "Noctalia color scheme, applied over IPC on each niri login. Predefined names ship in the package; Catppuccin-Blue and Gunmetal are shipped by this repo (noctalia-colorschemes.nix).";
       };
 
       config = lib.mkIf (config.my.desktop.environment == "niri") {

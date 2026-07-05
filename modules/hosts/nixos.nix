@@ -34,10 +34,11 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
-        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Catppuccin-Blue
-        # is this repo's custom Mocha-with-blue-accent scheme (noctalia-colorschemes.nix), matching
-        # the GTK/Thunar theme's blue accent.
-        my.desktop.niri.colorScheme = "Catppuccin-Blue";
+        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
+        # this repo's custom scheme (noctalia-colorschemes.nix): a transparent-gunmetal surface with
+        # an imperial-red active workspace and white inactive workspaces. (Catppuccin-Blue, the
+        # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
+        my.desktop.niri.colorScheme = "Gunmetal";
 
         # sRGB gamut clamp: patch niri to program the CRTC CTM so the wide-gamut LG panel
         # stops oversaturating sRGB content (see desktop/niri/niri-srgb-clamp.nix and
