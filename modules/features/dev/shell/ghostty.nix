@@ -96,22 +96,32 @@
             background-image-position = "center";
             background-opacity = 1;
 
-            # Clipboard: behave like the rest of the system (GUI apps already do Ctrl+C/V).
+            # Clipboard: macOS-style, so Super (Cmd) copy/paste works here exactly as it does in
+            # every GUI app. Super+C copies the selection; Super+V and Super+Shift+V paste. This
+            # matches the system-wide xremap Super->Ctrl remap (desktop/mac-keys.nix), which
+            # deliberately EXEMPTS ghostty (app-id com.mitchellh.ghostty) so these native binds
+            # handle the terminal instead of a blind Super->Ctrl (which would turn Super+C into
+            # SIGINT). Ctrl+C is left untouched = SIGINT (the Unix convention); the stock
+            # Ctrl+Shift+C / Ctrl+Shift+V still copy/paste too.
             #
-            # Ctrl+V pastes. Ctrl+C is deliberately NOT rebound: in a terminal it must stay
-            # SIGINT (interrupt the running command), the universal Unix convention. Copy
-            # therefore happens two ways instead: copy-on-select below (just highlight), and
-            # the stock Ctrl+Shift+C. Caveat: this Ctrl+V shadows readline's quoted-insert and
-            # vim's visual-block / literal-insert inside the terminal; accepted to keep paste
-            # uniform with every GUI app.
+            # Paste moved from Ctrl+V (the old custom bind) to Super+V, which hands Ctrl+V back to
+            # readline's quoted-insert and vim's visual-block / literal-insert inside the terminal.
+            #
+            # Claude Code image paste rides along for free: Super+V runs the same
+            # paste_from_clipboard action the old Ctrl+Shift+V did, which is what pastes a clipboard
+            # image into Claude. (If it ever regresses, the lever is ~/.claude/keybindings.json ->
+            # "super+v": "chat:imagePaste"; ghostty speaks the Kitty keyboard protocol, so Claude
+            # can see a real Super+V.)
             keybind = [
-              "ctrl+v=paste_from_clipboard"
+              "super+c=copy_to_clipboard"
+              "super+v=paste_from_clipboard"
+              "super+shift+v=paste_from_clipboard"
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
-            # Ctrl+V (or Ctrl+Shift+V) pastes it. Must be `clipboard`, not `true`: on Linux
-            # `true` copies only to the primary selection (middle-click), which Ctrl+V does not
-            # read, so highlight-then-Ctrl+V would silently paste nothing. `clipboard` writes
+            # Super+V (or Ctrl+Shift+V) pastes it. Must be `clipboard`, not `true`: on Linux
+            # `true` copies only to the primary selection (middle-click), which Super+V does not
+            # read, so highlight-then-Super+V would silently paste nothing. `clipboard` writes
             # both. Trade-off: selecting text to read/scroll overwrites the clipboard; flip to
             # false if that becomes annoying (copy then stays Ctrl+Shift+C only).
             copy-on-select = "clipboard";
