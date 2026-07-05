@@ -123,8 +123,9 @@ Generalize to an N-column grid by consuming `(rows - 1)` times per column.
   `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle`, `wpctl status`.
 - **Screenshots:** `niri msg action screenshot` / `screenshot-window`.
 - **Media / brightness:** `playerctl ...`, `brightnessctl ...` when present (`command -v` first).
-- **Input injection fallback** (no-API apps): `dotool` (installed via `handy.nix`) types and
-  presses keys through uinput on Wayland. `xdotool`/`wtype` do NOT work here.
+- **Input injection fallback** (no-API apps): `dotool` (installed via the niri session module,
+  `desktop/niri/niri-session.nix`) types and presses keys through uinput on Wayland.
+  `xdotool`/`wtype` do NOT work here.
 
 ## Safety
 

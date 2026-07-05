@@ -130,6 +130,13 @@
         home.packages = [
           pkgs.noctalia-shell
           pkgs.swaybg
+          # dotool: uinput-based keystroke/click injection, the no-API input-injection fallback
+          # used by the niri-control skill (ai/claude/skills/niri-control). It reads actions on
+          # stdin and types through /dev/uinput; xdotool/wtype do not work under niri. It relies
+          # on the uinput device + group that ai/openwhispr.nix enables, so it is only functional
+          # while OpenWhispr is on (both are graphical-role, so always co-present here).
+          # Previously supplied by the removed ai/handy.nix.
+          pkgs.dotool
         ];
 
         # Live-edited working-tree config; niri hot-reloads it. Assumes this repo is at ~/nixos.

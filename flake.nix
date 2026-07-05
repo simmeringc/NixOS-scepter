@@ -21,6 +21,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
+
+    # OpenWhispr: open-source Wispr Flow alternative for local voice dictation. Ships its own
+    # NixOS module (nixosModules.default) and a prebuilt-AppImage package; consumed by
+    # modules/features/ai/openwhispr.nix. Follows our nixpkgs so it cannot drift onto a
+    # second copy of it.
+    openwhispr = {
+      url = "github:OpenWhispr/openwhispr";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   # Thin entrypoint: hand the whole modules/ tree to import-tree.

@@ -5,8 +5,9 @@
 # default; KDE removes the X11 session in 6.8). The SDDM greeter is left on its default
 # (X11) path, the stable choice on this NVIDIA host: flip
 # services.displayManager.sddm.wayland.enable = true to put the greeter on Wayland too
-# (still marked experimental upstream). Keystroke injection for Handy stays the same as
-# under GNOME (dotool via uinput; see ai/handy.nix), since this is also Wayland.
+# (still marked experimental upstream). Wayland text injection (OpenWhispr via ydotool/uinput,
+# see ai/openwhispr.nix) is compositor-agnostic, so it works here the same as under niri, since
+# Plasma 6 is also Wayland.
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:
