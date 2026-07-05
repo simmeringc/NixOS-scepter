@@ -26,6 +26,11 @@ input {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
+// Where the built-in quick screenshot (Mod+Print) saves. The satty-based captures save
+// themselves (desktop/niri/niri-screencapture.nix); this only governs niri's own action. niri
+// expands ~ and applies strftime.
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, so nothing is spawned at startup here (see header).
 
@@ -141,9 +146,17 @@ binds {
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
 
-    // Screenshots (niri built-in).
-    Print     { screenshot; }
-    Mod+Print { screenshot-window; }
+    // Screenshots & screen capture (CleanShot-X-style). The pipeline tools and the scripts these
+    // bind to live in desktop/niri/niri-screencapture.nix: grim+slurp+satty for capture/annotate,
+    // tesseract for OCR, gpu-screen-recorder for video. satty copies the (annotated) result to the
+    // clipboard and also saves under ~/Pictures/Screenshots; recordings save to ~/Videos.
+    Print           hotkey-overlay-title="Screenshot: region + annotate" { spawn "shot-region"; }
+    Shift+Print     hotkey-overlay-title="Screenshot: whole screen + annotate" { spawn "shot-screen"; }
+    // niri's built-in interactive picker (region OR window, straight to clipboard, no editor): the
+    // quick no-annotation path. screenshot-path (top of this file) sets where it saves.
+    Mod+Print       hotkey-overlay-title="Screenshot: quick (no editor)" { screenshot; }
+    Mod+Shift+Print hotkey-overlay-title="OCR region to clipboard" { spawn "shot-ocr"; }
+    Mod+Alt+Print   hotkey-overlay-title="Screen recording: start/stop" { spawn "screenrec-toggle"; }
 
     // Volume via wireplumber (wpctl ships with the pipewire stack, audio/pipewire.nix).
     XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
