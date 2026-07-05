@@ -42,21 +42,21 @@ index 5368c7e..9ed1321 100644
              debug!("couldn't reset gamma: {err:?}");
          }
  
-+        // sRGB gamut clamp (Phase 0 probe). Program the CRTC CTM directly, the same
-+        // out-of-band path niri uses for GAMMA_LUT. The test matrix swaps R<->B so an
-+        // honored CTM is unmistakable on screen; if nothing changes, NVIDIA is dropping
-+        // the legacy-set property and we must fold CTM into the atomic commit.
++        // sRGB gamut clamp (Phase 1). Program the CRTC CTM directly, the same out-of-band
++        // path niri uses for GAMMA_LUT. Phase 0's R<->B swap test confirmed NVIDIA 595
++        // honors a legacy-set CTM, so this now ships the real sRGB->panel gamut matrix.
++        // CTM-only => applied in gamma space (docs §8 Phase 1); Phase 2 adds DE/REGAMMA.
 +        let mut ctm_props = {
-+            // Row-major S31.32 sign-magnitude; 1.0 == 1<<32. R<->B swap [0 0 1/0 1 0/1 0 0].
-+            const ONE: u64 = 1 << 32;
-+            const TEST_CTM: [u64; 9] = [0, 0, ONE, 0, ONE, 0, ONE, 0, 0];
-+            CtmProps::new(&device.drm, crtc, TEST_CTM)
++            // Row-major S31.32 sign-magnitude sRGB->panel gamut matrix (docs §8; entry [2]
++            // negative, sign bit 63 set). Both spaces D65 so row sums = 1 => grays unchanged.
++            const CTM: [u64; 9] = [0xe1d5c98a, 0x2221fc6f, 0x8000000003f7c5f9, 0x0998e8e9, 0xf0c7d810, 0x059f3f07, 0x0397e7a4, 0x11d38686, 0xea9491d6];
++            CtmProps::new(&device.drm, crtc, CTM)
 +                .map_err(|err| debug!("couldn't get CTM properties: {err:?}"))
 +                .ok()
 +        };
 +        if let Some(ctm_props) = &mut ctm_props {
 +            match ctm_props.apply(&device.drm) {
-+                Ok(()) => debug!("applied sRGB-clamp CTM (Phase 0 R<->B test matrix)"),
++                Ok(()) => debug!("applied sRGB-clamp CTM (Phase 1 gamut matrix)"),
 +                Err(err) => debug!("couldn't set CTM: {err:?}"),
 +            }
 +        }

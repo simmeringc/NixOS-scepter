@@ -42,9 +42,9 @@
 
         # sRGB gamut clamp: patch niri to program the CRTC CTM so the wide-gamut LG panel
         # stops oversaturating sRGB content (see desktop/niri/niri-srgb-clamp.nix and
-        # docs/srgb-color-management_*.md). Phase 0 probe: ships an R<->B swap TEST matrix, so
-        # while this is on the screen's reds/blues are swapped on purpose. Rebuild, log out and
-        # back in to load the patched niri, and confirm the swap before we install the real matrix.
+        # docs/srgb-color-management_*.md). Phase 1: the Phase 0 R<->B swap probe confirmed NVIDIA
+        # 595 honors the CTM, so this now ships the real §8 gamut matrix (CTM-only / gamma-space).
+        # Rebuild, log out and back in to load the patched niri; oversaturation should be gone.
         my.desktop.niri.srgbClamp.enable = true;
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out

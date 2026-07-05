@@ -1,6 +1,8 @@
 # sRGB color management on niri (wide-gamut LG panel, NVIDIA Blackwell)
 
-> Design + decision doc. Status: **researched, not yet implemented.** Written 2026-06-22.
+> Design + decision doc. Status: **Track 2 implemented, Phase 1 live.** The Phase-0 probe (§6)
+> confirmed on this host that NVIDIA 595 honors a legacy-set CRTC CTM, and the patched niri now
+> ships the real §8 gamut matrix (CTM-only / gamma-space). Written 2026-06-22.
 > Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;
 > LG "HDR 4K" wide-gamut panel on DP-3). See README.md §2 for the machine.
 
@@ -174,6 +176,10 @@ Prove it cheaply:
 
 (A bare-TTY `modetest`/libdrm probe is possible but more work than the minimal patch, since
 authoring a CTM matrix blob needs a small helper; the minimal patch doubles as the probe.)
+
+**Result (2026-07):** probe passed. With the R↔B test matrix live, the whole niri output's reds
+and blues swapped, so NVIDIA 595 honors the CTM via the legacy `set_property` path niri already
+uses for gamma. The atomic-commit fallback is not needed. Phase 1 (real §8 matrix) is now live.
 
 ### Phase 1 — CTM only (the minimal increment)
 

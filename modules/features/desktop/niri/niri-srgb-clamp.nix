@@ -10,12 +10,12 @@
 # property, so the GPU-side 3100K night light (GAMMA_LUT, via Noctalia -> wlsunset) keeps
 # working untouched.
 #
-# STATUS: Phase 0 probe. The bundled patch programs an OBVIOUS R<->B swap test matrix, not the
-# real gamut matrix, to answer the one open question cheaply: does NVIDIA 595 actually honor a
-# CRTC CTM set this way? Enable it, rebuild, log out and back in, and look:
-#   - whole screen's reds and blues swap  -> the CTM is honored; swap in the real §8 matrix.
-#   - no change                           -> NVIDIA drops the legacy-set property; the patch
-#                                            must fold the CTM into niri's atomic commit.
+# STATUS: Phase 1 (real matrix). The Phase 0 probe shipped an OBVIOUS R<->B swap test matrix and
+# confirmed on this host that NVIDIA 595 honors a legacy-set CRTC CTM (the whole screen's reds and
+# blues swapped), so the atomic-commit fallback is not needed. The patch now programs the real §8
+# sRGB->panel gamut-compression matrix. CTM-only means it is applied in gamma (sRGB-encoded) space:
+# visually correct, slightly off in luminance/hue on very saturated colors; Phase 2 (adding the
+# DEGAMMA/REGAMMA 1-D LUTs for linear-light correctness) is the fix if that residual bothers you.
 # The patch is source-only (no Cargo.lock change), so cargoHash stays valid and there is no
 # hash churn. Rebuilding niri from source costs a few minutes per build.
 #
@@ -28,7 +28,7 @@
     { config, lib, ... }:
     {
       options.my.desktop.niri.srgbClamp.enable = lib.mkEnableOption (
-        "the niri CTM sRGB gamut clamp (patches niri; Phase 0 ships an R<->B swap test matrix)"
+        "the niri CTM sRGB gamut clamp (patches niri; Phase 1 ships the real §8 gamut matrix)"
       );
 
       config = lib.mkIf config.my.desktop.niri.srgbClamp.enable {
