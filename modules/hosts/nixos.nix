@@ -36,7 +36,7 @@
 
         # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
         # this repo's custom scheme (noctalia-colorschemes.nix): a transparent-gunmetal surface with
-        # a goldenrod active workspace and white inactive workspaces. (Catppuccin-Blue, the
+        # a muted imperial-red active workspace and white inactive workspaces. (Catppuccin-Blue, the
         # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
         my.desktop.niri.colorScheme = "Gunmetal";
 

@@ -34,7 +34,7 @@
       # in the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
       # Catppuccin-Blue and Gunmetal are custom schemes this repo ships (noctalia-colorschemes.nix):
       # Catppuccin-Blue is Mocha with a blue accent to match the GTK theme; Gunmetal is a
-      # transparent-gunmetal theme with a goldenrod active workspace and white inactive ones.
+      # transparent-gunmetal theme with a muted imperial-red active workspace and white inactive ones.
       options.my.desktop.niri.colorScheme = lib.mkOption {
         type = lib.types.enum [
           "Ayu"
