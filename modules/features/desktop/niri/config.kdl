@@ -26,6 +26,15 @@ input {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
+// Disable the top-left hot corner. niri opens the overview when the pointer hits the
+// top-left screen corner by default; that's the only hot corner niri defines, so `off`
+// removes it entirely. The overview stays reachable via Mod+D and Mod+MouseMiddle (below).
+gestures {
+    hot-corners {
+        off
+    }
+}
+
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, so nothing is spawned at startup here (see header).
 
