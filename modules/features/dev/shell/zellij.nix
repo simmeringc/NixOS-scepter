@@ -81,6 +81,29 @@
             session_serialization = true;
             serialize_pane_viewport = true;
 
+            # Alt+<number> jumps straight to that tab (Alt 1 -> tab 1 ... Alt 9 -> tab 9),
+            # added on top of Zellij's defaults rather than replacing them: no
+            # clear-defaults, so Alt h / Alt l still cycle prev/next and every other default
+            # binding (and the on-screen hint bar) is untouched. Bound in
+            # `shared_except "locked"` so a jump works from any mode except locked (Ctrl-g
+            # hands keys back to the shell), which is exactly where the default Alt h/l tab
+            # bindings live. Expressed in Home Manager's toKDL node form: `_args` is the
+            # bind's key, and the sibling `GoToTab` is the child action node, so each entry
+            # renders as `bind "Alt N" { GoToTab N; }`.
+            keybinds._children = [
+              {
+                shared_except = {
+                  _args = [ "locked" ];
+                  _children = map (n: {
+                    bind = {
+                      _args = [ "Alt ${toString n}" ];
+                      GoToTab = [ n ];
+                    };
+                  }) (lib.range 1 9);
+                };
+              }
+            ];
+
             # Afterglow theme, simple color-list format (still supported in 0.44): Zellij
             # derives its whole UI (tab bar, status bar, frames) from these base colors, so
             # one palette themes everything, the way the hand-written tmux status line
