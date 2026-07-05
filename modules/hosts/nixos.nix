@@ -52,6 +52,10 @@
         # a visualizer), then assign the output. See desktop/input-remapper.nix.
         my.desktop.inputRemapper.enable = true;
 
+        # Caps Lock -> Hyper (Ctrl+Alt+Shift+Super) via keyd, the declarative pin of the macOS
+        # Karabiner "Hyper key". Bind Hyper+<key> in config.kdl or apps. See desktop/caps-hyper.nix.
+        my.desktop.capsHyper.enable = true;
+
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
         # blank, or lock from inactivity. Applies under whichever desktop is active.
