@@ -61,13 +61,11 @@ binds {
     // Enter to focus. Complements Mod+D (the spatial overview) with a text/keyboard menu.
     Mod+Tab hotkey-overlay-title="Window Switcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "windows"; }
 
-    // Voice dictation (OpenWhispr, ai/openwhispr.nix). OpenWhispr's own global hotkey uses
-    // Electron globalShortcut, which cannot grab keys on Wayland, so drive it over the session
-    // D-Bus service it registers (com.openwhispr.App at /com/openwhispr/App): this is the exact
-    // Toggle call its GNOME integration binds. Press to start dictating, press again to stop.
-    // Requires the OpenWhispr app to be running (it owns the D-Bus name); if the key does
-    // nothing, launch `openwhispr` first, then log out/in once for uinput/ydotool group access.
-    Mod+Backslash hotkey-overlay-title="Toggle Dictation" { spawn "dbus-send" "--session" "--type=method_call" "--dest=com.openwhispr.App" "/com/openwhispr/App" "com.openwhispr.App.Toggle"; }
+    // Voice dictation is push-to-talk on Left Ctrl, handled by OpenWhispr's own native Linux key
+    // listener (ai/openwhispr.nix grants input-device access and autostarts the app), NOT a niri
+    // keybind: niri fires binds on press only and cannot bind a bare modifier, so hold-to-talk
+    // cannot be a compositor bind. Set the PTT key + mode in OpenWhispr's settings; nothing to
+    // bind here.
 
     // Show the "Important Hotkeys" overlay (niri built-in). Cmd/Mod+Shift+? lists the binds
     // that carry a hotkey-overlay-title, matching niri's own default chord for this action.
