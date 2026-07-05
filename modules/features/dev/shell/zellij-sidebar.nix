@@ -16,7 +16,8 @@
 # The layout is a flat pane arrangement (the shape of Zellij's stock default layout and the
 # plugin's own example): the sidebar plugin, a bare shell pane, and the stock status-bar it keeps
 # (mode + the discoverable keybind hints). That flat form is Zellij's per-tab template, so all
-# three appear on every tab. Only the top tab-bar is dropped, replaced by the left sidebar. Themed
+# three appear on every tab. The stock top tab-bar and bottom status-bar are both KEPT; the left
+# sidebar is added alongside them (purely additive), so the tab list shows both top and left. Themed
 # to the Afterglow palette in zellij.nix. (A default_tab_template with `children` was tried first
 # but spawned zero shell panes, so sessions opened empty and glitched; the flat form with an
 # explicit bare pane is what Zellij and the plugin's examples actually use. Do not reintroduce it.)
@@ -59,12 +60,17 @@
         # ~/.config/zellij/layouts/cmux.kdl, where Zellij resolves layout names. The sidebar plugin
         # is loaded from the pinned store path above.
         xdg.configFile."zellij/layouts/cmux.kdl".text = ''
-          // cmux-style Zellij layout: a vertical tab sidebar on the left, your shell to its right,
-          // the stock status-bar (mode + keybind hints) at the bottom. Flat pane form, like Zellij's
-          // stock default and the plugin's example, so it is the per-tab template AND spawns a shell
-          // (the bare `pane`). Do not switch this to default_tab_template/`children`: that spawned
-          // zero shell panes here, so sessions opened empty and glitched.
+          // cmux-style Zellij layout, purely additive: the stock top tab-bar and bottom status-bar
+          // are both kept, with a vertical tab sidebar added on the left and your shell to its right.
+          // Flat pane form, like Zellij's stock default and the plugin's example, so it is the per-tab
+          // template AND spawns a shell (the bare `pane`). Do not switch this to
+          // default_tab_template/`children`: that spawned zero shell panes here, so sessions opened
+          // empty and glitched.
           layout {
+              // Top bar: the stock tab-bar, kept (the sidebar is added alongside it, not instead of it).
+              pane size=1 borderless=true {
+                  plugin location="zellij:tab-bar"
+              }
               pane split_direction="vertical" {
                   // Left sidebar: one row per tab, Afterglow-matched (see themes.afterglow in
                   // zellij.nix). `size` is the width in columns; `max_name_length`, the colors, and
