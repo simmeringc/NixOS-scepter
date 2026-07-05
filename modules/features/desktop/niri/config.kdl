@@ -102,9 +102,17 @@ binds {
     Mod+F       { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
     Mod+Ctrl+F  { expand-column-to-available-width; }
-    Mod+C       { center-column; }
-    Mod+V       { toggle-window-floating; }
-    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+
+    // Mod+C / Mod+V / Mod+Shift+V are deliberately UNBOUND as window actions: they are reserved
+    // for macOS-style copy / paste / paste-special, so those chords fall through to the focused
+    // app. Two paths deliver them: in the terminal ghostty binds Super+C/V/Shift+V directly
+    // (dev/shell/ghostty.nix); everywhere else the xremap daemon (desktop/mac-keys.nix) rewrites
+    // Super+C/V/X/A/Z to Ctrl+... for GUI apps, with ghostty exempted. The three window actions
+    // that used to live on C/V move here (nearby, collision-free, and — because xremap uses
+    // exact_match — Mod+Ctrl+C is NOT swallowed by the Super+C copy rule).
+    Mod+Ctrl+C      { center-column; }
+    Mod+Shift+Space { toggle-window-floating; }
+    Mod+Ctrl+Space  { switch-focus-between-floating-and-tiling; }
 
     // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
     // width the dimension you tune most, so it gets the easy keys.
@@ -177,7 +185,7 @@ binds {
     // this config into a sectioned, searchable guide. Fires the plugin's IPC handler (target
     // plugin:keybind-cheatsheet, function toggle); only works once the plugin is enabled in
     // Noctalia Settings -> Plugins.
-    Mod+Shift+Slash hotkey-overlay-title="Keybind Cheatsheet" { spawn "qs" "-c" "noctalia-shell" "ipc" "call" "plugin:keybind-cheatsheet" "toggle"; }
+    Mod+Shift+Slash hotkey-overlay-title="Keybind Cheatsheet" { spawn "noctalia-shell" "ipc" "call" "plugin:keybind-cheatsheet" "toggle"; }
 
     // Fallback: niri's built-in flat "Important Hotkeys" overlay. Zero-dependency, works even when
     // the Noctalia shell isn't running. Was niri's default Mod+Shift+Slash chord, moved one key over.
