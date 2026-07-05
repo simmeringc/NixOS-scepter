@@ -173,9 +173,15 @@ binds {
     Mod+D           { toggle-overview; }
     Mod+MouseMiddle { toggle-overview; }
 
-    // Show niri's built-in "Important Hotkeys" overlay: a zero-dependency fallback to the Noctalia
-    // keybind cheatsheet (desktop/niri/niri-keybind-cheatsheet.nix). niri's own default chord.
-    Mod+Shift+Slash { show-hotkey-overlay; }
+    // Keybind cheatsheet: the Noctalia plugin (desktop/niri/niri-keybind-cheatsheet.nix) parses
+    // this config into a sectioned, searchable guide. Fires the plugin's IPC handler (target
+    // plugin:keybind-cheatsheet, function toggle); only works once the plugin is enabled in
+    // Noctalia Settings -> Plugins.
+    Mod+Shift+Slash hotkey-overlay-title="Keybind Cheatsheet" { spawn "qs" "-c" "noctalia-shell" "ipc" "call" "plugin:keybind-cheatsheet" "toggle"; }
+
+    // Fallback: niri's built-in flat "Important Hotkeys" overlay. Zero-dependency, works even when
+    // the Noctalia shell isn't running. Was niri's default Mod+Shift+Slash chord, moved one key over.
+    Mod+Ctrl+Shift+Slash hotkey-overlay-title="Keybind Overlay (built-in fallback)" { show-hotkey-overlay; }
 
     // Volume via wireplumber (wpctl ships with the pipewire stack, audio/pipewire.nix).
     XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
