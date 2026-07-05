@@ -104,7 +104,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── power/             # options.nix + performance.nix, idle.nix (my.power.* policy)
 │   │   ├── audio/             # pipewire.nix
 │   │   ├── printing/          # printing.nix
-│   │   ├── dev/               # zed.nix, git.nix, lazygit.nix; shell/ (the shell stack: zsh.nix, ghostty.nix, tmux.nix, shell-tools.nix, yazi.nix (terminal file manager) + p10k.zsh, shell_background/ images)
+│   │   ├── dev/               # zed.nix, git.nix, lazygit.nix; shell/ (the shell stack: zsh.nix, ghostty.nix, zellij.nix + zellij-sidebar.nix (cmux-style vertical tab sidebar, additive), shell-tools.nix, yazi.nix (terminal file manager) + p10k.zsh, shell_background/ images)
 │   │   ├── apps/              # discord.nix, firefox.nix, chrome.nix (google-chrome + Bitwarden force-install policy), vlc.nix, keepassxc.nix, obsidian.nix (user GUI apps); thunar.nix (GUI file manager, nixos-class via programs.thunar + gvfs/tumbler since it needs system daemons)
 │   │   ├── ai/                # claude/ (claude-code.nix + CLAUDE.md + skills/ and scripts/, both out-of-store symlinked to ~/.claude), openwhispr.nix
 │   │   ├── network/           # tailscale.nix, mosh.nix, syncthing.nix
