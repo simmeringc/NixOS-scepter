@@ -97,6 +97,7 @@
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
             clauded = "claude --dangerously-skip-permissions"; # Claude Code, no permission prompts
+            zr = "zellij action rename-session"; # name the current zellij session: `zr dev`
           };
 
           # initContent ordering matters for Powerlevel10k:
