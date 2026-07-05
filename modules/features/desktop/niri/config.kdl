@@ -11,6 +11,12 @@
 // here, so they log to the journal and restart on failure. niri's empty backdrop is solid
 // grey, so a silently-dead shell used to look like a stuck "grey screen"; running them as
 // supervised services (plus swaybg as a guaranteed wallpaper floor) prevents that.
+//
+// Inside binds{}, each section-header comment (a quoted category name marked with #, on its own
+// comment line) is read by the Noctalia keybind cheatsheet plugin
+// (desktop/niri/niri-keybind-cheatsheet.nix), which parses this file into a sectioned, searchable
+// shortcut guide. They are plain comments to niri and group the binds that follow until the next
+// header. Each bind's label there is its hotkey-overlay-title, or its action name auto-formatted.
 
 input {
     keyboard {
@@ -39,6 +45,8 @@ gestures {
 // services started from niri-session.nix, so nothing is spawned at startup here (see header).
 
 binds {
+    // #"Apps & Launchers"
+
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), launched running
     // zellij so every Mod+Return window opens inside the multiplexer. `-e zellij` replaces the
     // login shell with zellij (a fresh, unnamed session each time, so windows stay independent).
@@ -57,7 +65,7 @@ binds {
     // names are from Noctalia's IPC surface; confirm them with `noctalia-shell ipc show`
     // against a running instance and adjust if the packaged 4.7.7 differs. These strings only
     // affect runtime, not validation. Mod+Space is the searchable launcher (Spotlight-style);
-    // Mod+D is the niri overview (below).
+    // Mod+D is the niri overview (under Overview & System below).
     Mod+Space hotkey-overlay-title="App Launcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
     Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "toggle"; }
     // Clipboard history popup (Maccy equivalent), same chord as Maccy's macOS default.
@@ -76,15 +84,39 @@ binds {
     // cannot be a compositor bind. Set the PTT key + mode in OpenWhispr's settings; nothing to
     // bind here.
 
-    // Show the "Important Hotkeys" overlay (niri built-in). Cmd/Mod+Shift+? lists the binds
-    // that carry a hotkey-overlay-title, matching niri's own default chord for this action.
-    Mod+Shift+Slash { show-hotkey-overlay; }
+    // #"Screenshots & Capture"
 
-    Mod+W { close-window; }
+    // CleanShot-X-style capture on the Caps/Hyper key 1-5. Caps = Ctrl+Alt+Shift+Super
+    // (desktop/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<n>; the scripts they call live in
+    // desktop/niri/niri-screencapture.nix. The extra modifiers keep these clear of the plain
+    // Mod+1..4 workspace binds. Editor captures save to ~/Pictures/Screenshots; recordings to ~/Videos.
+    Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
+    Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="OCR region to clipboard [Hyper+2]" { spawn "shot-ocr"; }
+    Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+3]" { spawn "shot-region-edit"; }
+    Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+4]" { spawn "shot-screen-edit"; }
+    Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screen recording: start/stop [Hyper+5]" { spawn "screenrec-toggle"; }
 
-    // Overview: zoomed-out view of all workspaces and windows (niri built-in).
-    Mod+D           { toggle-overview; }
-    Mod+MouseMiddle { toggle-overview; }
+    // #"Windows"
+
+    Mod+W       { close-window; }
+    Mod+F       { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+    Mod+Ctrl+F  { expand-column-to-available-width; }
+    Mod+C       { center-column; }
+    Mod+V       { toggle-window-floating; }
+    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+
+    // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
+    // width the dimension you tune most, so it gets the easy keys.
+    Mod+R     { switch-preset-column-width; }
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    // Window height within a stacked column.
+    Mod+Shift+R     { switch-preset-window-height; }
+    Mod+Shift+Minus { set-window-height "-10%"; }
+    Mod+Shift+Equal { set-window-height "+10%"; }
+
+    // #"Focus & Move"
 
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
     Mod+Left        { focus-column-left; }
@@ -102,6 +134,8 @@ binds {
     // This is the core scrolling-layout action: it builds and breaks up columns.
     Mod+BracketLeft  { consume-or-expel-window-left; }
     Mod+BracketRight { consume-or-expel-window-right; }
+
+    // #"Workspaces"
 
     // Workspaces (niri stacks workspaces vertically). Mod+N focuses a workspace;
     // Mod+Shift+N sends the focused column to it.
@@ -133,33 +167,15 @@ binds {
     Mod+WheelScrollRight { focus-column-right; }
     Mod+WheelScrollLeft  { focus-column-left; }
 
-    Mod+F       { maximize-column; }
-    Mod+Shift+F { fullscreen-window; }
-    Mod+Ctrl+F  { expand-column-to-available-width; }
-    Mod+C       { center-column; }
-    Mod+V       { toggle-window-floating; }
-    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+    // #"Overview & System"
 
-    // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
-    // width the dimension you tune most, so it gets the easy keys.
-    Mod+R     { switch-preset-column-width; }
-    Mod+Minus { set-column-width "-10%"; }
-    Mod+Equal { set-column-width "+10%"; }
-    // Window height within a stacked column.
-    Mod+Shift+R     { switch-preset-window-height; }
-    Mod+Shift+Minus { set-window-height "-10%"; }
-    Mod+Shift+Equal { set-window-height "+10%"; }
+    // Overview: zoomed-out view of all workspaces and windows (niri built-in).
+    Mod+D           { toggle-overview; }
+    Mod+MouseMiddle { toggle-overview; }
 
-    // Screenshots & screen capture (CleanShot-X-style), on the Caps/Hyper key 1-5. Caps =
-    // Ctrl+Alt+Shift+Super (desktop/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<n>; the
-    // scripts they call live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
-    // these clear of the plain Mod+1..4 workspace binds below. Editor captures save to
-    // ~/Pictures/Screenshots; recordings save to ~/Videos.
-    Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard" { spawn "shot-region-copy"; }
-    Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="OCR region to clipboard" { spawn "shot-ocr"; }
-    Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="Screenshot: region to editor (saves, no clipboard)" { spawn "shot-region-edit"; }
-    Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: whole screen to editor (saves, no clipboard)" { spawn "shot-screen-edit"; }
-    Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screen recording: start/stop" { spawn "screenrec-toggle"; }
+    // Show niri's built-in "Important Hotkeys" overlay: a zero-dependency fallback to the Noctalia
+    // keybind cheatsheet (desktop/niri/niri-keybind-cheatsheet.nix). niri's own default chord.
+    Mod+Shift+Slash { show-hotkey-overlay; }
 
     // Volume via wireplumber (wpctl ships with the pipewire stack, audio/pipewire.nix).
     XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
