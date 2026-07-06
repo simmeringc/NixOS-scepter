@@ -10,12 +10,17 @@
 # property, so the GPU-side 3100K night light (GAMMA_LUT, via Noctalia -> wlsunset) keeps
 # working untouched.
 #
-# STATUS: Phase 1 (real matrix). The Phase 0 probe shipped an OBVIOUS R<->B swap test matrix and
-# confirmed on this host that NVIDIA 595 honors a legacy-set CRTC CTM (the whole screen's reds and
-# blues swapped), so the atomic-commit fallback is not needed. The patch now programs the real §8
-# sRGB->panel gamut-compression matrix. CTM-only means it is applied in gamma (sRGB-encoded) space:
-# visually correct, slightly off in luminance/hue on very saturated colors; Phase 2 (adding the
-# DEGAMMA/REGAMMA 1-D LUTs for linear-light correctness) is the fix if that residual bothers you.
+# STATUS: Phase 2 (linear-light). Phase 1 (CTM only, in gamma-encoded space) was verified live and
+# byte-exact in hardware but removed only ~10% of the oversaturation on this panel, because a gamut
+# matrix applied to sRGB-encoded values barely moves the desaturating cross-channel terms. Phase 2
+# wraps the same CTM in sRGB decode/encode 1-D LUTs so the matrix acts in linear light, which lands
+# on the sRGB target: DEGAMMA_LUT (sRGB EOTF, encode->linear) -> CTM -> NV_CRTC_REGAMMA_LUT (sRGB
+# OETF, linear->encode). REGAMMA (an NVIDIA-specific CRTC prop, otherwise unused) holds the re-encode
+# so the wlsunset night light keeps GAMMA_LUT to itself. All three are set out-of-band the same way,
+# which the Phase 0 R<->B probe (and a live 1000K GAMMA_LUT flip) proved NVIDIA 595 honors.
+# EMPIRICAL: the NVIDIA REGAMMA transfer-function semantics (NV_CRTC_REGAMMA_TF {Default,Linear,PQ})
+# and pipeline order are the one unknown; TF is left at Default (LUT-applied). If the screen comes up
+# too dark, REGAMMA is not honoring the LUT under Default and TF likely needs Linear.
 # The patch is source-only (no Cargo.lock change), so cargoHash stays valid and there is no
 # hash churn. Rebuilding niri from source costs a few minutes per build.
 #
@@ -28,7 +33,7 @@
     { config, lib, ... }:
     {
       options.my.desktop.niri.srgbClamp.enable = lib.mkEnableOption (
-        "the niri CTM sRGB gamut clamp (patches niri; Phase 1 ships the real §8 gamut matrix)"
+        "the niri sRGB gamut clamp (patches niri; Phase 2 applies the §8 matrix in linear light)"
       );
 
       config = lib.mkIf config.my.desktop.niri.srgbClamp.enable {

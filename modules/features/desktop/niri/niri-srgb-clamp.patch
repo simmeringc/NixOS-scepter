@@ -1,16 +1,21 @@
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index 5368c7e..9ed1321 100644
+index 5368c7e..4bfdfde 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
-@@ -376,6 +376,7 @@ struct Surface {
+@@ -376,6 +376,12 @@ struct Surface {
      connector: connector::Handle,
      dmabuf_feedback: Option<SurfaceDmabufFeedback>,
      gamma_props: Option<GammaProps>,
 +    ctm_props: Option<CtmProps>,
++    /// sRGB decode (DEGAMMA_LUT) placed before the CTM so the gamut matrix acts in linear light.
++    degamma_props: Option<LutProps>,
++    /// sRGB re-encode (NV_CRTC_REGAMMA_LUT) placed after the CTM. Separate from GAMMA_LUT so the
++    /// wlsunset night light keeps GAMMA_LUT to itself.
++    regamma_props: Option<LutProps>,
      /// Gamma change to apply upon session resume.
      pending_gamma_change: Option<Option<Vec<u16>>>,
      /// Tracy frame that goes from vblank to vblank.
-@@ -401,6 +402,14 @@ struct GammaProps {
+@@ -401,6 +407,34 @@ struct GammaProps {
      previous_blob: Option<NonZeroU64>,
  }
  
@@ -22,10 +27,30 @@ index 5368c7e..9ed1321 100644
 +    previous_blob: Option<NonZeroU64>,
 +}
 +
++/// sRGB transfer curve for a 1-D CRTC LUT (DEGAMMA/REGAMMA), Phase 2 linear-light gamut mapping.
++#[derive(Clone, Copy)]
++enum SrgbCurve {
++    /// sRGB EOTF: encoded -> linear (DEGAMMA, before the CTM).
++    Decode,
++    /// sRGB OETF: linear -> encoded (REGAMMA, after the CTM).
++    Encode,
++}
++
++/// A named 1-D CRTC LUT property (e.g. DEGAMMA_LUT, NV_CRTC_REGAMMA_LUT) programmed with an sRGB
++/// transfer curve, set out-of-band the same way as GAMMA_LUT/CTM. Grays map to grays, so this does
++/// not tint; it only moves the CTM into linear light (docs §8 Phase 2).
++struct LutProps {
++    crtc: crtc::Handle,
++    lut: property::Handle,
++    lut_size: property::Handle,
++    curve: SrgbCurve,
++    previous_blob: Option<NonZeroU64>,
++}
++
  struct ConnectorProperties<'a> {
      device: &'a DrmDevice,
      connector: connector::Handle,
-@@ -702,6 +711,12 @@ impl Tty {
+@@ -702,6 +736,24 @@ impl Tty {
                                  warn!("error restoring gamma: {err:?}");
                              }
                          }
@@ -35,10 +60,22 @@ index 5368c7e..9ed1321 100644
 +                                warn!("error restoring CTM: {err:?}");
 +                            }
 +                        }
++
++                        if let Some(degamma_props) = &mut surface.degamma_props {
++                            if let Err(err) = degamma_props.apply(&device.drm) {
++                                warn!("error restoring DEGAMMA: {err:?}");
++                            }
++                        }
++
++                        if let Some(regamma_props) = &mut surface.regamma_props {
++                            if let Err(err) = regamma_props.apply(&device.drm) {
++                                warn!("error restoring REGAMMA: {err:?}");
++                            }
++                        }
                      }
                  }
  
-@@ -1332,6 +1347,25 @@ impl Tty {
+@@ -1332,6 +1384,57 @@ impl Tty {
              debug!("couldn't reset gamma: {err:?}");
          }
  
@@ -56,23 +93,57 @@ index 5368c7e..9ed1321 100644
 +        };
 +        if let Some(ctm_props) = &mut ctm_props {
 +            match ctm_props.apply(&device.drm) {
-+                Ok(()) => debug!("applied sRGB-clamp CTM (Phase 1 gamut matrix)"),
++                Ok(()) => debug!("applied sRGB-clamp CTM (gamut matrix)"),
 +                Err(err) => debug!("couldn't set CTM: {err:?}"),
++            }
++        }
++
++        // sRGB gamut clamp (Phase 2). Wrap the CTM in sRGB decode/encode 1-D LUTs so the matrix
++        // acts in linear light: DEGAMMA_LUT (encode->linear) -> CTM -> NV_CRTC_REGAMMA_LUT
++        // (linear->encode). Gamma-space CTM alone (Phase 1) removed only ~10% of the oversaturation
++        // on this panel; the linear-light form lands on the sRGB target. REGAMMA (not GAMMA_LUT)
++        // holds the re-encode so the wlsunset night light keeps GAMMA_LUT untouched.
++        let mut degamma_props =
++            LutProps::new(&device.drm, crtc, "DEGAMMA_LUT", "DEGAMMA_LUT_SIZE", SrgbCurve::Decode)
++                .map_err(|err| debug!("couldn't get DEGAMMA properties: {err:?}"))
++                .ok();
++        if let Some(degamma_props) = &mut degamma_props {
++            match degamma_props.apply(&device.drm) {
++                Ok(()) => debug!("applied sRGB-clamp DEGAMMA (Phase 2 sRGB decode)"),
++                Err(err) => debug!("couldn't set DEGAMMA: {err:?}"),
++            }
++        }
++
++        let mut regamma_props = LutProps::new(
++            &device.drm,
++            crtc,
++            "NV_CRTC_REGAMMA_LUT",
++            "NV_CRTC_REGAMMA_LUT_SIZE",
++            SrgbCurve::Encode,
++        )
++        .map_err(|err| debug!("couldn't get REGAMMA properties: {err:?}"))
++        .ok();
++        if let Some(regamma_props) = &mut regamma_props {
++            match regamma_props.apply(&device.drm) {
++                Ok(()) => debug!("applied sRGB-clamp REGAMMA (Phase 2 sRGB re-encode)"),
++                Err(err) => debug!("couldn't set REGAMMA: {err:?}"),
 +            }
 +        }
 +
          let surface = device
              .drm
              .create_surface(crtc, mode, &[connector.handle()])?;
-@@ -1531,6 +1565,7 @@ impl Tty {
+@@ -1531,6 +1634,9 @@ impl Tty {
              compositor,
              dmabuf_feedback,
              gamma_props,
 +            ctm_props,
++            degamma_props,
++            regamma_props,
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2619,85 @@ impl Tty {
+@@ -2584,6 +2690,225 @@ impl Tty {
      }
  }
  
@@ -148,6 +219,146 @@ index 5368c7e..9ed1321 100644
 +        if let Some(old) = mem::replace(&mut self.previous_blob, blob) {
 +            if let Err(err) = device.destroy_property_blob(old.get()) {
 +                warn!("error destroying previous CTM blob: {err:?}");
++            }
++        }
++
++        Ok(())
++    }
++}
++
++/// sRGB EOTF: encoded [0,1] -> linear [0,1].
++fn srgb_decode(s: f64) -> f64 {
++    if s <= 0.040_449_936 {
++        s / 12.92
++    } else {
++        ((s + 0.055) / 1.055).powf(2.4)
++    }
++}
++
++/// sRGB OETF: linear [0,1] -> encoded [0,1].
++fn srgb_encode(l: f64) -> f64 {
++    if l <= 0.003_130_8 {
++        12.92 * l
++    } else {
++        1.055 * l.powf(1.0 / 2.4) - 0.055
++    }
++}
++
++impl LutProps {
++    fn new(
++        device: &DrmDevice,
++        crtc: crtc::Handle,
++        lut_name: &str,
++        size_name: &str,
++        curve: SrgbCurve,
++    ) -> anyhow::Result<Self> {
++        let mut lut = None;
++        let mut lut_size = None;
++
++        let props = device
++            .get_properties(crtc)
++            .context("error getting properties")?;
++        for (prop, _) in props {
++            let Ok(info) = device.get_property(prop) else {
++                continue;
++            };
++
++            let Ok(name) = info.name().to_str() else {
++                continue;
++            };
++
++            if name == lut_name {
++                ensure!(
++                    matches!(info.value_type(), property::ValueType::Blob),
++                    "wrong LUT value type"
++                );
++                lut = Some(prop);
++            } else if name == size_name {
++                ensure!(
++                    matches!(info.value_type(), property::ValueType::UnsignedRange(_, _)),
++                    "wrong LUT size value type"
++                );
++                lut_size = Some(prop);
++            }
++        }
++
++        let lut = lut.with_context(|| format!("missing {lut_name} property"))?;
++        let lut_size = lut_size.with_context(|| format!("missing {size_name} property"))?;
++
++        Ok(Self {
++            crtc,
++            lut,
++            lut_size,
++            curve,
++            previous_blob: None,
++        })
++    }
++
++    fn size(&self, device: &DrmDevice) -> anyhow::Result<u32> {
++        let value = get_drm_property(device, self.crtc, self.lut_size)
++            .context("missing LUT size property")?;
++        Ok(value as u32)
++    }
++
++    /// Build the sRGB transfer LUT at the property's advertised size and program it, freeing any
++    /// blob we set before.
++    fn apply(&mut self, device: &DrmDevice) -> anyhow::Result<()> {
++        let _span = tracy_client::span!("LutProps::apply");
++
++        let size = self.size(device).context("error getting LUT size")? as usize;
++        ensure!(size >= 2, "LUT size too small");
++
++        #[allow(non_camel_case_types)]
++        #[repr(C)]
++        #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
++        pub struct drm_color_lut {
++            pub red: u16,
++            pub green: u16,
++            pub blue: u16,
++            pub reserved: u16,
++        }
++
++        let f = match self.curve {
++            SrgbCurve::Decode => srgb_decode,
++            SrgbCurve::Encode => srgb_encode,
++        };
++        let mut data = (0..size)
++            .map(|i| {
++                let x = i as f64 / (size as f64 - 1.0);
++                let y = (f(x).clamp(0.0, 1.0) * 65535.0).round() as u16;
++                drm_color_lut {
++                    red: y,
++                    green: y,
++                    blue: y,
++                    reserved: 0,
++                }
++            })
++            .collect::<Vec<_>>();
++        let data = cast_slice_mut(&mut data);
++
++        let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
++            .context("error creating LUT property blob")?;
++        let blob = NonZeroU64::new(u64::from(blob.blob_id));
++
++        {
++            let _span = tracy_client::span!("set_property");
++
++            let blob_id = blob.map(NonZeroU64::get).unwrap_or(0);
++            device
++                .set_property(self.crtc, self.lut, property::Value::Blob(blob_id).into())
++                .context("error setting LUT")
++                .inspect_err(|_| {
++                    if blob_id != 0 {
++                        if let Err(err) = device.destroy_property_blob(blob_id) {
++                            warn!("error destroying LUT property blob: {err:?}");
++                        }
++                    }
++                })?;
++        }
++
++        if let Some(old) = mem::replace(&mut self.previous_blob, blob) {
++            if let Err(err) = device.destroy_property_blob(old.get()) {
++                warn!("error destroying previous LUT blob: {err:?}");
 +            }
 +        }
 +
