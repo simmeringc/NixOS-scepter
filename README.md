@@ -474,6 +474,19 @@ the code is.
   never `default.nix` (that is a reserved entry-point name, §4).
 - **Single-concern files may be flat or foldered.** A lone module with no data files can
   sit as `concern/<tool>.nix`. Once it grows companion files, give it a folder.
+- **One tool per file when the tools are independent; group only a genuine single concern.**
+  A bare list of standalone tools that share no configuration gets one file each, named for
+  the tool. The `apps/` folder is the model (`discord.nix`, `firefox.nix`, ...), and
+  `monitoring/` follows it (`btop.nix`, `nvtop.nix`, `lm-sensors.nix`, `bandwhich.nix`, one
+  independent TUI apiece). Group several tools into one file *only* when they form one
+  cohesive concern: a **configured integration layer** where each entry is wired in, not just
+  installed (`dev/shell/shell-tools.nix`, where every tool is a `programs.<x>.enable` that
+  hooks into zsh), or a **feature whose parts are used together** (`niri/niri-screencapture.nix`'s
+  grim+slurp+satty+tesseract capture stack; `niri/niri-clipboard.nix`'s cliphist + its
+  wl-clipboard backend). The test: if you can drop one tool from the list without touching the
+  rest, they are independent and belong in separate files; if removing one breaks or guts the
+  others, they are one concern. A bare `home.packages = [ a b c ]` with no shared config is the
+  smell that a file is a bucket, not a concern.
 
 ### 6.3 Application config: declarative vs app-managed
 
