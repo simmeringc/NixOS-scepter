@@ -10,6 +10,11 @@
 # property, so the GPU-side 3100K night light (GAMMA_LUT, via Noctalia -> wlsunset) keeps
 # working untouched.
 #
+# PARKED 2026-07-05: built through Phase 2 and verified live in hardware, but the visible payoff is
+# marginal and the delivery is brittle, so it is disabled (host flip = false) to reset to stock niri
+# colors. The code below stays in-tree, dormant. Retro + resume guide:
+# docs/srgb-color-management-results_07-05-26.md.
+#
 # STATUS: Phase 2 (linear-light). Phase 1 (CTM only, in gamma-encoded space) was verified live and
 # byte-exact in hardware but removed only ~10% of the oversaturation on this panel, because a gamut
 # matrix applied to sRGB-encoded values barely moves the desaturating cross-channel terms. Phase 2
