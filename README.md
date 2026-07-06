@@ -666,6 +666,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/dendritic_migration_06-21-26.html`: the migration writeup (inline `configuration.nix` to dendritic).
 - `docs/profiling_before_after_06-21-26.html`: build/eval profiling around the refactor.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider (not committed work).
+- `docs/future-considerations.md`: living list of architecture/organization questions to revisit (e.g. single-app vs workflow file granularity), with current thinking captured; not committed work.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (the `toggle-column-tabbed-display` action, currently unbound since `Mod+W` was reassigned to close-window) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
