@@ -668,6 +668,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider (not committed work).
 - `docs/future-considerations.md`: living list of architecture/organization questions to revisit (e.g. single-app vs workflow file granularity), with current thinking captured; not committed work.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (the `toggle-column-tabbed-display` action, currently unbound since `Mod+W` was reassigned to close-window) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
+- `docs/zellij-guide.md`: first-time terminal-multiplexer guide (what Zellij is, panes/tabs/sessions, detach/reattach, getting-started keybinds); pairs with the `dev/shell/zellij.nix` + `zellij-sidebar.nix` setup.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 
