@@ -1,0 +1,279 @@
+# sRGB color management on niri: results, retrospective, and handoff
+
+> **Status: PARKED (2026-07-05).** The clamp was built through Phase 2 (linear-light gamut
+> matrix), verified live and byte-exact in hardware, but the visible result is unsatisfying
+> and the implementation is brittle. We have **disabled it and reset the desktop to stock
+> niri colors** (and reverted the Ghostty app-level clamp) to get a clean baseline. All the
+> implementation stays in-tree and in git history, dormant behind an enable flag, ready to
+> resume with a stronger model.
+>
+> This doc is the handoff. It is the *results/retrospective* companion to the original
+> design doc [`srgb-color-management_06-22-26.md`](./srgb-color-management_06-22-26.md)
+> (which has the full theory, panel measurements, and the three candidate tracks). Read that
+> first for the "why"; read this for "what we actually did, what happened, and where to pick
+> up."
+>
+> Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;
+> LG "HDR 4K" ~95% DCI-P3 wide-gamut panel, on DP-3, CRTC obj 62, card1 this boot).
+
+---
+
+## 1. TL;DR of where this landed
+
+- The **diagnosis is correct and proven**: the panel is wide-gamut (~95% DCI-P3), niri does
+  no color management, so sRGB content is physically oversaturated. A 3×3 gamut matrix
+  applied **in linear light** is the right fix, and this exact machine's KMS pipeline
+  supports it.
+- The **plumbing works end to end**. We patched niri to program the CRTC `CTM`, plus
+  `DEGAMMA_LUT` (sRGB decode) before it and `NV_CRTC_REGAMMA_LUT` (sRGB re-encode) after it.
+  On the running system all three blobs are live and non-identity on the active CRTC, and the
+  journal confirms all three stages applied on each login.
+- The **visible result is disappointing**. Phase 1 (matrix in gamma space) removed only
+  ~10% of the oversaturation. Phase 2 (matrix in linear light) is mathematically on-target
+  but, in practice, the perceived change is small and hard to distinguish from "nothing
+  changed," and we could not conclusively validate it visually (no sRGB reference mode on
+  this LG, and the only on-screen A/B was the double-corrected Ghostty).
+- The **implementation is brittle**: it depends on a hand-maintained source patch against
+  niri's private `tty.rs`, on out-of-band DRM writes that bypass atomic KMS, on an
+  undocumented NVIDIA-specific property (`NV_CRTC_REGAMMA_*`) whose transfer-function
+  semantics we never nailed down, and on CRTC/card numbers that drift across boots.
+- **Decision:** park it. Reset to stock so daily use isn't riding on a fragile,
+  marginal-benefit patch. Resume later with fresh eyes / a stronger model.
+
+---
+
+## 2. What we built (chronological)
+
+The track chosen was **§6 "patch niri to set the CTM"** from the design doc: niri holds the
+DRM master, so the clamp has to come from inside niri. The patch adds property-wrapper
+structs that mirror niri's existing `GammaProps`, and programs the color pipeline at surface
+build (re-applying on VT-switch/session resume).
+
+### Phase 0 — probe (PASSED, 2026-07-05)
+
+A deliberate R↔B swap test matrix was shipped as the CTM. It produced a visible screen-wide
+red/blue swap, proving **NVIDIA driver 595 honors a legacy-set (non-atomic) CRTC CTM**. This
+retired the biggest risk from the design doc ("no wide-gamut clamp is empirically confirmed
+on driver 595 on any compositor") and meant the atomic-commit fallback was not needed.
+
+### Phase 1 — real matrix in gamma space (shipped, then found ~90% ineffective)
+
+Commit `9afca93`. Replaced the probe matrix with the real §8 sRGB→panel gamut matrix
+(row-major S31.32 sign-magnitude, 9 hex words; row sums = 1.0 so grays are unchanged; entry
+[2] carries the sign bit). Verified live and **byte-exact**: the CTM blob on the active CRTC
+decoded to the §8 matrix exactly.
+
+**But it barely worked.** Applying a gamut matrix to sRGB-**encoded** values removes only
+~10-13% of the oversaturation error on this panel (measured this session from the panel +
+sRGB primaries: green ~13%, red ~10%, cyan ~0%). The desaturation lives in the cross-channel
+terms, and the sRGB encoding crushes those ~8-12×. So the earlier note calling Phase 1
+"visually correct, slightly off" was **wrong**: gamma-space gamut mapping is almost entirely
+ineffective. This is the key lesson and the reason Phase 2 was mandatory, not optional.
+
+### Phase 2 — matrix in linear light (built, activated, live)
+
+Commit `808ac1f` (+ `097907e` docs). Wrap the CTM in sRGB decode/encode 1-D LUTs so the
+matrix acts in linear light:
+
+```
+DEGAMMA_LUT (sRGB EOTF, encode→linear)  →  CTM (gamut matrix)  →  NV_CRTC_REGAMMA_LUT (sRGB OETF, linear→encode)
+```
+
+The re-encode deliberately goes in NVIDIA's `NV_CRTC_REGAMMA_LUT` (a separate CRTC prop,
+otherwise unused) rather than `GAMMA_LUT`, so the 3100K night light (Noctalia → wlsunset,
+which writes `GAMMA_LUT` continuously) keeps that property to itself and the two features
+don't fight. The patch adds a generic `LutProps` struct (mirrors `GammaProps`/`CtmProps`) and
+builds each LUT at the property's advertised size from `srgb_decode`/`srgb_encode`.
+
+Mathematically Phase 2 lands on target (per-channel error → ~0.000). It builds (exit 0),
+activates via `nixos-rebuild switch`, and takes effect on the next **log out / in** (the
+pipeline is programmed at surface build; activation does not restart niri).
+
+---
+
+## 3. Live verification (what we actually confirmed on hardware, 2026-07-05)
+
+All of this was hard-checked on the running system, post-reboot, with Phase 2 active:
+
+- **Running binary is the patched niri.** It emits the patch's DEBUG lines that stock niri
+  does not have.
+- **Journal, every login:** `applied sRGB-clamp CTM (gamut matrix)`,
+  `applied sRGB-clamp DEGAMMA (Phase 2 sRGB decode)`,
+  `applied sRGB-clamp REGAMMA (Phase 2 sRGB re-encode)`.
+- **Live CRTC (obj 62, DP-3, card1)** via `drm_info`: `CTM`, `DEGAMMA_LUT`, and
+  `NV_CRTC_REGAMMA_LUT` are all present and **non-identity** (distinct non-zero blob IDs),
+  with `GAMMA_LUT` a separate non-zero blob (the night light) — confirming the two pipelines
+  coexist as designed.
+- **REGAMMA is honored under `NV_CRTC_REGAMMA_TF = Default`**: the screen did *not* come up
+  too dark, which was our predicted failure signature if `Default` ignored the LUT (in which
+  case `TF = Linear` would have been needed). So `Default` = LUT-applied, at least for the
+  darkness test.
+- **Out-of-band DRM writes reach scanout on 595**: separately proven by live-flipping the
+  night-light `GAMMA_LUT` to an extreme 1000K deep-orange ramp via `wlsunset` and watching
+  the panel go orange.
+
+So the pipeline is, as far as we can measure, correct and complete. The problem is not that
+it doesn't run.
+
+---
+
+## 4. Why the results are unsatisfying / brittle (honest assessment)
+
+This is the reason for parking. Two separate problems:
+
+**A. The visible payoff is marginal and unverifiable.**
+- Even correct, the matrix only compresses **saturated** colors and leaves neutrals/grays
+  untouched (row sums = 1.0). A mostly-neutral desktop UI barely moves, so the result reads
+  as "did anything happen?"
+- We had **no clean on-screen A/B**. This LG has **no sRGB Picture Mode** in its OSD, so we
+  couldn't validate against a hardware sRGB reference. The one on-screen reference was
+  Ghostty — which had the same matrix baked at the app level, so under desktop-wide Phase 2
+  it was **double-corrected** (over-desaturated), making it a misleading comparison, not a
+  control.
+- We never produced a measured before/after of on-screen color (e.g. a colorimeter or even a
+  screenshot-through-a-known-pipeline), so "it's mathematically 0.000 error" is a claim about
+  the matrix, not a measurement of the panel output.
+
+**B. The implementation is fragile.**
+- **Hand-maintained patch against niri internals.** `niri-srgb-clamp.patch` edits private
+  `src/backend/tty.rs`; any niri version bump can break the hunks. Regenerating it is a
+  manual dance (build `nixpkgs#niri.src`, git-init a copy, re-apply, re-diff).
+- **Out-of-band, non-atomic DRM writes.** The patch sets properties directly, outside niri's
+  atomic commit path. It happens to work on 595, but it's exactly the kind of thing a driver
+  update can stop honoring.
+- **Undocumented NVIDIA property.** `NV_CRTC_REGAMMA_*` is NVIDIA-specific and undocumented;
+  we left `TF` at `Default` on an assumption. We never confirmed the exact pipeline order
+  (is REGAMMA really after CTM? where does GAMMA_LUT sit relative to it?) or the precise
+  `Default` vs `Linear` semantics beyond the coarse "screen isn't dark" test.
+- **Drifting identifiers.** Card number (card1 vs card2) and connector (`DP-3`) drift across
+  boots/driver reloads; any tooling that hard-codes them breaks.
+- **Only correct because of a coincidence of white points.** Grays survive only because sRGB
+  and the panel share D65; if that assumption ever changes the neutral axis tints.
+
+None of these is fatal, but together they make it a bad thing to depend on daily for a payoff
+you can barely see.
+
+---
+
+## 5. The parking decision — what we reverted (2026-07-05)
+
+Goal: get back to exactly what a fresh niri install + stock Ghostty would show, while keeping
+every line of the work recoverable.
+
+1. **Disabled the niri clamp.** `my.desktop.niri.srgbClamp.enable = false` in
+   `modules/hosts/nixos.nix`. This drops the overlay, so the next build uses **stock nixpkgs
+   niri** (unpatched). Takes visible effect on the next **log out / in**.
+2. **Reverted the Ghostty app-level clamp.** Restored the stock Afterglow palette in
+   `modules/features/dev/shell/ghostty.nix` (the pre-clamp hex was preserved in trailing
+   `# was #...` comments and is what we restored). Ghostty is now stock, single-corrected =
+   uncorrected, same as every other app.
+3. **Left the implementation in place.** `niri-srgb-clamp.nix` and `niri-srgb-clamp.patch`
+   stay in the tree, just gated off. The module's header documents the phases and rollback.
+
+**What did NOT change:** the night light (Noctalia → wlsunset → `GAMMA_LUT`) is independent
+of the clamp and keeps working. Everything the clamp touched (`CTM`/`DEGAMMA`/`REGAMMA`) is
+simply no longer programmed once you re-login on stock niri.
+
+---
+
+## 6. How to resume
+
+To turn the whole thing back on exactly as it was:
+
+1. `my.desktop.niri.srgbClamp.enable = true;` in `modules/hosts/nixos.nix`.
+2. `nixos-rebuild switch` (rebuilds patched niri from source, a few minutes).
+3. **Log out / in** (the pipeline is programmed at surface build, not on activation).
+4. Optionally re-apply the Ghostty app-level matrix from git history (commit `808ac1f` era) —
+   but note that with the desktop-wide clamp on, the app-level bake is redundant and
+   double-corrects; leave it off unless deliberately testing app-level vs compositor-wide.
+
+The full patch is recoverable from git even if the file were deleted: it is committed at
+`808ac1f` (Phase 2) with `9afca93` (Phase 1) and `097907e` (docs) as context.
+
+---
+
+## 7. Open questions for a stronger model (the real to-do list)
+
+In rough priority order:
+
+1. **Get a ground-truth measurement.** The single biggest gap. Without a colorimeter reading
+   (or at least a trustworthy screen-capture-through-known-transform), we're flying blind on
+   whether Phase 2 output actually matches sRGB on the panel. Everything else is secondary to
+   this. Consider: a hardware colorimeter (DisplayCAL / ArgyllCMS), or borrowing the MacBook's
+   color-managed rendering of a known target as a visual reference.
+2. **Nail the NVIDIA REGAMMA semantics.** Confirm the real pipeline order on 595
+   (`DEGAMMA → CTM → REGAMMA → GAMMA_LUT`?), and whether `NV_CRTC_REGAMMA_TF` should be
+   `Default` vs `Linear` vs an explicit LUT. This is the least-understood part and the most
+   likely source of a subtle wrongness. NVIDIA's open-gpu-kernel-modules headers / the
+   `NV_CRTC_*` KMS property definitions are the place to dig.
+3. **Consider a less brittle delivery than an out-of-band patch.** Options: (a) upstream a
+   real color-management feature / properly plumbed CTM into niri via atomic KMS; (b)
+   re-evaluate **Hyprland** (design doc Track 3: native `cm = srgb` + per-monitor ICC, our
+   NVIDIA setup is its blessed path) now that we've paid the learning cost and confirmed the
+   panel/driver behavior; (c) the monitor-OSD sRGB mode if a firmware/panel with one is ever
+   available (this LG has none).
+4. **Verify the §8 matrix itself.** It was derived from EDID-reported primaries
+   (R 0.680/0.315, G 0.280/0.674, B 0.152/0.050, white D65). EDID primaries are often
+   approximate; a measured panel profile could change the matrix materially and might explain
+   the underwhelming look.
+5. **Re-derive whether "barely visible" is expected or a bug.** Quantify the expected
+   perceptual delta for this specific panel's gamut vs sRGB (e.g. ΔE of fully-saturated
+   primaries before/after). If the true expected change really is small, then the effort is
+   miscalibrated and OSD/Hyprland/accepting-it become more attractive. If it should be
+   obvious and isn't, something in the pipeline is still wrong.
+
+---
+
+## 8. Diagnostic tooling / recipes that worked
+
+- **Inspect KMS props** (no drm_info/modetest installed): `nix run nixpkgs#drm_info -- /dev/dri/card1`
+  (card number drifts; NVIDIA has been card1 and card2 across boots — check both). Look at
+  the **connected** connector's CRTC for `CTM` / `DEGAMMA_LUT` / `NV_CRTC_REGAMMA_LUT` /
+  `GAMMA_LUT` blob IDs (0 = unset/identity) and `NV_CRTC_REGAMMA_TF`.
+- **Decode a CRTC blob** (CTM/GAMMA_LUT/DEGAMMA to bytes): a tiny Python calling
+  `DRM_IOCTL_MODE_GETPROPBLOB` (`0xC01064AC`) on `/dev/dri/cardN`. Reading blobs needs **no**
+  DRM master.
+- **Confirm patched niri is running:** `journalctl -b 0 | grep -i srgb-clamp` — the three
+  `applied sRGB-clamp …` DEBUG lines only exist in the patched binary.
+- **Live gamma-flip test** (proves out-of-band writes reach scanout): `pkill -x wlsunset`
+  then run your own `wlsunset -t <K> -T <K+> -S 23:59 -s 00:00 -d 1`. Noctalia aggressively
+  respawns its own 3100K instance and steals the wlr-gamma-control lock, so kill competitors
+  during the grab window. Restore by killing all wlsunset and letting Noctalia respawn one
+  (verify `GAMMA_LUT` blob ≠ 0 afterward).
+- **Regenerate the patch** after a niri bump: `nix build nixpkgs#niri.src` → copy to /tmp →
+  `git init` + apply old patch → edit `src/backend/tty.rs` → `git diff <baseline>` → patch file.
+  Keep edits line-count-neutral where possible so hunks stay valid.
+- **Build the patched niri without switching:**
+  `nix build .#nixosConfigurations.nixos.config.programs.niri.package`.
+
+---
+
+## 9. File map
+
+| File | Role |
+|------|------|
+| `modules/features/desktop/niri/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **Now gated off.** |
+| `modules/features/desktop/niri/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
+| `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
+| `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
+| `docs/srgb-color-management_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
+| `docs/srgb-color-management-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
+
+---
+
+## 10. Appendix — key constants
+
+- **Panel EDID primaries (measured/reported):** R 0.680/0.315, G 0.280/0.674, B 0.152/0.050,
+  white D65. ~95% DCI-P3 ("LG HDR 4K", 27UP850 / 32UN880 class).
+- **§8 sRGB→panel gamut matrix (CTM)**, row-major S31.32 sign-magnitude, 9 u64 hex words as
+  shipped in the patch (entry [2] has sign bit 63 set; row sums = 1.0 ⇒ grays unchanged):
+  ```
+  0xe1d5c98a, 0x2221fc6f, 0x8000000003f7c5f9,
+  0x0998e8e9, 0xf0c7d810, 0x059f3f07,
+  0x0397e7a4, 0x11d38686, 0xea9491d6
+  ```
+- **Effectiveness of gamma-space (Phase 1) application** on this panel: green ~13%, red ~10%,
+  cyan ~0% of the oversaturation error removed — i.e. ~90% ineffective. This is *why* linear
+  light (Phase 2) is required.
+- **Pipeline:** `DEGAMMA_LUT` (sRGB EOTF, decode) → `CTM` (gamut) → `NV_CRTC_REGAMMA_LUT`
+  (sRGB OETF, encode). Night light stays on `GAMMA_LUT` (independent).
