@@ -75,8 +75,8 @@
     <h1>NixOS build: what landed on Jul 4-5, 2026</h1>
     <div class="sub">A review of 37 commits across the desktop, shell, input, and color stack on host <code>nixos</code>.</div>
     <div class="badges">
-      <span class="badge"><b>37</b> commits</span>
-      <span class="badge">range <b>c89cdbf → a552a36</b></span>
+      <span class="badge"><b>39</b> commits</span>
+      <span class="badge">range <b>c89cdbf → 808ac1f</b></span>
       <span class="badge">Jul 4 15:22 → Jul 5 03:02</span>
       <span class="badge">branch <b>main</b>, in sync</span>
       <span class="badge">niri + Noctalia · RTX 5080 · driver 595.80</span>
@@ -127,7 +127,7 @@
 
 <!-- ============ 1 sRGB ============ -->
 <section id="srgb">
-  <h2><span class="n">§1</span>Desktop-wide sRGB color management <span class="pill wip">validating</span></h2>
+  <h2><span class="n">§1</span>Desktop-wide sRGB color management <span class="pill wip">phase 2 built, pending login</span></h2>
   <p class="lead">The LG "HDR 4K" panel is a wide-gamut display (about 95% of DCI-P3). Standard sRGB
   content sent to it untouched lights up the panel's wider primaries, so ordinary colors look
   oversaturated: neon greens, over-punchy reds. This effort makes the whole niri desktop map sRGB
@@ -178,12 +178,19 @@
       <tr><td>Red</td><td>10%</td><td>100%</td></tr>
       <tr><td>Cyan</td><td>0%</td><td>100%</td></tr>
     </table>
-    <p><b>Next step:</b> Phase 2 applies the same matrix in linear light by adding a
-    <code>DEGAMMA_LUT</code> (sRGB decode) before the CTM and a linear&rarr;sRGB re-encode after it,
-    using the NVIDIA-specific <code>NV_CRTC_REGAMMA_LUT</code> so the night-light
-    <code>GAMMA_LUT</code> stays free. <span class="pill next">Phase 2 needed</span></p>
-    <p><b>Currently:</b> validating with the monitor's own OSD sRGB Picture Mode first (zero code,
-    instantly reversible) to confirm the target look before building Phase 2.</p>
+    <p><b>Phase 2 (now built and live-on-next-login).</b> The fix applies the same matrix in linear
+    light by adding a <code>DEGAMMA_LUT</code> (sRGB decode) before the CTM and an
+    <code>NV_CRTC_REGAMMA_LUT</code> re-encode after it, so the night-light <code>GAMMA_LUT</code>
+    stays free. The patch is written (a generic <code>LutProps</code> mirroring the existing
+    <code>GammaProps</code>/<code>CtmProps</code>), compiles, is committed (<code>808ac1f</code>), and
+    the new system generation is activated. <span class="pill wip">takes effect on log out/in</span></p>
+    <p><b>Where we leave off.</b> The color math is correct by construction and the build is live; it
+    applies on the next login. The one unconfirmed detail is NVIDIA-specific: whether the REGAMMA stage
+    honors the re-encode LUT under its default transfer function. If the screen comes up too dark, that
+    flips to <code>Linear</code> in a one-line follow-up and one more build. The monitor-OSD reference
+    check was dropped because this LG panel exposes no sRGB Picture Mode. Verification on next login:
+    the journal should log <code>applied sRGB-clamp DEGAMMA/REGAMMA</code>, the live LUT blobs can be
+    decoded to confirm what landed, and colors should match the already-correct terminal.</p>
   </div>
 
   <div class="card tech"><span class="lbl">Corroboration</span>
@@ -499,7 +506,7 @@
   <h2><span class="n">§R2</span>Commit appendix (37, grouped)</h2>
   <table>
     <tr><th>Theme</th><th>Commits</th></tr>
-    <tr><td>sRGB color management</td><td><code>7e23426</code> option+probe, <code>9afca93</code> real matrix</td></tr>
+    <tr><td>sRGB color management</td><td><code>7e23426</code> option+probe, <code>9afca93</code> phase 1 matrix, <code>808ac1f</code> phase 2 linear-light</td></tr>
     <tr><td>tmux &rarr; zellij</td><td><code>bec0e72 565fdb0 e3e234f 2a96545 2353fed 72ffbdf 96c187d 5ec13f0</code></td></tr>
     <tr><td>Mac-style keyboard</td><td><code>8c10335</code> keyd, <code>d5e2fc6</code> xremap, <code>fa97ba6</code> ghostty super</td></tr>
     <tr><td>Capture stack</td><td><code>a146ae2</code> stack, <code>121b0e9</code> Hyper hotkeys</td></tr>
@@ -514,8 +521,8 @@
 
 <footer>
   Generated Jul 5, 2026 for review of host <code>nixos</code>. Covers commits
-  <code>c89cdbf</code>&hellip;<code>a552a36</code>. The one open follow-up is sRGB Phase 2 (linear-light
-  correction); everything else is live on <code>main</code>.
+  <code>c89cdbf</code>&hellip;<code>808ac1f</code>. sRGB Phase 2 (linear-light correction) is built and
+  activated, pending a log out/in to confirm; everything else is live on <code>main</code>.
 </footer>
 
 </main>
