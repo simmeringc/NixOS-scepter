@@ -252,8 +252,8 @@ In rough priority order:
 
 | File | Role |
 |------|------|
-| `modules/features/desktop/niri/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **Now gated off.** |
-| `modules/features/desktop/niri/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
+| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **Now gated off.** (Foldered into `srgb-clamp/` beside its patch per README §6.2.) |
+| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
 | `docs/srgb-color-management_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
