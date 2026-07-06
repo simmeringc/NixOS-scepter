@@ -41,7 +41,7 @@
         my.desktop.niri.colorScheme = "Gunmetal";
 
         # sRGB gamut clamp: patch niri to program the CRTC CTM so the wide-gamut LG panel
-        # stops oversaturating sRGB content (see desktop/niri/niri-srgb-clamp.nix and
+        # stops oversaturating sRGB content (see desktop/niri/srgb-clamp/niri-srgb-clamp.nix and
         # docs/srgb-color-management_*.md). PARKED 2026-07-05: built through Phase 2 (linear-light)
         # and verified live in hardware, but the visible payoff is marginal and the patch is
         # brittle, so it is disabled to reset to stock niri colors. The implementation stays
