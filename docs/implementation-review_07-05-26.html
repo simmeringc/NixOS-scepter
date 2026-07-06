@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NixOS implementation review — Jul 4-5, 2026</title>
+<style>
+  :root{
+    --bg:#0f1417; --panel:#151c20; --panel2:#1b242a; --ink:#e6ebee; --muted:#9aa7ae;
+    --line:#26333a; --accent:#be3742; --accent2:#daa520; --good:#5aa469; --warn:#d9a441;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
+  a{color:#8fc0ff;text-decoration:none} a:hover{text-decoration:underline}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+  header.hero{border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#141c21,#0f1417);padding:44px 0 30px}
+  .hero h1{margin:0 0 6px;font-size:30px;letter-spacing:.2px}
+  .hero .sub{color:var(--muted);font-size:15px}
+  .badges{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{font-family:var(--mono);font-size:12px;padding:4px 10px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .badge b{color:var(--ink)}
+  .layout{display:grid;grid-template-columns:210px 1fr;gap:34px;margin-top:30px}
+  nav.toc{position:sticky;top:18px;align-self:start;font-size:14px;max-height:92vh;overflow:auto}
+  nav.toc div.t{text-transform:uppercase;font-size:11px;letter-spacing:1px;color:var(--muted);
+    margin:14px 0 8px}
+  nav.toc a{display:block;color:var(--muted);padding:4px 0;border-left:2px solid transparent;padding-left:10px}
+  nav.toc a:hover{color:var(--ink);border-left-color:var(--accent);text-decoration:none}
+  main{min-width:0}
+  section{margin:0 0 38px;scroll-margin-top:18px}
+  h2{font-size:22px;margin:36px 0 4px;padding-top:14px;border-top:1px solid var(--line)}
+  h2 .n{color:var(--accent);font-family:var(--mono);font-size:15px;margin-right:8px}
+  h3{font-size:16px;margin:22px 0 6px;color:#cfe3ef}
+  .lead{color:var(--ink);font-size:16px}
+  p{margin:10px 0}
+  .muted{color:var(--muted)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .plain{border-left:3px solid var(--accent2)}
+  .tech{background:var(--panel2);border-left:3px solid #3a6ea5}
+  .tech .lbl,.plain .lbl{font-family:var(--mono);font-size:11px;letter-spacing:1px;
+    text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px}
+  code,kbd{font-family:var(--mono);font-size:13px}
+  code{background:#0c1114;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:#e9d9a6}
+  kbd{background:#222c32;border:1px solid #33424a;border-bottom-width:2px;border-radius:6px;
+    padding:2px 7px;color:#eaf0f3;font-size:12px;white-space:nowrap}
+  ul{margin:10px 0;padding-left:22px} li{margin:5px 0}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+  tr:hover td{background:#141b1f}
+  .pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px}
+  .pill.live{background:rgba(90,164,105,.15);color:#7fce8e;border:1px solid #2f5738}
+  .pill.wip{background:rgba(217,164,65,.15);color:#e6be6f;border:1px solid #6b5528}
+  .pill.next{background:rgba(190,55,66,.15);color:#e58a92;border:1px solid #6b2b30}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:2px 14px;font-size:14px;margin:8px 0}
+  .kv div:nth-child(odd){color:var(--muted)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:820px){.layout{grid-template-columns:1fr}nav.toc{position:static;max-height:none}.grid2{grid-template-columns:1fr}}
+  .callout{border:1px solid var(--line);border-radius:10px;padding:2px 18px;margin:16px 0;background:#12191d}
+  .callout.finding{border-color:#6b2b30;background:rgba(190,55,66,.06)}
+  footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px;padding:26px 0 60px;margin-top:30px}
+  .num{font-family:var(--mono);color:var(--accent2)}
+  .swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #0006;
+    vertical-align:middle;margin-right:5px}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <h1>NixOS build: what landed on Jul 4-5, 2026</h1>
+    <div class="sub">A review of 37 commits across the desktop, shell, input, and color stack on host <code>nixos</code>.</div>
+    <div class="badges">
+      <span class="badge"><b>37</b> commits</span>
+      <span class="badge">range <b>c89cdbf → a552a36</b></span>
+      <span class="badge">Jul 4 15:22 → Jul 5 03:02</span>
+      <span class="badge">branch <b>main</b>, in sync</span>
+      <span class="badge">niri + Noctalia · RTX 5080 · driver 595.80</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<div class="layout">
+
+<nav class="toc">
+  <div class="t">Overview</div>
+  <a href="#how">How to read this</a>
+  <div class="t">Themes</div>
+  <a href="#srgb">1 · sRGB color management</a>
+  <a href="#zellij">2 · tmux → zellij shell</a>
+  <a href="#mackeys">3 · Mac-style keyboard</a>
+  <a href="#capture">4 · Screenshot / capture</a>
+  <a href="#dictation">5 · Dictation (openwhispr)</a>
+  <a href="#niri">6 · niri ergonomics</a>
+  <a href="#cheatsheet">7 · Keybind cheatsheet</a>
+  <a href="#theme">8 · Gunmetal theme</a>
+  <a href="#ghostty">9 · Ghostty terminal</a>
+  <a href="#tooling">10 · Monitoring + IPC skill</a>
+  <div class="t">Reference</div>
+  <a href="#keys">Keybinding reference</a>
+  <a href="#commits">Commit appendix</a>
+</nav>
+
+<main>
+
+<section id="how">
+  <h2><span class="n">§0</span>How to read this</h2>
+  <p class="lead">This is a plain-language tour of everything that changed on the machine over two days,
+  with the technical detail kept in clearly marked boxes so you can skim or dig in.</p>
+  <div class="card plain"><span class="lbl">Plain English</span>
+  What the change does and why you would notice it.</div>
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  How it is implemented in the flake: modules, tools, and the exact wiring.</div>
+  <p>Status pills mark where each piece stands:
+    <span class="pill live">live</span> shipped and working,
+    <span class="pill wip">validating</span> working but under active testing,
+    <span class="pill next">needs follow-up</span> known next step identified.</p>
+  <p class="muted">Everything below is committed on <code>main</code> and building. The two headline efforts
+  were a from-scratch desktop-wide color-management patch for niri, and a full replacement of the
+  terminal-multiplexer and keyboard-input layers to bring Mac muscle memory to the Wayland desktop.</p>
+</section>
+
+<!-- ============ 1 sRGB ============ -->
+<section id="srgb">
+  <h2><span class="n">§1</span>Desktop-wide sRGB color management <span class="pill wip">validating</span></h2>
+  <p class="lead">The LG "HDR 4K" panel is a wide-gamut display (about 95% of DCI-P3). Standard sRGB
+  content sent to it untouched lights up the panel's wider primaries, so ordinary colors look
+  oversaturated: neon greens, over-punchy reds. This effort makes the whole niri desktop map sRGB
+  into the panel's real gamut, in hardware, so colors look as intended.</p>
+
+  <div class="card plain"><span class="lbl">Plain English</span>
+  niri has no built-in color management and no external tool is allowed to fix this while niri is
+  running (only the compositor may program the GPU's color matrix). So we patched niri itself to
+  load a 3&times;3 gamut-correction matrix into the GPU. It is a declarative, reproducible NixOS
+  option (<code>my.desktop.niri.srgbClamp.enable</code>) rather than a manual tweak.</div>
+
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  A source-only patch (<code>niri-srgb-clamp.patch</code>) adds a <code>CtmProps</code> path mirroring
+  niri's existing <code>GammaProps</code>, and programs the CRTC <code>CTM</code> (Color Transformation
+  Matrix) property at surface build and on VT-switch resume. It is delivered as a nixpkgs overlay
+  (<code>prev.niri.overrideAttrs</code>) so <code>programs.niri</code> picks up the patched build with
+  no <code>cargoHash</code> churn. Only the <code>CTM</code> property is touched, so the GPU-side 3100K
+  night light (a separate <code>GAMMA_LUT</code>, driven by Noctalia &rarr; wlsunset) keeps working.
+  Commits <code>7e23426</code> (option + probe) and <code>9afca93</code> (real matrix).</div>
+
+  <h3>How it progressed</h3>
+  <ul>
+    <li><b>Phase 0 (probe).</b> First shipped an obvious R&harr;B swap test matrix. The whole screen's
+      reds and blues swapped, proving NVIDIA driver 595 honors a legacy-set CRTC CTM. The atomic-commit
+      fallback was therefore not needed.</li>
+    <li><b>Phase 1 (real matrix, live).</b> Replaced the test matrix with the real
+      <code>C = inv(M_panel)&middot;M_sRGB</code> gamut-compression matrix (9 fixed-point words,
+      row sums = 1.0 so grays are untouched). This is what is running now.</li>
+  </ul>
+
+  <div class="callout finding">
+    <h3>What we found this session (Jul 5, post-reboot)</h3>
+    <p>Colors still looked oversaturated after the reboot, so we verified the whole chain end to end:</p>
+    <ul>
+      <li>The patched niri is the running binary, and the live CTM blob on the <b>active</b> CRTC
+        (object 62, driving the LG panel on DP-3) decodes <b>byte-exact</b> to the intended matrix.</li>
+      <li>niri's out-of-band DRM writes genuinely reach the panel. We proved it by live-flipping the
+        night light to an extreme 1000K ramp (blue fully zeroed): the screen went deep orange, then
+        we restored it. So the plumbing is 100% correct.</li>
+      <li><b>The real issue is color science.</b> Phase 1 applies the matrix in gamma-encoded space,
+        which for gamut compression is almost entirely ineffective. Computed from the actual panel and
+        sRGB primaries, it removes only about <span class="num">10-13%</span> of the oversaturation
+        (green 13%, red 10%, cyan 0%). That is why it looked unchanged.</li>
+    </ul>
+    <table>
+      <tr><th>Color</th><th>oversaturation removed by Phase 1 (gamma space)</th><th>by Phase 2 (linear light)</th></tr>
+      <tr><td>Green</td><td>13%</td><td>100% (lands on target)</td></tr>
+      <tr><td>Red</td><td>10%</td><td>100%</td></tr>
+      <tr><td>Cyan</td><td>0%</td><td>100%</td></tr>
+    </table>
+    <p><b>Next step:</b> Phase 2 applies the same matrix in linear light by adding a
+    <code>DEGAMMA_LUT</code> (sRGB decode) before the CTM and a linear&rarr;sRGB re-encode after it,
+    using the NVIDIA-specific <code>NV_CRTC_REGAMMA_LUT</code> so the night-light
+    <code>GAMMA_LUT</code> stays free. <span class="pill next">Phase 2 needed</span></p>
+    <p><b>Currently:</b> validating with the monitor's own OSD sRGB Picture Mode first (zero code,
+    instantly reversible) to confirm the target look before building Phase 2.</p>
+  </div>
+
+  <div class="card tech"><span class="lbl">Corroboration</span>
+  The same matrix was baked into Ghostty's ANSI palette at the app level
+  (<code>ghostty.nix</code>: e.g. <code>1=#a44945</code> was <code>#ac4142</code>,
+  <code>2=#bdce76</code> was <code>#b9d069</code>), and it visibly corrects Ghostty while other apps
+  stay oversaturated. That was the original proof the gamut diagnosis is right. Once the desktop-wide
+  clamp is fully correct, this per-app bake should be reverted to avoid double-correcting.</div>
+</section>
+
+<!-- ============ 2 zellij ============ -->
+<section id="zellij">
+  <h2><span class="n">§2</span>Terminal multiplexer: tmux &rarr; zellij <span class="pill live">live</span></h2>
+  <p class="lead">The terminal multiplexer (persistent panes and sessions that survive detach and reboot)
+  moved from tmux to zellij. The reason is discoverability: zellij shows a live tab bar and an
+  on-screen keybinding hint bar, so you do not have to memorize invisible shortcuts.</p>
+
+  <div class="card plain"><span class="lbl">Plain English</span>
+  <kbd>Mod</kbd>+<kbd>Return</kbd> opens a terminal already running zellij, with a tab list along the
+  top and a "cmux" tab sidebar down the left edge. <kbd>Alt</kbd>+<kbd>1..9</kbd> jumps straight to a
+  tab. <code>zr dev</code> renames the current session. Bare shells stay plain (no nesting).</div>
+
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  <code>zellij.nix</code> configures zellij (v0.44.3) with the Afterglow theme, mouse support,
+  100,000-line scrollback, copy-on-select to the system clipboard, and built-in session serialization
+  (replacing tmux-resurrect/continuum). <code>zellij-sidebar.nix</code> adds the cmux layout as a
+  separate additive module: an off-the-shelf WASM plugin (<code>cfal/zellij-vertical-tabs</code>,
+  pinned by hash) rendered as a 24-column left sidebar, plus the stock top <code>tab-bar</code> and
+  bottom <code>status-bar</code>. The layout uses zellij's flat pane form (the
+  <code>default_tab_template</code> form spawned zero shells) and is set as
+  <code>default_layout = "cmux"</code>.</div>
+
+  <div class="grid2">
+    <div class="card"><b>Key bindings</b>
+    <div class="kv">
+      <div>Mod+Return</div><div>terminal running zellij</div>
+      <div>Alt+1..9</div><div>jump to tab N</div>
+      <div>Alt+h / Alt+l</div><div>previous / next tab</div>
+      <div>Ctrl+t</div><div>new tab</div>
+      <div>Ctrl+s</div><div>new split/pane</div>
+      <div>Ctrl+o, w</div><div>session manager</div>
+      <div>Ctrl+g</div><div>toggle "locked" (hand keys back to shell)</div>
+    </div></div>
+    <div class="card"><b>Caveats</b>
+    <ul>
+      <li>zellij's default Ctrl combos (Ctrl-p/n/t/s/o) shadow readline keys; <kbd>Ctrl</kbd>+<kbd>g</kbd>
+        locked mode returns them to the shell.</li>
+      <li>Config does not hot-reload into running sessions (Home Manager swaps the symlink): run
+        <code>zellij kill-all-sessions</code> or open a fresh terminal after a rebuild.</li>
+      <li>The sidebar plugin asks once for permissions on first run (focus it, press <code>y</code>).</li>
+      <li>Deferred: nvim/pane seamless navigation (the old vim-tmux-navigator) was left out to keep
+        the first swap simple.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============ 3 mac keys ============ -->
+<section id="mackeys">
+  <h2><span class="n">§3</span>Mac-style keyboard: Hyper key + Super copy/paste <span class="pill live">live</span></h2>
+  <p class="lead">This brings macOS keyboard muscle memory to the Linux desktop. Two things: a Hyper key
+  (Caps Lock) that opens a large, collision-free shortcut namespace, and Command-style
+  <kbd>Super</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copy and paste that work everywhere.</p>
+
+  <div class="card plain"><span class="lbl">Plain English</span>
+  Hold <kbd>Caps Lock</kbd> and it acts as "Hyper" for system shortcuts (for example the screenshot
+  keys, Hyper+1..5). In normal apps, <kbd>Super</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>X</kbd>/<kbd>A</kbd>/<kbd>Z</kbd>
+  copy, paste, cut, select-all and undo like on a Mac. Terminals are handled specially so
+  <kbd>Ctrl</kbd>+<kbd>C</kbd> still interrupts a program.</div>
+
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  Two approaches landed. First <code>caps-hyper.nix</code> used the system <code>keyd</code> daemon to
+  turn Caps Lock into a <code>Ctrl+Alt+Shift+Super</code> layer. That was then superseded by
+  <code>mac-keys.nix</code>, a user-level <code>xremap</code> service (the <code>xremap.niri</code>
+  build, which reads the focused window's app-id over <code>NIRI_SOCKET</code>). xremap does the same
+  Caps&rarr;Hyper modmap <b>and</b> the app-aware Super&rarr;Ctrl remap that keyd could not do. In the
+  host, <code>capsHyper.enable = false</code> and <code>macKeys.enable = true</code> (they are mutually
+  exclusive: two evdev grabbers would fight, enforced by an assertion).</div>
+
+  <h3>Super &rarr; Ctrl remap (everywhere except Ghostty)</h3>
+  <p>Each rule uses <code>exact_match</code> so it only fires on the pure chord, leaving niri's own
+  <code>Mod+Ctrl+...</code> binds untouched:</p>
+  <table>
+    <tr><th>Mac chord</th><th>becomes</th><th>action</th></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>C</kbd></td><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>copy</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>V</kbd></td><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>paste</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>paste special</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>X</kbd></td><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td>cut</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>A</kbd></td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>select all</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>Z</kbd></td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>undo</td></tr>
+    <tr><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>redo</td></tr>
+  </table>
+  <p class="muted">Ghostty (app-id <code>com.mitchellh.ghostty</code>) is exempted because a blind
+  Super&rarr;Ctrl remap would break terminal <kbd>Ctrl</kbd>+<kbd>C</kbd> (SIGINT) and
+  <kbd>Ctrl</kbd>+<kbd>Z</kbd> (suspend). Instead Ghostty handles Super natively:
+  <code>super+c=copy_to_clipboard</code>, <code>super+v=paste_from_clipboard</code> (see §9).
+  Other terminals would need their app-id added to be exempted too.</p>
+</section>
+
+<!-- ============ 4 capture ============ -->
+<section id="capture">
+  <h2><span class="n">§4</span>CleanShot-style screenshot &amp; capture stack <span class="pill live">live</span></h2>
+  <p class="lead">A macOS CleanShot X style capture workflow, assembled from Wayland-native tools and
+  bound to the Hyper key so it never collides with the plain workspace keys.</p>
+
+  <div class="card plain"><span class="lbl">Plain English</span>
+  <kbd>Hyper</kbd>+<kbd>1</kbd> grabs a region straight to the clipboard. <kbd>Hyper</kbd>+<kbd>2</kbd>
+  reads text out of a region (OCR). <kbd>Hyper</kbd>+<kbd>3</kbd>/<kbd>4</kbd> open a region or the full
+  screen in an annotation editor. <kbd>Hyper</kbd>+<kbd>5</kbd> starts and stops a screen recording.</div>
+
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  <code>niri-screencapture.nix</code> wraps single-purpose tools into self-contained scripts called by
+  bare name from <code>config.kdl</code>: <code>grim</code> (pixels), <code>slurp</code> (region select),
+  <code>satty</code> (annotation), <code>tesseract</code> (OCR), <code>gpu-screen-recorder</code>
+  (NVENC-encoded video via the screencast portal), <code>wl-copy</code> (clipboard, explicit
+  <code>image/png</code>), and libnotify toasts. Screenshots save to
+  <code>~/Pictures/Screenshots</code>, recordings to <code>~/Videos</code>, both timestamped.</div>
+
+  <table>
+    <tr><th>Hotkey</th><th>Script</th><th>Behavior</th></tr>
+    <tr><td><kbd>Hyper</kbd>+<kbd>1</kbd></td><td><code>shot-region-copy</code></td><td>region &rarr; PNG to clipboard</td></tr>
+    <tr><td><kbd>Hyper</kbd>+<kbd>2</kbd></td><td><code>shot-ocr</code></td><td>region &rarr; OCR text to clipboard</td></tr>
+    <tr><td><kbd>Hyper</kbd>+<kbd>3</kbd></td><td><code>shot-region-edit</code></td><td>region &rarr; annotate &rarr; save to disk</td></tr>
+    <tr><td><kbd>Hyper</kbd>+<kbd>4</kbd></td><td><code>shot-screen-edit</code></td><td>full screen &rarr; annotate &rarr; save</td></tr>
+    <tr><td><kbd>Hyper</kbd>+<kbd>5</kbd></td><td><code>screenrec-toggle</code></td><td>start / stop mp4 recording</td></tr>
+  </table>
+  <p class="muted">The modular design is a direct consequence of a Wayland privacy rule: no single app
+  may grab the whole screen, so the CleanShot equivalent is stitched from small tools instead of one
+  monolithic app.</p>
+</section>
+
+<!-- ============ 5 dictation ============ -->
+<section id="dictation">
+  <h2><span class="n">§5</span>Dictation: handy &rarr; openwhispr <span class="pill live">live</span></h2>
+  <p class="lead">Voice-to-text moved from handy (which did not work under niri) to openwhispr, a local,
+  GPU-based dictation app with native push-to-talk.</p>
+
+  <div class="card plain"><span class="lbl">Plain English</span>
+  Hold <kbd>Left Ctrl</kbd> to talk; release to transcribe and type the text into the focused app.
+  Transcription runs entirely on the local GPU (no cloud), using bundled Whisper / NVIDIA Parakeet
+  models.</div>
+
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  handy relied on GNOME custom shortcuts and <code>xdotool</code>/<code>wtype</code>, none of which work
+  on niri, and it could not bind a bare modifier for hold-to-talk. openwhispr is Nix-native: the
+  upstream flake ships a NixOS module (<code>programs.openwhispr.enable</code>) that installs the
+  Electron AppImage, bundles the models, and enables <code>hardware.uinput</code> +
+  <code>programs.ydotool</code> for text injection. A Home Manager user service autostarts it as part
+  of the graphical session with <code>--ozone-platform=wayland</code> (niri has no XWayland). Push-to-talk
+  is handled by openwhispr reading <code>/dev/input</code> directly via evdev, not a niri keybind
+  (niri fires on press only and cannot hold a bare modifier). Commits <code>6b18b4d</code>,
+  <code>ad2a174</code> (interim <code>Mod+\</code> toggle, later dropped), <code>f42fdba</code>.</div>
+  <p class="muted">Trade-off: reading global key events requires the user to be in the <code>input</code>
+  group, which is a keylogging surface. That is the cost of global hold-to-talk on Wayland.</p>
+</section>
+
+<!-- ============ 6 niri ergonomics ============ -->
+<section id="niri">
+  <h2><span class="n">§6</span>niri ergonomics: launcher, overview, hot corner <span class="pill live">live</span></h2>
+  <p class="lead">Several small keybind and behavior changes to settle the launcher and overview into
+  comfortable spots and stop accidental triggers.</p>
+  <div class="card plain"><span class="lbl">Plain English</span>
+  The app launcher is now <kbd>Mod</kbd>+<kbd>Space</kbd> (Spotlight-style). The zoomed-out overview is
+  <kbd>Mod</kbd>+<kbd>D</kbd> (or middle-click). The top-left hot corner is disabled so brushing the
+  corner with the pointer no longer throws you into the overview.</div>
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  Launcher moved <code>Mod+D &rarr; Mod+O &rarr; Mod+Space</code>; overview moved
+  <code>Mod+O &rarr; Mod+D</code>; hot corners off via
+  <code>gestures { hot-corners { off } }</code>. Every spawn/launch bind gained a
+  <code>hotkey-overlay-title</code> so the built-in hotkey overlay reads as plain labels
+  ("Open Terminal", "Lock Screen") instead of raw commands. Commits <code>c89cdbf</code>,
+  <code>e5d7c0a</code>, <code>d21661e</code>, <code>ab93ec7</code>, <code>7eacde1</code>.</div>
+</section>
+
+<!-- ============ 7 cheatsheet ============ -->
+<section id="cheatsheet">
+  <h2><span class="n">§7</span>Sectioned keybind cheatsheet <span class="pill live">live</span></h2>
+  <p class="lead">A searchable, sectioned popup that turns this repo's <code>config.kdl</code> into a
+  living guide to the desktop's shortcuts.</p>
+  <div class="card plain"><span class="lbl">Plain English</span>
+  Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> for a multi-column, categorized cheatsheet
+  (Apps &amp; Launchers, Screenshots, Windows, Focus &amp; Move, Workspaces, System). It is far more
+  usable than the flat built-in overlay, which is still available as a fallback on
+  <kbd>Mod</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>.</div>
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  <code>niri-keybind-cheatsheet.nix</code> pulls a third-party Noctalia QML plugin
+  (<code>noctalia-dev/noctalia-plugins</code>, pinned by commit hash via <code>fetchFromGitHub</code>)
+  and triggers it over IPC
+  (<code>noctalia-shell ipc call plugin:keybind-cheatsheet toggle</code>). A systemd login oneshot
+  (<code>noctalia-cheatsheet</code>) runs an idempotent, atomic <code>jq</code> merge that enables the
+  plugin in <code>plugins.json</code> and pins the bar widget to the far left in
+  <code>settings.json</code>, so the whole thing is reproducible across machines rather than a manual
+  GUI toggle. Commits <code>8e1e5b5</code>, <code>6ac130a</code>, <code>9423faf</code>,
+  <code>a552a36</code>.</div>
+</section>
+
+<!-- ============ 8 theme ============ -->
+<section id="theme">
+  <h2><span class="n">§8</span>Noctalia "Gunmetal" theme <span class="pill live">live</span></h2>
+  <p class="lead">A custom dark color scheme for the Noctalia shell: a transparent gunmetal bar with a
+  single accent color driving the active-workspace pill and other highlights.</p>
+  <div class="card plain"><span class="lbl">Plain English</span>
+  The accent went through a few iterations before settling:
+  <span class="swatch" style="background:#ed2939"></span>original imperial red &rarr;
+  <span class="swatch" style="background:#daa520"></span>goldenrod &rarr;
+  <span class="swatch" style="background:#be3742"></span>a softer, muted imperial red (the current one).</div>
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  <code>noctalia-colorschemes.nix</code> defines Gunmetal from scratch (not derived from a bundled
+  scheme): <code>mSurface</code> gunmetal for the transparent bar, <code>mPrimary</code> the accent,
+  <code>mSecondary</code> white for inactive workspaces. Home Manager writes it declaratively to
+  <code>~/.config/noctalia/colorschemes/Gunmetal/Gunmetal.json</code> (out of the store, so it survives
+  wipes) and it is selected by name (<code>my.desktop.niri.colorScheme = "Gunmetal"</code>). Each accent
+  change also flipped <code>mOnPrimary</code> (glyph color on the accent) between dark and white for
+  contrast. Commits <code>2de18cb</code>, <code>c6473fb</code>, <code>86459dc</code>.</div>
+</section>
+
+<!-- ============ 9 ghostty ============ -->
+<section id="ghostty">
+  <h2><span class="n">§9</span>Ghostty terminal tweaks <span class="pill live">live</span></h2>
+  <div class="card plain"><span class="lbl">Plain English</span>
+  The terminal font settled at <b>10.5pt</b>, new windows and tabs always open at that size (they no
+  longer inherit a zoomed size), and copy/paste use <kbd>Super</kbd>+<kbd>C</kbd>/<kbd>V</kbd> like the
+  rest of the desktop while <kbd>Ctrl</kbd>+<kbd>C</kbd> stays as interrupt.</div>
+  <div class="card tech"><span class="lbl">Under the hood</span>
+  In <code>ghostty.nix</code>: <code>font-size = 10.5</code> (after a 10 &rarr; 11 &rarr; 10.5 sweep),
+  <code>window-inherit-font-size = false</code>, <code>copy-on-select = "clipboard"</code>, and the
+  Super keybinds from §3. The ANSI palette also carries the sRGB gamut-clamp bake described in §1
+  (this is the per-app proof, to be reverted once the desktop-wide Phase 2 clamp is correct). Commits
+  include <code>d6acd3b</code>, <code>0ca954e</code>, <code>e2e322d</code>, <code>1350345</code>,
+  <code>fa97ba6</code>.</div>
+</section>
+
+<!-- ============ 10 tooling ============ -->
+<section id="tooling">
+  <h2><span class="n">§10</span>Monitoring tools + niri-control skill <span class="pill live">live</span></h2>
+  <div class="grid2">
+    <div class="card"><b>System monitoring</b> (<code>monitoring.nix</code>, commit <code>21019ac</code>)
+    <ul>
+      <li><code>btop</code>: all-in-one TUI (CPU, memory, disk, net, processes, GPU).</li>
+      <li><code>nvtop</code> (full): per-process GPU monitor, NVIDIA + AMD.</li>
+      <li><code>lm_sensors</code>: temperatures and fans (also btop's temp backend).</li>
+      <li><code>bandwhich</code>: per-process network bandwidth.</li>
+    </ul></div>
+    <div class="card"><b>niri-control skill</b> (Claude skill, commit <code>e029fdb</code>)
+    <p>A playbook for driving the desktop through niri's structured IPC (<code>niri msg</code> in JSON)
+    rather than screenshots or blind keystrokes: introspect windows/workspaces, spawn/focus/move/size,
+    build grids and splits, and route to Noctalia / audio / media. Preferred for being deterministic
+    and introspectable.</p></div>
+  </div>
+</section>
+
+<!-- ============ keys ============ -->
+<section id="keys">
+  <h2><span class="n">§R1</span>Keybinding reference (current)</h2>
+  <p class="muted">The consolidated final state from <code>config.kdl</code>. <kbd>Mod</kbd> is the
+  Super/Windows key. <kbd>Hyper</kbd> = <kbd>Caps Lock</kbd> held (Ctrl+Alt+Shift+Super).</p>
+  <div class="grid2">
+    <div class="card"><b>Apps &amp; system</b>
+    <div class="kv">
+      <div>Mod+Return</div><div>terminal (zellij)</div>
+      <div>Mod+E</div><div>file manager</div>
+      <div>Mod+Space</div><div>app launcher</div>
+      <div>Mod+L</div><div>lock screen</div>
+      <div>Mod+Shift+C</div><div>clipboard history</div>
+      <div>Mod+Tab</div><div>window switcher</div>
+      <div>Mod+Shift+/</div><div>keybind cheatsheet</div>
+      <div>Mod+Ctrl+Shift+/</div><div>built-in overlay (fallback)</div>
+      <div>Left Ctrl (hold)</div><div>push-to-talk dictation</div>
+      <div>Mod+Shift+E</div><div>quit session</div>
+    </div></div>
+    <div class="card"><b>Capture (Hyper)</b>
+    <div class="kv">
+      <div>Hyper+1</div><div>region &rarr; clipboard</div>
+      <div>Hyper+2</div><div>OCR region &rarr; clipboard</div>
+      <div>Hyper+3</div><div>region &rarr; editor &rarr; save</div>
+      <div>Hyper+4</div><div>full screen &rarr; editor</div>
+      <div>Hyper+5</div><div>screen record toggle</div>
+    </div>
+    <b>Windows</b>
+    <div class="kv">
+      <div>Mod+W</div><div>close window</div>
+      <div>Mod+F</div><div>maximize column</div>
+      <div>Mod+Shift+F</div><div>fullscreen</div>
+      <div>Mod+D</div><div>overview</div>
+    </div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><b>Focus &amp; move</b>
+    <div class="kv">
+      <div>Mod+&larr;/&rarr;</div><div>focus column left/right</div>
+      <div>Mod+&uarr;/&darr;</div><div>focus window up/down</div>
+      <div>Mod+Shift+&larr;/&rarr;</div><div>move column</div>
+      <div>Mod+[ / ]</div><div>consume/expel window</div>
+      <div>Mod+R</div><div>cycle column width</div>
+      <div>Mod+ - / =</div><div>column width -/+ 10%</div>
+    </div></div>
+    <div class="card"><b>Workspaces</b>
+    <div class="kv">
+      <div>Mod+1..4</div><div>focus workspace</div>
+      <div>Mod+Shift+1..4</div><div>move column to workspace</div>
+      <div>Mod+PgUp/PgDn</div><div>focus workspace up/down</div>
+      <div>Mod+Scroll</div><div>switch workspace</div>
+    </div>
+    <b>Copy / paste (Mac style)</b>
+    <div class="kv">
+      <div>Super+C / V</div><div>copy / paste (all apps + Ghostty)</div>
+      <div>Super+X/A/Z</div><div>cut / select-all / undo</div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ commits ============ -->
+<section id="commits">
+  <h2><span class="n">§R2</span>Commit appendix (37, grouped)</h2>
+  <table>
+    <tr><th>Theme</th><th>Commits</th></tr>
+    <tr><td>sRGB color management</td><td><code>7e23426</code> option+probe, <code>9afca93</code> real matrix</td></tr>
+    <tr><td>tmux &rarr; zellij</td><td><code>bec0e72 565fdb0 e3e234f 2a96545 2353fed 72ffbdf 96c187d 5ec13f0</code></td></tr>
+    <tr><td>Mac-style keyboard</td><td><code>8c10335</code> keyd, <code>d5e2fc6</code> xremap, <code>fa97ba6</code> ghostty super</td></tr>
+    <tr><td>Capture stack</td><td><code>a146ae2</code> stack, <code>121b0e9</code> Hyper hotkeys</td></tr>
+    <tr><td>Dictation (openwhispr)</td><td><code>6b18b4d ad2a174 f42fdba</code></td></tr>
+    <tr><td>niri ergonomics</td><td><code>c89cdbf e5d7c0a d21661e ab93ec7 7eacde1</code></td></tr>
+    <tr><td>Keybind cheatsheet</td><td><code>8e1e5b5 6ac130a 9423faf a552a36</code></td></tr>
+    <tr><td>Gunmetal theme</td><td><code>2de18cb c6473fb 86459dc</code></td></tr>
+    <tr><td>Ghostty tweaks</td><td><code>d6acd3b 0ca954e 597a8d6 e2e322d 1350345</code></td></tr>
+    <tr><td>Monitoring + skill</td><td><code>21019ac</code> monitoring, <code>e029fdb</code> niri-control</td></tr>
+  </table>
+</section>
+
+<footer>
+  Generated Jul 5, 2026 for review of host <code>nixos</code>. Covers commits
+  <code>c89cdbf</code>&hellip;<code>a552a36</code>. The one open follow-up is sRGB Phase 2 (linear-light
+  correction); everything else is live on <code>main</code>.
+</footer>
+
+</main>
+</div>
+</div>
+</body>
+</html>
