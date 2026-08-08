@@ -130,8 +130,12 @@ binds {
     // Enter to focus. Complements Mod+D (the spatial overview) with a text/keyboard menu.
     // Scoped to the CURRENT desktop via the niri-desktops plugin (its ">dwin" launcher
     // provider skips windows parked on hidden desktops); type ">win" in the launcher for
-    // the old global list.
+    // the old global list. Alt+Tab is the same switcher (macOS Cmd+Tab muscle memory);
+    // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
+    // compositor-side, no UI.
     Mod+Tab hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
+    Alt+Tab hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
+    Mod+Grave hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "cycleSameApp"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
     // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri

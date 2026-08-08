@@ -822,10 +822,35 @@ Item {
       root.openRenamePopup();
     }
 
-    // Desktop-scoped window switcher (Mod+Tab): the launcher in ">dwin" mode, which is
-    // this plugin's DesktopWindowsProvider. Same toggle semantics as Noctalia's own
-    // "launcher windows" IPC: open in mode, close if already in mode, retarget if the
-    // launcher is open in another mode.
+    // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows
+    // on the CURRENT desktop (real output only, so parked windows are never targets),
+    // in stable id order, compositor-side with no UI.
+    function cycleSameApp(): void {
+      const focused = CompositorService.getFocusedWindow();
+      if (!focused)
+        return;
+      const m = root.readModel();
+      var realWsIds = [];
+      for (var r = 0; r < m.real.length; r++)
+        realWsIds.push(m.real[r].id);
+      var ids = [];
+      const wins = CompositorService.windows;
+      for (var w = 0; w < wins.count; w++) {
+        const win = wins.get(w);
+        if (win.appId === focused.appId && realWsIds.indexOf(win.workspaceId) !== -1)
+          ids.push(win.id);
+      }
+      ids.sort((a, b) => a - b);
+      const cur = ids.indexOf(focused.id);
+      if (cur === -1 || ids.length < 2)
+        return;
+      Niri.dispatch(["focus-window", "--id", String(ids[(cur + 1) % ids.length])]);
+    }
+
+    // Desktop-scoped window switcher (Mod+Tab and Alt+Tab): the launcher in ">dwin"
+    // mode, which is this plugin's DesktopWindowsProvider. Same toggle semantics as
+    // Noctalia's own "launcher windows" IPC: open in mode, close if already in mode,
+    // retarget if the launcher is open in another mode.
     function windowSwitcher(): void {
       if (!root.pluginApi)
         return;
