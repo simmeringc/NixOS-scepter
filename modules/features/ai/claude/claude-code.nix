@@ -1,6 +1,7 @@
 # Claude Code (Anthropic's CLI): declaratively manage only the authored layer of
 # ~/.claude. We capture what we write and want reproducible across machines: the
-# package and the global instructions file (CLAUDE.md), which sits beside this file.
+# package, the global instructions file (CLAUDE.md, beside this file), and the MCP
+# server entries (mcpServers below; URLs only, tokens stay per machine).
 #
 # We deliberately do not manage the user's settings.json, session state, history, caches, or
 # credentials. Those are app-maintained or secret, so they stay mutable or out of Nix.
@@ -34,7 +35,20 @@
           enable = true;
           package = pkgs.claude-code;
 
-          # mcpServers: added when mcp-nixos is wired (build order step 2).
+          # Declared MCP servers. The HM module bakes these into a Nix-store plugin dir
+          # (.mcp.json) and wraps `claude` with --plugin-dir; it never touches the
+          # app-managed ~/.claude.json (README.md §6.3). Only the server *entry* (URL,
+          # transport) is declared: OAuth consent runs in-app per machine via /mcp and the
+          # token stays in Claude Code's own state, never in Nix.
+          # (mcp-nixos joins this list when build order step 2 lands; see README.md §7.)
+          mcpServers = {
+            # Fastmail's official hosted MCP (mail, calendar, contacts over JMAP).
+            # Remote server, so nothing runs locally and there is nothing to update.
+            fastmail = {
+              type = "http";
+              url = "https://api.fastmail.com/mcp";
+            };
+          };
 
           # NB: we intentionally do NOT set `context = ./CLAUDE.md` here. That would bake a
           # read-only store copy of the instructions, so every edit needs a rebuild. Instead
