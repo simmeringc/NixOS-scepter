@@ -2,20 +2,19 @@
 # ~/.config/voxtype/config.toml, so edits here are live in the file; the daemon only reads
 # it at startup, so apply with: systemctl --user restart voxtype
 #
-# Engine: Parakeet CTC 0.6B over ONNX Runtime on CPU. CTC over the TDT variant on
-# purpose: char-level output with NO automatic punctuation or capitalization, so the only
-# punctuation is what is dictated via spoken punctuation below ("period", "comma", ...),
-# and decoding is faster than TDT. Models are app-managed cache (README.md 6.3) in
-# ~/.local/share/voxtype/models/:
-#   parakeet-ctc-0.6b/  model.onnx, model.onnx_data, tokenizer.json (+ config jsons)
-#                       from huggingface.co/onnx-community/parakeet-ctc-0.6b-ONNX
-#   parakeet-tdt-0.6b-v3/  kept on disk: switch model/model_type back for auto-punctuated
-#                          prose (better WER, from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx)
+# Engine: Parakeet TDT 0.6B v3 over ONNX Runtime on CPU, the accuracy pick (the CTC
+# variant emits no punctuation but its accuracy is a class below; a live test read as
+# "inaccurate"). TDT's own inferred punctuation is stripped by the
+# voxtype-strip-model-punctuation.patch in voxtype.nix, so the only punctuation is what
+# is dictated via spoken punctuation below ("period", "comma", ...). Models are
+# app-managed cache (README.md 6.3) in ~/.local/share/voxtype/models/:
+#   parakeet-tdt-0.6b-v3/  from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+#   parakeet-ctc-0.6b/     kept on disk (model_type = "ctc" to try it again)
 engine = "parakeet"
 
 [parakeet]
-model = "parakeet-ctc-0.6b"
-model_type = "ctc"
+model = "parakeet-tdt-0.6b-v3"
+model_type = "tdt"
 
 [hotkey]
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the

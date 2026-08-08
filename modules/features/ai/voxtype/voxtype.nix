@@ -15,11 +15,12 @@
 #      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
 #      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
 #      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
-#   2. Transcription: Parakeet CTC over ONNX Runtime on CPU, recording from the
-#      RNNoise-denoised source. CTC emits no automatic punctuation; punctuation is
-#      dictated ("period", "comma") via voxtype's spoken-punctuation processing. Model
-#      files are app-managed cache (README.md 6.3), not in Nix: downloaded once into
-#      ~/.local/share/voxtype/models/ (sources and the TDT alternative in config.toml).
+#   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
+#      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
+#      strip-model-punctuation patch below, so punctuation is dictated ("period",
+#      "comma") via voxtype's spoken-punctuation processing. Model files are app-managed
+#      cache (README.md 6.3), not in Nix: downloaded once into
+#      ~/.local/share/voxtype/models/ (sources and the CTC alternative in config.toml).
 #   3. Typing: voxtype falls through wtype -> dotool -> ydotool -> clipboard. wtype does
 #      not work under niri, so injection lands on dotool/ydotool via /dev/uinput,
 #      compositor-agnostic (the same stack OpenWhispr used).
@@ -78,10 +79,15 @@
           pkgs.gtk4
           pkgs.gtk4-layer-shell
         ];
-        # CTC transcriptions come out as space-joined subword tokens ("fe llow") in
-        # 0.7.2 (and 0.7.5, same parakeet-rs 0.3.5 pin); see the patch header. Drop the
-        # patch when upstream passes Words mode for CTC.
-        patches = (old.patches or [ ]) ++ [ ./voxtype-ctc-words-mode.patch ];
+        # Two behavior patches (headers in each file):
+        #  - ctc-words-mode: CTC transcriptions come out as space-joined subword tokens
+        #    ("fe llow") in 0.7.2 (and 0.7.5, same parakeet-rs pin); pass Words mode.
+        #  - strip-model-punctuation: drop TDT's inferred punctuation before text
+        #    processing, so dictated spoken punctuation is the only punctuation source.
+        patches = (old.patches or [ ]) ++ [
+          ./voxtype-ctc-words-mode.patch
+          ./voxtype-strip-model-punctuation.patch
+        ];
       });
     in
     {

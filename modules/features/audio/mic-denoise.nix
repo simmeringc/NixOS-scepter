@@ -87,9 +87,10 @@
                       plugin = "librnnoise_ladspa";
                       label = "noise_suppressor_mono";
                       control = {
-                        # Gate output unless voice confidence exceeds 50%, and keep
-                        # 200ms after the last detected voice so word tails survive.
-                        "VAD Threshold (%)" = 50.0;
+                        # 0% = never hard-mute: pure spectral denoising, no gate. The
+                        # 50% default gate clipped word onsets and quiet word tails,
+                        # which degraded dictation accuracy noticeably.
+                        "VAD Threshold (%)" = 0.0;
                         "VAD Grace Period (ms)" = 200;
                       };
                     }

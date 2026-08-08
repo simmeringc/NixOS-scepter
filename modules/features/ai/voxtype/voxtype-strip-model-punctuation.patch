@@ -1,0 +1,37 @@
+Strip model-inferred punctuation so spoken punctuation is the only source.
+
+Parakeet TDT infers punctuation and there is no switch to turn that off
+(the CTC variant has none, but its accuracy is a class below and its
+decode needed its own fix). Strip [.,?!;:] from the raw transcription
+before text processing, keeping separators between digits ("3.5"), so
+the punctuation that reaches the output is exactly what was dictated
+via voxtype's spoken-punctuation table. Capitalization is left alone.
+Placed before text_processor.process() on purpose: replacements and
+spoken-punctuation conversion run after the strip, so dictated symbols
+survive. Drop if upstream grows a real "no auto punctuation" option.
+
+--- a/src/daemon.rs
++++ b/src/daemon.rs
+@@ -1677,6 +1677,22 @@
+                 } else {
+                     tracing::info!("Transcribed: {:?}", text);
+ 
++                    // Strip punctuation the model emitted (TDT infers it), except between
++                    // digits ("3.5"), so dictated spoken punctuation stays the only source.
++                    let chars: Vec<char> = text.chars().collect();
++                    let text: String = chars
++                        .iter()
++                        .enumerate()
++                        .filter_map(|(i, &c)| {
++                            let is_punct = matches!(c, '.' | ',' | '?' | '!' | ';' | ':');
++                            let between_digits = i > 0
++                                && i + 1 < chars.len()
++                                && chars[i - 1].is_ascii_digit()
++                                && chars[i + 1].is_ascii_digit();
++                            if is_punct && !between_digits { None } else { Some(c) }
++                        })
++                        .collect();
++
+                     // Apply text processing (replacements, punctuation)
+                     let processed_text = self.text_processor.process(&text);
+                     if processed_text != text {
