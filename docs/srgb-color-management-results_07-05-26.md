@@ -331,6 +331,16 @@ the contingency slot if the CRTC path proves dead.
 - Journal: `journalctl -b 0 | grep srgb-clamp` shows the applied mode and per-stage
   results on every login/resume.
 
+**Failure signatures in `clamp` mode** (what a wrong screen means, so a bad result is
+diagnostic instead of confusing):
+
+| Screen looks | Meaning | Next step |
+|---|---|---|
+| correctly desaturated (like old clamped Ghostty) | full pipeline live | done; run the A/B |
+| unchanged (still oversaturated) | DEGAMMA and GAMMA-OETF both inert (or mode not applied; check journal) | probes 2-5 |
+| washed out / too bright | GAMMA-OETF live but DEGAMMA dead (encode applied to already-encoded values) | `clamp-plane` |
+| too dark | DEGAMMA live but the GAMMA_LUT re-encode missing (composition failed or OLUT cleared; check journal) | inspect `srgb-clamp` journal lines |
+
 **Probe results (2026-08-07): pending — to be filled in after the probe session.**
 
 | Probe | Expected if live | Observed | Verdict |
