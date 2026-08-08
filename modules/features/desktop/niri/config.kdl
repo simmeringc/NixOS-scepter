@@ -32,6 +32,14 @@ input {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
+layout {
+    // Focus ring around the focused window. niri's default is width 4 with this same
+    // light-blue active color; only the width is overridden here, one step thinner.
+    focus-ring {
+        width 3
+    }
+}
+
 // Disable the top-left hot corner. niri opens the overview when the pointer hits the
 // top-left screen corner by default; that's the only hot corner niri defines, so `off`
 // removes it entirely. The overview stays reachable via Mod+D and Mod+MouseMiddle (below).
