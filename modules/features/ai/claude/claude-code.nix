@@ -35,9 +35,11 @@
           enable = true;
           package = pkgs.claude-code;
 
-          # Declared MCP servers. The HM module bakes these into a Nix-store plugin dir
-          # (.mcp.json) and wraps `claude` with --plugin-dir; it never touches the
-          # app-managed ~/.claude.json (README.md §6.3). Only the server *entry* (URL,
+          # Declared MCP servers. The HM module bakes these into a generated plugin
+          # (claude-code-home-manager) and links it into ~/.claude/skills/, where current
+          # Claude Code discovers personal plugins; it never touches the app-managed
+          # ~/.claude.json (README.md §6.3). That link is also why the skills entries below
+          # are per-skill symlinks, not one directory symlink. Only the server *entry* (URL,
           # transport) is declared: OAuth consent runs in-app per machine via /mcp and the
           # token stays in Claude Code's own state, never in Nix.
           # (mcp-nixos joins this list when build order step 2 lands; see README.md §7.)
@@ -68,20 +70,39 @@
         # (rather than the Nix store closure) matches how everything else here is handled;
         # see the convention in README.md §6.3. Assumes this repo lives at ~/nixos.
         # Project-specific rules live in each repo's own CLAUDE.md (for this repo, README.md).
-        home.file.".claude/CLAUDE.md".source =
-          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
+        # (home.file is defined once below: attribute paths and a computed attrset cannot
+        # both define home.file in one literal, so the static entries and the generated
+        # per-skill entries merge into a single definition.)
+        home.file = {
+          ".claude/CLAUDE.md".source =
+            config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
 
-        # Skills and the statusline script, same out-of-store treatment as CLAUDE.md (authored
-        # config we iterate on, README.md §6.3): the whole directory is symlinked to the live
-        # repo tree, so adding or editing a skill or the script takes effect with no rebuild.
-        # Claude Code discovers skills at ~/.claude/skills/<name>/SKILL.md (flat, the loader
-        # does not recurse; see the Skills section in CLAUDE.md). The statusline script is
-        # activated by the nixos-class managed-settings block below, which points Claude Code's
-        # statusLine at $HOME/.claude/scripts/statusline.sh.
-        home.file.".claude/skills".source =
-          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/skills";
-        home.file.".claude/scripts".source =
-          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/scripts";
+          # The statusline script, whole-directory out-of-store symlink (nothing else
+          # installs into ~/.claude/scripts, so the symlinked-parent restriction below does
+          # not bite). It is activated by the nixos-class managed-settings block below,
+          # which points Claude Code's statusLine at $HOME/.claude/scripts/statusline.sh.
+          ".claude/scripts".source =
+            config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/scripts";
+        }
+
+        # Skills, same out-of-store treatment as CLAUDE.md (authored config we iterate on,
+        # README.md §6.3), but linked PER SKILL, not as one whole-directory symlink. The
+        # home-manager claude-code module (with claude-code >= 2.1.157) delivers each managed
+        # plugin, including the generated claude-code-home-manager plugin that carries the
+        # mcpServers above, as its own entry inside ~/.claude/skills/. A child entry cannot be
+        # installed under a parent that is itself a symlink (home-manager-files fails with
+        # "outside $HOME"), so ~/.claude/skills must be a real directory. Consequence: EDITING
+        # a skill still takes effect immediately with no rebuild (each link points at the live
+        # repo tree), but ADDING or REMOVING a skill needs a git add plus a rebuild, because
+        # this listing is read at eval time. Claude Code discovers skills at
+        # ~/.claude/skills/<name>/SKILL.md (flat, the loader does not recurse; see the Skills
+        # section in CLAUDE.md).
+        // lib.mapAttrs' (
+          name: _:
+          lib.nameValuePair ".claude/skills/${name}" {
+            source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/skills/${name}";
+          }
+        ) (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills));
       };
     };
 
