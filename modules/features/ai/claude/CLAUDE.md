@@ -11,7 +11,11 @@ rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 
 ## Writing style
 
-- Always use ASD-STE100 Simplified Technical English.
+Voice and personality are defined in `SOUL.md`, which sits beside this file in the
+nixos repo. It is imported below by absolute path (no symlink or rebuild involved), so
+edits to it are live too; commit them like edits to this file.
+
+@~/nixos/modules/features/ai/claude/SOUL.md
 
 ## Working style
 
@@ -88,9 +92,12 @@ this: it does not recurse into subdirectories. Naming convention: `<category>-<s
 example `workflow-implement`, `planning-bug`). The prefix groups related skills
 alphabetically when listed. Directory-based categorization does not load.
 
-The skills are managed by Home Manager from the nixos repo (out-of-store symlink, like this
-file), at `modules/features/ai/claude/skills/`. Add or edit a skill there and it takes effect
-immediately; commit so the backup stays current. The statusline script lives beside them at
+The skills are managed by Home Manager from the nixos repo at
+`modules/features/ai/claude/skills/`, as one out-of-store symlink per skill (like this
+file; the directory itself is real so Home Manager can place plugin links beside them).
+Edit a skill there and it takes effect immediately. Adding or removing a skill needs
+`git add` plus a rebuild, because the per-skill links are generated at build time.
+Commit so the backup stays current. The statusline script lives beside them at
 `modules/features/ai/claude/scripts/statusline.sh` (set `statusLine` in settings.json to use
 it).
 
