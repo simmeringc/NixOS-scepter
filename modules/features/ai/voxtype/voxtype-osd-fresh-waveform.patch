@@ -1,0 +1,35 @@
+Start every recording with a clean waveform.
+
+The gtk4 OSD keeps its FrameRing and held peak across sessions, so a
+new recording shows the previous take's tail. Clearing only when the
+overlay hides is not enough: a quick re-press within the idle window
+re-shows the overlay without ever hiding. Detect a new session by the
+gap in the audio frame stream (frames only flow while recording) and
+wipe the ring and peak before pushing the first frame.
+
+--- a/src/bin/voxtype_osd_gtk4.rs
++++ b/src/bin/voxtype_osd_gtk4.rs
+@@ -247,6 +247,23 @@
+             let mut last_log = Instant::now();
+ 
+             let on_frame = move |frame: AudioFrame| {
++                // A gap in the frame stream means a new recording session:
++                // wipe the previous take's waveform and held peak so every
++                // session starts with a clean meter, even when the overlay
++                // never hid in between (quick re-press).
++                let new_session = state
++                    .last_frame_at
++                    .lock()
++                    .map(|t| t.elapsed().as_secs_f32() > 0.75)
++                    .unwrap_or(false);
++                if new_session {
++                    if let Ok(mut r) = state.ring.lock() {
++                        *r = FrameRing::new(DEFAULT_RING_DEPTH);
++                    }
++                    if let Ok(mut p) = state.peak.lock() {
++                        p.held_dbfs = -120.0;
++                    }
++                }
+                 if let Ok(mut r) = state.ring.lock() {
+                     r.push(frame);
+                 }

@@ -15,7 +15,7 @@
 #      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
 #      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
 #      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
-#      A second trigger: holding the MIDDLE MOUSE BUTTON for 1s (middle-mouse-ptt.py,
+#      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.5s (middle-mouse-ptt.py,
 #      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
 #      no hold-threshold concept). Short middle clicks are untouched.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
@@ -93,12 +93,13 @@
         #    ("fe llow") in 0.7.2 (and 0.7.5, same parakeet-rs pin); pass Words mode.
         #  - strip-model-punctuation: drop TDT's inferred punctuation before text
         #    processing, so dictated spoken punctuation is the only punctuation source.
-        #  - osd-clear-on-hide: wipe the waveform ring between recordings, so each press
-        #    starts with a clean meter instead of the previous session's tail.
+        #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
+        #    starts (detected by the gap in the frame stream), so each press starts with
+        #    a clean meter even on a quick re-press while the overlay is still visible.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
-          ./voxtype-osd-clear-on-hide.patch
+          ./voxtype-osd-fresh-waveform.patch
         ];
       });
 
@@ -167,7 +168,7 @@
         '';
       };
 
-      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 1s to dictate.
+      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.5s to dictate.
       # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
       # off the shelf does "only when held past a threshold". Caveats in the .py header.
       middleMousePtt = pkgs.writeShellApplication {
