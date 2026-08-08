@@ -45,9 +45,37 @@ Item {
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
-  // Pills, recomputed by reconcile(): [{label, count, urgent}].
+  // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
   property var desktops: []
   property int activeIndex: -1
+  // Display name of the active desktop, for the bar widget.
+  property string activeName: ""
+
+  // Overview strip rename state: index of the pill being edited, -1 when none.
+  property int editingIndex: -1
+
+  // Desktop switch transition: a wallpaper-style full-screen fade that covers the
+  // workspace swap (cross-output moves are instant and would otherwise pop).
+  property bool transitioning: false
+  property string transitionName: ""
+  property var pendingCmds: null
+
+  // Fade-in must finish before the swap starts underneath it.
+  Timer {
+    id: coverTimer
+    interval: 170
+    repeat: false
+    onTriggered: {
+      if (root.pendingCmds !== null) {
+        const ok = root.runSerial(root.pendingCmds);
+        root.pendingCmds = null;
+        if (!ok) {
+          root.switching = false;
+          root.transitioning = false;
+        }
+      }
+    }
+  }
 
   // True while a switch's action batch is in flight; the reconciler stays out of the
   // way until the settle timer clears it (our model snapshots lag behind niri).
@@ -132,6 +160,7 @@ Item {
     repeat: false
     onTriggered: {
       root.switching = false;
+      root.transitioning = false;
       root.reconcile();
     }
   }
@@ -365,6 +394,17 @@ Item {
             fixes.push(["unset-workspace-name", ew.name]);
         }
 
+        // Recreate runtime-added desktops after a niri restart (their anchors are not
+        // declared in config.kdl). One per pass: each consumes the real strip's spare
+        // and niri spawns the next spare, so this converges over a few passes.
+        const dyn = cfg().dynamicDesktops || [];
+        for (var y = 0; y < dyn.length; y++) {
+          if (labels.indexOf(dyn[y]) === -1 && m.real.length > 0 && isSpare(m.real, m.real[m.real.length - 1])) {
+            fixes.push(["set-workspace-name", anchorPrefix + dyn[y], "--workspace", String(m.real[m.real.length - 1].idx)]);
+            break;
+          }
+        }
+
         // Name unnamed occupied lanes into the active desktop so they stay referencable
         // (and parkable) by name. The bottom spare stays unnamed: it is niri's own.
         for (var n = 0; n < m.real.length; n++) {
@@ -447,12 +487,16 @@ Item {
         act = p;
       pills.push({
                    "label": label,
+                   "name": displayName(label),
                    "count": count,
                    "urgent": urgent
                  });
     }
     desktops = pills;
     activeIndex = act;
+    activeName = act >= 0 ? pills[act].name : "";
+    if (editingIndex >= pills.length)
+      editingIndex = -1;
   }
 
   function firstWindowOn(strip) {
@@ -582,11 +626,13 @@ Item {
     // Epilogue: whatever happened above, keyboard focus must end on the real monitor.
     cmds.push(["focus-monitor", m.realName]);
 
+    // Run the batch under the transition cover: fade in first, swap while hidden,
+    // fade out on settle.
     switching = true;
-    if (!runSerial(cmds)) {
-      switching = false;
-      return;
-    }
+    transitionName = displayName(target);
+    transitioning = true;
+    pendingCmds = cmds;
+    coverTimer.restart();
     persist("activeDesktop", target);
   }
 
@@ -646,18 +692,96 @@ Item {
     function moveWindowTo(desktop: string): void {
       root.moveWindowToIndex(parseInt(desktop, 10) - 1);
     }
+
+    function addDesktop(): void {
+      root.addDesktop();
+    }
+
+    function renameDesktop(desktop: string, name: string): void {
+      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
+        root.renameDesktop(root.desktops[parseInt(desktop, 10) - 1].label, name);
+    }
+
+    function removeDesktop(desktop: string): void {
+      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
+        root.removeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
+    }
+  }
+
+  // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared
+  // workspaces by their configured name, so renaming is purely presentational, stored
+  // in plugin settings and applied everywhere the desktop is shown.
+  function displayName(label) {
+    const names = cfg().displayNames || ({});
+    if (names[label] !== undefined && names[label] !== "")
+      return names[label];
+    return /^\d+$/.test(label) ? "Desktop " + label : label;
   }
 
   function displayLabel(desk) {
-    const base = /^\d+$/.test(desk.label) ? "Desktop " + desk.label : desk.label;
-    return base + "  " + laneSep + "  " + desk.count;
+    return desk.count > 0 ? desk.name + "  " + laneSep + "  " + desk.count : desk.name;
+  }
+
+  function renameDesktop(label, name) {
+    var names = cfg().displayNames || ({});
+    const trimmed = String(name).trim();
+    if (trimmed === "")
+      delete names[label]; // back to the default "Desktop N"
+    else
+      names[label] = trimmed;
+    persist("displayNames", names);
+    reconcileSoon();
+  }
+
+  // Create a desktop at runtime: name the real strip's spare as a fresh anchor (the
+  // reconciler parks it on its next pass) and remember it in settings, so the
+  // reconciler can recreate it after a niri restart (runtime-named workspaces do not
+  // survive one, unlike the config.kdl-declared anchors).
+  function addDesktop() {
+    const m = readModel();
+    if (!m.parkExists || runnerBusy || switching || m.real.length === 0)
+      return;
+    const spare = m.real[m.real.length - 1];
+    if (!isSpare(m.real, spare))
+      return;
+    const labels = allLabels(m);
+    var n = 1;
+    while (labels.indexOf(String(n)) !== -1)
+      n++;
+    const label = String(n);
+    if (runSerial([["set-workspace-name", anchorPrefix + label, "--workspace", String(spare.idx)]])) {
+      var dyn = cfg().dynamicDesktops || [];
+      if (dyn.indexOf(label) === -1)
+        dyn.push(label);
+      persist("dynamicDesktops", dyn);
+    }
+  }
+
+  // Remove a runtime-added desktop (config.kdl-declared ones would only reappear on
+  // the next reload, so they are refused). Must be empty and not active.
+  function removeDesktop(label) {
+    var dyn = cfg().dynamicDesktops || [];
+    if (dyn.indexOf(label) === -1 || runnerBusy || switching)
+      return;
+    for (var i = 0; i < desktops.length; i++) {
+      if (desktops[i].label === label && (desktops[i].count > 0 || i === activeIndex))
+        return;
+    }
+    if (runSerial([["unset-workspace-name", anchorPrefix + label]])) {
+      persist("dynamicDesktops", dyn.filter(l => l !== label));
+      var names = cfg().displayNames || ({});
+      delete names[label];
+      persist("displayNames", names);
+    }
   }
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
   // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
   // niri's overview); anchored top-only so the compositor centers it, exclusiveZone 0 so
   // it sits below the bar's reserved band without reserving space itself. Skipped on the
-  // parking output.
+  // parking output. Left-click switches; right-click renames inline (keyboard focus is
+  // on-demand while the overview is open, so the click that opens the editor also
+  // grants the strip keyboard input).
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -677,7 +801,12 @@ Item {
 
       WlrLayershell.namespace: "noctalia-niri-desktops"
       WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: CompositorService.overviewActive ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+      onVisibleChanged: {
+        if (!visible)
+          root.editingIndex = -1;
+      }
 
       implicitWidth: capsule.implicitWidth
       implicitHeight: capsule.implicitHeight
@@ -706,27 +835,64 @@ Item {
               required property int index
 
               readonly property bool isActive: index === root.activeIndex
+              readonly property bool editing: index === root.editingIndex
 
-              implicitWidth: pillLabel.implicitWidth + Style.margin2M
+              onEditingChanged: {
+                if (editing) {
+                  editInput.text = pill.modelData.name;
+                  editInput.forceActiveFocus();
+                  editInput.selectAll();
+                }
+              }
+
+              implicitWidth: (editing ? Math.max(editInput.implicitWidth, 120) : pillLabel.implicitWidth) + Style.margin2M
               implicitHeight: pillLabel.implicitHeight + Style.margin2S
               radius: Style.radiusL
-              color: isActive ? Color.mPrimary : (pillMouse.containsMouse ? Color.mHover : Color.mSurfaceVariant)
+              color: isActive ? Color.mPrimary : (pillMouse.containsMouse || editing ? Color.mHover : Color.mSurfaceVariant)
               border.color: pill.modelData.urgent ? Color.mPrimary : "transparent"
               border.width: pill.modelData.urgent ? 2 : 0
 
               NText {
                 id: pillLabel
                 anchors.centerIn: parent
+                visible: !pill.editing
                 text: root.displayLabel(pill.modelData)
                 color: pill.isActive ? Color.mOnPrimary : (pillMouse.containsMouse ? Color.mOnHover : Color.mOnSurface)
+              }
+
+              TextInput {
+                id: editInput
+                anchors.centerIn: parent
+                width: pill.implicitWidth - Style.margin2M
+                visible: pill.editing
+                horizontalAlignment: TextInput.AlignHCenter
+                font.family: pillLabel.font.family
+                font.pointSize: pillLabel.font.pointSize
+                color: pill.isActive ? Color.mOnPrimary : Color.mOnSurface
+                selectByMouse: true
+                onAccepted: {
+                  root.renameDesktop(pill.modelData.label, text);
+                  root.editingIndex = -1;
+                }
+                Keys.onEscapePressed: root.editingIndex = -1
               }
 
               MouseArea {
                 id: pillMouse
                 anchors.fill: parent
+                visible: !pill.editing
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                  if (mouse.button === Qt.RightButton) {
+                    root.editingIndex = pill.index;
+                    return;
+                  }
+                  if (root.editingIndex !== -1) {
+                    root.editingIndex = -1; // click elsewhere cancels a rename in progress
+                    return;
+                  }
                   // Clicking is a decisive pick (macOS Mission Control style): switch and
                   // leave the overview. Keybind switches keep the overview as-is instead.
                   root.switchToIndex(pill.index);
@@ -735,6 +901,56 @@ Item {
               }
             }
           }
+        }
+      }
+    }
+  }
+
+  // Desktop-switch transition: a wallpaper-style full-screen fade on the overlay layer
+  // (it covers the bar too, like Noctalia's wallpaper transitions repaint the whole
+  // screen). Fades in fast, the workspace swap runs fully covered (coverTimer), and it
+  // fades back out once the switch settles, with the target desktop's name shown while
+  // covered.
+  Variants {
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+
+    delegate: PanelWindow {
+      id: fadeWindow
+
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: fadeRect.opacity > 0.001
+      color: "transparent"
+
+      anchors.top: true
+      anchors.bottom: true
+      anchors.left: true
+      anchors.right: true
+      exclusionMode: ExclusionMode.Ignore
+
+      WlrLayershell.namespace: "noctalia-niri-desktops-fade"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      Rectangle {
+        id: fadeRect
+        anchors.fill: parent
+        color: Color.mSurface
+        opacity: root.transitioning ? 1.0 : 0.0
+
+        Behavior on opacity {
+          NumberAnimation {
+            duration: root.transitioning ? 150 : 400
+            easing.type: root.transitioning ? Easing.OutQuad : Easing.InOutQuad
+          }
+        }
+
+        NText {
+          anchors.centerIn: parent
+          text: root.transitionName
+          pointSize: Style.fontSizeM * 3
+          color: Color.mOnSurface
         }
       }
     }

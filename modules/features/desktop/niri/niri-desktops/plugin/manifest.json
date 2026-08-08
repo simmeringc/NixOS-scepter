@@ -12,7 +12,8 @@
     "System"
   ],
   "entryPoints": {
-    "main": "Main.qml"
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml"
   },
   "dependencies": {
     "plugins": []
@@ -21,7 +22,9 @@
     "defaultSettings": {
       "activeDesktop": "",
       "lastFocused": {},
-      "foreignMembers": {}
+      "foreignMembers": {},
+      "displayNames": {},
+      "dynamicDesktops": []
     }
   }
 }

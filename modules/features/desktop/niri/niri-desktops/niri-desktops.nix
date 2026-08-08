@@ -4,8 +4,13 @@
 # a desktop by editing those declarations, niri hot-reloads them). The plugin keeps the
 # active desktop's lanes on the monitor and parks everyone else's on the virtual output,
 # remembers the last-focused lane per desktop, answers the config.kdl keybinds over
-# Noctalia IPC (plugin:niri-desktops switchTo/next/prev/moveWindowTo), and shows a
-# clickable switcher strip under the top bar while the niri overview is open.
+# Noctalia IPC (switchTo/next/prev/moveWindowTo/addDesktop/renameDesktop/removeDesktop),
+# shows a clickable switcher strip under the top bar while the niri overview is open
+# (right-click a pill to rename; names are display-only settings, anchors stay
+# immutable), plays a full-screen fade transition over each switch, and puts the active
+# desktop's name in the bar next to the Workspace pills (bar widget, pinned by the
+# oneshot below). Runtime-added desktops (Mod+Ctrl+N) are remembered in plugin settings
+# and their anchors recreated at login.
 #
 # Packaging differs from niri-keybind-cheatsheet.nix deliberately: that plugin is
 # third-party QML pinned by rev, while this one is authored config we iterate on, so it
@@ -58,9 +63,10 @@
         ];
         text = ''
           plugins="$HOME/.config/noctalia/plugins.json"
+          settings="$HOME/.config/noctalia/settings.json"
 
-          # Enable the plugin in plugins.json. Merge-only: preserve everything else, and
-          # retry because Noctalia creates the file on first run.
+          # 1. Enable the plugin in plugins.json. Merge-only: preserve everything else,
+          # and retry because Noctalia creates the file on first run.
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
               if [ "$(jq -r '.states["niri-desktops"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
@@ -72,6 +78,37 @@
                 fi
               fi
               break
+            fi
+            sleep 1
+          done
+
+          # 2. Pin the desktop-name bar widget to center[0], just before the Workspace
+          # pills, and ensure it appears nowhere else. Same idempotent merge shape as
+          # the cheatsheet placement (niri-keybind-cheatsheet.nix).
+          for _ in $(seq 1 30); do
+            if [ -f "$settings" ]; then
+              if jq -e '
+                    def me: .id == "plugin:niri-desktops";
+                    (.bar.widgets.center[0].id == "plugin:niri-desktops")
+                    and ([.bar.widgets.left[]?, .bar.widgets.right[]?] | any(me) | not)
+                    and ([.bar.widgets.center[]?] | map(select(me)) | length == 1)
+                  ' "$settings" >/dev/null 2>&1; then
+                exit 0
+              fi
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq '
+                    def me: .id == "plugin:niri-desktops";
+                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
+                       | map(select(me)) | .[0]) as $found
+                    | ($found // {"id": "plugin:niri-desktops"}) as $w
+                    | .bar.widgets.center = ([$w] + ((.bar.widgets.center // []) | map(select(me | not))))
+                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
+                    | .bar.widgets.right  = ((.bar.widgets.right  // []) | map(select(me | not)))
+                  ' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+                exit 0
+              fi
+              rm -f "$tmp"
             fi
             sleep 1
           done
@@ -90,6 +127,8 @@
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/manifest.json";
         xdg.configFile."noctalia/plugins/niri-desktops/Main.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/Main.qml";
+        xdg.configFile."noctalia/plugins/niri-desktops/BarWidget.qml".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/BarWidget.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as noctalia-cheatsheet in
         # niri-keybind-cheatsheet.nix): runs once the shell is up, re-runs on restart.
