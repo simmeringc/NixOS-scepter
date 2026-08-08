@@ -23,6 +23,14 @@
 #      back/forward loses the Alt+Left/Right shortcut, and Alt+Shift+arrow no longer extends
 #      a selection word-wise.
 #
+# SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. voxtype's hold-to-talk listens for KEY_LEFTCTRL
+# (ai/voxtype/config.toml) on the same event stream this daemon emits into: xremap grabs the
+# physical keyboards exclusively, so voxtype can only hear xremap's virtual output and cannot
+# filter synthetic Ctrl out by device. So every rule here that synthesizes Ctrl emits Ctrl_R,
+# and the Caps->Hyper modmap asserts RightCtrl, leaving a physical Left Ctrl press as the only
+# thing that can ever start dictation. Apps and niri cannot tell the sides apart (xkb maps both
+# to the Control modifier), so no shortcut behavior changes.
+#
 # Why it REPLACES keyd rather than running beside it: app-awareness needs the focused window's
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
 # pkgs.xremap.niri; keyd has no window awareness and cannot do this. Two evdev grabbers fight over
@@ -55,11 +63,12 @@
       # xremap config (YAML). Generated from this attrset so the mapping lives here, in git.
       configFile = (pkgs.formats.yaml { }).generate "xremap-mac-keys.yml" {
         # Job 1: Caps -> Hyper. Held CapsLock asserts all four modifiers at once.
+        # RightCtrl, not LeftCtrl, so holding Hyper never reads as voxtype's PTT (see header).
         modmap = [
           {
             name = "caps-lock-to-hyper";
             remap.CapsLock = [
-              "LeftCtrl"
+              "RightCtrl"
               "LeftAlt"
               "LeftShift"
               "LeftMeta"
@@ -73,14 +82,15 @@
             name = "mac-cmd-edit-keys";
             exact_match = true;
             application.not = [ "com.mitchellh.ghostty" ];
+            # Ctrl_R throughout: synthetic Ctrl must be Right Ctrl (see header).
             remap = {
-              "Super-c" = "Ctrl-c"; # copy
-              "Super-v" = "Ctrl-v"; # paste
-              "Super-Shift-v" = "Ctrl-Shift-v"; # paste-special / paste-and-match-style
-              "Super-x" = "Ctrl-x"; # cut
-              "Super-a" = "Ctrl-a"; # select all
-              "Super-z" = "Ctrl-z"; # undo
-              "Super-Shift-z" = "Ctrl-Shift-z"; # redo
+              "Super-c" = "Ctrl_R-c"; # copy
+              "Super-v" = "Ctrl_R-v"; # paste
+              "Super-Shift-v" = "Ctrl_R-Shift-v"; # paste-special / paste-and-match-style
+              "Super-x" = "Ctrl_R-x"; # cut
+              "Super-a" = "Ctrl_R-a"; # select all
+              "Super-z" = "Ctrl_R-z"; # undo
+              "Super-Shift-z" = "Ctrl_R-Shift-z"; # redo
             };
           }
           # Job 3: Mac-style arrow navigation (see header). No app filter: the targets are
@@ -90,8 +100,8 @@
             name = "mac-nav-keys";
             exact_match = true;
             remap = {
-              "Alt-Left" = "Ctrl-Left"; # word left  (macOS Option+Left)
-              "Alt-Right" = "Ctrl-Right"; # word right (macOS Option+Right)
+              "Alt-Left" = "Ctrl_R-Left"; # word left  (macOS Option+Left)
+              "Alt-Right" = "Ctrl_R-Right"; # word right (macOS Option+Right)
               "Alt-Shift-Left" = "Home"; # start of line
               "Alt-Shift-Right" = "End"; # end of line
             };
