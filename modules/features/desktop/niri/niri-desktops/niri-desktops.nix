@@ -1,7 +1,10 @@
 # Desktops for niri: macOS-Spaces-style isolated groups of workspace lanes, shipped as
-# a first-party Noctalia plugin (plugin/ beside this file). A desktop is declared by a
-# "desk:<label>" named workspace in config.kdl (the single source of truth: add/remove
-# a desktop by editing those declarations, niri hot-reloads them). The plugin keeps the
+# a first-party Noctalia plugin (plugin/ beside this file). Desktops are RUNTIME state:
+# recorded in the plugin's settings (seeded 1-3 on a fresh machine), marked by
+# "desk:<label>" anchor workspaces the plugin creates and recreates at login, and a
+# no-anchor bootstrap infers desktops from lane names if anchors are ever lost. Nothing
+# is declared in config.kdl (a declared anchor would resurrect on every config reload,
+# which is what made removing desktops impossible). The plugin keeps the
 # active desktop's lanes on the monitor and parks everyone else's on the virtual output,
 # remembers the last-focused lane per desktop, answers the config.kdl keybinds over
 # Noctalia IPC (switchTo/next/prev/moveWindowTo/addDesktop/renameDesktop/removeDesktop/

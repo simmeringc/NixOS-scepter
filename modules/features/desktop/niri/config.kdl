@@ -72,17 +72,13 @@ gestures {
 // mail.term ghostty stacked below the calendar).
 workspace "thunderbird"
 
-// Desktops: anchor workspaces for the niri-desktops Noctalia plugin
-// (desktop/niri/niri-desktops/). Every workspace named "desk:<label>" declares a desktop
-// (an isolated group of workspace lanes, like a macOS Space). Anchors are pure markers:
-// the plugin keeps them parked on the invisible Virtual-1 output and never renames them;
-// being named, they persist when empty, so a desktop always exists. The plugin parks the
-// lanes of every non-active desktop next to their anchor, which is what hides them from
-// the overview and the workspace binds. Add or remove desktops by editing these lines
-// (hot-reloads on save); the #"Desktops" keybinds and the overview switcher follow live.
-workspace "desk:1"
-workspace "desk:2"
-workspace "desk:3"
+// Desktops (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
+// workspace lanes, like macOS Spaces. Each desktop is marked by a "desk:<label>" named
+// anchor workspace parked on the invisible Virtual-1 output. Anchors are RUNTIME
+// state, not declared here: the plugin creates them, records every desktop in its
+// settings (seeded with desktops 1-3 on a fresh machine), and recreates the anchors at
+// login. That keeps every desktop uniformly removable (middle-click its pill in the
+// overview switcher); a config-declared anchor would resurrect on every reload.
 
 // Route the mail-row windows to their workspace the moment they map during session start,
 // so they never flash onto another workspace before the script arranges them. at-startup=true

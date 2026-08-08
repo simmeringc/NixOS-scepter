@@ -25,7 +25,11 @@
       "lastFocused": {},
       "foreignMembers": {},
       "displayNames": {},
-      "dynamicDesktops": []
+      "dynamicDesktops": [
+        "1",
+        "2",
+        "3"
+      ]
     }
   }
 }

@@ -290,6 +290,29 @@ Item {
     return labels;
   }
 
+  // Every desktop that must exist, whether or not its anchor currently does: recorded
+  // desktops, plus labels inferred from lane names on either output, foreign-lane
+  // membership, and the persisted active desktop. This is what anchor recreation and
+  // the no-anchor bootstrap work from.
+  function inferredLabels(m) {
+    var inferred = (cfg().dynamicDesktops || []).slice();
+    const scanAll = m.real.concat(m.park);
+    for (var i = 0; i < scanAll.length; i++) {
+      const l = laneLabel(scanAll[i].name);
+      if (l !== null && inferred.indexOf(l) === -1)
+        inferred.push(l);
+    }
+    const fm = cfg().foreignMembers || ({});
+    for (var k in fm) {
+      if (inferred.indexOf(fm[k]) === -1)
+        inferred.push(fm[k]);
+    }
+    const ad = cfg().activeDesktop;
+    if (ad !== undefined && ad !== "" && inferred.indexOf(ad) === -1)
+      inferred.push(ad);
+    return inferred;
+  }
+
   function activeLabel(m, labels) {
     // Heal from ground truth first: lanes named desk:X·k sitting on the real output mean
     // desktop X is what the user is looking at, whatever settings claim.
@@ -336,10 +359,42 @@ Item {
     if (active === null) {
       desktops = [];
       activeIndex = -1;
+      // Bootstrap: no anchors exist at all (fresh login before recreation, or a
+      // config reload culled formerly-declared ones with lanes still parked). Infer
+      // which desktops must exist and recreate one anchor per pass; the normal path
+      // takes over the moment the first anchor lands.
+      if (m.parkExists && !runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
+        const missing = inferredLabels(m);
+        const bootSpare = m.real[m.real.length - 1];
+        if (missing.length > 0 && isSpare(m.real, bootSpare))
+          runSerial([["set-workspace-name", anchorPrefix + missing[0], "--workspace", String(bootSpare.idx)]]);
+      }
       return;
     }
     if (cfg().activeDesktop !== active)
       persist("activeDesktop", active);
+
+    // Every desktop is runtime-managed: record anything inferred but not yet in
+    // settings (migration from the config-declared era, a hand-named desk:* lane, or
+    // an anchor lost to a reload), so all desktops are removable and all of them get
+    // recreated by the loop below.
+    var adopt = cfg().dynamicDesktops || [];
+    var adopted = false;
+    const seen = inferredLabels(m);
+    for (var ax = 0; ax < seen.length; ax++) {
+      if (adopt.indexOf(seen[ax]) === -1) {
+        adopt.push(seen[ax]);
+        adopted = true;
+      }
+    }
+    for (var ay = 0; ay < labels.length; ay++) {
+      if (adopt.indexOf(labels[ay]) === -1) {
+        adopt.push(labels[ay]);
+        adopted = true;
+      }
+    }
+    if (adopted)
+      persist("dynamicDesktops", adopt);
 
     if (m.parkExists) {
       // Compositor fixes run as one ordered batch; skipped while a batch is in flight
@@ -513,8 +568,9 @@ Item {
     if (editingIndex >= pills.length)
       editingIndex = -1;
 
-    // Finish a middle-click close: once the closed desktop is empty, runtime-added
-    // ones are removed entirely (declared ones stay as empty desktops).
+    // Finish a middle-click close: once the closed desktop is empty it is removed.
+    // Closing the desktop you are standing on switches away first (macOS removes the
+    // current Space the same way); the last remaining desktop is kept, just emptied.
     if (pendingClose !== "") {
       var pc = -1;
       for (var pj = 0; pj < pills.length; pj++) {
@@ -524,14 +580,18 @@ Item {
       if (pc === -1) {
         pendingClose = "";
       } else if (pills[pc].count === 0) {
-        if ((cfg().dynamicDesktops || []).indexOf(pendingClose) === -1 || pc === act) {
+        if (pills.length <= 1) {
           pendingClose = "";
+        } else if (pc === act) {
+          if (!runnerBusy && !switching)
+            switchToIndex(pc === 0 ? 1 : 0);
+          // Removal happens on the pass after the switch settles.
         } else if (!runnerBusy && !switching) {
           const lbl = pendingClose;
           pendingClose = "";
           removeDesktop(lbl);
         }
-        // Otherwise the runner is busy; the next pass retries the removal.
+        // Otherwise the runner is busy; the next pass retries.
       }
     }
   }
@@ -968,6 +1028,7 @@ Item {
   property bool renamePopupOpen: false
   property real renameX: -1
   property real renameY: -1
+  property real renameW: -1
   property real renameH: -1
 
   function openRenamePopup() {
@@ -979,25 +1040,30 @@ Item {
       return;
     renameX = x;
     renameY = y;
+    renameW = w;
     renameH = h;
     renamePopupOpen = true;
   }
 
-  // Remove a runtime-added desktop (config.kdl-declared ones would only reappear on
-  // the next reload, so they are refused). Must be empty and not active.
+  // Remove a desktop. Must be empty, not active, and not the last one standing.
   function removeDesktop(label) {
-    var dyn = cfg().dynamicDesktops || [];
-    if (dyn.indexOf(label) === -1 || runnerBusy || switching)
+    if (runnerBusy || switching || desktops.length <= 1)
       return;
     for (var i = 0; i < desktops.length; i++) {
       if (desktops[i].label === label && (desktops[i].count > 0 || i === activeIndex))
         return;
     }
     if (runSerial([["unset-workspace-name", anchorPrefix + label]])) {
-      persist("dynamicDesktops", dyn.filter(l => l !== label));
+      persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
       var names = cfg().displayNames || ({});
       delete names[label];
       persist("displayNames", names);
+      var lf = cfg().lastFocused || ({});
+      delete lf[label];
+      persist("lastFocused", lf);
+      var lo = cfg().laneOrder || ({});
+      delete lo[label];
+      persist("laneOrder", lo);
     }
   }
 
@@ -1236,35 +1302,54 @@ Item {
         onClicked: renameWindow.commitRename()
       }
 
+      // A proper dialogue, dropped right below the bar pill (centered on it), so the
+      // rename reads as attached to the thing being renamed. IPC fallback (no pill
+      // rect) centers it near the top.
       Rectangle {
         id: renameRect
-        x: root.renameX >= 0 ? root.renameX : (parent.width - width) / 2
-        y: root.renameY >= 0 ? root.renameY : Style.marginM
-        width: Math.max(renameInput.contentWidth + Style.margin2M, 120)
-        height: root.renameH > 0 ? root.renameH : renameInput.implicitHeight + Style.margin2S
-        radius: Style.radiusL
-        color: Style.capsuleColor
-        border.color: Color.mPrimary
-        border.width: 1
 
-        // Eat clicks on the pill itself so they do not fall through to the
+        readonly property real pillCenter: root.renameX >= 0 ? root.renameX + Math.max(root.renameW, 0) / 2 : parent.width / 2
+
+        x: Math.min(Math.max(pillCenter - width / 2, Style.marginM), parent.width - width - Style.marginM)
+        y: root.renameY >= 0 ? root.renameY + Math.max(root.renameH, 0) + Style.marginS : Style.marginM
+        width: Math.max(renameInput.contentWidth + Style.margin2M * 2, 240)
+        height: renameColumn.implicitHeight + Style.margin2M
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.color: Color.mPrimary
+        border.width: 2
+
+        // Eat clicks on the dialogue itself so they do not fall through to the
         // commit-on-click-away layer while the user is aiming at the text.
         MouseArea {
           anchors.fill: parent
           onClicked: renameInput.forceActiveFocus()
         }
 
-        TextInput {
-          id: renameInput
+        Column {
+          id: renameColumn
           anchors.centerIn: parent
-          width: parent.width - Style.marginM
-          horizontalAlignment: TextInput.AlignHCenter
-          font.family: Settings.data.ui.fontDefault
-          font.pointSize: Style.fontSizeM
-          color: Color.mOnSurface
-          selectByMouse: true
-          onAccepted: renameWindow.commitRename()
-          Keys.onEscapePressed: root.renamePopupOpen = false
+          spacing: Style.marginS
+
+          NText {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Rename desktop"
+            pointSize: Style.fontSizeM * 0.85
+            color: Color.mOnSurfaceVariant
+          }
+
+          TextInput {
+            id: renameInput
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: renameRect.width - Style.margin2M * 2
+            horizontalAlignment: TextInput.AlignHCenter
+            font.family: Settings.data.ui.fontDefault
+            font.pointSize: Style.fontSizeM * 1.3
+            color: Color.mOnSurface
+            selectByMouse: true
+            onAccepted: renameWindow.commitRename()
+            Keys.onEscapePressed: root.renamePopupOpen = false
+          }
         }
       }
     }
