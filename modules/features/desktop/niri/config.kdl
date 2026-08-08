@@ -132,6 +132,7 @@ binds {
     Mod+Tab hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
     Alt+Tab hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
     Alt+Grave hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
+    Alt+Apostrophe hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
     Mod+Grave hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "cycleSameApp"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
