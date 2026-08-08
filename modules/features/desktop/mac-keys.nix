@@ -3,7 +3,7 @@
 # desktop/input-remapper.nix and desktop/caps-hyper.nix point to. Enable per host with
 # my.desktop.macKeys.enable.
 #
-# One daemon, two jobs:
+# One daemon, three jobs:
 #   1. Caps Lock -> Hyper (Ctrl+Alt+Shift+Super): the same Karabiner "Hyper key" caps-hyper.nix
 #      builds with keyd. Global (no app filter), so the Hyper+1..5 screenshot binds in
 #      desktop/niri/config.kdl keep firing from every app. modmap remaps CapsLock to the four
@@ -15,6 +15,13 @@
 #      suspend, so a blind Super->Ctrl would be actively harmful there; ghostty instead binds
 #      Super+C/V/Shift+V natively (dev/shell/ghostty.nix). niri frees Mod+C/V/Shift+V so the
 #      compositor never swallows them first (desktop/niri/config.kdl).
+#   3. Mac-style arrow navigation: Alt+Left/Right -> Ctrl+Left/Right (skip words, macOS
+#      Option+arrow) and Alt+Shift+Left/Right -> Home/End (line start/end). macOS uses
+#      Cmd+arrow for line jumps, but Super+Left/Right is niri's column focus, so the line
+#      jumps sit on Alt+Shift instead. Global including ghostty: Ctrl+arrow and Home/End are
+#      the standard Linux nav chords shells and TUIs already understand. Trade-offs: browser
+#      back/forward loses the Alt+Left/Right shortcut, and Alt+Shift+arrow no longer extends
+#      a selection word-wise.
 #
 # Why it REPLACES keyd rather than running beside it: app-awareness needs the focused window's
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
@@ -74,6 +81,19 @@
               "Super-a" = "Ctrl-a"; # select all
               "Super-z" = "Ctrl-z"; # undo
               "Super-Shift-z" = "Ctrl-Shift-z"; # redo
+            };
+          }
+          # Job 3: Mac-style arrow navigation (see header). No app filter: the targets are
+          # the universal Linux nav keys. exact_match keeps Alt-Left from also swallowing
+          # Alt-Shift-Left and keeps Hyper+arrow (all four modifiers) out of these rules.
+          {
+            name = "mac-nav-keys";
+            exact_match = true;
+            remap = {
+              "Alt-Left" = "Ctrl-Left"; # word left  (macOS Option+Left)
+              "Alt-Right" = "Ctrl-Right"; # word right (macOS Option+Right)
+              "Alt-Shift-Left" = "Home"; # start of line
+              "Alt-Shift-Right" = "End"; # end of line
             };
           }
         ];
