@@ -48,11 +48,6 @@
         # Runtime probe/mode switching via ~/.config/niri/srgb-clamp-mode (no file = full clamp).
         my.desktop.niri.srgbClamp.enable = true;
 
-        # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
-        # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as
-        # a visualizer), then assign the output. See desktop/input-remapper.nix.
-        my.desktop.inputRemapper.enable = true;
-
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
         # macKeys supersedes the keyd-based capsHyper and turns it off (two evdev grabbers would
         # fight): xremap does the same Caps->Hyper remap PLUS Super+C/V/Shift+V/X/A/Z -> Ctrl+...
