@@ -11,10 +11,6 @@ rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 
 ## Writing style
 
-- Do not use em dashes. Use periods, colons, commas, or parentheses instead.
-- Avoid hype and AI-smell phrasing (for example "superpower", "headline", "seamless",
-  "the whole game"). Write simply, clearly, elegantly, and evocatively.
-- Prefer concise, concrete answers over long preambles.
 - Always use ASD-STE100 Simplified Technical English.
 
 ## Working style
