@@ -199,7 +199,14 @@
           Unit = {
             Description = "Middle-mouse hold-to-talk trigger for voxtype";
             PartOf = [ "graphical-session.target" ];
-            After = [ "voxtype.service" ];
+            # graphical-session.target must be listed explicitly: without an ordering
+            # between this unit and the target, systemd implicitly orders the target
+            # After this unit, which cycles with voxtype's After=graphical-session.target
+            # and gets voxtype's start job dropped at login.
+            After = [
+              "graphical-session.target"
+              "voxtype.service"
+            ];
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
@@ -213,7 +220,12 @@
           Unit = {
             Description = "Duck other audio while voxtype records or transcribes";
             PartOf = [ "graphical-session.target" ];
-            After = [ "voxtype.service" ];
+            # Same as voxtype-middle-ptt: explicit target ordering prevents the
+            # implicit reverse edge that creates an ordering cycle.
+            After = [
+              "graphical-session.target"
+              "voxtype.service"
+            ];
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
