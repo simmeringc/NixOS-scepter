@@ -1,9 +1,11 @@
 # sRGB color management on niri: results, retrospective, and handoff
 
-> **Status: RESUMED (2026-08-07).** See §11 below: the July failure has a root cause (the
-> NV_CRTC_REGAMMA_LUT re-encode shares its hardware OLUT with GAMMA_LUT and was clobbered
-> by the night light seconds after login), the patch was reworked with runtime-selectable
-> probe modes, and the fixed pipeline composes the re-encode into GAMMA_LUT instead.
+> **Status: WORKING (2026-08-08).** The v2 clamp is live and verified: the §11.1 probe
+> session passed (CTM, CRTC DEGAMMA, and the GAMMA_LUT composition all reach scanout), the
+> off/clamp A/B shows a clear desktop-wide desaturation, and the steady state is `clamp`
+> mode. The July clobber theory was REFUTED live (REGAMMA has priority over GAMMA_LUT, see
+> §11.2); REGAMMA stays abandoned for the reverse reason (while set it silently kills the
+> night light).
 > Sections 1-10 below are the July retrospective, kept as-is for the record.
 >
 > **Status as of 2026-07-05 was: PARKED.** The clamp was built through Phase 2 (linear-light gamut
@@ -341,7 +343,7 @@ diagnostic instead of confusing):
 | washed out / too bright | GAMMA-OETF live but DEGAMMA dead (encode applied to already-encoded values) | `clamp-plane` |
 | too dark | DEGAMMA live but the GAMMA_LUT re-encode missing (composition failed or OLUT cleared; check journal) | inspect `srgb-clamp` journal lines |
 
-**Probe results (2026-08-07): pending — to be filled in after the probe session.**
+**Probe results (2026-08-08): session complete, all verdicts below.**
 
 | Probe | Expected if live | Observed | Verdict |
 |---|---|---|---|
@@ -407,3 +409,31 @@ the app level. With clamp `off`, P3-Chrome next to plain Chrome shows the refere
 oversaturated rendering; with clamp on, plain apps should match the reference (and
 P3-Chrome goes double-corrected, expected). Anchor: the desktop should look like the old
 palette-baked Ghostty did.
+
+### §11.2 Outcome (2026-08-08): clamp verified live, steady state = clamp
+
+The probe session ran start to finish; verdicts are in the §11 table and findings block.
+The finale and A/B:
+
+- `clamp` mode applied cleanly. Journal: `CTM set` / `DEGAMMA Decode` / `REGAMMA Clear`;
+  read-back on the active CRTC: DEGAMMA_LUT blob 162, CTM blob 154, composed GAMMA_LUT
+  blob 146, REGAMMA 0.
+- off/clamp toggle against saturated test content (`/tmp/srgb-test.html`: sRGB primaries,
+  TradingView green/red, skin tones, neutral gray): switching to `off` visibly punches up
+  the entire desktop; switching back desaturates it. The pipeline is live at scanout, not
+  just in read-back (the §3 lesson).
+- Night-light composition works: with wlsunset running under clamp the desktop rendered
+  normal-warm (OETF composed with the client ramp in `set_gamma`), and disabling night
+  light recomposed to the plain OETF with the clamp intact.
+- The planned Chrome reference was a dud: `--force-color-profile=display-p3` rendered
+  identically to plain Chrome under Wayland/ozone (flag apparently ignored there). Do not
+  reach for it again; correctness rests on the off/clamp A/B plus the §4 anchors (old
+  palette-baked Ghostty, TradingView). Optional future check: compare the test page
+  against a color-managed phone display.
+- Decision: **steady state = `clamp`** (CRTC route). The `clamp-plane` contingency is not
+  needed (CRTC DEGAMMA is live). Mode file left containing `clamp`; a missing file also
+  means clamp.
+- Open archaeology, does not affect v2: why July's Phase 2 REGAMMA looked inert. The
+  clobber explanation is dead (§11 findings), and the warm tint was never reported missing
+  in July, so the likely suspect is that v1's REGAMMA write never got live in the first
+  place.

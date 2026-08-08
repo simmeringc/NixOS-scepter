@@ -7,11 +7,13 @@
 # from niri itself. programs.niri (nixpkgs) installs pkgs.niri, so overriding the niri
 # attribute in an overlay is enough.
 #
-# RESUMED 2026-08-07. The July Phase 2 pipeline (DEGAMMA -> CTM -> NV_CRTC_REGAMMA) looked
-# inert because NV_CRTC_REGAMMA_LUT and GAMMA_LUT feed the SAME hardware OLUT (last writer
-# wins, per NVIDIA open-gpu-kernel-modules nvEvoSetLUTContextDma): the Noctalia night light
-# writes GAMMA_LUT right after login and silently clobbers the sRGB re-encode, while the
-# property read-back keeps showing our blob. The fixed pipeline never touches REGAMMA:
+# WORKING as of 2026-08-08: the probe session (results doc §11.1-§11.2) verified every
+# stage live at scanout, and the off<->clamp A/B shows a clear desktop-wide desaturation.
+# Steady state = clamp. NOTE the July clobber theory was REFUTED live: with both
+# properties holding blobs, hardware scans out NV_CRTC_REGAMMA_LUT and IGNORES GAMMA_LUT
+# (priority while set, not last-writer-wins as first read from nvEvoSetLUTContextDma).
+# REGAMMA stays abandoned for the reverse reason: while set it silently kills the night
+# light. The pipeline never touches REGAMMA:
 #   DEGAMMA_LUT (sRGB decode) -> CTM (§8 gamut matrix) -> GAMMA_LUT (sRGB OETF composed
 #   with the client/night-light ramp inside niri's GammaProps::set_gamma)
 # so GAMMA_LUT has exactly one writer and the night light keeps working (its ramp is
