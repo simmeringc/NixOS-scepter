@@ -129,11 +129,12 @@ binds {
     // on this desktop, compositor-side, no UI. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
     // briefly duplicated the switcher and are deliberately unbound again.)
     Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
-    // Visual switcher (Alt+Grave): macOS-style icon panel of this desktop's windows in
-    // most-recently-used order. Each press advances the selection; it commits and
-    // closes shortly after the presses stop (niri cannot observe modifier release, so
-    // there is no hold-to-keep-open). A quick tap toggles the two most recent windows.
-    Alt+Grave repeat=false hotkey-overlay-title="Visual Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "visualSwitcher"; }
+    // Visual app-window switcher (Alt+Grave), GNOME Alt+backtick semantics: live window
+    // PREVIEWS of the focused application's windows on this desktop, most-recent first.
+    // Each press advances the selection; it commits and closes shortly after the
+    // presses stop (niri cannot observe modifier release, so there is no
+    // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
+    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "visualSwitcher"; }
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "cycleSameApp"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener

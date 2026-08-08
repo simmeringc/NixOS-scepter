@@ -862,8 +862,22 @@ Item {
     mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
   }
 
+  // Foreign-toplevel handle for a niri window, matched by appId+title (the foreign
+  // toplevel protocol carries no niri window id). Feeds ScreencopyView previews.
+  function matchToplevel(appId, title) {
+    const tls = ToplevelManager.toplevels.values;
+    for (var i = 0; i < tls.length; i++) {
+      if (tls[i].appId === appId && tls[i].title === title)
+        return tls[i];
+    }
+    return null;
+  }
+
   function visualSwitcher() {
     if (!vsOpen) {
+      const focused = CompositorService.getFocusedWindow();
+      if (!focused)
+        return;
       const m = readModel();
       var realWsIds = [];
       for (var r = 0; r < m.real.length; r++)
@@ -872,7 +886,9 @@ Item {
       const wins = CompositorService.windows;
       for (var w = 0; w < wins.count; w++) {
         const win = wins.get(w);
-        if (realWsIds.indexOf(win.workspaceId) === -1)
+        // GNOME Alt+Grave semantics: windows of the FOCUSED APPLICATION only, and
+        // only on the current desktop.
+        if (win.appId !== focused.appId || realWsIds.indexOf(win.workspaceId) === -1)
           continue;
         var icon = win.appId;
         const appEntry = ThemeIcons.findAppEntry(win.appId);
@@ -882,6 +898,7 @@ Item {
                        "id": win.id,
                        "title": win.title || win.appId,
                        "icon": icon || "application-x-executable",
+                       "handle": matchToplevel(win.appId, win.title),
                        "mru": mruIds.indexOf(win.id) === -1 ? 999 : mruIds.indexOf(win.id)
                      });
       }
@@ -1506,7 +1523,7 @@ Item {
 
               readonly property bool selected: index === root.vsIndex
 
-              implicitWidth: 96
+              implicitWidth: 252
               implicitHeight: vsColumn.implicitHeight + Style.margin2S
               radius: Style.radiusL
               color: selected ? Color.mHover : "transparent"
@@ -1519,14 +1536,33 @@ Item {
                 spacing: Style.marginS
                 width: parent.width - Style.marginS
 
-                Image {
+                // Window PREVIEWS are blocked at the toolkit level today: this
+                // Quickshell build's ScreencopyView only captures toplevels via a
+                // Hyprland-only protocol and rejects niri's foreign-toplevel handles
+                // ("capture source set to non captureable object"), and niri's own
+                // ext-image-copy-capture window path is not wired up in noctalia-qs
+                // 0.0.12. Until a Quickshell with that support ships, the tile shows
+                // a large icon card; revisit when the toolkit catches up.
+                Item {
                   anchors.horizontalCenter: parent.horizontalCenter
-                  width: 48
-                  height: 48
-                  sourceSize.width: 96
-                  sourceSize.height: 96
-                  source: "image://icon/" + vsTile.modelData.icon
-                  fillMode: Image.PreserveAspectFit
+                  width: 236
+                  height: 110
+
+                  Rectangle {
+                    anchors.fill: parent
+                    radius: Style.radiusL
+                    color: Color.mSurfaceVariant
+                  }
+
+                  Image {
+                    anchors.centerIn: parent
+                    width: 64
+                    height: 64
+                    sourceSize.width: 128
+                    sourceSize.height: 128
+                    source: "image://icon/" + vsTile.modelData.icon
+                    fillMode: Image.PreserveAspectFit
+                  }
                 }
 
                 NText {
