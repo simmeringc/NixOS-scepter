@@ -109,19 +109,30 @@
           done
 
           # Stack the terminal under the calendar: consume pulls the column to the
-          # right of the focused column into it, below the focused window.
+          # right of the focused column into it, below the focused window. Only when
+          # the terminal is still its own column: with nothing to consume the action
+          # errors, which under strict mode aborted the whole script before sizing
+          # (found live on a re-run where the stack already existed).
           if [ -n "$cal" ] && [ -n "$term" ]; then
-            niri msg action focus-window --id "$cal"
-            niri msg action consume-window-into-column
+            w=$(wins)
+            calcol=$(jq -r --argjson id "$cal" '.[] | select(.id == $id) | .layout.pos_in_scrolling_layout[0]' <<<"$w")
+            termcol=$(jq -r --argjson id "$term" '.[] | select(.id == $id) | .layout.pos_in_scrolling_layout[0]' <<<"$w")
+            if [ "$calcol" != "$termcol" ]; then
+              niri msg action focus-window --id "$cal"
+              niri msg action consume-window-into-column
+            fi
           fi
 
-          # Widths: mail two-thirds, the calendar/terminal column one-third.
+          # Sizes: mail and the calendar/terminal column split the width half and
+          # half; inside the right column the calendar gets two-thirds of the height,
+          # the terminal the bottom third.
           if [ -n "$cal" ]; then
             niri msg action focus-window --id "$cal"
-            niri msg action set-column-width "33.333%"
+            niri msg action set-column-width "50%"
+            niri msg action set-window-height "66.667%"
           fi
           niri msg action focus-window --id "$mail"
-          niri msg action set-column-width "66.667%"
+          niri msg action set-column-width "50%"
         '';
       };
     in
