@@ -189,3 +189,49 @@ option** (Forge extension vs niri session), and **git-hooks pre-commit**.
 3. **Does this machine travel?** If yes, LUKS becomes do-it-now and usbguard is worth
    reconsidering. If stationary on a trusted network, audit tools + sandboxing + SSH
    hardening are the higher-leverage near-term moves.
+
+---
+
+## 8. Architecture and process (added 08-07-26, from the repo audit)
+
+_Appended 2026-08-07 after a full audit of the module tree against `README.md`. The
+audit's verdict was healthy: all 71 module files carry the required header comments,
+every `mkOption` has a description, aspect naming and role gating match §5, and no
+deprecated `flake.nixosModules` forms exist. What follows are the process and
+documentation improvements it surfaced. Unlike sections 1-7, these are about how the
+repo is maintained, not what to install._
+
+### Quick documentation fixes (bugs per README §6.1, not preferences)
+
+| Item | Priority | What / why |
+|---|---|---|
+| Add `mac-keys.nix` to README §4 | ⭐⭐ | The one real drift the audit found: `desktop/mac-keys.nix` exists, declares `my.desktop.macKeys.enable`, and is enabled in the host, but the §4 layout tree never mentions it. Stale docs are bugs (§6.1). |
+| Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
+| Workflow-file headers | ⭐ | The open follow-up from `future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
+
+### Structural: slim the README §4 layout tree
+
+⭐ The mac-keys omission is a symptom, not the disease. The §4 tree has grown per-file
+paragraph documentation (the niri line is a single entry of roughly 2,000 characters),
+duplicating the header comments that §6.1 already requires in every file (and which the
+audit confirmed all exist). That duplication is what makes drift likely: every new file
+means editing a monster line. Reduce the tree to one short phrase per file (or
+folder-level entries only) and let the file headers carry the per-file what and why.
+This serves the README's own stated goal ("open any single file and understand it") and
+shrinks the §6.1 sync burden that produced the drift in the first place.
+
+### Process and automation
+
+| Item | Priority | What / why |
+|---|---|---|
+| CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. README §6 mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
+| Secret-scan pre-commit hook | ⭐ | README §6 requires manually reviewing the staged diff for secrets before every commit. Given the auto-commit-and-push agent workflow, wire `gitleaks` or `ripsecrets` as a pre-commit hook; folds naturally into the `git-hooks.nix` item already in section 2. Turns a policy into a gate. |
+| Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
+| Land or annotate §7 step 2 (`mcp-nixos`) | ⭐ | Written in June as the "early" step and still not landed while feature work shipped around it. It is the cheapest step on the roadmap and directly serves the stated #1 design goal (AI ergonomics, §3). Either wire it, or add a line to §7 noting the rollout is paused, so the README stops implying an active staged sequence. |
+
+### Consider (low priority)
+
+| Item | What / why |
+|---|---|
+| Parametrize the `mkHost` user | `mkHost` hardcodes `users.simmeringc.imports`. Fine while every machine belongs to the same user; a `user ? "simmeringc"` argument costs two lines now versus a refactor later. Deliberate simplicity is defensible; this records the trade-off. |
+| ISO dates in `docs/` filenames | The `MM-DD-YY` suffixes (for example `architecture_06-21-26.html`) do not sort chronologically; `YYYY-MM-DD` would. Renaming means touching README §11 links, so only worth doing if the sorting ever bothers anyone. |
