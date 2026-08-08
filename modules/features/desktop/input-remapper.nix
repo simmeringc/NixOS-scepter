@@ -31,6 +31,12 @@
       config = lib.mkIf cfg.enable {
         # Enables the daemon + udev rules and installs input-remapper-gtk.
         services.input-remapper.enable = true;
+
+        # The GUI launches its device-reader helper via pkexec. nixpkgs made the setuid
+        # pkexec wrapper opt-in (security.polkit.enablePkexecWrapper, default off), and the
+        # store's pkexec refuses to run non-setuid, so without this the GUI dies with
+        # "pkexec must be setuid root" before its window ever appears.
+        security.polkit.enablePkexecWrapper = true;
       };
     };
 }
