@@ -15,7 +15,7 @@
 #      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
 #      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
 #      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
-#      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.5s (middle-mouse-ptt.py,
+#      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.25s (middle-mouse-ptt.py,
 #      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
 #      no hold-threshold concept). Short middle clicks are untouched.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
@@ -168,7 +168,7 @@
         '';
       };
 
-      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.5s to dictate.
+      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.25s to dictate.
       # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
       # off the shelf does "only when held past a threshold". Caveats in the .py header.
       middleMousePtt = pkgs.writeShellApplication {
