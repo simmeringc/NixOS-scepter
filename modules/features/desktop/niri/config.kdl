@@ -78,7 +78,7 @@ binds {
     // Enter to focus. Complements Mod+D (the spatial overview) with a text/keyboard menu.
     Mod+Tab hotkey-overlay-title="Window Switcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "windows"; }
 
-    // Voice dictation is push-to-talk on Right Alt, handled by Voxtype's own evdev key listener
+    // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
     // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri
     // keybind: niri fires binds on press only and cannot bind a bare modifier, so hold-to-talk
     // cannot be a compositor bind. Set the PTT key in ai/voxtype/config.toml; nothing to

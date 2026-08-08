@@ -7,8 +7,9 @@
 # local mode hidden behind manual localStorage edits).
 #
 # The dictation loop under niri:
-#   1. Hotkey: voxtype's own evdev listener (hold Right Alt to record, release to
-#      transcribe and type). Same mechanism OpenWhispr used, and for the same reason:
+#   1. Hotkey: voxtype's own evdev listener (hold Left Ctrl to record, release to
+#      transcribe and type; energy VAD discards the speechless split-second takes that
+#      every Ctrl+C shortcut produces). Same mechanism OpenWhispr used, same reason:
 #      niri fires binds on press only and cannot bind a bare modifier, so hold-to-talk
 #      cannot be a compositor bind. The listener reads /dev/input directly, which needs
 #      the "input" group. NOTE: input-group membership lets any user process read all key
@@ -69,7 +70,7 @@
 
         systemd.user.services.voxtype = {
           Unit = {
-            Description = "Voxtype voice dictation daemon (hold Right Alt to talk)";
+            Description = "Voxtype voice dictation daemon (hold Left Ctrl to talk)";
             PartOf = [ "graphical-session.target" ];
             After = [ "graphical-session.target" ];
           };

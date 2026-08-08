@@ -16,10 +16,13 @@ model = "parakeet-tdt-0.6b-v3"
 
 [hotkey]
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
-# "input" group (granted in voxtype.nix). RIGHTALT is a bare modifier nothing else binds
-# here (keyd only remaps Caps Lock); pick another evdev key name via `evtest` if wanted.
+# "input" group (granted in voxtype.nix). LEFTCTRL keeps the hold-Left-Ctrl muscle memory
+# from the OpenWhispr era. The cost of a shortcut modifier as PTT: every Ctrl+C/Ctrl+T is
+# also a split-second recording, so the [vad] section below rejects speechless takes and
+# audio cues stay off (they would beep on every shortcut). Pick another evdev key name
+# via `evtest` if this ever grates.
 enabled = true
-key = "RIGHTALT"
+key = "LEFTCTRL"
 mode = "push_to_talk"
 
 [audio]
@@ -28,9 +31,14 @@ sample_rate = 16000
 max_duration_secs = 120 # safety cap on one held recording
 
 [audio.feedback]
-enabled = true # audible start/stop cues, so the held-PTT state is unambiguous
-theme = "subtle"
-volume = 0.7
+# Off deliberately: with Left Ctrl as the PTT key these cues would beep on every
+# keyboard shortcut. Re-enable if the hotkey moves to a dedicated key.
+enabled = false
+
+# Reject recordings with no detected speech (energy VAD for Parakeet) before they reach
+# the model, so shortcut-length Ctrl holds transcribe nothing and type nothing.
+[vad]
+enabled = true
 
 [osd]
 # The floating waveform overlay needs the separate voxtype-osd binary, which the nixpkgs
