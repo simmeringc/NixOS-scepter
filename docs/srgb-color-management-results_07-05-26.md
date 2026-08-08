@@ -345,7 +345,7 @@ diagnostic instead of confusing):
 
 | Probe | Expected if live | Observed | Verdict |
 |---|---|---|---|
-| `ctm-swap` | R/B swapped desktop | — | — |
+| `ctm-swap` | R/B swapped desktop | R/B swapped (2026-08-08) | PASS: CTM live at scanout |
 | `degamma-invert` | negative image | — | — |
 | `regamma-invert` (night light off) | negative image | — | — |
 | `regamma-invert` + night light back on | negative vanishes (clobber live) | — | — |
