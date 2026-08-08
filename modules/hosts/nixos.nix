@@ -24,6 +24,7 @@
         my.hardware.logitech.enable = true; # Solaar + receiver support for the MX Master
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
+        my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
 
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
         # lightweight container tier. See modules/features/virtualization/.
