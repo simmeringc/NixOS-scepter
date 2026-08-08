@@ -24,6 +24,12 @@
 #   3. Typing: voxtype falls through wtype -> dotool -> ydotool -> clipboard. wtype does
 #      not work under niri, so injection lands on dotool/ydotool via /dev/uinput,
 #      compositor-agnostic (the same stack OpenWhispr used).
+#   4. Output ducking: while recording/transcribing, the voxtype-duck watcher service
+#      lowers every OTHER app's playback stream to 25% volume and restores the exact
+#      volumes on idle. Per-stream on purpose: the master sink volume (and Noctalia's
+#      volume OSD) stays untouched, and voxtype's own cue playback is excluded. Driven
+#      by voxtype's runtime state file, so the restore happens on every path back to
+#      idle (including empty transcriptions and errors).
 #
 # The system layer here also owns the uinput/input plumbing that openwhispr.nix used to
 # provide and that OTHER features rely on: pkgs.dotool in niri-session.nix (the
@@ -89,6 +95,71 @@
           ./voxtype-strip-model-punctuation.patch
         ];
       });
+
+      # Duck other apps' audio while dictating (header, concern 4). Watches voxtype's
+      # state file (state_file = "auto" writes idle/recording/transcribing on change) and
+      # ducks/restores per-stream volumes. The saved-volumes file doubles as the "am I
+      # ducked" flag; a trap restores on service stop so volumes can never stay stuck low.
+      duckOtherAudio = pkgs.writeShellApplication {
+        name = "voxtype-duck";
+        runtimeInputs = [
+          pkgs.pipewire # pw-dump
+          pkgs.wireplumber # wpctl
+          pkgs.jq
+          pkgs.gawk
+          pkgs.inotify-tools
+          pkgs.coreutils
+        ];
+        text = ''
+          state_file="''${XDG_RUNTIME_DIR}/voxtype/state"
+          saved="''${XDG_RUNTIME_DIR}/voxtype-duck.saved"
+
+          restore() {
+            [ -f "$saved" ] || return 0
+            while read -r id vol; do
+              wpctl set-volume "$id" "$vol" 2>/dev/null || true
+            done < "$saved"
+            rm -f "$saved"
+          }
+
+          duck() {
+            [ -f "$saved" ] && return 0
+            tmp="$saved.tmp"
+            : > "$tmp"
+            # Every playback stream except voxtype's own cue player.
+            pw-dump | jq -r '
+              .[]
+              | select(.info.props["media.class"] == "Stream/Output/Audio")
+              | select((.info.props["node.name"] // "") | test("voxtype") | not)
+              | .id' | while read -r id; do
+              vol=$(wpctl get-volume "$id" 2>/dev/null | awk '{print $2}') || continue
+              [ -n "$vol" ] || continue
+              printf '%s %s\n' "$id" "$vol" >> "$tmp"
+              ducked=$(awk "BEGIN{printf \"%.2f\", $vol * 0.25}")
+              wpctl set-volume "$id" "$ducked" 2>/dev/null || true
+            done
+            mv "$tmp" "$saved"
+          }
+
+          trap restore EXIT
+
+          # The daemon creates the state file on startup; wait for it, and clear any
+          # duck state a previous run left behind.
+          until [ -e "$state_file" ]; do sleep 2; done
+          restore
+
+          while :; do
+            state=$(cat "$state_file" 2>/dev/null || echo idle)
+            case "$state" in
+              recording | transcribing) duck ;;
+              *) restore ;;
+            esac
+            # Block until the state file changes; the daemon recreates it on restart,
+            # so fall back to a short sleep when the watch itself dies.
+            inotifywait -qq -e modify -e close_write -e delete_self "$state_file" 2>/dev/null || sleep 1
+          done
+        '';
+      };
     in
     {
       config = lib.mkIf (osConfig.my.roles.graphical or false) {
@@ -99,6 +170,20 @@
         # it once at startup: `systemctl --user restart voxtype` after editing.
         xdg.configFile."voxtype/config.toml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/voxtype/config.toml";
+
+        systemd.user.services.voxtype-duck = {
+          Unit = {
+            Description = "Duck other audio while voxtype records or transcribes";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "voxtype.service" ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            ExecStart = "${duckOtherAudio}/bin/voxtype-duck";
+            Restart = "on-failure";
+            RestartSec = 3;
+          };
+        };
 
         systemd.user.services.voxtype = {
           Unit = {
