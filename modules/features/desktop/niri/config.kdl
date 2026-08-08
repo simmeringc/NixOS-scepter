@@ -23,10 +23,10 @@ input {
         xkb {
             layout "us"
         }
-        // Key repeat at macOS's GUI maximum ("Delay Until Repeat" shortest, "Key
-        // Repeat" fastest = 225 ms / ~33 Hz). niri defaults are 600 ms / 25 Hz.
-        repeat-delay 225
-        repeat-rate 33
+        // Key repeat past macOS's GUI maximum (225 ms / ~33 Hz), at the "defaults write"
+        // power-user tier: 150 ms delay, ~66 Hz. niri defaults are 600 ms / 25 Hz.
+        repeat-delay 150
+        repeat-rate 66
     }
 }
 
