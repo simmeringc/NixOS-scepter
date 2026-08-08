@@ -18,36 +18,33 @@
       # Catppuccin Mocha (blue accent) theme, matching the desktop-wide palette
       # (noctalia Catppuccin-Blue scheme, gtk.nix theme). The project ships prebuilt
       # theme .xpi files in-repo (no releases, not on addons.thunderbird.net), so we
-      # pin one by commit. The install filename must be the add-on ID from the xpi's
-      # manifest.json, and the share/mozilla path is the layout the HM module's
-      # profile-extensions wiring symlinks into the profile.
+      # pin one by commit. The ID comes from the xpi's manifest.json and must match
+      # the ExtensionSettings key below.
       catppuccinAddonId = "{f6d05f0c-39a8-5c4d-96dd-4852202a8244}";
-      catppuccinMochaBlue =
-        pkgs.runCommand "thunderbird-catppuccin-mocha-blue"
-          {
-            src = pkgs.fetchurl {
-              url = "https://raw.githubusercontent.com/catppuccin/thunderbird/0289f3bd9566f9666682f66a3355155c0d0563fc/themes/mocha/mocha-blue.xpi";
-              hash = "sha256-ApuqSR6GWY1guajM+laozGNBVMq9BWlcKz16hbeFoLU=";
-            };
-          }
-          ''
-            install -Dm644 "$src" \
-              "$out/share/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}/${catppuccinAddonId}.xpi"
-          '';
+      catppuccinMochaBlue = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/catppuccin/thunderbird/0289f3bd9566f9666682f66a3355155c0d0563fc/themes/mocha/mocha-blue.xpi";
+        hash = "sha256-ApuqSR6GWY1guajM+laozGNBVMq9BWlcKz16hbeFoLU=";
+      };
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.thunderbird = {
           enable = true;
+
+          # Theme install goes through enterprise policy, not profile sideloading:
+          # a sideloaded theme registers userDisabled (themes never auto-activate
+          # from a sideload, verified live), while force_installed installs enabled.
+          # file:// pointing at the fetched xpi keeps it pinned and offline.
+          policies.ExtensionSettings.${catppuccinAddonId} = {
+            install_url = "file://${catppuccinMochaBlue}";
+            installation_mode = "force_installed";
+          };
+
           # At least one profile must exist for account wiring. Accounts below leave
           # thunderbird.profiles empty, which means "every declared profile", i.e. this one.
           profiles.default = {
             isDefault = true;
-            extensions = [ catppuccinMochaBlue ];
             settings = {
-              # Auto-enable declaratively installed add-ons (otherwise each needs a
-              # manual enable on first start; this is the HM-documented companion pref).
-              "extensions.autoDisableScopes" = 0;
               # Pin the active theme to Catppuccin. Written to user.js, so it reasserts
               # on every start: switching themes in-app lasts only until restart, which
               # makes the repo the source of truth for the look (drop this line to
