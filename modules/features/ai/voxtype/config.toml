@@ -1,0 +1,46 @@
+# Voxtype dictation config. ai/voxtype/voxtype.nix symlinks this (out-of-store) to
+# ~/.config/voxtype/config.toml, so edits here are live in the file; the daemon only reads
+# it at startup, so apply with: systemctl --user restart voxtype
+#
+# Engine: NVIDIA Parakeet TDT 0.6B v3 over ONNX Runtime on CPU (realtime-fast, better
+# English accuracy than whisper-large-v3-turbo, hallucination-resistant on silence).
+# The model is app-managed cache (README.md 6.3), downloaded once into
+# ~/.local/share/voxtype/models/parakeet-tdt-0.6b-v3/ from
+# https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+# (encoder-model.onnx, encoder-model.onnx.data, decoder_joint-model.onnx, vocab.txt,
+# config.json).
+engine = "parakeet"
+
+[parakeet]
+model = "parakeet-tdt-0.6b-v3"
+
+[hotkey]
+# Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
+# "input" group (granted in voxtype.nix). RIGHTALT is a bare modifier nothing else binds
+# here (keyd only remaps Caps Lock); pick another evdev key name via `evtest` if wanted.
+enabled = true
+key = "RIGHTALT"
+mode = "push_to_talk"
+
+[audio]
+device = "default" # pipewire default source
+sample_rate = 16000
+max_duration_secs = 120 # safety cap on one held recording
+
+[audio.feedback]
+enabled = true # audible start/stop cues, so the held-PTT state is unambiguous
+theme = "subtle"
+volume = 0.7
+
+[osd]
+# The floating waveform overlay needs the separate voxtype-osd binary, which the nixpkgs
+# 0.7.2 package does not ship; left enabled the daemon retries and logs an error. The
+# audio feedback cues above cover the recording-state signal instead.
+enabled = false
+
+[output]
+mode = "type" # inject at the cursor (lands on dotool/ydotool under niri, see voxtype.nix)
+fallback_to_clipboard = true # if injection fails, the text is at least on the clipboard
+
+[output.notification]
+on_transcription = true # toast the recognized text (Noctalia notifications)

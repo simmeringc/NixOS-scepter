@@ -131,11 +131,12 @@
           pkgs.noctalia-shell
           pkgs.swaybg
           # dotool: uinput-based keystroke/click injection, the no-API input-injection fallback
-          # used by the niri-control skill (ai/claude/skills/niri-control). It reads actions on
-          # stdin and types through /dev/uinput; xdotool/wtype do not work under niri. It relies
-          # on the uinput device + group that ai/openwhispr.nix enables, so it is only functional
-          # while OpenWhispr is on (both are graphical-role, so always co-present here).
-          # Previously supplied by the removed ai/handy.nix.
+          # used by the niri-control skill (ai/claude/skills/niri-control), and Voxtype's typing
+          # backend under niri. It reads actions on stdin and types through /dev/uinput;
+          # xdotool/wtype do not work under niri. It relies on the uinput device + group that
+          # ai/voxtype/voxtype.nix enables, so it is only functional while Voxtype is on (both
+          # are graphical-role, so always co-present here). Previously supplied by the removed
+          # ai/handy.nix, then the removed ai/openwhispr.nix.
           pkgs.dotool
         ];
 

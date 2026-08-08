@@ -84,26 +84,6 @@
         "type": "github"
       }
     },
-    "openwhispr": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1783052061,
-        "narHash": "sha256-ItKcDV5HdrUaofZtVpMetFqHBUiIaDzWrsrsQO53aMw=",
-        "owner": "OpenWhispr",
-        "repo": "openwhispr",
-        "rev": "01f8557b0cce141afa3a607a65bd5195ea8fa40c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "OpenWhispr",
-        "repo": "openwhispr",
-        "type": "github"
-      }
-    },
     "plasma-manager": {
       "inputs": {
         "home-manager": [
@@ -133,7 +113,6 @@
         "home-manager": "home-manager",
         "import-tree": "import-tree",
         "nixpkgs": "nixpkgs",
-        "openwhispr": "openwhispr",
         "plasma-manager": "plasma-manager"
       }
     }

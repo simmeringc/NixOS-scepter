@@ -27,7 +27,7 @@
 #
 # Runs as a systemd USER service, not system (keyd is system): it needs the per-session NIRI_SOCKET
 # + Wayland env, and the user already has /dev/input + /dev/uinput access through the input/uinput
-# groups that ai/openwhispr.nix grants (the same access pkgs.dotool uses). Bound to
+# groups that ai/voxtype/voxtype.nix grants (the same access pkgs.dotool uses). Bound to
 # graphical-session.target so it starts with niri, inherits that env, and restarts on failure.
 {
   flake.modules.nixos.mac-keys =
