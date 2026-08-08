@@ -1,4 +1,4 @@
-# niri color-temperature (f.lux equivalent), held at a constant 2800K all day, driven by
+# niri color-temperature (f.lux equivalent), held at a constant 3100K all day, driven by
 # Noctalia's BUILT-IN night light rather than our own wlsunset service.
 #
 # Noctalia (the niri session shell) ships a night light that itself shells out to wlsunset.
@@ -10,18 +10,18 @@
 #      NightLightService `pkill -x wlsunset` on startup would kill any wlsunset we ran
 #      ourselves. (This replaces the previous approach, a standalone wlsunset systemd service;
 #      that fought Noctalia and is gone.)
-#   2. Push a constant-2800K night light into Noctalia's settings on each login. Unlike
+#   2. Push a constant-3100K night light into Noctalia's settings on each login. Unlike
 #      wallpaper/colour-scheme there is no IPC verb to SET the temperature (the nightLight IPC
 #      target only exposes `toggle()`), so the reproducible path is to merge the desired keys
 #      into Noctalia's app-managed settings.json (README.md §6.3): a jq MERGE that preserves
 #      every other key, written atomically. Noctalia watches that file (watchChanges=true) and
 #      reloads, so the change applies live; worst case it applies on the next shell start.
 #
-# How "constant 2800K" maps to Noctalia's model (Services/Location/NightLightService.qml):
+# How "constant 3100K" maps to Noctalia's model (Services/Location/NightLightService.qml):
 # with `forced = true` Noctalia runs `wlsunset -t nightTemp -T dayTemp -S 23:59 -s 00:00 -d 1`,
 # i.e. the schedule is pinned so it is always in the night phase. So enabled + forced +
-# nightTemp 2800 yields a steady 2800K, time- and location-independent. dayTemp is irrelevant
-# in forced mode. This matches the 2800K GNOME Night Light in desktop/gnome/gnome-dconf.nix;
+# nightTemp 3100 yields a steady 3100K, time- and location-independent. dayTemp is irrelevant
+# in forced mode. This matches the 3100K GNOME Night Light in desktop/gnome/gnome-dconf.nix;
 # change both together to keep the two desktops in sync.
 #
 # The repo wins on every login: set the warmth here, not in Noctalia's UI (a UI change is
@@ -38,7 +38,7 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      # Merge the constant-2800K night light into Noctalia's settings.json (concern 2). Retries
+      # Merge the constant-3100K night light into Noctalia's settings.json (concern 2). Retries
       # because the file is created by Noctalia on first run and may not exist the instant this
       # oneshot fires; waits up to 30s for it. Idempotent: exits early if already correct, so a
       # shell restart does not needlessly rewrite the file. Merges (does not overwrite) so the
@@ -54,15 +54,15 @@
           settings="$HOME/.config/noctalia/settings.json"
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              # Already a forced 2800K night light? Nothing to do.
-              if [ "$(jq -r '.nightLight | (.enabled and .forced and (.autoSchedule | not) and .nightTemp == "2800")' "$settings" 2>/dev/null)" = "true" ]; then
+              # Already a forced 3100K night light? Nothing to do.
+              if [ "$(jq -r '.nightLight | (.enabled and .forced and (.autoSchedule | not) and .nightTemp == "3100")' "$settings" 2>/dev/null)" = "true" ]; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '.nightLight.enabled = true
                    | .nightLight.forced = true
                    | .nightLight.autoSchedule = false
-                   | .nightLight.nightTemp = "2800"' "$settings" > "$tmp" 2>/dev/null; then
+                   | .nightLight.nightTemp = "3100"' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
               fi
@@ -84,7 +84,7 @@
         # re-runs whenever it restarts. RemainAfterExit keeps it "active" after success.
         systemd.user.services.noctalia-nightlight = {
           Unit = {
-            Description = "Set Noctalia night light to a constant 2800K (niri session)";
+            Description = "Set Noctalia night light to a constant 3100K (niri session)";
             PartOf = [ "noctalia-shell.service" ];
             After = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];

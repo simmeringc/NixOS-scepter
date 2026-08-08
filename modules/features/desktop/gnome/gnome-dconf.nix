@@ -46,7 +46,7 @@
           };
           # Night Light: GNOME's built-in f.lux equivalent (the right choice on Wayland,
           # where third-party gamma tools like redshift/gammastep cannot drive Mutter).
-          # Held constant at 2800K all day: a manual (non-automatic) schedule with equal
+          # Held constant at 3100K all day: a manual (non-automatic) schedule with equal
           # from/to is how GNOME expresses "always on" (the active window spans 24h).
           # Lower the temperature toward 2700 for warmer, raise toward 4700 for subtler.
           "org/gnome/settings-daemon/plugins/color" = {
@@ -54,7 +54,7 @@
             night-light-schedule-automatic = false;
             night-light-schedule-from = 0.0;
             night-light-schedule-to = 0.0;
-            night-light-temperature = lib.hm.gvariant.mkUint32 2800;
+            night-light-temperature = lib.hm.gvariant.mkUint32 3100;
           };
         }
         // lib.optionalAttrs preventIdle {
