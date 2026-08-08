@@ -18,6 +18,10 @@
     "plugins": []
   },
   "metadata": {
-    "defaultSettings": {}
+    "defaultSettings": {
+      "activeDesktop": "",
+      "lastFocused": {},
+      "foreignMembers": {}
+    }
   }
 }

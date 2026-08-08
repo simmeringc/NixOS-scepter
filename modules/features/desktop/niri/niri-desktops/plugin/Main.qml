@@ -1,18 +1,33 @@
-// niri-desktops: macOS-Spaces-style "desktops" on top of niri's single vertical workspace
-// strip. A desktop is a contiguous group of workspace lanes anchored by a named workspace
-// whose name starts with "desk:" (declared in config.kdl, so config.kdl stays the single
-// source of truth). A desktop runs from its anchor down to the workspace above the next
-// anchor; lanes above the first anchor (the thunderbird mail row) belong to the first
-// desktop. Named workspaces persist when empty, so a desktop can never vanish.
+// niri-desktops: macOS-Spaces-style desktops for niri with HARD isolation. niri's
+// overview, Mod+Page_Up/Down, and the workspace strip are all strictly per-output, so
+// hiding is real: the physical monitor only ever holds the ACTIVE desktop's lanes, and
+// every other desktop's lanes are parked on the invisible vkms output ("Virtual-1",
+// loaded by niri-desktops.nix, positioned out of pointer reach in config.kdl).
 //
-// The plugin tracks the last-focused lane per desktop (so switching returns where you were),
-// exposes IPC for the config.kdl keybinds (switchTo/next/prev/moveColumnTo/newLane), and
-// shows a clickable pill-switcher strip under the top bar whenever the niri overview is
-// open (CompositorService.overviewActive, fed by niri's OverviewOpenedOrClosed event).
+// Model:
+// - An anchor is a workspace named "desk:<label>" declared in config.kdl (single source
+//   of truth for which desktops exist). Anchors are pure markers: they live permanently
+//   on the parking output and are never renamed (niri does not recreate a renamed
+//   declared workspace until a config reload, verified).
+// - A lane is a content workspace. Lanes of the active desktop sit on the real output
+//   unnamed-or-named as the user left them; when parked they are named "desk:<label>·k"
+//   so they can be referenced across outputs by name (index references only resolve on
+//   the focused monitor). Foreign-named lanes (e.g. "thunderbird") keep their name and
+//   their desktop membership is remembered in plugin settings.
+// - Switching = bring the target desktop's parked lanes over, focus its last-focused
+//   lane, then park the current desktop's lanes. All moves reference workspaces by name,
+//   so focus never has to visit the parking output.
 //
-// State is recomputed from CompositorService.workspaces on every change, so a Noctalia
-// restart only loses the per-desktop "last focused lane" memory (switching then lands on
-// the desktop's anchor). Membership is purely positional and always recoverable.
+// A reconciler runs on every workspace change: it parks stray anchors (session start),
+// names unnamed occupied lanes into the active desktop, pulls focus back if it ever
+// lands on the parking output (niri can move focus there on output hotplug), and
+// persists active desktop / per-desktop focus memory in plugin settings so a Noctalia
+// restart loses nothing. If the parking output is missing (vkms not loaded), everything
+// degrades to soft mode: all lanes visible, switching just focuses the anchor.
+//
+// The overview strip: a clickable pill row under the top bar, shown while the niri
+// overview is open (CompositorService.overviewActive). IPC (config.kdl keybinds):
+// plugin:niri-desktops switchTo/next/prev/moveWindowTo.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -26,30 +41,174 @@ Item {
   id: root
   property var pluginApi: null
 
-  // A workspace named "desk:<label>" starts a desktop. The label after the prefix is what
-  // the switcher shows (numeric labels render as "Desktop N").
+  readonly property string parkOutput: "Virtual-1"
   readonly property string anchorPrefix: "desk:"
+  readonly property string laneSep: "·" // middot, separates label and lane number
 
-  // Focused output's workspaces sorted by idx (niri idx is 1-based per output).
-  property var strip: []
-  // Computed desktops in strip order: [{label, anchorName, startIdx, endIdx, lanes}].
+  // Pills, recomputed by reconcile(): [{label, count, urgent}].
   property var desktops: []
-  // Index into desktops of the desktop containing the focused workspace, or -1.
   property int activeIndex: -1
-  // anchorName -> workspace id last focused inside that desktop. Soft state: if the id is
-  // gone (lane closed) switching falls back to the desktop's anchor.
-  property var lastFocused: ({})
 
-  Component.onCompleted: recompute()
+  // True while a switch's action batch is in flight; the reconciler stays out of the
+  // way until the settle timer clears it (our model snapshots lag behind niri).
+  property bool switching: false
+
+  // Serial action runner. Niri.dispatch fires each action over its own IPC connection
+  // and niri may process concurrent connections out of order (observed live: parked
+  // lanes arriving interleaved, a focus action racing ahead of the parks and dragging
+  // focus onto the hidden output). Every multi-step operation therefore executes as ONE
+  // `niri msg action a ; niri msg action b ; ...` shell chain: strictly sequential,
+  // each action applied before the next is sent.
+  property bool runnerBusy: false
+
+  Process {
+    id: actionRunner
+    running: false
+    onExited: (exitCode, exitStatus) => {
+      root.runnerBusy = false;
+      if (root.switching)
+        settleTimer.restart();
+      root.reconcileSoon();
+    }
+  }
+
+  function shq(s) {
+    return "'" + String(s).replace(/'/g, "'\\''") + "'";
+  }
+
+  function runSerial(cmds) {
+    if (cmds.length === 0 || runnerBusy)
+      return false;
+    runnerBusy = true;
+    Logger.i("NiriDesktops", "batch: " + cmds.map(c => c.join(" ")).join(" | "));
+    const script = cmds.map(c => "niri msg action " + c.map(a => root.shq(a)).join(" ")).join(" ; ");
+    actionRunner.command = ["sh", "-c", script];
+    actionRunner.running = true;
+    return true;
+  }
+
+  // Guards the reconciler's WRITE side at startup: Noctalia populates the workspace
+  // model asynchronously after the plugin loads, and dispatching fixes against a
+  // half-built model can misclassify lanes (observed once: an empty lane culled and
+  // focus shifted right after a shell restart). Pills render immediately; compositor
+  // fixes wait out the grace period.
+  property bool startupGraceOver: false
+
+  Timer {
+    id: startupGraceTimer
+    interval: 2500
+    repeat: false
+    running: true
+    onTriggered: {
+      root.startupGraceOver = true;
+      root.reconcileSoon();
+    }
+  }
+
+  Component.onCompleted: reconcileSoon()
 
   Connections {
     target: CompositorService
     function onWorkspaceChanged() {
-      root.recompute();
+      root.reconcileSoon();
     }
   }
 
-  function recompute() {
+  // Debounce: workspace events arrive in bursts (every move fires one).
+  Timer {
+    id: reconcileTimer
+    interval: 120
+    repeat: false
+    onTriggered: root.reconcile()
+  }
+
+  function reconcileSoon() {
+    reconcileTimer.restart();
+  }
+
+  Timer {
+    id: settleTimer
+    interval: 400
+    repeat: false
+    onTriggered: {
+      root.switching = false;
+      root.reconcile();
+    }
+  }
+
+  // Persisted state (plugins.json survives shell restarts): which desktop is active,
+  // last-focused lane name per desktop, foreign lane membership, and per-desktop lane
+  // name counters. Saved debounced; these are tiny.
+  Timer {
+    id: saveTimer
+    interval: 800
+    repeat: false
+    onTriggered: {
+      if (root.pluginApi)
+        root.pluginApi.saveSettings();
+    }
+  }
+
+  function cfg() {
+    return pluginApi ? pluginApi.pluginSettings : ({});
+  }
+
+  function persist(key, value) {
+    if (!pluginApi)
+      return;
+    pluginApi.pluginSettings[key] = value;
+    saveTimer.restart();
+  }
+
+  // ---------- name helpers ----------
+
+  // "desk:2" -> anchor of desktop "2"; "desk:2·3" -> lane of desktop "2"; else null.
+  function anchorLabel(name) {
+    if (!name.startsWith(anchorPrefix) || name.indexOf(laneSep) !== -1)
+      return null;
+    return name.slice(anchorPrefix.length);
+  }
+
+  function laneLabel(name) {
+    if (!name.startsWith(anchorPrefix))
+      return null;
+    const sep = name.indexOf(laneSep);
+    return sep === -1 ? null : name.slice(anchorPrefix.length, sep);
+  }
+
+  // Names allocated in the current batch but not yet visible in the model.
+  property var pendingNames: []
+
+  // Collision-proof lane naming: derive the next number from the names that actually
+  // exist (both outputs plus in-flight allocations), so nothing depends on persisted
+  // counters and a settings loss can never mint a duplicate (niri rejects duplicates).
+  function freshLaneName(m, label) {
+    var maxK = 0;
+    const scan = m.real.concat(m.park);
+    for (var i = 0; i < scan.length; i++) {
+      if (laneLabel(scan[i].name) === label) {
+        const k = parseInt(scan[i].name.slice(scan[i].name.indexOf(laneSep) + 1), 10);
+        if (!isNaN(k) && k > maxK)
+          maxK = k;
+      }
+    }
+    for (var p = 0; p < pendingNames.length; p++) {
+      if (laneLabel(pendingNames[p]) === label) {
+        const kp = parseInt(pendingNames[p].slice(pendingNames[p].indexOf(laneSep) + 1), 10);
+        if (!isNaN(kp) && kp > maxK)
+          maxK = kp;
+      }
+    }
+    const name = anchorPrefix + label + laneSep + (maxK + 1);
+    pendingNames.push(name);
+    return name;
+  }
+
+  // ---------- model snapshot ----------
+
+  // Snapshot of CompositorService.workspaces split into the real and parking strips,
+  // each sorted by idx. realName is the output holding the user's session.
+  function readModel() {
     const model = CompositorService.workspaces;
     var all = [];
     for (var i = 0; i < model.count; i++) {
@@ -60,101 +219,375 @@ Item {
                  "name": ws.name || "",
                  "output": ws.output,
                  "isFocused": ws.isFocused,
+                 "isUrgent": ws.isUrgent,
                  "isOccupied": ws.isOccupied
                });
     }
-
-    // Desktops live on the output holding keyboard focus. This machine is single-monitor;
-    // on a multi-output setup only the focused output's strip is grouped (the others keep
-    // plain niri workspaces until an anchor lands there).
-    var focusedOutput = null;
-    for (var f = 0; f < all.length; f++) {
-      if (all[f].isFocused) {
-        focusedOutput = all[f].output;
+    var realName = null;
+    for (var r = 0; r < all.length; r++) {
+      if (all[r].output !== parkOutput && all[r].isFocused) {
+        realName = all[r].output;
         break;
       }
     }
-    if (focusedOutput === null && all.length > 0)
-      focusedOutput = all[0].output;
+    if (realName === null) {
+      for (var s = 0; s < all.length; s++) {
+        if (all[s].output !== parkOutput) {
+          realName = all[s].output;
+          break;
+        }
+      }
+    }
+    var real = all.filter(w => w.output === realName);
+    var park = all.filter(w => w.output === parkOutput);
+    real.sort((a, b) => a.idx - b.idx);
+    park.sort((a, b) => a.idx - b.idx);
+    var focused = null;
+    for (var f = 0; f < all.length; f++) {
+      if (all[f].isFocused)
+        focused = all[f];
+    }
+    return {
+      "real": real,
+      "park": park,
+      "realName": realName,
+      "parkExists": park.length > 0,
+      "focused": focused
+    };
+  }
 
-    var newStrip = all.filter(w => w.output === focusedOutput);
-    newStrip.sort((a, b) => a.idx - b.idx);
+  // All desktop labels: anchors found on either output (transiently both during session
+  // start), sorted numeric-aware so desk:2 < desk:10.
+  function allLabels(m) {
+    var labels = [];
+    const scan = m.real.concat(m.park);
+    for (var i = 0; i < scan.length; i++) {
+      const a = anchorLabel(scan[i].name);
+      if (a !== null && labels.indexOf(a) === -1)
+        labels.push(a);
+    }
+    labels.sort((x, y) => x.localeCompare(y, undefined, {numeric: true}));
+    return labels;
+  }
 
-    var anchors = newStrip.filter(w => w.name.startsWith(anchorPrefix));
-    if (anchors.length === 0) {
-      strip = newStrip;
+  function activeLabel(m, labels) {
+    // Heal from ground truth first: lanes named desk:X·k sitting on the real output mean
+    // desktop X is what the user is looking at, whatever settings claim.
+    for (var i = 0; i < m.real.length; i++) {
+      const l = laneLabel(m.real[i].name);
+      if (l !== null && labels.indexOf(l) !== -1)
+        return l;
+    }
+    const saved = cfg().activeDesktop;
+    if (saved !== undefined && labels.indexOf(saved) !== -1)
+      return saved;
+    return labels.length > 0 ? labels[0] : null;
+  }
+
+  // The trailing empty unnamed workspace niri keeps at the bottom of every output.
+  function isSpare(strip, ws) {
+    return ws.name === "" && !ws.isOccupied && strip.length > 0 && strip[strip.length - 1].id === ws.id;
+  }
+
+  // Parked lanes belonging to a desktop, in park-strip order: named lanes by label plus
+  // foreign-named lanes mapped to it in settings.
+  function parkedLanesOf(m, label) {
+    const foreign = cfg().foreignMembers || ({});
+    var lanes = [];
+    for (var i = 0; i < m.park.length; i++) {
+      const ws = m.park[i];
+      if (ws.name === "")
+        continue;
+      if (laneLabel(ws.name) === label || foreign[ws.name] === label)
+        lanes.push(ws);
+    }
+    return lanes;
+  }
+
+  // ---------- reconciler ----------
+
+  function reconcile() {
+    if (switching)
+      return;
+    const m = readModel();
+    const labels = allLabels(m);
+    const active = activeLabel(m, labels);
+
+    if (active === null) {
       desktops = [];
       activeIndex = -1;
       return;
     }
+    if (cfg().activeDesktop !== active)
+      persist("activeDesktop", active);
 
-    // niri keeps one empty unnamed workspace at the strip bottom; exclude it from the
-    // visible lane count (it is the compositor's spare, not a lane the user made).
-    var spareId = -1;
-    const bottom = newStrip[newStrip.length - 1];
-    if (bottom.name === "" && !bottom.isOccupied)
-      spareId = bottom.id;
+    if (m.parkExists) {
+      // Compositor fixes run as one ordered batch; skipped while a batch is in flight
+      // (the runner's exit schedules another pass, so nothing is lost). A full model
+      // always has exactly one focused workspace; anything else means it is still
+      // loading, and we must not act on it.
+      if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
+        pendingNames = [];
+        var fixes = [];
 
-    var result = [];
-    for (var d = 0; d < anchors.length; d++) {
-      const startIdx = (d === 0) ? newStrip[0].idx : anchors[d].idx;
-      const endIdx = (d + 1 < anchors.length) ? anchors[d + 1].idx - 1 : newStrip[newStrip.length - 1].idx;
-      var lanes = 0;
-      for (var w = 0; w < newStrip.length; w++) {
-        if (newStrip[w].idx >= startIdx && newStrip[w].idx <= endIdx && newStrip[w].id !== spareId)
-          lanes++;
+        // Focus watchdog: niri can land focus on the parking output (observed on output
+        // hotplug and when a focused workspace gets parked). focus-monitor needs no
+        // referencable workspace on the real output, so it always works.
+        if (m.focused && m.focused.output === parkOutput && m.realName !== null)
+          fixes.push(["focus-monitor", m.realName]);
+
+        // Park stray anchors (session start: declared workspaces are born on the real
+        // output) and stray lanes of non-active desktops (leftovers of an interrupted
+        // switch). Convergent: each pass finds less to do.
+        const foreign = cfg().foreignMembers || ({});
+        for (var i = 0; i < m.real.length; i++) {
+          const ws = m.real[i];
+          const lbl = laneLabel(ws.name);
+          if (anchorLabel(ws.name) !== null || (lbl !== null && lbl !== active) || (foreign[ws.name] !== undefined && foreign[ws.name] !== active && ws.name !== ""))
+            fixes.push(["move-workspace-to-monitor", "--reference", ws.name, parkOutput]);
+        }
+
+        // Symmetric recovery: lanes of the ACTIVE desktop stranded on the parking output
+        // (interrupted switch, or lost settings defaulting active back to the first
+        // desktop) come home.
+        for (var h = 0; h < m.park.length; h++) {
+          const pw = m.park[h];
+          if (pw.name !== "" && (laneLabel(pw.name) === active || foreign[pw.name] === active))
+            fixes.push(["move-workspace-to-monitor", "--reference", pw.name, m.realName]);
+        }
+
+        // Cull parked lanes that ended up empty (last window closed while hidden, or an
+        // occupancy snapshot went stale during a switch): unnaming an empty non-focused
+        // workspace makes niri remove it. Anchors and foreign names are never touched.
+        for (var e = 0; e < m.park.length; e++) {
+          const ew = m.park[e];
+          if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active)
+            fixes.push(["unset-workspace-name", ew.name]);
+        }
+
+        // Name unnamed occupied lanes into the active desktop so they stay referencable
+        // (and parkable) by name. The bottom spare stays unnamed: it is niri's own.
+        for (var n = 0; n < m.real.length; n++) {
+          const lane = m.real[n];
+          if (lane.name === "" && lane.isOccupied && !isSpare(m.real, lane))
+            fixes.push(["set-workspace-name", freshLaneName(m, active), "--workspace", String(lane.idx)]);
+        }
+
+        // With the strip stable (nothing to fix), record the active desktop's lane
+        // arrangement. Cross-output moves do not preserve order (arrivals interleave,
+        // observed live), so this stored order is what a later switch restores.
+        if (fixes.length === 0) {
+          var order = [];
+          for (var d = 0; d < m.real.length; d++) {
+            if (m.real[d].name !== "" && anchorLabel(m.real[d].name) === null)
+              order.push(m.real[d].name);
+          }
+          var lo = cfg().laneOrder || ({});
+          if (JSON.stringify(lo[active]) !== JSON.stringify(order)) {
+            lo[active] = order;
+            persist("laneOrder", lo);
+          }
+        }
+
+        runSerial(fixes);
       }
-      result.push({
-                    "label": anchors[d].name.slice(anchorPrefix.length),
-                    "anchorName": anchors[d].name,
-                    "startIdx": startIdx,
-                    "endIdx": endIdx,
-                    "lanes": lanes
-                  });
-    }
 
-    var act = -1;
-    for (var s = 0; s < newStrip.length; s++) {
-      if (!newStrip[s].isFocused)
-        continue;
-      for (var r = 0; r < result.length; r++) {
-        if (newStrip[s].idx >= result[r].startIdx && newStrip[s].idx <= result[r].endIdx) {
-          act = r;
-          // Remember where we are so switching back lands on this lane, not the anchor.
-          var lf = lastFocused;
-          lf[result[r].anchorName] = newStrip[s].id;
-          lastFocused = lf;
-          break;
+      // Track membership of foreign-named lanes (e.g. "thunderbird"). Sticky on purpose:
+      // at login every window is born on the real output whatever desktop is active, and
+      // the sticky mapping is what routes the mail row back to its home desktop (the
+      // stray-parking pass above moves it there).
+      var dirty = false;
+      var fm = cfg().foreignMembers || ({});
+      for (var g = 0; g < m.real.length; g++) {
+        const wsg = m.real[g];
+        if (wsg.name !== "" && anchorLabel(wsg.name) === null && laneLabel(wsg.name) === null && fm[wsg.name] === undefined) {
+          fm[wsg.name] = active;
+          dirty = true;
         }
       }
-      break;
+      if (dirty)
+        persist("foreignMembers", fm);
+
+      if (m.focused && m.focused.output === m.realName && m.focused.name !== "") {
+        var lf = cfg().lastFocused || ({});
+        if (lf[active] !== m.focused.name) {
+          lf[active] = m.focused.name;
+          persist("lastFocused", lf);
+        }
+      }
     }
 
-    strip = newStrip;
-    desktops = result;
+    // Pills.
+    var pills = [];
+    var act = -1;
+    for (var p = 0; p < labels.length; p++) {
+      const label = labels[p];
+      var count = 0;
+      var urgent = false;
+      if (label === active && m.parkExists) {
+        for (var c = 0; c < m.real.length; c++) {
+          if (!isSpare(m.real, m.real[c]) && anchorLabel(m.real[c].name) === null)
+            count++;
+          urgent = urgent || m.real[c].isUrgent;
+        }
+      } else {
+        const lanes = parkedLanesOf(m, label);
+        count = lanes.length;
+        for (var u = 0; u < lanes.length; u++)
+          urgent = urgent || lanes[u].isUrgent;
+        // A column seeded onto the anchor of an empty desktop counts as a lane.
+        for (var q = 0; q < m.park.length; q++) {
+          if (anchorLabel(m.park[q].name) === label && m.park[q].isOccupied) {
+            count++;
+            urgent = urgent || m.park[q].isUrgent;
+          }
+        }
+      }
+      if (label === active)
+        act = p;
+      pills.push({
+                   "label": label,
+                   "count": count,
+                   "urgent": urgent
+                 });
+    }
+    desktops = pills;
     activeIndex = act;
   }
 
-  // Resolve the workspace to land on for desktop d: its last-focused lane if that lane
-  // still exists inside the desktop, else the anchor. Returns a focus-workspace reference
-  // (idx as string, or the anchor name).
-  function targetRef(d) {
-    const desk = desktops[d];
-    const lfId = lastFocused[desk.anchorName];
-    if (lfId !== undefined) {
-      for (var i = 0; i < strip.length; i++) {
-        const ws = strip[i];
-        if (ws.id === lfId && ws.idx >= desk.startIdx && ws.idx <= desk.endIdx)
-          return String(ws.idx);
+  function firstWindowOn(strip) {
+    const wins = CompositorService.windows;
+    for (var i = 0; i < wins.count; i++) {
+      const w = wins.get(i);
+      for (var s = 0; s < strip.length; s++) {
+        if (strip[s].id === w.workspaceId)
+          return w.id;
       }
     }
-    return desk.anchorName;
+    return null;
   }
 
-  function switchToIndex(d) {
-    if (d < 0 || d >= desktops.length || d === activeIndex)
+  // ---------- switching ----------
+
+  function switchToIndex(i) {
+    if (switching || i < 0 || i >= desktops.length || i === activeIndex)
       return;
-    Niri.dispatch(["focus-workspace", targetRef(d)]);
+    const target = desktops[i].label;
+    const m = readModel();
+    const labels = allLabels(m);
+    const active = activeLabel(m, labels);
+
+    if (!m.parkExists) {
+      // Soft mode without the parking output: everything is on one strip anyway.
+      Niri.dispatch(["focus-workspace", anchorPrefix + target]);
+      return;
+    }
+
+    if (runnerBusy)
+      return;
+    pendingNames = [];
+    var cmds = [];
+
+    // Make every current lane referencable by name before anything moves. Empty lanes
+    // WE named get unnamed instead of parked, so niri culls them once focus leaves:
+    // that matches niri's native "empty lanes evaporate behind you" behavior (foreign
+    // named lanes like "thunderbird" are the user's, they park even when empty).
+    var curLanes = [];
+    for (var c = 0; c < m.real.length; c++) {
+      var lane = m.real[c];
+      if (isSpare(m.real, lane) || anchorLabel(lane.name) !== null)
+        continue;
+      if (lane.name === "") {
+        if (!lane.isOccupied)
+          continue; // transient empty lane, let niri cull it
+        lane.name = freshLaneName(m, active);
+        cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
+      } else if (laneLabel(lane.name) !== null && !lane.isOccupied) {
+        cmds.push(["unset-workspace-name", lane.name]);
+        continue;
+      }
+      curLanes.push(lane);
+    }
+
+    // Remember the leaving desktop's arrangement, and bring the target's lanes over in
+    // ITS stored arrangement (park-strip order is meaningless, see the reconciler note).
+    var lo = cfg().laneOrder || ({});
+    lo[active] = curLanes.map(l => l.name);
+    persist("laneOrder", lo);
+
+    var tLanes = parkedLanesOf(m, target);
+    const tOrder = lo[target] || [];
+    tLanes.sort((a, b) => {
+                  var ia = tOrder.indexOf(a.name);
+                  var ib = tOrder.indexOf(b.name);
+                  if (ia === -1) ia = tOrder.length;
+                  if (ib === -1) ib = tOrder.length;
+                  return ia - ib;
+                });
+    for (var t = 0; t < tLanes.length; t++)
+      cmds.push(["move-workspace-to-monitor", "--reference", tLanes[t].name, m.realName]);
+
+    // A column seeded onto the anchor of an empty desktop (moveWindowTo): give it a real
+    // lane. The real strip's spare gets named as the desktop's first lane (niri spawns a
+    // fresh spare below), and the anchor's windows teleport onto it by id. The anchor
+    // itself never leaves the parking output (renaming or recreating declared anchors is
+    // off the table, so they must stay pristine).
+    var anchorGotLane = null;
+    const tAnchorName = anchorPrefix + target;
+    var tAnchor = null;
+    for (var a = 0; a < m.park.length; a++) {
+      if (m.park[a].name === tAnchorName)
+        tAnchor = m.park[a];
+    }
+    if (tAnchor !== null && tAnchor.isOccupied && m.real.length > 0) {
+      anchorGotLane = freshLaneName(m, target);
+      const spare = m.real[m.real.length - 1];
+      cmds.push(["set-workspace-name", anchorGotLane, "--workspace", String(spare.idx)]);
+      const wins = CompositorService.windows;
+      for (var w = 0; w < wins.count; w++) {
+        const win = wins.get(w);
+        if (win.workspaceId === tAnchor.id)
+          cmds.push(["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", anchorGotLane]);
+      }
+    }
+
+    // Land focus on the target before the current desktop leaves. An empty target has
+    // nothing to focus yet; parking the current lanes drags focus onto the parking
+    // output, and the focus-monitor epilogue lands it on the real strip's fresh spare.
+    const lf = cfg().lastFocused || ({});
+    var focusRef = null;
+    if (lf[target] !== undefined) {
+      for (var v = 0; v < tLanes.length; v++) {
+        if (tLanes[v].name === lf[target])
+          focusRef = lf[target];
+      }
+    }
+    if (focusRef === null && tLanes.length > 0)
+      focusRef = tLanes[0].name;
+    if (focusRef === null && anchorGotLane !== null)
+      focusRef = anchorGotLane;
+    if (focusRef !== null)
+      cmds.push(["focus-workspace", focusRef]);
+
+    for (var k = 0; k < curLanes.length; k++)
+      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
+
+    // Normalize the final order to the stored park order, independent of where niri
+    // chooses to insert arriving workspaces.
+    for (var o = 0; o < tLanes.length; o++)
+      cmds.push(["move-workspace-to-index", "--reference", tLanes[o].name, String(o + 1)]);
+    if (anchorGotLane !== null)
+      cmds.push(["move-workspace-to-index", "--reference", anchorGotLane, String(tLanes.length + 1)]);
+
+    // Epilogue: whatever happened above, keyboard focus must end on the real monitor.
+    cmds.push(["focus-monitor", m.realName]);
+
+    switching = true;
+    if (!runSerial(cmds)) {
+      switching = false;
+      return;
+    }
+    persist("activeDesktop", target);
   }
 
   function step(delta) {
@@ -164,35 +597,34 @@ Item {
     switchToIndex(((cur + delta) % desktops.length + desktops.length) % desktops.length);
   }
 
-  function moveColumnToIndex(d) {
-    if (d < 0 || d >= desktops.length || d === activeIndex)
+  // Send the focused window to another desktop without following it (its lanes stay
+  // hidden). Lands on the desktop's last-focused lane; an empty desktop gets the window
+  // seeded onto its anchor, converted into a real lane on the next switch there.
+  function moveWindowToIndex(i) {
+    if (switching || i < 0 || i >= desktops.length || i === activeIndex)
       return;
-    // Focus follows the column (niri default), so the active desktop switches too and
-    // recompute() records the target lane as that desktop's last-focused.
-    Niri.dispatch(["move-column-to-workspace", targetRef(d)]);
-  }
+    const target = desktops[i].label;
+    const m = readModel();
+    if (!m.parkExists)
+      return;
+    const win = CompositorService.getFocusedWindow();
+    if (!win)
+      return;
 
-  // Open a fresh lane inside the active desktop. niri only spawns new workspaces at the
-  // strip bottom (its guaranteed empty spare), so: focus the spare, then pull it up into
-  // this desktop's region. An empty unnamed workspace survives off-bottom only while
-  // focused, which is exactly niri's native "leave and it evaporates" behavior.
-  function newLane() {
-    if (activeIndex < 0 || strip.length === 0)
-      return;
-    const desk = desktops[activeIndex];
-    const bottom = strip[strip.length - 1];
-    if (bottom.idx >= desk.startIdx && bottom.idx <= desk.endIdx) {
-      // Active desktop is the last one: the spare already belongs to it.
-      Niri.dispatch(["focus-workspace", String(bottom.idx)]);
-      return;
+    const tLanes = parkedLanesOf(m, target);
+    const lf = cfg().lastFocused || ({});
+    var dest = null;
+    if (lf[target] !== undefined) {
+      for (var v = 0; v < tLanes.length; v++) {
+        if (tLanes[v].name === lf[target])
+          dest = lf[target];
+      }
     }
-    Niri.dispatch(["focus-workspace", String(bottom.idx)]);
-    Niri.dispatch(["move-workspace-to-index", "--reference", String(bottom.idx), String(desk.endIdx + 1)]);
-  }
-
-  function displayLabel(desk) {
-    const base = /^\d+$/.test(desk.label) ? "Desktop " + desk.label : desk.label;
-    return base + "  ·  " + desk.lanes;
+    if (dest === null && tLanes.length > 0)
+      dest = tLanes[0].name;
+    if (dest === null)
+      dest = anchorPrefix + target;
+    runSerial([["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", dest]]);
   }
 
   // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:niri-desktops ...`).
@@ -211,21 +643,23 @@ Item {
       root.step(-1);
     }
 
-    function moveColumnTo(desktop: string): void {
-      root.moveColumnToIndex(parseInt(desktop, 10) - 1);
-    }
-
-    function newLane(): void {
-      root.newLane();
+    function moveWindowTo(desktop: string): void {
+      root.moveWindowToIndex(parseInt(desktop, 10) - 1);
     }
   }
 
+  function displayLabel(desk) {
+    const base = /^\d+$/.test(desk.label) ? "Desktop " + desk.label : desk.label;
+    return base + "  " + laneSep + "  " + desk.count;
+  }
+
   // The switcher strip: a pill row that appears under the top bar while the overview is
-  // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in niri's
-  // overview); anchored top-only so the compositor centers it, with exclusiveZone 0 so it
-  // sits below the bar's reserved band without reserving space itself.
+  // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
+  // niri's overview); anchored top-only so the compositor centers it, exclusiveZone 0 so
+  // it sits below the bar's reserved band without reserving space itself. Skipped on the
+  // parking output.
   Variants {
-    model: Quickshell.screens
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
     delegate: PanelWindow {
       id: stripWindow
@@ -277,6 +711,8 @@ Item {
               implicitHeight: pillLabel.implicitHeight + Style.margin2S
               radius: Style.radiusL
               color: isActive ? Color.mPrimary : (pillMouse.containsMouse ? Color.mHover : Color.mSurfaceVariant)
+              border.color: pill.modelData.urgent ? Color.mPrimary : "transparent"
+              border.width: pill.modelData.urgent ? 2 : 0
 
               NText {
                 id: pillLabel
