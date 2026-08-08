@@ -120,19 +120,15 @@ binds {
     // or the popup opens empty. Safe from the mac-keys xremap layer: its Super+<key>
     // rules are exact_match, so the Alt variant passes through to the compositor.
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
-    // Window switcher: a searchable menu of open windows by title, for jumping between
-    // many shells/windows by context. Each idle shell's title is its directory (see the title
-    // setup in dev/shell/zsh.nix), so the list reads as a directory menu; type to filter,
-    // Enter to focus. Complements Mod+D (the spatial overview) with a text/keyboard menu.
+    // Window switcher, on Alt+Tab ONLY (macOS Cmd+Tab muscle memory): a searchable menu
+    // of open windows by title; type to filter, Enter to focus. Each idle shell's title
+    // is its directory (dev/shell/zsh.nix), so the list reads as a directory menu.
     // Scoped to the CURRENT desktop via the niri-desktops plugin (its ">dwin" launcher
     // provider skips windows parked on hidden desktops); type ">win" in the launcher for
-    // the old global list. Alt+Tab is the same switcher (macOS Cmd+Tab muscle memory);
-    // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
-    // compositor-side, no UI.
-    Mod+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
+    // the global list. Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows
+    // on this desktop, compositor-side, no UI. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
+    // briefly duplicated the switcher and are deliberately unbound again.)
     Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
-    Alt+Grave repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
-    Alt+Apostrophe repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "cycleSameApp"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
