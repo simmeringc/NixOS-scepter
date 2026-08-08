@@ -24,7 +24,7 @@ Rectangle {
   property int sectionWidgetsCount: 0
 
   readonly property var main: pluginApi ? pluginApi.mainInstance : null
-  readonly property bool editing: main !== null && main.barEditing
+  readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar"
 
   visible: main !== null && (main.desktops || []).length > 0
   implicitWidth: visible ? Math.max(nameLabel.implicitWidth, editing ? Math.max(mirrorInput.contentWidth + Style.marginS, 140) : 0) + Style.marginM * 2 : 0
@@ -79,7 +79,7 @@ Rectangle {
       target: root.main
       enabled: root.editing
 
-      function onBarEditingChanged() {
+      function onEditOpenChanged() {
         mirrorInput.syncFromMain();
       }
 

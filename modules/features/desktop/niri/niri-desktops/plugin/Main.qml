@@ -52,8 +52,6 @@ Item {
   // Display name of the active desktop, for the bar widget.
   property string activeName: ""
 
-  // Overview strip rename state: index of the pill being edited, -1 when none.
-  property int editingIndex: -1
 
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
@@ -565,8 +563,8 @@ Item {
     desktops = pills;
     activeIndex = act;
     activeName = act >= 0 ? pills[act].name : "";
-    if (editingIndex >= pills.length)
-      editingIndex = -1;
+    if (editOpen && !pills.some(p => p.label === editLabel))
+      editOpen = false; // the desktop being renamed vanished mid-edit
 
     // Finish a middle-click close: once the closed desktop is empty it is removed.
     // Closing the desktop you are standing on switches away first (macOS removes the
@@ -882,6 +880,12 @@ Item {
       root.openRenamePopup();
     }
 
+    function renameAt(desktop: string): void {
+      const i = parseInt(desktop, 10) - 1;
+      if (i >= 0 && i < root.desktops.length)
+        root.startRename(root.desktops[i].label, CompositorService.overviewActive ? "strip" : "bar");
+    }
+
     // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows
     // on the CURRENT desktop (real output only, so parked windows are never targets),
     // in stable id order, compositor-side with no UI.
@@ -1020,36 +1024,44 @@ Item {
     }
   }
 
-  // In-place rename for the ACTIVE desktop (bar widget right-click): the bar pill
-  // itself turns into a text editor, like the overview strip pills. The bar surface
-  // takes no keyboard input, so the actual editing state lives in an invisible
-  // fullscreen capture window (exclusive keyboard grab) and is mirrored into the
-  // pill's display field: text, caret position, and selection. Enter or clicking
-  // anywhere back on the screen commits; Escape cancels.
-  property bool barEditing: false
+  // In-place rename, shared by the bar pill and the overview strip pills: the pill
+  // being renamed turns into a text editor. Neither the bar (Noctalia's surface takes
+  // no keyboard) nor the strip (on-demand layer focus arrives unreliably) can edit
+  // directly, so the actual editing state lives in an invisible fullscreen capture
+  // window (exclusive keyboard grab) and both pills render live MIRRORS of it: text,
+  // caret, and selection. Enter or clicking anywhere back on the screen commits;
+  // Escape cancels.
+  property bool editOpen: false
+  property string editSource: "bar" // which pill mirrors the editor: "bar" | "strip"
+  property string editLabel: ""
   property string barEditText: ""
   property int barEditCursor: 0
   property int barEditSelStart: 0
   property int barEditSelEnd: 0
 
+  function startRename(label, source) {
+    editLabel = label;
+    editSource = source;
+    barEditText = displayName(label);
+    editOpen = true;
+  }
+
   function startBarRename() {
-    if (activeIndex < 0)
-      return;
-    barEditText = activeName;
-    barEditing = true;
+    if (activeIndex >= 0)
+      startRename(desktops[activeIndex].label, "bar");
   }
 
   function commitBarRename() {
     // An empty field on commit means the user cleared it and clicked away: treat as
     // cancel rather than silently deleting the display name (renameDesktop with an
     // empty string reverts to the default, which lost a name once).
-    if (activeIndex >= 0 && barEditText.trim() !== "")
-      renameDesktop(desktops[activeIndex].label, barEditText);
-    barEditing = false;
+    if (editLabel !== "" && barEditText.trim() !== "")
+      renameDesktop(editLabel, barEditText);
+    editOpen = false;
   }
 
   function cancelBarRename() {
-    barEditing = false;
+    editOpen = false;
   }
 
   // Kept for the old entry points: both now start the in-place bar edit.
@@ -1083,9 +1095,8 @@ Item {
   // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
   // niri's overview); anchored top-only so the compositor centers it, exclusiveZone 0 so
   // it sits below the bar's reserved band without reserving space itself. Skipped on the
-  // parking output. Left-click switches; right-click renames inline (keyboard focus is
-  // on-demand while the overview is open, so the click that opens the editor also
-  // grants the strip keyboard input).
+  // parking output. Left-click switches; right-click renames inline (the pill mirrors
+  // the exclusive-grab capture editor, same as the bar pill).
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -1105,11 +1116,11 @@ Item {
 
       WlrLayershell.namespace: "noctalia-niri-desktops"
       WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: CompositorService.overviewActive ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
       onVisibleChanged: {
-        if (!visible)
-          root.editingIndex = -1;
+        if (!visible && root.editOpen && root.editSource === "strip")
+          root.cancelBarRename();
       }
 
       implicitWidth: capsule.implicitWidth
@@ -1139,22 +1150,16 @@ Item {
               required property int index
 
               readonly property bool isActive: index === root.activeIndex
-              readonly property bool editing: index === root.editingIndex
+              readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
 
-              onEditingChanged: {
-                if (editing) {
-                  editInput.text = pill.modelData.name;
-                  editInput.forceActiveFocus();
-                  editInput.selectAll();
-                }
-              }
-
-              implicitWidth: (editing ? Math.max(editInput.implicitWidth, 120) : pillLabel.implicitWidth) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripMirror.contentWidth + Style.marginS, 140) : pillLabel.implicitWidth) + Style.margin2M
               implicitHeight: pillLabel.implicitHeight + Style.margin2S
               radius: Style.radiusL
-              color: isActive ? Color.mPrimary : (pillMouse.containsMouse || editing ? Color.mHover : Color.mSurfaceVariant)
-              border.color: pill.modelData.urgent ? Color.mPrimary : "transparent"
-              border.width: pill.modelData.urgent ? 2 : 0
+              // While editing the pill reads as a text field: recessed surface + accent
+              // ring, same treatment as the bar pill's editor.
+              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (pillMouse.containsMouse ? Color.mHover : Color.mSurfaceVariant))
+              border.color: editing ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent")
+              border.width: editing ? 1 : (pill.modelData.urgent ? 2 : 0)
 
               NText {
                 id: pillLabel
@@ -1164,21 +1169,54 @@ Item {
                 color: pill.isActive ? Color.mOnPrimary : (pillMouse.containsMouse ? Color.mOnHover : Color.mOnSurface)
               }
 
+              // Mirror of the exclusive-grab capture editor (see Main's rename state):
+              // readOnly, forced caret, Qt-default blue selection. Identical mechanism
+              // and look to the bar pill's in-place editor.
               TextInput {
-                id: editInput
+                id: stripMirror
                 anchors.centerIn: parent
-                width: pill.implicitWidth - Style.margin2M
+                width: pill.width - Style.marginM
                 visible: pill.editing
+                readOnly: true
+                cursorVisible: pill.editing
                 horizontalAlignment: TextInput.AlignHCenter
+                text: root.barEditText
                 font.family: pillLabel.font.family
                 font.pointSize: pillLabel.font.pointSize
-                color: pill.isActive ? Color.mOnPrimary : Color.mOnSurface
-                selectByMouse: true
-                onAccepted: {
-                  root.renameDesktop(pill.modelData.label, text);
-                  root.editingIndex = -1;
+                color: Color.mOnSurface
+
+                function syncFromMain() {
+                  if (!pill.editing)
+                    return;
+                  cursorPosition = root.barEditCursor;
+                  if (root.barEditSelStart !== root.barEditSelEnd)
+                    select(root.barEditSelStart, root.barEditSelEnd);
+                  else
+                    deselect();
                 }
-                Keys.onEscapePressed: root.editingIndex = -1
+
+                onTextChanged: syncFromMain()
+
+                Connections {
+                  target: root
+                  enabled: pill.editing
+
+                  function onEditOpenChanged() {
+                    stripMirror.syncFromMain();
+                  }
+
+                  function onBarEditCursorChanged() {
+                    stripMirror.syncFromMain();
+                  }
+
+                  function onBarEditSelStartChanged() {
+                    stripMirror.syncFromMain();
+                  }
+
+                  function onBarEditSelEndChanged() {
+                    stripMirror.syncFromMain();
+                  }
+                }
               }
 
               MouseArea {
@@ -1190,15 +1228,11 @@ Item {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onClicked: mouse => {
                   if (mouse.button === Qt.RightButton) {
-                    root.editingIndex = pill.index;
+                    root.startRename(pill.modelData.label, "strip");
                     return;
                   }
                   if (mouse.button === Qt.MiddleButton) {
                     root.closeDesktop(pill.modelData.label);
-                    return;
-                  }
-                  if (root.editingIndex !== -1) {
-                    root.editingIndex = -1; // click elsewhere cancels a rename in progress
                     return;
                   }
                   // Clicking is a decisive pick (macOS Mission Control style): switch and
@@ -1277,7 +1311,7 @@ Item {
     id: renameCapture
 
     screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
-    visible: root.barEditing
+    visible: root.editOpen
     color: "transparent"
 
     anchors.top: true
@@ -1288,7 +1322,7 @@ Item {
 
     WlrLayershell.namespace: "noctalia-niri-desktops-rename"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.barEditing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.editOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     onVisibleChanged: {
       if (visible) {
