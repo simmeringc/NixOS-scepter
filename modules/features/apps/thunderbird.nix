@@ -1,0 +1,48 @@
+# Thunderbird mail and calendar client (user app): the FOSS consolidation point for
+# mail and calendars. Account *structure* (addresses, servers, calendar URLs) is
+# declared here via Home Manager's accounts.* namespace; OAuth tokens and all live
+# state stay app-managed inside the Thunderbird profile (README.md §6.3: secrets
+# never in Nix). A future Fastmail account is a second accounts.email.accounts
+# entry with flavor = "fastmail.com".
+# Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
+{
+  flake.modules.homeManager.thunderbird =
+    { osConfig, lib, ... }:
+    {
+      config = lib.mkIf osConfig.my.roles.graphical {
+        programs.thunderbird = {
+          enable = true;
+          # At least one profile must exist for account wiring. Accounts below leave
+          # thunderbird.profiles empty, which means "every declared profile", i.e. this one.
+          profiles.default.isDefault = true;
+        };
+
+        accounts.email.accounts.gmail = {
+          primary = true;
+          address = "personal@example.com";
+          realName = "Conner Simmering";
+          # The gmail flavor presets the IMAP/SMTP hosts, and the HM Thunderbird module
+          # then defaults both to OAuth2 (authMethod 10) plus Gmail label/trash handling.
+          # The browser consent flow runs in-app on first sync; the token lands in the
+          # profile, not in Nix.
+          flavor = "gmail.com";
+          thunderbird.enable = true;
+        };
+
+        # Google Calendar as CalDAV: Thunderbird has no native google_calendar type
+        # (the HM module asserts against it and points at this URL form). For the
+        # primary calendar the "Calendar ID" in the URL is the address itself.
+        # Thunderbird runs the Google OAuth flow on the first refresh.
+        accounts.calendar.basePath = ".calendar"; # required by accounts.calendar; only used for local (non-Thunderbird) calendar storage
+        accounts.calendar.accounts.gmail = {
+          primary = true;
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/personal@example.com/events/";
+            userName = "personal@example.com";
+          };
+          thunderbird.enable = true;
+        };
+      };
+    };
+}
