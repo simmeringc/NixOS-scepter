@@ -24,9 +24,12 @@
 #      "comma") via voxtype's spoken-punctuation processing. Model files are app-managed
 #      cache (README.md 6.3), not in Nix: downloaded once into
 #      ~/.local/share/voxtype/models/ (sources and the CTC alternative in config.toml).
-#   3. Typing: voxtype falls through wtype -> dotool -> ydotool -> clipboard. wtype does
-#      not work under niri, so injection lands on dotool/ydotool via /dev/uinput,
-#      compositor-agnostic (the same stack OpenWhispr used).
+#   3. Output: paste mode (config.toml): the transcription goes to the clipboard and one
+#      Shift+Insert keystroke inserts it whole. The keystroke goes out via wtype, which
+#      works under niri since 26.04 added the virtual-keyboard protocol (older comments
+#      claiming wtype is broken under niri predate that); dotool/ydotool over /dev/uinput
+#      remain the fallbacks. Ghostty needs its own shift+insert bind (dev/shell/
+#      ghostty.nix); GUI toolkits honor it natively.
 #   4. Output ducking: while recording/transcribing, the voxtype-duck watcher service
 #      lowers every OTHER app's playback stream to 25% volume and restores the exact
 #      volumes on idle. Per-stream on purpose: the master sink volume (and Noctalia's

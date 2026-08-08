@@ -104,10 +104,15 @@
             # image into Claude. (If it ever regresses, the lever is ~/.claude/keybindings.json ->
             # "super+v": "chat:imagePaste"; ghostty speaks the Kitty keyboard protocol, so Claude
             # can see a real Super+V.)
+            # Shift+Insert: the paste keystroke voxtype's dictation sends (ai/voxtype/
+            # config.toml paste_keys). GUI toolkits honor it natively but Ghostty does not
+            # bind it by default, so without this line dictating into the terminal
+            # produced nothing.
             keybind = [
               "super+c=copy_to_clipboard"
               "super+v=paste_from_clipboard"
               "super+shift+v=paste_from_clipboard"
+              "shift+insert=paste_from_clipboard"
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
