@@ -10,7 +10,7 @@
 # windows; names are display-only settings, anchors stay immutable), flashes an
 # OSD-style toast with the desktop name after each switch, and puts the active
 # desktop's name in the bar next to the Workspace pills (bar widget, pinned by the
-# oneshot below). Runtime-added desktops (Mod+Ctrl+N) are remembered in plugin settings,
+# oneshot below). Runtime-added desktops (Mod+Alt+N) are remembered in plugin settings,
 # recreated at login, and removed automatically when a middle-click close empties them.
 #
 # Packaging differs from niri-keybind-cheatsheet.nix deliberately: that plugin is
