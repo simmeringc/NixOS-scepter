@@ -4,13 +4,14 @@
 # a desktop by editing those declarations, niri hot-reloads them). The plugin keeps the
 # active desktop's lanes on the monitor and parks everyone else's on the virtual output,
 # remembers the last-focused lane per desktop, answers the config.kdl keybinds over
-# Noctalia IPC (switchTo/next/prev/moveWindowTo/addDesktop/renameDesktop/removeDesktop),
-# shows a clickable switcher strip under the top bar while the niri overview is open
-# (right-click a pill to rename; names are display-only settings, anchors stay
-# immutable), plays a full-screen fade transition over each switch, and puts the active
+# Noctalia IPC (switchTo/next/prev/moveWindowTo/addDesktop/renameDesktop/removeDesktop/
+# closeDesktop), shows a clickable switcher strip under the top bar while the niri
+# overview is open (right-click a pill to rename, middle-click to close the desktop's
+# windows; names are display-only settings, anchors stay immutable), flashes an
+# OSD-style toast with the desktop name after each switch, and puts the active
 # desktop's name in the bar next to the Workspace pills (bar widget, pinned by the
-# oneshot below). Runtime-added desktops (Mod+Ctrl+N) are remembered in plugin settings
-# and their anchors recreated at login.
+# oneshot below). Runtime-added desktops (Mod+Ctrl+N) are remembered in plugin settings,
+# recreated at login, and removed automatically when a middle-click close empties them.
 #
 # Packaging differs from niri-keybind-cheatsheet.nix deliberately: that plugin is
 # third-party QML pinned by rev, while this one is authored config we iterate on, so it

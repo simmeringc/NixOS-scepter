@@ -54,28 +54,19 @@ Item {
   // Overview strip rename state: index of the pill being edited, -1 when none.
   property int editingIndex: -1
 
-  // Desktop switch transition: a wallpaper-style full-screen fade that covers the
-  // workspace swap (cross-output moves are instant and would otherwise pop).
-  property bool transitioning: false
-  property string transitionName: ""
-  property var pendingCmds: null
+  // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
+  // The swap itself is instant (a full-screen fade was tried first and felt heavy).
+  // Suppressed while the overview is open: the switcher strip already shows the move.
+  property string toastName: ""
 
-  // Fade-in must finish before the swap starts underneath it.
   Timer {
-    id: coverTimer
-    interval: 170
+    id: toastTimer
+    interval: 950
     repeat: false
-    onTriggered: {
-      if (root.pendingCmds !== null) {
-        const ok = root.runSerial(root.pendingCmds);
-        root.pendingCmds = null;
-        if (!ok) {
-          root.switching = false;
-          root.transitioning = false;
-        }
-      }
-    }
   }
+
+  // Middle-click close in progress: desktop label whose windows were asked to close.
+  property string pendingClose: ""
 
   // True while a switch's action batch is in flight; the reconciler stays out of the
   // way until the settle timer clears it (our model snapshots lag behind niri).
@@ -160,7 +151,6 @@ Item {
     repeat: false
     onTriggered: {
       root.switching = false;
-      root.transitioning = false;
       root.reconcile();
     }
   }
@@ -394,6 +384,15 @@ Item {
             fixes.push(["unset-workspace-name", ew.name]);
         }
 
+        // After a middle-click close of the ACTIVE desktop, cull its emptied lanes
+        // right away (normally they only evaporate on switch-away).
+        if (pendingClose !== "" && pendingClose === active) {
+          for (var pv = 0; pv < m.real.length; pv++) {
+            if (laneLabel(m.real[pv].name) === active && !m.real[pv].isOccupied)
+              fixes.push(["unset-workspace-name", m.real[pv].name]);
+          }
+        }
+
         // Recreate runtime-added desktops after a niri restart (their anchors are not
         // declared in config.kdl). One per pass: each consumes the real strip's spare
         // and niri spawns the next spare, so this converges over a few passes.
@@ -497,6 +496,28 @@ Item {
     activeName = act >= 0 ? pills[act].name : "";
     if (editingIndex >= pills.length)
       editingIndex = -1;
+
+    // Finish a middle-click close: once the closed desktop is empty, runtime-added
+    // ones are removed entirely (declared ones stay as empty desktops).
+    if (pendingClose !== "") {
+      var pc = -1;
+      for (var pj = 0; pj < pills.length; pj++) {
+        if (pills[pj].label === pendingClose)
+          pc = pj;
+      }
+      if (pc === -1) {
+        pendingClose = "";
+      } else if (pills[pc].count === 0) {
+        if ((cfg().dynamicDesktops || []).indexOf(pendingClose) === -1 || pc === act) {
+          pendingClose = "";
+        } else if (!runnerBusy && !switching) {
+          const lbl = pendingClose;
+          pendingClose = "";
+          removeDesktop(lbl);
+        }
+        // Otherwise the runner is busy; the next pass retries the removal.
+      }
+    }
   }
 
   function firstWindowOn(strip) {
@@ -626,14 +647,56 @@ Item {
     // Epilogue: whatever happened above, keyboard focus must end on the real monitor.
     cmds.push(["focus-monitor", m.realName]);
 
-    // Run the batch under the transition cover: fade in first, swap while hidden,
-    // fade out on settle.
     switching = true;
-    transitionName = displayName(target);
-    transitioning = true;
-    pendingCmds = cmds;
-    coverTimer.restart();
+    if (!runSerial(cmds)) {
+      switching = false;
+      return;
+    }
+    if (!CompositorService.overviewActive) {
+      toastName = displayName(target);
+      toastTimer.restart();
+    }
     persist("activeDesktop", target);
+  }
+
+  // Middle-click on a pill: gracefully close every window on that desktop (apps with
+  // unsaved state get to prompt). A runtime-added desktop is removed automatically by
+  // the reconciler once its last lane empties out; declared ones remain, empty.
+  function closeDesktop(label) {
+    if (runnerBusy || switching)
+      return;
+    const m = readModel();
+    var isActiveDesk = false;
+    for (var i = 0; i < desktops.length; i++) {
+      if (desktops[i].label === label)
+        isActiveDesk = (i === activeIndex);
+    }
+    var wsIds = [];
+    if (isActiveDesk) {
+      for (var r = 0; r < m.real.length; r++) {
+        if (!isSpare(m.real, m.real[r]) && anchorLabel(m.real[r].name) === null)
+          wsIds.push(m.real[r].id);
+      }
+    } else {
+      const lanes = parkedLanesOf(m, label);
+      for (var l = 0; l < lanes.length; l++)
+        wsIds.push(lanes[l].id);
+      for (var a = 0; a < m.park.length; a++) {
+        if (anchorLabel(m.park[a].name) === label && m.park[a].isOccupied)
+          wsIds.push(m.park[a].id);
+      }
+    }
+    var cmds = [];
+    const wins = CompositorService.windows;
+    for (var w = 0; w < wins.count; w++) {
+      if (wsIds.indexOf(wins.get(w).workspaceId) !== -1)
+        cmds.push(["close-window", "--id", String(wins.get(w).id)]);
+    }
+    pendingClose = label;
+    if (cmds.length > 0)
+      runSerial(cmds);
+    else
+      reconcileSoon();
   }
 
   function step(delta) {
@@ -705,6 +768,11 @@ Item {
     function removeDesktop(desktop: string): void {
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
         root.removeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
+    }
+
+    function closeDesktop(desktop: string): void {
+      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
+        root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
   }
 
@@ -883,10 +951,14 @@ Item {
                 visible: !pill.editing
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onClicked: mouse => {
                   if (mouse.button === Qt.RightButton) {
                     root.editingIndex = pill.index;
+                    return;
+                  }
+                  if (mouse.button === Qt.MiddleButton) {
+                    root.closeDesktop(pill.modelData.label);
                     return;
                   }
                   if (root.editingIndex !== -1) {
@@ -906,50 +978,55 @@ Item {
     }
   }
 
-  // Desktop-switch transition: a wallpaper-style full-screen fade on the overlay layer
-  // (it covers the bar too, like Noctalia's wallpaper transitions repaint the whole
-  // screen). Fades in fast, the workspace swap runs fully covered (coverTimer), and it
-  // fades back out once the switch settles, with the target desktop's name shown while
-  // covered.
+  // Desktop-switch toast: a small OSD-style pill with the target desktop's name,
+  // top-center under the bar, shown briefly after each switch outside the overview
+  // (inside it, the switcher strip already tells the story).
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
     delegate: PanelWindow {
-      id: fadeWindow
+      id: toastWindow
 
       required property ShellScreen modelData
 
       screen: modelData
-      visible: fadeRect.opacity > 0.001
+      visible: toastRect.opacity > 0.001
       color: "transparent"
 
       anchors.top: true
-      anchors.bottom: true
-      anchors.left: true
-      anchors.right: true
-      exclusionMode: ExclusionMode.Ignore
+      margins.top: Style.marginM
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
 
-      WlrLayershell.namespace: "noctalia-niri-desktops-fade"
-      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.namespace: "noctalia-niri-desktops-toast"
+      WlrLayershell.layer: WlrLayer.Top
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+      implicitWidth: toastRect.implicitWidth
+      implicitHeight: toastRect.implicitHeight
+
       Rectangle {
-        id: fadeRect
-        anchors.fill: parent
+        id: toastRect
+        implicitWidth: toastLabel.implicitWidth + Style.margin2M * 2
+        implicitHeight: toastLabel.implicitHeight + Style.margin2M
+        radius: Style.radiusL
         color: Color.mSurface
-        opacity: root.transitioning ? 1.0 : 0.0
+        border.color: Color.mOutline
+        border.width: 1
+        opacity: toastTimer.running ? 1.0 : 0.0
 
         Behavior on opacity {
           NumberAnimation {
-            duration: root.transitioning ? 150 : 400
-            easing.type: root.transitioning ? Easing.OutQuad : Easing.InOutQuad
+            duration: toastTimer.running ? 120 : 300
+            easing.type: Easing.InOutQuad
           }
         }
 
         NText {
+          id: toastLabel
           anchors.centerIn: parent
-          text: root.transitionName
-          pointSize: Style.fontSizeM * 3
+          text: root.toastName
+          pointSize: Style.fontSizeM * 1.5
           color: Color.mOnSurface
         }
       }
