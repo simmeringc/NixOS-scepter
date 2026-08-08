@@ -15,6 +15,7 @@ rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 - Avoid hype and AI-smell phrasing (for example "superpower", "headline", "seamless",
   "the whole game"). Write plainly and directly.
 - Prefer concise, concrete answers over long preambles.
+- Always use ASD-STE100 Simplified Technical English.
 
 ## Working style
 
