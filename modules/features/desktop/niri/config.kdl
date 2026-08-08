@@ -47,18 +47,12 @@ gestures {
 binds {
     // #"Apps & Launchers"
 
-    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), launched running
-    // zellij so every Mod+Return window opens inside the multiplexer. `-e zellij` replaces the
-    // login shell with zellij (a fresh, unnamed session each time, so windows stay independent).
-    // This is the ONLY path that auto-starts zellij: bare `ghostty` and shells spawned from
-    // inside zellij stay plain, so the multiplexer never nests (dev/shell/zellij.nix keeps zsh
-    // integration off for the same reason). Detaching (Ctrl-o d) or exiting zellij closes the
-    // window; resume a serialized session from the session manager (Ctrl-o w). For one shared
-    // persistent session instead of a fresh one, use:
-    //   spawn "ghostty" "-e" "zellij" "attach" "--create" "main"
-    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "-e" "zellij"; }
+    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), launched plain.
+    // (Zellij used to wrap every terminal here; removed with the multiplexer during the
+    // 08-26 simplification pass.)
+    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty"; }
 
-    // GUI file manager (apps/thunar.nix). yazi covers keyboard-driven file work in the terminal.
+    // GUI file manager (apps/thunar.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "thunar"; }
 
     // App launcher (program/command palette) and lock via Noctalia IPC. The target/action

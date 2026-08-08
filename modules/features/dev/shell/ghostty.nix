@@ -44,8 +44,8 @@
 
             # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
             # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
-            # stock Afterglow. Inlined rather than referencing a theme file, matching the
-            # zellij module's approach. The #212121 background sits under the green image.
+            # stock Afterglow. Inlined rather than referencing a theme file. The #212121
+            # background sits under the green image.
             #
             # Note: an sRGB gamut-clamp experiment previously baked a compression matrix into
             # this palette for the host's wide-gamut LG panel. It was reverted to stock
