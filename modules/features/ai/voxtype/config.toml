@@ -67,10 +67,12 @@ spoken_punctuation = true
 # dictation overwrites the clipboard (cliphist keeps history, so nothing is lost), and
 # the paste keystroke must be one most apps accept.
 mode = "paste"
-# shift+insert over the ctrl+v default: terminals treat ctrl+v as a literal control
-# character, while shift+insert pastes in terminals AND GTK/Qt apps (upstream's own
-# "universal paste" recommendation).
-paste_keys = "shift+insert"
+# ctrl+shift+v: pastes in terminals by DEFAULT config (Ghostty ships it; shift+insert
+# needed a custom Ghostty bind that only new windows pick up), and in Electron apps and
+# browsers (paste-without-formatting). The ctrl+v default is worse: terminals treat it
+# as a literal control character. Known miss: plain GTK/Qt text entries, where the text
+# still lands on the clipboard for a manual paste.
+paste_keys = "ctrl+shift+v"
 fallback_to_clipboard = true # if injection fails, the text is at least on the clipboard
 
 [output.notification]
