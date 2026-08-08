@@ -39,12 +39,51 @@
 # The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
 {
   flake.modules.nixos.desktop =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       # The parking display for hidden desktops. vkms is inert beyond providing the
       # virtual connector; nothing else in the system uses it.
+      #
+      # Loaded LATE (after the niri session is up), NOT via boot.kernelModules: on a cold
+      # boot an early process (boot splash/console takeover) opens the fresh vkms card
+      # first and becomes its DRM master, niri then opens it without master, every atomic
+      # test commit gets EACCES, smithay reports NoSupportedRendererFormat, and Virtual-1
+      # never connects (2026-08-08 debugging; VT hops don't recover it because logind is
+      # not managing master for that fd). Hot-inserting the module while niri runs makes
+      # niri the FIRST opener of the new device = automatic DRM master, which is the
+      # configuration the feature was built and verified against (vkms was inserted into
+      # the running session by the rebuild that shipped it).
       config = lib.mkIf (config.my.desktop.environment == "niri") {
-        boot.kernelModules = [ "vkms" ];
+        systemd.services.vkms-late = {
+          description = "Load vkms after the niri session (desktops parking output)";
+          wantedBy = [ "graphical.target" ];
+          after = [ "graphical.target" ];
+          path = [
+            pkgs.kmod
+            pkgs.procps
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          script = ''
+            for _ in $(seq 1 120); do
+              if pgrep -x niri >/dev/null; then
+                sleep 2 # let niri finish adding its real DRM devices first
+                exec modprobe vkms
+              fi
+              sleep 1
+            done
+            # No niri session appeared within 2 minutes; load anyway so the module
+            # is at least present (worst case equals the old early-load behavior).
+            exec modprobe vkms
+          '';
+        };
       };
     };
 
