@@ -1,22 +1,25 @@
 # Voxtype: FOSS (MIT) push-to-talk voice dictation, replacing OpenWhispr (the removed
 # ai/openwhispr.nix, itself a replacement for ai/handy.nix). Native Rust daemon from
 # nixpkgs, voxtype-onnx variant: the ONNX engines are compiled in, and we run NVIDIA's
-# Parakeet TDT 0.6B v3 model locally. Better English accuracy than whisper-large-v3-turbo,
-# realtime-fast on CPU, no cloud paths at all (what OpenWhispr never quite was: its bundled
-# whisper-server turned out to be a CPU-only build stuck on the weak `small` model, with
-# local mode hidden behind manual localStorage edits).
+# Parakeet 0.6B locally. Whisper-large-class accuracy, realtime-fast on CPU, no cloud
+# paths at all (what OpenWhispr never quite was: its bundled whisper-server turned out to
+# be a CPU-only build stuck on the weak `small` model, with local mode hidden behind
+# manual localStorage edits).
 #
 # The dictation loop under niri:
 #   1. Hotkey: voxtype's own evdev listener (hold Left Ctrl to record, release to
-#      transcribe and type; energy VAD discards the speechless split-second takes that
-#      every Ctrl+C shortcut produces). Same mechanism OpenWhispr used, same reason:
-#      niri fires binds on press only and cannot bind a bare modifier, so hold-to-talk
-#      cannot be a compositor bind. The listener reads /dev/input directly, which needs
-#      the "input" group. NOTE: input-group membership lets any user process read all key
-#      events (a keylogging surface); that is the accepted price of global hold-to-talk.
-#   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU. The model files are
-#      app-managed cache (README.md 6.3), not in Nix: ~2.5GB downloaded once into
-#      ~/.local/share/voxtype/models/parakeet-tdt-0.6b-v3/ (source noted in config.toml).
+#      transcribe and type). Same mechanism OpenWhispr used, same reason: niri fires
+#      binds on press only and cannot bind a bare modifier, so hold-to-talk cannot be a
+#      compositor bind. The listener reads /dev/input directly, which needs the "input"
+#      group. NOTE: input-group membership lets any user process read all key events (a
+#      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
+#      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
+#      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
+#   2. Transcription: Parakeet CTC over ONNX Runtime on CPU, recording from the
+#      RNNoise-denoised source. CTC emits no automatic punctuation; punctuation is
+#      dictated ("period", "comma") via voxtype's spoken-punctuation processing. Model
+#      files are app-managed cache (README.md 6.3), not in Nix: downloaded once into
+#      ~/.local/share/voxtype/models/ (sources and the TDT alternative in config.toml).
 #   3. Typing: voxtype falls through wtype -> dotool -> ydotool -> clipboard. wtype does
 #      not work under niri, so injection lands on dotool/ydotool via /dev/uinput,
 #      compositor-agnostic (the same stack OpenWhispr used).
@@ -58,10 +61,33 @@
       pkgs,
       ...
     }:
+    let
+      # nixpkgs' voxtype-onnx skips the optional OSD binaries, so the daemon would have no
+      # recording waveform (it logs "voxtype-osd-gtk4 not found" and gives up). Rebuild the
+      # same package with the osd-gtk4 cargo feature: a GTK4 + gtk4-layer-shell overlay
+      # (bottom-center waveform while recording), layer-shell so it works under niri.
+      # Source build rather than binary cache, the price of the extra feature.
+      #
+      # The override must target cargoBuildFeatures/cargoCheckFeatures, NOT buildFeatures:
+      # buildRustPackage lowers buildFeatures into the cargo* attrs before mkDerivation,
+      # so an overrideAttrs on buildFeatures lands in an attr the cargo hooks never read.
+      voxtype = pkgs.voxtype-onnx.overrideAttrs (old: {
+        cargoBuildFeatures = old.cargoBuildFeatures ++ [ "osd-gtk4" ];
+        cargoCheckFeatures = old.cargoCheckFeatures ++ [ "osd-gtk4" ];
+        buildInputs = old.buildInputs ++ [
+          pkgs.gtk4
+          pkgs.gtk4-layer-shell
+        ];
+        # CTC transcriptions come out as space-joined subword tokens ("fe llow") in
+        # 0.7.2 (and 0.7.5, same parakeet-rs 0.3.5 pin); see the patch header. Drop the
+        # patch when upstream passes Words mode for CTC.
+        patches = (old.patches or [ ]) ++ [ ./voxtype-ctc-words-mode.patch ];
+      });
+    in
     {
       config = lib.mkIf (osConfig.my.roles.graphical or false) {
         # CLI on PATH for voxtype status/config/transcribe; the daemon itself is the service below.
-        home.packages = [ pkgs.voxtype-onnx ];
+        home.packages = [ voxtype ];
 
         # Authored config, out-of-store symlink for live edits (README.md 6.3). The daemon reads
         # it once at startup: `systemctl --user restart voxtype` after editing.
@@ -76,7 +102,7 @@
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
-            ExecStart = "${pkgs.voxtype-onnx}/bin/voxtype daemon";
+            ExecStart = "${voxtype}/bin/voxtype daemon";
             Restart = "on-failure";
             RestartSec = 3;
           };

@@ -2,53 +2,58 @@
 # ~/.config/voxtype/config.toml, so edits here are live in the file; the daemon only reads
 # it at startup, so apply with: systemctl --user restart voxtype
 #
-# Engine: NVIDIA Parakeet TDT 0.6B v3 over ONNX Runtime on CPU (realtime-fast, better
-# English accuracy than whisper-large-v3-turbo, hallucination-resistant on silence).
-# The model is app-managed cache (README.md 6.3), downloaded once into
-# ~/.local/share/voxtype/models/parakeet-tdt-0.6b-v3/ from
-# https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
-# (encoder-model.onnx, encoder-model.onnx.data, decoder_joint-model.onnx, vocab.txt,
-# config.json).
+# Engine: Parakeet CTC 0.6B over ONNX Runtime on CPU. CTC over the TDT variant on
+# purpose: char-level output with NO automatic punctuation or capitalization, so the only
+# punctuation is what is dictated via spoken punctuation below ("period", "comma", ...),
+# and decoding is faster than TDT. Models are app-managed cache (README.md 6.3) in
+# ~/.local/share/voxtype/models/:
+#   parakeet-ctc-0.6b/  model.onnx, model.onnx_data, tokenizer.json (+ config jsons)
+#                       from huggingface.co/onnx-community/parakeet-ctc-0.6b-ONNX
+#   parakeet-tdt-0.6b-v3/  kept on disk: switch model/model_type back for auto-punctuated
+#                          prose (better WER, from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx)
 engine = "parakeet"
 
 [parakeet]
-model = "parakeet-tdt-0.6b-v3"
+model = "parakeet-ctc-0.6b"
+model_type = "ctc"
 
 [hotkey]
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
 # "input" group (granted in voxtype.nix). LEFTCTRL keeps the hold-Left-Ctrl muscle memory
 # from the OpenWhispr era. The cost of a shortcut modifier as PTT: every Ctrl+C/Ctrl+T is
-# also a split-second recording, so the [vad] section below rejects speechless takes and
-# audio cues stay off (they would beep on every shortcut). Pick another evdev key name
-# via `evtest` if this ever grates.
+# also a split-second recording (and an audio-cue beep, accepted); the RNNoise source
+# below suppresses non-speech, so those micro-takes transcribe to nothing and type
+# nothing. Pick another evdev key name via `evtest` if this ever grates.
 enabled = true
 key = "LEFTCTRL"
 mode = "push_to_talk"
 
 [audio]
-device = "default" # pipewire default source
+# The RNNoise-denoised virtual mic from audio/mic-denoise.nix: background noise (fans,
+# keyboard, room hum, speaker bleed) is suppressed while the hotkey is held. Set back to
+# "default" to record the raw mic.
+device = "rnnoise_source"
 sample_rate = 16000
 max_duration_secs = 120 # safety cap on one held recording
 
 [audio.feedback]
-# Off deliberately: with Left Ctrl as the PTT key these cues would beep on every
-# keyboard shortcut. Re-enable if the hotkey moves to a dedicated key.
-enabled = false
+enabled = true # audible start/stop cues; note they also beep on shortcut-length Ctrl presses
+theme = "subtle"
+volume = 0.7
 
-# Reject recordings with no detected speech (energy VAD for Parakeet) before they reach
-# the model, so shortcut-length Ctrl holds transcribe nothing and type nothing.
-[vad]
+# The recording waveform overlay (voxtype-osd-gtk4, built via the package override in
+# voxtype.nix since nixpkgs skips it). Defaults: 400x48 bottom-center while recording.
+[osd]
 enabled = true
 
-[osd]
-# The floating waveform overlay needs the separate voxtype-osd binary, which the nixpkgs
-# 0.7.2 package does not ship; left enabled the daemon retries and logs an error. The
-# audio feedback cues above cover the recording-state signal instead.
-enabled = false
+[text]
+# Punctuation is dictated, not inferred: say "period", "comma", "open paren", "new line".
+# Pairs with the CTC model above, which emits none of its own.
+spoken_punctuation = true
 
 [output]
 mode = "type" # inject at the cursor (lands on dotool/ydotool under niri, see voxtype.nix)
 fallback_to_clipboard = true # if injection fails, the text is at least on the clipboard
 
 [output.notification]
-on_transcription = true # toast the recognized text (Noctalia notifications)
+on_transcription = false # no toast per transcription; the typed text itself is the feedback
