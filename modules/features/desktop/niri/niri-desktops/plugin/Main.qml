@@ -1040,7 +1040,10 @@ Item {
   }
 
   function commitBarRename() {
-    if (activeIndex >= 0)
+    // An empty field on commit means the user cleared it and clicked away: treat as
+    // cancel rather than silently deleting the display name (renameDesktop with an
+    // empty string reverts to the default, which lost a name once).
+    if (activeIndex >= 0 && barEditText.trim() !== "")
       renameDesktop(desktops[activeIndex].label, barEditText);
     barEditing = false;
   }

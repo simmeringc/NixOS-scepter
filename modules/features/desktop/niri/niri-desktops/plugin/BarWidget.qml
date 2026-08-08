@@ -27,10 +27,11 @@ Rectangle {
   readonly property bool editing: main !== null && main.barEditing
 
   visible: main !== null && (main.desktops || []).length > 0
-  implicitWidth: visible ? Math.max(nameLabel.implicitWidth, editing ? mirrorInput.contentWidth + Style.marginS : 0) + Style.marginM * 2 : 0
+  implicitWidth: visible ? Math.max(nameLabel.implicitWidth, editing ? Math.max(mirrorInput.contentWidth + Style.marginS, 140) : 0) + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
   radius: Style.radiusL
-  color: hoverArea.containsMouse && !editing ? Color.mHover : Style.capsuleColor
+  // While editing the capsule reads as a text field: recessed surface + accent ring.
+  color: editing ? Color.mSurface : (hoverArea.containsMouse ? Color.mHover : Style.capsuleColor)
   border.color: editing ? Color.mPrimary : Style.capsuleBorderColor
   border.width: editing ? 1 : Style.capsuleBorderWidth
 
@@ -44,6 +45,9 @@ Rectangle {
 
   // The in-place editor: renders the capture input's state 1:1. readOnly because keys
   // never arrive here; cursorVisible forces the caret despite the lack of focus.
+  // Selection colors are left at Qt defaults on purpose: that is the same blue
+  // highlight the overview strip editor shows, and it is what makes this read as a
+  // real focused text field.
   TextInput {
     id: mirrorInput
     anchors.centerIn: parent
@@ -56,23 +60,39 @@ Rectangle {
     font.family: nameLabel.font.family
     font.pointSize: nameLabel.font.pointSize
     color: Color.mOnSurface
-    selectionColor: Color.mPrimary
-    selectedTextColor: Color.mOnPrimary
+
+    function syncFromMain() {
+      if (!root.editing || !root.main)
+        return;
+      cursorPosition = root.main.barEditCursor;
+      if (root.main.barEditSelStart !== root.main.barEditSelEnd)
+        select(root.main.barEditSelStart, root.main.barEditSelEnd);
+      else
+        deselect();
+    }
+
+    // Text binding updates reset the local caret and clear the selection, so every
+    // change reapplies both from the capture input's mirrored state.
+    onTextChanged: syncFromMain()
 
     Connections {
       target: root.main
       enabled: root.editing
 
+      function onBarEditingChanged() {
+        mirrorInput.syncFromMain();
+      }
+
       function onBarEditCursorChanged() {
-        mirrorInput.cursorPosition = root.main.barEditCursor;
+        mirrorInput.syncFromMain();
       }
 
       function onBarEditSelStartChanged() {
-        mirrorInput.select(root.main.barEditSelStart, root.main.barEditSelEnd);
+        mirrorInput.syncFromMain();
       }
 
       function onBarEditSelEndChanged() {
-        mirrorInput.select(root.main.barEditSelStart, root.main.barEditSelEnd);
+        mirrorInput.syncFromMain();
       }
     }
   }
