@@ -29,10 +29,11 @@ key = "LEFTCTRL"
 mode = "push_to_talk"
 
 [audio]
-# The RNNoise-denoised virtual mic from audio/mic-denoise.nix: background noise (fans,
-# keyboard, room hum, speaker bleed) is suppressed while the hotkey is held. Set back to
-# "default" to record the raw mic.
-device = "rnnoise_source"
+# "default" on purpose: voxtype enumerates ALSA device names, so PipeWire node names
+# like the RNNoise source are invisible here ("Audio device not found"). The denoised
+# routing happens in PipeWire instead: a WirePlumber rule in audio/mic-denoise.nix
+# retargets voxtype's capture stream to the rnnoise_source node.
+device = "default"
 sample_rate = 16000
 max_duration_secs = 120 # safety cap on one held recording
 

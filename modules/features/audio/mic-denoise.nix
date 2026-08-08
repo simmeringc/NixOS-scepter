@@ -34,6 +34,20 @@
             patchelf --set-rpath ${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]} \
               $out/lib/ladspa/librnnoise_ladspa.so
           '';
+
+      # The stream rule shared by both pipewire client configs below.
+      voxtypeToRnnoise = {
+        "stream.rules" = [
+          {
+            matches = [ { "node.name" = "alsa_capture..voxtype-wrapped"; } ];
+            actions = {
+              update-props = {
+                "target.object" = "rnnoise_source";
+              };
+            };
+          }
+        ];
+      };
     in
     {
       config = lib.mkIf config.my.roles.graphical {
@@ -45,6 +59,17 @@
         # packages' lib/ladspa dirs and sets LADSPA_PATH on the pipewire user unit) makes
         # the name resolvable.
         services.pipewire.extraLadspaPackages = [ rnnoiseLadspa ];
+
+        # Route voxtype's capture stream to the denoised source. Voxtype cannot pick a
+        # PipeWire node itself (it enumerates ALSA device names, where node names are
+        # invisible), so its config records from "default" and this stream rule retargets
+        # the stream. stream.rules is a PIPEWIRE CLIENT config section (client.conf,
+        # applied by the pipewire-alsa library at stream creation), NOT a WirePlumber
+        # section: WirePlumber silently ignores it. (client-rt.conf is gone upstream, so
+        # client.conf covers all clients.) Matched by node.name: voxtype captures as
+        # "alsa_capture..voxtype-wrapped" (the wrapped binary's name); its cue-playback
+        # stream is alsa_playback.*, deliberately not matched.
+        services.pipewire.extraConfig.client."51-voxtype-rnnoise" = voxtypeToRnnoise;
 
         services.pipewire.extraConfig.pipewire."99-mic-denoise" = {
           "context.modules" = [
