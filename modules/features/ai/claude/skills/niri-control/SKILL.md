@@ -70,6 +70,34 @@ niri msg action spawn -- ghostty --gtk-single-instance=false -e btop
 niri msg action spawn -- ghostty --gtk-single-instance=false -e sh -c 'watch -n 2 sensors'
 ```
 
+## Recipe: spawn onto a specific workspace (race-free)
+
+`spawn` places a window on whichever workspace is focused when the window *appears*, not
+when the action was sent. If focus changes in between (the user is clicking around, or a
+prior step moved it), the window lands on the wrong workspace. So when the user names a
+target ("open it on workspace 2", "over here"), do not focus-then-spawn and hope: move the
+window by id once it exists.
+
+```bash
+# step 1 (one tool call): snapshot ids, then spawn
+niri msg -j windows | jq '[.[].id]'        # remember this list
+niri msg action spawn -- ghostty --gtk-single-instance=false -e btop
+# step 2 (a LATER tool call, so the window exists; no sleeps): identify the new window.
+# Match by app_id when unambiguous; diff against the step-1 id list when several windows
+# share an app_id (e.g. many ghostty windows).
+niri msg -j windows | jq -r '.[] | "id=\(.id) ws=\(.workspace_id) app=\(.app_id)"'
+# step 3: move it to the requested workspace; --focus false leaves the user's view alone
+niri msg action move-window-to-workspace --window-id <id> --focus false <idx-or-name>
+```
+
+Verify the window's `workspace_id` afterward. Treat the workspace the user named (or the
+one focused when they asked) as the target; a bare "open X" with no target means the
+focused workspace, where a plain spawn is fine.
+
+For an app that should *always* open on a fixed workspace, that is persistent config, not
+IPC: a named workspace plus a `window-rule` with `open-on-workspace` in
+`desktop/niri/config.kdl` (a repo change, see Safety).
+
 ## Recipe: N tools tiled on a fresh workspace
 
 ```bash
@@ -107,7 +135,8 @@ Generalize to an N-column grid by consuming `(rows - 1)` times per column.
   first, then in a *later* step (once they exist) do the focus/consume/size work. Do not race
   window creation.
 - **Focusing a workspace moves the user's view** to it. Wanted for "show me"; avoid it for
-  background spawns you don't want them yanked to.
+  background spawns you don't want them yanked to (the spawn-onto-a-specific-workspace
+  recipe places windows without touching the user's view).
 - **List order is not spatial:** the array from `niri msg -j windows` is not left-to-right.
   Navigate spatially with `focus-column-first`/`focus-column-right`, don't trust index order.
 - **Privileged tools:** `bandwhich` needs root (CAP_NET_RAW). Spawn
