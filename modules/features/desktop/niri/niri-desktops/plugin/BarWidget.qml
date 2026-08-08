@@ -1,7 +1,8 @@
 // Bar widget: the active desktop's display name in a capsule, auto-placed just before
 // the Workspace pills (niri-desktops.nix pins it to bar.widgets.center[0]). Click
 // toggles the niri overview (where the switcher strip lives), scroll wheel cycles
-// desktops with the same transition as the keybinds, right-click adds a new desktop.
+// desktops, right-click opens the rename popup for the current desktop (new desktops
+// live on the Mod+Alt+N keybind).
 import QtQuick
 import Quickshell
 import Quickshell.Niri
@@ -46,7 +47,7 @@ Rectangle {
       if (!root.main)
         return;
       if (ev.button === Qt.RightButton)
-        root.main.addDesktop();
+        root.main.openRenamePopup();
       else
         Niri.dispatch(["toggle-overview"]);
     }

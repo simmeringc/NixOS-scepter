@@ -774,6 +774,10 @@ Item {
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
+
+    function renameCurrent(): void {
+      root.openRenamePopup();
+    }
   }
 
   // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared
@@ -801,10 +805,12 @@ Item {
     reconcileSoon();
   }
 
-  // Create a desktop at runtime: name the real strip's spare as a fresh anchor (the
-  // reconciler parks it on its next pass) and remember it in settings, so the
-  // reconciler can recreate it after a niri restart (runtime-named workspaces do not
-  // survive one, unlike the config.kdl-declared anchors).
+  // Create a desktop at runtime and switch straight to it (creating silently in the
+  // background reads as a no-op). One batch: the real strip's spare becomes the new
+  // anchor, the current desktop's lanes get named and parked, the anchor parks too,
+  // and focus lands on the fresh empty strip. Remembered in settings so the reconciler
+  // recreates the anchor after a niri restart (runtime-named workspaces do not survive
+  // one, unlike the config.kdl-declared anchors).
   function addDesktop() {
     const m = readModel();
     if (!m.parkExists || runnerBusy || switching || m.real.length === 0)
@@ -817,12 +823,61 @@ Item {
     while (labels.indexOf(String(n)) !== -1)
       n++;
     const label = String(n);
-    if (runSerial([["set-workspace-name", anchorPrefix + label, "--workspace", String(spare.idx)]])) {
-      var dyn = cfg().dynamicDesktops || [];
-      if (dyn.indexOf(label) === -1)
-        dyn.push(label);
-      persist("dynamicDesktops", dyn);
+    const active = activeLabel(m, labels);
+
+    pendingNames = [];
+    var cmds = [];
+    cmds.push(["set-workspace-name", anchorPrefix + label, "--workspace", String(spare.idx)]);
+
+    // Same leave-the-desktop routine as switching to an empty target: name every lane
+    // first (index references stay valid while nothing moves), then park them.
+    var curLanes = [];
+    for (var c = 0; c < m.real.length; c++) {
+      var lane = m.real[c];
+      if (isSpare(m.real, lane) || anchorLabel(lane.name) !== null)
+        continue;
+      if (lane.name === "") {
+        if (!lane.isOccupied)
+          continue;
+        lane.name = freshLaneName(m, active);
+        cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
+      } else if (laneLabel(lane.name) !== null && !lane.isOccupied) {
+        cmds.push(["unset-workspace-name", lane.name]);
+        continue;
+      }
+      curLanes.push(lane);
     }
+    for (var k = 0; k < curLanes.length; k++)
+      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
+    cmds.push(["move-workspace-to-monitor", "--reference", anchorPrefix + label, parkOutput]);
+    cmds.push(["focus-monitor", m.realName]);
+
+    switching = true;
+    if (!runSerial(cmds)) {
+      switching = false;
+      return;
+    }
+    var dyn = cfg().dynamicDesktops || [];
+    if (dyn.indexOf(label) === -1)
+      dyn.push(label);
+    persist("dynamicDesktops", dyn);
+    var lo = cfg().laneOrder || ({});
+    lo[active] = curLanes.map(l => l.name);
+    persist("laneOrder", lo);
+    persist("activeDesktop", label);
+    if (!CompositorService.overviewActive) {
+      toastName = displayName(label);
+      toastTimer.restart();
+    }
+  }
+
+  // Rename popup for the ACTIVE desktop (bar widget right-click). The bar surface
+  // takes no keyboard input, so the plugin opens its own popup window instead.
+  property bool renamePopupOpen: false
+
+  function openRenamePopup() {
+    if (activeIndex >= 0)
+      renamePopupOpen = true;
   }
 
   // Remove a runtime-added desktop (config.kdl-declared ones would only reappear on
@@ -1028,6 +1083,71 @@ Item {
           text: root.toastName
           pointSize: Style.fontSizeM * 1.5
           color: Color.mOnSurface
+        }
+      }
+    }
+  }
+
+  // Rename popup: a small top-center input for the active desktop's name, opened by
+  // right-clicking the bar widget. Overlay layer with an EXCLUSIVE keyboard grab so
+  // typing works immediately without having to click the popup first; Enter commits,
+  // Escape cancels, both release the grab by closing the window.
+  Variants {
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+
+    delegate: PanelWindow {
+      id: renameWindow
+
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: root.renamePopupOpen
+      color: "transparent"
+
+      anchors.top: true
+      margins.top: Style.marginM
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
+
+      WlrLayershell.namespace: "noctalia-niri-desktops-rename"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: root.renamePopupOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+      implicitWidth: renameRect.implicitWidth
+      implicitHeight: renameRect.implicitHeight
+
+      onVisibleChanged: {
+        if (visible) {
+          renameInput.text = root.activeName;
+          renameInput.forceActiveFocus();
+          renameInput.selectAll();
+        }
+      }
+
+      Rectangle {
+        id: renameRect
+        implicitWidth: Math.max(renameInput.contentWidth, 180) + Style.margin2M * 2
+        implicitHeight: renameInput.implicitHeight + Style.margin2M
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.color: Color.mPrimary
+        border.width: 1
+
+        TextInput {
+          id: renameInput
+          anchors.centerIn: parent
+          width: renameRect.implicitWidth - Style.margin2M * 2
+          horizontalAlignment: TextInput.AlignHCenter
+          font.family: Settings.data.ui.fontDefault
+          font.pointSize: Style.fontSizeM * 1.2
+          color: Color.mOnSurface
+          selectByMouse: true
+          onAccepted: {
+            if (root.activeIndex >= 0)
+              root.renameDesktop(root.desktops[root.activeIndex].label, text);
+            root.renamePopupOpen = false;
+          }
+          Keys.onEscapePressed: root.renamePopupOpen = false
         }
       }
     }
