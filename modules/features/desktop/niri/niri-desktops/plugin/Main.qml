@@ -837,6 +837,80 @@ Item {
     runSerial([["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", dest]]);
   }
 
+  // Visual window switcher (Alt+Grave): a macOS-style icon panel, scoped to the
+  // CURRENT desktop, in most-recently-used order. niri binds cannot observe modifier
+  // release, so instead of hold-to-keep-open, each press advances the selection and a
+  // short timer commits it (focuses the selected window and hides the panel) once the
+  // presses stop. First press starts on the PREVIOUS window, so a quick tap toggles
+  // between the two most recent windows like classic Alt+Tab.
+  property var mruIds: []
+  property bool vsOpen: false
+  property int vsIndex: 0
+  property var vsList: []
+
+  Connections {
+    target: CompositorService
+    function onActiveWindowChanged() {
+      root.updateMru();
+    }
+  }
+
+  function updateMru() {
+    const w = CompositorService.getFocusedWindow();
+    if (!w)
+      return;
+    mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
+  }
+
+  function visualSwitcher() {
+    if (!vsOpen) {
+      const m = readModel();
+      var realWsIds = [];
+      for (var r = 0; r < m.real.length; r++)
+        realWsIds.push(m.real[r].id);
+      var entries = [];
+      const wins = CompositorService.windows;
+      for (var w = 0; w < wins.count; w++) {
+        const win = wins.get(w);
+        if (realWsIds.indexOf(win.workspaceId) === -1)
+          continue;
+        var icon = win.appId;
+        const appEntry = ThemeIcons.findAppEntry(win.appId);
+        if (appEntry && appEntry.icon)
+          icon = appEntry.icon;
+        entries.push({
+                       "id": win.id,
+                       "title": win.title || win.appId,
+                       "icon": icon || "application-x-executable",
+                       "mru": mruIds.indexOf(win.id) === -1 ? 999 : mruIds.indexOf(win.id)
+                     });
+      }
+      if (entries.length === 0)
+        return;
+      entries.sort((a, b) => a.mru - b.mru);
+      vsList = entries;
+      vsIndex = entries.length > 1 ? 1 : 0;
+      vsOpen = true;
+    } else {
+      vsIndex = (vsIndex + 1) % vsList.length;
+    }
+    vsCommitTimer.restart();
+  }
+
+  Timer {
+    id: vsCommitTimer
+    interval: 900
+    repeat: false
+    onTriggered: root.commitVisualSwitcher()
+  }
+
+  function commitVisualSwitcher() {
+    vsCommitTimer.stop();
+    if (vsOpen && vsList[vsIndex] !== undefined)
+      Niri.dispatch(["focus-window", "--id", String(vsList[vsIndex].id)]);
+    vsOpen = false;
+  }
+
   // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:niri-desktops ...`).
   IpcHandler {
     target: "plugin:niri-desktops"
@@ -878,6 +952,10 @@ Item {
 
     function renameCurrent(): void {
       root.openRenamePopup();
+    }
+
+    function visualSwitcher(): void {
+      root.visualSwitcher();
     }
 
     function renameAt(desktop: string): void {
@@ -1369,6 +1447,109 @@ Item {
       onSelectionEndChanged: root.barEditSelEnd = selectionEnd
       onAccepted: root.commitBarRename()
       Keys.onEscapePressed: root.cancelBarRename()
+    }
+  }
+
+  // The visual switcher panel: centered icon row of the current desktop's windows,
+  // selected one ringed in the accent color with its title below. Transient: it lives
+  // for under a second after the last press. Clicking a tile focuses it immediately;
+  // clicking anywhere else commits the current selection.
+  Variants {
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+
+    delegate: PanelWindow {
+      id: vsWindow
+
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: root.vsOpen
+      color: "transparent"
+
+      anchors.top: true
+      anchors.bottom: true
+      anchors.left: true
+      anchors.right: true
+      exclusionMode: ExclusionMode.Ignore
+
+      WlrLayershell.namespace: "noctalia-niri-desktops-vswitch"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: root.commitVisualSwitcher()
+      }
+
+      Rectangle {
+        anchors.centerIn: parent
+        implicitWidth: vsRow.implicitWidth + Style.margin2M * 2
+        implicitHeight: vsRow.implicitHeight + Style.margin2M * 2
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.color: Color.mOutline
+        border.width: 1
+
+        Row {
+          id: vsRow
+          anchors.centerIn: parent
+          spacing: Style.marginM
+
+          Repeater {
+            model: root.vsList
+
+            delegate: Rectangle {
+              id: vsTile
+
+              required property var modelData
+              required property int index
+
+              readonly property bool selected: index === root.vsIndex
+
+              implicitWidth: 96
+              implicitHeight: vsColumn.implicitHeight + Style.margin2S
+              radius: Style.radiusL
+              color: selected ? Color.mHover : "transparent"
+              border.color: selected ? Color.mPrimary : "transparent"
+              border.width: selected ? 2 : 0
+
+              Column {
+                id: vsColumn
+                anchors.centerIn: parent
+                spacing: Style.marginS
+                width: parent.width - Style.marginS
+
+                Image {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: 48
+                  height: 48
+                  sourceSize.width: 96
+                  sourceSize.height: 96
+                  source: "image://icon/" + vsTile.modelData.icon
+                  fillMode: Image.PreserveAspectFit
+                }
+
+                NText {
+                  width: parent.width
+                  horizontalAlignment: Text.AlignHCenter
+                  text: vsTile.modelData.title
+                  pointSize: Style.fontSizeM * 0.8
+                  color: vsTile.selected ? Color.mOnSurface : Color.mOnSurfaceVariant
+                  elide: Text.ElideRight
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                  root.vsIndex = vsTile.index;
+                  root.commitVisualSwitcher();
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
