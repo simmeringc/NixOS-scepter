@@ -89,10 +89,10 @@
           # set is visible in one place. bat passes through untouched when piped, so aliasing
           # cat is safe; eza is only ever interactive.
           shellAliases = {
-            ls = "eza --group-directories-first --icons";
-            ll = "eza -l --group-directories-first --icons --git";
-            la = "eza -la --group-directories-first --icons --git";
-            tree = "eza --tree --icons";
+            ls = "eza --group-directories-first --icons=auto";
+            ll = "eza -l --group-directories-first --icons=auto --git";
+            la = "eza -la --group-directories-first --icons=auto --git";
+            tree = "eza --tree --icons=auto";
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
