@@ -57,11 +57,11 @@ gestures {
 // services started from niri-session.nix, NOT spawned here (see header). spawn-at-startup
 // below is only for the mail-workspace row, which is a layout concern, not a supervised service.
 
-// Named workspaces always exist, first, in declared order: "mail" is workspace 1, the
+// Named workspaces always exist, first, in declared order: "thunderbird" is workspace 1, the
 // Thunderbird row assembled at login by niri-mail-workspace
 // (desktop/niri/niri-mail-workspace.nix: mail window 2/3 left, calendar 1/3 right,
 // mail.term ghostty stacked below the calendar).
-workspace "mail"
+workspace "thunderbird"
 
 // Route the mail-row windows to their workspace the moment they map during session start,
 // so they never flash onto another workspace before the script arranges them. at-startup=true
@@ -69,11 +69,11 @@ workspace "mail"
 // the user is, unrouted.
 window-rule {
     match at-startup=true app-id="^thunderbird$"
-    open-on-workspace "mail"
+    open-on-workspace "thunderbird"
 }
 window-rule {
     match at-startup=true app-id="^mail\\.term$"
-    open-on-workspace "mail"
+    open-on-workspace "thunderbird"
 }
 
 // Assemble the mail workspace at session start (spawns + waits + arranges; see the module).

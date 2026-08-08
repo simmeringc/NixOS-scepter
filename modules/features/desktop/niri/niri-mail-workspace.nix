@@ -1,4 +1,4 @@
-# Startup layout for the named "mail" workspace (workspace 1): Thunderbird's mail
+# Startup layout for the named "thunderbird" workspace (workspace 1): Thunderbird's mail
 # window at two-thirds width on the left, its calendar window top-right, and a
 # dedicated terminal (ghostty, app-id mail.term) stacked below the calendar.
 #
@@ -98,7 +98,7 @@
           # Everything onto the named workspace. Idempotent, and also covers manual
           # re-runs, where the at-startup rules in config.kdl do not apply.
           for id in $mail $cal $term; do
-            niri msg action move-window-to-workspace --window-id "$id" --focus false mail
+            niri msg action move-window-to-workspace --window-id "$id" --focus false thunderbird
           done
 
           # Order the columns [mail][calendar][terminal] by pushing each to first in
