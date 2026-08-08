@@ -49,9 +49,12 @@ theme = "/home/simmeringc/nixos/modules/features/ai/voxtype/sounds"
 volume = 0.7
 
 # The recording waveform overlay (voxtype-osd-gtk4, built via the package override in
-# voxtype.nix since nixpkgs skips it). Defaults: 400x48 bottom-center while recording.
+# voxtype.nix since nixpkgs skips it), bottom-center while recording. Sized down from
+# the 400x48 default; the osd-clear-on-hide patch wipes it between recordings.
 [osd]
 enabled = true
+width_px = 300
+height_px = 36
 
 [text]
 # Punctuation is dictated, not inferred: say "period", "comma", "open paren", "new line".

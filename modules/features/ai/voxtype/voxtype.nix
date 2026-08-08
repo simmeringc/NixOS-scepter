@@ -85,14 +85,17 @@
           pkgs.gtk4
           pkgs.gtk4-layer-shell
         ];
-        # Two behavior patches (headers in each file):
+        # Behavior patches (headers in each file):
         #  - ctc-words-mode: CTC transcriptions come out as space-joined subword tokens
         #    ("fe llow") in 0.7.2 (and 0.7.5, same parakeet-rs pin); pass Words mode.
         #  - strip-model-punctuation: drop TDT's inferred punctuation before text
         #    processing, so dictated spoken punctuation is the only punctuation source.
+        #  - osd-clear-on-hide: wipe the waveform ring between recordings, so each press
+        #    starts with a clean meter instead of the previous session's tail.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
+          ./voxtype-osd-clear-on-hide.patch
         ];
       });
 
