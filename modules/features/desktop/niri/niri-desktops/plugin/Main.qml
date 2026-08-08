@@ -385,6 +385,21 @@ Item {
             fixes.push(["unset-workspace-name", ew.name]);
         }
 
+        // Middle-click close in progress: ask every not-yet-asked window on that
+        // desktop to close. Runs here (not at click time) so it retries whenever an
+        // earlier batch kept the runner busy.
+        if (pendingClose !== "") {
+          const closeIds = desktopWindowIds(m, pendingClose, pendingClose === active);
+          var sc = sentCloseIds;
+          for (var ci = 0; ci < closeIds.length; ci++) {
+            if (!sc[closeIds[ci]]) {
+              sc[closeIds[ci]] = true;
+              fixes.push(["close-window", "--id", String(closeIds[ci])]);
+            }
+          }
+          sentCloseIds = sc;
+        }
+
         // After a middle-click close of the ACTIVE desktop, cull its emptied lanes
         // right away (normally they only evaporate on switch-away).
         if (pendingClose !== "" && pendingClose === active) {
@@ -632,8 +647,18 @@ Item {
       focusRef = tLanes[0].name;
     if (focusRef === null && anchorGotLane !== null)
       focusRef = anchorGotLane;
-    if (focusRef !== null)
+    if (focusRef !== null) {
       cmds.push(["focus-workspace", focusRef]);
+    } else {
+      // Empty target: focus the real strip's spare BEFORE parking. Focus must never
+      // visit the parking output mid-switch: niri warps the pointer to a monitor's
+      // center on monitor-focus changes, which read as the mouse jumping on every
+      // switch (this replaces an unconditional focus-monitor epilogue that warped
+      // even as a no-op; the reconciler's watchdog remains the rescue path).
+      const spareWs = m.real[m.real.length - 1];
+      if (isSpare(m.real, spareWs))
+        cmds.push(["focus-workspace", String(spareWs.idx)]);
+    }
 
     for (var k = 0; k < curLanes.length; k++)
       cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
@@ -644,9 +669,6 @@ Item {
       cmds.push(["move-workspace-to-index", "--reference", tLanes[o].name, String(o + 1)]);
     if (anchorGotLane !== null)
       cmds.push(["move-workspace-to-index", "--reference", anchorGotLane, String(tLanes.length + 1)]);
-
-    // Epilogue: whatever happened above, keyboard focus must end on the real monitor.
-    cmds.push(["focus-monitor", m.realName]);
 
     switching = true;
     if (!runSerial(cmds)) {
@@ -660,18 +682,8 @@ Item {
     persist("activeDesktop", target);
   }
 
-  // Middle-click on a pill: gracefully close every window on that desktop (apps with
-  // unsaved state get to prompt). A runtime-added desktop is removed automatically by
-  // the reconciler once its last lane empties out; declared ones remain, empty.
-  function closeDesktop(label) {
-    if (runnerBusy || switching)
-      return;
-    const m = readModel();
-    var isActiveDesk = false;
-    for (var i = 0; i < desktops.length; i++) {
-      if (desktops[i].label === label)
-        isActiveDesk = (i === activeIndex);
-    }
+  // Window ids living on a desktop's lanes (including a column seeded on its anchor).
+  function desktopWindowIds(m, label, isActiveDesk) {
     var wsIds = [];
     if (isActiveDesk) {
       for (var r = 0; r < m.real.length; r++) {
@@ -687,17 +699,47 @@ Item {
           wsIds.push(m.park[a].id);
       }
     }
-    var cmds = [];
+    var ids = [];
     const wins = CompositorService.windows;
     for (var w = 0; w < wins.count; w++) {
       if (wsIds.indexOf(wins.get(w).workspaceId) !== -1)
-        cmds.push(["close-window", "--id", String(wins.get(w).id)]);
+        ids.push(wins.get(w).id);
     }
+    return ids;
+  }
+
+  // Middle-click on a pill: gracefully close every window on that desktop (apps with
+  // unsaved state get to prompt). Only a REQUEST is recorded here; the reconciler
+  // issues the close commands, so a busy runner or an in-flight switch can never
+  // silently swallow the click (it retries on the next pass). Each window is asked
+  // exactly once (sentCloseIds), and a runtime-added desktop is removed automatically
+  // once its last lane empties out; declared ones remain, empty.
+  property var sentCloseIds: ({})
+
+  function closeDesktop(label) {
     pendingClose = label;
-    if (cmds.length > 0)
-      runSerial(cmds);
-    else
-      reconcileSoon();
+    sentCloseIds = ({});
+    closeFollowupTimer.restart();
+    reconcileSoon();
+  }
+
+  // Apps prompting about unsaved state or running processes do so INVISIBLY on a
+  // hidden desktop, which reads as "the desktop just will not close". If windows
+  // survive the close requests, bring the user there so the prompts can be answered.
+  Timer {
+    id: closeFollowupTimer
+    interval: 2000
+    repeat: false
+    onTriggered: {
+      if (root.pendingClose === "")
+        return;
+      for (var i = 0; i < root.desktops.length; i++) {
+        if (root.desktops[i].label === root.pendingClose && root.desktops[i].count > 0 && i !== root.activeIndex) {
+          root.switchToIndex(i);
+          return;
+        }
+      }
+    }
   }
 
   function step(delta) {
@@ -847,6 +889,10 @@ Item {
     pendingNames = [];
     var cmds = [];
     cmds.push(["set-workspace-name", anchorPrefix + label, "--workspace", String(spare.idx)]);
+    // niri spawns a fresh spare right below the newly named anchor; focus it up front
+    // so focus never visits the parking output during the parks below (niri warps the
+    // pointer on monitor-focus changes).
+    cmds.push(["focus-workspace", String(spare.idx + 1)]);
 
     // Same leave-the-desktop routine as switching to an empty target: name every lane
     // first (index references stay valid while nothing moves), then park them.
@@ -869,7 +915,6 @@ Item {
     for (var k = 0; k < curLanes.length; k++)
       cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
     cmds.push(["move-workspace-to-monitor", "--reference", anchorPrefix + label, parkOutput]);
-    cmds.push(["focus-monitor", m.realName]);
 
     switching = true;
     if (!runSerial(cmds)) {
@@ -890,13 +935,27 @@ Item {
     }
   }
 
-  // Rename popup for the ACTIVE desktop (bar widget right-click). The bar surface
-  // takes no keyboard input, so the plugin opens its own popup window instead.
+  // In-place rename for the ACTIVE desktop (bar widget right-click). The bar surface
+  // takes no keyboard input, so the plugin overlays its own editor EXACTLY on top of
+  // the bar pill (the bar window spans the screen from 0,0, so the widget's window
+  // coordinates are screen coordinates). Negative coordinates mean "no pill rect":
+  // the editor falls back to top-center (IPC renameCurrent).
   property bool renamePopupOpen: false
+  property real renameX: -1
+  property real renameY: -1
+  property real renameH: -1
 
   function openRenamePopup() {
-    if (activeIndex >= 0)
-      renamePopupOpen = true;
+    openRenamePopupAt(-1, -1, -1, -1);
+  }
+
+  function openRenamePopupAt(x, y, w, h) {
+    if (activeIndex < 0)
+      return;
+    renameX = x;
+    renameY = y;
+    renameH = h;
+    renamePopupOpen = true;
   }
 
   // Remove a runtime-added desktop (config.kdl-declared ones would only reappear on
@@ -1107,10 +1166,10 @@ Item {
     }
   }
 
-  // Rename popup: a small top-center input for the active desktop's name, opened by
-  // right-clicking the bar widget. Overlay layer with an EXCLUSIVE keyboard grab so
-  // typing works immediately without having to click the popup first; Enter commits,
-  // Escape cancels, both release the grab by closing the window.
+  // In-place rename editor: a fullscreen transparent overlay (so any click "back on
+  // the screen" lands on it) with the editor pill drawn exactly over the bar widget.
+  // Exclusive keyboard grab so typing works immediately; Enter or click-away commits
+  // (Finder-style), Escape cancels.
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -1124,16 +1183,14 @@ Item {
       color: "transparent"
 
       anchors.top: true
-      margins.top: Style.marginM
-      exclusionMode: ExclusionMode.Normal
-      exclusiveZone: 0
+      anchors.bottom: true
+      anchors.left: true
+      anchors.right: true
+      exclusionMode: ExclusionMode.Ignore
 
       WlrLayershell.namespace: "noctalia-niri-desktops-rename"
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: root.renamePopupOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-
-      implicitWidth: renameRect.implicitWidth
-      implicitHeight: renameRect.implicitHeight
 
       onVisibleChanged: {
         if (visible) {
@@ -1143,29 +1200,45 @@ Item {
         }
       }
 
+      function commitRename() {
+        if (root.activeIndex >= 0)
+          root.renameDesktop(root.desktops[root.activeIndex].label, renameInput.text);
+        root.renamePopupOpen = false;
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: renameWindow.commitRename()
+      }
+
       Rectangle {
         id: renameRect
-        implicitWidth: Math.max(renameInput.contentWidth, 180) + Style.margin2M * 2
-        implicitHeight: renameInput.implicitHeight + Style.margin2M
+        x: root.renameX >= 0 ? root.renameX : (parent.width - width) / 2
+        y: root.renameY >= 0 ? root.renameY : Style.marginM
+        width: Math.max(renameInput.contentWidth + Style.margin2M, 120)
+        height: root.renameH > 0 ? root.renameH : renameInput.implicitHeight + Style.margin2S
         radius: Style.radiusL
-        color: Color.mSurface
+        color: Style.capsuleColor
         border.color: Color.mPrimary
         border.width: 1
+
+        // Eat clicks on the pill itself so they do not fall through to the
+        // commit-on-click-away layer while the user is aiming at the text.
+        MouseArea {
+          anchors.fill: parent
+          onClicked: renameInput.forceActiveFocus()
+        }
 
         TextInput {
           id: renameInput
           anchors.centerIn: parent
-          width: renameRect.implicitWidth - Style.margin2M * 2
+          width: parent.width - Style.marginM
           horizontalAlignment: TextInput.AlignHCenter
           font.family: Settings.data.ui.fontDefault
-          font.pointSize: Style.fontSizeM * 1.2
+          font.pointSize: Style.fontSizeM
           color: Color.mOnSurface
           selectByMouse: true
-          onAccepted: {
-            if (root.activeIndex >= 0)
-              root.renameDesktop(root.desktops[root.activeIndex].label, text);
-            root.renamePopupOpen = false;
-          }
+          onAccepted: renameWindow.commitRename()
           Keys.onEscapePressed: root.renamePopupOpen = false
         }
       }

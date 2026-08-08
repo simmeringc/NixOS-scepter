@@ -46,10 +46,14 @@ Rectangle {
     onClicked: ev => {
       if (!root.main)
         return;
-      if (ev.button === Qt.RightButton)
-        root.main.openRenamePopup();
-      else
+      if (ev.button === Qt.RightButton) {
+        // Hand the editor overlay this pill's rect so the rename renders in place
+        // (the bar window starts at the screen origin, so window coords work).
+        const p = root.mapToGlobal(0, 0);
+        root.main.openRenamePopupAt(p.x, p.y, root.width, root.height);
+      } else {
         Niri.dispatch(["toggle-overview"]);
+      }
     }
     onWheel: ev => {
       if (root.main)
