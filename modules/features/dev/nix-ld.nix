@@ -11,9 +11,9 @@
 # Deliberate trade-off: this relaxes "only Nix-built binaries run here" purity in
 # exchange for compatibility; the library set stays curated and pinned by nixpkgs.
 #
-# Env caveat: NIX_LD* reach processes via /etc/set-environment at login, so
-# sessions already running when this lands need a re-login (or an explicit
-# `source /etc/set-environment`) before their children can use the loader.
+# nix-ld 2.x bakes in a fallback library set, so the loader works even in
+# sessions started before this landed (verified live: Buzz's Node ran with no
+# re-login); the NIX_LD* env vars land at next login and simply take precedence.
 #
 # Gated on the cli role: every interactive host benefits, headless servers too.
 {
