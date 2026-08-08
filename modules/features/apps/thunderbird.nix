@@ -31,6 +31,31 @@
           thunderbird.enable = true;
         };
 
+        # Google Workspace domain, i.e. Gmail under the hood: same preset applies.
+        accounts.email.accounts.work = {
+          address = "work@example.com";
+          realName = "Conner Simmering";
+          flavor = "gmail.com";
+          thunderbird.enable = true;
+        };
+
+        accounts.email.accounts.alias1 = {
+          address = "alias1@example.com";
+          realName = "Conner Simmering";
+          flavor = "gmail.com";
+          thunderbird.enable = true;
+        };
+
+        # CU Boulder is Office365 via Thunderbird's native Exchange support, not IMAP:
+        # the -ews flavor presets the EWS endpoint and OAuth2, matching how the account
+        # was originally connected in-app (server type "ews").
+        accounts.email.accounts.colorado = {
+          address = "school@example.edu";
+          realName = "Conner Simmering";
+          flavor = "outlook.office365.com-ews";
+          thunderbird.enable = true;
+        };
+
         # Google Calendar as CalDAV: Thunderbird has no native google_calendar type
         # (the HM module asserts against it and points at this URL form). For the
         # primary calendar the "Calendar ID" in the URL is the address itself.
