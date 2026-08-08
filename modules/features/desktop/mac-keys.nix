@@ -3,7 +3,7 @@
 # desktop/input-remapper.nix and desktop/caps-hyper.nix point to. Enable per host with
 # my.desktop.macKeys.enable.
 #
-# One daemon, three jobs:
+# One daemon, four jobs:
 #   1. Caps Lock -> Hyper (Ctrl+Alt+Shift+Super): the same Karabiner "Hyper key" caps-hyper.nix
 #      builds with keyd. Global (no app filter), so the Hyper+1..5 screenshot binds in
 #      desktop/niri/config.kdl keep firing from every app. modmap remaps CapsLock to the four
@@ -22,6 +22,11 @@
 #      the standard Linux nav chords shells and TUIs already understand. Trade-offs: browser
 #      back/forward loses the Alt+Left/Right shortcut, and Alt+Shift+arrow no longer extends
 #      a selection word-wise.
+#   4. Mac browser back/forward: Super+[ / Super+] -> Alt+Left / Alt+Right (Cmd+[ / Cmd+] on
+#      macOS), scoped by app-id to browsers only. Because xremap runs before the compositor,
+#      this shadows niri's Mod+BracketLeft/Right consume-or-expel while a browser is focused;
+#      to consume/expel a browser window, focus its neighbor and use the opposite direction.
+#      Everywhere else the brackets still reach niri untouched.
 #
 # SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. voxtype's hold-to-talk listens for KEY_LEFTCTRL
 # (ai/voxtype/config.toml) on the same event stream this daemon emits into: xremap grabs the
@@ -104,6 +109,22 @@
               "Alt-Right" = "Ctrl_R-Right"; # word right (macOS Option+Right)
               "Alt-Shift-Left" = "Home"; # start of line
               "Alt-Shift-Right" = "End"; # end of line
+            };
+          }
+          # Job 4: Mac browser back/forward (see header). application.only keeps the brackets
+          # niri's consume-or-expel everywhere else. The synthesized Alt+arrow goes straight to
+          # uinput without re-entering the keymap, so the Alt-Left nav rule above cannot
+          # re-translate it. Verify app-ids with `niri msg windows` if a browser stops matching.
+          {
+            name = "mac-browser-back-forward";
+            exact_match = true;
+            application.only = [
+              "firefox"
+              "google-chrome"
+            ];
+            remap = {
+              "Super-leftbrace" = "Alt-Left"; # back    (macOS Cmd+[)
+              "Super-rightbrace" = "Alt-Right"; # forward (macOS Cmd+])
             };
           }
         ];
