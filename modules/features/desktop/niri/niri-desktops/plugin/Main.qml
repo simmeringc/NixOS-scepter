@@ -1020,29 +1020,38 @@ Item {
     }
   }
 
-  // In-place rename for the ACTIVE desktop (bar widget right-click). The bar surface
-  // takes no keyboard input, so the plugin overlays its own editor EXACTLY on top of
-  // the bar pill (the bar window spans the screen from 0,0, so the widget's window
-  // coordinates are screen coordinates). Negative coordinates mean "no pill rect":
-  // the editor falls back to top-center (IPC renameCurrent).
-  property bool renamePopupOpen: false
-  property real renameX: -1
-  property real renameY: -1
-  property real renameW: -1
-  property real renameH: -1
+  // In-place rename for the ACTIVE desktop (bar widget right-click): the bar pill
+  // itself turns into a text editor, like the overview strip pills. The bar surface
+  // takes no keyboard input, so the actual editing state lives in an invisible
+  // fullscreen capture window (exclusive keyboard grab) and is mirrored into the
+  // pill's display field: text, caret position, and selection. Enter or clicking
+  // anywhere back on the screen commits; Escape cancels.
+  property bool barEditing: false
+  property string barEditText: ""
+  property int barEditCursor: 0
+  property int barEditSelStart: 0
+  property int barEditSelEnd: 0
 
-  function openRenamePopup() {
-    openRenamePopupAt(-1, -1, -1, -1);
-  }
-
-  function openRenamePopupAt(x, y, w, h) {
+  function startBarRename() {
     if (activeIndex < 0)
       return;
-    renameX = x;
-    renameY = y;
-    renameW = w;
-    renameH = h;
-    renamePopupOpen = true;
+    barEditText = activeName;
+    barEditing = true;
+  }
+
+  function commitBarRename() {
+    if (activeIndex >= 0)
+      renameDesktop(desktops[activeIndex].label, barEditText);
+    barEditing = false;
+  }
+
+  function cancelBarRename() {
+    barEditing = false;
+  }
+
+  // Kept for the old entry points: both now start the in-place bar edit.
+  function openRenamePopup() {
+    startBarRename();
   }
 
   // Remove a desktop. Must be empty, not active, and not the last one standing.
@@ -1257,101 +1266,52 @@ Item {
     }
   }
 
-  // In-place rename editor: a fullscreen transparent overlay (so any click "back on
-  // the screen" lands on it) with the editor pill drawn exactly over the bar widget.
-  // Exclusive keyboard grab so typing works immediately; Enter or click-away commits
-  // (Finder-style), Escape cancels.
-  Variants {
-    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+  // Keyboard capture for the in-place bar rename: an invisible fullscreen overlay with
+  // an exclusive keyboard grab. The hidden TextInput here is the REAL editor; the bar
+  // widget renders a mirror of its text, caret, and selection inside the pill. Any
+  // click back on the screen lands on this overlay and commits.
+  PanelWindow {
+    id: renameCapture
 
-    delegate: PanelWindow {
-      id: renameWindow
+    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    visible: root.barEditing
+    color: "transparent"
 
-      required property ShellScreen modelData
+    anchors.top: true
+    anchors.bottom: true
+    anchors.left: true
+    anchors.right: true
+    exclusionMode: ExclusionMode.Ignore
 
-      screen: modelData
-      visible: root.renamePopupOpen
-      color: "transparent"
+    WlrLayershell.namespace: "noctalia-niri-desktops-rename"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: root.barEditing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-      anchors.top: true
-      anchors.bottom: true
-      anchors.left: true
-      anchors.right: true
-      exclusionMode: ExclusionMode.Ignore
-
-      WlrLayershell.namespace: "noctalia-niri-desktops-rename"
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: root.renamePopupOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-
-      onVisibleChanged: {
-        if (visible) {
-          renameInput.text = root.activeName;
-          renameInput.forceActiveFocus();
-          renameInput.selectAll();
-        }
+    onVisibleChanged: {
+      if (visible) {
+        captureInput.text = root.barEditText;
+        captureInput.forceActiveFocus();
+        captureInput.selectAll();
       }
+    }
 
-      function commitRename() {
-        if (root.activeIndex >= 0)
-          root.renameDesktop(root.desktops[root.activeIndex].label, renameInput.text);
-        root.renamePopupOpen = false;
-      }
+    MouseArea {
+      anchors.fill: parent
+      onClicked: root.commitBarRename()
+    }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: renameWindow.commitRename()
-      }
-
-      // A proper dialogue, dropped right below the bar pill (centered on it), so the
-      // rename reads as attached to the thing being renamed. IPC fallback (no pill
-      // rect) centers it near the top.
-      Rectangle {
-        id: renameRect
-
-        readonly property real pillCenter: root.renameX >= 0 ? root.renameX + Math.max(root.renameW, 0) / 2 : parent.width / 2
-
-        x: Math.min(Math.max(pillCenter - width / 2, Style.marginM), parent.width - width - Style.marginM)
-        y: root.renameY >= 0 ? root.renameY + Math.max(root.renameH, 0) + Style.marginS : Style.marginM
-        width: Math.max(renameInput.contentWidth + Style.margin2M * 2, 240)
-        height: renameColumn.implicitHeight + Style.margin2M
-        radius: Style.radiusL
-        color: Color.mSurface
-        border.color: Color.mPrimary
-        border.width: 2
-
-        // Eat clicks on the dialogue itself so they do not fall through to the
-        // commit-on-click-away layer while the user is aiming at the text.
-        MouseArea {
-          anchors.fill: parent
-          onClicked: renameInput.forceActiveFocus()
-        }
-
-        Column {
-          id: renameColumn
-          anchors.centerIn: parent
-          spacing: Style.marginS
-
-          NText {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Rename desktop"
-            pointSize: Style.fontSizeM * 0.85
-            color: Color.mOnSurfaceVariant
-          }
-
-          TextInput {
-            id: renameInput
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: renameRect.width - Style.margin2M * 2
-            horizontalAlignment: TextInput.AlignHCenter
-            font.family: Settings.data.ui.fontDefault
-            font.pointSize: Style.fontSizeM * 1.3
-            color: Color.mOnSurface
-            selectByMouse: true
-            onAccepted: renameWindow.commitRename()
-            Keys.onEscapePressed: root.renamePopupOpen = false
-          }
-        }
-      }
+    TextInput {
+      id: captureInput
+      width: 600
+      opacity: 0
+      focus: true
+      font.family: Settings.data.ui.fontDefault
+      onTextChanged: root.barEditText = text
+      onCursorPositionChanged: root.barEditCursor = cursorPosition
+      onSelectionStartChanged: root.barEditSelStart = selectionStart
+      onSelectionEndChanged: root.barEditSelEnd = selectionEnd
+      onAccepted: root.commitBarRename()
+      Keys.onEscapePressed: root.cancelBarRename()
     }
   }
 }
