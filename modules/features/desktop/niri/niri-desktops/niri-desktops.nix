@@ -86,7 +86,26 @@
             sleep 1
           done
 
-          # 2. Pin the desktop-name bar widget to center[0], just before the Workspace
+          # 2. Disable the launcher's built-in global window rows in plain searches:
+          # the plugin's desktop-scoped provider replaces them (handleSearch), and the
+          # built-in ones would duplicate results and leak hidden-desktop windows into
+          # every search. The global list stays reachable via ">win".
+          for _ in $(seq 1 30); do
+            if [ -f "$settings" ]; then
+              if [ "$(jq -r '.appLauncher.enableWindowsSearch // false' "$settings" 2>/dev/null)" = "false" ]; then
+                break
+              fi
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq '.appLauncher.enableWindowsSearch = false' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+                break
+              fi
+              rm -f "$tmp"
+            fi
+            sleep 1
+          done
+
+          # 3. Pin the desktop-name bar widget to center[0], just before the Workspace
           # pills, and ensure it appears nowhere else. Same idempotent merge shape as
           # the cheatsheet placement (niri-keybind-cheatsheet.nix).
           for _ in $(seq 1 30); do

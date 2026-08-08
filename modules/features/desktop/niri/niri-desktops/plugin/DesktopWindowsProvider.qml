@@ -1,10 +1,12 @@
 // Launcher provider: the window switcher scoped to the CURRENT desktop. Mirrors
 // Noctalia's built-in WindowsProvider (">win"), but skips every window whose workspace
-// is parked on the hidden output, so Mod+Tab only offers windows you can actually see
-// from this desktop. The global list stays reachable by typing ">win" in the launcher.
-// Trigger: ">dwin" (Main.qml's windowSwitcher IPC opens the launcher pre-filled).
-// handleSearch stays false so plain launcher searches do not get duplicate window rows
-// (the built-in provider already contributes those).
+// is parked on the hidden output, so the switcher only offers windows you can actually
+// see from this desktop. The global list stays reachable by typing ">win" in the
+// launcher. Trigger: ">dwin" (Main.qml's windowSwitcher IPC opens the launcher
+// pre-filled). handleSearch is on, so PLAIN launcher searches also surface scoped
+// windows; the built-in provider's global rows are turned off by the enable oneshot
+// (appLauncher.enableWindowsSearch = false in Noctalia settings), which would
+// otherwise duplicate and leak hidden-desktop windows into every search.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -20,7 +22,7 @@ Item {
 
   property string name: "Desktop Windows"
   property var launcher: null
-  property bool handleSearch: false
+  property bool handleSearch: true
   property string supportedLayouts: "list"
   property string iconMode: Settings.data.appLauncher.iconMode
 
@@ -63,9 +65,16 @@ Item {
       return [];
 
     var trimmed = query.trim();
-    if (!trimmed.startsWith(">dwin"))
-      return [];
-    var searchTerm = trimmed.substring(5).trim();
+    var searchTerm;
+    if (trimmed.startsWith(">dwin")) {
+      searchTerm = trimmed.substring(5).trim();
+    } else {
+      // Plain launcher search (handleSearch): same rule as the built-in provider,
+      // at least two characters before window rows appear.
+      if (trimmed.length < 2)
+        return [];
+      searchTerm = trimmed;
+    }
 
     const parked = parkedWorkspaceIds();
     var items = [];
@@ -87,6 +96,8 @@ Item {
                                      "limit": 10
                                    });
       items = results.map(r => r.obj);
+    } else if (!trimmed.startsWith(">dwin")) {
+      return [];
     }
 
     var launcherItems = [];
