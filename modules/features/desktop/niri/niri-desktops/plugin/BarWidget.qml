@@ -56,6 +56,10 @@ Rectangle {
     visible: root.editing
     readOnly: true
     cursorVisible: root.editing
+    // The mirror never has focus, and TextInput only RENDERS its selection while
+    // focused unless persistentSelection is on. This is what actually paints the
+    // highlight.
+    persistentSelection: true
     horizontalAlignment: TextInput.AlignHCenter
     text: root.main ? root.main.barEditText : ""
     font.family: nameLabel.font.family

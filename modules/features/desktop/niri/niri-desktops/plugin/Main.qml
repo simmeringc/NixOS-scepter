@@ -1180,6 +1180,9 @@ Item {
                 visible: pill.editing
                 readOnly: true
                 cursorVisible: pill.editing
+                // Unfocused TextInputs only render their selection with this on (the
+                // mirror never has focus); see the note in BarWidget.qml.
+                persistentSelection: true
                 horizontalAlignment: TextInput.AlignHCenter
                 text: root.barEditText
                 font.family: pillLabel.font.family
@@ -1330,15 +1333,22 @@ Item {
 
     onVisibleChanged: {
       if (visible) {
-        // Reset the mirrored selection state first: reopening an edit with the same
-        // name would otherwise produce identical selection values, no change signals,
-        // and a mirror that never shows the select-all highlight.
+        // Reset the mirrored state, apply the prefill, then PUSH the resulting values
+        // explicitly. Relying on the input's change signals is not enough: reopening
+        // an edit with the same name leaves text/selection values unchanged inside
+        // the input, no signals fire, and the mirror never paints the select-all
+        // highlight (observed live). The -1 reset guarantees the pushes below are
+        // value changes, so the mirrors always resync.
         root.barEditCursor = -1;
         root.barEditSelStart = -1;
         root.barEditSelEnd = -1;
         captureInput.text = root.barEditText;
         captureInput.forceActiveFocus();
         captureInput.selectAll();
+        root.barEditText = captureInput.text;
+        root.barEditCursor = captureInput.cursorPosition;
+        root.barEditSelStart = captureInput.selectionStart;
+        root.barEditSelEnd = captureInput.selectionEnd;
       }
     }
 
