@@ -1,0 +1,23 @@
+{
+  "id": "niri-desktops",
+  "name": "Niri Desktops",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "simmeringc",
+  "license": "MIT",
+  "repository": "https://github.com/simmeringc/NixOS-scepter",
+  "description": "macOS-Spaces-style desktops for niri: groups of workspace lanes anchored by desk:* named workspaces, with a clickable switcher strip shown in the niri overview.",
+  "tags": [
+    "Niri",
+    "System"
+  ],
+  "entryPoints": {
+    "main": "Main.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {}
+  }
+}

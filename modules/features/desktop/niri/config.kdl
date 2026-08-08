@@ -63,6 +63,17 @@ gestures {
 // mail.term ghostty stacked below the calendar).
 workspace "thunderbird"
 
+// Desktops: anchor workspaces for the niri-desktops Noctalia plugin
+// (desktop/niri/niri-desktops/). Every workspace named "desk:<label>" starts a desktop, a
+// group of workspace lanes running from its anchor down to the next anchor; lanes above
+// the first anchor (the thunderbird mail row) belong to the first desktop. Named
+// workspaces persist when empty, so a desktop always exists. Add, rename, or remove
+// desktops by editing these lines (hot-reloads on save); the keybinds under #"Desktops"
+// and the overview switcher strip pick up the change live.
+workspace "desk:1"
+workspace "desk:2"
+workspace "desk:3"
+
 // Route the mail-row windows to their workspace the moment they map during session start,
 // so they never flash onto another workspace before the script arranges them. at-startup=true
 // keeps later windows (a compose window, a manually launched Thunderbird) opening wherever
@@ -205,6 +216,26 @@ binds {
     // still receive plain horizontal scroll; only Mod+thumb-wheel moves column focus.
     Mod+WheelScrollRight { focus-column-right; }
     Mod+WheelScrollLeft  { focus-column-left; }
+
+    // #"Desktops"
+
+    // Desktops: groups of workspace lanes, anchored by the "desk:*" named workspaces
+    // declared above and managed by the niri-desktops Noctalia plugin
+    // (desktop/niri/niri-desktops/). Switching focuses the desktop's last-focused lane.
+    // The overview (Mod+D) shows a clickable switcher strip under the top bar. These go
+    // through Noctalia IPC because the plugin holds the per-desktop focus memory; the
+    // plain workspace binds above keep working even if the shell is down.
+    Mod+Ctrl+1 hotkey-overlay-title="Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "1"; }
+    Mod+Ctrl+2 hotkey-overlay-title="Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "2"; }
+    Mod+Ctrl+3 hotkey-overlay-title="Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "3"; }
+    Mod+Ctrl+Page_Down hotkey-overlay-title="Next Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "next"; }
+    Mod+Ctrl+Page_Up   hotkey-overlay-title="Previous Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "prev"; }
+    Mod+Ctrl+Shift+1 hotkey-overlay-title="Move Column to Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveColumnTo" "1"; }
+    Mod+Ctrl+Shift+2 hotkey-overlay-title="Move Column to Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveColumnTo" "2"; }
+    Mod+Ctrl+Shift+3 hotkey-overlay-title="Move Column to Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveColumnTo" "3"; }
+    // New empty lane inside the current desktop (niri only spawns lanes at the strip
+    // bottom natively; the plugin pulls the spare lane up into this desktop's region).
+    Mod+N hotkey-overlay-title="New Lane in Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "newLane"; }
 
     // #"Overview & System"
 
