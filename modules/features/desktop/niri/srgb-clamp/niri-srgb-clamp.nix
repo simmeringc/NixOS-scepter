@@ -1,31 +1,32 @@
 # Desktop-wide sRGB gamut clamp for the wide-gamut LG panel, done by patching niri to
-# program the CRTC Color Transformation Matrix (CTM). See docs/srgb-color-management_*.md
-# for the full design; this module is the §6 "patch niri" track.
+# program the KMS color pipeline. See docs/srgb-color-management_*.md for the design and
+# docs/srgb-color-management-results_07-05-26.md for the July post-mortem + resume.
 #
 # Why a patch + overlay: niri has no colour management and no way in from the outside (only
-# the DRM master may write the CTM, and niri holds it), so the clamp has to come from niri
-# itself. programs.niri (nixpkgs) installs pkgs.niri, so overriding the niri attribute in an
-# overlay is enough: the patch adds a CtmProps path mirroring niri's existing GammaProps and
-# sets the CRTC CTM at surface build (and re-applies on VT-switch). It touches only the CTM
-# property, so the GPU-side 3100K night light (GAMMA_LUT, via Noctalia -> wlsunset) keeps
-# working untouched.
+# the DRM master may write these properties, and niri holds it), so the clamp has to come
+# from niri itself. programs.niri (nixpkgs) installs pkgs.niri, so overriding the niri
+# attribute in an overlay is enough.
 #
-# PARKED 2026-07-05: built through Phase 2 and verified live in hardware, but the visible payoff is
-# marginal and the delivery is brittle, so it is disabled (host flip = false) to reset to stock niri
-# colors. The code below stays in-tree, dormant. Retro + resume guide:
-# docs/srgb-color-management-results_07-05-26.md.
+# RESUMED 2026-08-07. The July Phase 2 pipeline (DEGAMMA -> CTM -> NV_CRTC_REGAMMA) looked
+# inert because NV_CRTC_REGAMMA_LUT and GAMMA_LUT feed the SAME hardware OLUT (last writer
+# wins, per NVIDIA open-gpu-kernel-modules nvEvoSetLUTContextDma): the Noctalia night light
+# writes GAMMA_LUT right after login and silently clobbers the sRGB re-encode, while the
+# property read-back keeps showing our blob. The fixed pipeline never touches REGAMMA:
+#   DEGAMMA_LUT (sRGB decode) -> CTM (§8 gamut matrix) -> GAMMA_LUT (sRGB OETF composed
+#   with the client/night-light ramp inside niri's GammaProps::set_gamma)
+# so GAMMA_LUT has exactly one writer and the night light keeps working (its ramp is
+# composed on top of the re-encode).
 #
-# STATUS: Phase 2 (linear-light). Phase 1 (CTM only, in gamma-encoded space) was verified live and
-# byte-exact in hardware but removed only ~10% of the oversaturation on this panel, because a gamut
-# matrix applied to sRGB-encoded values barely moves the desaturating cross-channel terms. Phase 2
-# wraps the same CTM in sRGB decode/encode 1-D LUTs so the matrix acts in linear light, which lands
-# on the sRGB target: DEGAMMA_LUT (sRGB EOTF, encode->linear) -> CTM -> NV_CRTC_REGAMMA_LUT (sRGB
-# OETF, linear->encode). REGAMMA (an NVIDIA-specific CRTC prop, otherwise unused) holds the re-encode
-# so the wlsunset night light keeps GAMMA_LUT to itself. All three are set out-of-band the same way,
-# which the Phase 0 R<->B probe (and a live 1000K GAMMA_LUT flip) proved NVIDIA 595 honors.
-# EMPIRICAL: the NVIDIA REGAMMA transfer-function semantics (NV_CRTC_REGAMMA_TF {Default,Linear,PQ})
-# and pipeline order are the one unknown; TF is left at Default (LUT-applied). If the screen comes up
-# too dark, REGAMMA is not honoring the LUT under Default and TF likely needs Linear.
+# The patch reads a runtime mode file, ~/.config/niri/srgb-clamp-mode, on every apply
+# (surface build AND session resume, which a VT switch triggers), so probe modes can be
+# flipped live: write the mode, VT-switch away and back, look. No rebuild, no relogin.
+# Modes: clamp (default when the file is missing; the fix), off, phase2 (the July
+# pipeline), clamp-plane (decode via NV_PLANE_DEGAMMA_LUT, the contingency if the CRTC
+# DEGAMMA_LUT does not reach scanout), and per-stage probes ctm-swap / degamma-invert /
+# regamma-invert / plane-degamma-invert (each programs ONLY its stage with an unmissable
+# matrix/inverted ramp; unchanged screen = that stage is not live at scanout).
+# Journal: `journalctl -b 0 | grep srgb-clamp` shows the applied mode + per-stage results.
+#
 # The patch is source-only (no Cargo.lock change), so cargoHash stays valid and there is no
 # hash churn. Rebuilding niri from source costs a few minutes per build.
 #

@@ -40,13 +40,13 @@
         # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
         my.desktop.niri.colorScheme = "Gunmetal";
 
-        # sRGB gamut clamp: patch niri to program the CRTC CTM so the wide-gamut LG panel
-        # stops oversaturating sRGB content (see desktop/niri/srgb-clamp/niri-srgb-clamp.nix and
-        # docs/srgb-color-management_*.md). PARKED 2026-07-05: built through Phase 2 (linear-light)
-        # and verified live in hardware, but the visible payoff is marginal and the patch is
-        # brittle, so it is disabled to reset to stock niri colors. The implementation stays
-        # in-tree; docs/srgb-color-management-results_07-05-26.md is the retro + resume guide.
-        my.desktop.niri.srgbClamp.enable = false;
+        # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
+        # panel stops oversaturating sRGB content (see desktop/niri/srgb-clamp/niri-srgb-clamp.nix
+        # and docs/srgb-color-management_*.md). RESUMED 2026-08-07 after the July park: the root
+        # cause (NV_CRTC_REGAMMA_LUT and GAMMA_LUT share one hardware OLUT; the night light
+        # clobbered the re-encode) is fixed by composing the re-encode into GAMMA_LUT instead.
+        # Runtime probe/mode switching via ~/.config/niri/srgb-clamp-mode (no file = full clamp).
+        my.desktop.niri.srgbClamp.enable = true;
 
         # input-remapper: GUI keyboard remapper (the Karabiner-style tool). Used to work out
         # the Cmd-style copy/paste remap: record a key by pressing it in the GUI (doubles as

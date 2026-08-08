@@ -1,154 +1,188 @@
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index 5368c7e..4bfdfde 100644
+index 5368c7e..6ad56cc 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
-@@ -376,6 +376,12 @@ struct Surface {
+@@ -376,6 +376,10 @@ struct Surface {
      connector: connector::Handle,
      dmabuf_feedback: Option<SurfaceDmabufFeedback>,
      gamma_props: Option<GammaProps>,
-+    ctm_props: Option<CtmProps>,
-+    /// sRGB decode (DEGAMMA_LUT) placed before the CTM so the gamut matrix acts in linear light.
-+    degamma_props: Option<LutProps>,
-+    /// sRGB re-encode (NV_CRTC_REGAMMA_LUT) placed after the CTM. Separate from GAMMA_LUT so the
-+    /// wlsunset night light keeps GAMMA_LUT to itself.
-+    regamma_props: Option<LutProps>,
++    /// sRGB gamut clamp: the color-pipeline properties (CTM + surrounding 1-D LUT stages),
++    /// programmed out-of-band like GAMMA_LUT. Which stage gets which content is decided at
++    /// apply time by the runtime mode file (see ClampMode).
++    clamp_props: ClampProps,
      /// Gamma change to apply upon session resume.
      pending_gamma_change: Option<Option<Vec<u16>>>,
      /// Tracy frame that goes from vblank to vblank.
-@@ -401,6 +407,34 @@ struct GammaProps {
+@@ -399,6 +403,117 @@ struct GammaProps {
+     gamma_lut: property::Handle,
+     gamma_lut_size: property::Handle,
      previous_blob: Option<NonZeroU64>,
- }
- 
++    /// sRGB clamp: the last ramp a client (wlr-gamma-control, i.e. the night light) set,
++    /// BEFORE the OETF composition. Kept so the composed LUT can be rebuilt when the clamp
++    /// mode changes across a VT switch (see reapply()).
++    client_ramp: Option<Vec<u16>>,
++}
++
++/// Runtime-selected mode for the sRGB gamut clamp, read from
++/// `$XDG_CONFIG_HOME/niri/srgb-clamp-mode` on every apply. Surface build and session resume
++/// both apply, and a VT switch triggers resume, so a mode can be flipped by editing the file
++/// and VT-switching away and back: no rebuild, no relogin. Missing file = Clamp (the steady
++/// state). See docs/srgb-color-management-*.md in the nixos repo.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++enum ClampMode {
++    /// Explicitly clear every clamp property (blob 0).
++    Off,
++    /// Probe: R<->B swap matrix in the CTM (the Phase 0 probe; expect swapped colors).
++    CtmSwap,
++    /// Probe: inverted ramp in CRTC DEGAMMA_LUT; a negative image means the stage is live.
++    DegammaInvert,
++    /// Probe: inverted ramp in NV_CRTC_REGAMMA_LUT; run with the night light stopped
++    /// (GAMMA_LUT writes clobber the shared hardware OLUT).
++    RegammaInvert,
++    /// Probe: inverted ramp in NV_PLANE_DEGAMMA_LUT on the primary plane.
++    PlaneDegammaInvert,
++    /// The July 2026 pipeline: DEGAMMA decode -> CTM -> NV_CRTC_REGAMMA encode. Kept for
++    /// reference; REGAMMA shares its hardware LUT with GAMMA_LUT, so the night light
++    /// clobbers the re-encode (the reason this pipeline looked inert).
++    Phase2,
++    /// The fix: DEGAMMA decode -> CTM -> GAMMA_LUT carrying the sRGB OETF composed with the
++    /// client ramp (see GammaProps::set_gamma). Only one writer of the hardware OLUT.
++    Clamp,
++    /// Contingency: like Clamp but the decode lives in NV_PLANE_DEGAMMA_LUT, for the case
++    /// where the CRTC DEGAMMA_LUT turns out not to reach scanout.
++    ClampPlane,
++}
++
++impl ClampMode {
++    fn read() -> Self {
++        let dir = std::env::var_os("XDG_CONFIG_HOME")
++            .map(std::path::PathBuf::from)
++            .or_else(|| {
++                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
++            });
++        let mode = dir
++            .and_then(|d| std::fs::read_to_string(d.join("niri/srgb-clamp-mode")).ok())
++            .unwrap_or_default();
++        match mode.trim() {
++            "" | "clamp" => ClampMode::Clamp,
++            "off" => ClampMode::Off,
++            "ctm-swap" => ClampMode::CtmSwap,
++            "degamma-invert" => ClampMode::DegammaInvert,
++            "regamma-invert" => ClampMode::RegammaInvert,
++            "plane-degamma-invert" => ClampMode::PlaneDegammaInvert,
++            "phase2" => ClampMode::Phase2,
++            "clamp-plane" => ClampMode::ClampPlane,
++            other => {
++                warn!("srgb-clamp: unknown mode {other:?}; treating as off");
++                ClampMode::Off
++            }
++        }
++    }
++
++    /// Whether GAMMA_LUT must carry the sRGB re-encode composed with the client ramp.
++    fn encodes_in_gamma_lut(self) -> bool {
++        matches!(self, ClampMode::Clamp | ClampMode::ClampPlane)
++    }
++}
++
++/// The KMS object a clamp LUT property lives on. NVIDIA's vendor degamma properties are on
++/// planes, the standard ones on CRTCs; `set_property` is generic over both.
++#[derive(Clone, Copy)]
++enum ClampRes {
++    Crtc(crtc::Handle),
++    Plane(plane::Handle),
++}
++
 +struct CtmProps {
 +    crtc: crtc::Handle,
 +    ctm: property::Handle,
-+    /// Row-major S31.32 sign-magnitude 3x3 matrix currently programmed.
-+    matrix: [u64; 9],
 +    previous_blob: Option<NonZeroU64>,
 +}
 +
-+/// sRGB transfer curve for a 1-D CRTC LUT (DEGAMMA/REGAMMA), Phase 2 linear-light gamut mapping.
-+#[derive(Clone, Copy)]
-+enum SrgbCurve {
-+    /// sRGB EOTF: encoded -> linear (DEGAMMA, before the CTM).
++/// Content to program into a 1-D LUT stage.
++#[derive(Clone, Copy, Debug)]
++enum LutContent {
++    /// Clear the property (blob 0).
++    Clear,
++    /// sRGB EOTF: encoded -> linear (the decode before the CTM).
 +    Decode,
-+    /// sRGB OETF: linear -> encoded (REGAMMA, after the CTM).
++    /// sRGB OETF: linear -> encoded (the re-encode after the CTM).
 +    Encode,
++    /// Inverted ramp (photo negative): the "does this stage reach scanout" probe.
++    Invert,
 +}
 +
-+/// A named 1-D CRTC LUT property (e.g. DEGAMMA_LUT, NV_CRTC_REGAMMA_LUT) programmed with an sRGB
-+/// transfer curve, set out-of-band the same way as GAMMA_LUT/CTM. Grays map to grays, so this does
-+/// not tint; it only moves the CTM into linear light (docs §8 Phase 2).
++/// A named 1-D LUT property (DEGAMMA_LUT, NV_CRTC_REGAMMA_LUT, NV_PLANE_DEGAMMA_LUT) set
++/// out-of-band the same way as GAMMA_LUT/CTM. The content is chosen per apply (probe modes).
 +struct LutProps {
-+    crtc: crtc::Handle,
++    res: ClampRes,
 +    lut: property::Handle,
 +    lut_size: property::Handle,
-+    curve: SrgbCurve,
 +    previous_blob: Option<NonZeroU64>,
 +}
 +
++/// All color-pipeline handles the sRGB gamut clamp may program. Every stage a mode does not
++/// use is explicitly cleared on apply, so runtime mode switches leave no stale state.
++struct ClampProps {
++    ctm: Option<CtmProps>,
++    degamma: Option<LutProps>,
++    regamma: Option<LutProps>,
++    plane_degamma: Option<LutProps>,
+ }
+ 
  struct ConnectorProperties<'a> {
-     device: &'a DrmDevice,
-     connector: connector::Handle,
-@@ -702,6 +736,24 @@ impl Tty {
+@@ -697,11 +812,18 @@ impl Tty {
+                             if let Err(err) = res {
+                                 warn!("error applying pending gamma change: {err:?}");
+                             }
+-                        } else if let Some(gamma_props) = &surface.gamma_props {
+-                            if let Err(err) = gamma_props.restore_gamma(&device.drm) {
++                        } else if let Some(gamma_props) = &mut surface.gamma_props {
++                            // sRGB clamp: recompose instead of restoring the old blob; the
++                            // clamp mode may have changed across the VT switch.
++                            if let Err(err) = gamma_props.reapply(&device.drm) {
                                  warn!("error restoring gamma: {err:?}");
                              }
                          }
 +
-+                        if let Some(ctm_props) = &mut surface.ctm_props {
-+                            if let Err(err) = ctm_props.apply(&device.drm) {
-+                                warn!("error restoring CTM: {err:?}");
-+                            }
-+                        }
-+
-+                        if let Some(degamma_props) = &mut surface.degamma_props {
-+                            if let Err(err) = degamma_props.apply(&device.drm) {
-+                                warn!("error restoring DEGAMMA: {err:?}");
-+                            }
-+                        }
-+
-+                        if let Some(regamma_props) = &mut surface.regamma_props {
-+                            if let Err(err) = regamma_props.apply(&device.drm) {
-+                                warn!("error restoring REGAMMA: {err:?}");
-+                            }
-+                        }
++                        // sRGB clamp: re-read the mode file and re-program every stage (CRTC
++                        // props reset on VT switch, which is also what makes the mode file
++                        // live-switchable).
++                        surface.clamp_props.apply(&device.drm);
                      }
                  }
  
-@@ -1332,6 +1384,57 @@ impl Tty {
+@@ -1332,6 +1454,16 @@ impl Tty {
              debug!("couldn't reset gamma: {err:?}");
          }
  
-+        // sRGB gamut clamp (Phase 1). Program the CRTC CTM directly, the same out-of-band
-+        // path niri uses for GAMMA_LUT. Phase 0's R<->B swap test confirmed NVIDIA 595
-+        // honors a legacy-set CTM, so this now ships the real sRGB->panel gamut matrix.
-+        // CTM-only => applied in gamma space (docs §8 Phase 1); Phase 2 adds DE/REGAMMA.
-+        let mut ctm_props = {
-+            // Row-major S31.32 sign-magnitude sRGB->panel gamut matrix (docs §8; entry [2]
-+            // negative, sign bit 63 set). Both spaces D65 so row sums = 1 => grays unchanged.
-+            const CTM: [u64; 9] = [0xe1d5c98a, 0x2221fc6f, 0x8000000003f7c5f9, 0x0998e8e9, 0xf0c7d810, 0x059f3f07, 0x0397e7a4, 0x11d38686, 0xea9491d6];
-+            CtmProps::new(&device.drm, crtc, CTM)
-+                .map_err(|err| debug!("couldn't get CTM properties: {err:?}"))
-+                .ok()
-+        };
-+        if let Some(ctm_props) = &mut ctm_props {
-+            match ctm_props.apply(&device.drm) {
-+                Ok(()) => debug!("applied sRGB-clamp CTM (gamut matrix)"),
-+                Err(err) => debug!("couldn't set CTM: {err:?}"),
-+            }
-+        }
-+
-+        // sRGB gamut clamp (Phase 2). Wrap the CTM in sRGB decode/encode 1-D LUTs so the matrix
-+        // acts in linear light: DEGAMMA_LUT (encode->linear) -> CTM -> NV_CRTC_REGAMMA_LUT
-+        // (linear->encode). Gamma-space CTM alone (Phase 1) removed only ~10% of the oversaturation
-+        // on this panel; the linear-light form lands on the sRGB target. REGAMMA (not GAMMA_LUT)
-+        // holds the re-encode so the wlsunset night light keeps GAMMA_LUT untouched.
-+        let mut degamma_props =
-+            LutProps::new(&device.drm, crtc, "DEGAMMA_LUT", "DEGAMMA_LUT_SIZE", SrgbCurve::Decode)
-+                .map_err(|err| debug!("couldn't get DEGAMMA properties: {err:?}"))
-+                .ok();
-+        if let Some(degamma_props) = &mut degamma_props {
-+            match degamma_props.apply(&device.drm) {
-+                Ok(()) => debug!("applied sRGB-clamp DEGAMMA (Phase 2 sRGB decode)"),
-+                Err(err) => debug!("couldn't set DEGAMMA: {err:?}"),
-+            }
-+        }
-+
-+        let mut regamma_props = LutProps::new(
-+            &device.drm,
-+            crtc,
-+            "NV_CRTC_REGAMMA_LUT",
-+            "NV_CRTC_REGAMMA_LUT_SIZE",
-+            SrgbCurve::Encode,
-+        )
-+        .map_err(|err| debug!("couldn't get REGAMMA properties: {err:?}"))
-+        .ok();
-+        if let Some(regamma_props) = &mut regamma_props {
-+            match regamma_props.apply(&device.drm) {
-+                Ok(()) => debug!("applied sRGB-clamp REGAMMA (Phase 2 sRGB re-encode)"),
-+                Err(err) => debug!("couldn't set REGAMMA: {err:?}"),
-+            }
-+        }
++        // sRGB gamut clamp: discover the color-pipeline properties and program them per the
++        // runtime mode file (missing file = the full clamp). The working pipeline is
++        // DEGAMMA_LUT (sRGB decode) -> CTM (gamut matrix) -> GAMMA_LUT (sRGB re-encode
++        // composed with the client ramp; see GammaProps::set_gamma, which already ran above
++        // for the gamma reset). NV_CRTC_REGAMMA_LUT is NOT used for the re-encode: it shares
++        // its hardware OLUT with GAMMA_LUT, so night-light writes clobber it (the July 2026
++        // failure). Probe modes verify each stage actually reaches scanout.
++        let mut clamp_props = ClampProps::new(&device.drm, crtc);
++        clamp_props.apply(&device.drm);
 +
          let surface = device
              .drm
              .create_surface(crtc, mode, &[connector.handle()])?;
-@@ -1531,6 +1634,9 @@ impl Tty {
+@@ -1531,6 +1663,7 @@ impl Tty {
              compositor,
              dmabuf_feedback,
              gamma_props,
-+            ctm_props,
-+            degamma_props,
-+            regamma_props,
++            clamp_props,
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2690,225 @@ impl Tty {
+@@ -2584,6 +2717,420 @@ impl Tty {
      }
  }
  
 +impl CtmProps {
-+    fn new(device: &DrmDevice, crtc: crtc::Handle, matrix: [u64; 9]) -> anyhow::Result<Self> {
++    fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
 +        let mut ctm = None;
 +
 +        let props = device
@@ -177,28 +211,32 @@ index 5368c7e..4bfdfde 100644
 +        Ok(Self {
 +            crtc,
 +            ctm,
-+            matrix,
 +            previous_blob: None,
 +        })
 +    }
 +
-+    /// Program `self.matrix` onto the CRTC CTM property, freeing any blob we set before.
-+    fn apply(&mut self, device: &DrmDevice) -> anyhow::Result<()> {
++    /// Program the given matrix (None = clear) onto the CRTC CTM property, freeing any blob
++    /// we set before.
++    fn apply(&mut self, device: &DrmDevice, matrix: Option<[u64; 9]>) -> anyhow::Result<()> {
 +        let _span = tracy_client::span!("CtmProps::apply");
 +
-+        #[allow(non_camel_case_types)]
-+        #[repr(C)]
-+        #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-+        pub struct drm_color_ctm {
-+            pub matrix: [u64; 9],
-+        }
++        let blob = if let Some(matrix) = matrix {
++            #[allow(non_camel_case_types)]
++            #[repr(C)]
++            #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
++            pub struct drm_color_ctm {
++                pub matrix: [u64; 9],
++            }
 +
-+        let mut data = [drm_color_ctm { matrix: self.matrix }];
-+        let data = cast_slice_mut(&mut data);
++            let mut data = [drm_color_ctm { matrix }];
++            let data = cast_slice_mut(&mut data);
 +
-+        let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
-+            .context("error creating CTM property blob")?;
-+        let blob = NonZeroU64::new(u64::from(blob.blob_id));
++            let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
++                .context("error creating CTM property blob")?;
++            NonZeroU64::new(u64::from(blob.blob_id))
++        } else {
++            None
++        };
 +
 +        {
 +            let _span = tracy_client::span!("set_property");
@@ -247,17 +285,18 @@ index 5368c7e..4bfdfde 100644
 +impl LutProps {
 +    fn new(
 +        device: &DrmDevice,
-+        crtc: crtc::Handle,
++        res: ClampRes,
 +        lut_name: &str,
 +        size_name: &str,
-+        curve: SrgbCurve,
 +    ) -> anyhow::Result<Self> {
 +        let mut lut = None;
 +        let mut lut_size = None;
 +
-+        let props = device
-+            .get_properties(crtc)
-+            .context("error getting properties")?;
++        let props = match res {
++            ClampRes::Crtc(handle) => device.get_properties(handle),
++            ClampRes::Plane(handle) => device.get_properties(handle),
++        }
++        .context("error getting properties")?;
 +        for (prop, _) in props {
 +            let Ok(info) = device.get_property(prop) else {
 +                continue;
@@ -286,67 +325,81 @@ index 5368c7e..4bfdfde 100644
 +        let lut_size = lut_size.with_context(|| format!("missing {size_name} property"))?;
 +
 +        Ok(Self {
-+            crtc,
++            res,
 +            lut,
 +            lut_size,
-+            curve,
 +            previous_blob: None,
 +        })
 +    }
 +
 +    fn size(&self, device: &DrmDevice) -> anyhow::Result<u32> {
-+        let value = get_drm_property(device, self.crtc, self.lut_size)
-+            .context("missing LUT size property")?;
++        let value = match self.res {
++            ClampRes::Crtc(handle) => get_drm_property(device, handle, self.lut_size),
++            ClampRes::Plane(handle) => get_drm_property(device, handle, self.lut_size),
++        }
++        .context("missing LUT size property")?;
 +        Ok(value as u32)
 +    }
 +
-+    /// Build the sRGB transfer LUT at the property's advertised size and program it, freeing any
-+    /// blob we set before.
-+    fn apply(&mut self, device: &DrmDevice) -> anyhow::Result<()> {
++    /// Build the requested LUT at the property's advertised size and program it (Clear =
++    /// blob 0), freeing any blob we set before.
++    fn apply(&mut self, device: &DrmDevice, content: LutContent) -> anyhow::Result<()> {
 +        let _span = tracy_client::span!("LutProps::apply");
 +
-+        let size = self.size(device).context("error getting LUT size")? as usize;
-+        ensure!(size >= 2, "LUT size too small");
++        let blob = if matches!(content, LutContent::Clear) {
++            None
++        } else {
++            let size = self.size(device).context("error getting LUT size")? as usize;
++            ensure!(size >= 2, "LUT size too small");
 +
-+        #[allow(non_camel_case_types)]
-+        #[repr(C)]
-+        #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-+        pub struct drm_color_lut {
-+            pub red: u16,
-+            pub green: u16,
-+            pub blue: u16,
-+            pub reserved: u16,
-+        }
++            #[allow(non_camel_case_types)]
++            #[repr(C)]
++            #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
++            pub struct drm_color_lut {
++                pub red: u16,
++                pub green: u16,
++                pub blue: u16,
++                pub reserved: u16,
++            }
 +
-+        let f = match self.curve {
-+            SrgbCurve::Decode => srgb_decode,
-+            SrgbCurve::Encode => srgb_encode,
++            let f = |x: f64| match content {
++                LutContent::Decode => srgb_decode(x),
++                LutContent::Encode => srgb_encode(x),
++                LutContent::Invert => 1.0 - x,
++                LutContent::Clear => unreachable!(),
++            };
++            let mut data = (0..size)
++                .map(|i| {
++                    let x = i as f64 / (size as f64 - 1.0);
++                    let y = (f(x).clamp(0.0, 1.0) * 65535.0).round() as u16;
++                    drm_color_lut {
++                        red: y,
++                        green: y,
++                        blue: y,
++                        reserved: 0,
++                    }
++                })
++                .collect::<Vec<_>>();
++            let data = cast_slice_mut(&mut data);
++
++            let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
++                .context("error creating LUT property blob")?;
++            NonZeroU64::new(u64::from(blob.blob_id))
 +        };
-+        let mut data = (0..size)
-+            .map(|i| {
-+                let x = i as f64 / (size as f64 - 1.0);
-+                let y = (f(x).clamp(0.0, 1.0) * 65535.0).round() as u16;
-+                drm_color_lut {
-+                    red: y,
-+                    green: y,
-+                    blue: y,
-+                    reserved: 0,
-+                }
-+            })
-+            .collect::<Vec<_>>();
-+        let data = cast_slice_mut(&mut data);
-+
-+        let blob = drm_ffi::mode::create_property_blob(device.as_fd(), data)
-+            .context("error creating LUT property blob")?;
-+        let blob = NonZeroU64::new(u64::from(blob.blob_id));
 +
 +        {
 +            let _span = tracy_client::span!("set_property");
 +
 +            let blob_id = blob.map(NonZeroU64::get).unwrap_or(0);
-+            device
-+                .set_property(self.crtc, self.lut, property::Value::Blob(blob_id).into())
-+                .context("error setting LUT")
++            let res = match self.res {
++                ClampRes::Crtc(handle) => {
++                    device.set_property(handle, self.lut, property::Value::Blob(blob_id).into())
++                }
++                ClampRes::Plane(handle) => {
++                    device.set_property(handle, self.lut, property::Value::Blob(blob_id).into())
++                }
++            };
++            res.context("error setting LUT")
 +                .inspect_err(|_| {
 +                    if blob_id != 0 {
 +                        if let Err(err) = device.destroy_property_blob(blob_id) {
@@ -366,6 +419,242 @@ index 5368c7e..4bfdfde 100644
 +    }
 +}
 +
++impl ClampProps {
++    fn new(device: &DrmDevice, crtc: crtc::Handle) -> Self {
++        let ctm = CtmProps::new(device, crtc)
++            .map_err(|err| debug!("srgb-clamp: couldn't get CTM properties: {err:?}"))
++            .ok();
++        let degamma = LutProps::new(
++            device,
++            ClampRes::Crtc(crtc),
++            "DEGAMMA_LUT",
++            "DEGAMMA_LUT_SIZE",
++        )
++        .map_err(|err| debug!("srgb-clamp: couldn't get DEGAMMA properties: {err:?}"))
++        .ok();
++        let regamma = LutProps::new(
++            device,
++            ClampRes::Crtc(crtc),
++            "NV_CRTC_REGAMMA_LUT",
++            "NV_CRTC_REGAMMA_LUT_SIZE",
++        )
++        .map_err(|err| debug!("srgb-clamp: couldn't get REGAMMA properties: {err:?}"))
++        .ok();
++
++        // NVIDIA's vendor degamma lives on planes, not CRTCs; take the first primary plane of
++        // this CRTC (NVIDIA exposes one per head). If the compositor were to claim a different
++        // primary plane, the plane probe would show no effect; the handle is logged for
++        // cross-checking against the active plane.
++        let plane_degamma = match device.planes(&crtc) {
++            Ok(planes) => planes.primary.first().and_then(|plane| {
++                debug!(
++                    "srgb-clamp: primary plane for plane-degamma: {:?}",
++                    plane.handle
++                );
++                LutProps::new(
++                    device,
++                    ClampRes::Plane(plane.handle),
++                    "NV_PLANE_DEGAMMA_LUT",
++                    "NV_PLANE_DEGAMMA_LUT_SIZE",
++                )
++                .map_err(|err| {
++                    debug!("srgb-clamp: couldn't get plane DEGAMMA properties: {err:?}")
++                })
++                .ok()
++            }),
++            Err(err) => {
++                debug!("srgb-clamp: couldn't get planes: {err:?}");
++                None
++            }
++        };
++
++        Self {
++            ctm,
++            degamma,
++            regamma,
++            plane_degamma,
++        }
++    }
++
++    /// Program every stage according to the runtime mode file. Stages a mode does not use are
++    /// explicitly cleared, so mode switches (VT switch re-applies) leave no stale state.
++    /// Errors are logged, not returned: a missing stage must not break output setup.
++    fn apply(&mut self, device: &DrmDevice) {
++        let mode = ClampMode::read();
++
++        // Row-major S31.32 sign-magnitude sRGB->panel gamut matrix (docs §8; entry [2]
++        // negative, sign bit 63 set). Both spaces D65 so row sums = 1 => grays unchanged.
++        const GAMUT: [u64; 9] = [
++            0xe1d5c98a,
++            0x2221fc6f,
++            0x8000000003f7c5f9,
++            0x0998e8e9,
++            0xf0c7d810,
++            0x059f3f07,
++            0x0397e7a4,
++            0x11d38686,
++            0xea9491d6,
++        ];
++        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
++        const SWAP: [u64; 9] = [
++            0,
++            0,
++            0x1_0000_0000,
++            0,
++            0x1_0000_0000,
++            0,
++            0x1_0000_0000,
++            0,
++            0,
++        ];
++
++        use LutContent::{Clear, Decode, Encode, Invert};
++        let (ctm, degamma, regamma, plane_degamma) = match mode {
++            ClampMode::Off => (None, Clear, Clear, Clear),
++            ClampMode::CtmSwap => (Some(SWAP), Clear, Clear, Clear),
++            ClampMode::DegammaInvert => (None, Invert, Clear, Clear),
++            ClampMode::RegammaInvert => (None, Clear, Invert, Clear),
++            ClampMode::PlaneDegammaInvert => (None, Clear, Clear, Invert),
++            ClampMode::Phase2 => (Some(GAMUT), Decode, Encode, Clear),
++            ClampMode::Clamp => (Some(GAMUT), Decode, Clear, Clear),
++            ClampMode::ClampPlane => (Some(GAMUT), Clear, Clear, Decode),
++        };
++
++        debug!("srgb-clamp: applying mode {mode:?}");
++
++        if let Some(props) = &mut self.ctm {
++            match props.apply(device, ctm) {
++                Ok(()) => debug!(
++                    "srgb-clamp: CTM {}",
++                    if ctm.is_some() { "set" } else { "cleared" }
++                ),
++                Err(err) => warn!("srgb-clamp: couldn't set CTM: {err:?}"),
++            }
++        }
++        if let Some(props) = &mut self.degamma {
++            match props.apply(device, degamma) {
++                Ok(()) => debug!("srgb-clamp: DEGAMMA {degamma:?}"),
++                Err(err) => warn!("srgb-clamp: couldn't set DEGAMMA: {err:?}"),
++            }
++        }
++        if let Some(props) = &mut self.regamma {
++            match props.apply(device, regamma) {
++                Ok(()) => debug!("srgb-clamp: REGAMMA {regamma:?}"),
++                Err(err) => warn!("srgb-clamp: couldn't set REGAMMA: {err:?}"),
++            }
++        }
++        if let Some(props) = &mut self.plane_degamma {
++            match props.apply(device, plane_degamma) {
++                Ok(()) => debug!("srgb-clamp: plane DEGAMMA {plane_degamma:?}"),
++                Err(err) => warn!("srgb-clamp: couldn't set plane DEGAMMA: {err:?}"),
++            }
++        }
++    }
++}
++
++/// Build the GAMMA_LUT contents for clamp mode: the sRGB OETF (the pipeline delivers linear
++/// values to GAMMA_LUT after DEGAMMA decode + CTM), with the client's own encoded-space ramp
++/// (r,g,b thirds, e.g. the night light) applied on top via linear interpolation.
++/// `client` = None gives the plain OETF.
++fn compose_oetf_ramp(client: Option<&[u16]>, size: usize) -> anyhow::Result<Vec<u16>> {
++    ensure!(size >= 2, "gamma size too small");
++    if let Some(client) = client {
++        ensure!(client.len() == size * 3, "wrong gamma length");
++    }
++
++    let sample = |table: &[u16], pos: f64| -> u16 {
++        let pos = pos * (table.len() - 1) as f64;
++        let i0 = pos.floor() as usize;
++        let i1 = (i0 + 1).min(table.len() - 1);
++        let frac = pos - i0 as f64;
++        (f64::from(table[i0]) * (1.0 - frac) + f64::from(table[i1]) * frac).round() as u16
++    };
++
++    let mut out = vec![0u16; size * 3];
++    let (out_r, rest) = out.split_at_mut(size);
++    let (out_g, out_b) = rest.split_at_mut(size);
++    let client_rgb = client.map(|c| {
++        let (r, rest) = c.split_at(size);
++        let (g, b) = rest.split_at(size);
++        (r, g, b)
++    });
++    for i in 0..size {
++        let x = i as f64 / (size - 1) as f64;
++        let e = srgb_encode(x).clamp(0.0, 1.0);
++        if let Some((r, g, b)) = client_rgb {
++            out_r[i] = sample(r, e);
++            out_g[i] = sample(g, e);
++            out_b[i] = sample(b, e);
++        } else {
++            let v = (e * 65535.0).round() as u16;
++            out_r[i] = v;
++            out_g[i] = v;
++            out_b[i] = v;
++        }
++    }
++    Ok(out)
++}
++
  impl GammaProps {
      fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
          let mut gamma_lut = None;
+@@ -2628,6 +3175,7 @@ impl GammaProps {
+             gamma_lut,
+             gamma_lut_size,
+             previous_blob: None,
++            client_ramp: None,
+         })
+     }
+ 
+@@ -2640,6 +3188,25 @@ impl GammaProps {
+     fn set_gamma(&mut self, device: &DrmDevice, gamma: Option<&[u16]>) -> anyhow::Result<()> {
+         let _span = tracy_client::span!("GammaProps::set_gamma");
+ 
++        // sRGB clamp: remember the raw client ramp so a clamp-mode change across a VT switch
++        // can recompose (see reapply()).
++        self.client_ramp = gamma.map(|g| g.to_vec());
++
++        // When the clamp re-encodes in GAMMA_LUT, values reaching it are linear (DEGAMMA
++        // decoded them and the CTM is linear), so the LUT must apply the sRGB OETF first and
++        // the client's own encoded-space ramp on top: lut[i] = ramp[OETF(i / (N-1))]. With no
++        // client ramp the LUT is the plain OETF instead of stock niri's identity reset.
++        let composed;
++        let gamma = if ClampMode::read().encodes_in_gamma_lut() {
++            let size = self
++                .gamma_size(device)
++                .context("error getting gamma size")? as usize;
++            composed = compose_oetf_ramp(gamma, size)?;
++            Some(composed.as_slice())
++        } else {
++            gamma
++        };
++
+         let blob = if let Some(gamma) = gamma {
+             let gamma_size = self
+                 .gamma_size(device)
+@@ -2706,19 +3273,13 @@ impl GammaProps {
+         Ok(())
+     }
+ 
+-    fn restore_gamma(&self, device: &DrmDevice) -> anyhow::Result<()> {
+-        let _span = tracy_client::span!("GammaProps::restore_gamma");
+-
+-        let blob = self.previous_blob.map(NonZeroU64::get).unwrap_or(0);
+-        device
+-            .set_property(
+-                self.crtc,
+-                self.gamma_lut,
+-                property::Value::Blob(blob).into(),
+-            )
+-            .context("error setting GAMMA_LUT")?;
++    /// Re-run set_gamma with the stored client ramp, recomposing for the current clamp mode
++    /// (which may have changed across a VT switch).
++    fn reapply(&mut self, device: &DrmDevice) -> anyhow::Result<()> {
++        let _span = tracy_client::span!("GammaProps::reapply");
+ 
+-        Ok(())
++        let ramp = self.client_ramp.clone();
++        self.set_gamma(device, ramp.as_deref())
+     }
+ }
+ 

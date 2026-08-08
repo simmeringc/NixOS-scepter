@@ -1,6 +1,12 @@
 # sRGB color management on niri: results, retrospective, and handoff
 
-> **Status: PARKED (2026-07-05).** The clamp was built through Phase 2 (linear-light gamut
+> **Status: RESUMED (2026-08-07).** See §11 below: the July failure has a root cause (the
+> NV_CRTC_REGAMMA_LUT re-encode shares its hardware OLUT with GAMMA_LUT and was clobbered
+> by the night light seconds after login), the patch was reworked with runtime-selectable
+> probe modes, and the fixed pipeline composes the re-encode into GAMMA_LUT instead.
+> Sections 1-10 below are the July retrospective, kept as-is for the record.
+>
+> **Status as of 2026-07-05 was: PARKED.** The clamp was built through Phase 2 (linear-light gamut
 > matrix), verified live and byte-exact in hardware, but the visible result is unsatisfying
 > and the implementation is brittle. We have **disabled it and reset the desktop to stock
 > niri colors** (and reverted the Ghostty app-level clamp) to get a clean baseline. All the
@@ -277,3 +283,67 @@ In rough priority order:
   light (Phase 2) is required.
 - **Pipeline:** `DEGAMMA_LUT` (sRGB EOTF, decode) → `CTM` (gamut) → `NV_CRTC_REGAMMA_LUT`
   (sRGB OETF, encode). Night light stays on `GAMMA_LUT` (independent).
+
+---
+
+## 11. Resumption (2026-08-07): root cause found, pipeline reworked
+
+Re-read with fresh eyes plus a source dive into NVIDIA's open-gpu-kernel-modules
+(595.58.03: `nvkms-evo.c`, `nvkms-evo3.c`, `nvidia-drm-crtc.c`), this session established:
+
+**Root cause of "Phase 2 looked inert": `NV_CRTC_REGAMMA_LUT` and `GAMMA_LUT` feed the SAME
+hardware OLUT.** There is one output LUT per head. The standard `GAMMA_LUT` reaches it via
+the legacy path, `NV_CRTC_REGAMMA_LUT` via a separate "override" path, and
+`nvEvoSetLUTContextDma()` overwrites the OLUT with the legacy surface whenever legacy LUT
+state changes: last writer wins, nothing composes them. The Noctalia night light (wlsunset,
+forced 3100K, always on) writes `GAMMA_LUT` right after login, so our sRGB re-encode was
+silently discarded seconds after niri applied it. Crucially, the CRTC **property read-back
+still shows our blob**, which is exactly why §3's `drm_info` "verification" passed: a set
+blob proves the driver stored it, not that hardware scans it out.
+
+**The §3 logic hole.** "Screen not dark under TF=Default" only ruled out (DEGAMMA live +
+re-encode missing). It is equally consistent with BOTH 1-D LUT stages being inert at
+scanout, which degrades the pipeline to exactly Phase 1 (gamma-space CTM, ~10% effect,
+"looks unchanged") — matching every July observation. Whether the CRTC `DEGAMMA_LUT`
+reaches scanout on Blackwell/595 has, additionally, essentially no real-world consumers
+(KWin/Mutter do color in shaders), so it remains empirically open. NVIDIA's own vendor
+degamma properties are per-plane (`NV_PLANE_DEGAMMA_*` program the window ILUT), which is
+the contingency slot if the CRTC path proves dead.
+
+**The rework (patch v2, committed with this doc update):**
+
+- **Runtime mode file** `~/.config/niri/srgb-clamp-mode`, read on every apply (surface
+  build and session resume; a VT switch triggers resume and CRTC props reset across it).
+  Test loop: write mode, VT-switch away/back, look. No rebuild, no relogin. Missing file =
+  `clamp`.
+- **Probe modes**, each programming ONLY its stage with an unmissable value and clearing
+  the rest: `ctm-swap` (R↔B), `degamma-invert`, `regamma-invert` (night light must be
+  quiesced), `plane-degamma-invert`. An unchanged screen = that stage does not reach
+  scanout. This is the §7.1 "extreme-value test" the CTM got in Phase 0, now for every
+  stage.
+- **The fixed pipeline (`clamp` mode):** `DEGAMMA_LUT` (sRGB decode) → `CTM` (§8 matrix) →
+  `GAMMA_LUT` carrying the sRGB OETF **composed with the client ramp** inside
+  `GammaProps::set_gamma` (`lut[i] = ramp[OETF(i/(N-1))]`, linear interpolation; plain OETF
+  when no client ramp). `NV_CRTC_REGAMMA_LUT` is abandoned: `GAMMA_LUT` gets exactly one
+  writer, and the night light keeps working because its ramp is composed on top of the
+  re-encode. `clamp-plane` is the same with the decode in `NV_PLANE_DEGAMMA_LUT`
+  (contingency for a dead CRTC DEGAMMA).
+- Journal: `journalctl -b 0 | grep srgb-clamp` shows the applied mode and per-stage
+  results on every login/resume.
+
+**Probe results (2026-08-07): pending — to be filled in after the probe session.**
+
+| Probe | Expected if live | Observed | Verdict |
+|---|---|---|---|
+| `ctm-swap` | R/B swapped desktop | — | — |
+| `degamma-invert` | negative image | — | — |
+| `regamma-invert` (night light off) | negative image | — | — |
+| `regamma-invert` + night light back on | negative vanishes (clobber live) | — | — |
+| `plane-degamma-invert` | negative image | — | — |
+
+**Verification plan for the final clamp** (the clean A/B §4 lacked): Chrome launched with
+`--force-color-profile=display-p3` renders sRGB content correctly for this ~P3 panel at
+the app level. With clamp `off`, P3-Chrome next to plain Chrome shows the reference vs the
+oversaturated rendering; with clamp on, plain apps should match the reference (and
+P3-Chrome goes double-corrected, expected). Anchor: the desktop should look like the old
+palette-baked Ghostty did.
