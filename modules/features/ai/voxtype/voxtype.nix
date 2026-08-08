@@ -15,6 +15,9 @@
 #      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
 #      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
 #      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
+#      A second trigger: holding the MIDDLE MOUSE BUTTON for 1s (middle-mouse-ptt.py,
+#      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
+#      no hold-threshold concept). Short middle clicks are untouched.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
 #      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
 #      strip-model-punctuation patch below, so punctuation is dictated ("period",
@@ -163,6 +166,20 @@
           done
         '';
       };
+
+      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 1s to dictate.
+      # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
+      # off the shelf does "only when held past a threshold". Caveats in the .py header.
+      middleMousePtt = pkgs.writeShellApplication {
+        name = "voxtype-middle-ptt";
+        runtimeInputs = [
+          voxtype
+          (pkgs.python3.withPackages (ps: [ ps.evdev ]))
+        ];
+        text = ''
+          exec python3 ${./middle-mouse-ptt.py}
+        '';
+      };
     in
     {
       config = lib.mkIf (osConfig.my.roles.graphical or false) {
@@ -173,6 +190,20 @@
         # it once at startup: `systemctl --user restart voxtype` after editing.
         xdg.configFile."voxtype/config.toml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/voxtype/config.toml";
+
+        systemd.user.services.voxtype-middle-ptt = {
+          Unit = {
+            Description = "Middle-mouse hold-to-talk trigger for voxtype";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "voxtype.service" ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            ExecStart = "${middleMousePtt}/bin/voxtype-middle-ptt";
+            Restart = "on-failure";
+            RestartSec = 3;
+          };
+        };
 
         systemd.user.services.voxtype-duck = {
           Unit = {
