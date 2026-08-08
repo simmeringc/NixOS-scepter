@@ -37,8 +37,15 @@ sample_rate = 16000
 max_duration_secs = 120 # safety cap on one held recording
 
 [audio.feedback]
-enabled = true # audible start/stop cues; note they also beep on shortcut-length Ctrl presses
-theme = "subtle"
+# Custom theme recreating OpenWhispr's cue (the beep the user liked): an ascending
+# C5->E5 sine "ding-ding" on press, plus the descending D5->A4 counterpart on release
+# that OpenWhispr defined but never played (the missing "lift off" sound). Synthesized
+# from the exact oscillator parameters found in OpenWhispr's bundled JS (frequencies
+# [523.25,659.25]/[587.33,440], 90ms notes 115ms apart, 15ms attack, gain 0.2); wav
+# files live beside this config in sounds/. Cues also beep on shortcut-length Ctrl
+# presses, the accepted cost of Ctrl as PTT.
+enabled = true
+theme = "/home/simmeringc/nixos/modules/features/ai/voxtype/sounds"
 volume = 0.7
 
 # The recording waveform overlay (voxtype-osd-gtk4, built via the package override in
