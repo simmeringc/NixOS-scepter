@@ -346,10 +346,27 @@ diagnostic instead of confusing):
 | Probe | Expected if live | Observed | Verdict |
 |---|---|---|---|
 | `ctm-swap` | R/B swapped desktop | R/B swapped (2026-08-08) | PASS: CTM live at scanout |
-| `degamma-invert` | negative image | — | — |
-| `regamma-invert` (night light off) | negative image | — | — |
-| `regamma-invert` + night light back on | negative vanishes (clobber live) | — | — |
-| `plane-degamma-invert` | negative image | — | — |
+| `degamma-invert` | negative image | negative image (2026-08-08) | PASS: CRTC DEGAMMA live at scanout |
+| `regamma-invert` (night light off) | negative image | negative image (2026-08-08) | PASS: REGAMMA override live at scanout |
+| `regamma-invert` + night light back on | negative vanishes (clobber live) | negative persisted across a clean wlsunset restart (no VT hop; read-back: REGAMMA blob 152 and GAMMA_LUT blob 154 both set, invert scans out) | REFUTED: REGAMMA has priority over GAMMA_LUT while set, not last-writer-wins |
+| `plane-degamma-invert` | negative image | not run | skipped: CRTC DEGAMMA passed, contingency unneeded |
+
+**Probe-session findings (2026-08-08).** The clobber story from the §11 source dive is wrong
+in direction: with both properties holding blobs, hardware scans out the
+`NV_CRTC_REGAMMA_LUT` override and ignores `GAMMA_LUT` (verified live: killing and
+restarting wlsunset produced two fresh GAMMA_LUT writes while `regamma-invert` was set,
+and the screen stayed negative with no re-apply in the journal; a first attempt at this
+observation was contaminated by a VT hop at 03:17:26 that re-asserted the invert after
+wlsunset's write). Two consequences:
+
+- The v2 design conclusion stands, for the reverse reason: `GAMMA_LUT` must be the single
+  OLUT writer not because night light would clobber a REGAMMA re-encode, but because a set
+  REGAMMA would silently kill night light (its GAMMA_LUT writes never reach scanout).
+- The July "Phase 2 looked inert" observation is REOPENED: night-light clobber cannot
+  explain it (REGAMMA would have won). Since the warm tint was never reported missing in
+  July, the likely story is that v1 never got its REGAMMA blob live at all (wrong
+  format/CRTC/ordering, or the set silently failed). Archaeology only; nothing in v2
+  depends on it.
 
 ### §11.1 Handoff: exact state + the probe procedure (written 2026-08-08, pre-reboot)
 
