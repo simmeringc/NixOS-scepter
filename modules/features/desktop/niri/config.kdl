@@ -124,11 +124,14 @@ binds {
     // or the popup opens empty. Safe from the mac-keys xremap layer: its Super+<key>
     // rules are exact_match, so the Alt variant passes through to the compositor.
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
-    // Window switcher: a searchable menu of every open window by title, for jumping between
+    // Window switcher: a searchable menu of open windows by title, for jumping between
     // many shells/windows by context. Each idle shell's title is its directory (see the title
     // setup in dev/shell/zsh.nix), so the list reads as a directory menu; type to filter,
     // Enter to focus. Complements Mod+D (the spatial overview) with a text/keyboard menu.
-    Mod+Tab hotkey-overlay-title="Window Switcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "windows"; }
+    // Scoped to the CURRENT desktop via the niri-desktops plugin (its ">dwin" launcher
+    // provider skips windows parked on hidden desktops); type ">win" in the launcher for
+    // the old global list.
+    Mod+Tab hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
     // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri

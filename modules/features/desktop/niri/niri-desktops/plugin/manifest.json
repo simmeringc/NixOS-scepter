@@ -13,7 +13,8 @@
   ],
   "entryPoints": {
     "main": "Main.qml",
-    "barWidget": "BarWidget.qml"
+    "barWidget": "BarWidget.qml",
+    "launcherProvider": "DesktopWindowsProvider.qml"
   },
   "dependencies": {
     "plugins": []

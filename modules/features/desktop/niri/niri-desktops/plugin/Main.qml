@@ -35,6 +35,7 @@ import Quickshell.Wayland
 import Quickshell.Niri
 import qs.Commons
 import qs.Services.Compositor
+import qs.Services.UI
 import qs.Widgets
 
 Item {
@@ -777,6 +778,24 @@ Item {
 
     function renameCurrent(): void {
       root.openRenamePopup();
+    }
+
+    // Desktop-scoped window switcher (Mod+Tab): the launcher in ">dwin" mode, which is
+    // this plugin's DesktopWindowsProvider. Same toggle semantics as Noctalia's own
+    // "launcher windows" IPC: open in mode, close if already in mode, retarget if the
+    // launcher is open in another mode.
+    function windowSwitcher(): void {
+      if (!root.pluginApi)
+        return;
+      root.pluginApi.withCurrentScreen(screen => {
+                                         const st = PanelService.getLauncherSearchText(screen);
+                                         if (!PanelService.isLauncherOpen(screen))
+                                           PanelService.openLauncherWithSearch(screen, ">dwin ");
+                                         else if (st.startsWith(">dwin"))
+                                           PanelService.closeLauncher(screen);
+                                         else
+                                           PanelService.setLauncherSearchText(screen, ">dwin ");
+                                       });
     }
   }
 

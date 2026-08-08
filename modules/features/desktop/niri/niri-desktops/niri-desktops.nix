@@ -130,6 +130,8 @@
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/Main.qml";
         xdg.configFile."noctalia/plugins/niri-desktops/BarWidget.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/BarWidget.qml";
+        xdg.configFile."noctalia/plugins/niri-desktops/DesktopWindowsProvider.qml".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/DesktopWindowsProvider.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as noctalia-cheatsheet in
         # niri-keybind-cheatsheet.nix): runs once the shell is up, re-runs on restart.
