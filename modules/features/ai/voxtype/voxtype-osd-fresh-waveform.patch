@@ -1,11 +1,20 @@
-Start every recording with a clean waveform.
+Start every recording with a clean, non-zooming waveform.
 
-The gtk4 OSD keeps its FrameRing and held peak across sessions, so a
-new recording shows the previous take's tail. Clearing only when the
-overlay hides is not enough: a quick re-press within the idle window
-re-shows the overlay without ever hiding. Detect a new session by the
-gap in the audio frame stream (frames only flow while recording) and
-wipe the ring and peak before pushing the first frame.
+Two fixes to the gtk4 OSD:
+
+1. The FrameRing and held peak survive across sessions, so a new
+   recording shows the previous take's tail. Detect a new session by a
+   >0.3s gap in the audio frame stream (frames only flow while
+   recording) and wipe both before pushing the first frame. Clearing
+   only when the overlay hides is not enough: a quick re-press within
+   the idle window re-shows the overlay without ever hiding.
+
+2. draw_waveform passed the whole ring to project_envelope, which
+   stretches however many frames exist across the full width; while the
+   ring refills after a clear, the mapping compresses continuously and
+   reads as a zoom. Right-anchor a fixed 3s window instead: an
+   underfilled ring claims only its proportional share of columns at
+   the right edge and grows in over the flat centerline.
 
 --- a/src/bin/voxtype_osd_gtk4.rs
 +++ b/src/bin/voxtype_osd_gtk4.rs
@@ -20,7 +29,7 @@ wipe the ring and peak before pushing the first frame.
 +                let new_session = state
 +                    .last_frame_at
 +                    .lock()
-+                    .map(|t| t.elapsed().as_secs_f32() > 0.75)
++                    .map(|t| t.elapsed().as_secs_f32() > 0.3)
 +                    .unwrap_or(false);
 +                if new_session {
 +                    if let Ok(mut r) = state.ring.lock() {
@@ -33,3 +42,37 @@ wipe the ring and peak before pushing the first frame.
                  if let Ok(mut r) = state.ring.lock() {
                      r.push(frame);
                  }
+@@ -554,7 +571,14 @@
+         Ok(r) => r.iter().collect(),
+         Err(_) => return,
+     };
+-    let cols = project_envelope(&frames, n_columns);
++    // Fixed 3s window, right-anchored: an underfilled ring claims only its
++    // share of columns at the right edge, over a flat centerline. Without
++    // this, project_envelope stretches however many frames exist across the
++    // full width, so the waveform visibly "zooms" while the ring refills
++    // after a between-sessions clear.
++    let filled_cols = ((frames.len() * n_columns) / DEFAULT_RING_DEPTH).min(n_columns);
++    let wave_x = x + (n_columns - filled_cols) as f64;
++    let cols = project_envelope(&frames, filled_cols);
+ 
+     let mid = y + h * 0.5;
+     let half = h * 0.5;
+@@ -571,7 +595,7 @@
+     cr.new_path();
+     // Top edge.
+     for (i, col) in cols.iter().enumerate() {
+-        let px = x + i as f64 + 0.5;
++        let px = wave_x + i as f64 + 0.5;
+         let py = mid - sample_to_pixels(col.max, half, gain);
+         if i == 0 {
+             cr.move_to(px, py);
+@@ -581,7 +605,7 @@
+     }
+     // Bottom edge, right-to-left.
+     for (i, col) in cols.iter().enumerate().rev() {
+-        let px = x + i as f64 + 0.5;
++        let px = wave_x + i as f64 + 0.5;
+         let py = mid - sample_to_pixels(col.min, half, gain);
+         cr.line_to(px, py);
+     }

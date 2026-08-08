@@ -62,7 +62,15 @@ height_px = 36
 spoken_punctuation = true
 
 [output]
-mode = "type" # inject at the cursor (lands on dotool/ydotool under niri, see voxtype.nix)
+# "paste" so the whole transcription lands at once (clipboard + one paste keystroke)
+# instead of the character-by-character typing effect of mode = "type". Costs: each
+# dictation overwrites the clipboard (cliphist keeps history, so nothing is lost), and
+# the paste keystroke must be one most apps accept.
+mode = "paste"
+# shift+insert over the ctrl+v default: terminals treat ctrl+v as a literal control
+# character, while shift+insert pastes in terminals AND GTK/Qt apps (upstream's own
+# "universal paste" recommendation).
+paste_keys = "shift+insert"
 fallback_to_clipboard = true # if injection fails, the text is at least on the clipboard
 
 [output.notification]
