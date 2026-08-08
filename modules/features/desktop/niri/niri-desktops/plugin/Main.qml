@@ -1170,8 +1170,9 @@ Item {
               }
 
               // Mirror of the exclusive-grab capture editor (see Main's rename state):
-              // readOnly, forced caret, Qt-default blue selection. Identical mechanism
-              // and look to the bar pill's in-place editor.
+              // readOnly, forced caret, identical mechanism and look to the bar pill's
+              // in-place editor. Selection is the config's canonical light blue,
+              // Catppuccin Mocha #89b4fa (see the note in BarWidget.qml).
               TextInput {
                 id: stripMirror
                 anchors.centerIn: parent
@@ -1184,9 +1185,11 @@ Item {
                 font.family: pillLabel.font.family
                 font.pointSize: pillLabel.font.pointSize
                 color: Color.mOnSurface
+                selectionColor: "#89b4fa"
+                selectedTextColor: "#11111b"
 
                 function syncFromMain() {
-                  if (!pill.editing)
+                  if (!pill.editing || root.barEditCursor < 0)
                     return;
                   cursorPosition = root.barEditCursor;
                   if (root.barEditSelStart !== root.barEditSelEnd)
@@ -1196,6 +1199,7 @@ Item {
                 }
 
                 onTextChanged: syncFromMain()
+                onVisibleChanged: syncFromMain()
 
                 Connections {
                   target: root
@@ -1326,6 +1330,12 @@ Item {
 
     onVisibleChanged: {
       if (visible) {
+        // Reset the mirrored selection state first: reopening an edit with the same
+        // name would otherwise produce identical selection values, no change signals,
+        // and a mirror that never shows the select-all highlight.
+        root.barEditCursor = -1;
+        root.barEditSelStart = -1;
+        root.barEditSelEnd = -1;
         captureInput.text = root.barEditText;
         captureInput.forceActiveFocus();
         captureInput.selectAll();

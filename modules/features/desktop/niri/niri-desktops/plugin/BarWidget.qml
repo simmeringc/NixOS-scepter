@@ -45,9 +45,10 @@ Rectangle {
 
   // The in-place editor: renders the capture input's state 1:1. readOnly because keys
   // never arrive here; cursorVisible forces the caret despite the lack of focus.
-  // Selection colors are left at Qt defaults on purpose: that is the same blue
-  // highlight the overview strip editor shows, and it is what makes this read as a
-  // real focused text field.
+  // Selection highlight is the config's canonical blue, Catppuccin Mocha #89b4fa (the
+  // GTK theme accent, also shipped as the Catppuccin-Blue Noctalia scheme accent in
+  // noctalia-colorschemes.nix), with dark Catppuccin crust text on top: lighter and
+  // friendlier than Qt's default dark steel blue.
   TextInput {
     id: mirrorInput
     anchors.centerIn: parent
@@ -60,9 +61,11 @@ Rectangle {
     font.family: nameLabel.font.family
     font.pointSize: nameLabel.font.pointSize
     color: Color.mOnSurface
+    selectionColor: "#89b4fa"
+    selectedTextColor: "#11111b"
 
     function syncFromMain() {
-      if (!root.editing || !root.main)
+      if (!root.editing || !root.main || root.main.barEditCursor < 0)
         return;
       cursorPosition = root.main.barEditCursor;
       if (root.main.barEditSelStart !== root.main.barEditSelEnd)
@@ -74,6 +77,7 @@ Rectangle {
     // Text binding updates reset the local caret and clear the selection, so every
     // change reapplies both from the capture input's mirrored state.
     onTextChanged: syncFromMain()
+    onVisibleChanged: syncFromMain()
 
     Connections {
       target: root.main
