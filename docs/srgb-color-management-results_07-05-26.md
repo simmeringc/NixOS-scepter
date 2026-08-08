@@ -351,6 +351,39 @@ diagnostic instead of confusing):
 | `regamma-invert` + night light back on | negative vanishes (clobber live) | — | — |
 | `plane-degamma-invert` | negative image | — | — |
 
+### §11.1 Handoff: exact state + the probe procedure (written 2026-08-08, pre-reboot)
+
+**State right now:** patch v2 committed (`d985993`, docs `2ae6e3e`), generation switched, so
+the NEXT login (or reboot) runs the patched niri. `~/.config/niri/srgb-clamp-mode` contains
+`off`, so the desktop starts stock-looking. Nothing else is pending; the probe session below
+is the next action. A fresh Claude session should read §11 + this section and pick up here.
+
+**The loop for every test:** write the mode, then VT-hop (Ctrl+Alt+F2 away, Ctrl+Alt+F1
+back; the session is on tty1). The VT hop makes niri re-read the mode file and re-program
+everything. No rebuild, no relogin. Panic button at any time:
+`echo off > ~/.config/niri/srgb-clamp-mode` + VT hop = stock colors.
+
+1. **After first login:** `journalctl -b 0 | grep srgb-clamp` should show
+   `applying mode Off` plus per-stage "cleared" lines, and which properties were found
+   (CTM, DEGAMMA, REGAMMA, plane DEGAMMA + the primary plane handle).
+2. `echo ctm-swap > ~/.config/niri/srgb-clamp-mode` + VT hop. Expect red/blue swapped
+   (sanity; this probe passed in July).
+3. `echo degamma-invert > ~/.config/niri/srgb-clamp-mode` + VT hop. Negative image =
+   CRTC DEGAMMA reaches scanout. Unchanged = the July suspect confirmed dead.
+4. Night light OFF in Noctalia, then `echo regamma-invert > ...` + VT hop. Negative =
+   REGAMMA override live while GAMMA_LUT is quiet. Then night light back ON: negative
+   vanishing = the OLUT clobber watched live (July root cause confirmed).
+5. Only if (3) was unchanged: `echo plane-degamma-invert > ...` + VT hop.
+6. Finale: `echo clamp > ...` + VT hop. Read the result against the failure-signature
+   table above (correct look / unchanged / washed-out => clamp-plane / dark).
+
+**Afterwards:** fill in the probe table above, then run the A/B (Chrome
+`--force-color-profile=display-p3` vs plain, plus the TradingView chart), decide
+clamp vs clamp-plane as the steady state, and update this doc + the module header +
+the memory file with the outcome. If NEITHER degamma probe shows anything, stop:
+the KMS route is dead on this driver and the decision is shader-clamp patch vs
+kernel 6.19 + driver 610 colorops (see the research summary in git history / §7).
+
 **Verification plan for the final clamp** (the clean A/B §4 lacked): Chrome launched with
 `--force-color-profile=display-p3` renders sRGB content correctly for this ~P3 panel at
 the app level. With clamp `off`, P3-Chrome next to plain Chrome shows the reference vs the
