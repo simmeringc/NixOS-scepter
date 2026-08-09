@@ -42,13 +42,21 @@
           # are per-skill symlinks, not one directory symlink. Only the server *entry* (URL,
           # transport) is declared: OAuth consent runs in-app per machine via /mcp and the
           # token stays in Claude Code's own state, never in Nix.
-          # (mcp-nixos joins this list when build order step 2 lands; see README.md §7.)
           mcpServers = {
             # Fastmail's official hosted MCP (mail, calendar, contacts over JMAP).
             # Remote server, so nothing runs locally and there is nothing to update.
             fastmail = {
               type = "http";
               url = "https://api.fastmail.com/mcp";
+            };
+
+            # Live NixOS/HM/nixpkgs option and package lookup (README.md §7 step 2,
+            # landed 08-08-26): the agent queries real option names before writing
+            # them instead of building the system to spell-check its memory. Local
+            # stdio server from nixpkgs, version-pinned like everything else.
+            mcp-nixos = {
+              type = "stdio";
+              command = lib.getExe pkgs.mcp-nixos;
             };
           };
 
