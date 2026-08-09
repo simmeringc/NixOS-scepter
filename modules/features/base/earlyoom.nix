@@ -3,7 +3,7 @@
 # watches free memory and kills the single worst offender first, so the session stays
 # responsive. Thresholds are deliberately conservative (act only in the true
 # death-spiral zone): the user-level ram-alert notifier (monitoring/ram-alert.nix)
-# warns at 15% so a human can intervene long before this fires. zram (base/zram.nix)
+# warns at 10% so a human can intervene long before this fires. zram (base/zram.nix)
 # pushes the danger zone further out. Merges into modules.nixos.base.
 {
   flake.modules.nixos.base = {
