@@ -63,10 +63,12 @@
     }:
     let
       # Only meaningful with a graphical session for the notification. Reads the system
-      # toggle; defaults to enabled so a non-NixOS standalone HM build still gets the
-      # check as long as the (stubbed) roles say graphical.
-      enabled =
-        (osConfig.my.security.storeVerify.enable or true) && (osConfig.my.roles.graphical or false);
+      # toggle with the standard `or false` polarity (README.md §5.4): every security
+      # feature is opt-in on the standalone path, this one included. (It briefly
+      # defaulted on there; superseded for consistency, flip it explicitly if a
+      # non-NixOS machine wants the drift check.) my.roles needs no `or`: the stub
+      # always carries it.
+      enabled = (osConfig.my.security.storeVerify.enable or false) && osConfig.my.roles.graphical;
 
       driftCheck = pkgs.writeShellApplication {
         name = "dotfile-drift-check";

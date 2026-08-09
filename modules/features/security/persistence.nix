@@ -35,7 +35,8 @@
       ...
     }:
     let
-      enabled = (osConfig.my.security.persistence.enable or false) && (osConfig.my.roles.cli or true);
+      # No `or` on my.roles: the standalone stub always carries it (README.md §5.4).
+      enabled = (osConfig.my.security.persistence.enable or false) && osConfig.my.roles.cli;
 
       # User persistence surfaces to watch LIVE (instant alerts). Deliberately ONLY the
       # surfaces that Home Manager and rebuilds do NOT touch, so a notification always

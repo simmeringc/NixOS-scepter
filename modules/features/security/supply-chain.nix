@@ -50,7 +50,8 @@
       ...
     }:
     let
-      enabled = (osConfig.my.security.supplyChain.enable or false) && (osConfig.my.roles.cli or true);
+      # No `or` on my.roles: the standalone stub always carries it (README.md §5.4).
+      enabled = (osConfig.my.security.supplyChain.enable or false) && osConfig.my.roles.cli;
     in
     {
       config = lib.mkIf enabled {
