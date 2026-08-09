@@ -1,0 +1,86 @@
+Recompute the centered OSD margin on every show, not once at build.
+
+Centered positions (bottom-center, top-center) place the overlay at
+top_margin x monitor height, but build_window queries the height exactly
+once, at daemon startup. At a cold-boot login that query can run before
+GDK has enumerated any monitor, so focused_monitor_height_px() returns
+None and the 1080 fallback kicks in. On a 1440-logical display that
+parks the overlay at 66% of screen height instead of 85%, for the whole
+session (verified by pixel measurement 2026-08-09: top at 948 logical
+after a cold boot, 1254 after a daemon restart).
+
+Split the margin computation into apply_centered_top_margin() and call
+it again on each hide->show transition. By the time audio frames flow
+the monitor list is always populated, so the first recording of a
+session self-corrects. This also picks up monitor hotplug and scale
+changes between recordings.
+
+--- a/src/bin/voxtype_osd_gtk4.rs
++++ b/src/bin/voxtype_osd_gtk4.rs
+@@ -316,6 +316,23 @@
+     None
+ }
+ 
++/// Set the fractional top margin for a centered position. Split out of
++/// `build_window` and re-run on every show transition: at a cold-boot
++/// login the build-time query can run before GDK has enumerated any
++/// monitor, which sends `focused_monitor_height_px` to its 1080 fallback
++/// and parks the overlay mid-screen on taller displays. By the time audio
++/// frames flow and the overlay shows, the monitor list is populated and
++/// the margin resolves against the real height. Also picks up monitor
++/// hotplug and scale changes between recordings for free.
++fn apply_centered_top_margin(window: &ApplicationWindow, top_margin: f32) {
++    // Falls back to a conservative 1080 if the display can't be queried
++    // (extremely rare on Wayland-only systems where layer-shell is
++    // supported at all).
++    let monitor_height = focused_monitor_height_px().unwrap_or(1080);
++    let top_px = (top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
++    window.set_margin(Edge::Top, top_px);
++}
++
+ /// Build the GTK window, attach layer-shell config, mount the DrawingArea,
+ /// and start the redraw tick.
+ fn build_window(app: &Application, cfg: &OsdConfig, palette: Palette, state: Arc<SharedState>) {
+@@ -347,19 +364,12 @@
+     );
+ 
+     if centered {
+-        // Resolve monitor height to translate the fractional offset into
+-        // pixels. Falls back to a conservative 1080 if the display can't be
+-        // queried (extremely rare on Wayland-only systems where layer-shell
+-        // is supported at all).
+-        let monitor_height = focused_monitor_height_px().unwrap_or(1080);
+-        let top_px = (cfg.top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
+-
+         window.set_anchor(Edge::Top, true);
+         window.set_anchor(Edge::Bottom, false);
+         // Don't anchor Left/Right -> layer shell auto-centers horizontally.
+         window.set_anchor(Edge::Left, false);
+         window.set_anchor(Edge::Right, false);
+-        window.set_margin(Edge::Top, top_px);
++        apply_centered_top_margin(&window, cfg.top_margin);
+     } else {
+         // Corner positions: legacy anchor + uniform pixel margin behavior.
+         let (anchor_top, anchor_bottom, anchor_left, anchor_right) = match cfg.position {
+@@ -418,6 +428,8 @@
+     let redraw_state = state.clone();
+     let redraw_area = drawing_area.clone();
+     let redraw_window = window.clone();
++    let show_centered = centered;
++    let show_top_margin = cfg.top_margin;
+     let last_drawn_seq = Cell::new(0u64);
+     // Tracks GTK visibility. Starts true because `window.present()` below maps
+     // the surface, the first tick's idle check then hides it.
+@@ -447,6 +459,12 @@
+                 cur_seq,
+                 last_at.elapsed().as_secs_f32()
+             );
++            // Refresh the fractional margin in case the build-time query
++            // ran before GDK saw any monitor (cold-boot login) or the
++            // monitor layout changed since the last recording.
++            if show_centered {
++                apply_centered_top_margin(&redraw_window, show_top_margin);
++            }
+             redraw_window.set_visible(true);
+             visible.set(true);
+         }

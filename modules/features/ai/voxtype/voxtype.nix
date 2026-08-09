@@ -99,10 +99,15 @@
         #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
         #    starts (detected by the gap in the frame stream), so each press starts with
         #    a clean meter even on a quick re-press while the overlay is still visible.
+        #  - osd-late-monitor-height: recompute the bottom-center margin on every show
+        #    instead of once at build. At cold-boot login GDK can report no monitors
+        #    yet, so the one-shot query fell back to assuming a 1080-tall screen and
+        #    parked the overlay mid-screen for the whole session.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
           ./voxtype-osd-fresh-waveform.patch
+          ./voxtype-osd-late-monitor-height.patch
         ];
       });
 
