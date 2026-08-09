@@ -1,12 +1,20 @@
 # sRGB color management on niri: results, retrospective, and handoff
 
-> **Status: REGRESSED (2026-08-08 evening) — scanout-dead boot, pickup procedure in
-> §11.3.** The 15:00 boot stores every color prop correctly (contents verified
+> **Status: WORKING + MITIGATED (2026-08-08 night) — the §11.3 regression is explained
+> and fenced, see §11.4.** Some boots come up "born dead": every color prop stored
+> correctly but inert at scanout (clamp, night light, probes all invisible). No runtime
+> event kills a live pipeline; the 15:00 boot was born dead too and only noticed hours
+> later. VT-switch restore does not re-arm the hardware; a real full modeset does
+> (`niri msg output DP-3 off` then `on`). Both §11.3 suspects were cleared live. Fix
+> shipped: a login oneshot in the srgb-clamp module cycles each physical output once
+> niri's IPC answers, so no boot can stay born-dead. Steady state remains `clamp`.
+>
+> **Status earlier (2026-08-08 evening): REGRESSED — scanout-dead boot, pickup procedure
+> in §11.3.** The 15:00 boot stores every color prop correctly (contents verified
 > byte-exact by blob decode) but the hardware applies none of them: clamp, night
 > light, and even a ctm-swap probe are all invisible. Same generation, kernel, and
-> driver as the working 03:06 boot, so the trigger is a runtime event. The mode file
-> is deliberately left at `ctm-swap` so the next boot self-reports (swapped desktop
-> at login = scanout works). Everything below this line was true on the 03:06 boot.
+> driver as the working 03:06 boot, so the trigger ~~is a runtime event~~ (§11.4: it
+> was not; the boot was born dead).
 >
 > **Status earlier that day: WORKING (2026-08-08).** The v2 clamp is live and verified: the §11.1 probe
 > session passed (CTM, CRTC DEGAMMA, and the GAMMA_LUT composition all reach scanout), the
@@ -506,3 +514,48 @@ teal) and showed no night-light warmth despite `wlsunset -t 3100` running.
    Blob-decode recipe: python via `DRM_IOCTL_MODE_GETPROPBLOB` on `/dev/dri/cardN`
    (find NVIDIA card via `/dev/dri/by-path/*01:00.0-card`), CRTC props from
    `nix run nixpkgs#drm_info`.
+
+### §11.4 Resolution (2026-08-08 night): boots are born dead; a full modeset revives them
+
+The §11.3 pickup ran after the next reboot (18:06 boot, NVIDIA = card2 this time). The
+`ctm-swap` self-report never fired: the mode file had been flipped back to `clamp` at
+17:59, pre-reboot. What the session established, each step verified live:
+
+- **The 18:06 boot came up born dead.** Clamp applied cleanly at login (journal 18:06:28:
+  `CTM set` / `DEGAMMA Decode` / `REGAMMA Clear`; CRTC 62 read-back: CTM 150, DEGAMMA 151,
+  composed GAMMA_LUT 158, REGAMMA 0) and the screen showed none of it — the user reported
+  the same dead look as pre-reboot, no night-light warmth despite wlsunset at 3100K.
+- **A real full modeset re-arms scanout.** `echo ctm-swap > mode` + `niri msg output DP-3
+  off` / `on` (the off/on rebuilds the surface, which re-reads the mode file and forces a
+  full modeset with link retrain) produced the unmissable R/B swap. Same cycle with
+  `clamp` restored the muted-and-warm desktop. This is the revival trick and the panic
+  button for any future dead screen.
+- **VT-switch restore does NOT re-arm.** On the 15:00 boot the 17:46 off/clamp toggles
+  were VT-hop driven (journal: `pausing session` / `resuming session`) and stayed
+  invisible. VT restore reprograms props but skips the full modeset; a deaf pipeline
+  stays deaf.
+- **The "runtime event" theory is dead; the 15:00 boot was born dead too.** Clamp applied
+  at 15:01:06 login into an already-deaf pipeline; nobody looked closely until the 17:46
+  Mac comparison. Nothing needed to kill it mid-session.
+- **Both §11.3 suspects cleared live.** (a) LG input hot-swap to the Mac and back: clamp
+  survived, still muted and warm. (b) The vkms churn mechanism is impossible as written:
+  `vkms-late` has no `ExecStop`, so stop/restart never unloads the module (and niri holds
+  a refcount that would block rmmod); a restart is a no-op `modprobe`.
+- **No visible cause.** Monitor was on the NixOS input throughout both dead boots (user
+  confirmed). Zero nvidia-modeset/nvkms kernel messages on any boot; the login journals
+  of born-alive (03:06) and born-dead (15:00, 18:06) boots are line-for-line equivalent.
+  Whatever decides armed vs dead is a boot-time race inside the driver/hardware, invisible
+  to software. Detection is impossible from the inside: read-back lies (lesson learned a
+  third and fourth time now).
+- **Fix shipped:** the srgb-clamp module grew a Home Manager half — a login oneshot
+  (`niri-srgb-scanout-revive`, WantedBy graphical-session.target) that waits for niri's
+  IPC plus a physical output, then off/on-cycles each non-Virtual output. Every login
+  pays a ~3s blink; no boot can stay born-dead. Mid-session death has never been
+  observed, but if it ever happens: `systemctl --user restart niri-srgb-scanout-revive`.
+- Incidental: vkms grabbed **card0** this boot (simple-framebuffer vacated it after the
+  NVIDIA takeover; the `by-path` symlink for card0 goes stale). Card numbers drift all
+  the way down to 0 — never hard-code them.
+
+Open questions moved here from §11.3: none remain for daily use. The archaeology items
+(why July's v1 REGAMMA never showed, whether born-dead correlates with anything at all)
+stay open but nothing depends on them.
