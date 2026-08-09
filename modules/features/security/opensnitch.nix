@@ -34,9 +34,30 @@
             ProcMonitorMethod = "proc"; # no kernel-module dependency (see header); ebpf is the tune-up
             Firewall = "iptables"; # match the system firewall backend (networking.firewall)
           };
-          # No declared rules yet: visibility phase. Rules land here (e.g. an early allow
-          # for the browser's QUIC/UDP to dodge the interception throughput ceiling) after
-          # the event log shows the real traffic. Left empty on purpose.
+          rules = {
+            # Allow all loopback traffic silently, so internal services (immich talking to
+            # itself on ::1, dev servers on 127.0.0.1, backrest on localhost, ...) never
+            # trigger a prompt. This is what makes it behave like LuLu did on macOS, which
+            # prompts on outbound INTERNET, not on localhost. precedence so it wins before
+            # any prompt fires. Matches IPv4 loopback (127/8), ::1, and v4-mapped loopback.
+            "000-allow-loopback" = {
+              name = "000-allow-loopback";
+              enabled = true;
+              action = "allow";
+              duration = "always";
+              precedence = true;
+              operator = {
+                type = "regexp";
+                sensitive = false;
+                operand = "dest.ip";
+                data = "^(127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|::1|::ffff:127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3})$";
+              };
+            };
+          };
+          # Remaining prompts are for real outbound INTERNET connections from apps with no
+          # rule yet: the LuLu experience. Allow each app once and they go quiet. Add more
+          # declared rules here (e.g. an early allow for the browser's QUIC/UDP to dodge the
+          # interception throughput ceiling) as the event log shows the real traffic.
         };
       };
     };
