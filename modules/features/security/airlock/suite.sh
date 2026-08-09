@@ -452,8 +452,9 @@ cmd_config() {
       # this change.
       local f="$REPO/$HOSTS_REL"
       [ -f "$f" ] || die "config: $HOSTS_REL not found"
-      git -C "$REPO" diff --quiet -- "$HOSTS_REL" && git -C "$REPO" diff --cached --quiet -- "$HOSTS_REL" ||
+      if ! { git -C "$REPO" diff --quiet -- "$HOSTS_REL" && git -C "$REPO" diff --cached --quiet -- "$HOSTS_REL"; }; then
         die "config: $HOSTS_REL has uncommitted changes; commit or revert them first"
+      fi
 
       local cur
       cur="$(declared_value "$attr")"
