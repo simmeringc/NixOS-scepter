@@ -228,7 +228,13 @@ desktop sandboxing frameworks. All of this is config, not daemons:
   rebuild cadence: on nixos-unstable, the flake update IS the browser security
   patch channel, which is one more reason the monthly-or-better cadence matters.
 
-## Layer 6: boot chain (already staged, one detail added)
+## Layer 6: physical access: boot chain and USB
+
+_Amended 08-08-26, same day: this setup is intended to travel._ That changes two
+things. The boot chain (LUKS, TPM, lanzaboote) stops being an endgame nicety and
+becomes the most important pending item on the whole plan: a stolen unencrypted
+NVMe is game over regardless of every layer above, so backup plan Phase 3 should
+not drift. And USBGuard graduates from "skipped" to a scheduled phase (below).
 
 Backup plan Phase 3 (disko, LUKS, TPM, lanzaboote, in that order, verifying boot
 between each) stands unchanged. Research adds confidence and one detail:
@@ -241,9 +247,47 @@ between each) stands unchanged. Research adds confidence and one detail:
   physical access. Enroll with a PIN (`systemd-cryptenroll --tpm2-with-pin=yes`) or
   bind additional PCRs (7+11). Short PIN at boot beats typing a full passphrase and
   actually resists the attack.
-- **USBGuard:** mature module, zero overhead, genuinely annoying on a desk full of
-  peripherals, and this machine does not travel. Skipped now; revisit the day this
-  config drives a laptop that leaves the house.
+**USBGuard**, scheduled (Phase 5). An allowlist for USB devices: anything not on
+the list never enumerates, which defeats BadUSB (the charger, cable, or stick that
+silently claims to be a keyboard and types commands). The NixOS module is mature,
+and declarative rules have a property that fits this repo exactly: they are
+immutable at runtime (the IPC cannot edit them), so a temporary allow is a CLI
+command that evaporates at reboot and a permanent allow is a one-line rule
+committed to git. The trade is real but small: one command the first time a new
+device is plugged in.
+
+The known failure mode is locking your own keyboard out, so enabling follows a
+safe sequence rather than a toggle. This is the "existing peripherals keep
+working" guarantee:
+
+1. **The allowlist is generated, not guessed.** `usbguard generate-policy` runs
+   with every peripheral attached and its output is committed as the declarative
+   rules. Rules match by device identity, not port, so replugging elsewhere or
+   moving the hub keeps working. Current inventory, captured 2026-08-08
+   (regenerate at execution time; the hub is allowlisted and devices behind it
+   get their own rules):
+
+   | Device | ID | Role |
+   |---|---|---|
+   | Foxconn / Hon Hai | `0489:e10a` | onboard Bluetooth controller. The MX Master rides this; blocking it kills the mouse |
+   | MSI Mystic Light | `0db0:0076` | motherboard RGB controller |
+   | Genesys Logic hub | `05e3:0608` | external hub; keyboard and pointer sit behind it |
+   | NuPhy Air75 V3 | `19f5:1028` | keyboard |
+   | Compx Teevo Terra Pro | `3554:f522` | pointing device / receiver |
+
+2. **First rebuild is observe mode:** implicit policy stays `allow`, nothing is
+   blocked, and `usbguard list-devices` must show every present device matched by
+   an explicit rule rather than the default. Zero risk, pure verification.
+3. **Then block mode with a safety net:** implicit policy flips to `block` for
+   new devices, but `presentDevicePolicy = "allow"` for a one-week soak, meaning
+   anything already attached at boot always works. A dead keyboard at the login
+   screen is impossible in this state.
+4. **Endgame after the soak:** `presentDevicePolicy = "apply-policy"`, because
+   "was present at boot" is precisely the hotel-room attack (implant plugged in
+   while the machine is off). By then the rules have proven they cover the real
+   peripherals through daily use.
+5. **Early boot is untouched.** USBGuard is not in the initrd, so the keyboard
+   still types the LUKS PIN before the daemon ever starts.
 
 ## What we deliberately skip
 
@@ -270,6 +314,7 @@ between each) stands unchanged. Research adds confidence and one detail:
 | OpenSnitch | ~0 on TCP (first SYN only); UDP ceiling dodged with a browser QUIC rule |
 | osquery | watchdog-capped 200 MB / 10%; idle in practice |
 | auditd trimmed + LAUREL | low single digits worst case on exec-heavy builds; measure with a before/after `make -j` |
+| USBGuard | 0 (one rule-list check when a device is plugged in; nothing in any hot path) |
 | Everything skipped | the budget stays spent on nothing: SMT on, mitigations auto, default kernel, no resident scanner |
 
 ## Execution phases
@@ -294,9 +339,13 @@ under `modules/features/security/` with `my.security.*` options, per the paradig
   `security/auditd.nix` (trimmed rules + LAUREL wiring). Verify with a build
   benchmark and one deliberate canary test (PANIX, the attack-side persistence
   toolkit, doubles as the detection validator).
-- **Phase 5, optional luxuries, unscheduled:** Tetragon, LKRG, nixpak wrappers for
-  anything that starts feeling risky, btrfs decision at disko time, USBGuard on a
-  future laptop.
+- **Phase 5, USBGuard:** `security/usbguard.nix` (`my.security.usbguard.*`),
+  following the Layer 6 safe sequence exactly: generated allowlist committed,
+  observe mode verified, block mode with present-device safety net, one-week
+  soak, then `apply-policy`. Verify at every flip: keyboard, mouse (Bluetooth,
+  so the `0489:e10a` controller specifically), hub replug.
+- **Phase 6, optional luxuries, unscheduled:** Tetragon, LKRG, nixpak wrappers for
+  anything that starts feeling risky, btrfs decision at disko time.
 
 ## Better than the Mac was?
 
