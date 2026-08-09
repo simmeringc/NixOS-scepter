@@ -1,0 +1,23 @@
+{
+  "id": "backup-status",
+  "name": "Backup Status",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "simmeringc",
+  "license": "MIT",
+  "repository": "https://github.com/simmeringc/NixOS-scepter",
+  "description": "Bar-level health for the backup layer: restic last-run age, rclone media mount state. Click opens the Backrest dashboard (localhost:9898).",
+  "tags": [
+    "System"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {}
+  }
+}
