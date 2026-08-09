@@ -8,6 +8,8 @@
 > (`niri msg output DP-3 off` then `on`). Both §11.3 suspects were cleared live. Fix
 > shipped: a login oneshot in the srgb-clamp module cycles each physical output once
 > niri's IPC answers, so no boot can stay born-dead. Steady state remains `clamp`.
+> **The effort is wrapped (§12).** The one open follow-up is ground-truth validation
+> with a Calibrite colorimeter, planned in §12; everything else is maintenance.
 >
 > **Status earlier (2026-08-08 evening): REGRESSED — scanout-dead boot, pickup procedure
 > in §11.3.** The 15:00 boot stores every color prop correctly (contents verified
@@ -225,6 +227,7 @@ In rough priority order:
    whether Phase 2 output actually matches sRGB on the panel. Everything else is secondary to
    this. Consider: a hardware colorimeter (DisplayCAL / ArgyllCMS), or borrowing the MacBook's
    color-managed rendering of a known target as a visual reference.
+   *(2026-08-08: chosen route = Calibrite colorimeter, plan in §12.)*
 2. **Nail the NVIDIA REGAMMA semantics.** Confirm the real pipeline order on 595
    (`DEGAMMA → CTM → REGAMMA → GAMMA_LUT`?), and whether `NV_CRTC_REGAMMA_TF` should be
    `Default` vs `Linear` vs an explicit LUT. This is the least-understood part and the most
@@ -559,3 +562,46 @@ The §11.3 pickup ran after the next reboot (18:06 boot, NVIDIA = card2 this tim
 Open questions moved here from §11.3: none remain for daily use. The archaeology items
 (why July's v1 REGAMMA never showed, whether born-dead correlates with anything at all)
 stay open but nothing depends on them.
+
+---
+
+## 12. Wrap-up (2026-08-08): effort concluded; next step = Calibrite colorimeter
+
+The effort is done for daily use. Final state:
+
+- **Steady state:** `clamp` mode (missing mode file also means clamp). Pipeline:
+  `DEGAMMA_LUT` (sRGB decode) → `CTM` (§8 matrix) → `GAMMA_LUT` (sRGB OETF composed with
+  the night-light ramp; single writer). Verified live at scanout (§11.2).
+- **Born-dead boots fenced:** the `niri-srgb-scanout-revive` login oneshot off/on-cycles
+  each physical output every login (§11.4). One ~3s blink per login is the cost.
+- **Panic buttons:** cold/teal screen → `systemctl --user restart niri-srgb-scanout-revive`
+  (or `niri msg output DP-3 off` / `on`). Stock colors → `echo off >
+  ~/.config/niri/srgb-clamp-mode` + a revive restart.
+- **Maintenance hazards:** a niri version bump can break the patch hunks (regen recipe in
+  §8); a driver update can change legacy-prop behavior (the probes in §11.1 re-verify in
+  minutes); born-dead is assumed racy, so watch for a login that stays cold *after* the
+  blink.
+
+**The one open follow-up: ground-truth measurement with a Calibrite colorimeter** (§7.1,
+the gap every visual A/B leaves). What it settles: whether clamp-on actually lands on
+sRGB, and whether the §8 matrix — derived from EDID primaries, which are routinely
+approximate — should be replaced with a measured one (§7.4). The plan:
+
+1. **Hardware:** a Calibrite colorimeter. Before buying, check the exact model against
+   ArgyllCMS's supported-instruments list: the older ColorChecker Display line (i1Display
+   Pro heritage) has long-standing support, while the newer Display SL/HL models need a
+   recent ArgyllCMS. DisplayCAL (flatpak or nixpkgs) is the frontend; ArgyllCMS
+   `spotread`/`dispread` work standalone.
+2. **Wayland caveat, why this still works:** we only need patch display + instrument
+   reads. No videoLUT loading from the measurement tool is wanted (our correction lives
+   in the CTM inside niri, and read-back-lies applies to anything a tool would try to
+   verify anyway). Quiesce the night light during every measurement session.
+3. **Measure native primaries** with mode `off`: full-field R/G/B patches, read xy.
+   Compare against the EDID primaries in §10. If they differ materially, recompute the
+   §8 matrix from the measured primaries and re-derive the patch constants.
+4. **Verify the clamp** with mode `clamp`: measure sRGB primary/secondary patches and
+   compute ΔE against the sRGB reference. Success = clamp-on lands the saturated
+   patches at low single-digit ΔE while clamp-off shows the oversaturation gap.
+   Grays should stay untouched in both modes (row sums = 1.0).
+5. **Record the numbers here** as §12.1, replacing "looks right" with measurements, and
+   close §7 items 1, 4, and 5 in one pass.
