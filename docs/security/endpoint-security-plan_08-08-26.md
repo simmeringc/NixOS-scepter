@@ -127,8 +127,11 @@ take the piecemeal subset the NixOS Hardening wiki now recommends, all of it fre
 - **Kept deliberately on:** unprivileged user namespaces (the browser sandbox,
   Podman, and Flatpak need them; disabling them is a net security regression),
   SMT, `mitigations=auto`, the default kernel, the default allocator.
-- **`services.fwupd`:** firmware updates from LVFS are real endpoint security
-  (UEFI CVEs) and were already on the recommendations backlog.
+- **Firmware updates: moved to Part 2 (amended 08-08, same day).** fwupd is real
+  endpoint security (UEFI CVEs), but it is an *update channel*, so it now rides
+  the Airlock firmware channel in `update-security-plan_08-08-26.md` (enabled at
+  its U3, surfaced by `airlock pull`, applied only via the separate
+  `firmware-apply` door). No longer a Phase 1 deliverable of this plan.
 - **Weekly `nix store verify --all` timer:** re-hashes every store path against the
   Nix DB and signatures. This is why AIDE/Tripwire are pointless here: the store
   *is* the integrity database for the whole OS. Honest caveat: it detects drift and
@@ -316,7 +319,7 @@ working" guarantee:
 | Layer | Cost |
 |---|---|
 | sysctls, kernel params, blacklist | ~0 (`init_on_alloc` ~1%, distro-default elsewhere) |
-| fwupd, verify + symlink timers | 0 steady-state; periodic I/O bursts |
+| verify + symlink timers | 0 steady-state; periodic I/O bursts (fwupd moved to Part 2's ledger) |
 | OpenSnitch | ~0 on TCP (first SYN only); UDP ceiling dodged with a browser QUIC rule |
 | osquery | watchdog-capped 200 MB / 10%; idle in practice |
 | auditd trimmed + LAUREL | low single digits worst case on exec-heavy builds; measure with a before/after `make -j` |
@@ -333,8 +336,9 @@ under `modules/features/security/` with `my.security.*` options, per the paradig
   `--keep-within`, prune leaves the machine. This is a handoff to the backup work
   in flight, not a new module.
 - **Phase 1, free hardening:** `security/hardening.nix` (sysctls, params,
-  blacklist, protectKernelImage), `security/fwupd.nix`, `security/store-verify.nix`
-  (verify timer + the HM symlink-drift check). Verify: rebuild, reboot, debugger
+  blacklist, protectKernelImage) and `security/store-verify.nix` (verify timer +
+  the HM symlink-drift check). fwupd left this phase 08-08: it rides Part 2's
+  Airlock firmware channel (U3) instead. Verify: rebuild, reboot, debugger
   and perf edges confirmed livable.
 - **Phase 2, supply chain:** pnpm/npm/pip settings in the dev layer, substituter
   audit, gitleaks pre-commit hook. Cheapest phase, aimed at the documented threat.
