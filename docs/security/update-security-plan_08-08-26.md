@@ -76,7 +76,12 @@ One cycle, end to end:
    A failed build kills the candidate. A successful one leaves the full closure
    in the store, ready-to-apply.
 3. **Manifest.** `nvd diff /run/current-system ./result`: every package that
-   changed and its version delta, plus `nix store diff-closures` for size/paths.
+   changed and its version delta, plus `nix store diff-closures` for size/paths,
+   plus `nix-diff` between the current and candidate system derivations. nvd
+   answers "which versions changed"; nix-diff answers the sharper question,
+   "which *build instructions* changed": a repointed source URL, an added patch,
+   a new build phase, a surprise dependency. That is the recipe layer, and it is
+   the one layer small enough to actually audit.
 4. **Scan.** sbomnix SBOM of the candidate closure, vulnxscan (vulnix + grype +
    osv) against it, compared against the same scan of the *current* system so the
    report shows what the update fixes as well as what it drags in. Expectation
@@ -88,9 +93,14 @@ One cycle, end to end:
    commit ranges for the top-level packages, not all ~2000 closure paths), scan
    deltas, and anomaly flags: an input moving off a release tag, a brand-new
    dependency entering the closure, an unusually large version jump, a package
-   changing hands upstream where detectable. This is exactly the tedious-but-
-   shallow reading AI is good at, and exactly where indiscriminate pulling gets
-   replaced by informed accepting. The agent writes the report; it does not merge.
+   changing hands upstream where detectable. The sharpest heuristic is the
+   two-line rule: a routine nixpkgs bump touches a version string and a hash and
+   nothing else, so any recipe diff that *also* edits build phases, adds a patch,
+   repoints `src`, or grows a dependency is exactly where an in-nixpkgs attack
+   has to show itself, and gets read closely (a curl-pipe in a postInstall is the
+   canonical red flag). This is tedious-but-shallow reading, which is what AI is
+   for, and it is where indiscriminate pulling becomes informed accepting. The
+   agent writes the report; it does not merge.
 6. **Quarantine.** The branch ages per the policy table. The world's immune
    system works during this window: every major 2025 npm attack was detected and
    yanked within hours to days; the xz backdoor was caught inside three weeks.
@@ -142,6 +152,35 @@ On the record, so nobody oversells it later:
   Part 1: minimal inputs, minimal trust anchors, outbound visibility, recovery
   nobody can delete. Update hygiene narrows the funnel; it does not close it.
 
+## The commit-signing gap, on the record
+
+nixpkgs does not require signed commits. RFC 100 (mandatory commit signing) died
+in 2024, partly because enforcement would break PRs merged through GitHub's web
+UI; Guix authenticates its channel commits; Determinate sells signed "Secure
+Packages" on top of nixpkgs. The gap is real. What it does and does not mean
+here:
+
+- **What required signing would buy:** protection against account takeover of a
+  committer (a phished session token cannot produce a validly signed commit if
+  keys are hardware-bound) and against tampering at the repo host. Both are real
+  scenarios; the 2025 npm waves were mostly exactly that phish.
+- **What it would not buy:** anything against a malicious or coerced maintainer
+  signing their own backdoor, or against a compromised *upstream* release, which
+  is the far larger surface (the xz lesson). Guix's model does not solve those
+  either.
+- **Where our trust actually anchors, today:** the lock pins an exact rev whose
+  content hash makes post-lock tampering evident; substituted binaries must be
+  signed by cache.nixos.org (`require-sigs` is the default) and correspond to a
+  public Hydra build of that public rev; and this pipeline reads the recipe
+  layer, which is precisely where an in-nixpkgs attack must eventually appear,
+  regardless of who signed the commit that carried it.
+
+Net: the missing signatures matter at exactly one moment, update time, and this
+plan already concentrates all scrutiny on that moment. The quarantine plus
+recipe-diff review is the compensating control. If provenance hardening ever
+lands upstream (a revived RFC 100, sigstore-style attestation), adopt it; until
+then this is the honest posture, not a solved problem.
+
 ## Execution phases
 
 Independent of Part 1's phases; U0 can start immediately, and U0 alone is a large
@@ -158,9 +197,11 @@ fraction of the value.
   the report and rerun at the merge gate; whitelist file for the Nix-patched
   false positives.
 - **U3, triage agent + policy:** the AI report (release notes, commit ranges,
-  anomaly flags) lands on the branch automatically; the quarantine policy table
-  becomes a small config the automation enforces (a merge check that knows each
-  input's clock).
+  anomaly flags, and the nix-diff recipe scan with the two-line rule) lands on
+  the branch automatically; the quarantine policy table becomes a small config
+  the automation enforces (a merge check that knows each input's clock). No
+  off-the-shelf recipe-red-flag scanner exists as of this writing; nvd, nix-diff
+  and the scanners are the primitives and the agent is the missing glue.
 - **U4, expedite lane formalized:** the criteria above written into the policy
   config; optionally the split-freshness browser input if expedites become
   routine.
@@ -185,3 +226,4 @@ one report per cycle, which is the entire point.
 - Cache and lock trust: [garnix, Stop trusting Nix caches](https://garnix.io/blog/stop-trusting-nix-caches/).
 - Cooldown-as-defense precedent: [pnpm supply-chain settings](https://pnpm.io/supply-chain-security) (`minimumReleaseAge`), the same mechanism generalized here to the whole OS.
 - [xz backdoor timeline](https://en.wikipedia.org/wiki/XZ_Utils_backdoor): the bounding case for what review-and-quarantine cannot catch.
+- [RFC 100, mandatory commit signing](https://github.com/NixOS/rfcs/pull/100): the signing gap's paper trail; [nix-diff](https://github.com/Gabriella439/nix-diff): derivation-level recipe diffing.
