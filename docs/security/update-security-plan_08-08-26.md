@@ -39,7 +39,7 @@ Enumerated honestly, with control status:
 | Dev package managers | npm/pnpm/pip/cargo pulling into projects | Part 1 Layer 5 (ignore-scripts, release-age cooldown, lockfiles) |
 | Pinned third-party fetches | fetchFromGitHub/fetchurl with hash (Noctalia plugins, Buzz .deb) | frozen by hash; changes only when we bump the hash. Rides this plan's review lane |
 | Browser + extensions | Chrome auto-updates itself is off (it is nixpkgs-pinned here), but **extensions auto-update from the Chrome Web Store** | residual accepted channel; mitigation is a minimal extension list (today: Bitwarden only). Extension additions are config changes and get reviewed as such |
-| Firmware | fwupd from LVFS | vendor-signed, deliberate `fwupdmgr update` |
+| Firmware | fwupd from LVFS | vendor-signed, deliberate `fwupdmgr update`; surfaced through Airlock (coupled 08-08, see the tool section and U3) |
 | Binary caches | substituted builds | trust pinned to cache.nixos.org keys (Part 1 Layer 5); lock hashes verify content regardless |
 
 The first row is where nearly all bytes and nearly all risk arrive. Everything
@@ -162,6 +162,15 @@ and the inner door opens only on a deliberate press.
   curl-pipes in build phases. Verdict and reasoning go into the report. The
   division of labor: CVE feeds catch the known, the agent hunts the anomalous,
   and the 7 days let the world catch what both miss.
+- **Firmware channel (coupled 08-08).** fwupd rides inside Airlock as a second
+  door, never a second pipeline: `airlock pull` also runs `fwupdmgr refresh` +
+  `get-updates` and folds pending firmware into the report; `airlock status`
+  shows it beside the input clocks; `airlock apply` never touches it. Firmware
+  applies only via a separate explicit `airlock firmware-apply` (a thin wrapper
+  over `fwupdmgr update`, release notes on screen), because a Nix generation
+  rollback cannot roll back a BIOS: the flake channel gets quarantine + undo,
+  the firmware channel gets vendor signing + a deliberate press, and the two
+  must never share an apply button.
 - **Scheduler.** A systemd user timer runs `airlock pull` weekly. By review
   day the candidate is already built (the closure cached in the store),
   scanned, triaged, and aging. The human part of the chore is reading and one
@@ -250,7 +259,9 @@ The phases are now the Airlock build plan.
   exception; verdict and reasoning land in the report.
 - **U3, clocks and scheduler:** the quarantine policy table becomes a config file
   (per-input days plus the expedite criteria) that `airlock apply` enforces; the
-  weekly systemd user timer starts running `pull` unattended.
+  weekly systemd user timer starts running `pull` unattended. The firmware
+  channel lands here too: `services.fwupd` enabled, pull/status/report grow the
+  fwupd queries, and `firmware-apply` ships as the separate door (tool section).
 - **U4, the GUI:** the tray icon and review panel, as a Noctalia plugin wired to
   the CLI (our existing first-party plugin patterns apply); a small dedicated
   window is the fallback if the panel proves too cramped for real review.
