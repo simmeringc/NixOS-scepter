@@ -230,7 +230,11 @@ binds {
     // visible on one strip and the plain workspace binds above keep working. In the
     // switcher strip: left-click switches, right-click renames inline, middle-click
     // closes the desktop (asks every window to close; runtime-added desktops are
-    // removed once emptied). Switches outside the overview flash a name toast.
+    // removed once emptied). While the overview is open, bare Tab / Shift+Tab cycle
+    // desktops forward / back with the overview staying up (no bind here: niri has no
+    // overview-scoped binds, so the plugin holds an exclusive keyboard grab for
+    // exactly the overview's lifetime; Esc still closes it). Switches outside the
+    // overview flash a name toast.
     // All desktop chords live on Alt+Super (Mod+Alt), macOS-adjacent and clear of the
     // Hyper screenshot layer (which adds Ctrl+Shift) and of xremap's exact-match
     // Super+<key> rewrites. Mod+Alt+C (clipboard, above) is the one neighbor.

@@ -632,7 +632,12 @@ Item {
     const active = activeLabel(m, labels);
 
     if (!m.parkExists) {
-      // Soft mode without the parking output: everything is on one strip anyway.
+      // Soft mode without the parking output: everything is on one strip anyway, so
+      // switching is just focusing the anchor. Persist the target as active or
+      // consecutive steps (Tab cycling) would never advance their base index and the
+      // pill highlight would stay put; the reconciler's heal-from-lanes still wins
+      // whenever real desk:X lanes exist to contradict it.
+      persist("activeDesktop", target);
       Niri.dispatch(["focus-workspace", anchorPrefix + target]);
       return;
     }
@@ -1415,6 +1420,64 @@ Item {
           text: root.toastName
           pointSize: Style.fontSizeM * 1.5
           color: Color.mOnSurface
+        }
+      }
+    }
+  }
+
+  // Overview Tab cycling: while the niri overview is open, this 1x1 overlay holds the
+  // exclusive keyboard grab so BARE Tab / Shift+Tab step forward / back through
+  // desktops with the overview staying up. niri has no overview-scoped binds and a
+  // global Tab bind in config.kdl would steal Tab from every app, so the grab is the
+  // only way to scope the key; overviewActive bounds its lifetime exactly. Compositor
+  // binds (Mod+D, Mod+Alt+digits, Alt+Tab, ...) still fire first: an exclusive layer
+  // grab only redirects keys that would otherwise reach the focused window, and the
+  // overview swallows those anyway. Esc is re-dispatched as close-overview because
+  // the grab would otherwise eat it. Kept 1x1 (not fullscreen like the rename capture
+  // below) so it never intercepts overview pointer clicks; hidden while a rename is
+  // editing so that capture owns the keyboard unambiguously. Auto-repeat is ignored:
+  // holding Tab steps once, like the digit binds.
+  PanelWindow {
+    id: overviewKeys
+
+    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    visible: CompositorService.overviewActive && !root.editOpen
+    color: "transparent"
+
+    anchors.top: true
+    anchors.left: true
+    exclusionMode: ExclusionMode.Ignore
+    implicitWidth: 1
+    implicitHeight: 1
+
+    WlrLayershell.namespace: "noctalia-niri-desktops-overview-keys"
+    WlrLayershell.layer: WlrLayer.Overlay
+    // Constant Exclusive, not bound to visible: an unmapped surface holds no focus
+    // anyway, and toggling interactivity on an already-mapped surface is exactly the
+    // kind of commit-ordering the compositor may not re-evaluate.
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    onVisibleChanged: {
+      if (visible)
+        grabItem.forceActiveFocus();
+    }
+
+    Item {
+      id: grabItem
+      anchors.fill: parent
+      focus: true
+      Keys.onPressed: event => {
+        if (event.isAutoRepeat)
+          return;
+        if (event.key === Qt.Key_Tab) {
+          root.step(1);
+          event.accepted = true;
+        } else if (event.key === Qt.Key_Backtab) {
+          root.step(-1);
+          event.accepted = true;
+        } else if (event.key === Qt.Key_Escape) {
+          Niri.dispatch(["close-overview"]);
+          event.accepted = true;
         }
       }
     }
