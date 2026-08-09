@@ -1,0 +1,68 @@
+--- a/Modules/Bar/Widgets/Workspace.qml
++++ b/Modules/Bar/Widgets/Workspace.qml
+@@ -93,6 +93,10 @@
+   // Context menu state for grouped mode - store IDs instead of object references to avoid stale references
+   property string selectedWindowId: ""
+   property string selectedAppId: ""
++  // Patched in by nixos noctalia-lane-rename: the workspace idx captured when the
++  // grouped context menu opens on a workspace pill, -1 otherwise. Drives the
++  // "Rename workspace" item, which hands off to the niri-desktops plugin over IPC.
++  property int selectedWorkspaceIdx: -1
+ 
+   // Helper to get the current window object from ID
+   function getSelectedWindow() {
+@@ -496,6 +500,13 @@
+           }
+         }
+       }
++      if (root.selectedWorkspaceIdx >= 0) {
++        items.push({
++                     "label": "Rename workspace",
++                     "action": "rename-workspace",
++                     "icon": "pencil"
++                   });
++      }
+       items.push({
+                    "label": I18n.tr("actions.widget-settings"),
+                    "action": "widget-settings",
+@@ -518,6 +529,8 @@
+                      CompositorService.closeWindow(selectedWindow);
+                    } else if (action === "widget-settings") {
+                      BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
++                   } else if (action === "rename-workspace" && root.selectedWorkspaceIdx >= 0) {
++                     Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:niri-desktops", "renameLane", String(root.selectedWorkspaceIdx)]);
+                    } else if (action.startsWith("desktop-action-") && item && item.desktopAction) {
+                      if (item.desktopAction.command && item.desktopAction.command.length > 0) {
+                        Quickshell.execDetached(item.desktopAction.command);
+@@ -527,6 +540,7 @@
+                    }
+                    selectedWindowId = "";
+                    selectedAppId = "";
++                   selectedWorkspaceIdx = -1;
+                  }
+   }
+ 
+@@ -548,6 +562,7 @@
+       acceptedButtons: Qt.RightButton
+       onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton) {
++                     root.selectedWorkspaceIdx = -1;
+                      PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
+                    }
+                  }
+@@ -760,6 +775,7 @@
+                         TooltipService.hide();
+                         root.selectedWindowId = "";
+                         root.selectedAppId = "";
++                        root.selectedWorkspaceIdx = groupedContainer.workspaceModel?.idx ?? -1;
+                         openGroupedContextMenu(groupedContainer);
+                       }
+                     }
+@@ -841,6 +857,7 @@
+                               TooltipService.hide();
+                               root.selectedWindowId = modelData.id || modelData.address || "";
+                               root.selectedAppId = modelData.appId;
++                              root.selectedWorkspaceIdx = -1;
+                               openGroupedContextMenu(groupedTaskbarItem);
+                             }
+                           }

@@ -100,6 +100,11 @@
         # Runtime probe/mode switching via ~/.config/niri/srgb-clamp-mode (no file = full clamp).
         my.desktop.niri.srgbClamp.enable = true;
 
+        # Right-click a workspace pill to name that lane (patches noctalia-shell's
+        # Workspace context menu; editor + name validation live in the niri-desktops
+        # plugin). See desktop/niri/noctalia-lane-rename/.
+        my.desktop.niri.laneRename.enable = true;
+
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
         # macKeys supersedes the keyd-based capsHyper and turns it off (two evdev grabbers would
         # fight): xremap does the same Caps->Hyper remap PLUS Super+C/V/Shift+V/X/A/Z -> Ctrl+...

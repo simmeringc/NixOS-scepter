@@ -1011,6 +1011,13 @@ Item {
         root.startRename(root.desktops[i].label, CompositorService.overviewActive ? "strip" : "bar");
     }
 
+    // Rename a LANE (a real-strip workspace) by its niri idx. Called by the patched
+    // stock Workspace widget's context-menu item (noctalia-lane-rename/); see the
+    // lane-rename section for the validation and bookkeeping this routes through.
+    function renameLane(idx: string): void {
+      root.startLaneRename(idx);
+    }
+
     // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows
     // on the CURRENT desktop (real output only, so parked windows are never targets),
     // in stable id order, compositor-side with no UI.
@@ -1157,7 +1164,7 @@ Item {
   // caret, and selection. Enter or clicking anywhere back on the screen commits;
   // Escape cancels.
   property bool editOpen: false
-  property string editSource: "bar" // which pill mirrors the editor: "bar" | "strip"
+  property string editSource: "bar" // which surface mirrors the editor: "bar" | "strip" | "lane"
   property string editLabel: ""
   property string barEditText: ""
   property int barEditCursor: 0
@@ -1177,6 +1184,14 @@ Item {
   }
 
   function commitBarRename() {
+    if (editSource === "lane") {
+      // Lanes: an empty commit is a deliberate "clear the name" (the pill reverts to
+      // its number), unlike desktops below where empty means cancel: a desktop always
+      // needs a display name, a lane does not.
+      commitLaneRename();
+      editOpen = false;
+      return;
+    }
     // An empty field on commit means the user cleared it and clicked away: treat as
     // cancel rather than silently deleting the display name (renameDesktop with an
     // empty string reverts to the default, which lost a name once).
@@ -1187,6 +1202,133 @@ Item {
 
   function cancelBarRename() {
     editOpen = false;
+  }
+
+  // ---------- lane rename (right-click on a stock Workspace pill) ----------
+  //
+  // Lanes are niri workspaces, and workspace NAMES are this plugin's key space:
+  // desk:<label> anchors and desk:<label>·k lanes are plumbing, anything else is a
+  // user-facing "foreign" lane name tracked in foreignMembers. So a lane rename must
+  // not be a raw `niri msg` from outside: it validates here (a desk:-prefixed name
+  // would reclassify the lane and the reconciler would park it on the invisible
+  // output; niri rejects duplicates silently) and migrates the name-keyed bookkeeping
+  // (foreignMembers, lastFocused, laneOrder) in the same step, BEFORE the niri call,
+  // so the reconcile pass the rename triggers already sees a coherent world. Entry:
+  // the patched stock Workspace widget's context menu (noctalia-lane-rename/) calls
+  // the renameLane IPC verb with the pill's workspace idx. The editor reuses the
+  // exclusive-grab capture window; the mirror is the small card below, since there is
+  // no plugin-owned pill to edit in place.
+  property int laneEditWsId: -1
+  property string laneEditWsName: ""
+  property var pendingLaneCmd: null
+  property int laneCmdTries: 0
+
+  function startLaneRename(idxStr) {
+    const idx = parseInt(idxStr, 10);
+    if (isNaN(idx))
+      return;
+    const m = readModel();
+    for (var i = 0; i < m.real.length; i++) {
+      // The trailing spare is not renameable: naming it would just stop it being the
+      // spare and the reconciler would mint a new one.
+      if (m.real[i].idx === idx && !isSpare(m.real, m.real[i])) {
+        laneEditWsId = m.real[i].id;
+        laneEditWsName = m.real[i].name;
+        editLabel = "";
+        editSource = "lane";
+        // Prefill only a USER name; the desk:* plumbing shapes are not for editing.
+        barEditText = (laneLabel(laneEditWsName) === null && anchorLabel(laneEditWsName) === null) ? laneEditWsName : "";
+        editOpen = true;
+        return;
+      }
+    }
+  }
+
+  function commitLaneRename() {
+    const m = readModel();
+    var ws = null;
+    for (var i = 0; i < m.real.length; i++) {
+      if (m.real[i].id === laneEditWsId) {
+        ws = m.real[i];
+        break;
+      }
+    }
+    if (ws === null)
+      return;
+    const name = barEditText.trim();
+    if (name.startsWith(anchorPrefix))
+      return; // the plugin's namespace; a desk:* user name would park this lane
+    if (name === ws.name)
+      return; // unchanged (including clicked-away-empty on an unnamed lane)
+    if (name !== "") {
+      const scan = m.real.concat(m.park);
+      for (var d = 0; d < scan.length; d++) {
+        if (scan[d].name === name && scan[d].id !== ws.id)
+          return; // duplicate: niri would reject it and runSerial swallows errors
+      }
+    }
+    // Membership and memory migrate first: a lane on the real strip belongs to the
+    // active desktop, and the old name must stop being a key everywhere.
+    const labels = allLabels(m);
+    const act = activeLabel(m, labels.length > 0 ? labels : inferredLabels(m));
+    const oldName = ws.name;
+    var fm = cfg().foreignMembers || ({});
+    if (name !== "" && act !== null)
+      fm[name] = (oldName !== "" && fm[oldName] !== undefined) ? fm[oldName] : act;
+    if (oldName !== "" && fm[oldName] !== undefined)
+      delete fm[oldName];
+    persist("foreignMembers", fm);
+    var lf = cfg().lastFocused || ({});
+    for (var k in lf) {
+      if (oldName !== "" && lf[k] === oldName)
+        lf[k] = name; // a cleared name drops focus memory; heals on the next pass
+    }
+    persist("lastFocused", lf);
+    var lo = cfg().laneOrder || ({});
+    for (var k2 in lo) {
+      const ix = (lo[k2] || []).indexOf(oldName);
+      if (ix !== -1) {
+        if (name !== "")
+          lo[k2][ix] = name;
+        else
+          lo[k2].splice(ix, 1);
+      }
+    }
+    persist("laneOrder", lo);
+    // The niri side, serialized like every other mutation. Clearing the name of an
+    // EMPTY lane makes niri cull it: that is native "empty unnamed lanes evaporate"
+    // behavior, not data loss.
+    var cmd;
+    if (name === "")
+      cmd = [["unset-workspace-name", oldName]];
+    else if (oldName !== "")
+      cmd = [["set-workspace-name", name, "--workspace", oldName]];
+    else
+      cmd = [["set-workspace-name", name, "--workspace", String(ws.idx)]];
+    if (!runSerial(cmd)) {
+      // runSerial refuses while a batch runs (no queue); retry briefly rather than
+      // dropping a rename the user just typed.
+      pendingLaneCmd = cmd;
+      laneCmdTries = 0;
+      laneCmdTimer.restart();
+    }
+  }
+
+  Timer {
+    id: laneCmdTimer
+    interval: 200
+    repeat: false
+    onTriggered: {
+      if (root.pendingLaneCmd === null)
+        return;
+      if (root.runSerial(root.pendingLaneCmd)) {
+        root.pendingLaneCmd = null;
+      } else if (++root.laneCmdTries < 15) {
+        laneCmdTimer.restart();
+      } else {
+        root.pendingLaneCmd = null; // give up; the reconciler keeps state coherent
+      }
+    }
   }
 
   // Kept for the old entry points: both now start the in-place bar edit.
@@ -1624,6 +1766,109 @@ Item {
       onSelectionEndChanged: root.barEditSelEnd = selectionEnd
       onAccepted: root.commitBarRename()
       Keys.onEscapePressed: root.cancelBarRename()
+    }
+  }
+
+  // Lane rename editor card: a lane has no plugin-owned pill to mirror into (the
+  // pills belong to Noctalia's stock Workspace widget, patched only to add the menu
+  // item), so the mirror is this small top-left card, shown only while a lane edit is
+  // open. Same mechanism as the strip pill mirror: the capture window above owns the
+  // real editing state; this is a readOnly mirror of its text, caret, and selection.
+  Variants {
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+
+    delegate: PanelWindow {
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: root.editOpen && root.editSource === "lane"
+      color: "transparent"
+
+      anchors.top: true
+      anchors.left: true
+      margins.top: Style.marginM
+      margins.left: Style.marginM
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
+
+      WlrLayershell.namespace: "noctalia-niri-desktops-lane-edit"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      implicitWidth: laneCard.implicitWidth
+      implicitHeight: laneCard.implicitHeight
+
+      Rectangle {
+        id: laneCard
+        implicitWidth: laneRow.implicitWidth + Style.margin2M
+        implicitHeight: laneRow.implicitHeight + Style.margin2S
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.color: Color.mPrimary
+        border.width: 1
+
+        Row {
+          id: laneRow
+          anchors.centerIn: parent
+          spacing: Style.marginS
+
+          NText {
+            text: "Rename workspace:"
+            color: Color.mOnSurfaceVariant
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          TextInput {
+            id: laneMirror
+            width: Math.max(contentWidth + Style.marginS, 140)
+            anchors.verticalCenter: parent.verticalCenter
+            readOnly: true
+            cursorVisible: root.editOpen && root.editSource === "lane"
+            // Unfocused TextInputs only render their selection with this on (the
+            // mirror never has focus); see the note in BarWidget.qml.
+            persistentSelection: true
+            text: root.barEditText
+            color: Color.mOnSurface
+            selectionColor: "#89b4fa"
+            selectedTextColor: "#11111b"
+            font.family: Settings.data.ui.fontDefault
+
+            function syncFromMain() {
+              if (!(root.editOpen && root.editSource === "lane") || root.barEditCursor < 0)
+                return;
+              cursorPosition = root.barEditCursor;
+              if (root.barEditSelStart !== root.barEditSelEnd)
+                select(root.barEditSelStart, root.barEditSelEnd);
+              else
+                deselect();
+            }
+
+            onTextChanged: syncFromMain()
+            onVisibleChanged: syncFromMain()
+
+            Connections {
+              target: root
+              enabled: root.editOpen && root.editSource === "lane"
+
+              function onEditOpenChanged() {
+                laneMirror.syncFromMain();
+              }
+
+              function onBarEditCursorChanged() {
+                laneMirror.syncFromMain();
+              }
+
+              function onBarEditSelStartChanged() {
+                laneMirror.syncFromMain();
+              }
+
+              function onBarEditSelEndChanged() {
+                laneMirror.syncFromMain();
+              }
+            }
+          }
+        }
+      }
     }
   }
 
