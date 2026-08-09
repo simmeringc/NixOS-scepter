@@ -4,7 +4,9 @@
 # this tier is B2 versioning + the offline SSD ciphertext copy, NOT restic; restic.nix
 # excludes ~/media, and that exclusion is load-bearing. Cross-layer feature (§5.3):
 # nixos side decrypts the rclone config for the user, homeManager side runs the mount
-# as a user service. See docs/backup-encryption-plan_08-08-26.md.
+# as a user service, plus a small Thunar-visibility oneshot (sidebar bookmark + cloud
+# emblem) that lives here because it is this mount's UX, not a separate concern.
+# See docs/backup-encryption-plan_08-08-26.md.
 {
   flake.modules.nixos.rclone-media =
     { config, lib, ... }:
@@ -37,6 +39,32 @@
       pkgs,
       ...
     }:
+    let
+      # Thunar visibility for the mount, app-managed-merge style (README.md §6.3):
+      # APPEND a sidebar bookmark to GTK's bookmarks file if missing, never own the
+      # file (GTK rewrites it live when bookmarks are edited in-app; a declared copy
+      # would freeze the sidebar read-only). The emblem uses the same gvfs metadata
+      # store Thunar's own Properties > Emblems tab writes, so it survives Thunar and
+      # stays user-editable; best-effort because the dir may not exist before the
+      # first mount and some icon themes lack the glyph.
+      mediaThunarMarks = pkgs.writeShellApplication {
+        name = "media-thunar-marks";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.glib
+        ];
+        text = ''
+          bm="$HOME/.config/gtk-3.0/bookmarks"
+          line="file://$HOME/media Media"
+          mkdir -p "$(dirname "$bm")"
+          touch "$bm"
+          grep -qxF "$line" "$bm" || printf '%s\n' "$line" >> "$bm"
+
+          gio set -t stringv "$HOME/media" metadata::emblems emblem-web 2>/dev/null || true
+        '';
+      };
+    in
     # `or false` so the standalone homeConfigurations output (§5.4), whose osConfig
     # stub only defines my.roles, still evaluates.
     lib.mkIf (osConfig.my.services.rcloneMedia.enable or false) {
@@ -71,6 +99,22 @@
           ExecStop = "/run/wrappers/bin/fusermount3 -u %h/media";
           Restart = "on-failure";
           RestartSec = 10;
+        };
+        Install.WantedBy = [ "default.target" ];
+      };
+
+      # Login oneshot for the bookmark + emblem. Ordered after the mount so the
+      # emblem lands on the real mounted dir, but not Requires: the bookmark should
+      # exist even on a session where the mount is still coming up.
+      systemd.user.services.media-thunar-marks = {
+        Unit = {
+          Description = "Thunar sidebar bookmark + cloud emblem for ~/media";
+          After = [ "rclone-media.service" ];
+        };
+        Service = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${mediaThunarMarks}/bin/media-thunar-marks";
         };
         Install.WantedBy = [ "default.target" ];
       };
