@@ -1,5 +1,5 @@
 # CleanShot-X-style screenshot / screen-capture stack for the niri session, bound to the Caps
-# (Hyper) key 1-5 in config.kdl. Caps = Ctrl+Alt+Shift+Super (desktop/caps-hyper.nix), so the
+# (Hyper) key 1-5 in config.kdl. Caps = Ctrl+Alt+Shift+Super (input/caps-hyper.nix), so the
 # binds are Mod+Ctrl+Alt+Shift+<n>.
 #
 # macOS ships one unified app (CleanShot X). Wayland deliberately forbids any single app from

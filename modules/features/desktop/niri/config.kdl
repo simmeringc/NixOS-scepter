@@ -127,7 +127,7 @@ binds {
     // #"Screenshots & Capture"
 
     // CleanShot-X-style capture on the Caps/Hyper key 1-5. Caps = Ctrl+Alt+Shift+Super
-    // (desktop/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<n>; the scripts they call live in
+    // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<n>; the scripts they call live in
     // desktop/niri/niri-screencapture.nix. The extra modifiers keep these clear of the plain
     // Mod+1..4 workspace binds. Editor captures save to ~/Pictures/Screenshots; recordings to ~/Videos.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
@@ -146,7 +146,7 @@ binds {
     // Mod+C / Mod+V / Mod+Shift+V are deliberately UNBOUND as window actions: they are reserved
     // for macOS-style copy / paste / paste-special, so those chords fall through to the focused
     // app. Two paths deliver them: in the terminal ghostty binds Super+C/V/Shift+V directly
-    // (dev/shell/ghostty.nix); everywhere else the xremap daemon (desktop/mac-keys.nix) rewrites
+    // (dev/shell/ghostty.nix); everywhere else the xremap daemon (input/mac-keys.nix) rewrites
     // Super+C/V/X/A/Z to Ctrl+... for GUI apps, with ghostty exempted. The three window actions
     // that used to live on C/V move here (nearby, collision-free, and — because xremap uses
     // exact_match — Mod+Ctrl+C is NOT swallowed by the Super+C copy rule).

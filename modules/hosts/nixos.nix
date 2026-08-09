@@ -96,9 +96,9 @@
         # fight): xremap does the same Caps->Hyper remap PLUS Super+C/V/Shift+V/X/A/Z -> Ctrl+...
         # for GUI apps, exempting ghostty (where Ctrl+C must stay SIGINT). The terminal and
         # compositor sides live in dev/shell/ghostty.nix and desktop/niri/config.kdl. See
-        # desktop/mac-keys.nix.
-        my.desktop.capsHyper.enable = false;
-        my.desktop.macKeys.enable = true;
+        # input/mac-keys.nix.
+        my.input.capsHyper.enable = false;
+        my.input.macKeys.enable = true;
 
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,

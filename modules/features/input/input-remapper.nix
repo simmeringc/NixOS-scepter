@@ -1,5 +1,5 @@
 # input-remapper: the Karabiner-Elements equivalent for Linux. Enable per host with
-# my.desktop.inputRemapper.enable.
+# my.input.inputRemapper.enable.
 #
 # A GUI keyboard/mouse remapper (formerly key-mapper). You record a key by pressing it in
 # the GUI (so it doubles as a friendly input visualizer) and assign an output key or combo,
@@ -22,10 +22,10 @@
   flake.modules.nixos.input-remapper =
     { config, lib, ... }:
     let
-      cfg = config.my.desktop.inputRemapper;
+      cfg = config.my.input.inputRemapper;
     in
     {
-      options.my.desktop.inputRemapper.enable =
+      options.my.input.inputRemapper.enable =
         lib.mkEnableOption "input-remapper (GUI keyboard/mouse remapper, the Karabiner-style tool)";
 
       config = lib.mkIf cfg.enable {

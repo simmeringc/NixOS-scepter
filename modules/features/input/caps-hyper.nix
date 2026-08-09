@@ -3,7 +3,7 @@
 # all four modifiers at once, giving a large collision-free shortcut namespace (bind Hyper+key in
 # niri or any app); tapped alone it emits the bare modifiers, which is a harmless no-op.
 #
-# Done with keyd (a small system daemon) rather than input-remapper (desktop/input-remapper.nix)
+# Done with keyd (a small system daemon) rather than input-remapper (input/input-remapper.nix)
 # on purpose. keyd is DECLARATIVE (the mapping lives here, in git) and remaps at the evdev/uinput
 # layer BELOW the compositor, so the Hyper chord is real and works everywhere: niri binds, GUI
 # apps, and terminals alike. This is exactly the "port a worked-out remap to a declarative
@@ -13,15 +13,15 @@
 # keyboard, move that remap into keyd too, or the two device-level grabbers will fight.
 #
 # nixos-class (not Home Manager): keyd is a privileged daemon that grabs input devices and injects
-# through uinput, the same reason input-remapper is nixos-class. Host-opt-in via my.desktop.capsHyper.
+# through uinput, the same reason input-remapper is nixos-class. Host-opt-in via my.input.capsHyper.
 {
   flake.modules.nixos.caps-hyper =
     { config, lib, ... }:
     let
-      cfg = config.my.desktop.capsHyper;
+      cfg = config.my.input.capsHyper;
     in
     {
-      options.my.desktop.capsHyper.enable =
+      options.my.input.capsHyper.enable =
         lib.mkEnableOption "remapping Caps Lock to a Hyper key (Ctrl+Alt+Shift+Super) via keyd";
 
       config = lib.mkIf cfg.enable {

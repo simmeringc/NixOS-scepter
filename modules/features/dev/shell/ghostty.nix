@@ -90,7 +90,7 @@
 
             # Clipboard: macOS-style, so Super (Cmd) copy/paste works here exactly as it does in
             # every GUI app. Super+C copies the selection; Super+V and Super+Shift+V paste. This
-            # matches the system-wide xremap Super->Ctrl remap (desktop/mac-keys.nix), which
+            # matches the system-wide xremap Super->Ctrl remap (input/mac-keys.nix), which
             # deliberately EXEMPTS ghostty (app-id com.mitchellh.ghostty) so these native binds
             # handle the terminal instead of a blind Super->Ctrl (which would turn Super+C into
             # SIGINT). Ctrl+C is left untouched = SIGINT (the Unix convention); the stock

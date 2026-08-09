@@ -1,7 +1,7 @@
 # macOS-style keyboard everywhere, via xremap (application-aware). This is the "for true
 # everywhere-including-terminal behavior, an app-aware tool (xremap) is still the answer" path that
-# desktop/input-remapper.nix and desktop/caps-hyper.nix point to. Enable per host with
-# my.desktop.macKeys.enable.
+# input/input-remapper.nix and input/caps-hyper.nix point to. Enable per host with
+# my.input.macKeys.enable.
 #
 # One daemon, four jobs:
 #   1. Caps Lock -> Hyper (Ctrl+Alt+Shift+Super): the same Karabiner "Hyper key" caps-hyper.nix
@@ -40,7 +40,7 @@
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
 # pkgs.xremap.niri; keyd has no window awareness and cannot do this. Two evdev grabbers fight over
 # the keyboard (caps-hyper.nix flags exactly this), so xremap takes over the Caps->Hyper job too,
-# and my.desktop.capsHyper must be off wherever macKeys is on (asserted below). `exact_match` makes
+# and my.input.capsHyper must be off wherever macKeys is on (asserted below). `exact_match` makes
 # each Super+<key> rule fire ONLY on that exact chord, so niri's relocated Mod+Ctrl+C /
 # Mod+Ctrl+Space still pass through to the compositor untouched (a Super+C rule would otherwise also
 # match Super+Ctrl+C).
@@ -58,7 +58,7 @@
       ...
     }:
     let
-      cfg = config.my.desktop.macKeys;
+      cfg = config.my.input.macKeys;
 
       # xremap built with the niri feature (app-id detection over NIRI_SOCKET). nixpkgs' default
       # xremap is the wlroots variant, whose foreign-toplevel focus detection is unreliable on
@@ -131,9 +131,9 @@
       };
     in
     {
-      options.my.desktop.macKeys.enable = lib.mkEnableOption (
+      options.my.input.macKeys.enable = lib.mkEnableOption (
         "macOS-style Super copy/paste everywhere plus Caps->Hyper, via app-aware xremap "
-        + "(replaces the keyd-based my.desktop.capsHyper)"
+        + "(replaces the keyd-based my.input.capsHyper)"
       );
 
       config = lib.mkIf cfg.enable {
@@ -142,9 +142,9 @@
         # must be off on any host that enables macKeys.
         assertions = [
           {
-            assertion = !config.my.desktop.capsHyper.enable;
+            assertion = !config.my.input.capsHyper.enable;
             message =
-              "my.desktop.macKeys and my.desktop.capsHyper both grab the keyboard (xremap vs keyd); "
+              "my.input.macKeys and my.input.capsHyper both grab the keyboard (xremap vs keyd); "
               + "enable only one. macKeys already provides Caps->Hyper, so drop capsHyper.";
           }
         ];
