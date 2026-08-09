@@ -83,8 +83,9 @@
 
       # Waits for niri's IPC and at least one physical output, then off/on-cycles each
       # non-Virtual output (Virtual-1 is the vkms parking display, no scanout to arm).
-      # The socket fallback glob mirrors niri-mail-workspace.nix. Gives up quietly after
-      # 60s so a weird session never fails the login.
+      # The socket fallback glob covers launches outside a niri-spawned environment
+      # (e.g. a manual re-run over SSH). Gives up quietly after 60s so a weird
+      # session never fails the login.
       reviveScript = pkgs.writeShellApplication {
         name = "niri-srgb-scanout-revive";
         runtimeInputs = [

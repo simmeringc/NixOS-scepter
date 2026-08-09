@@ -64,14 +64,10 @@ gestures {
 }
 
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
-// services started from niri-session.nix, NOT spawned here (see header). spawn-at-startup
-// below is only for the mail-workspace row, which is a layout concern, not a supervised service.
-
-// Named workspaces always exist, first, in declared order: "thunderbird" is workspace 1, the
-// Thunderbird row assembled at login by niri-mail-workspace
-// (desktop/niri/niri-mail-workspace.nix: mail window 2/3 left, calendar 1/3 right,
-// mail.term ghostty stacked below the calendar).
-workspace "thunderbird"
+// services started from niri-session.nix, NOT spawned here (see header); this file
+// spawns nothing at startup and declares no workspaces. (The mail-workspace preset
+// that used to live here was removed 2026-08-08: its calendar half depended on
+// Thunderbird's app-managed session state, which reboot-heavy days kept losing.)
 
 // Desktops (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
 // workspace lanes, like macOS Spaces. Each desktop is marked by a "desk:<label>" named
@@ -80,22 +76,6 @@ workspace "thunderbird"
 // settings (seeded with desktops 1-3 on a fresh machine), and recreates the anchors at
 // login. That keeps every desktop uniformly removable (middle-click its pill in the
 // overview switcher); a config-declared anchor would resurrect on every reload.
-
-// Route the mail-row windows to their workspace the moment they map during session start,
-// so they never flash onto another workspace before the script arranges them. at-startup=true
-// keeps later windows (a compose window, a manually launched Thunderbird) opening wherever
-// the user is, unrouted.
-window-rule {
-    match at-startup=true app-id="^thunderbird$"
-    open-on-workspace "thunderbird"
-}
-window-rule {
-    match at-startup=true app-id="^mail\\.term$"
-    open-on-workspace "thunderbird"
-}
-
-// Assemble the mail workspace at session start (spawns + waits + arranges; see the module).
-spawn-at-startup "niri-mail-workspace"
 
 binds {
     // #"Apps & Launchers"
