@@ -94,13 +94,17 @@ Item {
 
   Component.onCompleted: refresh()
 
-  // Run updates now: the same command the weekly timer runs. Long-running (a full
-  // system build plus two CVE scans); the bar shows "pulling" for the duration and
-  // the CLI raises a desktop notification when the candidate lands.
+  // Run updates now: starts the same systemd unit the weekly timer runs, instead of
+  // spawning the pull as a shell child. The unit carries Nice=19 + idle IO (a raw
+  // child ran at full priority and measurably stalled niri's input loop: "event
+  // processing lagging behind" in the journal, 08-09), and the pull survives a
+  // Noctalia restart. Type=oneshot makes `systemctl start` block until the pull
+  // finishes, so the "pulling" indicator stays honest for the duration; the CLI
+  // raises a desktop notification when the candidate lands.
   Process {
     id: pullProc
     running: false
-    command: ["sh", "-c", "airlock pull --notify"]
+    command: ["systemctl", "--user", "start", "airlock-pull.service"]
     onRunningChanged: {
       if (!running)
         root.refresh();
