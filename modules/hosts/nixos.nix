@@ -31,6 +31,21 @@
         # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
         my.security.sops.enable = true;
 
+        # Endpoint security, Part 1 (docs/security/endpoint-security-plan_08-08-26.md).
+        # All land in SAFE starting states: opensnitch fail-open (visibility), usbguard
+        # observe (blocks nothing). Kernel-param hardening applies on the next reboot.
+        # Live-tuning steps remain human work: usbguard mode advance (observe ->
+        # block-soak -> block, regenerating rules on travel hardware first), opensnitch
+        # rule tightening, and the OverSight privacy-dot Noctalia plugin (not yet built).
+        my.security.hardening.enable = true; # Phase 1: free sysctl/kernel/module hardening
+        my.security.storeVerify.enable = true; # Phase 1: store-integrity + dotfile-drift timers
+        my.security.supplyChain.enable = true; # Phase 2: minimal cache trust + npm/pnpm ignore-scripts
+        my.security.opensnitch.enable = true; # Phase 3: outbound firewall, visibility mode
+        my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
+        my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
+        my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
+        my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
+
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
         # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
         # plan: create the two buckets + scoped keys, then `sops secrets/secrets.yaml`

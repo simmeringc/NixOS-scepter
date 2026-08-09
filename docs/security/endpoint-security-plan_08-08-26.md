@@ -1,7 +1,9 @@
 # endpoint-security-plan_08-08-26.md: endpoint security plan
 
-_Snapshot: 2026-08-08. Status: agreed plan, not yet executed. Part 1 of the
-security plan (part 2, the update lifecycle, sits beside this file). Companion to
+_Snapshot: 2026-08-08. Status: Phases 1-5 IMPLEMENTED and building green in safe
+starting states (not yet `switch`-activated; see Execution phases for the runbook).
+Phase 0 pending B2; privacy dot + soak steps outstanding. Part 1 of the security plan
+(part 2, the update lifecycle, sits beside this file). Companion to
 `../backups/backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
@@ -366,35 +368,43 @@ working" guarantee:
 Each phase is one commit-and-rebuild, verified before the next. Feature modules land
 under `modules/features/security/` with `my.security.*` options, per the paradigm.
 
-- **Phase 0, now, rides the backup plan:** the Layer 1 amendments. The B2 keys get
-  created delete-less, the lifecycle rule goes to 30 days, retention flips to
+**Status 2026-08-08: Phases 1-5 IMPLEMENTED and building green (all wired in
+`modules/hosts/nixos.nix`), landed in SAFE starting states. Not yet activated
+(`nixos-rebuild switch`), because activation changes the live dev environment
+(ptrace/perf need sudo after this) and the plan's verification is human-in-the-loop.
+The runbook below is what remains.** Phase 0 is still blocked on the B2 account; the
+privacy dot and all live soak/tuning steps are the outstanding work.
+
+- **Phase 0, rides the backup plan (PENDING B2):** the Layer 1 amendments. The B2 keys
+  get created delete-less, the lifecycle rule goes to 30 days, retention flips to
   `--keep-within`, prune leaves the machine. This is a handoff to the backup work
   in flight, not a new module.
-- **Phase 1, free hardening:** `security/hardening.nix` (sysctls, params,
+- **Phase 1, free hardening (LANDED):** `security/hardening.nix` (sysctls, params,
   blacklist, protectKernelImage) and `security/store-verify.nix` (verify timer +
   the HM symlink-drift check). fwupd left this phase 08-08: it rides Part 2's
-  Airlock firmware channel (U3) instead. Verify: rebuild, reboot, debugger
-  and perf edges confirmed livable.
-- **Phase 2, supply chain:** pnpm/npm/pip settings in the dev layer, substituter
-  audit, gitleaks pre-commit hook. Cheapest phase, aimed at the documented threat.
-- **Phase 3, OpenSnitch:** `security/opensnitch.nix`, visibility mode, declared
-  rules for the known fleet (browser QUIC early), HM UI unit. Live with it two
-  weeks before any tightening.
-- **Phase 4, detection:** `security/osquery.nix` (persistence query pack),
-  `security/auditd.nix` (trimmed rules + LAUREL wiring), plus the Objective-See
-  ports from Layer 4: `security/persistence-notify.nix` (path units + desktop
-  alerts), the `persistence-report` CLI (declared vs undeclared split), and the
-  privacy-dot Noctalia plugin (PipeWire mic state + `/dev/video*` open-watcher,
-  bar dot + click-for-detail panel, foldered per §6.2 like the other first-party
-  plugins). Verify with a build benchmark and one deliberate canary test (PANIX,
-  the attack-side persistence toolkit, doubles as the detection validator for
-  both the queries and the instant alerts); verify the dot against a real call
-  (mic) and a camera app of each kind (portal and direct V4L2).
-- **Phase 5, USBGuard:** `security/usbguard.nix` (`my.security.usbguard.*`),
-  following the Layer 6 safe sequence exactly: generated allowlist committed,
-  observe mode verified, block mode with present-device safety net, one-week
-  soak, then `apply-policy`. Verify at every flip: keyboard, mouse (Bluetooth,
-  so the `0489:e10a` controller specifically), hub replug.
+  Airlock firmware channel (U3) instead. REMAINING: reboot to apply kernel params;
+  confirm the debugger and perf edges are livable.
+- **Phase 2, supply chain (LANDED):** `security/supply-chain.nix` (mkForce-pinned
+  cache trust anchor + `accept-flake-config = false`; npm/pnpm `ignore-scripts`).
+  gitleaks pre-commit already landed (`.githooks/`). REMAINING: one-time manual audit
+  of `~/.local/share/nix/trusted-settings.json`; per-project release-age cooldowns.
+- **Phase 3, OpenSnitch (LANDED):** `security/opensnitch.nix`, fail-open visibility
+  mode, self-contained HM UI user service (no HM `opensnitch-ui` module in this
+  home-manager). ProcMonitorMethod = proc (ebpf is the live tune-up). REMAINING: live
+  a couple weeks reading the event log, then add declared rules (browser QUIC early);
+  verify the Qt UI actually renders under Wayland/niri.
+- **Phase 4, detection (LANDED, minus the dot):** `security/osquery.nix` (persistence
+  query pack), `security/auditd.nix` (trimmed rules; LAUREL noted but unwired, it
+  fails to build in this nixpkgs pin), `security/persistence.nix` (the BlockBlock
+  path-unit alerts + the KnockKnock `persistence-report` CLI). REMAINING: the
+  OverSight privacy-dot Noctalia plugin (needs a live shell to build/verify: PipeWire
+  mic state + `/dev/video*` open-watcher, bar dot + click panel); a PANIX canary test;
+  a before/after `make -j` to size auditd overhead.
+- **Phase 5, USBGuard (LANDED in observe):** `security/usbguard.nix`
+  (`my.security.usbguard.mode`), generated hash allowlist embedded, mode = observe
+  (blocks nothing). REMAINING the safe sequence: regenerate rules on the travel
+  hardware, then advance mode observe -> block-soak (~a week) -> block, verifying
+  keyboard, the Bluetooth-path mouse (`0489:e10a`), and a hub replug at each flip.
 - **Phase 6, optional luxuries, unscheduled:** Tetragon, LKRG, nixpak wrappers for
   anything that starts feeling risky, btrfs decision at disko time.
 
