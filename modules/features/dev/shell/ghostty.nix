@@ -50,7 +50,7 @@
             # Note: an sRGB gamut-clamp experiment previously baked a compression matrix into
             # this palette for the host's wide-gamut LG panel. It was reverted to stock
             # Afterglow when the desktop-wide niri clamp was parked. See
-            # docs/srgb-color-management-results_07-05-26.md to resume.
+            # docs/srgb/srgb-color-management-results_07-05-26.md to resume.
             background = "#212121";
             foreground = "#d0d0d0";
             cursor-color = "#d0d0d0";

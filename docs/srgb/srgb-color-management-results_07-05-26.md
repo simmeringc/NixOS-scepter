@@ -272,8 +272,8 @@ In rough priority order:
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
-| `docs/srgb-color-management_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
-| `docs/srgb-color-management-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
+| `docs/srgb/srgb-color-management_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
+| `docs/srgb/srgb-color-management-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
 
 ---
 

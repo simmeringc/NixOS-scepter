@@ -27,7 +27,7 @@ index 5368c7e..6ad56cc 100644
 +/// `$XDG_CONFIG_HOME/niri/srgb-clamp-mode` on every apply. Surface build and session resume
 +/// both apply, and a VT switch triggers resume, so a mode can be flipped by editing the file
 +/// and VT-switching away and back: no rebuild, no relogin. Missing file = Clamp (the steady
-+/// state). See docs/srgb-color-management-*.md in the nixos repo.
++/// state). See docs/srgb/srgb-color-management-*.md in the nixos repo.
 +#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 +enum ClampMode {
 +    /// Explicitly clear every clamp property (blob 0).
