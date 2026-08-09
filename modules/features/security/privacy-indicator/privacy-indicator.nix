@@ -176,7 +176,15 @@
           Unit = {
             Description = "Enable the Noctalia privacy-indicator plugin (niri session)";
             PartOf = [ "noctalia-shell.service" ];
-            After = [ "noctalia-shell.service" ];
+            # Deterministic bar order (decided 08-09-26): the placement oneshots run
+            # airlock -> backup-status -> THIS one, so this right[0] pin runs last and
+            # wins, putting the mic/camera dot leftmost of the right cluster on every
+            # login. Ordering-only (no Requires): a missing unit is simply skipped.
+            After = [
+              "noctalia-shell.service"
+              "noctalia-airlock.service"
+              "noctalia-backup-status.service"
+            ];
             Requires = [ "noctalia-shell.service" ];
           };
           Install.WantedBy = [ "noctalia-shell.service" ];

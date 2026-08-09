@@ -106,6 +106,44 @@ Item {
     }
   }
 
+  // Event fast path (added 08-09-26: the bare 2s poll made the dot trail the actual
+  // capture start, visibly slower than voxtype's own waveform). A persistent pw-mon
+  // fires on every PipeWire graph change, and a capture stream starting IS such a
+  // change, so the mic side now reacts within the debounce plus one privacy-status
+  // run (a few hundred ms). The 2s timer above stays: it is the fallback if pw-mon
+  // is missing, and the ONLY signal for the camera side (direct /dev/video* opens
+  // never touch the PipeWire graph). stdbuf keeps pw-mon line-buffered through the
+  // pipe; the debounce collapses event bursts into a single poll.
+  Process {
+    id: monitor
+    running: true
+    command: ["sh", "-c", "exec stdbuf -oL pw-mon"]
+    stdout: SplitParser {
+      onRead: () => pokeTimer.restart()
+    }
+  }
+
+  Timer {
+    id: pokeTimer
+    interval: 150
+    repeat: false
+    onTriggered: {
+      if (!poller.running)
+        poller.running = true;
+    }
+  }
+
+  // pw-mon should never exit; if it does (a PipeWire restart), revive it.
+  Timer {
+    interval: 30000
+    repeat: true
+    running: true
+    onTriggered: {
+      if (!monitor.running)
+        monitor.running = true;
+    }
+  }
+
   // Auto-close the detail popup so it never sticks (no keyboard focus to dismiss it).
   Timer {
     id: detailTimer

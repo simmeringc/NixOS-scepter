@@ -171,10 +171,12 @@
       pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/plugin";
 
       # Enable the plugin and ensure its bar widget sits in the right cluster exactly
-      # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, with one
-      # deliberate difference: idempotence is PRESENCE-based (insert at right[0] only
-      # when absent), so this widget does not join the two [0]-pinned widgets'
-      # every-login reshuffle.
+      # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, but
+      # PRESENCE-based (insert at right[0] only when absent). This oneshot runs FIRST
+      # in the deterministic placement chain (this -> backup-status ->
+      # privacy-indicator, ordered by After= in those units, decided 08-09-26), so
+      # the two [0]-pinners land in front and the final order every login is privacy
+      # dot, backup, airlock, then the stock right-side widgets.
       enablePlugin = pkgs.writeShellApplication {
         name = "noctalia-enable-airlock";
         runtimeInputs = [

@@ -108,7 +108,14 @@
           Unit = {
             Description = "Enable and place the Noctalia backup-status widget (niri session)";
             PartOf = [ "noctalia-shell.service" ];
-            After = [ "noctalia-shell.service" ];
+            # Middle of the deterministic placement chain (airlock -> this ->
+            # privacy-indicator, decided 08-09-26): this [0]-pin runs after airlock's
+            # insert and before the privacy dot's, so the final order every login is
+            # privacy dot, backup, airlock. Ordering-only; a missing unit is skipped.
+            After = [
+              "noctalia-shell.service"
+              "noctalia-airlock.service"
+            ];
             Requires = [ "noctalia-shell.service" ];
           };
           Install.WantedBy = [ "noctalia-shell.service" ];
