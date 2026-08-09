@@ -148,7 +148,7 @@ binds {
     Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+3]" { spawn "shot-region-edit"; }
     Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+4]" { spawn "shot-screen-edit"; }
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screen recording: start/stop [Hyper+5]" { spawn "screenrec-toggle"; }
-    Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Color picker: Eyedropper [Hyper+6]" { spawn "eyedropper"; }
+    Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Color picker: pixel hex to clipboard [Hyper+6]" { spawn "color-pick"; }
 
     // #"Windows"
 
