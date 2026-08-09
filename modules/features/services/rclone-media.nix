@@ -92,7 +92,10 @@
             "${pkgs.rclone}/bin/rclone mount media: %h/media"
             "--config /run/secrets/rclone/config"
             "--vfs-cache-mode full"
-            "--vfs-cache-max-size ${osConfig.my.services.rcloneMedia.cacheMaxSize}"
+            # `or` mirrors the option's declared default: the standalone stub osConfig
+            # (README.md §5.4) lacks my.services entirely, and mkIf laziness is the only
+            # thing keeping a bare read from throwing there. Keep the two values in sync.
+            "--vfs-cache-max-size ${osConfig.my.services.rcloneMedia.cacheMaxSize or "50G"}"
             "--vfs-cache-max-age 720h"
             "--dir-cache-time 24h"
           ];
