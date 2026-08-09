@@ -10,6 +10,11 @@
 # silently block traffic with no visible prompt. Start permissive, watch the event log,
 # and only tighten with declared rules once the fleet is understood (live soak).
 #
+# UI behaviour is `my.security.opensnitch.mode`: "prompt" (autostart the tray, ask on
+# unmatched connections) or "log-only" (this host: no autostart, no popups; the daemon
+# still allows+logs, launch the UI on demand). The prompt flood on first activation, with
+# no rules yet, is why this host runs log-only plus the loopback allow rule below.
+#
 # ProcMonitorMethod = proc, deliberately: the eBPF backend the research preferred needs
 # a kernel-matched probe module, which cannot be verified unattended; a mismatch makes
 # the daemon fail to start. proc has no kernel-module dependency and reliably attributes
@@ -22,8 +27,24 @@
       cfg = config.my.security.opensnitch;
     in
     {
-      options.my.security.opensnitch.enable =
-        lib.mkEnableOption "OpenSnitch application firewall (visibility mode, fail-open)";
+      options.my.security.opensnitch = {
+        enable = lib.mkEnableOption "OpenSnitch application firewall (visibility mode, fail-open)";
+        mode = lib.mkOption {
+          type = lib.types.enum [
+            "prompt"
+            "log-only"
+          ];
+          default = "prompt";
+          description = ''
+            UI behaviour. "prompt" autostarts the tray UI, so unmatched connections ask
+            (LuLu-style). "log-only" does NOT autostart the UI: the daemon still runs and
+            allows+logs (fail-open), but nothing pops up; launch `opensnitch-ui` (or
+            `systemctl --user start opensnitch-ui`) on demand to review the log or add
+            rules. Honest note: log-only with a fail-open daemon is visibility, not
+            protection.
+          '';
+        };
+      };
 
       config = lib.mkIf cfg.enable {
         services.opensnitch = {
@@ -70,23 +91,29 @@
       ...
     }:
     let
-      enabled =
-        (osConfig.my.security.opensnitch.enable or false) && (osConfig.my.roles.graphical or false);
+      enabled = (osConfig.my.security.opensnitch.enable or false) && osConfig.my.roles.graphical;
+      autostart = (osConfig.my.security.opensnitch.mode or "prompt") == "prompt";
     in
     {
       config = lib.mkIf enabled {
-        # The tray UI + event log. Runs in the graphical session; it must be up to answer
-        # any prompt (otherwise DefaultAction applies). Qt forced to Wayland: niri runs no
-        # XWayland, so the upstream "force xcb" Wayland workaround is not available here.
-        # Popup mispositioning under Wayland is a known limit (see plan Layer 3); the log
-        # is the primary value. This is one of the live-verify items.
+        # The GUI on PATH so it can be launched on demand in log-only mode (and from the
+        # launcher generally).
+        home.packages = [ pkgs.opensnitch-ui ];
+
+        # The tray UI + event log. In "prompt" mode it autostarts (Install below) and must
+        # be up to answer prompts. In "log-only" mode the unit is still defined but NOT
+        # wanted, so it never autostarts and there are no popups; start it manually to
+        # review. Qt forced to Wayland: niri runs no XWayland, so the upstream "force xcb"
+        # workaround is unavailable here (popup mispositioning is a known Wayland limit).
         systemd.user.services.opensnitch-ui = {
           Unit = {
             Description = "OpenSnitch UI (application firewall prompts + event log)";
             PartOf = [ "graphical-session.target" ];
             After = [ "graphical-session.target" ];
           };
-          Install.WantedBy = [ "graphical-session.target" ];
+          # Autostart only in prompt mode. Omitting Install in log-only mode leaves the
+          # unit available for `systemctl --user start opensnitch-ui` without auto-running.
+          Install = lib.mkIf autostart { WantedBy = [ "graphical-session.target" ]; };
           Service = {
             ExecStart = "${pkgs.opensnitch-ui}/bin/opensnitch-ui";
             Environment = [ "QT_QPA_PLATFORM=wayland" ];

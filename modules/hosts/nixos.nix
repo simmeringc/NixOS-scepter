@@ -46,7 +46,8 @@
         my.security.hardening.enable = true; # Phase 1: free sysctl/kernel/module hardening
         my.security.storeVerify.enable = true; # Phase 1: store-integrity + dotfile-drift timers
         my.security.supplyChain.enable = true; # Phase 2: minimal cache trust + npm/pnpm ignore-scripts
-        my.security.opensnitch.enable = true; # Phase 3: outbound firewall, visibility mode
+        my.security.opensnitch.enable = true; # Phase 3: outbound firewall
+        my.security.opensnitch.mode = "log-only"; # UI does not autostart: no popups; launch opensnitch-ui to review
         my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
