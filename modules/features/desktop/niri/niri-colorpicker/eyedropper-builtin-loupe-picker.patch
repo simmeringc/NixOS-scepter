@@ -1,3 +1,157 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index b205551..c4d2b55 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -314,6 +314,12 @@ version = "0.8.21"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d0a5c400df2834b80a4c3327b3aad3a4c4cd4de0629063962b03235697506a28"
+ 
++[[package]]
++name = "downcast-rs"
++version = "1.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
++
+ [[package]]
+ name = "endi"
+ version = "1.1.1"
+@@ -388,6 +394,7 @@ dependencies = [
+  "gettext-rs",
+  "gtk4",
+  "libadwaita",
++ "memmap2",
+  "nom",
+  "once_cell",
+  "palette",
+@@ -397,6 +404,8 @@ dependencies = [
+  "search-provider",
+  "tracing",
+  "tracing-subscriber",
++ "wayland-client",
++ "wayland-protocols-wlr",
+ ]
+ 
+ [[package]]
+@@ -1021,6 +1030,15 @@ version = "2.8.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
+ 
++[[package]]
++name = "memmap2"
++version = "0.9.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d1219ed1b7f229ee7104d281dd01d6802fe28bb6e95d292942c4daacdeb798c0"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "memoffset"
+ version = "0.9.1"
+@@ -1316,6 +1334,15 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "quick-xml"
++version = "0.41.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
++dependencies = [
++ "memchr",
++]
++
+ [[package]]
+ name = "quote"
+ version = "1.0.45"
+@@ -1862,6 +1889,76 @@ dependencies = [
+  "semver",
+ ]
+ 
++[[package]]
++name = "wayland-backend"
++version = "0.3.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "016ccf01d1c58b6f8999612813e17c9b2390f7d70671428869913310f83f54b8"
++dependencies = [
++ "cc",
++ "downcast-rs",
++ "rustix",
++ "smallvec",
++ "wayland-sys",
++]
++
++[[package]]
++name = "wayland-client"
++version = "0.31.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
++dependencies = [
++ "bitflags",
++ "rustix",
++ "wayland-backend",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-protocols"
++version = "0.32.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "23d0c813de3daa2ed6520af85a3bd49b0e722a3078506899aa9686fea58dc4b6"
++dependencies = [
++ "bitflags",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-protocols-wlr"
++version = "0.3.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "eb04e52f7836d7c7976c78ca0250d61e33873c34156a2a1fc9474828ec268234"
++dependencies = [
++ "bitflags",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-protocols",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-scanner"
++version = "0.31.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
++dependencies = [
++ "proc-macro2",
++ "quick-xml",
++ "quote",
++]
++
++[[package]]
++name = "wayland-sys"
++version = "0.31.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
++dependencies = [
++ "pkg-config",
++]
++
+ [[package]]
+ name = "winapi"
+ version = "0.3.9"
+diff --git a/Cargo.toml b/Cargo.toml
+index 7f09e58..a59f2f5 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -46,3 +46,6 @@ search-provider = { version = "0.13", features = ["gdk-pixbuf"] }
+ nom = "8.0"
+ phf = { version = "0.13", features = ["macros"] }
+ palette = "0.7"
++wayland-client = "0.31"
++wayland-protocols-wlr = { version = "0.3", features = ["client"] }
++memmap2 = "0.9"
 diff --git a/src/application.rs b/src/application.rs
 index b3ab850..0d4f7b9 100644
 --- a/src/application.rs
@@ -141,19 +295,24 @@ index 88c40f0..f6f431a 100644
 +pub mod screen_picker;
 diff --git a/src/widgets/screen_picker.rs b/src/widgets/screen_picker.rs
 new file mode 100644
-index 0000000..f77846c
+index 0000000..1336138
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,316 @@
-+use ashpd::zbus;
+@@ -0,0 +1,543 @@
 +use futures::channel::oneshot;
 +use gtk::gdk;
-+use gtk::gdk::prelude::GdkCairoContextExt;
-+use gtk::gdk_pixbuf::Pixbuf;
 +use gtk::glib;
 +use gtk::prelude::*;
 +use std::cell::{Cell, RefCell};
++use std::os::fd::AsFd;
 +use std::rc::Rc;
++
++use wayland_client::globals::{GlobalListContents, registry_queue_init};
++use wayland_client::protocol::{wl_buffer, wl_output, wl_registry, wl_shm, wl_shm_pool};
++use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
++use wayland_protocols_wlr::screencopy::v1::client::{
++    zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1,
++};
 +
 +use crate::colors::color::Color;
 +
@@ -161,6 +320,9 @@ index 0000000..f77846c
 +const LOUPE_RADIUS: f64 = 75.0;
 +/// Magnification: logical pixels drawn per captured physical pixel.
 +const LOUPE_ZOOM: f64 = 12.0;
++/// Size of the loupe widget box: the circle plus room for the hex label below.
++const LOUPE_BOX_W: f64 = 2.0 * LOUPE_RADIUS + 20.0;
++const LOUPE_BOX_H: f64 = 2.0 * LOUPE_RADIUS + 60.0;
 +
 +mod layer_shell {
 +    //! Minimal FFI to gtk4-layer-shell, enough to put the picker on the overlay
@@ -205,71 +367,254 @@ index 0000000..f77846c
 +    }
 +}
 +
-+/// Grab a frame of the whole screen by calling the compositor's
-+/// org.gnome.Shell.Screenshot D-Bus interface directly. Compositors such as niri (and
-+/// GNOME Shell itself) serve this interface; going direct instead of through the
-+/// screenshot portal avoids the portal's permission dialog on every pick.
-+async fn screenshot_frame() -> Result<String, String> {
-+    let connection = zbus::Connection::session()
-+        .await
-+        .map_err(|err| err.to_string())?;
++/// One captured output frame: physical pixel dimensions plus the pixels in two
++/// layouts. BGRX (native cairo RGB24) feeds the loupe's magnified drawing and pixel
++/// reads; a separate RGBA copy becomes the GPU texture for the frozen backdrop.
++struct Capture {
++    width: i32,
++    height: i32,
++    bgrx: Vec<u8>,
++    rgba: Vec<u8>,
++}
++
++#[derive(Default)]
++struct CaptureState {
++    output_names: Vec<Option<String>>,
++    params: Option<(u32, u32, u32)>, // width, height, stride (format checked on event)
++    format_ok: bool,
++    y_invert: bool,
++    buffer_done: bool,
++    ready: bool,
++    failed: bool,
++}
++
++impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for CaptureState {
++    fn event(
++        _: &mut Self,
++        _: &wl_registry::WlRegistry,
++        _: wl_registry::Event,
++        _: &GlobalListContents,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++
++impl Dispatch<wl_output::WlOutput, usize> for CaptureState {
++    fn event(
++        state: &mut Self,
++        _: &wl_output::WlOutput,
++        event: wl_output::Event,
++        index: &usize,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let wl_output::Event::Name { name } = event {
++            state.output_names[*index] = Some(name);
++        }
++    }
++}
++
++impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for CaptureState {
++    fn event(
++        state: &mut Self,
++        _: &zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1,
++        event: zwlr_screencopy_frame_v1::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        use zwlr_screencopy_frame_v1::Event;
++        match event {
++            Event::Buffer {
++                format,
++                width,
++                height,
++                stride,
++            } => {
++                // Accept the two ubiquitous little-endian 32-bit formats (B G R [AX]).
++                let ok = matches!(
++                    format,
++                    WEnum::Value(wl_shm::Format::Xrgb8888) | WEnum::Value(wl_shm::Format::Argb8888)
++                );
++                if ok && state.params.is_none() {
++                    state.format_ok = true;
++                    state.params = Some((width, height, stride));
++                }
++            }
++            Event::Flags { flags } => {
++                state.y_invert = flags
++                    .into_result()
++                    .is_ok_and(|f| f.contains(zwlr_screencopy_frame_v1::Flags::YInvert));
++            }
++            Event::BufferDone => state.buffer_done = true,
++            Event::Ready { .. } => state.ready = true,
++            Event::Failed => state.failed = true,
++            _ => {}
++        }
++    }
++}
++
++wayland_client::delegate_noop!(CaptureState: ignore wl_shm::WlShm);
++wayland_client::delegate_noop!(CaptureState: ignore wl_shm_pool::WlShmPool);
++wayland_client::delegate_noop!(CaptureState: ignore wl_buffer::WlBuffer);
++wayland_client::delegate_noop!(CaptureState: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
++
++/// Capture one output's pixels via wlr-screencopy into shared memory: the hyprpicker
++/// path. No PNG round trip, no file, and per-output, so invisible auxiliary outputs
++/// (the niri-desktops vkms output) never contaminate the frame.
++fn capture_output_frame() -> Result<Capture, String> {
++    let conn = Connection::connect_to_env().map_err(|err| err.to_string())?;
++    let (globals, mut queue) =
++        registry_queue_init::<CaptureState>(&conn).map_err(|err| err.to_string())?;
++    let qh = queue.handle();
++    let mut state = CaptureState::default();
++
++    let manager: zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1 = globals
++        .bind(&qh, 1..=3, ())
++        .map_err(|_| String::from("compositor does not support wlr-screencopy"))?;
++    let shm: wl_shm::WlShm = globals.bind(&qh, 1..=1, ()).map_err(|err| err.to_string())?;
++
++    // Bind every advertised output (v4 for the name event) so the real monitor can be
++    // told apart from virtual ones.
++    let registry = globals.registry();
++    let mut outputs = Vec::new();
++    globals.contents().with_list(|list| {
++        for global in list {
++            if global.interface == "wl_output" && global.version >= 4 {
++                let index = outputs.len();
++                state.output_names.push(None);
++                outputs.push(registry.bind::<wl_output::WlOutput, usize, CaptureState>(
++                    global.name,
++                    4,
++                    &qh,
++                    index,
++                ));
++            }
++        }
++    });
++    if outputs.is_empty() {
++        return Err(String::from("no capturable wl_output"));
++    }
++    queue.roundtrip(&mut state).map_err(|err| err.to_string())?;
++
++    // Skip virtual outputs (niri-desktops parks hidden workspaces on a vkms
++    // "Virtual-*" output; capturing the layout composite was the original bug).
++    let output = outputs
++        .iter()
++        .enumerate()
++        .find(|(i, _)| {
++            state.output_names[*i]
++                .as_deref()
++                .is_some_and(|name| !name.starts_with("Virtual"))
++        })
++        .map(|(_, output)| output)
++        .unwrap_or(&outputs[0]);
++
++    let frame = manager.capture_output(0, output, &qh, ());
++    while state.params.is_none() || (manager.version() >= 3 && !state.buffer_done) {
++        if state.failed {
++            return Err(String::from("screencopy failed"));
++        }
++        queue.blocking_dispatch(&mut state).map_err(|err| err.to_string())?;
++    }
++    if !state.format_ok {
++        return Err(String::from("no usable shm format offered"));
++    }
++    let (width, height, stride) = state.params.unwrap();
++    let size = (stride * height) as u64;
++
++    // Anonymous shm file: created, immediately unlinked, lives as an fd.
 +    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| String::from("/tmp"));
-+    let filename = format!("{dir}/eyedropper-screen-pick.png");
-+    let reply = connection
-+        .call_method(
-+            Some("org.gnome.Shell.Screenshot"),
-+            "/org/gnome/Shell/Screenshot",
-+            Some("org.gnome.Shell.Screenshot"),
-+            "Screenshot",
-+            &(false, false, filename.as_str()),
-+        )
-+        .await
++    let path = format!("{dir}/.eyedropper-shm-{}", std::process::id());
++    let file = std::fs::OpenOptions::new()
++        .read(true)
++        .write(true)
++        .create_new(true)
++        .open(&path)
 +        .map_err(|err| err.to_string())?;
-+    let (success, used): (bool, String) = reply
-+        .body()
-+        .deserialize()
-+        .map_err(|err| err.to_string())?;
-+    if !success {
-+        return Err(String::from("compositor reported a failed screenshot"));
-+    }
-+    Ok(used)
-+}
++    let _ = std::fs::remove_file(&path);
++    file.set_len(size).map_err(|err| err.to_string())?;
 +
-+/// Color of the physical pixel at (x, y), clamped to the image bounds.
-+fn pixel_at(pixbuf: &Pixbuf, x: i32, y: i32) -> (u8, u8, u8) {
-+    let x = x.clamp(0, pixbuf.width() - 1) as usize;
-+    let y = y.clamp(0, pixbuf.height() - 1) as usize;
-+    let channels = pixbuf.n_channels() as usize;
-+    let rowstride = pixbuf.rowstride() as usize;
-+    let bytes = pixbuf.read_pixel_bytes();
-+    let offset = y * rowstride + x * channels;
-+    (bytes[offset], bytes[offset + 1], bytes[offset + 2])
-+}
-+
-+/// Draw the magnifying loupe centered on the pointer. The frozen frame itself is a
-+/// GPU-composited texture underneath (gtk::Picture); only this small overlay redraws
-+/// on pointer motion.
-+fn draw_loupe(cr: &gtk::cairo::Context, pixbuf: &Pixbuf, w: i32, h: i32, pointer: (f64, f64)) {
-+    let (cx, cy) = pointer;
-+    let sx = pixbuf.width() as f64 / w as f64;
-+    let sy = pixbuf.height() as f64 / h as f64;
-+
-+    // Before the pointer has entered the window there is nothing to magnify.
-+    if cx < 0.0 {
-+        return;
++    let pool = shm.create_pool(file.as_fd(), size as i32, &qh, ());
++    let buffer = pool.create_buffer(
++        0,
++        width as i32,
++        height as i32,
++        stride as i32,
++        wl_shm::Format::Xrgb8888,
++        &qh,
++        (),
++    );
++    frame.copy(&buffer);
++    while !state.ready {
++        if state.failed {
++            return Err(String::from("screencopy failed"));
++        }
++        queue.blocking_dispatch(&mut state).map_err(|err| err.to_string())?;
 +    }
 +
-+    let px = (cx * sx).floor();
-+    let py = (cy * sy).floor();
++    let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|err| err.to_string())?;
++    let (w, h, stride) = (width as usize, height as usize, stride as usize);
++    let mut bgrx = vec![0u8; w * h * 4];
++    let mut rgba = vec![0u8; w * h * 4];
++    for row in 0..h {
++        let src_row = if state.y_invert { h - 1 - row } else { row };
++        let src = &map[src_row * stride..src_row * stride + w * 4];
++        let dst = row * w * 4;
++        bgrx[dst..dst + w * 4].copy_from_slice(src);
++        for x in 0..w {
++            rgba[dst + x * 4] = src[x * 4 + 2];
++            rgba[dst + x * 4 + 1] = src[x * 4 + 1];
++            rgba[dst + x * 4 + 2] = src[x * 4];
++            rgba[dst + x * 4 + 3] = 255;
++        }
++    }
++    buffer.destroy();
++    pool.destroy();
++    frame.destroy();
 +
-+    // Magnified loupe: circle-clipped, nearest-neighbor scaled, hovered pixel centered.
++    Ok(Capture {
++        width: width as i32,
++        height: height as i32,
++        bgrx,
++        rgba,
++    })
++}
++
++/// Color of the physical pixel at (x, y), clamped to the frame bounds.
++fn pixel_at(capture: &Capture, x: i32, y: i32) -> (u8, u8, u8) {
++    let x = x.clamp(0, capture.width - 1) as usize;
++    let y = y.clamp(0, capture.height - 1) as usize;
++    let offset = (y * capture.width as usize + x) * 4;
++    (
++        capture.rgba[offset],
++        capture.rgba[offset + 1],
++        capture.rgba[offset + 2],
++    )
++}
++
++/// Draw the loupe into its own small widget (the frozen frame is a GPU texture
++/// underneath; only this box redraws and moves on pointer motion).
++#[allow(clippy::too_many_arguments)]
++fn draw_loupe(
++    cr: &gtk::cairo::Context,
++    surface: &gtk::cairo::ImageSurface,
++    capture: &Capture,
++    px: f64,
++    py: f64,
++) {
++    let center_x = LOUPE_BOX_W / 2.0;
++    let center_y = LOUPE_RADIUS + 10.0;
++
++    // Magnified pixels, circle-clipped, nearest-neighbor, hovered pixel centered.
 +    let _ = cr.save();
-+    cr.arc(cx, cy, LOUPE_RADIUS, 0.0, std::f64::consts::TAU);
++    cr.arc(center_x, center_y, LOUPE_RADIUS, 0.0, std::f64::consts::TAU);
 +    cr.clip();
-+    cr.translate(cx, cy);
++    cr.translate(center_x, center_y);
 +    cr.scale(LOUPE_ZOOM, LOUPE_ZOOM);
 +    cr.translate(-(px + 0.5), -(py + 0.5));
-+    cr.set_source_pixbuf(pixbuf, 0.0, 0.0);
++    let _ = cr.set_source_surface(surface, 0.0, 0.0);
 +    cr.source().set_filter(gtk::cairo::Filter::Nearest);
 +    let _ = cr.paint();
 +    let _ = cr.restore();
@@ -277,16 +622,16 @@ index 0000000..f77846c
 +    // Center-pixel marker: white box with a black outline for visibility on any color.
 +    cr.set_line_width(1.0);
 +    cr.rectangle(
-+        cx - LOUPE_ZOOM / 2.0,
-+        cy - LOUPE_ZOOM / 2.0,
++        center_x - LOUPE_ZOOM / 2.0,
++        center_y - LOUPE_ZOOM / 2.0,
 +        LOUPE_ZOOM,
 +        LOUPE_ZOOM,
 +    );
 +    cr.set_source_rgb(1.0, 1.0, 1.0);
 +    let _ = cr.stroke();
 +    cr.rectangle(
-+        cx - LOUPE_ZOOM / 2.0 - 1.0,
-+        cy - LOUPE_ZOOM / 2.0 - 1.0,
++        center_x - LOUPE_ZOOM / 2.0 - 1.0,
++        center_y - LOUPE_ZOOM / 2.0 - 1.0,
 +        LOUPE_ZOOM + 2.0,
 +        LOUPE_ZOOM + 2.0,
 +    );
@@ -295,16 +640,16 @@ index 0000000..f77846c
 +
 +    // Loupe ring: white with a black outer edge.
 +    cr.set_line_width(3.0);
-+    cr.arc(cx, cy, LOUPE_RADIUS - 1.5, 0.0, std::f64::consts::TAU);
++    cr.arc(center_x, center_y, LOUPE_RADIUS - 1.5, 0.0, std::f64::consts::TAU);
 +    cr.set_source_rgb(1.0, 1.0, 1.0);
 +    let _ = cr.stroke();
 +    cr.set_line_width(1.0);
-+    cr.arc(cx, cy, LOUPE_RADIUS + 0.5, 0.0, std::f64::consts::TAU);
++    cr.arc(center_x, center_y, LOUPE_RADIUS + 0.5, 0.0, std::f64::consts::TAU);
 +    cr.set_source_rgb(0.0, 0.0, 0.0);
 +    let _ = cr.stroke();
 +
-+    // Hex readout under the loupe (flipped above it near the bottom edge).
-+    let (r, g, b) = pixel_at(pixbuf, px as i32, py as i32);
++    // Hex readout under the circle.
++    let (r, g, b) = pixel_at(capture, px as i32, py as i32);
 +    let hex = format!("#{:02X}{:02X}{:02X}", r, g, b);
 +    cr.select_font_face(
 +        "monospace",
@@ -313,12 +658,8 @@ index 0000000..f77846c
 +    );
 +    cr.set_font_size(15.0);
 +    if let Ok(ext) = cr.text_extents(&hex) {
-+        let ty = if cy + LOUPE_RADIUS + 40.0 > h as f64 {
-+            cy - LOUPE_RADIUS - 20.0
-+        } else {
-+            cy + LOUPE_RADIUS + 28.0
-+        };
-+        let tx = (cx - ext.width() / 2.0).clamp(8.0, w as f64 - ext.width() - 8.0);
++        let tx = center_x - ext.width() / 2.0;
++        let ty = 2.0 * LOUPE_RADIUS + 44.0;
 +        cr.rectangle(tx - 8.0, ty - 17.0, ext.width() + 16.0, 24.0);
 +        cr.set_source_rgba(0.0, 0.0, 0.0, 0.75);
 +        let _ = cr.fill();
@@ -330,19 +671,19 @@ index 0000000..f77846c
 +
 +thread_local! {
 +    /// Guards against overlapping picks: a second request while the picker is open
-+    /// would freeze a frame of the first picker and stack windows.
++    /// would stack picker overlays.
 +    static PICK_IN_PROGRESS: Cell<bool> = const { Cell::new(false) };
 +}
 +
 +/// Pick a color from the screen with a built-in magnifying picker.
 +///
-+/// The screen is captured once and shown frozen in a fullscreen window with a zoom
-+/// loupe following the pointer, like dedicated pickers such as hyprpicker or macOS
-+/// ColorSlurp. Left click picks, Escape or any other button cancels.
++/// One output frame is captured via wlr-screencopy and shown frozen on a layer-shell
++/// overlay with a zoom loupe following the pointer, like dedicated pickers such as
++/// hyprpicker or macOS ColorSlurp. Left click picks, Escape or any other button
++/// cancels.
 +///
-+/// Returns `Ok(None)` if the user cancelled, and `Err` when the frame grab is not
-+/// possible (no org.gnome.Shell.Screenshot provider), so the caller can fall back to
-+/// the portal picker.
++/// Returns `Ok(None)` if the user cancelled, and `Err` when capture is not possible
++/// (no wlr-screencopy), so the caller can fall back to the portal picker.
 +pub async fn pick_screen_color() -> Result<Option<Color>, String> {
 +    if PICK_IN_PROGRESS.with(Cell::get) {
 +        return Ok(None);
@@ -354,58 +695,98 @@ index 0000000..f77846c
 +}
 +
 +async fn pick_screen_color_inner() -> Result<Option<Color>, String> {
-+    let path = screenshot_frame().await?;
-+    let pixbuf = Pixbuf::from_file(&path).map_err(|err| err.to_string())?;
-+    // The frame as a texture for GSK: the compositor blits it on the GPU instead of
-+    // cairo re-painting the full frame in software on every pointer move.
-+    let texture = gdk::Texture::from_filename(&path).map_err(|err| err.to_string())?;
-+    let _ = std::fs::remove_file(&path);
++    let capture = Rc::new(capture_output_frame()?);
++
++    let texture = gdk::MemoryTexture::new(
++        capture.width,
++        capture.height,
++        gdk::MemoryFormat::R8g8b8a8,
++        &glib::Bytes::from(&capture.rgba),
++        capture.width as usize * 4,
++    );
++    // BGRX copy as a cairo surface for the loupe's magnified drawing.
++    let surface = gtk::cairo::ImageSurface::create_for_data(
++        capture.bgrx.clone(),
++        gtk::cairo::Format::Rgb24,
++        capture.width,
++        capture.height,
++        capture.width * 4,
++    )
++    .map_err(|err| err.to_string())?;
 +
 +    let (sender, receiver) = oneshot::channel::<Option<Color>>();
 +    let sender = Rc::new(RefCell::new(Some(sender)));
-+    // Off-screen until the pointer enters, so no loupe is drawn at a bogus position.
 +    let pointer = Rc::new(Cell::new((-1.0_f64, -1.0_f64)));
 +
 +    let window = gtk::Window::builder().decorated(false).build();
 +    let picture = gtk::Picture::for_paintable(&texture);
-+    let area = gtk::DrawingArea::new();
++    let loupe = gtk::DrawingArea::new();
++    loupe.set_content_width(LOUPE_BOX_W as i32);
++    loupe.set_content_height(LOUPE_BOX_H as i32);
++    loupe.set_visible(false);
++    let fixed = gtk::Fixed::new();
++    fixed.set_can_target(false); // input falls through to the picture/window
++    fixed.put(&loupe, 0.0, 0.0);
 +    let overlay = gtk::Overlay::new();
 +    overlay.set_child(Some(&picture));
-+    overlay.add_overlay(&area);
++    overlay.add_overlay(&fixed);
 +    window.set_child(Some(&overlay));
 +    // Hide the pointer: the loupe itself marks the hovered pixel.
-+    area.set_cursor(gdk::Cursor::from_name("none", None).as_ref());
++    overlay.set_cursor(gdk::Cursor::from_name("none", None).as_ref());
 +
-+    let pixbuf_draw = pixbuf.clone();
++    let capture_draw = capture.clone();
 +    let pointer_draw = pointer.clone();
-+    area.set_draw_func(move |_, cr, w, h| {
-+        draw_loupe(cr, &pixbuf_draw, w, h, pointer_draw.get());
++    let overlay_weak = overlay.downgrade();
++    loupe.set_draw_func(move |_, cr, _, _| {
++        let Some(overlay) = overlay_weak.upgrade() else {
++            return;
++        };
++        let (cx, cy) = pointer_draw.get();
++        if cx < 0.0 {
++            return;
++        }
++        let sx = capture_draw.width as f64 / overlay.width() as f64;
++        let sy = capture_draw.height as f64 / overlay.height() as f64;
++        draw_loupe(
++            cr,
++            &surface,
++            &capture_draw,
++            (cx * sx).floor(),
++            (cy * sy).floor(),
++        );
 +    });
 +
 +    let motion = gtk::EventControllerMotion::new();
 +    {
 +        let pointer = pointer.clone();
-+        let area = area.clone();
++        let fixed = fixed.clone();
++        let loupe = loupe.clone();
 +        motion.connect_motion(move |_, x, y| {
 +            pointer.set((x, y));
-+            area.queue_draw();
++            loupe.set_visible(true);
++            fixed.move_(
++                &loupe,
++                x - LOUPE_BOX_W / 2.0,
++                y - LOUPE_RADIUS - 10.0,
++            );
++            loupe.queue_draw();
 +        });
 +    }
-+    area.add_controller(motion);
++    overlay.add_controller(motion);
 +
 +    let click = gtk::GestureClick::new();
 +    // Listen to every button: primary picks, anything else cancels.
 +    click.set_button(0);
 +    {
 +        let sender = sender.clone();
-+        let pixbuf = pixbuf.clone();
-+        let area = area.clone();
++        let capture = capture.clone();
++        let overlay = overlay.clone();
 +        let window = window.clone();
 +        click.connect_pressed(move |gesture, _, x, y| {
 +            let result = if gesture.current_button() == gdk::BUTTON_PRIMARY {
-+                let sx = pixbuf.width() as f64 / area.width() as f64;
-+                let sy = pixbuf.height() as f64 / area.height() as f64;
-+                let (r, g, b) = pixel_at(&pixbuf, (x * sx) as i32, (y * sy) as i32);
++                let sx = capture.width as f64 / overlay.width() as f64;
++                let sy = capture.height as f64 / overlay.height() as f64;
++                let (r, g, b) = pixel_at(&capture, (x * sx) as i32, (y * sy) as i32);
 +                Some(Color::from(gdk::RGBA::new(
 +                    r as f32 / 255.0,
 +                    g as f32 / 255.0,
@@ -421,7 +802,7 @@ index 0000000..f77846c
 +            window.close();
 +        });
 +    }
-+    area.add_controller(click);
++    overlay.add_controller(click);
 +
 +    let key = gtk::EventControllerKey::new();
 +    {

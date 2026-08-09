@@ -1,8 +1,9 @@
 # Color picker for the niri session (the ColorSlurp equivalent): Eyedropper, patched.
 # niri's portal PickColor works but is a bare crosshair with no hotkey trigger, so the
 # patch builds the picker into the app: a frozen-frame zoom-loupe picker on a
-# layer-shell overlay (one frame via org.gnome.Shell.Screenshot, dialog-free; left
-# click picks, Escape cancels; portal fallback off-niri) plus a --pick flag for the
+# layer-shell overlay, capturing one output via wlr-screencopy (the hyprpicker path:
+# no PNG round trip, and the niri-desktops vkms output stays out of the frame); left
+# click picks, Escape cancels, portal fallback off-niri. Plus a --pick flag for the
 # Caps+6 bind in config.kdl. A hotkey pick ends on the clipboard with a notification
 # and never presents the window; the color still lands in the app's history.
 # Single-output mapping assumption (README.md §2); rebase the patch on version bumps.
@@ -18,12 +19,21 @@
       # Gate + default per README.md §5.4.
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      # Patch touches only src/*.rs, so the vendored cargo deps hash is unaffected.
       # gtk4-layer-shell is linked via direct FFI in the patch (overlay-layer picker
-      # surface), deliberately not via the binding crate, which would change Cargo.lock.
+      # surface). The patch adds wayland screencopy crates to Cargo.{toml,lock}, so the
+      # cargo dependencies are re-vendored from the patched source; update the hash
+      # whenever the patch changes the lockfile.
       eyedropper = pkgs.eyedropper.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./eyedropper-builtin-loupe-picker.patch ];
         buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.gtk4-layer-shell ];
+        cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+          src = pkgs.applyPatches {
+            src = old.src;
+            patches = [ ./eyedropper-builtin-loupe-picker.patch ];
+          };
+          name = "eyedropper-patched-cargo-vendor";
+          hash = "sha256-2ET2AyHr0Gg5ZIfI9R3ZiR0Ow+/h9OQYkweri4va0Ao=";
+        };
       });
     in
     {
