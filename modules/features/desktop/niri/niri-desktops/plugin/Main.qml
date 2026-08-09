@@ -1779,11 +1779,6 @@ Item {
       }
     }
 
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.commitBarRename()
-    }
-
     TextInput {
       id: captureInput
       width: 600
@@ -1796,6 +1791,15 @@ Item {
       onSelectionEndChanged: root.barEditSelEnd = selectionEnd
       onAccepted: root.commitBarRename()
       Keys.onEscapePressed: root.cancelBarRename()
+    }
+
+    // Declared AFTER the input so it stacks above it: the input is keyboard-only,
+    // and its 600px-wide strip at the overlay's top-left otherwise eats clicks near
+    // the editors as caret drags — observed live as click-away selecting the pill
+    // text instead of committing the rename.
+    MouseArea {
+      anchors.fill: parent
+      onClicked: root.commitBarRename()
     }
   }
 
