@@ -1,5 +1,5 @@
 diff --git a/src/application.rs b/src/application.rs
-index b3ab850..ab7929c 100644
+index b3ab850..0d4f7b9 100644
 --- a/src/application.rs
 +++ b/src/application.rs
 @@ -29,7 +29,10 @@ mod imp {
@@ -14,27 +14,24 @@ index b3ab850..ab7929c 100644
  
      #[glib::object_subclass]
      impl ObjectSubclass for App {
-@@ -49,7 +52,18 @@ mod imp {
+@@ -49,7 +52,15 @@ mod imp {
                  .obj()
                  .active_window()
                  .unwrap_or_else(|| AppWindow::new(&self.obj()).into());
 -            window.present();
 +
-+            // For a --pick launch, pick before the first present: presenting first
-+            // would put the app window into the grabbed frame, covering the target.
++            // A --pick launch never presents the window: the hotkey flow ends on the
++            // clipboard, and a window animating into the tiling layout after (or
++            // before) every pick is exactly the disruption it exists to avoid.
 +            if self.obj().imp().pick_on_startup.take() {
-+                let window = window.downcast::<AppWindow>().unwrap();
-+                glib::MainContext::default().spawn_local(async move {
-+                    window.pick_color().await;
-+                    window.present();
-+                });
++                self.obj().pick_to_clipboard();
 +            } else {
 +                window.present();
 +            }
          }
  
          fn startup(&self) {
-@@ -103,13 +117,42 @@ glib::wrapper! {
+@@ -103,19 +114,74 @@ glib::wrapper! {
  impl App {
      #[allow(clippy::new_without_default)]
      pub fn new() -> Self {
@@ -79,30 +76,53 @@ index b3ab850..ab7929c 100644
      }
  
      fn active_app_window(&self) -> AppWindow {
-@@ -132,6 +175,22 @@ impl App {
+         self.active_window().and_downcast::<AppWindow>().unwrap()
+     }
+ 
++    /// Hotkey pick: grab a color, put its hex on the clipboard, notify. The color also
++    /// lands in the app's history, but the window is deliberately not presented.
++    fn pick_to_clipboard(&self) {
++        let app = self.clone();
++        let window = self
++            .active_window()
++            .and_downcast::<AppWindow>()
++            .unwrap_or_else(|| AppWindow::new(self));
++        glib::MainContext::default().spawn_local(async move {
++            let Some(color) = window.pick_color_value().await else {
++                return;
++            };
++            let rgba: gdk::RGBA = color.into();
++            let hex = format!(
++                "#{:02X}{:02X}{:02X}",
++                (rgba.red() * 255.0).round() as u8,
++                (rgba.green() * 255.0).round() as u8,
++                (rgba.blue() * 255.0).round() as u8,
++            );
++            window.clipboard().set_text(&hex);
++            let notification = gio::Notification::new(&gettext("Color picked"));
++            notification.set_body(Some(&format!("{hex} copied to clipboard")));
++            app.send_notification(None, &notification);
++        });
++    }
++
+     fn setup_gactions(&self) {
+         // Clear the history
+         let action_clear_history = gio::ActionEntry::builder("clear-history")
+@@ -132,6 +198,13 @@ impl App {
              })
              .build();
  
 +        // Pick a color from the screen (the remote target of `eyedropper --pick`)
 +        let action_pick_color = gio::ActionEntry::builder("pick-color")
 +            .activate(|app: &Self, _, _| {
-+                // Pick without raising the window first, for the same reason as the
-+                // --pick startup path: a raised window would end up in the frame.
-+                let window = app
-+                    .active_window()
-+                    .and_downcast::<AppWindow>()
-+                    .unwrap_or_else(|| AppWindow::new(app));
-+                glib::MainContext::default().spawn_local(async move {
-+                    window.pick_color().await;
-+                    window.present();
-+                });
++                app.pick_to_clipboard();
 +            })
 +            .build();
 +
          // Preferences
          let action_preferences = gio::ActionEntry::builder("preferences")
              .activate(|app: &Self, _, _| {
-@@ -165,6 +224,7 @@ impl App {
+@@ -165,6 +238,7 @@ impl App {
          self.add_action_entries([
              action_clear_history,
              action_random_color,
@@ -442,10 +462,10 @@ index 0000000..f77846c
 +    Ok(receiver.await.unwrap_or(None))
 +}
 diff --git a/src/window.rs b/src/window.rs
-index dbf259c..0856b11 100644
+index dbf259c..3065d99 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -385,11 +385,31 @@ impl AppWindow {
+@@ -385,11 +385,39 @@ impl AppWindow {
              });
      }
  
@@ -458,16 +478,24 @@ index dbf259c..0856b11 100644
 +    /// color picker otherwise.
      #[template_callback]
      pub async fn pick_color(&self) {
++        let _ = self.pick_color_value().await;
++    }
++
++    /// Pick a color from the screen, returning it (`None` when cancelled or failed).
++    pub async fn pick_color_value(&self) -> Option<Color> {
 +        tracing::debug!("Picking a color using the built-in screen picker");
 +        match crate::widgets::screen_picker::pick_screen_color().await {
-+            Ok(Some(color)) => self.set_color(color),
-+            Ok(None) => {}
++            Ok(Some(color)) => {
++                self.set_color(color);
++                Some(color)
++            }
++            Ok(None) => None,
 +            Err(err) => {
 +                tracing::warn!(
 +                    "Built-in screen picker unavailable ({}), falling back to the portal",
 +                    err
 +                );
-+                self.pick_color_portal().await;
++                self.pick_color_portal().await
 +            }
 +        }
 +    }
@@ -475,7 +503,31 @@ index dbf259c..0856b11 100644
 +    /// Pick a color from the desktop using [ashpd].
 +    ///
 +    /// It will show a toast when failing to pick a color, for example when the user cancels the action.
-+    async fn pick_color_portal(&self) {
++    async fn pick_color_portal(&self) -> Option<Color> {
          tracing::debug!("Picking a color using the color picker");
          let root = self.root().expect("Failed to get window root");
          let identifier = ashpd::WindowIdentifier::from_native(&root).await;
+@@ -399,7 +427,11 @@ impl AppWindow {
+             .await;
+ 
+         match request.and_then(|req| req.response()) {
+-            Ok(color) => self.set_color(Color::from(gtk::gdk::RGBA::from(color))),
++            Ok(color) => {
++                let color = Color::from(gtk::gdk::RGBA::from(color));
++                self.set_color(color);
++                Some(color)
++            }
+             Err(err) => {
+                 tracing::error!("{}", err);
+                 if !matches!(
+@@ -415,8 +447,9 @@ impl AppWindow {
+                     // errors
+                     self.imp().show_portal_error_page();
+                 }
++                None
+             }
+-        };
++        }
+     }
+ 
+     /// Set the current color to the given color.

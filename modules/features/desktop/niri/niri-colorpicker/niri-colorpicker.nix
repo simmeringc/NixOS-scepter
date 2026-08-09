@@ -1,9 +1,11 @@
 # Color picker for the niri session (the ColorSlurp equivalent): Eyedropper, patched.
 # niri's portal PickColor works but is a bare crosshair with no hotkey trigger, so the
-# patch builds the picker into the app: a frozen-frame zoom-loupe picker (one frame via
-# org.gnome.Shell.Screenshot, dialog-free; left click picks, Escape cancels; portal
-# fallback off-niri) plus a --pick flag for the Caps+6 bind in config.kdl. Single-output
-# mapping assumption (README.md §2); rebase the patch when the nixpkgs version moves.
+# patch builds the picker into the app: a frozen-frame zoom-loupe picker on a
+# layer-shell overlay (one frame via org.gnome.Shell.Screenshot, dialog-free; left
+# click picks, Escape cancels; portal fallback off-niri) plus a --pick flag for the
+# Caps+6 bind in config.kdl. A hotkey pick ends on the clipboard with a notification
+# and never presents the window; the color still lands in the app's history.
+# Single-output mapping assumption (README.md §2); rebase the patch on version bumps.
 {
   flake.modules.homeManager.niri =
     {
