@@ -30,6 +30,7 @@
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)
+        my.office.enable = true; # office suite: documents, spreadsheets, presentations (modules/features/office/)
 
         # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
         # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
