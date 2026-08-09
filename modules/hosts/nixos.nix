@@ -24,6 +24,7 @@
         my.hardware.logitech.enable = true; # Solaar + receiver support for the MX Master
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
+        my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled (modules/features/gamedev/)

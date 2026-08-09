@@ -13,15 +13,20 @@
 # (http://127.0.0.1:8384) and from the phone app. That pairing is app-managed state, not
 # declared here (§6.3): device IDs are per-device and not known ahead of time.
 #
-# Gated on the graphical role: this syncs a desktop's home (KeePassXC db, notes), so it
-# rides with the workstation profile. A headless host that wants it can set
-# my.roles.graphical or enable services.syncthing directly. See profiles/profiles.nix.
+# Host toggle (my.network.syncthing.enable), like its tailscale/mosh siblings: a sync
+# daemon is exactly what a headless host may want, so gating it on the graphical role
+# locked it out of the server profile for no reason (fixed 08-08-26; it previously
+# rode the workstation profile).
 {
-  # System layer: open the default Syncthing ports for direct LAN sync.
+  # System layer: open the default Syncthing ports for direct LAN sync. Also declares
+  # the toggle, so the HM half below and any host can read it.
   flake.modules.nixos.syncthing =
     { config, lib, ... }:
     {
-      config = lib.mkIf config.my.roles.graphical {
+      options.my.network.syncthing.enable =
+        lib.mkEnableOption "Syncthing peer-to-peer file sync (user daemon + LAN sync ports)";
+
+      config = lib.mkIf config.my.network.syncthing.enable {
         networking.firewall.allowedTCPPorts = [ 22000 ];
         networking.firewall.allowedUDPPorts = [
           22000
@@ -31,11 +36,11 @@
     };
 
   # User layer: run the Syncthing daemon as the user. Folders/devices added via the Web UI.
-  # Reads the system role via osConfig (HM runs as a NixOS module).
+  # Reads the toggle via osConfig with the §5.4 `or false` default for the standalone path.
   flake.modules.homeManager.syncthing =
     { osConfig, lib, ... }:
     {
-      config = lib.mkIf osConfig.my.roles.graphical {
+      config = lib.mkIf (osConfig.my.network.syncthing.enable or false) {
         services.syncthing.enable = true;
       };
     };
