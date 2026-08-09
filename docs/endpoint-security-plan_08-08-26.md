@@ -228,6 +228,11 @@ desktop sandboxing frameworks. All of this is config, not daemons:
   rebuild cadence: on nixos-unstable, the flake update IS the browser security
   patch channel, which is one more reason the monthly-or-better cadence matters.
 
+_Amended 08-08-26, same day: this layer grew a Part 2._ The update lifecycle
+itself (how `flake.lock` bumps are built, scanned, quarantined, reviewed, and
+accepted) is now its own companion plan: `update-security-plan_08-08-26.md`. It
+supersedes the bare "monthly cadence" line above with a full pipeline.
+
 ## Layer 6: physical access: boot chain and USB
 
 _Amended 08-08-26, same day: this setup is intended to travel._ That changes two
