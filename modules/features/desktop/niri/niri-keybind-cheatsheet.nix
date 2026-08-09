@@ -53,9 +53,10 @@
         hash = "sha256-Qy9p4HT0ZOcVyhKMzBgNCr51YMhpVM3ml+Uj/ogB4lA=";
       };
 
-      # Enable the plugin (plugins.json) and pin its bar widget to the far left (settings.json). Same
-      # jq-merge-oneshot shape as niri-nightlight.nix: retries because Noctalia creates these files on
-      # first run, idempotent so a restart does not needlessly rewrite, atomic via temp-file rename.
+      # Enable the plugin (plugins.json) and pin its bar widget beside the Launcher rocket
+      # (settings.json). Same jq-merge-oneshot shape as niri-nightlight.nix: retries because Noctalia
+      # creates these files on first run, idempotent so a restart does not needlessly rewrite, atomic
+      # via temp-file rename.
       placeCheatsheet = pkgs.writeShellApplication {
         name = "noctalia-place-cheatsheet";
         runtimeInputs = [
@@ -82,29 +83,39 @@
             sleep 1
           done
 
-          # 2. Pin the bar widget to left[0] (just before Launcher) and ensure it is nowhere else.
-          #    Preserves the existing widget object (with any GUI colour tweaks) when repositioning.
+          # 2. Pin the bar widget immediately BEFORE the Launcher (the rocket), in
+          #    whichever cluster the Launcher lives (changed from a hard left[0] pin
+          #    08-09-26, when the launcher/clock tail moved to the far right: anchoring
+          #    to the rocket keeps the keyboard beside it through any future move).
+          #    Transform-and-compare instead of a positional check: apply the canonical
+          #    transform and write only if it changes anything, so an already-correct
+          #    bar is never rewritten. Preserves the existing widget object (with any
+          #    GUI colour tweaks) when repositioning.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              if jq -e '
-                    def cheat: .id == "plugin:keybind-cheatsheet";
-                    (.bar.widgets.left[0].id == "plugin:keybind-cheatsheet")
-                    and ([.bar.widgets.center[]?, .bar.widgets.right[]?] | any(cheat) | not)
-                    and ([.bar.widgets.left[]?] | map(select(cheat)) | length == 1)
-                  ' "$settings" >/dev/null 2>&1; then
-                exit 0
-              fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
                     def cheat: .id == "plugin:keybind-cheatsheet";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(cheat)) | .[0]) as $found
                     | ($found // {"id": "plugin:keybind-cheatsheet"}) as $w
-                    | .bar.widgets.left   = ([$w] + ((.bar.widgets.left   // []) | map(select(cheat | not))))
+                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(cheat | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(cheat | not)))
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | map(select(cheat | not)))
+                    | (if   any(.bar.widgets.right[]?;  .id == "Launcher") then "right"
+                       elif any(.bar.widgets.left[]?;   .id == "Launcher") then "left"
+                       elif any(.bar.widgets.center[]?; .id == "Launcher") then "center"
+                       else "right" end) as $cl
+                    | ((.bar.widgets[$cl] // []) | map(.id == "Launcher") | index(true)) as $ix
+                    | .bar.widgets[$cl] =
+                        (if $ix == null then [$w] + (.bar.widgets[$cl] // [])
+                         else (.bar.widgets[$cl][:$ix] + [$w] + .bar.widgets[$cl][$ix:]) end)
                   ' "$settings" > "$tmp" 2>/dev/null; then
-                mv "$tmp" "$settings"
+                if cmp -s "$settings" "$tmp"; then
+                  rm -f "$tmp"
+                else
+                  mv "$tmp" "$settings"
+                fi
                 exit 0
               fi
               rm -f "$tmp"

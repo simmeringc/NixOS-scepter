@@ -174,16 +174,18 @@
             sleep 1
           done
 
-          # 3. Pin the desktop-name bar widget to center[0], just before the Workspace
-          # pills, and ensure it appears nowhere else. Same idempotent merge shape as
-          # the cheatsheet placement (niri-keybind-cheatsheet.nix).
+          # 3. Pin the desktop-name bar widget to left[0], the far-left start of the
+          # bar, just ahead of the Workspace pills that follow it (moved from
+          # center[0] on 08-09-26: desktops + workspaces now open the bar on the
+          # left). Same idempotent merge shape as the cheatsheet placement
+          # (niri-keybind-cheatsheet.nix).
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
                     def me: .id == "plugin:niri-desktops";
-                    (.bar.widgets.center[0].id == "plugin:niri-desktops")
-                    and ([.bar.widgets.left[]?, .bar.widgets.right[]?] | any(me) | not)
-                    and ([.bar.widgets.center[]?] | map(select(me)) | length == 1)
+                    (.bar.widgets.left[0].id == "plugin:niri-desktops")
+                    and ([.bar.widgets.center[]?, .bar.widgets.right[]?] | any(me) | not)
+                    and ([.bar.widgets.left[]?] | map(select(me)) | length == 1)
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
@@ -193,8 +195,8 @@
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
                     | ($found // {"id": "plugin:niri-desktops"}) as $w
-                    | .bar.widgets.center = ([$w] + ((.bar.widgets.center // []) | map(select(me | not))))
-                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
+                    | .bar.widgets.left   = ([$w] + ((.bar.widgets.left   // []) | map(select(me | not))))
+                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | map(select(me | not)))
                   ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
