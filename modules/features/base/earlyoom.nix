@@ -25,8 +25,11 @@
         "--prefer"
         "(^|/)(chrome|chromium|firefox|electron|node|nix|rustc|cargo|clang|gcc)"
         # ...and never the session itself or running VMs, whose loss costs real state.
+        # earlyoom matches /proc/<pid>/comm (15 bytes), and the Noctalia shell's
+        # actual process is the wrapped quickshell binary (comm ".quickshell-wra"),
+        # so match that; "noctalia" stays only for a future native binary name.
         "--avoid"
-        "(^|/)(niri|noctalia|Xwayland|greetd|qemu)"
+        "(^|/)(niri|noctalia|\\.?quickshell|Xwayland|greetd|qemu)"
       ];
     };
   };
