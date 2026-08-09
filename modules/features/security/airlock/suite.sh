@@ -343,7 +343,9 @@ cmd_events() {
   local lf=/var/log/laurel/audit.log cutoff
   cutoff="$(( $(date +%s) - days * 86400 ))"
   if [ -r "$lf" ]; then
-    tail -c 2000000 "$lf" 2>/dev/null |
+    # Byte-capped tail starts mid-line; the truncated first record would abort jq's
+    # whole stream, so drop it (one event of slack, bounded memory).
+    tail -c 2000000 "$lf" 2>/dev/null | tail -n +2 |
       jq -c --argjson cutoff "$cutoff" '
         (try (.SYSCALL.key | if type=="array" then .[0] else . end) catch null) as $k |
         select($k == "persist" or $k == "modules") |

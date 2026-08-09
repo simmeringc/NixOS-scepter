@@ -36,7 +36,8 @@ Flickable {
     case "integrity": {
       var i = o.integrity || {};
       var miss = (i.cmdline_missing || []).length;
-      return [miss === 0 ? "hardening params live" : miss + " kernel params missing", "verify " + ((i.store_verify || {}).active || "?")];
+      var vres = Store.timerInfo("nix-store-verify.timer").result || "?";
+      return [miss === 0 ? "hardening params live" : miss + " kernel params missing", "weekly store verify: " + (vres === "success" ? "ok" : vres)];
     }
     case "privacy": {
       var pr = o.privacy || {};

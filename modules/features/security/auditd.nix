@@ -143,12 +143,13 @@
             "a+ /var/log/laurel - - - - u:simmeringc:rX,d:u:simmeringc:rX"
           ];
 
-          # Migration shim for the log generations that predate read-users: laurel
-          # only applies its ACLs on restart/rotation, and auditd refuses manual
-          # restarts (RefuseManualStop), so a switch cannot make laurel do it. This
-          # oneshot ACLs whatever is on disk at every activation; it becomes a no-op
-          # (and is removable) once every generation postdates the config, at the
-          # latest after the next reboot plus one full rotation cycle.
+          # Migration shim until the next reboot: the RUNNING laurel still has the
+          # pre-read-users config (auditd refuses manual restart, so a switch cannot
+          # reload it) and laurel REPLACES its log ACLs on every rotation, wiping both
+          # the dir-default inheritance and any one-time fixup within minutes under
+          # build load. The path unit re-applies the operator ACL on every change in
+          # the log dir; after a reboot laurel's own read-users does this itself and
+          # this pair is removable.
           systemd.services.laurel-acl-migrate = {
             description = "Operator read ACL on pre-read-users laurel logs";
             wantedBy = [ "multi-user.target" ];
@@ -156,6 +157,11 @@
               Type = "oneshot";
               ExecStart = "${pkgs.bash}/bin/sh -c '${pkgs.acl}/bin/setfacl -m u:simmeringc:r /var/log/laurel/audit.log* 2>/dev/null || true'";
             };
+          };
+          systemd.paths.laurel-acl-migrate = {
+            description = "Re-ACL laurel logs on rotation (pre-read-users laurel)";
+            wantedBy = [ "multi-user.target" ];
+            pathConfig.PathChanged = "/var/log/laurel";
           };
         })
       ];
