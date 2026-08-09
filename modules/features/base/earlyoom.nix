@@ -29,9 +29,13 @@
         # shell's actual process is the wrapped quickshell binary (comm
         # ".quickshell-wra"), so match that; "noctalia" stays only for a future
         # native binary name. ghostty likewise runs as ".ghostty-wrapped" (comm
-        # truncated to ".ghostty-wrappe"), hence the optional leading dot.
+        # truncated to ".ghostty-wrappe"), hence the optional leading dot. Written
+        # as the bracket expression [.] rather than a backslash escape: the earlyoom
+        # module passes these through Environment= in the unit, where systemd's
+        # quoting eats one backslash level and \. degraded to bare "." (verified in
+        # the earlyoom startup log).
         "--avoid"
-        "(^|/)(niri|noctalia|\\.?quickshell|Xwayland|greetd|qemu|\\.?ghostty)"
+        "(^|/)(niri|noctalia|[.]?quickshell|Xwayland|greetd|qemu|[.]?ghostty)"
       ];
     };
   };
