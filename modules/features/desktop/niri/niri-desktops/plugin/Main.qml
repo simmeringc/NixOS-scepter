@@ -352,8 +352,15 @@ Item {
       return;
     const m = readModel();
     // Latch for the startup countdown chip: parking is up, hard isolation is live.
-    if (m.parkExists && !parkArrived)
+    // Resolving the settle wait raises a toast (ToastService, the shell's own OSD)
+    // so the boot's verdict is explicit either way; the failure half lives in the
+    // countdown timer below. Gated on startupGraceOver: a healthy shell restart
+    // latches inside the grace window and stays silent.
+    if (m.parkExists && !parkArrived) {
       parkArrived = true;
+      if (startupGraceOver)
+        ToastService.showNotice("Hidden desktops up", "Parking output arrived; isolation is live.");
+    }
     const labels = allLabels(m);
     const active = activeLabel(m, labels);
 
@@ -1432,13 +1439,14 @@ Item {
   // niri process appears; unit in niri-desktops.nix), hidden-desktop isolation is not
   // up yet and the session sits in visible soft mode. This chip under the bar's right
   // corner counts down the expected wait and disappears the moment the parking output
-  // arrives (parkArrived, latched in reconcile), or silently at zero on a born-dead
-  // boot (journalctl -u vkms-late has the verdict; soft mode covers either way).
-  // 65s = the unit's 60s settle plus modprobe/connect margin, minus the shell startup
-  // seconds already elapsed. Gated on startupGraceOver so a shell restart in a
-  // healthy session latches parkArrived before the chip can flash; a restart inside
-  // a born-dead session replays the chip once, accepted quirk (the alternative is
-  // plumbing systemd unit state into QML). Not a bar widget: Noctalia allows one bar
+  // arrives (parkArrived, latched in reconcile). Either resolution raises a toast
+  // (notice on arrival, warning at zero), so the boot's verdict is explicit instead
+  // of the chip just vanishing. 65s = the unit's 60s settle plus modprobe/connect
+  // margin, minus the shell startup seconds already elapsed. Gated on
+  // startupGraceOver so a shell restart in a healthy session latches parkArrived
+  // before the chip can flash or toast; a restart inside a soft-mode session replays
+  // the chip and the warning once, accepted quirk (the alternative is plumbing
+  // systemd unit state into QML). Not a bar widget: Noctalia allows one bar
   // widget per plugin and this plugin's slot is the desktop name pinned center
   // (niri-desktops.nix oneshot), so it floats under the bar's right end instead.
   property int parkEtaRemaining: 65
@@ -1448,7 +1456,14 @@ Item {
     interval: 1000
     repeat: true
     running: !root.parkArrived && root.parkEtaRemaining > 0
-    onTriggered: root.parkEtaRemaining = root.parkEtaRemaining - 1
+    onTriggered: {
+      root.parkEtaRemaining = root.parkEtaRemaining - 1;
+      // Failure half of the settle-verdict toast (success half latches in
+      // reconcile): the window expired with no parking output, so this session
+      // runs soft. Longer duration than a notice; nobody stares at a countdown.
+      if (root.parkEtaRemaining === 0)
+        ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. See journalctl -u vkms-late.", 8000);
+    }
   }
 
   PanelWindow {
