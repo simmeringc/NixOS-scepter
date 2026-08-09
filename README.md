@@ -589,13 +589,12 @@ features start disabled):**
 
 | Concern | Tool | Enabled at step |
 |---|---|---|
-| AI option lookup | `mcp-nixos` | 2 |
 | Declarative disk | `disko` | 3 |
 | Remote install | `nixos-anywhere` | 3 |
 | Secure boot | `lanzaboote` | 5 |
 | Ephemeral root | `impermanence` | 6 |
 
-(`sops-nix` graduated from this table 2026-08-08: landed ahead of step 3, see §7.4.)
+(Graduated 2026-08-08: `sops-nix`, landed ahead of step 3, see §7.4; `mcp-nixos`, see §7.2.)
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project; LSP via
 `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`; inspect with `nvd`,
