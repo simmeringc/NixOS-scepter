@@ -50,7 +50,7 @@ speak to any S3-compatible backend, so B2 is interchangeable, not a lock-in.
   30-day keep-hidden-versions lifecycle rule; account gets spending caps/alerts.
 - **sops-nix** (secrets plumbing): B2 keys and repo passwords encrypted inside the git
   repo. Deviation from README §7 step 4: a **standalone age key** (backed up in
-  KeePassXC), not one derived from the SSH host key, because the Phase 3 reinstall
+  Bitwarden), not one derived from the SSH host key, because the Phase 3 reinstall
   replaces the host key and must not invalidate the secrets that guard the backups.
 - **Syncthing** (already running): live device sync for Tier 1. Convenience, not
   safety; it propagates deletions and is never the backup story.
@@ -60,7 +60,7 @@ speak to any S3-compatible backend, so B2 is interchangeable, not a lock-in.
 
 ## Encryption model
 
-Uniform trust boundary: keys exist only on this machine and in KeePassXC. Backblaze
+Uniform trust boundary: keys exist only on this machine and in Bitwarden. Backblaze
 stores ciphertext in both tiers; a subpoena or breach on their side yields nothing.
 
 - Disk at rest: LUKS full-disk (Phase 3), TPM auto-unlock, lanzaboote secure boot.
@@ -71,7 +71,7 @@ stores ciphertext in both tiers; a subpoena or breach on their side yields nothi
   unreadable as the cloud.
 
 Three absolute passwords, no recovery path for any of them: restic repo, rclone crypt,
-age key. All three live in KeePassXC plus one printed sheet somewhere physical. Losing
+age key. All three live in Bitwarden plus one printed sheet somewhere physical. Losing
 them loses the data; this is the design, not a flaw.
 
 ## Disks
@@ -105,7 +105,7 @@ Ordering is the whole trick: backup first, migration second, destructive steps l
 Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
 
 **Phase 0 (user, ~10 min):** create the B2 account: two buckets, two scoped keys,
-lifecycle rule on media, spending caps. Generate the three passwords into KeePassXC.
+lifecycle rule on media, spending caps. Generate the three passwords into Bitwarden.
 
 **Phase 1 (secrets, then backup):** sops-nix with the standalone age key; restic
 feature module (`features/services/restic.nix`, `my.services.restic.*`) with both jobs
