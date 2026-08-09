@@ -84,8 +84,9 @@
       };
 
       config = lib.mkIf cfg.enable {
-        # Decrypted by security/sops.nix at activation; root-only, which is also what
-        # the backup units run as.
+        # Decrypted by security/sops.nix at activation. Owner defaults to root (what
+        # the backup units run as); backrest.nix chowns them to the user when enabled,
+        # which root units read regardless.
         sops.secrets."restic/password" = { };
         sops.secrets."restic/b2-env" = { };
 
