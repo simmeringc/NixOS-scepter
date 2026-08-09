@@ -31,8 +31,8 @@
 # Mod+Page_Up/Down, and the workspace strip are all strictly per-output. The vkms kernel
 # module provides a virtual DRM connector (Virtual-1) that niri drives like a real monitor;
 # config.kdl parks it far outside the pointer-reachable layout. Inactive desktops' lanes
-# live there, so the real monitor only ever shows the active desktop. Loaded via
-# boot.kernelModules (systemd-modules-load), nixos class below.
+# live there, so the real monitor only ever shows the active desktop. Loaded late by the
+# vkms-late oneshot below (see its comment for the born-dead history), nixos class below.
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri
 # (plugin) and flake.modules.nixos.desktop (vkms, beside niri.nix's system pieces).
@@ -49,39 +49,61 @@
       # The parking display for hidden desktops. vkms is inert beyond providing the
       # virtual connector; nothing else in the system uses it.
       #
-      # Loaded LATE (after the niri session is up), NOT via boot.kernelModules: on a cold
-      # boot an early process (boot splash/console takeover) opens the fresh vkms card
-      # first and becomes its DRM master, niri then opens it without master, every atomic
-      # test commit gets EACCES, smithay reports NoSupportedRendererFormat, and Virtual-1
-      # never connects (2026-08-08 debugging; VT hops don't recover it because logind is
-      # not managing master for that fd). Hot-inserting the module while niri runs makes
-      # niri the FIRST opener of the new device = automatic DRM master, which is the
-      # configuration the feature was built and verified against (vkms was inserted into
-      # the running session by the rebuild that shipped it).
+      # Loaded LATE, and only into a SETTLED session. Two failure modes are on record
+      # (2026-08-08): early load via boot.kernelModules lets a boot-time process open
+      # the fresh vkms card before niri, so niri never gets DRM master, every atomic
+      # test commit EACCESes, and smithay reports NoSupportedRendererFormat; and
+      # inserting ~2s after the niri process appears (this unit's first version) fails
+      # the SAME way on cold boots. The only configuration observed working is
+      # insertion into a session that has been up for a while (the rebuild that
+      # shipped the feature), so wait for niri and then settle a further 60s before
+      # modprobe. The exact safe threshold is unknown; 60s is empirical margin.
+      #
+      # A born-dead outcome is UNRECOVERABLE in-session: niri keeps the dead fd open,
+      # that refcount pins the module (rmmod impossible), and `niri msg output
+      # Virtual-1 off`/`on` does not re-arm it (tested; unlike DP-3's color-prop
+      # revive). The plugin runs in soft mode until the output appears, so the cost
+      # of waiting, or of losing a boot anyway, is visibility, not functionality.
       config = lib.mkIf (config.my.desktop.environment == "niri") {
         systemd.services.vkms-late = {
-          description = "Load vkms after the niri session (desktops parking output)";
+          description = "Load vkms once the niri session settles (desktops parking output)";
           wantedBy = [ "graphical.target" ];
           after = [ "graphical.target" ];
           path = [
             pkgs.kmod
             pkgs.procps
+            pkgs.coreutils
           ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
+            # Worst case is 120s of niri wait + 60s settle + 20s verify; the 90s
+            # default would kill the unit mid-wait.
+            TimeoutStartSec = "5min";
           };
           script = ''
             for _ in $(seq 1 120); do
               if pgrep -x niri >/dev/null; then
-                sleep 2 # let niri finish adding its real DRM devices first
-                exec modprobe vkms
+                sleep 60
+                break
               fi
               sleep 1
             done
-            # No niri session appeared within 2 minutes; load anyway so the module
-            # is at least present (worst case equals the old early-load behavior).
-            exec modprobe vkms
+            # No niri after 2 minutes still loads the module: worst case equals the
+            # old early-load behavior, and a later niri may still pick it up.
+            modprobe vkms
+            # Observability only. No retry is possible once niri has opened the card
+            # (see comment above), so just say plainly which way the boot went.
+            for _ in $(seq 1 20); do
+              for f in /sys/class/drm/card*-Virtual-1/enabled; do
+                if [ -e "$f" ] && [ "$(cat "$f")" = "enabled" ]; then
+                  echo "vkms parking output up: $f"
+                  exit 0
+                fi
+              done
+              sleep 1
+            done
+            echo "vkms parking output born dead: Virtual-1 never enabled; desktops run in soft mode this session"
           '';
         };
       };
