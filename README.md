@@ -165,7 +165,8 @@ options namespace yields composable, movable, reusable building blocks.
     };
     # Staged inputs are NOT here yet: each is added (with inputs.nixpkgs.follows =
     # "nixpkgs") only when its build-order step lands (see §7, §8). Those are:
-    # mcp-nixos, disko, nixos-anywhere, sops-nix, lanzaboote, impermanence.
+    # disko, nixos-anywhere, lanzaboote, impermanence. (sops-nix graduated to a
+    # real input 2026-08-08; mcp-nixos needed no input, it ships from nixpkgs.)
   };
 
   outputs = inputs@{ flake-parts, import-tree, ... }:
