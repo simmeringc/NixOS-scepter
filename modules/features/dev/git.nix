@@ -14,6 +14,19 @@
             user.email = "personal@example.com";
             init.defaultBranch = "main";
           };
+
+          # Repo-scoped hooks for ~/nixos only: its versioned .githooks/ (the
+          # gitleaks secret gate) becomes core.hooksPath via includeIf, so every
+          # clone path and every agent commit goes through the scan. Deliberately
+          # NOT a global hooksPath, which would silently disable other repos' own
+          # hooks. (git-hooks.nix, the flake-input alternative, was skipped: it
+          # only arms inside the dev shell, and agent commits happen outside it.)
+          includes = [
+            {
+              condition = "gitdir:~/nixos/";
+              contents.core.hooksPath = "~/nixos/.githooks";
+            }
+          ];
         };
 
         programs.gh.enable = true; # GitHub CLI

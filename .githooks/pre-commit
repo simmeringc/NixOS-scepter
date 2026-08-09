@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Secret gate for this repo (README.md §6): gitleaks scans the staged diff and
+# refuses the commit on any credential-shaped finding, so a pasted key can never
+# reach the public history. Versioned in-repo; git finds it because dev/git.nix
+# points core.hooksPath here for ~/nixos only (includeIf). Runs via nix shell so
+# nothing needs installing; the first run fetches gitleaks into the store.
+# The sops-encrypted secrets/ files are ciphertext and pass clean. Bypass for a
+# false positive is `git commit --no-verify` plus an allowlist entry, never a
+# silent habit.
+set -euo pipefail
+exec nix shell nixpkgs#gitleaks --command gitleaks git --pre-commit --staged --redact --verbose
