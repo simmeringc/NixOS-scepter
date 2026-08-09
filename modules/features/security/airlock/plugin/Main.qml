@@ -127,20 +127,47 @@ Item {
 
   // Apply in a terminal: the CLI's own prompts (rescan delta, expedite confirmation)
   // and the sudo switch need a real tty. Kept open at the end so the outcome is read,
-  // not lost with the window.
+  // not lost with the window. The command is built per click: the newest READY
+  // candidate is applied (so an older ready one is never masked by a newer failed
+  // build), and with no ready candidate but an agent expedite flag, the newest
+  // candidate goes through the CLI's --expedite path, which still shows the report
+  // and demands the typed confirmation in the terminal.
   Process {
     id: applyProc
     running: false
-    command: ["ghostty", "-e", "sh", "-c", "airlock apply; ec=$?; echo; printf 'airlock exited %s — press enter to close' \"$ec\"; read -r _"]
+    command: []
     onRunningChanged: {
       if (!running)
         root.refresh();
     }
   }
 
+  readonly property bool anyReady: candidates.some(c => c.state === "ready")
+
+  function applyTarget() {
+    for (var i = candidates.length - 1; i >= 0; i--)
+      if (candidates[i].state === "ready")
+        return {
+          "date": candidates[i].date,
+          "expedite": false
+        };
+    if (pipelineState === "expedite" && candidates.length > 0)
+      return {
+        "date": candidates[candidates.length - 1].date,
+        "expedite": true
+      };
+    return null;
+  }
+
   function applyLatest() {
-    if (!applyProc.running)
-      applyProc.running = true;
+    if (applyProc.running)
+      return;
+    var t = applyTarget();
+    if (t === null)
+      return;
+    var cmd = "airlock apply " + t.date + (t.expedite ? " --expedite" : "");
+    applyProc.command = ["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'airlock exited %s, press enter to close' \"$ec\"; read -r _"];
+    applyProc.running = true;
   }
 
   // Auto-close the panel so it never sticks (it takes no keyboard focus).
@@ -237,8 +264,8 @@ Item {
                 act: "report"
               },
               {
-                label: "Apply latest",
-                enabled: root.pipelineState === "ready" || root.pipelineState === "expedite",
+                label: root.anyReady ? "Apply ready candidate" : (root.pipelineState === "expedite" ? "Apply (expedite path)" : "Apply"),
+                enabled: root.anyReady || root.pipelineState === "expedite",
                 act: "apply"
               }
             ]

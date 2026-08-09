@@ -138,6 +138,7 @@
           inherit (cfg) flakeHost mainBranch;
           reportDir = "docs/security/airlock";
           agent = cfg.agent.enable;
+          firmware = cfg.firmware.enable; # gates the CLI's fwupd queries (the client binary is always in its closure)
           whitelist = "docs/security/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
           quarantine = {
             unknownDays = cfg.quarantine.unknownDays;
