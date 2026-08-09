@@ -20,7 +20,7 @@
 _Raised 2026-07-05, alongside the monitoring split and the README §6.2 rule._
 
 **Observation.** The tree has two shapes of feature file that look inconsistent side by
-side: files that define one app (`apps/discord.nix`, `monitoring/btop.nix`) and files that
+side: files that define one app (`comms/discord.nix`, `monitoring/btop.nix`) and files that
 combine several packages into one working capability (`dev/shell/shell-tools.nix`,
 `desktop/niri/niri-screencapture.nix`, `niri-session.nix`, `niri-clipboard.nix`). It reads
 like two competing patterns.
@@ -34,7 +34,7 @@ the mechanism level, only a boundary to state, which README §6.2 now does.
 **The tiebreaker to apply per file.** One question decides every case: *would I ever want
 one of these packages present without the others in this file?*
 
-- Yes for all of them: separate files. They are independent (`apps/`, `monitoring/`).
+- Yes for all of them: separate files. They are independent (`comms/`, `monitoring/`).
 - No, they are installed and configured as a set: one workflow file (`shell-tools`,
   `screencapture`, `clipboard`).
 - Mixed: the standalone ones get their own file; the workflow file keeps only what is
@@ -75,3 +75,20 @@ just comment hygiene.
 
 **Status.** Rule codified in `README.md` §6.2. This entry is the fuller rationale; the
 follow-up above is not yet done.
+
+---
+
+## 3. `hosts/home.nix` hand-mirrors feature nixpkgs policy (noted 08-08-26)
+
+The standalone Home Manager output imports its own nixpkgs, so `hosts/home.nix` must
+repeat nixpkgs *policy* that features rely on: `allowUnfree` (mirrors `base/nix.nix`) and
+the `permittedInsecurePackages` Electron pin owned by `passwords/bitwarden.nix`. The
+comments in both places acknowledge the mirroring, but the coupling is manual: when
+bitwarden's pinned Electron bumps, `home.nix` goes stale silently, and the breakage only
+surfaces when `nix flake check` evaluates the `homeConfigurations` output.
+
+**Current thinking.** Live with it while there is exactly one such pin; `nix flake check`
+(run before every commit per §6) does evaluate the standalone output, so the failure mode
+is loud at hygiene time, not at runtime. If a second pinned permit ever appears, hoist the
+shared nixpkgs config into one place (e.g. a `flake/` module both paths read) instead of
+mirroring a third time.

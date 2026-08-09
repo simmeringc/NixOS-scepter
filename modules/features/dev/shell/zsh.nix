@@ -11,7 +11,7 @@
 #
 # This recreates the macOS setup. The mac-only plugins are dropped (no Homebrew, no macos
 # plugin on Linux) and the duplicates are folded into native Home Manager equivalents:
-#   z                      -> zoxide (dev/shell-tools.nix) already binds `z`
+#   z                      -> zoxide (dev/shell/shell-tools.nix) already binds `z`
 #   zsh-autosuggestions    -> programs.zsh.autosuggestion below
 #   zsh-syntax-highlighting -> programs.zsh.syntaxHighlighting below (sourced last by HM)
 #

@@ -85,7 +85,7 @@ binds {
     // 08-26 simplification pass.)
     Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty"; }
 
-    // GUI file manager (apps/thunar.nix).
+    // GUI file manager (desktop/thunar.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "thunar"; }
 
     // App launcher (program/command palette) and lock via Noctalia IPC. The target/action

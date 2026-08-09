@@ -82,6 +82,9 @@
         # both define home.file in one literal, so the static entries and the generated
         # per-skill entries merge into a single definition.)
         home.file = {
+          # SOUL.md (beside this file) needs no link of its own: CLAUDE.md pulls it in
+          # with an @-import by absolute repo path, so it is live-editable like this
+          # file but invisible to the module. Documented here so it is not "missing".
           ".claude/CLAUDE.md".source =
             config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
 

@@ -205,7 +205,7 @@ repo is maintained, not what to install._
 
 | Item | Priority | What / why |
 |---|---|---|
-| Add `mac-keys.nix` to README §4 | ⭐⭐ | The one real drift the audit found: `desktop/mac-keys.nix` exists, declares `my.desktop.macKeys.enable`, and is enabled in the host, but the §4 layout tree never mentions it. Stale docs are bugs (§6.1). |
+| ~~Add `mac-keys.nix` to README §4~~ **DONE 08-08-26** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and README §4 documents it. |
 | Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
 | Workflow-file headers | ⭐ | The open follow-up from `future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
 
@@ -225,9 +225,9 @@ shrinks the §6.1 sync burden that produced the drift in the first place.
 | Item | Priority | What / why |
 |---|---|---|
 | CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. README §6 mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
-| Secret-scan pre-commit hook | ⭐ | README §6 requires manually reviewing the staged diff for secrets before every commit. Given the auto-commit-and-push agent workflow, wire `gitleaks` or `ripsecrets` as a pre-commit hook; folds naturally into the `git-hooks.nix` item already in section 2. Turns a policy into a gate. |
+| ~~Secret-scan pre-commit hook~~ **DONE 08-08-26** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
 | Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
-| Land or annotate §7 step 2 (`mcp-nixos`) | ⭐ | Written in June as the "early" step and still not landed while feature work shipped around it. It is the cheapest step on the roadmap and directly serves the stated #1 design goal (AI ergonomics, §3). Either wire it, or add a line to §7 noting the rollout is paused, so the README stops implying an active staged sequence. |
+| ~~Land or annotate §7 step 2 (`mcp-nixos`)~~ **DONE 08-08-26** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; README §7 step 2 reads "LANDED 2026-08-08". |
 
 ### Consider (low priority)
 

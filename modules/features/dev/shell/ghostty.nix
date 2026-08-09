@@ -24,7 +24,7 @@
             # Font: pin Ghostty's built-in default family explicitly. Ghostty embeds
             # "JetBrainsMono Nerd Font" and falls back to it when font-family is unset; naming
             # it here makes the choice reproducible and visible rather than implicit. Being a
-            # Nerd Font, Powerlevel10k (dev/zsh.nix) and eza glyphs render directly. To switch
+            # Nerd Font, Powerlevel10k (dev/shell/zsh.nix) and eza glyphs render directly. To switch
             # to the MesloLGS Nerd Font (installed in desktop/fonts.nix, P10k's recommended
             # font), swap the family below.
             font-family = "JetBrainsMono Nerd Font";

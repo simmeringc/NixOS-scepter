@@ -1,6 +1,6 @@
 # System fonts. A Nerd Font is required for the terminal stack: Powerlevel10k's prompt
 # glyphs and eza's file-type icons render as boxes without one. MesloLGS Nerd Font is the
-# family selected in Ghostty (dev/ghostty.nix); it is the Nerd Fonts build of the font
+# family selected in Ghostty (dev/shell/ghostty.nix); it is the Nerd Fonts build of the font
 # Powerlevel10k recommends ("MesloLGS NF"). JetBrainsMono stays available for other apps.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the

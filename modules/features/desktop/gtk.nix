@@ -1,9 +1,10 @@
 # GTK theming for the niri session. niri pulls in no desktop environment, so GTK apps (Thunar,
 # etc.) fall back to an unstyled default with the brown Tango folder icons. Set a Catppuccin
-# Mocha GTK theme and a dark icon set so they match the Noctalia shell (also on Catppuccin, see
-# my.desktop.niri.colorScheme) and the dark wallpaper. Blue accent matches the Papirus folder
-# icons and the selection highlight. Mocha is the darkest flavour, and matches Noctalia's bundled
-# Catppuccin dark exactly (Noctalia's own accent leads mauve, so GTK accent differs by choice).
+# Mocha GTK theme (the darkest flavour) and a dark Papirus icon set as a fixed dark base for
+# GTK apps. Deliberately does NOT track my.desktop.niri.colorScheme: the host runs Gunmetal
+# there today (Catppuccin-Blue before it), and repainting GTK per scheme would need a packaged
+# theme per scheme; a neutral dark-on-dark pairing reads fine under any of them. Blue accent
+# matches the Papirus folder icons and the selection highlight.
 #
 # Gated to niri: GNOME and KDE theme their own GTK apps (gnome-dconf.nix / plasma-config.nix),
 # so applying this everywhere would fight them. The osConfig read uses an `or` default for the

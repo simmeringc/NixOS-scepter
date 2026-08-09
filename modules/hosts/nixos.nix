@@ -27,7 +27,7 @@
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
-        my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled (modules/features/gamedev/)
+        my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)
 
