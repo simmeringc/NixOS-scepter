@@ -34,16 +34,20 @@
         # Endpoint security, Part 1 (docs/security/endpoint-security-plan_08-08-26.md).
         # All land in SAFE starting states: opensnitch fail-open (visibility), usbguard
         # observe (blocks nothing). Kernel-param hardening applies on the next reboot.
-        # Live-tuning steps remain human work: usbguard mode advance (observe ->
-        # block-soak -> block, regenerating rules on travel hardware first), opensnitch
-        # rule tightening, and the OverSight privacy-dot Noctalia plugin (not yet built).
+        # Live-VERIFY items (need a running/rebooted session, none block the switch):
+        # usbguard mode advance (observe -> block-soak -> block, regenerating rules on the
+        # travel hardware first); opensnitch rule tightening + confirming its Qt UI renders
+        # under Wayland; the privacy-dot widget appearing in the Noctalia bar (restart the
+        # shell); and LAUREL actually populating /var/log/laurel/audit.log.
         my.security.hardening.enable = true; # Phase 1: free sysctl/kernel/module hardening
         my.security.storeVerify.enable = true; # Phase 1: store-integrity + dotfile-drift timers
         my.security.supplyChain.enable = true; # Phase 2: minimal cache trust + npm/pnpm ignore-scripts
         my.security.opensnitch.enable = true; # Phase 3: outbound firewall, visibility mode
         my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
+        my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
+        my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2

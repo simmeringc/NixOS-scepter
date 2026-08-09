@@ -369,11 +369,13 @@ Each phase is one commit-and-rebuild, verified before the next. Feature modules 
 under `modules/features/security/` with `my.security.*` options, per the paradigm.
 
 **Status 2026-08-08: Phases 1-5 IMPLEMENTED and building green (all wired in
-`modules/hosts/nixos.nix`), landed in SAFE starting states. Not yet activated
+`modules/hosts/nixos.nix`), landed in SAFE starting states, including LAUREL (via a
+build-fix overlay) and the OverSight privacy dot (a Noctalia plugin). Not yet activated
 (`nixos-rebuild switch`), because activation changes the live dev environment
 (ptrace/perf need sudo after this) and the plan's verification is human-in-the-loop.
 The runbook below is what remains.** Phase 0 is still blocked on the B2 account; the
-privacy dot and all live soak/tuning steps are the outstanding work.
+outstanding work is activation plus the live-verify/soak steps (no code left to write in
+Phases 1-5).
 
 - **Phase 0, rides the backup plan (PENDING B2):** the Layer 1 amendments. The B2 keys
   get created delete-less, the lifecycle rule goes to 30 days, retention flips to
@@ -393,13 +395,19 @@ privacy dot and all live soak/tuning steps are the outstanding work.
   home-manager). ProcMonitorMethod = proc (ebpf is the live tune-up). REMAINING: live
   a couple weeks reading the event log, then add declared rules (browser QUIC early);
   verify the Qt UI actually renders under Wayland/niri.
-- **Phase 4, detection (LANDED, minus the dot):** `security/osquery.nix` (persistence
-  query pack), `security/auditd.nix` (trimmed rules; LAUREL noted but unwired, it
-  fails to build in this nixpkgs pin), `security/persistence.nix` (the BlockBlock
-  path-unit alerts + the KnockKnock `persistence-report` CLI). REMAINING: the
-  OverSight privacy-dot Noctalia plugin (needs a live shell to build/verify: PipeWire
-  mic state + `/dev/video*` open-watcher, bar dot + click panel); a PANIX canary test;
-  a before/after `make -j` to size auditd overhead.
+- **Phase 4, detection (LANDED):** `security/osquery.nix` (persistence query pack),
+  `security/auditd.nix` (trimmed rules + LAUREL, wired via `my.security.auditd.laurel`
+  behind a small overlay that fixes laurel's 0.7.3 bindgen break against linux-7.1 UAPI
+  headers), `security/persistence.nix` (the BlockBlock path-unit alerts, narrowed to the
+  non-HM-churned surfaces `~/.config/autostart` + `~/.local/bin` so rebuilds do not
+  false-fire, plus the KnockKnock `persistence-report` CLI), and
+  `security/privacy-indicator/` (the OverSight port: a Noctalia plugin whose backend
+  `privacy-status` is verified against a live capture; mic = a running PipeWire
+  Stream/Input/Audio node minus the RNNoise plumbing, camera = a held `/dev/video*` fd).
+  REMAINING (live-verify only, no code): the privacy dot rendering in the bar (restart the
+  shell; there is no webcam on this box, so camera detection is unverified until the
+  travel laptop); LAUREL populating `/var/log/laurel/audit.log`; a PANIX canary test; a
+  before/after `make -j` to size auditd overhead.
 - **Phase 5, USBGuard (LANDED in observe):** `security/usbguard.nix`
   (`my.security.usbguard.mode`), generated hash allowlist embedded, mode = observe
   (blocks nothing). REMAINING the safe sequence: regenerate rules on the travel

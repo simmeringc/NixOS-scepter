@@ -1,0 +1,195 @@
+// privacy-indicator: the OverSight port (endpoint security plan Part 1, Layer 4). This
+// singleton polls a small backend (`privacy-status`, shipped by privacy-indicator.nix)
+// that reports which applications are actively capturing the microphone or camera, and
+// exposes that state to the bar widget (BarWidget.qml). It also owns the click-detail
+// popup.
+//
+// Detection lives in the backend, not here, because it is testable there: the mic signal
+// is a PipeWire Stream/Input/Audio node in state "running" (the RNNoise denoise plumbing
+// is filtered out), and the camera signal is any process holding a /dev/video* fd open.
+// The backend emits {mic:{active,apps},cam:{active,apps}} JSON; this file just polls and
+// renders.
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
+import qs.Widgets
+
+Item {
+  id: root
+  property var pluginApi: null
+
+  // Live state, read by BarWidget.qml via pluginApi.mainInstance.
+  property bool micActive: false
+  property bool camActive: false
+  property var micApps: []
+  property var camApps: []
+  // "hh:mm" the current activation began (for the detail popup); "" when inactive.
+  property string micSince: ""
+  property string camSince: ""
+
+  readonly property bool anyActive: micActive || camActive
+
+  // Rows for the detail popup: [{icon, app, since}].
+  property var detailModel: []
+
+  // Click-detail popup open state, toggled by the bar widget.
+  property bool detailOpen: false
+
+  function parseStatus(txt) {
+    var j;
+    try {
+      j = JSON.parse(txt);
+    } catch (e) {
+      return;
+    }
+    if (!j || !j.mic || !j.cam)
+      return;
+
+    // Latch activation start times on the false -> true transitions.
+    if (j.mic.active && !micActive)
+      micSince = Qt.formatDateTime(new Date(), "hh:mm");
+    if (!j.mic.active)
+      micSince = "";
+    if (j.cam.active && !camActive)
+      camSince = Qt.formatDateTime(new Date(), "hh:mm");
+    if (!j.cam.active)
+      camSince = "";
+
+    micActive = j.mic.active;
+    camActive = j.cam.active;
+    micApps = j.mic.apps || [];
+    camApps = j.cam.apps || [];
+
+    rebuildDetail();
+
+    // Nothing in use => nothing to show; drop the popup if it was open.
+    if (!anyActive)
+      detailOpen = false;
+  }
+
+  function rebuildDetail() {
+    var rows = [];
+    for (var i = 0; i < micApps.length; i++)
+      rows.push({
+        "icon": "microphone",
+        "app": micApps[i],
+        "since": micSince
+      });
+    for (var k = 0; k < camApps.length; k++)
+      rows.push({
+        "icon": "camera",
+        "app": camApps[k],
+        "since": camSince
+      });
+    detailModel = rows;
+  }
+
+  // Short label for the bar: the first app, plus "+N" when several are active.
+  function summary() {
+    var apps = (micApps || []).concat(camApps || []);
+    if (apps.length === 0)
+      return "";
+    return apps.length === 1 ? apps[0] : apps[0] + " +" + (apps.length - 1);
+  }
+
+  // Poll the backend. Process resets running=false on exit; the timer restarts it.
+  Process {
+    id: poller
+    command: ["sh", "-c", "privacy-status"]
+    stdout: StdioCollector {
+      onStreamFinished: root.parseStatus(this.text)
+    }
+  }
+
+  Timer {
+    interval: 2000
+    repeat: true
+    running: true
+    triggeredOnStart: true
+    onTriggered: {
+      if (!poller.running)
+        poller.running = true;
+    }
+  }
+
+  // Auto-close the detail popup so it never sticks (no keyboard focus to dismiss it).
+  Timer {
+    id: detailTimer
+    interval: 8000
+    repeat: false
+    onTriggered: root.detailOpen = false
+  }
+  onDetailOpenChanged: {
+    if (detailOpen)
+      detailTimer.restart();
+    else
+      detailTimer.stop();
+  }
+
+  // The click-detail popup: a small top-center panel listing each active source, the
+  // program using it, and since when. Modeled on the reference plugin's toast window.
+  Variants {
+    model: Quickshell.screens
+
+    delegate: PanelWindow {
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: root.detailOpen && root.anyActive
+      color: "transparent"
+
+      anchors.top: true
+      margins.top: Style.marginM
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
+
+      WlrLayershell.namespace: "privacy-indicator-detail"
+      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      implicitWidth: card.implicitWidth
+      implicitHeight: card.implicitHeight
+
+      Rectangle {
+        id: card
+        implicitWidth: Math.max(220, col.implicitWidth + Style.margin2M * 2)
+        implicitHeight: col.implicitHeight + Style.margin2M * 2
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.color: Color.mError
+        border.width: 1
+
+        Column {
+          id: col
+          anchors.centerIn: parent
+          spacing: Style.marginS
+
+          NText {
+            text: "In use"
+            pointSize: Style.fontSizeM
+            color: Color.mError
+          }
+
+          Repeater {
+            model: root.detailModel
+            delegate: Row {
+              required property var modelData
+              spacing: Style.marginS
+              NIcon {
+                icon: modelData.icon
+                color: Color.mError
+                pointSize: Style.fontSizeM
+              }
+              NText {
+                text: modelData.app + (modelData.since ? "  ·  since " + modelData.since : "")
+                color: Color.mOnSurface
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -11,53 +11,127 @@
 # the nixbld build users) as the tuning lever. backlog_wait_time = 0 makes audit DROP
 # events rather than stall the workload when the backlog fills.
 #
-# LAUREL (raw audit -> enriched single-line JSON) is the intended next step but is NOT
-# wired here: it currently fails to build from source in this nixpkgs pin, and raw
-# auditd is fully queryable via ausearch/aureport meanwhile. Add it via
-# security.auditd.plugins.laurel once it builds and can be verified live.
+# LAUREL (my.security.auditd.laurel) turns the raw audit stream into enriched single-line
+# JSON at /var/log/laurel/audit.log, so the flight recorder is greppable with jq instead
+# of ausearch archaeology. It rides an overlay that fixes a nixpkgs build break: laurel
+# 0.7.3's bindgen chokes on src/sockaddr.h including linux/caif + linux/rose, dropped from
+# the linux 7.1 UAPI headers (upstream fixed this in 0.8.0). If the plugin ever
+# misconfigures at runtime, the raw auditd log is unaffected (ausearch still works).
 {
   flake.modules.nixos.auditd =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.my.security.auditd;
+      lcfg = config.my.security.auditd.laurel;
       # This user's home; the user-persistence watches are absolute paths.
       home = "/home/simmeringc";
     in
     {
-      options.my.security.auditd.enable =
-        lib.mkEnableOption "trimmed auditd forensic flight recorder (execve + persistence watches)";
-
-      config = lib.mkIf cfg.enable {
-        security.auditd.enable = true; # also sets security.audit.enable (the kernel side)
-
-        security.audit.rules = [
-          # Buffer and failure handling. Drop events instead of stalling the machine
-          # when the backlog fills; printk (not panic) on internal failure.
-          "-b 8192"
-          "--backlog_wait_time 0"
-          "-f 1"
-
-          # The forensic core: every program execution, both ABIs.
-          "-a always,exit -F arch=b64 -S execve -k exec"
-          "-a always,exit -F arch=b32 -S execve -k exec"
-
-          # Kernel module load/unload (rootkit-style tampering).
-          "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules"
-
-          # Persistence surfaces, system side: writes/attribute changes only (-p wa).
-          "-w /etc/systemd/system -p wa -k persist"
-          "-w /etc/crontab -p wa -k persist"
-          "-w /etc/cron.d -p wa -k persist"
-          "-w /var/spool/cron -p wa -k persist"
-
-          # Persistence surfaces, this user: autostart, user units, shell rc, npm config.
-          "-w ${home}/.config/autostart -p wa -k persist"
-          "-w ${home}/.config/systemd/user -p wa -k persist"
-          "-w ${home}/.bashrc -p wa -k persist"
-          "-w ${home}/.zshrc -p wa -k persist"
-          "-w ${home}/.profile -p wa -k persist"
-          "-w ${home}/.npmrc -p wa -k persist"
-        ];
+      options.my.security.auditd = {
+        enable = lib.mkEnableOption "trimmed auditd forensic flight recorder (execve + persistence watches)";
+        laurel.enable = lib.mkEnableOption "LAUREL audisp plugin (raw audit -> enriched JSON at /var/log/laurel)";
       };
+
+      config = lib.mkMerge [
+        (lib.mkIf cfg.enable {
+          security.auditd.enable = true; # also sets security.audit.enable (the kernel side)
+
+          security.audit.rules = [
+            # Buffer and failure handling. Drop events instead of stalling the machine
+            # when the backlog fills; printk (not panic) on internal failure.
+            "-b 8192"
+            "--backlog_wait_time 0"
+            "-f 1"
+
+            # The forensic core: every program execution, both ABIs.
+            "-a always,exit -F arch=b64 -S execve -k exec"
+            "-a always,exit -F arch=b32 -S execve -k exec"
+
+            # Kernel module load/unload (rootkit-style tampering).
+            "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules"
+
+            # Persistence surfaces, system side: writes/attribute changes only (-p wa).
+            "-w /etc/systemd/system -p wa -k persist"
+            "-w /etc/crontab -p wa -k persist"
+            "-w /etc/cron.d -p wa -k persist"
+            "-w /var/spool/cron -p wa -k persist"
+
+            # Persistence surfaces, this user: autostart, user units, shell rc, npm config.
+            "-w ${home}/.config/autostart -p wa -k persist"
+            "-w ${home}/.config/systemd/user -p wa -k persist"
+            "-w ${home}/.bashrc -p wa -k persist"
+            "-w ${home}/.zshrc -p wa -k persist"
+            "-w ${home}/.profile -p wa -k persist"
+            "-w ${home}/.npmrc -p wa -k persist"
+          ];
+        })
+
+        (lib.mkIf lcfg.enable {
+          assertions = [
+            {
+              assertion = cfg.enable;
+              message = "my.security.auditd.laurel.enable requires my.security.auditd.enable.";
+            }
+          ];
+
+          # Fix laurel's build: comment out the two UAPI includes dropped from linux 7.1
+          # headers, mirroring upstream's own 0.8.0 fix. Only laurel references them, and
+          # only in sockaddr.h (never in the Rust source), so no bindings are lost. Remove
+          # this overlay once nixpkgs ships laurel > 0.8.0.
+          nixpkgs.overlays = [
+            (_final: prev: {
+              laurel = prev.laurel.overrideAttrs (old: {
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace src/sockaddr.h \
+                    --replace-fail '#include <linux/caif/caif_socket.h>' '// caif_socket.h removed from linux uapi' \
+                    --replace-fail '#include <linux/rose.h>' '// rose.h removed from linux uapi'
+                '';
+              });
+            })
+          ];
+
+          # Register laurel as an audisp plugin. auditd's dispatcher runs it as root; it
+          # reads events on stdin, enriches, then drops to the _laurel user per its config.
+          security.auditd.plugins.laurel = {
+            active = true;
+            path = lib.getExe' pkgs.laurel "laurel";
+            args = [
+              "--config"
+              "/etc/laurel/config.toml"
+            ];
+            format = "string";
+          };
+
+          # Minimal laurel config (0.7.x schema): read stdin, write rotated JSONL. Kept
+          # small on purpose, fewer keys is fewer runtime-config failure modes.
+          environment.etc."laurel/config.toml".text = ''
+            directory = "/var/log/laurel"
+            user = "_laurel"
+            input = "stdin"
+            statusreport-period = 0
+
+            [auditlog]
+            file = "audit.log"
+            size = 5000000
+            generations = 10
+          '';
+
+          # The unprivileged user laurel drops to, and its log/state directory.
+          users.users._laurel = {
+            isSystemUser = true;
+            group = "_laurel";
+            description = "laurel audit event processor";
+          };
+          users.groups._laurel = { };
+          systemd.tmpfiles.rules = [
+            "d /var/log/laurel 0755 _laurel _laurel - -"
+          ];
+        })
+      ];
     };
 }

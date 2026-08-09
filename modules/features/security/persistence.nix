@@ -13,9 +13,8 @@
 #     drift or an intruder. That split is the Nix home-field advantage: macOS KnockKnock
 #     has no master list to diff against, and we do.
 #
-# The privacy dot (OverSight port) is the third Layer 4 item; it is a Noctalia QML bar
-# widget that needs a live shell to build and verify, so it is NOT in this pass. See the
-# plan's Layer 4 and the host comment.
+# The privacy dot (OverSight port) is the third Layer 4 item; it lives beside this file in
+# privacy-indicator/ (its own concern, being a Noctalia plugin rather than path units).
 {
   # Option declaration lives at the NixOS level so the host can flip it and the
   # homeManager module below can read it via osConfig. Persistence monitoring itself is
@@ -38,28 +37,25 @@
     let
       enabled = (osConfig.my.security.persistence.enable or false) && (osConfig.my.roles.cli or true);
 
-      # User persistence surfaces to watch live. specifier uses the systemd %h home
-      # specifier; label is the human path shown in the notification.
+      # User persistence surfaces to watch LIVE (instant alerts). Deliberately ONLY the
+      # surfaces that Home Manager and rebuilds do NOT touch, so a notification always
+      # means something real. HM rewrites ~/.config/systemd/user on most rebuilds and
+      # repoints the managed dotfile symlinks (~/.zshrc, ~/.npmrc, ...) whenever their
+      # config changes, so watching those live would fire a "persistence change" popup on
+      # ordinary rebuilds and desensitise the alert. Those surfaces are still covered, just
+      # not by a live popup: auditd records every write (auditd.nix), the store-verify
+      # dotfile-drift check catches a managed symlink turning into a file (store-verify.nix),
+      # and `persistence-report` lists them on demand (below). What legit software writes at
+      # runtime, and HM does not manage, is exactly ~/.config/autostart and ~/.local/bin.
+      # specifier uses the systemd %h home specifier; label is shown in the notification.
       watches = {
         autostart = {
           specifier = "%h/.config/autostart";
           label = "~/.config/autostart";
         };
-        user-units = {
-          specifier = "%h/.config/systemd/user";
-          label = "~/.config/systemd/user";
-        };
-        zshrc = {
-          specifier = "%h/.zshrc";
-          label = "~/.zshrc";
-        };
-        bashrc = {
-          specifier = "%h/.bashrc";
-          label = "~/.bashrc";
-        };
-        npmrc = {
-          specifier = "%h/.npmrc";
-          label = "~/.npmrc";
+        local-bin = {
+          specifier = "%h/.local/bin";
+          label = "~/.local/bin";
         };
       };
 
