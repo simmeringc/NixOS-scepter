@@ -351,6 +351,9 @@ Item {
     if (switching)
       return;
     const m = readModel();
+    // Latch for the startup countdown chip: parking is up, hard isolation is live.
+    if (m.parkExists && !parkArrived)
+      parkArrived = true;
     const labels = allLabels(m);
     const active = activeLabel(m, labels);
 
@@ -1421,6 +1424,67 @@ Item {
           pointSize: Style.fontSizeM * 1.5
           color: Color.mOnSurface
         }
+      }
+    }
+  }
+
+  // Startup parking countdown: while the vkms-late settle window runs (60s after the
+  // niri process appears; unit in niri-desktops.nix), hidden-desktop isolation is not
+  // up yet and the session sits in visible soft mode. This chip under the bar's right
+  // corner counts down the expected wait and disappears the moment the parking output
+  // arrives (parkArrived, latched in reconcile), or silently at zero on a born-dead
+  // boot (journalctl -u vkms-late has the verdict; soft mode covers either way).
+  // 65s = the unit's 60s settle plus modprobe/connect margin, minus the shell startup
+  // seconds already elapsed. Gated on startupGraceOver so a shell restart in a
+  // healthy session latches parkArrived before the chip can flash; a restart inside
+  // a born-dead session replays the chip once, accepted quirk (the alternative is
+  // plumbing systemd unit state into QML). Not a bar widget: Noctalia allows one bar
+  // widget per plugin and this plugin's slot is the desktop name pinned center
+  // (niri-desktops.nix oneshot), so it floats under the bar's right end instead.
+  property int parkEtaRemaining: 65
+  property bool parkArrived: false
+
+  Timer {
+    interval: 1000
+    repeat: true
+    running: !root.parkArrived && root.parkEtaRemaining > 0
+    onTriggered: root.parkEtaRemaining = root.parkEtaRemaining - 1
+  }
+
+  PanelWindow {
+    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    visible: root.startupGraceOver && !root.parkArrived && root.parkEtaRemaining > 0
+    color: "transparent"
+
+    anchors.top: true
+    anchors.right: true
+    margins.top: Style.marginM
+    margins.right: Style.marginM
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: 0
+
+    WlrLayershell.namespace: "noctalia-niri-desktops-countdown"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    implicitWidth: countdownRect.implicitWidth
+    implicitHeight: countdownRect.implicitHeight
+
+    Rectangle {
+      id: countdownRect
+      implicitWidth: countdownLabel.implicitWidth + Style.margin2M * 2
+      implicitHeight: countdownLabel.implicitHeight + Style.margin2M
+      radius: Style.radiusL
+      color: Color.mSurface
+      border.color: Color.mOutline
+      border.width: 1
+
+      NText {
+        id: countdownLabel
+        anchors.centerIn: parent
+        text: "Hidden desktops in " + root.parkEtaRemaining + "s"
+        pointSize: Style.fontSizeM
+        color: Color.mOnSurface
       }
     }
   }
