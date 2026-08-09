@@ -49,21 +49,29 @@
       # The parking display for hidden desktops. vkms is inert beyond providing the
       # virtual connector; nothing else in the system uses it.
       #
-      # Loaded LATE, and only into a SETTLED session. Two failure modes are on record
-      # (2026-08-08): early load via boot.kernelModules lets a boot-time process open
-      # the fresh vkms card before niri, so niri never gets DRM master, every atomic
-      # test commit EACCESes, and smithay reports NoSupportedRendererFormat; and
-      # inserting ~2s after the niri process appears (this unit's first version) fails
-      # the SAME way on cold boots. The only configuration observed working is
-      # insertion into a session that has been up for a while (the rebuild that
-      # shipped the feature), so wait for niri and then settle a further 60s before
-      # modprobe. The exact safe threshold is unknown; 60s is empirical margin.
+      # HISTORY CORRECTION (2026-08-09). This unit's original comments blamed load
+      # timing ("born dead" unless inserted into a settled session; 60s settle as
+      # empirical margin). Journal archaeology across boots -16..0 refuted that:
+      # Virtual-1 bring-up success tracked WHICH GPU niri rendered on, never timing.
+      # niri's primary-GPU pick races nvidia-drm module load at boot; on NVIDIA-render
+      # boots (renderD129) every connect attempt failed with NoSupportedRendererFormat
+      # (100+ attempts across 5 boots, zero successes; NVIDIA EGL shares no format
+      # with vkms's linear-only planes), while the one AMD-render boot (renderD128,
+      # where the feature was built and verified) connected first try. The EACCES
+      # noise was gamma property writes on the not-yet-connected vkms card, harmless.
+      # config.kdl now pins render-drm-device to the AMD iGPU, which makes vkms
+      # bring-up deterministic; that pin is the actual fix.
       #
-      # A born-dead outcome is UNRECOVERABLE in-session: niri keeps the dead fd open,
-      # that refcount pins the module (rmmod impossible), and `niri msg output
-      # Virtual-1 off`/`on` does not re-arm it (tested; unlike DP-3's color-prop
-      # revive). The plugin runs in soft mode until the output appears, so the cost
-      # of waiting, or of losing a boot anyway, is visibility, not functionality.
+      # The wait-for-niri + 60s settle below is kept for now so the first reboot
+      # after the pin tests exactly one variable. It is almost certainly removable
+      # (likely even boot.kernelModules early load works on AMD-render boots); once a
+      # couple of pinned reboots come up parked, shorten or drop it.
+      #
+      # Still true: a failed bring-up is unrecoverable in-session. niri keeps the
+      # card's fd open (refcount pins the module, rmmod impossible) and `niri msg
+      # output Virtual-1 off`/`on` does not retry compositor creation with a live
+      # renderer change; only a niri restart re-runs the pick. The plugin runs in
+      # soft mode until the output appears: all lanes visible, switching just scrolls.
       config = lib.mkIf (config.my.desktop.environment == "niri") {
         systemd.services.vkms-late = {
           description = "Load vkms once the niri session settles (desktops parking output)";

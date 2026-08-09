@@ -43,6 +43,18 @@ output "Virtual-1" {
     position x=20000 y=20000
 }
 
+// Pin rendering to the AMD iGPU (PCI 10:00.0). Without this, niri's primary-GPU pick
+// races nvidia-drm module load at boot: some boots render on the NVIDIA card (renderD129),
+// and NVIDIA's EGL shares no buffer format with vkms's linear-only planes, so Virtual-1
+// fails to connect (NoSupportedRendererFormat) and desktops silently degrade to soft mode.
+// Mesa on the iGPU renders linear buffers vkms accepts, so with this pin the parking
+// output comes up on every boot. DP-3 still scans out on the NVIDIA card (cross-GPU, the
+// same arrangement AMD-render boots always had); the sRGB clamp programs NVIDIA KMS
+// properties and is unaffected. Diagnosed 2026-08-09; history in niri-desktops.nix.
+debug {
+    render-drm-device "/dev/dri/by-path/pci-0000:10:00.0-render"
+}
+
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
