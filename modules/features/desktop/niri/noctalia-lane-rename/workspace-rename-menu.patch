@@ -1,5 +1,35 @@
---- a/Modules/Bar/Widgets/Workspace.qml
-+++ b/Modules/Bar/Widgets/Workspace.qml
+diff --color -ru a/Modules/Bar/Extras/WorkspacePill.qml b/Modules/Bar/Extras/WorkspacePill.qml
+--- a/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 16:50:14.529684973 -0600
++++ b/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 16:50:30.243947400 -0600
+@@ -9,6 +9,11 @@
+   required property var workspace
+   required property bool isVertical
+ 
++  // Patched in by nixos noctalia-lane-rename: right-click on a plain pill hands the
++  // workspace to the parent Workspace widget, which opens the context menu with its
++  // Rename workspace item (grouped mode already had this via the group container).
++  signal rightClicked(var workspace)
++
+   // These must be provided by the parent Workspace widget
+   required property real baseDimensionRatio
+   required property real capsuleHeight
+@@ -206,7 +211,12 @@
+     anchors.fill: parent
+     cursorShape: Qt.PointingHandCursor
+     hoverEnabled: true
+-    onClicked: {
++    acceptedButtons: Qt.LeftButton | Qt.RightButton
++    onClicked: mouse => {
++      if (mouse.button === Qt.RightButton) {
++        pillContainer.rightClicked(workspace);
++        return;
++      }
+       CompositorService.switchToWorkspace(workspace);
+     }
+   }
+diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Workspace.qml
+--- a/Modules/Bar/Widgets/Workspace.qml	2026-08-09 16:50:14.532124223 -0600
++++ b/Modules/Bar/Widgets/Workspace.qml	2026-08-09 16:50:51.943382807 -0600
 @@ -93,6 +93,10 @@
    // Context menu state for grouped mode - store IDs instead of object references to avoid stale references
    property string selectedWindowId: ""
@@ -50,7 +80,35 @@
                       PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
                     }
                   }
-@@ -760,6 +775,7 @@
+@@ -636,6 +651,13 @@
+         effectColor: root.effectColor
+         getWorkspaceWidth: root.getWorkspaceWidth
+         getWorkspaceHeight: root.getWorkspaceHeight
++        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
++        // container's right-click - capture the pill's workspace idx and open the
++        // shared context menu, which shows Rename workspace when idx >= 0.
++        onRightClicked: ws => {
++          root.selectedWorkspaceIdx = ws?.idx ?? -1;
++          PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
++        }
+       }
+     }
+   }
+@@ -679,6 +701,13 @@
+         effectColor: root.effectColor
+         getWorkspaceWidth: root.getWorkspaceWidth
+         getWorkspaceHeight: root.getWorkspaceHeight
++        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
++        // container's right-click - capture the pill's workspace idx and open the
++        // shared context menu, which shows Rename workspace when idx >= 0.
++        onRightClicked: ws => {
++          root.selectedWorkspaceIdx = ws?.idx ?? -1;
++          PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
++        }
+       }
+     }
+   }
+@@ -760,6 +789,7 @@
                          TooltipService.hide();
                          root.selectedWindowId = "";
                          root.selectedAppId = "";
@@ -58,7 +116,7 @@
                          openGroupedContextMenu(groupedContainer);
                        }
                      }
-@@ -841,6 +857,7 @@
+@@ -841,6 +871,7 @@
                                TooltipService.hide();
                                root.selectedWindowId = modelData.id || modelData.address || "";
                                root.selectedAppId = modelData.appId;
