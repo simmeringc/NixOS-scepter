@@ -28,7 +28,7 @@
         buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.gtk4-layer-shell ];
         cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
           src = pkgs.applyPatches {
-            src = old.src;
+            inherit (old) src;
             patches = [ ./eyedropper-builtin-loupe-picker.patch ];
           };
           name = "eyedropper-patched-cargo-vendor";
