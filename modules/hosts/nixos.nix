@@ -28,6 +28,7 @@
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
+        my.production.enable = true; # media production: Kdenlive, Audacity, GIMP (modules/features/production/)
 
         # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
         # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
