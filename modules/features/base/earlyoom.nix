@@ -24,12 +24,14 @@
         # Sacrifice the usual memory hogs first (browsers, build/tool processes)...
         "--prefer"
         "(^|/)(chrome|chromium|firefox|electron|node|nix|rustc|cargo|clang|gcc)"
-        # ...and never the session itself or running VMs, whose loss costs real state.
-        # earlyoom matches /proc/<pid>/comm (15 bytes), and the Noctalia shell's
-        # actual process is the wrapped quickshell binary (comm ".quickshell-wra"),
-        # so match that; "noctalia" stays only for a future native binary name.
+        # ...and never the session, the terminal, or running VMs, whose loss costs
+        # real state. earlyoom matches /proc/<pid>/comm (15 bytes), and the Noctalia
+        # shell's actual process is the wrapped quickshell binary (comm
+        # ".quickshell-wra"), so match that; "noctalia" stays only for a future
+        # native binary name. ghostty likewise runs as ".ghostty-wrapped" (comm
+        # truncated to ".ghostty-wrappe"), hence the optional leading dot.
         "--avoid"
-        "(^|/)(niri|noctalia|\\.?quickshell|Xwayland|greetd|qemu)"
+        "(^|/)(niri|noctalia|\\.?quickshell|Xwayland|greetd|qemu|\\.?ghostty)"
       ];
     };
   };
