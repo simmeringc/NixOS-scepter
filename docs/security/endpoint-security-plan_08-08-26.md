@@ -390,11 +390,14 @@ Phases 1-5).
   cache trust anchor + `accept-flake-config = false`; npm/pnpm `ignore-scripts`).
   gitleaks pre-commit already landed (`.githooks/`). REMAINING: one-time manual audit
   of `~/.local/share/nix/trusted-settings.json`; per-project release-age cooldowns.
-- **Phase 3, OpenSnitch (LANDED):** `security/opensnitch.nix`, fail-open visibility
-  mode, self-contained HM UI user service (no HM `opensnitch-ui` module in this
-  home-manager). ProcMonitorMethod = proc (ebpf is the live tune-up). REMAINING: live
-  a couple weeks reading the event log, then add declared rules (browser QUIC early);
-  verify the Qt UI actually renders under Wayland/niri.
+- **Phase 3, OpenSnitch (LANDED, tuned live):** `security/opensnitch.nix`, fail-open
+  daemon + a precedence allow-loopback rule (localhost never prompts). First activation
+  with no rules flooded prompts (incl. immich's own ::1 traffic), so after live use the
+  host was set to `my.security.opensnitch.mode = "log-only"`: the daemon still
+  allows+logs but the tray UI does not autostart, so no popups; launch `opensnitch-ui`
+  on demand to review or add rules. ProcMonitorMethod = proc (ebpf is the live tune-up).
+  On the record: log-only + fail-open is visibility, not enforcement; if the prompt
+  workflow is ever wanted back, flip mode to "prompt" and allow apps as they appear.
 - **Phase 4, detection (LANDED):** `security/osquery.nix` (persistence query pack),
   `security/auditd.nix` (trimmed rules + LAUREL, wired via `my.security.auditd.laurel`
   behind a small overlay that fixes laurel's 0.7.3 bindgen break against linux-7.1 UAPI
