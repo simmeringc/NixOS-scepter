@@ -1,0 +1,406 @@
+diff --git a/src/application.rs b/src/application.rs
+index b3ab850..e60acfe 100644
+--- a/src/application.rs
++++ b/src/application.rs
+@@ -29,7 +29,10 @@ mod imp {
+     use adw::subclass::prelude::AdwApplicationImpl;
+ 
+     #[derive(Default)]
+-    pub struct App {}
++    pub struct App {
++        /// Set by the --pick command line flag: pick a color once the window is up.
++        pub pick_on_startup: std::cell::Cell<bool>,
++    }
+ 
+     #[glib::object_subclass]
+     impl ObjectSubclass for App {
+@@ -50,6 +53,7 @@ mod imp {
+                 .active_window()
+                 .unwrap_or_else(|| AppWindow::new(&self.obj()).into());
+             window.present();
++            self.obj().trigger_startup_pick();
+         }
+ 
+         fn startup(&self) {
+@@ -103,13 +107,52 @@ glib::wrapper! {
+ impl App {
+     #[allow(clippy::new_without_default)]
+     pub fn new() -> Self {
+-        glib::Object::builder::<Self>()
++        let app = glib::Object::builder::<Self>()
+             .property("application-id", Some(APP_ID))
+             .property(
+                 "resource-base-path",
+                 Some("/com/github/finefindus/eyedropper/"),
+             )
+-            .build()
++            .build();
++
++        // --pick launches straight into the screen picker, so a compositor keybind can
++        // trigger a pick. With an instance already running the request is forwarded to
++        // it as the app.pick-color action; otherwise the pick fires after startup.
++        app.add_main_option(
++            "pick",
++            glib::Char::from(b'p'),
++            glib::OptionFlags::NONE,
++            glib::OptionArg::None,
++            "Pick a color from the screen",
++            None,
++        );
++        app.connect_handle_local_options(|app, options| {
++            if !options.contains("pick") {
++                // Continue with the default handling.
++                return std::ops::ControlFlow::Continue(());
++            }
++            if app.register(gio::Cancellable::NONE).is_err() {
++                return std::ops::ControlFlow::Break(ExitCode::FAILURE);
++            }
++            if app.is_remote() {
++                app.activate_action("pick-color", None);
++                return std::ops::ControlFlow::Break(ExitCode::SUCCESS);
++            }
++            app.imp().pick_on_startup.set(true);
++            std::ops::ControlFlow::Continue(())
++        });
++
++        app
++    }
++
++    /// Fire a screen pick if one was requested via the --pick command line flag.
++    fn trigger_startup_pick(&self) {
++        if self.imp().pick_on_startup.take() {
++            let window = self.active_app_window();
++            glib::MainContext::default().spawn_local(async move {
++                window.pick_color().await;
++            });
++        }
+     }
+ 
+     fn active_app_window(&self) -> AppWindow {
+@@ -132,6 +175,17 @@ impl App {
+             })
+             .build();
+ 
++        // Pick a color from the screen (the remote target of `eyedropper --pick`)
++        let action_pick_color = gio::ActionEntry::builder("pick-color")
++            .activate(|app: &Self, _, _| {
++                app.activate();
++                let window = app.active_app_window();
++                glib::MainContext::default().spawn_local(async move {
++                    window.pick_color().await;
++                });
++            })
++            .build();
++
+         // Preferences
+         let action_preferences = gio::ActionEntry::builder("preferences")
+             .activate(|app: &Self, _, _| {
+@@ -165,6 +219,7 @@ impl App {
+         self.add_action_entries([
+             action_clear_history,
+             action_random_color,
++            action_pick_color,
+             action_preferences,
+             action_quit,
+             action_about,
+diff --git a/src/widgets/mod.rs b/src/widgets/mod.rs
+index 88c40f0..f6f431a 100644
+--- a/src/widgets/mod.rs
++++ b/src/widgets/mod.rs
+@@ -3,3 +3,4 @@ pub mod color_format_row;
+ pub mod history_item;
+ pub mod placeholder_page;
+ pub mod preferences;
++pub mod screen_picker;
+diff --git a/src/widgets/screen_picker.rs b/src/widgets/screen_picker.rs
+new file mode 100644
+index 0000000..6182469
+--- /dev/null
++++ b/src/widgets/screen_picker.rs
+@@ -0,0 +1,248 @@
++use ashpd::zbus;
++use futures::channel::oneshot;
++use gtk::gdk;
++use gtk::gdk::prelude::GdkCairoContextExt;
++use gtk::gdk_pixbuf::Pixbuf;
++use gtk::glib;
++use gtk::prelude::*;
++use std::cell::{Cell, RefCell};
++use std::rc::Rc;
++
++use crate::colors::color::Color;
++
++/// Loupe radius in logical pixels.
++const LOUPE_RADIUS: f64 = 75.0;
++/// Magnification: logical pixels drawn per captured physical pixel.
++const LOUPE_ZOOM: f64 = 12.0;
++
++/// Grab a frame of the whole screen by calling the compositor's
++/// org.gnome.Shell.Screenshot D-Bus interface directly. Compositors such as niri (and
++/// GNOME Shell itself) serve this interface; going direct instead of through the
++/// screenshot portal avoids the portal's permission dialog on every pick.
++async fn screenshot_frame() -> Result<String, String> {
++    let connection = zbus::Connection::session()
++        .await
++        .map_err(|err| err.to_string())?;
++    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| String::from("/tmp"));
++    let filename = format!("{dir}/eyedropper-screen-pick.png");
++    let reply = connection
++        .call_method(
++            Some("org.gnome.Shell.Screenshot"),
++            "/org/gnome/Shell/Screenshot",
++            Some("org.gnome.Shell.Screenshot"),
++            "Screenshot",
++            &(false, false, filename.as_str()),
++        )
++        .await
++        .map_err(|err| err.to_string())?;
++    let (success, used): (bool, String) = reply
++        .body()
++        .deserialize()
++        .map_err(|err| err.to_string())?;
++    if !success {
++        return Err(String::from("compositor reported a failed screenshot"));
++    }
++    Ok(used)
++}
++
++/// Color of the physical pixel at (x, y), clamped to the image bounds.
++fn pixel_at(pixbuf: &Pixbuf, x: i32, y: i32) -> (u8, u8, u8) {
++    let x = x.clamp(0, pixbuf.width() - 1) as usize;
++    let y = y.clamp(0, pixbuf.height() - 1) as usize;
++    let channels = pixbuf.n_channels() as usize;
++    let rowstride = pixbuf.rowstride() as usize;
++    let bytes = pixbuf.read_pixel_bytes();
++    let offset = y * rowstride + x * channels;
++    (bytes[offset], bytes[offset + 1], bytes[offset + 2])
++}
++
++/// Draw the frozen frame with a magnifying loupe centered on the pointer.
++fn draw_frame(cr: &gtk::cairo::Context, pixbuf: &Pixbuf, w: i32, h: i32, pointer: (f64, f64)) {
++    let (cx, cy) = pointer;
++    let sx = pixbuf.width() as f64 / w as f64;
++    let sy = pixbuf.height() as f64 / h as f64;
++
++    // The frozen frame, scaled from physical to logical pixels.
++    let _ = cr.save();
++    cr.scale(1.0 / sx, 1.0 / sy);
++    cr.set_source_pixbuf(pixbuf, 0.0, 0.0);
++    let _ = cr.paint();
++    let _ = cr.restore();
++
++    // Before the pointer has entered the window there is nothing to magnify.
++    if cx < 0.0 {
++        return;
++    }
++
++    let px = (cx * sx).floor();
++    let py = (cy * sy).floor();
++
++    // Magnified loupe: circle-clipped, nearest-neighbor scaled, hovered pixel centered.
++    let _ = cr.save();
++    cr.arc(cx, cy, LOUPE_RADIUS, 0.0, std::f64::consts::TAU);
++    cr.clip();
++    cr.translate(cx, cy);
++    cr.scale(LOUPE_ZOOM, LOUPE_ZOOM);
++    cr.translate(-(px + 0.5), -(py + 0.5));
++    cr.set_source_pixbuf(pixbuf, 0.0, 0.0);
++    cr.source().set_filter(gtk::cairo::Filter::Nearest);
++    let _ = cr.paint();
++    let _ = cr.restore();
++
++    // Center-pixel marker: white box with a black outline for visibility on any color.
++    cr.set_line_width(1.0);
++    cr.rectangle(
++        cx - LOUPE_ZOOM / 2.0,
++        cy - LOUPE_ZOOM / 2.0,
++        LOUPE_ZOOM,
++        LOUPE_ZOOM,
++    );
++    cr.set_source_rgb(1.0, 1.0, 1.0);
++    let _ = cr.stroke();
++    cr.rectangle(
++        cx - LOUPE_ZOOM / 2.0 - 1.0,
++        cy - LOUPE_ZOOM / 2.0 - 1.0,
++        LOUPE_ZOOM + 2.0,
++        LOUPE_ZOOM + 2.0,
++    );
++    cr.set_source_rgb(0.0, 0.0, 0.0);
++    let _ = cr.stroke();
++
++    // Loupe ring: white with a black outer edge.
++    cr.set_line_width(3.0);
++    cr.arc(cx, cy, LOUPE_RADIUS - 1.5, 0.0, std::f64::consts::TAU);
++    cr.set_source_rgb(1.0, 1.0, 1.0);
++    let _ = cr.stroke();
++    cr.set_line_width(1.0);
++    cr.arc(cx, cy, LOUPE_RADIUS + 0.5, 0.0, std::f64::consts::TAU);
++    cr.set_source_rgb(0.0, 0.0, 0.0);
++    let _ = cr.stroke();
++
++    // Hex readout under the loupe (flipped above it near the bottom edge).
++    let (r, g, b) = pixel_at(pixbuf, px as i32, py as i32);
++    let hex = format!("#{:02X}{:02X}{:02X}", r, g, b);
++    cr.select_font_face(
++        "monospace",
++        gtk::cairo::FontSlant::Normal,
++        gtk::cairo::FontWeight::Bold,
++    );
++    cr.set_font_size(15.0);
++    if let Ok(ext) = cr.text_extents(&hex) {
++        let ty = if cy + LOUPE_RADIUS + 40.0 > h as f64 {
++            cy - LOUPE_RADIUS - 20.0
++        } else {
++            cy + LOUPE_RADIUS + 28.0
++        };
++        let tx = (cx - ext.width() / 2.0).clamp(8.0, w as f64 - ext.width() - 8.0);
++        cr.rectangle(tx - 8.0, ty - 17.0, ext.width() + 16.0, 24.0);
++        cr.set_source_rgba(0.0, 0.0, 0.0, 0.75);
++        let _ = cr.fill();
++        cr.move_to(tx, ty);
++        cr.set_source_rgb(1.0, 1.0, 1.0);
++        let _ = cr.show_text(&hex);
++    }
++}
++
++/// Pick a color from the screen with a built-in magnifying picker.
++///
++/// The screen is captured once and shown frozen in a fullscreen window with a zoom
++/// loupe following the pointer, like dedicated pickers such as hyprpicker or macOS
++/// ColorSlurp. Left click picks, Escape or any other button cancels.
++///
++/// Returns `Ok(None)` if the user cancelled, and `Err` when the frame grab is not
++/// possible (no org.gnome.Shell.Screenshot provider), so the caller can fall back to
++/// the portal picker.
++pub async fn pick_screen_color() -> Result<Option<Color>, String> {
++    let path = screenshot_frame().await?;
++    let pixbuf = Pixbuf::from_file(&path).map_err(|err| err.to_string())?;
++    let _ = std::fs::remove_file(&path);
++
++    let (sender, receiver) = oneshot::channel::<Option<Color>>();
++    let sender = Rc::new(RefCell::new(Some(sender)));
++    // Off-screen until the pointer enters, so no loupe is drawn at a bogus position.
++    let pointer = Rc::new(Cell::new((-1.0_f64, -1.0_f64)));
++
++    let window = gtk::Window::builder().decorated(false).build();
++    let area = gtk::DrawingArea::new();
++    window.set_child(Some(&area));
++    // Hide the pointer: the loupe itself marks the hovered pixel.
++    area.set_cursor(gdk::Cursor::from_name("none", None).as_ref());
++
++    let pixbuf_draw = pixbuf.clone();
++    let pointer_draw = pointer.clone();
++    area.set_draw_func(move |_, cr, w, h| {
++        draw_frame(cr, &pixbuf_draw, w, h, pointer_draw.get());
++    });
++
++    let motion = gtk::EventControllerMotion::new();
++    {
++        let pointer = pointer.clone();
++        let area = area.clone();
++        motion.connect_motion(move |_, x, y| {
++            pointer.set((x, y));
++            area.queue_draw();
++        });
++    }
++    area.add_controller(motion);
++
++    let click = gtk::GestureClick::new();
++    // Listen to every button: primary picks, anything else cancels.
++    click.set_button(0);
++    {
++        let sender = sender.clone();
++        let pixbuf = pixbuf.clone();
++        let area = area.clone();
++        let window = window.clone();
++        click.connect_pressed(move |gesture, _, x, y| {
++            let result = if gesture.current_button() == gdk::BUTTON_PRIMARY {
++                let sx = pixbuf.width() as f64 / area.width() as f64;
++                let sy = pixbuf.height() as f64 / area.height() as f64;
++                let (r, g, b) = pixel_at(&pixbuf, (x * sx) as i32, (y * sy) as i32);
++                Some(Color::from(gdk::RGBA::new(
++                    r as f32 / 255.0,
++                    g as f32 / 255.0,
++                    b as f32 / 255.0,
++                    1.0,
++                )))
++            } else {
++                None
++            };
++            if let Some(sender) = sender.take() {
++                let _ = sender.send(result);
++            }
++            window.close();
++        });
++    }
++    area.add_controller(click);
++
++    let key = gtk::EventControllerKey::new();
++    {
++        let sender = sender.clone();
++        let window = window.clone();
++        key.connect_key_pressed(move |_, keyval, _, _| {
++            if keyval == gdk::Key::Escape {
++                if let Some(sender) = sender.take() {
++                    let _ = sender.send(None);
++                }
++                window.close();
++            }
++            glib::Propagation::Stop
++        });
++    }
++    window.add_controller(key);
++
++    {
++        let sender = sender.clone();
++        window.connect_close_request(move |_| {
++            if let Some(sender) = sender.take() {
++                let _ = sender.send(None);
++            }
++            glib::Propagation::Proceed
++        });
++    }
++
++    window.fullscreen();
++    window.present();
++
++    Ok(receiver.await.unwrap_or(None))
++}
+diff --git a/src/window.rs b/src/window.rs
+index dbf259c..0856b11 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -385,11 +385,31 @@ impl AppWindow {
+             });
+     }
+ 
+-    /// Pick a color from the desktop using [ashpd].
++    /// Pick a color from the screen.
+     ///
+-    /// It will show a toast when failing to pick a color, for example when the user cancels the action.
++    /// Uses the built-in magnifying picker (frozen frame + zoom loupe) when the
++    /// compositor exposes org.gnome.Shell.Screenshot, and falls back to the portal
++    /// color picker otherwise.
+     #[template_callback]
+     pub async fn pick_color(&self) {
++        tracing::debug!("Picking a color using the built-in screen picker");
++        match crate::widgets::screen_picker::pick_screen_color().await {
++            Ok(Some(color)) => self.set_color(color),
++            Ok(None) => {}
++            Err(err) => {
++                tracing::warn!(
++                    "Built-in screen picker unavailable ({}), falling back to the portal",
++                    err
++                );
++                self.pick_color_portal().await;
++            }
++        }
++    }
++
++    /// Pick a color from the desktop using [ashpd].
++    ///
++    /// It will show a toast when failing to pick a color, for example when the user cancels the action.
++    async fn pick_color_portal(&self) {
+         tracing::debug!("Picking a color using the color picker");
+         let root = self.root().expect("Failed to get window root");
+         let identifier = ashpd::WindowIdentifier::from_native(&root).await;
