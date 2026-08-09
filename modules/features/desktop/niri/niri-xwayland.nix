@@ -5,7 +5,7 @@
 # section is enabled and resolves the binary from PATH).
 #
 # Added for Steam (gaming/steam.nix), whose client is X11-only. Wayland-native apps
-# never touch this path; Electron apps we wrap to force Wayland (apps/tradingview.nix)
+# never touch this path; Electron apps we wrap to force Wayland (apps/tradingview/)
 # stay wrapped because native Wayland still beats XWayland on crispness.
 {
   flake.modules.nixos.desktop =

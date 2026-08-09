@@ -1,6 +1,6 @@
 # nix-ld: run generic-Linux dynamic executables that tools download at runtime.
 # NixOS ships only a stub /lib64/ld-linux-x86-64.so.2 that prints an error, so any
-# app fetching prebuilt binaries breaks. The trigger here was Buzz (apps/buzz.nix):
+# app fetching prebuilt binaries breaks. The trigger here was Buzz (ai/buzz.nix):
 # it downloads a managed Node.js runtime to host its Claude Code agent, and that
 # Node could not exec. The same wall hits VS Code remote servers, downloaded
 # language servers, and prebuilt toolchains, so this is a general fix, not a Buzz

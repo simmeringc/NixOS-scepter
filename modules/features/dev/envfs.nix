@@ -3,7 +3,7 @@
 # makes foreign *paths* resolvable. It mounts /bin and /usr/bin as a small FUSE
 # fs that looks the requested name up in the calling process's PATH, so
 # /bin/bash, /bin/zsh, and #!/usr/bin/python shebangs work without maintaining
-# per-tool symlinks. The trigger was Buzz's agent installer (apps/buzz.nix),
+# per-tool symlinks. The trigger was Buzz's agent installer (ai/buzz.nix),
 # whose Unix code spawns /bin/zsh-else-/bin/bash unconditionally; the class is
 # much wider (vendor install scripts, IDE helpers, anything written for FHS).
 #
