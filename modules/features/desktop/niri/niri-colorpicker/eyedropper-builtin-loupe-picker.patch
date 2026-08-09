@@ -153,7 +153,7 @@ index 7f09e58..a59f2f5 100644
 +wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 +memmap2 = "0.9"
 diff --git a/src/application.rs b/src/application.rs
-index b3ab850..0d4f7b9 100644
+index b3ab850..a6747c9 100644
 --- a/src/application.rs
 +++ b/src/application.rs
 @@ -29,7 +29,10 @@ mod imp {
@@ -185,7 +185,7 @@ index b3ab850..0d4f7b9 100644
          }
  
          fn startup(&self) {
-@@ -103,19 +114,74 @@ glib::wrapper! {
+@@ -103,19 +114,79 @@ glib::wrapper! {
  impl App {
      #[allow(clippy::new_without_default)]
      pub fn new() -> Self {
@@ -252,7 +252,12 @@ index b3ab850..0d4f7b9 100644
 +                (rgba.green() * 255.0).round() as u8,
 +                (rgba.blue() * 255.0).round() as u8,
 +            );
-+            window.clipboard().set_text(&hex);
++            // wlr-data-control owns the clipboard without needing focus; the GDK
++            // clipboard silently fails here because the picker surface is gone.
++            if let Err(err) = crate::widgets::screen_picker::set_clipboard_text(hex.clone()) {
++                tracing::warn!("wlr-data-control unavailable ({err}), trying the GDK clipboard");
++                window.clipboard().set_text(&hex);
++            }
 +            let notification = gio::Notification::new(&gettext("Color picked"));
 +            notification.set_body(Some(&format!("{hex} copied to clipboard")));
 +            app.send_notification(None, &notification);
@@ -262,7 +267,7 @@ index b3ab850..0d4f7b9 100644
      fn setup_gactions(&self) {
          // Clear the history
          let action_clear_history = gio::ActionEntry::builder("clear-history")
-@@ -132,6 +198,13 @@ impl App {
+@@ -132,6 +203,13 @@ impl App {
              })
              .build();
  
@@ -276,7 +281,7 @@ index b3ab850..0d4f7b9 100644
          // Preferences
          let action_preferences = gio::ActionEntry::builder("preferences")
              .activate(|app: &Self, _, _| {
-@@ -165,6 +238,7 @@ impl App {
+@@ -165,6 +243,7 @@ impl App {
          self.add_action_entries([
              action_clear_history,
              action_random_color,
@@ -295,10 +300,10 @@ index 88c40f0..f6f431a 100644
 +pub mod screen_picker;
 diff --git a/src/widgets/screen_picker.rs b/src/widgets/screen_picker.rs
 new file mode 100644
-index 0000000..1336138
+index 0000000..ddd8ef0
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,543 @@
+@@ -0,0 +1,650 @@
 +use futures::channel::oneshot;
 +use gtk::gdk;
 +use gtk::glib;
@@ -308,8 +313,12 @@ index 0000000..1336138
 +use std::rc::Rc;
 +
 +use wayland_client::globals::{GlobalListContents, registry_queue_init};
-+use wayland_client::protocol::{wl_buffer, wl_output, wl_registry, wl_shm, wl_shm_pool};
++use wayland_client::protocol::{wl_buffer, wl_output, wl_registry, wl_seat, wl_shm, wl_shm_pool};
 +use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
++use wayland_protocols_wlr::data_control::v1::client::{
++    zwlr_data_control_device_v1, zwlr_data_control_manager_v1, zwlr_data_control_offer_v1,
++    zwlr_data_control_source_v1,
++};
 +use wayland_protocols_wlr::screencopy::v1::client::{
 +    zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1,
 +};
@@ -667,6 +676,109 @@ index 0000000..1336138
 +        cr.set_source_rgb(1.0, 1.0, 1.0);
 +        let _ = cr.show_text(&hex);
 +    }
++}
++
++#[derive(Default)]
++struct ClipboardState {
++    cancelled: bool,
++}
++
++impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ClipboardState {
++    fn event(
++        _: &mut Self,
++        _: &wl_registry::WlRegistry,
++        _: wl_registry::Event,
++        _: &GlobalListContents,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++
++impl Dispatch<zwlr_data_control_source_v1::ZwlrDataControlSourceV1, String> for ClipboardState {
++    fn event(
++        state: &mut Self,
++        source: &zwlr_data_control_source_v1::ZwlrDataControlSourceV1,
++        event: zwlr_data_control_source_v1::Event,
++        text: &String,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        use std::io::Write;
++        use zwlr_data_control_source_v1::Event;
++        match event {
++            Event::Send { mime_type: _, fd } => {
++                let mut file = std::fs::File::from(fd);
++                let _ = file.write_all(text.as_bytes());
++            }
++            Event::Cancelled => {
++                state.cancelled = true;
++                source.destroy();
++            }
++            _ => {}
++        }
++    }
++}
++
++impl Dispatch<zwlr_data_control_device_v1::ZwlrDataControlDeviceV1, ()> for ClipboardState {
++    fn event(
++        _: &mut Self,
++        _: &zwlr_data_control_device_v1::ZwlrDataControlDeviceV1,
++        _: zwlr_data_control_device_v1::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++
++    wayland_client::event_created_child!(ClipboardState, zwlr_data_control_device_v1::ZwlrDataControlDeviceV1, [
++        zwlr_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (zwlr_data_control_offer_v1::ZwlrDataControlOfferV1, ()),
++    ]);
++}
++
++wayland_client::delegate_noop!(ClipboardState: ignore wl_seat::WlSeat);
++wayland_client::delegate_noop!(ClipboardState: ignore zwlr_data_control_offer_v1::ZwlrDataControlOfferV1);
++wayland_client::delegate_noop!(ClipboardState: ignore zwlr_data_control_manager_v1::ZwlrDataControlManagerV1);
++
++/// Own the Wayland clipboard with the given text via wlr-data-control, the
++/// clipboard-manager protocol: unlike the GDK clipboard it needs no focused surface or
++/// input serial, which is exactly what a hotkey pick lacks once the picker overlay has
++/// closed. A background thread serves paste requests for as long as the selection is
++/// ours (the app stays resident anyway).
++pub fn set_clipboard_text(text: String) -> Result<(), String> {
++    let conn = Connection::connect_to_env().map_err(|err| err.to_string())?;
++    let (globals, mut queue) =
++        registry_queue_init::<ClipboardState>(&conn).map_err(|err| err.to_string())?;
++    let qh = queue.handle();
++    let mut state = ClipboardState::default();
++
++    let manager: zwlr_data_control_manager_v1::ZwlrDataControlManagerV1 = globals
++        .bind(&qh, 1..=1, ())
++        .map_err(|_| String::from("compositor does not support wlr-data-control"))?;
++    let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=1, ()).map_err(|err| err.to_string())?;
++    let device = manager.get_data_device(&seat, &qh, ());
++    let source = manager.create_data_source(&qh, text);
++    for mime in [
++        "text/plain;charset=utf-8",
++        "text/plain",
++        "UTF8_STRING",
++        "STRING",
++        "TEXT",
++    ] {
++        source.offer(String::from(mime));
++    }
++    device.set_selection(Some(&source));
++    queue.flush().map_err(|err| err.to_string())?;
++
++    std::thread::spawn(move || {
++        let (_device, _source) = (device, source);
++        while !state.cancelled {
++            if queue.blocking_dispatch(&mut state).is_err() {
++                break;
++            }
++        }
++    });
++    Ok(())
 +}
 +
 +thread_local! {
