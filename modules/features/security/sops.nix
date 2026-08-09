@@ -10,7 +10,8 @@
       cfg = config.my.security.sops;
     in
     {
-      options.my.security.sops.enable = lib.mkEnableOption "sops-nix secrets (age-encrypted secrets/secrets.yaml decrypted to /run/secrets)";
+      options.my.security.sops.enable =
+        lib.mkEnableOption "sops-nix secrets (age-encrypted secrets/secrets.yaml decrypted to /run/secrets)";
 
       config = lib.mkIf cfg.enable {
         sops = {

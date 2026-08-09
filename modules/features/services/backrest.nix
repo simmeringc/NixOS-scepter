@@ -15,7 +15,8 @@
       cfg = config.my.services.backrest;
     in
     {
-      options.my.services.backrest.enable = lib.mkEnableOption "Backrest web dashboard for the restic backups (localhost:9898, viewer/restore only; scheduling stays in restic.nix)";
+      options.my.services.backrest.enable =
+        lib.mkEnableOption "Backrest web dashboard for the restic backups (localhost:9898, viewer/restore only; scheduling stays in restic.nix)";
 
       config = lib.mkIf cfg.enable {
         # Same secrets restic.nix declares, chowned to the user so the user-level
@@ -82,7 +83,7 @@
           # Backrest signals no readiness, so wait for its port before forwarding
           # the first (already-accepted) connection; otherwise the first click in a
           # browser races the daemon's startup and loses.
-          ExecStartPre = ''${pkgs.bash}/bin/bash -c 'for _ in $(seq 50); do ${pkgs.curl}/bin/curl -sf -o /dev/null http://127.0.0.1:9897 && exit 0; sleep 0.2; done; exit 1' '';
+          ExecStartPre = "${pkgs.bash}/bin/bash -c 'for _ in $(seq 50); do ${pkgs.curl}/bin/curl -sf -o /dev/null http://127.0.0.1:9897 && exit 0; sleep 0.2; done; exit 1' ";
           ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:9897";
         };
       };

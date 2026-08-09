@@ -154,8 +154,7 @@
       config = lib.mkIf onNiri {
         xdg.configFile."noctalia/colorschemes/Catppuccin-Blue/Catppuccin-Blue.json".text =
           builtins.toJSON catppuccinBlue;
-        xdg.configFile."noctalia/colorschemes/Gunmetal/Gunmetal.json".text =
-          builtins.toJSON gunmetal;
+        xdg.configFile."noctalia/colorschemes/Gunmetal/Gunmetal.json".text = builtins.toJSON gunmetal;
       };
     };
 }
