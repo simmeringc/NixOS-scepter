@@ -2,9 +2,8 @@
 # Runs the same market-data/order plumbing as TWS minus the trading UI, exposing
 # the TWS API socket for algo work (the ~/trading project's natural endpoint);
 # it still opens one small login window, so it is a desktop app, just a minimal
-# one. Same runtime contract as tws.nix and for the same reasons (bundled
-# generic-Linux JRE half-runs under nix-ld, so INSTALL4J_JAVA_HOME_OVERRIDE
-# forces Zulu 21; unattended install needs the headless flag). One difference:
+# one. Same runtime contract as tws.nix, declared once in jvm.nix, and the same
+# headless-flag wrinkle at install time (see tws.nix). One difference:
 # IBKR ships no self-updating Gateway channel, only "latest-standalone", so
 # staying current means deleting ~/ibgateway and letting the wrapper reinstall.
 {
@@ -17,11 +16,7 @@
     }:
     let
       ibgateway = pkgs.writeShellScriptBin "ibgateway" ''
-        export JAVA_HOME=${pkgs.zulu}
-        export INSTALL4J_JAVA_HOME=${pkgs.zulu}
-        export INSTALL4J_JAVA_HOME_OVERRIDE=${pkgs.zulu}
-        export PATH=${pkgs.zulu}/bin:$PATH
-        export _JAVA_AWT_WM_NONREPARENTING=1
+        ${osConfig.my.trading.jvmEnv or ""}
         if [ ! -x "$HOME/ibgateway/ibgateway" ]; then
           echo "IB Gateway not installed; fetching IBKR's installer..." >&2
           tmp=$(mktemp -d)

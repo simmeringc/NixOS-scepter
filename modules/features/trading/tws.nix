@@ -1,13 +1,11 @@
 # Trader Workstation: IBKR's trading platform (proprietary, free with an account).
 # Officially supported on Linux, not in nixpkgs, self-updates inside ~/tws, so the
-# thinkorswim.nix pattern applies: install Schwab-style on first run, own only the
-# runtime contract. Two differences from thinkorswim, both because IBKR bundles a
-# generic-Linux JRE that half-runs here (nix-ld executes it, then AWT dies on
-# missing X libs): INSTALL4J_JAVA_HOME_OVERRIDE forces our Zulu 21, since it is
-# the only hook that outranks the bundled JRE in install4j's search (PATH and
-# JAVA_HOME do not), and the unattended install needs -Djava.awt.headless=true or
-# the installer's own JRE aborts before extracting. Caveat: TWS embeds JxBrowser
-# (a downloaded Chromium), a foreign binary running via nix-ld (dev/nix-ld.nix);
+# thinkorswim.nix pattern applies: install on first run, own only the runtime
+# contract (declared once in jvm.nix; its INSTALL4J_JAVA_HOME_OVERRIDE exists
+# for these IBKR apps, whose bundled generic-Linux JRE half-runs here). One
+# extra wrinkle: the unattended install needs -Djava.awt.headless=true or the
+# installer's own JRE aborts on missing X libs before extracting. Caveat: TWS
+# embeds JxBrowser (a downloaded Chromium) run via nix-ld (dev/nix-ld.nix);
 # if embedded web panels break, extend programs.nix-ld.libraries there. The
 # headless API door is ibgateway.nix; charting stays in tradingview.nix.
 {
@@ -20,11 +18,7 @@
     }:
     let
       tws = pkgs.writeShellScriptBin "tws" ''
-        export JAVA_HOME=${pkgs.zulu}
-        export INSTALL4J_JAVA_HOME=${pkgs.zulu}
-        export INSTALL4J_JAVA_HOME_OVERRIDE=${pkgs.zulu}
-        export PATH=${pkgs.zulu}/bin:$PATH
-        export _JAVA_AWT_WM_NONREPARENTING=1
+        ${osConfig.my.trading.jvmEnv or ""}
         if [ ! -x "$HOME/tws/tws" ]; then
           echo "TWS not installed; fetching IBKR's installer..." >&2
           tmp=$(mktemp -d)

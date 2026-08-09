@@ -3,12 +3,11 @@
 # self-updates inside ~/thinkorswim, so it is deliberately NOT repackaged: the
 # wrapper below downloads Schwab's install4j installer on first run (quiet mode
 # into ~/thinkorswim) and thereafter just launches the installed app. What the
-# config owns is the runtime contract: Zulu OpenJDK 21 (pkgs.zulu, the exact JDK
-# Schwab requires on Linux, where no JRE is bundled), INSTALL4J_JAVA_HOME pinned
-# per launch so the app keeps finding Java after store-path churn, and
-# _JAVA_AWT_WM_NONREPARENTING for the Swing-on-tiling-WM gray-window bug. Runs
-# under XWayland via xwayland-satellite on niri, like Steam. Charting stays in
-# tradingview.nix; this is the brokerage terminal (orders, options chains).
+# config owns is the runtime contract, declared once in jvm.nix and inlined here
+# (Schwab is why that contract is Zulu 21: the exact JDK it requires on Linux,
+# where no JRE is bundled). Runs under XWayland via xwayland-satellite on niri,
+# like Steam. Charting stays in tradingview.nix; this is the brokerage terminal
+# (orders, options chains).
 {
   flake.modules.homeManager.trading =
     {
@@ -19,10 +18,7 @@
     }:
     let
       thinkorswim = pkgs.writeShellScriptBin "thinkorswim" ''
-        export JAVA_HOME=${pkgs.zulu}
-        export INSTALL4J_JAVA_HOME=${pkgs.zulu}
-        export PATH=${pkgs.zulu}/bin:$PATH
-        export _JAVA_AWT_WM_NONREPARENTING=1
+        ${osConfig.my.trading.jvmEnv or ""}
         tos_home="$HOME/thinkorswim"
         if [ ! -x "$tos_home/thinkorswim" ]; then
           echo "thinkorswim not installed; fetching Schwab's installer..." >&2
