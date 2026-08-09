@@ -11,7 +11,7 @@
 #   gvfs      trash, removable-media mounts, and MTP/network locations
 #   volman    auto-handling of plugged-in volumes (thunar-volman plugin)
 #   archive   create/extract archives from the context menu (thunar-archive-plugin)
-# Thunar is a GTK app, so it runs natively on Wayland (works with XWayland off, README §2).
+# Thunar is a GTK app, so it runs natively on Wayland (no XWayland involved).
 #
 # Gated on the graphical role; reads it via config.my.roles (NixOS class, like pipewire.nix).
 # See modules/features/profiles/profiles.nix.

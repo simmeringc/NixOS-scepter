@@ -4,8 +4,9 @@
 #
 # programs.niri (nixpkgs) does the heavy lifting: it installs niri, registers the niri session
 # for the display manager, and wires xdg portals (gnome + gtk, with screencast), gnome-keyring,
-# the polkit framework, the swaylock PAM service, and dconf. It leaves XWayland off, so legacy
-# X11-only apps need xwayland-satellite (add later only if a specific app needs it).
+# the polkit framework, the swaylock PAM service, and dconf. It runs no XWayland server itself;
+# X11-only apps (Steam) go through xwayland-satellite, installed by niri-xwayland.nix and
+# spawned by niri on demand.
 #
 # This module owns just the system layer. The user session (the Noctalia shell, the wallpaper,
 # the niri config, and a polkit auth agent, which programs.niri does not provide) lives in

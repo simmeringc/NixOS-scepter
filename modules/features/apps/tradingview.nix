@@ -3,8 +3,10 @@
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
 #
 # The nixpkgs package repackages the upstream snap: a raw Electron binary with no ozone
-# handling in its wrapper. Electron defaults to the X11 backend, and niri runs no XWayland
-# (desktop/niri/niri.nix), so a bare launch dies with "Missing X server or $DISPLAY".
+# handling in its wrapper. Electron defaults to the X11 backend, which a bare launch under
+# niri historically had no server for ("Missing X server or $DISPLAY"; xwayland-satellite
+# now covers X11 apps, desktop/niri/niri-xwayland.nix, but native Wayland still renders
+# crisper than XWayland, so the wrap stays).
 # The fix: force the native Wayland backend (--ozone-platform=auto still picked x11 when
 # tested with another Electron app, so wayland is forced, not hinted). The wrap covers the
 # launcher path too: the package's .desktop Exec is a bare "tradingview %U", resolved via
