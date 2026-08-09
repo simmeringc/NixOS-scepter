@@ -303,7 +303,7 @@ new file mode 100644
 index 0000000..ddd8ef0
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,650 @@
+@@ -0,0 +1,678 @@
 +use futures::channel::oneshot;
 +use gtk::gdk;
 +use gtk::glib;
@@ -377,13 +377,21 @@ index 0000000..ddd8ef0
 +}
 +
 +/// One captured output frame: physical pixel dimensions plus the pixels in two
-+/// layouts. BGRX (native cairo RGB24) feeds the loupe's magnified drawing and pixel
-+/// reads; a separate RGBA copy becomes the GPU texture for the frozen backdrop.
++/// layouts. The pick session moves BGRX (native cairo RGB24) into the loupe's cairo
++/// surface and RGBA into a GBytes shared by the GPU texture and pixel reads, so a
++/// pick owns exactly two copies of the frame and both die with the picker window.
 +struct Capture {
 +    width: i32,
 +    height: i32,
 +    bgrx: Vec<u8>,
 +    rgba: Vec<u8>,
++}
++
++/// The live pick session's shared, immutable view of the frame.
++struct Frame {
++    width: i32,
++    height: i32,
++    rgba: glib::Bytes,
 +}
 +
 +#[derive(Default)]
@@ -592,14 +600,14 @@ index 0000000..ddd8ef0
 +}
 +
 +/// Color of the physical pixel at (x, y), clamped to the frame bounds.
-+fn pixel_at(capture: &Capture, x: i32, y: i32) -> (u8, u8, u8) {
-+    let x = x.clamp(0, capture.width - 1) as usize;
-+    let y = y.clamp(0, capture.height - 1) as usize;
-+    let offset = (y * capture.width as usize + x) * 4;
++fn pixel_at(frame: &Frame, x: i32, y: i32) -> (u8, u8, u8) {
++    let x = x.clamp(0, frame.width - 1) as usize;
++    let y = y.clamp(0, frame.height - 1) as usize;
++    let offset = (y * frame.width as usize + x) * 4;
 +    (
-+        capture.rgba[offset],
-+        capture.rgba[offset + 1],
-+        capture.rgba[offset + 2],
++        frame.rgba[offset],
++        frame.rgba[offset + 1],
++        frame.rgba[offset + 2],
 +    )
 +}
 +
@@ -609,7 +617,7 @@ index 0000000..ddd8ef0
 +fn draw_loupe(
 +    cr: &gtk::cairo::Context,
 +    surface: &gtk::cairo::ImageSurface,
-+    capture: &Capture,
++    frame: &Frame,
 +    px: f64,
 +    py: f64,
 +) {
@@ -658,7 +666,7 @@ index 0000000..ddd8ef0
 +    let _ = cr.stroke();
 +
 +    // Hex readout under the circle.
-+    let (r, g, b) = pixel_at(capture, px as i32, py as i32);
++    let (r, g, b) = pixel_at(frame, px as i32, py as i32);
 +    let hex = format!("#{:02X}{:02X}{:02X}", r, g, b);
 +    cr.select_font_face(
 +        "monospace",
@@ -807,22 +815,33 @@ index 0000000..ddd8ef0
 +}
 +
 +async fn pick_screen_color_inner() -> Result<Option<Color>, String> {
-+    let capture = Rc::new(capture_output_frame()?);
++    let Capture {
++        width,
++        height,
++        bgrx,
++        rgba,
++    } = capture_output_frame()?;
++    let frame = Rc::new(Frame {
++        width,
++        height,
++        rgba: glib::Bytes::from_owned(rgba),
++    });
 +
++    // The frame's GBytes backs the texture directly (the texture refs it, no copy).
 +    let texture = gdk::MemoryTexture::new(
-+        capture.width,
-+        capture.height,
++        width,
++        height,
 +        gdk::MemoryFormat::R8g8b8a8,
-+        &glib::Bytes::from(&capture.rgba),
-+        capture.width as usize * 4,
++        &frame.rgba,
++        width as usize * 4,
 +    );
-+    // BGRX copy as a cairo surface for the loupe's magnified drawing.
++    // The BGRX buffer moves into the cairo surface for the loupe's magnified drawing.
 +    let surface = gtk::cairo::ImageSurface::create_for_data(
-+        capture.bgrx.clone(),
++        bgrx,
 +        gtk::cairo::Format::Rgb24,
-+        capture.width,
-+        capture.height,
-+        capture.width * 4,
++        width,
++        height,
++        width * 4,
 +    )
 +    .map_err(|err| err.to_string())?;
 +
@@ -846,7 +865,7 @@ index 0000000..ddd8ef0
 +    // Hide the pointer: the loupe itself marks the hovered pixel.
 +    overlay.set_cursor(gdk::Cursor::from_name("none", None).as_ref());
 +
-+    let capture_draw = capture.clone();
++    let frame_draw = frame.clone();
 +    let pointer_draw = pointer.clone();
 +    let overlay_weak = overlay.downgrade();
 +    loupe.set_draw_func(move |_, cr, _, _| {
@@ -857,12 +876,12 @@ index 0000000..ddd8ef0
 +        if cx < 0.0 {
 +            return;
 +        }
-+        let sx = capture_draw.width as f64 / overlay.width() as f64;
-+        let sy = capture_draw.height as f64 / overlay.height() as f64;
++        let sx = frame_draw.width as f64 / overlay.width() as f64;
++        let sy = frame_draw.height as f64 / overlay.height() as f64;
 +        draw_loupe(
 +            cr,
 +            &surface,
-+            &capture_draw,
++            &frame_draw,
 +            (cx * sx).floor(),
 +            (cy * sy).floor(),
 +        );
@@ -891,14 +910,19 @@ index 0000000..ddd8ef0
 +    click.set_button(0);
 +    {
 +        let sender = sender.clone();
-+        let capture = capture.clone();
-+        let overlay = overlay.clone();
-+        let window = window.clone();
++        let frame = frame.clone();
++        // Weak widget refs: strong ones would cycle window -> controller -> closure
++        // -> window, and GObject never collects cycles, so a closed picker (and the
++        // frame buffers it owns) would never finalize.
++        let overlay = overlay.downgrade();
++        let window = window.downgrade();
 +        click.connect_pressed(move |gesture, _, x, y| {
++            let Some(overlay) = overlay.upgrade() else { return };
++            let Some(window) = window.upgrade() else { return };
 +            let result = if gesture.current_button() == gdk::BUTTON_PRIMARY {
-+                let sx = capture.width as f64 / overlay.width() as f64;
-+                let sy = capture.height as f64 / overlay.height() as f64;
-+                let (r, g, b) = pixel_at(&capture, (x * sx) as i32, (y * sy) as i32);
++                let sx = frame.width as f64 / overlay.width() as f64;
++                let sy = frame.height as f64 / overlay.height() as f64;
++                let (r, g, b) = pixel_at(&frame, (x * sx) as i32, (y * sy) as i32);
 +                Some(Color::from(gdk::RGBA::new(
 +                    r as f32 / 255.0,
 +                    g as f32 / 255.0,
@@ -911,7 +935,9 @@ index 0000000..ddd8ef0
 +            if let Some(sender) = sender.take() {
 +                let _ = sender.send(result);
 +            }
-+            window.close();
++            // Destroy, not close: dispose the whole widget tree now so the texture,
++            // the cairo surface, and every frame ref drop with it.
++            window.destroy();
 +        });
 +    }
 +    overlay.add_controller(click);
@@ -919,13 +945,15 @@ index 0000000..ddd8ef0
 +    let key = gtk::EventControllerKey::new();
 +    {
 +        let sender = sender.clone();
-+        let window = window.clone();
++        let window = window.downgrade();
 +        key.connect_key_pressed(move |_, keyval, _, _| {
 +            if keyval == gdk::Key::Escape {
 +                if let Some(sender) = sender.take() {
 +                    let _ = sender.send(None);
 +                }
-+                window.close();
++                if let Some(window) = window.upgrade() {
++                    window.destroy();
++                }
 +            }
 +            glib::Propagation::Stop
 +        });
