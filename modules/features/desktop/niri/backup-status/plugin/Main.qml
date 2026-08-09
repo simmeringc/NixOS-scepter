@@ -3,8 +3,13 @@
 // when did each restic job (system units home/documents) last finish, and did it succeed.
 // Everything is read via `systemctl show`, so the plugin needs no privileges and no state;
 // while the backup features are still scaffolded-disabled it reports them as "off"/"absent"
-// rather than as errors. The bar capsule (BarWidget.qml) renders the worst state; clicking
-// it opens Backrest, the restic dashboard, which is where the real detail lives.
+// rather than as errors. The bar capsule (BarWidget.qml) is a single cloud icon whose glyph
+// and color carry the worst state; the tooltip spells out all three signals, and clicking
+// opens Backrest, the restic dashboard, which is where the real detail lives.
+// Deliberately NO trigger-a-backup-now click action: the restic jobs are SYSTEM units, and
+// starting one from an unprivileged user session goes through polkit (a prompt at best, a
+// silent denial at worst), which is not bar-widget material. Backrest is one click away and
+// can run operations with proper feedback.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -28,19 +33,32 @@ Item {
   readonly property bool anyFailed: homeState === "failed" || docsState === "failed" || mountState === "failed"
   readonly property bool anyRunning: homeState === "running" || docsState === "running"
 
-  // Capsule text: failure trumps everything, then off, then in-flight, then the age
-  // of the freshest successful run (the number that answers "when was I last safe").
-  readonly property string summary: {
+  // Severity for the bar icon, worst state wins: failed > running > off > partial > ok.
+  // "partial" is any half-configured mix (mount up without backups, or backups without
+  // the mount) with nothing failing: rendered neutral, not alarming.
+  readonly property string severity: {
     if (anyFailed)
-      return "!";
+      return "failed";
+    if (anyRunning)
+      return "running";
     if (!configured && !mountOn)
       return "off";
-    if (anyRunning)
-      return "…";
-    var a = homeState === "ok" ? homeAge : -1;
-    if (docsState === "ok" && (a < 0 || (docsAge >= 0 && docsAge < a)))
-      a = docsAge;
-    return a >= 0 ? ageText(a) : "--";
+    if (configured && (homeState === "ok" || docsState === "ok") && mountOn)
+      return "ok";
+    return "partial";
+  }
+
+  // Tabler glyph per severity (IconsTabler.qml has the full cloud-* state family).
+  readonly property string glyph: {
+    if (severity === "failed")
+      return "cloud-x";
+    if (severity === "running")
+      return "cloud-up";
+    if (severity === "off")
+      return "cloud-off";
+    if (severity === "ok")
+      return "cloud-check";
+    return "cloud";
   }
 
   // Tooltip line: all three signals spelled out.
