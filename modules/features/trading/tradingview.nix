@@ -1,6 +1,7 @@
 # TradingView charting desktop app (user app). Account and settings are app-managed.
 # Unfree license, permitted globally by nixpkgs.config.allowUnfree in base/nix.nix.
-# Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
+# Gated on my.trading.enable (declared in options.nix here), a host toggle like
+# gamedev/: trading tools are opt-in per machine, not implied by the graphical role.
 #
 # The nixpkgs package repackages the upstream snap: a raw Electron binary with no ozone
 # handling in its wrapper. Electron defaults to the X11 backend, which a bare launch under
@@ -20,7 +21,7 @@
       ...
     }:
     {
-      config = lib.mkIf osConfig.my.roles.graphical {
+      config = lib.mkIf (osConfig.my.trading.enable or false) {
         home.packages = [
           (pkgs.symlinkJoin {
             name = "tradingview-wayland";
