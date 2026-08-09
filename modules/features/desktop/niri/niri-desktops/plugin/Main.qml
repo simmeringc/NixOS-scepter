@@ -1656,11 +1656,20 @@ Item {
   // only way to scope the key; overviewActive bounds its lifetime exactly. Compositor
   // binds (Mod+D, Mod+Alt+digits, Alt+Tab, ...) still fire first: an exclusive layer
   // grab only redirects keys that would otherwise reach the focused window, and the
-  // overview swallows those anyway. Esc is re-dispatched as close-overview because
-  // the grab would otherwise eat it. Kept 1x1 (not fullscreen like the rename capture
-  // below) so it never intercepts overview pointer clicks; hidden while a rename is
-  // editing so that capture owns the keyboard unambiguously. Auto-repeat is ignored:
-  // holding Tab steps once, like the digit binds.
+  // overview swallows those anyway.
+  //
+  // The grab also starves niri's OWN overview keys: hardcoded_overview_bind (niri
+  // src/input/mod.rs) only fires while the overview itself holds keyboard focus, and
+  // this surface takes that focus. So niri's native mapping is re-dispatched here
+  // verbatim — bare Left/Right = focus-column-left/right, Up/Down =
+  // focus-window-or-workspace-up/down (all auto-repeating, like niri's repeat: true),
+  // Return/Esc = close-overview (no repeat). Bare keys only, same as niri's
+  // mods-must-be-empty check; modified arrows stay with the compositor binds.
+  //
+  // Kept 1x1 (not fullscreen like the rename capture below) so it never intercepts
+  // overview pointer clicks; hidden while a rename is editing so that capture owns
+  // the keyboard unambiguously. Tab ignores auto-repeat: holding it steps once, like
+  // the digit binds.
   PanelWindow {
     id: overviewKeys
 
@@ -1691,17 +1700,38 @@ Item {
       anchors.fill: parent
       focus: true
       Keys.onPressed: event => {
-        if (event.isAutoRepeat)
-          return;
-        if (event.key === Qt.Key_Tab) {
-          root.step(1);
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Backtab) {
-          root.step(-1);
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Escape) {
-          Niri.dispatch(["close-overview"]);
-          event.accepted = true;
+        event.accepted = true;
+        switch (event.key) {
+        case Qt.Key_Tab:
+          if (!event.isAutoRepeat)
+            root.step(1);
+          break;
+        case Qt.Key_Backtab:
+          if (!event.isAutoRepeat)
+            root.step(-1);
+          break;
+        case Qt.Key_Escape:
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+          if (!event.isAutoRepeat)
+            Niri.dispatch(["close-overview"]);
+          break;
+        case Qt.Key_Left:
+          if (event.modifiers === Qt.NoModifier)
+            Niri.dispatch(["focus-column-left"]);
+          break;
+        case Qt.Key_Right:
+          if (event.modifiers === Qt.NoModifier)
+            Niri.dispatch(["focus-column-right"]);
+          break;
+        case Qt.Key_Up:
+          if (event.modifiers === Qt.NoModifier)
+            Niri.dispatch(["focus-window-or-workspace-up"]);
+          break;
+        case Qt.Key_Down:
+          if (event.modifiers === Qt.NoModifier)
+            Niri.dispatch(["focus-window-or-workspace-down"]);
+          break;
         }
       }
     }

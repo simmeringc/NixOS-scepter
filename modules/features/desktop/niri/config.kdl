@@ -247,8 +247,10 @@ binds {
     // removed once emptied). While the overview is open, bare Tab / Shift+Tab cycle
     // desktops forward / back with the overview staying up (no bind here: niri has no
     // overview-scoped binds, so the plugin holds an exclusive keyboard grab for
-    // exactly the overview's lifetime; Esc still closes it). Switches outside the
-    // overview flash a name toast.
+    // exactly the overview's lifetime). The grab re-dispatches niri's native overview
+    // keys so they keep working: bare arrows navigate columns/windows/workspaces,
+    // Return and Esc close the overview. Switches outside the overview flash a name
+    // toast.
     // All desktop chords live on Alt+Super (Mod+Alt), macOS-adjacent and clear of the
     // Hyper screenshot layer (which adds Ctrl+Shift) and of xremap's exact-match
     // Super+<key> rewrites. Mod+Alt+C (clipboard, above) is the one neighbor.
