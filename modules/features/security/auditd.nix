@@ -129,8 +129,10 @@
 
           # The unprivileged user laurel drops to, and its log/state directory. The two
           # ACL rules mirror read-users for files that PREDATE the setting (laurel only
-          # ACLs what it creates): the default ACL on the dir covers future rotations,
-          # the recursive one fixes the logs already on disk.
+          # ACLs what it creates, and only on restart/rotation): the default ACL on the
+          # dir covers every future rotation, the glob line fixes the logs already on
+          # disk. Two lines because tmpfiles DEDUPES by path: a second rule for the
+          # bare dir path would be silently dropped.
           users.users._laurel = {
             isSystemUser = true;
             group = "_laurel";
@@ -140,7 +142,7 @@
           systemd.tmpfiles.rules = [
             "d /var/log/laurel 0755 _laurel _laurel - -"
             "a+ /var/log/laurel - - - - u:simmeringc:rX,d:u:simmeringc:rX"
-            "A+ /var/log/laurel - - - - u:simmeringc:rX"
+            "a+ /var/log/laurel/audit.log* - - - - u:simmeringc:r"
           ];
         })
       ];
