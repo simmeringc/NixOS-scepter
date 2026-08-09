@@ -61,9 +61,9 @@ Every element of that maps onto Nix-native machinery, most of it already present
 | Server builds and caches each candidate | `nixos-rebuild build` of the candidate lock on this machine: builds everything, proves it compiles, and the closure lands in the store, which *is* the cache. Applying later is instant. (A dedicated build host + own signed cache is the multi-machine endgame, not needed for one box.) |
 | Scan on update, known CVEs "and other stuff" | sbomnix generates an SBOM from the candidate closure; vulnxscan aggregates **vulnix + grype + osv-scanner** over it (three independent feeds; all four tools verified in nixpkgs today) |
 | Release notes into a DB | a per-candidate report file committed to the update branch: `nvd diff` version manifest, input revision ranges, changelog links, scan output, triage. Git history of reports is the DB |
-| TUI to review and accept | **the pull request is the TUI**, at first: diff, report, release notes, scan results in one reviewable place; merge is the accept button, and nothing reaches the system until merged. A bespoke TUI can sit on top later; it is presentation, not architecture |
-| Quarantine per SBOM, default 14 days | quarantine per **flake input** (the Nix-shaped unit), policy table below; the candidate branch must age N days before merge |
-| Day-14 recheck against multiple APIs | the merge gate reruns vulnxscan: CVE feeds move, and what was clean at day 0 may be flagged by day 14. That delta is the entire point of quarantine |
+| TUI to review and accept | **Airlock** (the tool section below): tray icon, review panel, Run-updates and Apply buttons, backed by a CLI that owns the pipeline. The pull request and committed report remain the underlying record; the GUI is the daily face |
+| Quarantine per SBOM, default 14 days | quarantine per **flake input** (the Nix-shaped unit), policy table below; default chosen here is **7 days** (decision 08-08); the candidate branch must age out before apply |
+| Day-14 recheck against multiple APIs | the apply gate reruns vulnxscan at quarantine end: CVE feeds move, and what was clean at day 0 may be flagged by day 7. That delta is the entire point of quarantine |
 | Old versions kept to cycle +2 | generations + git: every previous system remains a boot-menu entry until pruned, and every previous lock is one `git checkout` away. Strictly stronger than +2 |
 
 ## The pipeline
@@ -117,13 +117,13 @@ One cycle, end to end:
 | Input class | Quarantine | Reasoning |
 |---|---|---|
 | This repo's own files | none | our code, reviewed at commit time |
-| nixpkgs, home-manager, flake-parts, import-tree | 14 days | large, heavily-watched projects; the window lets the ecosystem catch what scanners cannot |
+| nixpkgs, home-manager, flake-parts, import-tree | 7 days (was 14 at first writing; tightened to 7 by decision, 08-08: the documented worm yank-latency is hours to days, so 7 keeps nearly all of the protection at half the staleness) | large, heavily-watched projects; the window lets the ecosystem catch what scanners cannot |
 | Third-party app flakes and pinned-hash fetches (Noctalia plugins, Buzz .deb, future inputs) | 30 days, plus actually reading the upstream diff | small projects, few eyes, the AUR-attack shape from Part 1's threat model |
 | Security expedite lane | same day, after scan + report review | see below |
 
 **The expedite lane, because quarantine has a cost.** Freshness is itself a
 security property: browser and critical-CVE fixes ride the same nixpkgs bumps we
-are deliberately delaying, and holding a browser 0-day fix for 14 days is a worse
+are deliberately delaying, and holding a browser 0-day fix for 7 days is a worse
 trade than taking it early. So a candidate carrying a fix for an actively
 exploited or critical CVE in exposed software (browser first of all) can jump the
 queue: pipeline runs in full, human reads the report, merges same-day with eyes
@@ -131,6 +131,55 @@ open. nixpkgs is all-or-nothing per lock revision, so jumping the queue takes th
 whole bump; the surgical alternative (a second, always-fresh nixpkgs input pinned
 just to the browser package, quarantining everything else) is a known pattern and
 stays in the back pocket unless expedites become frequent.
+
+## The tool: Airlock (working name)
+
+_Decided 08-08-26, same day: the interface does not stay a pull request. We build
+the updater._ The chore is permanent, because on a declarative system the update
+IS a declaration, and declarations get reviewed; a permanent weekly chore
+deserves first-class tooling, not raw git plumbing. Nix has no such tool to
+reuse: `nix flake update` pulls, `nixos-rebuild` applies, nvd and nix-diff
+diff, `nh` prettifies. Nothing orchestrates pull, build, scan, review, wait,
+apply. Airlock is that orchestration. The name is a working title, and the
+metaphor is the design: everything inbound sits in the airlock, gets inspected,
+and the inner door opens only on a deliberate press.
+
+- **`airlock`, the core CLI, owns the pipeline.** `airlock pull`: candidate
+  branch, build, manifest, CVE scan, agent pass, report on the branch, one
+  command, fully automatic. `airlock status`: what is waiting, each input's
+  quarantine clock, verdicts. `airlock report`: the full readable review.
+  `airlock apply`: merge + switch, the only inner door. `airlock rollback`:
+  the previous generation, named. Everything the GUI can do, the CLI can do;
+  the GUI is a face, not a brain.
+- **State.** Git stays the source of truth (candidate branches, committed
+  reports). A small local index (SQLite) caches what the GUI needs to render
+  fast: package deltas, release notes, scan and agent verdicts, clock
+  deadlines. It is rebuildable from git; losing it loses nothing.
+- **The agent pass runs against every update, no exceptions.** Each candidate
+  gets an agent with the nvd manifest, the nix-diff recipe delta, input commit
+  ranges, and release notes, and one standing question: is anything suspicious
+  here? Two-line-rule violations, surprise dependencies, off-tag inputs,
+  curl-pipes in build phases. Verdict and reasoning go into the report. The
+  division of labor: CVE feeds catch the known, the agent hunts the anomalous,
+  and the 7 days let the world catch what both miss.
+- **Scheduler.** A systemd user timer runs `airlock pull` weekly. By review
+  day the candidate is already built (the closure cached in the store),
+  scanned, triaged, and aging. The human part of the chore is reading and one
+  button.
+- **GUI.** A tray presence plus a review surface. The natural home on this
+  desktop is a Noctalia plugin, since the shell already hosts our first-party
+  plugins and a StatusNotifier tray: a tray/bar icon showing state (idle,
+  aging, ready to apply, expedite flagged), a panel listing each candidate
+  with its summary, release notes, scan and agent verdicts, and the two
+  buttons that matter: **Run updates** (trigger `airlock pull` now) and
+  **Apply** (enabled only when the clock has run out, or through the expedite
+  path with the report on screen). Deep reading opens the full report in the
+  editor. If the plugin surface proves too cramped for real review, the
+  fallback is a small dedicated window driven by the same CLI; the
+  architecture does not care which face wins.
+
+Cadence, on the record: weekly. Pull is automatic, review is human, apply is
+deliberate. That is the declared-update tax, paid knowingly.
 
 ## What this catches, and what it cannot
 
@@ -186,29 +235,29 @@ then this is the honest posture, not a solved problem.
 Independent of Part 1's phases; U0 can start immediately, and U0 alone is a large
 fraction of the value.
 
-- **U0, the habit (no infrastructure):** updates happen only via a branch:
-  `nix flake update` on `updates/<date>`, build, `nvd diff`, read, merge, switch.
-  Weekly-or-monthly cadence. This promotes the recommendations-backlog cadence
-  item and ends indiscriminate pulling on day one.
-- **U1, automation:** a systemd timer (or scheduled agent) produces the candidate
-  branch: update, build, manifest, report skeleton, push. Human time drops to
-  reading and merging.
-- **U2, scanners:** sbomnix + vulnxscan (vulnix, grype, osv-scanner) wired into
-  the report and rerun at the merge gate; whitelist file for the Nix-patched
-  false positives.
-- **U3, triage agent + policy:** the AI report (release notes, commit ranges,
-  anomaly flags, and the nix-diff recipe scan with the two-line rule) lands on
-  the branch automatically; the quarantine policy table becomes a small config
-  the automation enforces (a merge check that knows each input's clock). No
-  off-the-shelf recipe-red-flag scanner exists as of this writing; nvd, nix-diff
-  and the scanners are the primitives and the agent is the missing glue.
-- **U4, expedite lane formalized:** the criteria above written into the policy
-  config; optionally the split-freshness browser input if expedites become
-  routine.
-- **U5, multi-machine endgame (unscheduled):** when the flake grows more hosts, a
-  dedicated build host with its own signed cache (attic or harmonia), so every
-  machine pulls only locally-vetted, locally-signed closures; a real TUI over the
-  report DB if the PR view ever feels lacking.
+The phases are now the Airlock build plan.
+
+- **U0, the habit (no infrastructure, interim):** until U1 ships, updates happen
+  only via a branch: `nix flake update` on `updates/<date>`, build, `nvd diff`,
+  read, merge, switch. Weekly cadence. This promotes the recommendations-backlog
+  cadence item and ends indiscriminate pulling on day one.
+- **U1, the `airlock` core CLI:** pull / status / report / apply / rollback over
+  the existing primitives (flake update, build-not-switch, nvd, nix-diff,
+  sbomnix + vulnxscan with the false-positive whitelist). Reports committed to
+  the branch; manual invocation. No off-the-shelf equivalent exists as of this
+  writing; the primitives are all packaged and the CLI is the missing glue.
+- **U2, the agent pass:** wired into `airlock pull`, every candidate without
+  exception; verdict and reasoning land in the report.
+- **U3, clocks and scheduler:** the quarantine policy table becomes a config file
+  (per-input days plus the expedite criteria) that `airlock apply` enforces; the
+  weekly systemd user timer starts running `pull` unattended.
+- **U4, the GUI:** the tray icon and review panel, as a Noctalia plugin wired to
+  the CLI (our existing first-party plugin patterns apply); a small dedicated
+  window is the fallback if the panel proves too cramped for real review.
+- **U5, multi-machine endgame (unscheduled):** the split-freshness browser input
+  if expedites become routine; a dedicated build host with its own signed cache
+  (attic or harmonia) when the flake grows more hosts, so every machine pulls
+  only locally-vetted, locally-signed closures.
 
 ## Performance
 
