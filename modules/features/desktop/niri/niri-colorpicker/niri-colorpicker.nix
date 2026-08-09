@@ -4,7 +4,7 @@
 # layer-shell overlay, capturing one output via wlr-screencopy (the hyprpicker path:
 # no PNG round trip, and the niri-desktops vkms output stays out of the frame); left
 # click picks, Escape cancels, portal fallback off-niri. Plus a --pick flag for the
-# Caps+6 bind in config.kdl. A hotkey pick ends on the clipboard with a notification
+# Caps+E bind in config.kdl. A hotkey pick ends on the clipboard with a notification
 # and never presents the window; the color still lands in the app's history.
 # Single-output mapping assumption (README.md §2); rebase the patch on version bumps.
 {
