@@ -4,7 +4,7 @@
 # See profiles/profiles.nix.
 #
 # Bitwarden is used as the browser extension (not a desktop app; see the password-manager
-# decision and apps/keepassxc.nix). It is installed declaratively through Firefox's
+# decision and passwords/keepassxc.nix). It is installed declaratively through Firefox's
 # enterprise policy engine (policies.ExtensionSettings), which fetches the signed .xpi from
 # addons.mozilla.org at activation. This avoids pulling in the NUR firefox-addons input just
 # for one extension; the trade-off is the extension is not pinned in the Nix store (it

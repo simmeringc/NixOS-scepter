@@ -1,6 +1,6 @@
 # Syncthing: peer-to-peer file sync (user service). Runs as a per-user systemd service so
 # it can sync files in the user's home, for example the KeePassXC .kdbx database
-# (apps/keepassxc.nix) across desktop and phone with no cloud in the middle.
+# (passwords/keepassxc.nix) across desktop and phone with no cloud in the middle.
 #
 # Cross-layer (README.md §5.3): the daemon is a Home Manager user service, but the
 # firewall ports are system config, so both layers live here. Ports: 22000 TCP/UDP carry

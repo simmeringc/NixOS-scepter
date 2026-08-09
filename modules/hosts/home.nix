@@ -26,7 +26,7 @@ let
     inherit system;
     config.allowUnfree = true; # discord etc.; mirrors base/nix.nix on the NixOS side
     # bitwarden-desktop's pinned EOL Electron; mirrors the nixos-class permit in
-    # apps/bitwarden.nix (see the trade-off comment there).
+    # passwords/bitwarden.nix (see the trade-off comment there).
     config.permittedInsecurePackages = [ "electron-39.8.10" ];
   };
 in
