@@ -82,6 +82,9 @@ options namespace yields composable, movable, reusable building blocks.
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
 ├── docs/                      # supplementary writeups: architecture_06-21-26.html, dendritic_migration_06-21-26.html,
 │                              #   profiling_before_after_06-21-26.html, recommendations_06-21-26.md, niri-layout-experiments_06-22-26.md
+├── .sops.yaml                 # sops rules: age PUBLIC key that encrypts secrets/ (private key: on-machine + Bitwarden, never here)
+├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
+│   └── secrets.yaml           # backup-layer credentials (restic/rclone/B2); edit with `sops secrets/secrets.yaml`
 │
 ├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
 │   └── nixos.nix              # this machine's scan; do not edit by hand
@@ -112,7 +115,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia.nix, bluetooth.nix, logitech.nix (my.hardware.*.enable)
 │   │   ├── monitoring/        # one TUI per file (like apps/, §6.2): btop.nix (all-in-one, via programs.btop) + nvtop.nix (per-process GPU) + lm-sensors.nix (temps/fans, also btop's backend) + bandwhich.nix (per-process network); all cli-role
-│   │   ├── security/          # (planned) firewall, hardening, sops/luks/lanzaboote
+│   │   ├── security/          # sops.nix (my.security.sops: sops-nix backbone, standalone age key at ~/.config/sops/age/, decrypts secrets/ to /run/secrets; landed 08-08-26 ahead of disko per docs/backup-encryption-plan_08-08-26.md); (planned) firewall, hardening, luks/lanzaboote
 │   │   └── storage/           # (planned) disko profiles, impermanence
 │   │
 │   └── hosts/                 # thin composers: one file per machine
@@ -391,8 +394,9 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   history keeps it exposed even after a later removal. Before staging, review the diff
   (`git diff --cached`) for tokens, API keys, passwords, private keys, `.credentials.json`
   or keyring material, and anything in the §6.3 secrets bucket. A secret that genuinely
-  must live in the config goes through the staged sops-nix layer (§7), never as plaintext.
-  When unsure, leave it out and ask.
+  must live in the config goes through the sops-nix layer (`security/sops.nix`: encrypted
+  in `secrets/secrets.yaml`, decrypted to `/run/secrets` at activation), never as
+  plaintext. When unsure, leave it out and ask.
 
 ### 6.1 Documentation and comments (required)
 
@@ -500,8 +504,9 @@ App config under `~` falls into three buckets. Only one belongs in Nix.
   history, caches, and live preference toggles. Treat these like browser cache. They
   stay mutable and out of Nix.
 - **Secrets (never in Nix):** tokens and credentials. The Nix store is world-readable,
-  so a secret symlinked from it is exposed. Let the app write these at runtime, or use
-  the staged secrets layer (sops-nix, §7) later.
+  so a secret symlinked from it is exposed. Let the app write these at runtime, or, when
+  the *config* consumes the secret (service credentials, not human logins or app-managed
+  OAuth tokens), declare it through sops-nix (`security/sops.nix`, §7.4).
 
 For a config file the app rewrites live (theme, model, window state):
 
@@ -555,8 +560,11 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    everything after.
 3. **Disko**, then a clean reinstall via **`nixos-anywhere`.** This both gives
    declarative partitioning and *proves* the config is truly reproducible.
-4. **Secrets (`sops-nix`)** with age keys derived from the SSH host key. Needed before
-   the security layer because later steps depend on persisted keys.
+4. **Secrets (`sops-nix`). LANDED 2026-08-08, deliberately ahead of step 3**, with a
+   standalone age key instead of one derived from the SSH host key: the backup layer
+   (restic + rclone, `docs/backup-encryption-plan_08-08-26.md`) needs credentials
+   *before* the step 3 disk wipe, and the key guarding the backups must survive that
+   reinstall (a host-key-derived key would not).
 5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
    between each*. Keep a USB rescue stick handy.
 6. **Impermanence, last.** Only once we actually know what needs persisting, learned
@@ -582,9 +590,10 @@ features start disabled):**
 | AI option lookup | `mcp-nixos` | 2 |
 | Declarative disk | `disko` | 3 |
 | Remote install | `nixos-anywhere` | 3 |
-| Secrets | `sops-nix` (age) | 4 |
 | Secure boot | `lanzaboote` | 5 |
 | Ephemeral root | `impermanence` | 6 |
+
+(`sops-nix` graduated from this table 2026-08-08: landed ahead of step 3, see §7.4.)
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project; LSP via
 `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`; inspect with `nvd`,

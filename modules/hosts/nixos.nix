@@ -26,6 +26,10 @@
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
 
+        # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
+        # The backup layer's credentials ride on it. See docs/backup-encryption-plan_08-08-26.md.
+        my.security.sops.enable = true;
+
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
         # lightweight container tier. See modules/features/virtualization/.
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once

@@ -8,3 +8,6 @@ result-*
 # Noctalia writes plugin state next to the plugin files; if a stale directory
 # symlink ever routes that write into the repo again, keep it out of git.
 modules/features/desktop/niri/niri-desktops/plugin/settings.json
+
+# The sops ciphertext is kept out of the public repository; secrets/README.md says why.
+secrets/secrets.yaml

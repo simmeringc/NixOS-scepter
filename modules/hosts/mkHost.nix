@@ -47,6 +47,10 @@
           # Home Manager, integrated as a NixOS module (single nixos-rebuild activates both).
           inputs.home-manager.nixosModules.home-manager
 
+          # sops-nix secrets machinery (the sops.* options). Imported on every host like
+          # home-manager; inert until a host enables my.security.sops (security/sops.nix).
+          inputs.sops-nix.nixosModules.sops
+
           # Wiring shared by every host.
           (
             { lib, ... }:
