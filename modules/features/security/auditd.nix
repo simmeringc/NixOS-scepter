@@ -127,12 +127,11 @@
             generations = 10
           '';
 
-          # The unprivileged user laurel drops to, and its log/state directory. The two
-          # ACL rules mirror read-users for files that PREDATE the setting (laurel only
-          # ACLs what it creates, and only on restart/rotation): the default ACL on the
-          # dir covers every future rotation, the glob line fixes the logs already on
-          # disk. Two lines because tmpfiles DEDUPES by path: a second rule for the
-          # bare dir path would be silently dropped.
+          # The unprivileged user laurel drops to, and its log/state directory. The ACL
+          # rule mirrors read-users for the future: the dir's DEFAULT ACL makes every
+          # file laurel creates from now on operator-readable. (One line only:
+          # tmpfiles dedupes by path, and its `a` lines do not glob, so files already
+          # on disk cannot be fixed here; the oneshot below carries them.)
           users.users._laurel = {
             isSystemUser = true;
             group = "_laurel";
@@ -142,8 +141,22 @@
           systemd.tmpfiles.rules = [
             "d /var/log/laurel 0755 _laurel _laurel - -"
             "a+ /var/log/laurel - - - - u:simmeringc:rX,d:u:simmeringc:rX"
-            "a+ /var/log/laurel/audit.log* - - - - u:simmeringc:r"
           ];
+
+          # Migration shim for the log generations that predate read-users: laurel
+          # only applies its ACLs on restart/rotation, and auditd refuses manual
+          # restarts (RefuseManualStop), so a switch cannot make laurel do it. This
+          # oneshot ACLs whatever is on disk at every activation; it becomes a no-op
+          # (and is removable) once every generation postdates the config, at the
+          # latest after the next reboot plus one full rotation cycle.
+          systemd.services.laurel-acl-migrate = {
+            description = "Operator read ACL on pre-read-users laurel logs";
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              Type = "oneshot";
+              ExecStart = "${pkgs.bash}/bin/sh -c '${pkgs.acl}/bin/setfacl -m u:simmeringc:r /var/log/laurel/audit.log* 2>/dev/null || true'";
+            };
+          };
         })
       ];
     };
