@@ -8,6 +8,15 @@
     ];
     nixpkgs.config.allowUnfree = true;
 
+    # Background-priority builds. This is a daily-driver desktop: nix work at normal
+    # priority measurably stalls the compositor's input loop (niri logged "event
+    # processing lagging behind by 25-44ms" during an Airlock pull, 08-09). Idle
+    # scheduling propagates to build processes and costs nothing when the machine is
+    # otherwise quiet — an intentional rebuild still gets every idle core; it only
+    # yields while the foreground is actually busy.
+    nix.daemonCPUSchedPolicy = "idle";
+    nix.daemonIOSchedClass = "idle";
+
     # Light, generation-preserving garbage collection. Runs weekly and frees only store
     # paths that no generation references (build leftovers, fetched sources, dead
     # dev-shell/`./result` roots). Crucially `options` is left empty: we do NOT pass
