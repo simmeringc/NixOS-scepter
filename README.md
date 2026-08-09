@@ -668,6 +668,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/profiling_before_after_06-21-26.html`: build/eval profiling around the refactor.
 - `docs/implementation-review_07-05-26.html`: rendered review of what landed Jul 4-5, 2026 (niri session/screencapture, srgb work, and related).
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider, plus §8 architecture/process recommendations from the 08-07-26 repo audit (not committed work).
+- `docs/backup-encryption-plan_08-08-26.md`: the committed backup/sync/encryption design (two-tier restic + rclone-crypt to B2, phased execution ending in LUKS); §7's order gets amended when its Phase 1 lands.
 - `docs/future-considerations.md`: living list of architecture/organization questions to revisit (e.g. single-app vs workflow file granularity), with current thinking captured; not committed work.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns (the `toggle-column-tabbed-display` action, currently unbound since `Mod+W` was reassigned to close-window) and `layout {}` tuning (tab indicator, gaps, borders); sample config to hot-reload and try.
 - `docs/srgb/srgb-color-management_06-22-26.md`: design/decision doc for the wide-gamut sRGB clamp (theory, panel measurements, the three candidate tracks, the §8 matrix).

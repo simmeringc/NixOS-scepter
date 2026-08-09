@@ -1,0 +1,150 @@
+# backup-encryption-plan_08-08-26.md: backup, sync, and encryption plan
+
+_Snapshot: 2026-08-08. Status: agreed plan, not yet executed. This is the committed
+design for the backup/encryption endgame; the staged order in `README.md` §7 gets
+amended when Phase 1 lands._
+
+## Goal
+
+The machine becomes disposable. Everything that matters lives in two things we control:
+the git repo (the system) and encrypted cloud storage (the data). A stolen laptop is an
+unreadable brick; a dead laptop costs at most one day of changes and an afternoon of
+restore. No Dropbox, no third party that can read a byte.
+
+## The two-tier data model
+
+Every file falls on one side of a line, and the line is a folder move we control:
+
+| | Tier 1: precious | Tier 2: bulk |
+|---|---|---|
+| What | notes, documents, code, photos | video library |
+| Primary copy | laptop disk | B2 bucket (cloud-first) |
+| Cloud role | backup (restic snapshots) | primary storage (rclone crypt) |
+| Local access | normal files | `~/media` rclone mount, streams on demand |
+| Version history | months of snapshots, pruned by policy | 30-day B2 undelete (lifecycle rule) |
+| Second copy | the B2 restic repo | offline SSD (ciphertext sync) |
+
+The direction is opposite on purpose: Tier 1 is laptop-first with a cloud backup;
+Tier 2 is cloud-first with the laptop as a window into it. restic never touches Tier 2
+(the files are not on disk; backing up a mount would round-trip terabytes inside the
+same datacenter), and its paths exclude `~/media` explicitly as a guard.
+
+## Tools
+
+All FOSS (BSD/MIT), all in nixpkgs, all declared in this flake. Both storage tools
+speak to any S3-compatible backend, so B2 is interchangeable, not a lock-in.
+
+- **restic** (Tier 1 archivist): client-side AES-256, content-addressed snapshots,
+  chunk dedup across versions, cryptographic self-verification. First-class NixOS
+  module `services.restic.backups`. Two jobs: hourly notes/documents with deep
+  retention, nightly full-home with normal retention, plus a monthly
+  `check --read-data-subset` timer so the backup proves it restores.
+- **rclone** (Tier 2 courier): mounts the media bucket at `~/media` via a small
+  systemd unit (no ready-made NixOS mount module; ~15 lines of our own). The **crypt**
+  backend wraps the bucket in client-side XSalsa20-Poly1305 with encrypted filenames;
+  block-level encryption means seek/stream still works through the mount. VFS cache
+  keeps a bounded LRU of recently-used files locally.
+- **Backblaze B2** (the warehouse): $6/TB/month, free egress up to 3x stored, eleven
+  nines durability via 17+3 erasure coding. Two buckets, one per tier, each with its
+  own scoped application key so no single credential reaches both. Media bucket gets a
+  30-day keep-hidden-versions lifecycle rule; account gets spending caps/alerts.
+- **sops-nix** (secrets plumbing): B2 keys and repo passwords encrypted inside the git
+  repo. Deviation from README §7 step 4: a **standalone age key** (backed up in
+  KeePassXC), not one derived from the SSH host key, because the Phase 3 reinstall
+  replaces the host key and must not invalidate the secrets that guard the backups.
+- **Syncthing** (already running): live device sync for Tier 1. Convenience, not
+  safety; it propagates deletions and is never the backup story.
+- **Existing pieces**: Immich is enabled with `/srv/immich` empty; when photos land
+  there it joins the restic paths. disko + LUKS + lanzaboote + impermanence remain the
+  §7 endgame, unchanged except for ordering (below).
+
+## Encryption model
+
+Uniform trust boundary: keys exist only on this machine and in KeePassXC. Backblaze
+stores ciphertext in both tiers; a subpoena or breach on their side yields nothing.
+
+- Disk at rest: LUKS full-disk (Phase 3), TPM auto-unlock, lanzaboote secure boot.
+- Tier 1 in cloud: restic AES-256 + Poly1305-AES, key from repo password via scrypt.
+  Encrypts contents, names, paths, tree structure.
+- Tier 2 in cloud and on the cold SSD: rclone crypt (NaCl secretbox), contents and
+  filenames. The SSD syncs the **raw ciphertext bucket**, so the drawer drive is as
+  unreadable as the cloud.
+
+Three absolute passwords, no recovery path for any of them: restic repo, rclone crypt,
+age key. All three live in KeePassXC plus one printed sheet somewhere physical. Losing
+them loses the data; this is the design, not a flaw.
+
+## Disks
+
+- Laptop NVMe: Tier 1 primary + rclone VFS cache. LUKS-encrypted in Phase 3.
+- One large external SSD (~4TB, purchase pending): offline cold copy of the media
+  bucket via `rclone sync` of the ciphertext, refreshed when plugged in, stored
+  unplugged. Optionally also a second restic repo target later; same tool, second
+  destination. No NAS; mobility rules it out.
+
+## What protects what (and the accepted risk)
+
+| Failure | Covered by |
+|---|---|
+| Drive death, laptop loss, theft | LUKS (secrecy) + restic/B2 (Tier 1) + bucket (Tier 2) |
+| Fat-fingered delete or overwrite | restic snapshots (months) / B2 undelete (30 days) |
+| Ransomware, bad sync | restic append-only history; today cannot destroy last Tuesday |
+| Malicious deletion with a stolen B2 key | per-bucket scoped keys + lifecycle-retained hidden versions |
+| B2 account compromise or Backblaze failure | offline SSD (Tier 2); restic `copy` to a new backend (Tier 1) |
+| Backup silently rotting | monthly `restic check --read-data-subset` timer |
+
+**Accepted residual risk, on the record:** Tier 2 damage unnoticed for more than 30
+days, after the SSD has synced the damage, is unrecoverable. Bulk media is
+write-once/read-rarely, so the exposure is small. Footage that is irreplaceable-precious
+gets moved onto the laptop into restic territory; the tier line is a folder move.
+Upgrade path if the worry proves real: rotate two SSDs or slow the sync cadence.
+
+## Execution phases
+
+Ordering is the whole trick: backup first, migration second, destructive steps last.
+Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
+
+**Phase 0 (user, ~10 min):** create the B2 account: two buckets, two scoped keys,
+lifecycle rule on media, spending caps. Generate the three passwords into KeePassXC.
+
+**Phase 1 (secrets, then backup):** sops-nix with the standalone age key; restic
+feature module (`features/services/restic.nix`, `my.services.restic.*`) with both jobs
+and the check timer; rclone crypt mount unit sharing the sops plumbing. Rebuild, first
+backup, then **test-restore a file. A backup is not done until a restore has
+succeeded.** This pulls §7 step 4 ahead of step 3; README §7 gets amended accordingly
+in the same commit that lands this phase.
+
+**Phase 2 (migrate, kill Dropbox):** drain the Mac (rsync over Tailscale or USB once)
+and Dropbox (rclone) into a deliberate tree; bulk video goes into the media bucket, not
+the home dir. Verify the next snapshot contains the migrated set, test-restore from it,
+then cancel Dropbox. Syncthing carries live sync from here.
+
+**Phase 3 (the encryption endgame, README §7 steps 3+5+6):** disko with LUKS declared
+in the layout, one `nixos-anywhere` reinstall (this is the disk wipe the earlier phases
+exist to survive); then TPM unlock, then lanzaboote, verifying boot between each;
+impermanence last, once real use has taught us what persists.
+
+**Sidecar, any time:** the recommendations do-now batch (earlyoom, nix-ld, fwupd,
+fstrim, nh, nom, binary caches, gitleaks hook, CI) and `mcp-nixos`, which rides with
+Phase 1 since it reduces option-name hallucination for everything above.
+
+## Cost
+
+Tier 1 at today's ~23 GB: ~$0.15/month. Media tier at $6/TB: a 1 TB library is
+$6/month, 4 TB is $24/month. Full disaster-restore egress is free at these ratios.
+Compare: Dropbox Plus is $120/year for 2 TB, readable by Dropbox.
+
+## Alternatives considered and rejected
+
+- **4TB SSD as the backup**: lives in the same bag as the laptop; theft/fire/spill
+  takes original and copy together. Demoted to Tier 2 cold storage.
+- **Hetzner Storage Box**: sound company, weaker product for the primary offsite copy
+  (RAID on one box vs erasure-coded cluster; SFTP vs native API; no lifecycle rules).
+  Price only wins at multi-TB scale; revisit if the media tier grows past ~5 TB.
+- **rclone for everything**: an encrypted mirror faithfully mirrors damage; no
+  snapshots, no append-only history, no verification. Tier 1 needs the time machine.
+- **restic for everything / restic-as-archive** (upload videos, delete local): the
+  videos would exist only in old snapshots, which the prune policy is designed to
+  delete; watching means digging through snapshot mounts; one repo becomes a single
+  failure domain. An archive is not primary storage.
+- **Dropbox**: server-side keys, sync-not-backup, and the reason this plan exists.
