@@ -1,0 +1,33 @@
+# Out-of-memory brake, always on. Stock Linux handles memory exhaustion by thrashing
+# the desktop into a multi-minute freeze before the kernel OOM killer acts; earlyoom
+# watches free memory and kills the single worst offender first, so the session stays
+# responsive. Thresholds are deliberately conservative (act only in the true
+# death-spiral zone): the user-level ram-alert notifier (monitoring/ram-alert.nix)
+# warns at 15% so a human can intervene long before this fires. zram (base/zram.nix)
+# pushes the danger zone further out. Merges into modules.nixos.base.
+{
+  flake.modules.nixos.base = {
+    services.earlyoom = {
+      enable = true;
+
+      # Act only when BOTH memory and swap are nearly gone (percent free). Above
+      # these the machine is the user's problem, below them it is unrecoverable by
+      # hand because the UI can no longer deliver clicks.
+      freeMemThreshold = 4;
+      freeSwapThreshold = 10;
+
+      # Desktop notification naming the killed process, delivered via the system bus
+      # (systembus-notify), so a kill is never silent.
+      enableNotifications = true;
+
+      extraArgs = [
+        # Sacrifice the usual memory hogs first (browsers, build/tool processes)...
+        "--prefer"
+        "(^|/)(chrome|chromium|firefox|electron|node|nix|rustc|cargo|clang|gcc)"
+        # ...and never the session itself or running VMs, whose loss costs real state.
+        "--avoid"
+        "(^|/)(niri|noctalia|Xwayland|greetd|qemu)"
+      ];
+    };
+  };
+}
