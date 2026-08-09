@@ -310,6 +310,44 @@ and, at the first apply, the merge-gate rescan and switch. The vulnxscan
 false-positive whitelist (`docs/security/airlock/whitelist.csv`) starts absent and
 gets created the first time the scanners over-report.
 
+**Verified 08-09-26:** the weekly timer fired and the first real pull ran end to end,
+including the failure path: candidate 2026-08-09 initially FAILED to build (an
+eyedropper buildEnv collision from a half-committed module move on main, not
+upstream), the agent triage correctly refused to call unvetted churn routine
+(`VERDICT: review`, with the observation that a rebuilt candidate deserves a fresh
+clock), and discard + re-pull produced a green candidate: build=ok, agent=routine,
+7d quarantine, apply opens 08-16. Still unexercised: the first apply's merge-gate
+rescan and switch.
+
+**08-09-26, the suite console (user decision): Airlock now names the WHOLE security
+suite**, not just the update pipeline. Part 1's surfaces (network, USB, audit,
+persistence, integrity, privacy) and the adjacent vault (sops, restic-when-enabled)
+present through one console window and one CLI. What landed:
+
+- **CLI suite surface** (suite.sh + main.sh composed with airlock.sh into the one
+  `airlock` binary): `overview --json` (whole-posture snapshot; every collector
+  degrades per surface — a scaffolded-off feature reads as absent, an unreadable log
+  says so), `events --json [--days N]` (merged security record: USB arrivals,
+  unmatched outbound connections, persistence-alert firings, integrity failures,
+  LAUREL-flagged persistence/module events; journald's byte-array MESSAGE shape
+  normalized), `config get/set` (the CURATED toggle set only: opensnitch.mode,
+  usbguard.mode, quarantine.trustedDays — each one declarative line in the host
+  config, edited with the diff on screen, tty confirm, switch-before-commit so a
+  broken eval never lands, then commit + push), `gui` (launches the console).
+- **The console** (console/ beside the module): a standalone Quickshell window —
+  sidebar of surfaces with live health dots, one page per surface, all data from
+  `overview`/`events` on a 30s timer, all actions spawning the same CLI (gated ones
+  in a ghostty tty; the face-not-brain rule is unchanged). Themed live from
+  Noctalia's colors.json tokens. Stack decision on the record: GTK/Python rejected
+  (a new language in the repo), HTML-in-browser rejected (a localhost control
+  channel bolted onto the security suite is the wrong shape), Electron/Tauri
+  rejected (closure weight); Quickshell QML chosen because the desktop already runs
+  the engine and QML's logic language is JavaScript.
+- **Audit read access made declarative** (auditd.nix): laurel `read-users` plus
+  tmpfiles ACLs give the operator user read on /var/log/laurel, so the console's
+  audit surface works without sudo. Within the accepted user≈root posture from the
+  endpoint plan.
+
 ## Performance
 
 Zero on the running system. Builds happen in the background on a timer against a

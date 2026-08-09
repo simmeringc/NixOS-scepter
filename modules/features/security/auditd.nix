@@ -109,9 +109,15 @@
 
           # Minimal laurel config (0.7.x schema): read stdin, write rotated JSONL. Kept
           # small on purpose, fewer keys is fewer runtime-config failure modes.
+          # read-users grants the operator account a read ACL on the logs laurel
+          # creates, so the Airlock console's audit surface (`airlock events`) works
+          # without sudo. Within the accepted posture: on this box user ~= root
+          # (passwordless rebuild, on the record in the endpoint plan), so this leaks
+          # nothing that was actually protected.
           environment.etc."laurel/config.toml".text = ''
             directory = "/var/log/laurel"
             user = "_laurel"
+            read-users = [ "simmeringc" ]
             input = "stdin"
             statusreport-period = 0
 
@@ -121,7 +127,10 @@
             generations = 10
           '';
 
-          # The unprivileged user laurel drops to, and its log/state directory.
+          # The unprivileged user laurel drops to, and its log/state directory. The two
+          # ACL rules mirror read-users for files that PREDATE the setting (laurel only
+          # ACLs what it creates): the default ACL on the dir covers future rotations,
+          # the recursive one fixes the logs already on disk.
           users.users._laurel = {
             isSystemUser = true;
             group = "_laurel";
@@ -130,6 +139,8 @@
           users.groups._laurel = { };
           systemd.tmpfiles.rules = [
             "d /var/log/laurel 0755 _laurel _laurel - -"
+            "a+ /var/log/laurel - - - - u:simmeringc:rX,d:u:simmeringc:rX"
+            "A+ /var/log/laurel - - - - u:simmeringc:rX"
           ];
         })
       ];

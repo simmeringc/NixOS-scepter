@@ -271,6 +271,11 @@ Item {
                 label: root.anyReady ? "Apply ready candidate" : (root.pipelineState === "expedite" ? "Apply (expedite path)" : "Apply"),
                 enabled: root.anyReady || root.pipelineState === "expedite",
                 act: "apply"
+              },
+              {
+                label: "Open console",
+                enabled: true,
+                act: "console"
               }
             ]
             delegate: Rectangle {
@@ -301,6 +306,10 @@ Item {
                     root.runUpdates();
                   else if (modelData.act === "report")
                     root.openReport();
+                  else if (modelData.act === "console")
+                    // The full suite window (its own quickshell instance; see
+                    // airlock/console/). Detached: it outlives a shell restart.
+                    Quickshell.execDetached(["airlock", "gui"]);
                   else
                     root.applyLatest();
                 }

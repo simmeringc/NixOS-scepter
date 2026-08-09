@@ -712,31 +712,6 @@ cmd_firmware_apply() {
   exec fwupdmgr update
 }
 
-# ---------------------------------------------------------------- dispatch -----------
-
-usage() {
-  cat <<'EOF'
-airlock: the update airlock (docs/security/update-security-plan_08-08-26.md)
-
-  airlock pull [--notify]            candidate branch: update, build, scan, triage
-  airlock status [--json]            quarantine clocks and verdicts
-  airlock report [date]              the committed review (default: latest)
-  airlock apply [date] [--expedite] [--yes]
-                                     merge gate: rescan, merge, switch (the only accept)
-  airlock rollback                   previous generation, with confirmation
-  airlock discard <date>             drop a candidate
-  airlock firmware-apply             the separate firmware door (fwupdmgr update)
-EOF
-}
-
-case "${1:-}" in
-  pull) shift; cmd_pull "$@" ;;
-  status) shift; cmd_status "$@" ;;
-  report) shift; cmd_report "$@" ;;
-  apply) shift; cmd_apply "$@" ;;
-  rollback) shift; cmd_rollback "$@" ;;
-  discard) shift; cmd_discard "$@" ;;
-  firmware-apply) shift; cmd_firmware_apply "$@" ;;
-  -h | --help | help | "") usage ;;
-  *) usage; die "unknown command: $1" ;;
-esac
+# Usage and dispatch live in main.sh; suite-wide commands (overview/events/config/gui)
+# in suite.sh. airlock.nix composes airlock.sh + suite.sh + main.sh into the one CLI,
+# in that order, so every function is defined before main.sh's dispatch runs.

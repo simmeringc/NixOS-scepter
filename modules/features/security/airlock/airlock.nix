@@ -41,11 +41,16 @@
           pkgs.osv-scanner # vulnxscan backend: OSV feed
           pkgs.libnotify # timer-run completion notifications
           pkgs.fwupd # fwupdmgr client (daemon comes from services.fwupd below)
+          pkgs.procps # sysctl, for the suite's hardening spot-checks
         ];
         # sudo, nixos-rebuild and the user's `claude` CLI resolve from the ambient PATH
         # (writeShellApplication prepends, not replaces); claude is deliberately not a
-        # closure dependency, and the CLI degrades to agent=skipped without it.
-        text = builtins.readFile ./airlock.sh;
+        # closure dependency, and the CLI degrades to agent=skipped without it. The
+        # suite collectors resolve usbguard / persistence-report / privacy-status / qs
+        # the same ambient way: each is optional and its surface degrades honestly.
+        # Composition order matters: airlock.sh (pipeline) + suite.sh (whole-posture
+        # collectors) + main.sh (usage + dispatch, which must come last).
+        text = builtins.readFile ./airlock.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
       };
     in
     {
@@ -134,6 +139,10 @@
 
         # The declared quarantine policy the CLI enforces at apply time (U3). The CLI
         # falls back to $HOME/nixos for the repo path; everything else is pinned here.
+        # The .suite section is the whole-posture declared truth for `airlock
+        # overview`/`config` and the console: what the RUNNING system was configured
+        # as, rendered at build from the sibling my.security.* options (attrByPath, so
+        # a host without some sibling module still evaluates).
         environment.etc."airlock/config.json".text = builtins.toJSON {
           inherit (cfg) flakeHost mainBranch;
           reportDir = "docs/security/airlock";
@@ -145,6 +154,15 @@
             inputs =
               (lib.genAttrs cfg.quarantine.trustedInputs (_: cfg.quarantine.trustedDays))
               // cfg.quarantine.inputDays;
+          };
+          suite = {
+            opensnitchMode = lib.attrByPath [ "my" "security" "opensnitch" "mode" ] "unknown" config;
+            usbguardMode = lib.attrByPath [ "my" "security" "usbguard" "mode" ] "unknown" config;
+            hardeningEnabled = lib.attrByPath [ "my" "security" "hardening" "enable" ] false config;
+            laurelEnabled = lib.attrByPath [ "my" "security" "auditd" "laurel" "enable" ] false config;
+            sopsEnabled = lib.attrByPath [ "my" "security" "sops" "enable" ] false config;
+            ageKeyFile = lib.attrByPath [ "sops" "age" "keyFile" ] "" config;
+            trustedDays = toString cfg.quarantine.trustedDays;
           };
         };
 
@@ -166,9 +184,11 @@
       # Standard `or false` polarity for the standalone HM path (README.md §5.4).
       enabled = (osConfig.my.security.airlock.enable or false) && osConfig.my.roles.cli;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      onGraphical = osConfig.my.roles.graphical;
       schedule = osConfig.my.security.airlock.schedule or "weekly";
 
       pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/plugin";
+      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/console";
 
       # Enable the plugin and ensure its bar widget sits in the right cluster exactly
       # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, but
@@ -268,6 +288,27 @@
               Install.WantedBy = [ "timers.target" ];
             };
           }
+
+          (lib.mkIf onGraphical {
+            # The Airlock console: a standalone Quickshell window over the suite's data
+            # plane (`airlock overview/events --json`), launched by `airlock gui` or the
+            # desktop entry. Whole-dir out-of-store symlink (README.md §6.3): unlike the
+            # Noctalia plugin dir below, nothing writes into a quickshell config dir, so
+            # per-file links buy nothing. QML edits go live on next launch, no rebuild.
+            home.packages = [ pkgs.quickshell ];
+            xdg.configFile."quickshell/airlock-console".source = config.lib.file.mkOutOfStoreSymlink consoleSrc;
+            xdg.desktopEntries.airlock = {
+              name = "Airlock";
+              genericName = "Security console";
+              comment = "Security suite: updates, USB, network, audit, persistence, integrity";
+              exec = "airlock gui";
+              terminal = false;
+              categories = [
+                "System"
+                "Security"
+              ];
+            };
+          })
 
           (lib.mkIf onNiri {
             # U4, the GUI: per-FILE out-of-store symlinks (README.md §6.3; the plugin dir
