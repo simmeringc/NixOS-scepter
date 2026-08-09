@@ -27,6 +27,23 @@
     {
       config = lib.mkIf onNiri {
         home.packages = [ eyedropper ];
+
+        # Single-instance app: --pick forwards over D-Bus to a running instance, so a
+        # pre-update instance keeps serving old code forever. On switch, kill any
+        # eyedropper not running this generation's binary; it relaunches on next use.
+        home.activation.restartStaleEyedropper = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          for pid in $(ls /proc | grep -E '^[0-9]+$'); do
+            exe=$(readlink /proc/"$pid"/exe 2>/dev/null) || continue
+            case "$exe" in
+              *-eyedropper-*/bin/*)
+                case "$exe" in
+                  ${eyedropper}/*) ;;
+                  *) kill "$pid" 2>/dev/null || true ;;
+                esac
+                ;;
+            esac
+          done
+        '';
       };
     };
 }
