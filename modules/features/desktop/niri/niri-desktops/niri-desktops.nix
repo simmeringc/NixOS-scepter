@@ -73,6 +73,23 @@
       # renderer change; only a niri restart re-runs the pick. The plugin runs in
       # soft mode until the output appears: all lanes visible, switching just scrolls.
       config = lib.mkIf (config.my.desktop.environment == "niri") {
+        # The overview Tab grab (plugin/Main.qml) holds exclusive keyboard focus for
+        # exactly the overview's lifetime, and stock niri draws the entire layout
+        # inactive whenever a layer surface has keyboard focus — so the focused
+        # window's ring rendered in the inactive grey for the whole overview.
+        # Source-only patch, same shape as srgb-clamp/: layer-shell focus keeps the
+        # layout active while the overview is open, mirroring niri's own
+        # KeyboardFocus::Overview arm (rationale there: no confusion, and here the
+        # layer surface is an invisible 1x1 overlay). Applies at the next
+        # switch + niri session restart.
+        nixpkgs.overlays = [
+          (final: prev: {
+            niri = prev.niri.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ./niri-overview-ring.patch ];
+            });
+          })
+        ];
+
         systemd.services.vkms-late = {
           description = "Load vkms once the niri session settles (desktops parking output)";
           wantedBy = [ "graphical.target" ];

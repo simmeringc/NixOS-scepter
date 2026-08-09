@@ -1,0 +1,18 @@
+diff --git a/src/niri.rs b/src/niri.rs
+index ec40e01..94e156b 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -3973,7 +3973,12 @@ impl Niri {
+     pub fn refresh_layout(&mut self) {
+         let layout_is_active = match &self.keyboard_focus {
+             KeyboardFocus::Layout { .. } => true,
+-            KeyboardFocus::LayerShell { .. } => false,
++            // niri-desktops (nixos repo): while the overview is open, the layer surface
++            // holding keyboard focus is the desktops plugin's invisible Tab-grab overlay.
++            // Stock behaviour would draw the whole layout inactive (grey focus rings)
++            // for the overview's entire lifetime; keep it active there, matching the
++            // KeyboardFocus::Overview arm below.
++            KeyboardFocus::LayerShell { .. } => self.layout.is_overview_open(),
+ 
+             // Draw layout as active in these cases to reduce unnecessary window animations.
+             // There's no confusion because these are both fullscreen modes.
