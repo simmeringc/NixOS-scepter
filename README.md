@@ -113,7 +113,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── browsers/          # firefox.nix + chrome.nix (google-chrome + Bitwarden force-install policy)
 │   │   ├── passwords/         # credential vaults: bitwarden.nix (desktop vault app, Wayland-wrapped like tradingview, + bw CLI; autofill/passkeys stay in the chrome.nix extension) + keepassxc.nix (the migration target)
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar client: Gmail account and Google Calendar CalDAV declared via HM accounts.*, OAuth tokens app-managed per §6.3)
-│   │   ├── media/             # vlc.nix (playback)
+│   │   ├── media/             # vlc.nix (playback, graphical role) + yt-dlp.nix (media downloader CLI via programs.yt-dlp, cli role: paths ~/Downloads, embed-metadata, no-mtime)
 │   │   ├── notes/             # obsidian.nix (knowledge base)
 │   │   ├── gaming/            # steam.nix (my.gaming.steam: programs.steam, which brings 32-bit graphics + gamepad udev + the FHS env, plus Proton-GE in extraCompatPackages and protontricks; host-toggle not role-derived, since not every workstation games; the X11-only client rides niri-xwayland.nix)
 │   │   ├── gamedev/           # game-making toolchain, one independent tool per file (§6.2): options.nix declares my.gamedev.enable (host toggle, like gaming/; HM files read it via osConfig with an `or false` default per §5.4) + godot.nix (engine/editor; rides unstable, so a serious project should also pin its own in a per-project dev shell, §8) + aseprite.nix (pixel-art editor, unfree source-build) + tiled.nix (tile-map editor) + blender.nix (3D suite, for the pre-rendered-sprite workflow and future 3D)
