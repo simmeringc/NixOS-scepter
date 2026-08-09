@@ -1,0 +1,73 @@
+// Bar widget: one capsule icon carrying the update pipeline's worst state (Main.qml
+// computes it): shield-check dimmed when idle (the airlock is empty), hourglass while
+// a candidate ages, download in accent when the quarantine clock has run out and apply
+// is waiting on the human press, refresh in accent while a pull runs, alert-triangle
+// in error red when the agent flagged an expedite, shield-x in error red when a
+// candidate failed to build. Hover shows the per-candidate clocks; click toggles the
+// review panel (candidates + Run-updates / Report / Apply).
+import QtQuick
+import Quickshell
+import qs.Commons
+import qs.Services.UI
+import qs.Widgets
+
+Rectangle {
+  id: root
+
+  property var pluginApi: null
+  property ShellScreen screen
+  property string widgetId: ""
+  property string section: ""
+  property int sectionWidgetIndex: -1
+  property int sectionWidgetsCount: 0
+
+  readonly property var main: pluginApi ? pluginApi.mainInstance : null
+  readonly property string phase: main ? main.phase : "idle"
+
+  readonly property string glyph: {
+    if (phase === "attention")
+      return "shield-x";
+    if (phase === "expedite")
+      return "alert-triangle";
+    if (phase === "ready")
+      return "download";
+    if (phase === "pulling")
+      return "refresh";
+    if (phase === "aging")
+      return "hourglass";
+    return "shield-check";
+  }
+
+  visible: main !== null
+  implicitWidth: visible ? icon.implicitWidth + Style.marginM * 2 : 0
+  implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
+  radius: Style.radiusL
+  color: hoverArea.containsMouse ? Color.mHover : Style.capsuleColor
+  border.color: Style.capsuleBorderColor
+  border.width: Style.capsuleBorderWidth
+
+  NIcon {
+    id: icon
+    anchors.centerIn: parent
+    icon: root.glyph
+    color: hoverArea.containsMouse ? Color.mOnHover : root.phase === "attention" || root.phase === "expedite" ? Color.mError : root.phase === "ready" || root.phase === "pulling" ? Color.mPrimary : root.phase === "idle" ? Color.mOnSurfaceVariant : Color.mOnSurface
+    opacity: root.phase === "idle" ? 0.6 : 1
+  }
+
+  MouseArea {
+    id: hoverArea
+    anchors.fill: parent
+    hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
+    onEntered: {
+      if (root.main)
+        TooltipService.show(root, root.main.summary(), BarService.getTooltipDirection(root.screen?.name));
+    }
+    onExited: TooltipService.hide()
+    onClicked: {
+      TooltipService.hide();
+      if (root.main)
+        root.main.panelOpen = !root.main.panelOpen;
+    }
+  }
+}

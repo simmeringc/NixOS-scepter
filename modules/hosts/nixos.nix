@@ -55,6 +55,13 @@
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
+        # Update security, Part 2 (docs/security/update-security-plan_08-08-26.md):
+        # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
+        # (build-not-switch), scans and triages it; apply is always a deliberate
+        # `airlock apply` after the per-input quarantine (7d trusted / 30d unknown).
+        # Also enables fwupd as the separate firmware door (airlock firmware-apply).
+        my.security.airlock.enable = true;
+
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
         # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
         # plan: create the two buckets + scoped keys, then `sops secrets/secrets.yaml`

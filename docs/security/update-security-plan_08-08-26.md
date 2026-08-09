@@ -1,10 +1,16 @@
 # update-security-plan_08-08-26.md: update security plan (part 2)
 
-_Snapshot: 2026-08-08. Status: agreed plan, not yet executed. Part 2 of the security
-plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture); this is the update
-lifecycle (how third-party code is allowed onto the system over time). Part 1's
-threat model motivates everything here: the documented attacks arrive as package
-updates._
+_Snapshot: 2026-08-08. Status: U1-U4 IMPLEMENTED 2026-08-09 and building green
+(`modules/features/security/airlock/`: the `airlock` CLI, the `my.security.airlock`
+module with the declared quarantine policy and weekly pull timer, fwupd as the
+firmware door, and the Noctalia review plugin). U0's habit is superseded by the CLI
+on day one. Remaining is live verification, not code: the first real `airlock pull`
+(exercises vulnxscan feeds, the claude agent pass, and the branch push), the widget
+appearing in the bar after a shell restart, and the timer firing on schedule. Part 2
+of the security plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture); this
+is the update lifecycle (how third-party code is allowed onto the system over time).
+Part 1's threat model motivates everything here: the documented attacks arrive as
+package updates._
 
 ## The fear, and the two facts that shrink it
 
@@ -155,6 +161,10 @@ and the inner door opens only on a deliberate press.
   reports). A small local index (SQLite) caches what the GUI needs to render
   fast: package deltas, release notes, scan and agent verdicts, clock
   deadlines. It is rebuildable from git; losing it loses nothing.
+  _As built (08-09): the index is a JSON sidecar committed beside each report
+  (`report_<date>.json`), read via `git show`; the rebuildable-from-git property
+  holds by construction and there is no local database to lose. SQLite returns
+  only if candidate volume ever makes `git show` slow, which one box will not._
 - **The agent pass runs against every update, no exceptions.** Each candidate
   gets an agent with the nvd manifest, the nix-diff recipe delta, input commit
   ranges, and release notes, and one standing question: is anything suspicious
@@ -244,31 +254,61 @@ then this is the honest posture, not a solved problem.
 Independent of Part 1's phases; U0 can start immediately, and U0 alone is a large
 fraction of the value.
 
-The phases are now the Airlock build plan.
+The phases are now the Airlock build plan. **Status 2026-08-09: U1-U4 LANDED in one
+pass** (`modules/features/security/airlock/`, wired in `modules/hosts/nixos.nix` as
+`my.security.airlock.enable`), building green. Implementation notes where the build
+deviated from or sharpened the plan text, on the record:
 
-- **U0, the habit (no infrastructure, interim):** until U1 ships, updates happen
-  only via a branch: `nix flake update` on `updates/<date>`, build, `nvd diff`,
-  read, merge, switch. Weekly cadence. This promotes the recommendations-backlog
-  cadence item and ends indiscriminate pulling on day one.
-- **U1, the `airlock` core CLI:** pull / status / report / apply / rollback over
-  the existing primitives (flake update, build-not-switch, nvd, nix-diff,
-  sbomnix + vulnxscan with the false-positive whitelist). Reports committed to
-  the branch; manual invocation. No off-the-shelf equivalent exists as of this
-  writing; the primitives are all packaged and the CLI is the missing glue.
-- **U2, the agent pass:** wired into `airlock pull`, every candidate without
-  exception; verdict and reasoning land in the report.
-- **U3, clocks and scheduler:** the quarantine policy table becomes a config file
-  (per-input days plus the expedite criteria) that `airlock apply` enforces; the
-  weekly systemd user timer starts running `pull` unattended. The firmware
-  channel lands here too: `services.fwupd` enabled, pull/status/report grow the
-  fwupd queries, and `firmware-apply` ships as the separate door (tool section).
-- **U4, the GUI:** the tray icon and review panel, as a Noctalia plugin wired to
-  the CLI (our existing first-party plugin patterns apply); a small dedicated
-  window is the fallback if the panel proves too cramped for real review.
-- **U5, multi-machine endgame (unscheduled):** the split-freshness browser input
-  if expedites become routine; a dedicated build host with its own signed cache
-  (attic or harmonia) when the flake grows more hosts, so every machine pulls
-  only locally-vetted, locally-signed closures.
+- **U0, the habit (no infrastructure, interim): SUPERSEDED at landing.** U1 shipped
+  before the first manual cycle, so the branch-and-read habit starts as `airlock
+  pull` rather than raw git plumbing.
+- **U1, the `airlock` core CLI (LANDED):** pull / status / report / apply / rollback
+  (plus `discard` for housekeeping) over the planned primitives. `pull` works in a
+  throwaway `git worktree` so the primary checkout and its concurrent agent sessions
+  are never disturbed; candidates branch from main and the built closure is
+  GC-rooted under `~/.cache/airlock` so the weekly GC cannot collect a quarantining
+  candidate. The recipe diff caps at 150 KB (a nixpkgs bump cascades through every
+  derivation; the cap keeps the report readable and the agent prompt bounded). The
+  scan runs vulnxscan over the candidate AND the running system, so the report shows
+  fixed-by-update as well as dragged-in. `apply` refuses unless the primary checkout
+  is on main and clean: merging is the only accept, and a dirty tree is not the
+  moment to apply.
+- **U2, the agent pass (LANDED):** headless Claude Code (`claude -p`), every
+  candidate without exception, fed the assembled report and the standing question.
+  First reply line is a machine-parsed `VERDICT: routine|review|expedite`; verdict
+  and full reasoning land in the report and the JSON sidecar. Degrades honestly to
+  `agent=skipped` when the CLI is unavailable (status shows it; nothing hides).
+- **U3, clocks and scheduler (LANDED):** the policy table is declared as
+  `my.security.airlock.quarantine.*` and rendered to `/etc/airlock/config.json`,
+  which `airlock apply` enforces: 7 days for the trusted heavily-watched inputs
+  (nixpkgs, home-manager, flake-parts, import-tree, plasma-manager, sops-nix), 30
+  for anything unrecognized (a brand-new input is exactly the third-party case),
+  per-input overrides win. Expedite is `airlock apply --expedite`: report on
+  screen, typed confirmation, merge-gate rescan still runs. The weekly systemd
+  user timer runs `pull --notify` unattended (user-level on purpose: builds run as
+  the user and the agent pass needs the user's claude credentials). Firmware landed
+  as specified: `services.fwupd` behind `my.security.airlock.firmware.enable`,
+  pending updates folded into pull/status/report, `airlock firmware-apply` as the
+  separate door.
+- **U4, the GUI (LANDED):** a first-party Noctalia plugin in the house style
+  (per-file out-of-store symlinks, jq-merge enable oneshot): a bar capsule whose
+  glyph carries the worst state (idle / aging / ready / pulling / expedite /
+  build-failed) and a click panel listing candidates with clocks and verdicts plus
+  the three actions: Run updates (spawns `airlock pull`), Open report, Apply. The
+  report and apply actions open in a ghostty terminal deliberately: apply's gates
+  (rescan delta, expedite confirmation, sudo switch) need a tty, and the GUI's
+  button-enabling is a courtesy while every gate stays enforced in the CLI.
+- **U5, multi-machine endgame (unscheduled, unchanged):** the split-freshness
+  browser input if expedites become routine; a dedicated build host with its own
+  signed cache (attic or harmonia) when the flake grows more hosts, so every
+  machine pulls only locally-vetted, locally-signed closures.
+
+Remaining after landing (live verification, no code): the first real `airlock pull`
+end to end (vulnxscan feed downloads, the agent pass, the branch push), the widget
+appearing in the bar after a shell restart, the timer firing on its weekly schedule,
+and, at the first apply, the merge-gate rescan and switch. The vulnxscan
+false-positive whitelist (`docs/security/airlock/whitelist.csv`) starts absent and
+gets created the first time the scanners over-report.
 
 ## Performance
 
