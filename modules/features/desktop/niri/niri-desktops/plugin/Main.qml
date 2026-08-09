@@ -360,8 +360,11 @@ Item {
       // Bootstrap: no anchors exist at all (fresh login before recreation, or a
       // config reload culled formerly-declared ones with lanes still parked). Infer
       // which desktops must exist and recreate one anchor per pass; the normal path
-      // takes over the moment the first anchor lands.
-      if (m.parkExists && !runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
+      // takes over the moment the first anchor lands. Deliberately NOT gated on the
+      // parking output: when vkms is absent or its output came up born dead
+      // (2026-08-08), anchors go on the real strip so soft mode has something to
+      // switch between; the stray-anchor pass parks them if the output appears.
+      if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
         const missing = inferredLabels(m);
         const bootSpare = m.real[m.real.length - 1];
         if (missing.length > 0 && isSpare(m.real, bootSpare))
@@ -521,6 +524,18 @@ Item {
         if (lf[active] !== m.focused.name) {
           lf[active] = m.focused.name;
           persist("lastFocused", lf);
+        }
+      }
+    } else if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
+      // Soft mode: the parking output is missing, so none of the parking fixes above
+      // can run. Still recreate recorded desktops' anchors on the real strip, one per
+      // pass (same convergence as the parked variant), so the switcher, bar widget,
+      // and keybinds keep working with every lane visible.
+      const softDyn = cfg().dynamicDesktops || [];
+      for (var sd = 0; sd < softDyn.length; sd++) {
+        if (labels.indexOf(softDyn[sd]) === -1 && isSpare(m.real, m.real[m.real.length - 1])) {
+          runSerial([["set-workspace-name", anchorPrefix + softDyn[sd], "--workspace", String(m.real[m.real.length - 1].idx)]]);
+          break;
         }
       }
     }
