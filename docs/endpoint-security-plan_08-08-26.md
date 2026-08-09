@@ -1,0 +1,321 @@
+# endpoint-security-plan_08-08-26.md: endpoint security plan
+
+_Snapshot: 2026-08-08. Status: agreed plan, not yet executed. Companion to
+`backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
+Research current as of this date; sources at the bottom._
+
+## Verdict first
+
+Is endpoint security software even necessary on this machine? Mostly no, and that is
+a research result, not a shrug. The 2024-2026 incident record contains zero documented
+ransomware cases on Linux desktops (servers and ESXi, yes; desktops, none). Google's
+zero-day tracking shows browser exploitation targeting Windows, Android, and macOS;
+desktop Linux never appears. Classic antivirus would have caught none of the year's
+real incidents and is itself attack surface.
+
+What the record actually shows, repeatedly and at worm scale, is the **developer
+supply chain**: malicious npm and PyPI packages, hijacked AUR packages, poisoned
+VS Code extensions, compromised GitHub Actions. The attack that hits a machine like
+this one arrives as `npm install`, runs as you, and steals tokens and SSH keys. It
+does not announce itself by encrypting your disk.
+
+So the plan spends effort where the incidents are: recovery nobody can delete,
+attack-surface reduction that costs nothing, outbound visibility (the LuLu itch),
+package hygiene, and lightweight persistence detection. Nothing here touches SMT,
+CPU mitigations, or the kernel choice. Total performance budget: about zero.
+
+## The threat model, from the incident record
+
+What documented attacks on Linux dev machines looked like, 2024-2026:
+
+| Vector | Incidents |
+|---|---|
+| npm | Shai-Hulud worm (Sep 2025): self-replicating, stole npm/GitHub/cloud creds via TruffleHog, republished itself through victims' packages. Second wave (Nov 2025): ~500+ packages, hit Zapier/PostHog/Postman, wiped home dirs as a dead-man switch. Worm source released 2026, spawning copycats. Also chalk/debug takeover (Sep 2025, ~2B weekly downloads). |
+| PyPI | litellm/telnyx takeover (Apr 2026): install-time credential harvester, 119k downloads in 2.5 hours. |
+| AUR | CHAOS RAT in fake browser packages (Jul 2025); 400+ orphaned packages taken over with rootkit + infostealer payloads (Jun 2026). |
+| Editor extensions | GlassWorm on OpenVSX (Oct 2025): self-propagating, invisible-Unicode code hiding, 35k+ installs. |
+| CI | tj-actions/changed-files (Mar 2025): version tags rewritten, CI secrets dumped to public logs. |
+| Distro toolchain | xz backdoor (2024): two years of maintainer capture; never reached a stable distro. |
+
+What does **not** appear anywhere in the record: ransomware on a Linux desktop,
+drive-by browser compromise of desktop Linux, or a virus a signature scanner would
+have caught. The threat is credential and token theft through code you asked your
+package manager to run.
+
+**On the record, a local fact:** this box grants `simmeringc` passwordless
+`nixos-rebuild` (README §2, deliberate, the agent workflow depends on it). That means
+user-level compromise is effectively root: malware running as the user can rebuild
+the system. Accepted trade-off, restated here so nobody mistakes any layer below for
+containment of a root attacker. The posture is prevention and recovery, not
+containment.
+
+## Principles
+
+1. **Recovery beats detection.** An undeletable offsite backup defeats ransomware
+   outright; a detector at best tells you sooner. Every source consulted lands here.
+2. **Visibility, not enforcement.** Linux has no app identity or code signing, so an
+   outbound firewall keys on executable paths. Once curl or the browser is allowed,
+   malware can exfiltrate through them. Useful as awareness, never as a boundary.
+3. **Zero performance budget.** No hardened kernel, no SMT off, no allocator swaps,
+   no always-on scanner. Every adopted item is free or near-free, itemized below.
+4. **Declarative or it does not exist.** Everything lands as `my.security.*` feature
+   modules per the house paradigm.
+5. **FOSS only.** This rules out the new closed-daemon Little Snitch for Linux
+   (noted below), commercial EDR, and anything SaaS.
+
+## Layer 1: recovery, the actual ransomware answer (amends the backup plan)
+
+The backup plan's table claims "ransomware: restic append-only history; today cannot
+destroy last Tuesday." **As implemented, that line is not yet true**: the landed
+restic module runs `prune` after every backup, and prune needs a delete-capable B2
+key sitting on this machine. Malware with that key deletes the history too. The fix
+is settled practice and lands at exactly the right moment, because the B2 account and
+keys (backup plan Phase 0) do not exist yet:
+
+- **Desktop application key: no delete rights.** Capabilities exactly
+  `listBuckets, listFiles, readFiles, writeFiles`. Never `deleteFiles`, never
+  `writeBuckets` (it can rewrite lifecycle rules and shorten the recovery window),
+  never `bypassGovernance`. restic (0.15+) detects a delete-less B2 key and *hides*
+  files instead of deleting them, so backups and even retention keep working.
+- **B2 lifecycle rule is the janitor:** `daysFromHidingToDeleting >= 30` on the
+  Tier 1 bucket, set once with master credentials. Hidden files purge themselves a
+  month later. That 30 days is the entire reaction window; nothing on this machine
+  can shorten it.
+- **Retention switches to `--keep-within`** (time-based), not the current
+  count-based `--keep-hourly/daily/monthly`. A compromised client can inject
+  snapshots to rotate real history out of count-based policies; within-a-window
+  policies do not rotate.
+- **Real pruning becomes a deliberate act:** quarterly, human-initiated, with the
+  master key fetched from Bitwarden, after eyeballing `restic snapshots`. Not a
+  timer on this machine.
+- **Do not reach for B2 Object Lock:** restic cannot init or operate in an
+  Object-Lock bucket (it writes and removes `locks/` files; upstream issue open
+  since 2019). The hide-plus-lifecycle pattern above is the supported equivalent.
+  If hard WORM is ever genuinely needed, rustic (restic-compatible, lock-free) is
+  the escape hatch.
+- **rclone media bucket:** keep the default soft delete; never set
+  `--b2-hard-delete`. The existing 30-day undelete rule already covers Tier 2.
+- **Local snapshots, deferred:** root is ext4 today, so there is no local snapshot
+  tier. When Phase 3 (disko reinstall) arrives, choosing btrfs would add free
+  read-only snapshots as a same-second rollback convenience. Decide then; the B2
+  copy is the safety either way.
+
+## Layer 2: free kernel and host hardening
+
+NixOS 26.05 **removed** the hardened profile and the `linux_hardened` kernel (the
+April 2025 deprecation went through; the profile had been disabling browser
+sandboxing and costing real performance for years). Good riddance for a desktop. We
+take the piecemeal subset the NixOS Hardening wiki now recommends, all of it free:
+
+- **sysctls:** `kernel.kptr_restrict=2`, `kernel.dmesg_restrict=1`,
+  `kernel.unprivileged_bpf_disabled=1`, `net.core.bpf_jit_harden=2`,
+  `kernel.kexec_load_disabled=1`, `kernel.sysrq=0`, `kernel.yama.ptrace_scope=1`,
+  `kernel.perf_event_paranoid=3`, reverse-path filtering, ICMP redirects off.
+  Two have dev-visible edges, worth knowing rather than skipping: `ptrace_scope=1`
+  means attaching a debugger to an already-running process needs sudo (launching
+  under gdb still works); `perf_event_paranoid=3` means profiling with perf needs
+  sudo.
+- **Kernel params:** `slab_nomerge`, `page_alloc.shuffle=1`,
+  `randomize_kstack_offset=on`, `vsyscall=none`, `debugfs=off`, `init_on_alloc=1`
+  (the one non-free item, roughly 1%, and mainstream distro default; we skip the
+  expensive `init_on_free`).
+- **Module blacklist:** dead network protocols and museum filesystems (dccp, sctp,
+  rds, tipc, ax25, cramfs, jfs, hfs). Free attack-surface removal. We do **not**
+  set `security.lockKernelModules` (breaks hotplug).
+- **`security.protectKernelImage = true`.**
+- **Kept deliberately on:** unprivileged user namespaces (the browser sandbox,
+  Podman, and Flatpak need them; disabling them is a net security regression),
+  SMT, `mitigations=auto`, the default kernel, the default allocator.
+- **`services.fwupd`:** firmware updates from LVFS are real endpoint security
+  (UEFI CVEs) and were already on the recommendations backlog.
+- **Weekly `nix store verify --all` timer:** re-hashes every store path against the
+  Nix DB and signatures. This is why AIDE/Tripwire are pointless here: the store
+  *is* the integrity database for the whole OS. Honest caveat: it detects drift and
+  corruption, not a root attacker who also rewrites the Nix DB. The remaining
+  integrity gap is `/boot`, and the answer to that is secure boot (Layer 6), not a
+  file checksummer.
+
+## Layer 3: outbound visibility (the LuLu itch)
+
+**OpenSnitch**, the direct LuLu equivalent: interactive outbound prompts, per-app
+rules, actively maintained (v1.8.0, Dec 2025), and the only app firewall with a
+first-class NixOS module (`services.opensnitch` with declarative rules, plus a Home
+Manager unit for the UI). eBPF process attribution, netfilter queue interception.
+
+Eyes-open caveats, so future-us is not surprised:
+
+- **Wayland jank is structural.** The Qt UI cannot self-raise under Wayland; prompt
+  popups can appear behind windows. The upstream workaround is forcing X11, which
+  does not exist on this niri session (no XWayland). So: rules are declared in Nix
+  for everything known, the UI is for the event log and occasional prompts, and the
+  daemon default stays `allow` (fail-open, visibility mode) until the rule set has
+  matured. A prompt firewall that can silently hide its prompt must not be
+  fail-closed.
+- **UDP throughput ceiling.** Interception queues nearly every UDP packet
+  (maintainer's own benchmark: ~120 Mb/s on default config), and browsers speak
+  QUIC. An early declared allow rule for the browser keeps HTTP/3 off the queue.
+  TCP is unaffected (only the first SYN is inspected).
+- **What it is for:** catching the surprise phone-home, the npm postinstall that
+  opens a socket, the app that has no business talking to the network. What it is
+  not: an exfiltration boundary (principle 2).
+
+Also-rans, for the record: Portmaster is alive under IVPN (the "Safing shut down"
+story is wrong; it was an acquisition, Dec 2024) but has no NixOS module and a
+heavier daemon. Objective Development shipped an official Little Snitch for Linux
+(Apr 2026), web UI neatly dodging the Wayland mess, but its root daemon is closed
+source, which violates principle 5. picosnitch (monitor-only, no blocking) is the
+fallback if OpenSnitch proves too janky in practice.
+
+## Layer 4: lightweight detection and forensics
+
+The fleet tools (Wazuh, Falco, Tracee) are all skipped, see the table below. What
+one machine actually needs is an answer to "did anything persist itself?" and a
+flight recorder for the day something does. On macOS this was BlockBlock; no Linux
+equivalent exists, so we compose one from parts:
+
+- **osquery** (`services.osquery`, ~10 lines): scheduled differential queries
+  against the persistence surfaces: crontabs, systemd units, startup items, kernel
+  modules, `authorized_keys`, `LD_PRELOAD` in process environments. The
+  differential logger means an empty diff is a clean bill of health and any new
+  line is worth reading. Self-capped by its watchdog (200 MB / 10% CPU); idle in
+  practice.
+- **auditd, trimmed** (`security.auditd` + `security.audit.rules`): a flight
+  recorder, not an alarm. Early `never` rules exclude read/write/futex (the stock
+  Neo23x0 ruleset taxes exactly what a compiler does; trimmed, the cost is low
+  single digits at worst), keep execve logging, privilege boundaries, and `-w`
+  watches on the user persistence paths: `~/.config/autostart`,
+  `~/.config/systemd/user`, shell rc files, crontabs, git hooks/template dirs,
+  `~/.npmrc`, pip config. `backlog_wait_time=0` so audit pressure drops events
+  instead of stalling builds. **LAUREL** on top turns the logs into greppable
+  enriched JSON; note the NixOS audit module has no audisp plugin support, so
+  LAUREL needs a small hand-rolled wiring, verify at execution time.
+- **The Nix home-field advantage:** Home Manager rc files are store symlinks. A
+  shell-rc implant must replace the symlink with a regular file, which makes "is
+  any managed dotfile suddenly a real file?" a one-line daily check that catches
+  the most common user-level persistence trick on Linux. Ships as a timer beside
+  the verify timer.
+- **Optional, off by default:** Tetragon standalone with its host policy library
+  (~2% overhead, JSON exec log, the only eBPF fleet tool with sane single-host
+  ergonomics) and LKRG (kernel runtime integrity, in nixpkgs). Both are
+  post-Phase-2 luxuries; neither blocks anything above.
+
+## Layer 5: supply-chain hygiene (aimed at the actual threat)
+
+The 2025 worm waves moved practitioner consensus toward dependency hygiene, not
+desktop sandboxing frameworks. All of this is config, not daemons:
+
+- **Node:** pnpm 10+ already refuses lifecycle scripts by default; set
+  `minimumReleaseAge` (24h+ cooldown; every major 2025 npm attack was caught and
+  yanked within hours). For npm itself: `ignore-scripts=true` and
+  `--min-release-age`. Declared via Home Manager.
+- **Python:** prefer `pip install --only-binary :all:` (no sdist code execution);
+  uv respects the same discipline.
+- **Nix itself:** substituters stay exactly `cache.nixos.org` (+
+  `nix-community.cachix.org` at most); trusting a cache key is trusting arbitrary
+  code into closures. Per-project caches go in `trusted-substituters` (opt-in per
+  invocation), never system-wide. Never widen `trusted-users`. Audit
+  `~/.local/share/nix/trusted-settings.json` once for keys accepted via
+  `accept-flake-config`. Review `flake.lock` diffs like lockfiles (they are), on
+  the monthly update cadence already in the backlog.
+- **Secrets in git:** promote the backlogged gitleaks/ripsecrets pre-commit hook
+  from policy to gate. Given the auto-commit-push agent workflow, this stops being
+  optional.
+- **Untrusted code runs contained:** Podman is already here; for quick
+  one-offs, bwrap/nixpak wrappers (no secrets mounted, no `~/.ssh`, deny-by-default
+  egress). Firejail is skipped on the setuid-root grounds below.
+- **The browser stays native and current.** Never Flatpak the browser (it trades
+  Chromium's excellent native sandbox for a weaker shim). "Current" rides the
+  rebuild cadence: on nixos-unstable, the flake update IS the browser security
+  patch channel, which is one more reason the monthly-or-better cadence matters.
+
+## Layer 6: boot chain (already staged, one detail added)
+
+Backup plan Phase 3 (disko, LUKS, TPM, lanzaboote, in that order, verifying boot
+between each) stands unchanged. Research adds confidence and one detail:
+
+- lanzaboote hit v1.0 (Dec 2025) and v1.1 (Jun 2026); field reports are
+  set-and-forget. Daily-driver ready.
+- LUKS alone leaves `/boot` writable by an evil maid; secure boot with our own keys
+  is what closes it. That was already the plan; now it has a citation.
+- **The added detail:** TPM2 auto-unlock bound only to PCR 7 is bypassable with
+  physical access. Enroll with a PIN (`systemd-cryptenroll --tpm2-with-pin=yes`) or
+  bind additional PCRs (7+11). Short PIN at boot beats typing a full passphrase and
+  actually resists the attack.
+- **USBGuard:** mature module, zero overhead, genuinely annoying on a desk full of
+  peripherals, and this machine does not travel. Skipped now; revisit the day this
+  config drives a laptop that leaves the house.
+
+## What we deliberately skip
+
+| Tool | Why |
+|---|---|
+| ClamAV | 60% detection of commodity malware in the one big empirical test, mostly Windows signatures, ~1.5 GB resident, and 14 parser CVEs patched Mar-Aug 2026 alone. Root process parsing attacker files: net attack surface. Would have caught none of the incident record. One-shot `clamscan` in a container if a file is ever bound for a Windows machine. |
+| Wazuh | An 8 GB SIEM stack to watch one machine's crontab. Fleet tool. |
+| Falco | Engine not in nixpkgs; default rules are container-oriented and fire on debuggers and dotfile greps. Packaging burden exceeds the value for one host. |
+| Tracee | Maintenance mode upstream; a stale security daemon on a fresh kernel is backwards. |
+| AIDE / Tripwire | `nix store verify` already checksums the OS against a signed database. |
+| rkhunter / chkrootkit | Signature lists from another decade, famous false-positive generators; not in nixpkgs. |
+| Hardened profile / kernel | Removed from NixOS 26.05 entirely; its costly pieces (SMT off, scudo, userns off) were wrong for a desktop anyway. |
+| firejail | setuid-root sandbox, a contradiction in terms (CVE-2022-31214 was a full local root). bwrap/nixpak do the same job unprivileged. |
+| SELinux | Still effectively unsupported on NixOS; the store cannot carry labels. |
+| Canary files | By the time one fires, encryption is running; recovery is the backup either way. Every FOSS canary tool found is dead or stale. |
+| fail2ban | No sshd on this box; nothing to ban. |
+
+## Performance ledger
+
+| Layer | Cost |
+|---|---|
+| sysctls, kernel params, blacklist | ~0 (`init_on_alloc` ~1%, distro-default elsewhere) |
+| fwupd, verify + symlink timers | 0 steady-state; periodic I/O bursts |
+| OpenSnitch | ~0 on TCP (first SYN only); UDP ceiling dodged with a browser QUIC rule |
+| osquery | watchdog-capped 200 MB / 10%; idle in practice |
+| auditd trimmed + LAUREL | low single digits worst case on exec-heavy builds; measure with a before/after `make -j` |
+| Everything skipped | the budget stays spent on nothing: SMT on, mitigations auto, default kernel, no resident scanner |
+
+## Execution phases
+
+Each phase is one commit-and-rebuild, verified before the next. Feature modules land
+under `modules/features/security/` with `my.security.*` options, per the paradigm.
+
+- **Phase 0, now, rides the backup plan:** the Layer 1 amendments. The B2 keys get
+  created delete-less, the lifecycle rule goes to 30 days, retention flips to
+  `--keep-within`, prune leaves the machine. This is a handoff to the backup work
+  in flight, not a new module.
+- **Phase 1, free hardening:** `security/hardening.nix` (sysctls, params,
+  blacklist, protectKernelImage), `security/fwupd.nix`, `security/store-verify.nix`
+  (verify timer + the HM symlink-drift check). Verify: rebuild, reboot, debugger
+  and perf edges confirmed livable.
+- **Phase 2, supply chain:** pnpm/npm/pip settings in the dev layer, substituter
+  audit, gitleaks pre-commit hook. Cheapest phase, aimed at the documented threat.
+- **Phase 3, OpenSnitch:** `security/opensnitch.nix`, visibility mode, declared
+  rules for the known fleet (browser QUIC early), HM UI unit. Live with it two
+  weeks before any tightening.
+- **Phase 4, detection:** `security/osquery.nix` (persistence query pack),
+  `security/auditd.nix` (trimmed rules + LAUREL wiring). Verify with a build
+  benchmark and one deliberate canary test (PANIX, the attack-side persistence
+  toolkit, doubles as the detection validator).
+- **Phase 5, optional luxuries, unscheduled:** Tetragon, LKRG, nixpak wrappers for
+  anything that starts feeling risky, btrfs decision at disko time, USBGuard on a
+  future laptop.
+
+## Better than the Mac was?
+
+Yes, where it counts, with one honest regression. The Mac stack (LuLu, BlockBlock,
+KnockKnock) was visibility bolted onto an opaque OS. Here the OS itself is the
+control: the entire system is a signed, checksummed, git-reviewed artifact
+(`nix store verify` is KnockKnock for the whole OS), persistence surfaces are
+enumerable and mostly symlinks into a read-only store, recovery is an undeletable
+offsite history instead of Time Machine on the same desk, and the LuLu equivalent
+exists with declarative rules. The regression: Linux has no code signing or app
+notarization, so no outbound firewall here can promise what LuLu promises on macOS.
+That gap is structural, and the mitigation is everything else in this plan.
+
+## Sources
+
+The load-bearing ones; research threads were compiled 2026-08-08.
+
+- Threat record: [Shai-Hulud](https://www.wiz.io/blog/shai-hulud-npm-supply-chain-attack) and [second wave](https://securitylabs.datadoghq.com/articles/shai-hulud-2.0-npm-worm/); [PyPI litellm incident report](https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/); [Arch AUR incident](https://archlinux.org/news/active-aur-malicious-packages-incident/); [GlassWorm](https://www.koi.ai/blog/glassworm-first-self-propagating-worm-using-invisible-code-hits-openvsx-marketplace); [tj-actions](https://www.wiz.io/blog/github-action-tj-actions-changed-files-supply-chain-attack-cve-2025-30066); [Google zero-day trends](https://cloud.google.com/blog/topics/threat-intelligence/2024-zero-day-trends).
+- AV: [Splunk ClamAV detection study](https://www.splunk.com/en_us/blog/security/how-good-is-clamav-at-detecting-commodity-malware.html); [ClamAV advisories](https://blog.clamav.net/).
+- Backups: [restic B2 hide fallback PR #2398](https://github.com/restic/restic/pull/2398); [Object Lock issue #2202](https://github.com/restic/restic/issues/2202); [append-only B2 walkthrough](https://medium.com/@benjamin.ritter/how-to-do-ransomware-resistant-backups-properly-with-restic-and-backblaze-b2-e649e676b7fa); [fake-snapshot rotation thread](https://forum.restic.net/t/is-a-safe-forget-command-possible-when-the-append-only-client-was-compromised/4543); [CISA ransomware guide](https://www.cisa.gov/stopransomware/ransomware-guide).
+- NixOS: [hardened profile deprecation](https://discourse.nixos.org/t/proposal-to-deprecate-the-hardened-profile/63081); [NixOS hardening wiki](https://wiki.nixos.org/wiki/NixOS_Hardening); [nix store verify](https://nix.dev/manual/nix/2.28/command-ref/new-cli/nix3-store-verify); [cache trust](https://garnix.io/blog/stop-trusting-nix-caches/); [lanzaboote releases](https://github.com/nix-community/lanzaboote/releases); [TPM2 unlock bypass](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/).
+- Tools: [OpenSnitch](https://github.com/evilsocket/opensnitch) and its [UDP benchmark](https://github.com/evilsocket/opensnitch/discussions/1104) and [Wayland issues](https://github.com/evilsocket/opensnitch/wiki/GUI-known-problems); [osquery](https://osquery.readthedocs.io/en/stable/); [Neo23x0 auditd perf issue](https://github.com/Neo23x0/auditd/issues/122); [LAUREL](https://github.com/threathunters-io/laurel); [Tetragon benchmarks](https://www.infoq.com/news/2023/11/kubernetes-ebpf-tetragon/); [Elastic persistence primer](https://www.elastic.co/security-labs/primer-on-persistence-mechanisms); [PANIX](https://github.com/Aegrah/PANIX); [pnpm supply-chain settings](https://pnpm.io/supply-chain-security).
