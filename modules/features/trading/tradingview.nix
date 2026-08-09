@@ -13,7 +13,7 @@
 # launcher path too: the package's .desktop Exec is a bare "tradingview %U", resolved via
 # PATH to this wrapped bin.
 {
-  flake.modules.homeManager.tradingview =
+  flake.modules.homeManager.trading =
     {
       osConfig,
       lib,

@@ -23,7 +23,7 @@
 # Per-monitor display scale (e.g. 150% on a 4K panel) is deliberately NOT set here: it is
 # hardware-specific and GNOME stores it in ~/.config/monitors.xml, which stays runtime state.
 {
-  flake.modules.homeManager.gnome-dconf =
+  flake.modules.homeManager.gnome =
     { osConfig, lib, ... }:
     let
       onGnome = (osConfig.my.desktop.environment or "gnome") == "gnome";

@@ -12,7 +12,7 @@
 # "attribute missing". null there means "set no wallpaper" (standalone targets a non-NixOS,
 # non-GNOME host), and the mkIf drops the block entirely. See the convention in README.md §6.
 {
-  flake.modules.homeManager.gnome-background =
+  flake.modules.homeManager.gnome =
     { osConfig, lib, ... }:
     let
       onGnome = (osConfig.my.desktop.environment or "gnome") == "gnome";

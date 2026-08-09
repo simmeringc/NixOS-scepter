@@ -12,7 +12,7 @@
 # Gated on the Plasma desktop, so it is inert under GNOME. osConfig reads use `or` defaults
 # for the standalone Home Manager path, same reason as gnome-dconf.nix (README.md §5.4, §6).
 {
-  flake.modules.homeManager.plasma =
+  flake.modules.homeManager.kde =
     { osConfig, lib, ... }:
     let
       onPlasma = (osConfig.my.desktop.environment or "gnome") == "plasma";
