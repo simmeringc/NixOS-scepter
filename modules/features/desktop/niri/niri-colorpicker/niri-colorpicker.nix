@@ -17,8 +17,11 @@
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
       # Patch touches only src/*.rs, so the vendored cargo deps hash is unaffected.
+      # gtk4-layer-shell is linked via direct FFI in the patch (overlay-layer picker
+      # surface), deliberately not via the binding crate, which would change Cargo.lock.
       eyedropper = pkgs.eyedropper.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./eyedropper-builtin-loupe-picker.patch ];
+        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.gtk4-layer-shell ];
       });
     in
     {

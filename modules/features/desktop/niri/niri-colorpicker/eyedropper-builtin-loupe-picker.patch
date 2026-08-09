@@ -121,10 +121,10 @@ index 88c40f0..f6f431a 100644
 +pub mod screen_picker;
 diff --git a/src/widgets/screen_picker.rs b/src/widgets/screen_picker.rs
 new file mode 100644
-index 0000000..a9c8437
+index 0000000..f77846c
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,316 @@
 +use ashpd::zbus;
 +use futures::channel::oneshot;
 +use gtk::gdk;
@@ -141,6 +141,49 @@ index 0000000..a9c8437
 +const LOUPE_RADIUS: f64 = 75.0;
 +/// Magnification: logical pixels drawn per captured physical pixel.
 +const LOUPE_ZOOM: f64 = 12.0;
++
++mod layer_shell {
++    //! Minimal FFI to gtk4-layer-shell, enough to put the picker on the overlay
++    //! layer. Linked directly instead of through the binding crate so the patch does
++    //! not touch Cargo.lock (which would invalidate the vendored dependency hash).
++    use gtk::glib;
++    use gtk::glib::translate::ToGlibPtr;
++
++    #[link(name = "gtk4-layer-shell")]
++    unsafe extern "C" {
++        fn gtk_layer_is_supported() -> glib::ffi::gboolean;
++        fn gtk_layer_init_for_window(window: *mut gtk::ffi::GtkWindow);
++        fn gtk_layer_set_layer(window: *mut gtk::ffi::GtkWindow, layer: std::ffi::c_int);
++        fn gtk_layer_set_anchor(
++            window: *mut gtk::ffi::GtkWindow,
++            edge: std::ffi::c_int,
++            anchor: glib::ffi::gboolean,
++        );
++        fn gtk_layer_set_exclusive_zone(window: *mut gtk::ffi::GtkWindow, zone: std::ffi::c_int);
++        fn gtk_layer_set_keyboard_mode(window: *mut gtk::ffi::GtkWindow, mode: std::ffi::c_int);
++    }
++
++    pub fn supported() -> bool {
++        unsafe { gtk_layer_is_supported() != 0 }
++    }
++
++    /// Overlay layer, anchored to all edges, exclusive keyboard: an instant
++    /// fullscreen overlay outside the compositor's window layout, so no open
++    /// animation and nothing inserted into the tiling layout.
++    pub fn setup_overlay(window: &gtk::Window) {
++        let stash = window.to_glib_none();
++        let ptr: *mut gtk::ffi::GtkWindow = stash.0;
++        unsafe {
++            gtk_layer_init_for_window(ptr);
++            gtk_layer_set_layer(ptr, 3); // GTK_LAYER_SHELL_LAYER_OVERLAY
++            for edge in 0..4 {
++                gtk_layer_set_anchor(ptr, edge, 1);
++            }
++            gtk_layer_set_exclusive_zone(ptr, -1); // cover bars and other exclusive zones
++            gtk_layer_set_keyboard_mode(ptr, 1); // GTK_LAYER_SHELL_KEYBOARD_MODE_EXCLUSIVE
++        }
++    }
++}
 +
 +/// Grab a frame of the whole screen by calling the compositor's
 +/// org.gnome.Shell.Screenshot D-Bus interface directly. Compositors such as niri (and
@@ -183,18 +226,13 @@ index 0000000..a9c8437
 +    (bytes[offset], bytes[offset + 1], bytes[offset + 2])
 +}
 +
-+/// Draw the frozen frame with a magnifying loupe centered on the pointer.
-+fn draw_frame(cr: &gtk::cairo::Context, pixbuf: &Pixbuf, w: i32, h: i32, pointer: (f64, f64)) {
++/// Draw the magnifying loupe centered on the pointer. The frozen frame itself is a
++/// GPU-composited texture underneath (gtk::Picture); only this small overlay redraws
++/// on pointer motion.
++fn draw_loupe(cr: &gtk::cairo::Context, pixbuf: &Pixbuf, w: i32, h: i32, pointer: (f64, f64)) {
 +    let (cx, cy) = pointer;
 +    let sx = pixbuf.width() as f64 / w as f64;
 +    let sy = pixbuf.height() as f64 / h as f64;
-+
-+    // The frozen frame, scaled from physical to logical pixels.
-+    let _ = cr.save();
-+    cr.scale(1.0 / sx, 1.0 / sy);
-+    cr.set_source_pixbuf(pixbuf, 0.0, 0.0);
-+    let _ = cr.paint();
-+    let _ = cr.restore();
 +
 +    // Before the pointer has entered the window there is nothing to magnify.
 +    if cx < 0.0 {
@@ -298,6 +336,9 @@ index 0000000..a9c8437
 +async fn pick_screen_color_inner() -> Result<Option<Color>, String> {
 +    let path = screenshot_frame().await?;
 +    let pixbuf = Pixbuf::from_file(&path).map_err(|err| err.to_string())?;
++    // The frame as a texture for GSK: the compositor blits it on the GPU instead of
++    // cairo re-painting the full frame in software on every pointer move.
++    let texture = gdk::Texture::from_filename(&path).map_err(|err| err.to_string())?;
 +    let _ = std::fs::remove_file(&path);
 +
 +    let (sender, receiver) = oneshot::channel::<Option<Color>>();
@@ -306,15 +347,19 @@ index 0000000..a9c8437
 +    let pointer = Rc::new(Cell::new((-1.0_f64, -1.0_f64)));
 +
 +    let window = gtk::Window::builder().decorated(false).build();
++    let picture = gtk::Picture::for_paintable(&texture);
 +    let area = gtk::DrawingArea::new();
-+    window.set_child(Some(&area));
++    let overlay = gtk::Overlay::new();
++    overlay.set_child(Some(&picture));
++    overlay.add_overlay(&area);
++    window.set_child(Some(&overlay));
 +    // Hide the pointer: the loupe itself marks the hovered pixel.
 +    area.set_cursor(gdk::Cursor::from_name("none", None).as_ref());
 +
 +    let pixbuf_draw = pixbuf.clone();
 +    let pointer_draw = pointer.clone();
 +    area.set_draw_func(move |_, cr, w, h| {
-+        draw_frame(cr, &pixbuf_draw, w, h, pointer_draw.get());
++        draw_loupe(cr, &pixbuf_draw, w, h, pointer_draw.get());
 +    });
 +
 +    let motion = gtk::EventControllerMotion::new();
@@ -384,7 +429,14 @@ index 0000000..a9c8437
 +        });
 +    }
 +
-+    window.fullscreen();
++    // A layer-shell overlay appears instantly above everything with no window-open
++    // animation or layout insertion; a fullscreen window is the fallback for
++    // compositors without the protocol (e.g. GNOME).
++    if layer_shell::supported() {
++        layer_shell::setup_overlay(&window);
++    } else {
++        window.fullscreen();
++    }
 +    window.present();
 +
 +    Ok(receiver.await.unwrap_or(None))
