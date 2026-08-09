@@ -1,8 +1,9 @@
 # backup-encryption-plan_08-08-26.md: backup, sync, and encryption plan
 
-_Snapshot: 2026-08-08. Status: agreed plan, not yet executed. This is the committed
-design for the backup/encryption endgame; the staged order in `README.md` §7 gets
-amended when Phase 1 lands._
+_Snapshot: 2026-08-08. Status: Phase 1 LANDED 2026-08-08 (sops backbone live; restic +
+rclone modules scaffolded-disabled in the host pending the Phase 0 B2 credentials).
+README §7.4 carries the amended order. Next action: Phase 0, then flip the two
+`my.services.*` toggles in `modules/hosts/nixos.nix`._
 
 ## Goal
 

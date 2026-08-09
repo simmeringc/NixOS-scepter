@@ -30,6 +30,14 @@
         # The backup layer's credentials ride on it. See docs/backup-encryption-plan_08-08-26.md.
         my.security.sops.enable = true;
 
+        # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
+        # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
+        # plan: create the two buckets + scoped keys, then `sops secrets/secrets.yaml`
+        # and replace the REPLACE_WITH_* values). Flip both to true in the same commit
+        # as nothing else; first restic run initializes the repos, then test-restore.
+        my.services.restic.enable = false; # Tier 1: documents hourly + home nightly to B2
+        my.services.rcloneMedia.enable = false; # Tier 2: crypt-encrypted media bucket at ~/media
+
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
         # lightweight container tier. See modules/features/virtualization/.
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
