@@ -1,5 +1,5 @@
 diff --git a/src/application.rs b/src/application.rs
-index b3ab850..e60acfe 100644
+index b3ab850..ab7929c 100644
 --- a/src/application.rs
 +++ b/src/application.rs
 @@ -29,7 +29,10 @@ mod imp {
@@ -14,15 +14,27 @@ index b3ab850..e60acfe 100644
  
      #[glib::object_subclass]
      impl ObjectSubclass for App {
-@@ -50,6 +53,7 @@ mod imp {
+@@ -49,7 +52,18 @@ mod imp {
+                 .obj()
                  .active_window()
                  .unwrap_or_else(|| AppWindow::new(&self.obj()).into());
-             window.present();
-+            self.obj().trigger_startup_pick();
+-            window.present();
++
++            // For a --pick launch, pick before the first present: presenting first
++            // would put the app window into the grabbed frame, covering the target.
++            if self.obj().imp().pick_on_startup.take() {
++                let window = window.downcast::<AppWindow>().unwrap();
++                glib::MainContext::default().spawn_local(async move {
++                    window.pick_color().await;
++                    window.present();
++                });
++            } else {
++                window.present();
++            }
          }
  
          fn startup(&self) {
-@@ -103,13 +107,52 @@ glib::wrapper! {
+@@ -103,13 +117,42 @@ glib::wrapper! {
  impl App {
      #[allow(clippy::new_without_default)]
      pub fn new() -> Self {
@@ -64,30 +76,25 @@ index b3ab850..e60acfe 100644
 +        });
 +
 +        app
-+    }
-+
-+    /// Fire a screen pick if one was requested via the --pick command line flag.
-+    fn trigger_startup_pick(&self) {
-+        if self.imp().pick_on_startup.take() {
-+            let window = self.active_app_window();
-+            glib::MainContext::default().spawn_local(async move {
-+                window.pick_color().await;
-+            });
-+        }
      }
  
      fn active_app_window(&self) -> AppWindow {
-@@ -132,6 +175,17 @@ impl App {
+@@ -132,6 +175,22 @@ impl App {
              })
              .build();
  
 +        // Pick a color from the screen (the remote target of `eyedropper --pick`)
 +        let action_pick_color = gio::ActionEntry::builder("pick-color")
 +            .activate(|app: &Self, _, _| {
-+                app.activate();
-+                let window = app.active_app_window();
++                // Pick without raising the window first, for the same reason as the
++                // --pick startup path: a raised window would end up in the frame.
++                let window = app
++                    .active_window()
++                    .and_downcast::<AppWindow>()
++                    .unwrap_or_else(|| AppWindow::new(app));
 +                glib::MainContext::default().spawn_local(async move {
 +                    window.pick_color().await;
++                    window.present();
 +                });
 +            })
 +            .build();
@@ -95,7 +102,7 @@ index b3ab850..e60acfe 100644
          // Preferences
          let action_preferences = gio::ActionEntry::builder("preferences")
              .activate(|app: &Self, _, _| {
-@@ -165,6 +219,7 @@ impl App {
+@@ -165,6 +224,7 @@ impl App {
          self.add_action_entries([
              action_clear_history,
              action_random_color,
@@ -114,10 +121,10 @@ index 88c40f0..f6f431a 100644
 +pub mod screen_picker;
 diff --git a/src/widgets/screen_picker.rs b/src/widgets/screen_picker.rs
 new file mode 100644
-index 0000000..6182469
+index 0000000..a9c8437
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,264 @@
 +use ashpd::zbus;
 +use futures::channel::oneshot;
 +use gtk::gdk;
@@ -263,6 +270,12 @@ index 0000000..6182469
 +    }
 +}
 +
++thread_local! {
++    /// Guards against overlapping picks: a second request while the picker is open
++    /// would freeze a frame of the first picker and stack windows.
++    static PICK_IN_PROGRESS: Cell<bool> = const { Cell::new(false) };
++}
++
 +/// Pick a color from the screen with a built-in magnifying picker.
 +///
 +/// The screen is captured once and shown frozen in a fullscreen window with a zoom
@@ -273,6 +286,16 @@ index 0000000..6182469
 +/// possible (no org.gnome.Shell.Screenshot provider), so the caller can fall back to
 +/// the portal picker.
 +pub async fn pick_screen_color() -> Result<Option<Color>, String> {
++    if PICK_IN_PROGRESS.with(Cell::get) {
++        return Ok(None);
++    }
++    PICK_IN_PROGRESS.with(|flag| flag.set(true));
++    let result = pick_screen_color_inner().await;
++    PICK_IN_PROGRESS.with(|flag| flag.set(false));
++    result
++}
++
++async fn pick_screen_color_inner() -> Result<Option<Color>, String> {
 +    let path = screenshot_frame().await?;
 +    let pixbuf = Pixbuf::from_file(&path).map_err(|err| err.to_string())?;
 +    let _ = std::fs::remove_file(&path);
