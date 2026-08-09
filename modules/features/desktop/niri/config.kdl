@@ -140,15 +140,15 @@ binds {
 
     // CleanShot-X-style capture on the Caps/Hyper key 1-6. Caps = Ctrl+Alt+Shift+Super
     // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<n>; the capture scripts live in
-    // desktop/niri/niri-screencapture.nix, the color picker in niri-colorpicker.nix. The extra
-    // modifiers keep these clear of the plain Mod+1..4 workspace binds. Editor captures save to
-    // ~/Pictures/Screenshots; recordings to ~/Videos.
+    // desktop/niri/niri-screencapture.nix, the color picker app in niri-colorpicker.nix. The
+    // extra modifiers keep these clear of the plain Mod+1..4 workspace binds. Editor captures
+    // save to ~/Pictures/Screenshots; recordings to ~/Videos.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
     Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="OCR region to clipboard [Hyper+2]" { spawn "shot-ocr"; }
     Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+3]" { spawn "shot-region-edit"; }
     Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+4]" { spawn "shot-screen-edit"; }
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screen recording: start/stop [Hyper+5]" { spawn "screenrec-toggle"; }
-    Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Color picker: pixel hex to clipboard [Hyper+6]" { spawn "color-pick"; }
+    Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Color picker: Eyedropper [Hyper+6]" { spawn "eyedropper"; }
 
     // #"Windows"
 
