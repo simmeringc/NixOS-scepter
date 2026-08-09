@@ -1,6 +1,14 @@
 # sRGB color management on niri: results, retrospective, and handoff
 
-> **Status: WORKING (2026-08-08).** The v2 clamp is live and verified: the §11.1 probe
+> **Status: REGRESSED (2026-08-08 evening) — scanout-dead boot, pickup procedure in
+> §11.3.** The 15:00 boot stores every color prop correctly (contents verified
+> byte-exact by blob decode) but the hardware applies none of them: clamp, night
+> light, and even a ctm-swap probe are all invisible. Same generation, kernel, and
+> driver as the working 03:06 boot, so the trigger is a runtime event. The mode file
+> is deliberately left at `ctm-swap` so the next boot self-reports (swapped desktop
+> at login = scanout works). Everything below this line was true on the 03:06 boot.
+>
+> **Status earlier that day: WORKING (2026-08-08).** The v2 clamp is live and verified: the §11.1 probe
 > session passed (CTM, CRTC DEGAMMA, and the GAMMA_LUT composition all reach scanout), the
 > off/clamp A/B shows a clear desktop-wide desaturation, and the steady state is `clamp`
 > mode. The July clobber theory was REFUTED live (REGAMMA has priority over GAMMA_LUT, see
@@ -437,3 +445,64 @@ The finale and A/B:
   clobber explanation is dead (§11 findings), and the warm tint was never reported missing
   in July, so the likely suspect is that v1's REGAMMA write never got live in the first
   place.
+
+### §11.3 Regression (2026-08-08 evening): scanout-dead boot, bisect pending
+
+Hours after §11.2, the machine rebooted (15:00:41) and the clamp went visually dead.
+Caught via a Mac-vs-NixOS side-by-side: the desktop rendered teal (this panel's native
+green primary 0.280/0.674 is cyan-shifted vs sRGB green, so *uncorrected* green reads
+teal) and showed no night-light warmth despite `wlsunset -t 3100` running.
+
+**Evidence chain, all verified live on the broken boot:**
+
+- Patched niri running (PID 2515 since 15:01:06); journal shows the user's off/clamp
+  toggles at 17:46–17:47 applying cleanly (`applying mode Off` / `Clamp`, `CTM set`,
+  `DEGAMMA Decode`, `REGAMMA Clear`).
+- Card drift this boot: NVIDIA = **card3** (DP-3 → CRTC obj **62**, ACTIVE, 4K@60);
+  card1 = vkms parking output (niri-desktops feature); card2 = AMD iGPU; card0 =
+  simple-framebuffer. The journal's `missing CTM property` spam is the clamp probing
+  the vkms surface — harmless.
+- Blob decode on CRTC 62 (GETPROPBLOB `0xC01064AC`, no master needed): CTM blob 159 =
+  the §8 matrix **byte-exact**; DEGAMMA 161 = clean sRGB decode; GAMMA 157 = sRGB OETF
+  composed with the 3100K ramp (B/R endpoint 0.412). Software layer 100% correct.
+- Screen shows none of it, and **`ctm-swap` produced NO red/blue swap.** Hardware is
+  ignoring legacy-set CRTC color props wholesale. Read-back lies (the §3 lesson, third
+  time now).
+- **Both boots ran the identical generation** (`08h08m42s`, label timestamps are UTC =
+  02:08 local; same `init=` cmdline, kernel 6.18.35, driver 595.80). The 03:06 boot
+  passed every probe visibly; the 15:00 boot is deaf. So: not an update — a runtime
+  event this boot.
+
+**Suspects (in order):**
+
+1. The 15:44 `nixos-rebuild switch` churn: `vkms-late` was stopped and restarted,
+   ripping the vkms DRM device out from under live niri and reinserting it
+   (Noctalia/swaybg restarted at the same moment).
+2. LG DP input hot-swapping to the Mac and back during the comparison session (DP
+   re-link; the patch re-applies only at surface build and VT resume — there is no
+   hotplug/connector-change re-apply hook).
+
+**State at reboot:** `~/.config/niri/srgb-clamp-mode` deliberately contains
+**`ctm-swap`**, so the next login self-reports.
+
+**Pickup procedure (next session, after reboot):**
+
+1. Log in. **Desktop red/blue-swapped?** → clean-boot scanout works; the install is
+   fine. `echo clamp > ~/.config/niri/srgb-clamp-mode` + VT hop to restore, confirm
+   the desaturation and warmth are back, then bisect:
+   a. Switch the LG input to the Mac and back, VT hop, check the clamp is still
+      visible. If dead → hotplug is the killer; fix = re-apply CTM/LUTs on connector
+      change events in the patch.
+   b. `sudo systemctl restart vkms-late`, VT hop, check again. If dead → the vkms
+      device churn is the killer; fix = guard vkms-late against restart-on-switch
+      (`restartIfChanged = false` or equivalent) and/or the same hotplug re-apply.
+2. **Desktop normal (no swap)?** → clean boot is also dead now; runtime-event theory
+   weakens. Next: full monitor power-cycle (mains, not standby), re-probe; check
+   `journalctl -b 0 | grep srgb-clamp` for apply errors; compare boot journals
+   against the working 03:06 boot (`journalctl -b -N`); consider driver-state
+   corruption that survives warm reboots (cold boot).
+3. Quick tells for any future boot: cold-looking screen while wlsunset runs at 3100K
+   = props dead (clamp and night light share the pipeline and die together).
+   Blob-decode recipe: python via `DRM_IOCTL_MODE_GETPROPBLOB` on `/dev/dri/cardN`
+   (find NVIDIA card via `/dev/dri/by-path/*01:00.0-card`), CRTC props from
+   `nix run nixpkgs#drm_info`.
