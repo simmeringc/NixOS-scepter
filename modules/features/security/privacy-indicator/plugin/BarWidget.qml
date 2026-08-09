@@ -1,7 +1,8 @@
 // Bar widget: the privacy dot. Hidden while nothing is listening; when the mic or camera
-// goes live it appears as a red capsule with the relevant icon(s) and the program's name,
-// macOS-style. Click toggles the detail popup (owned by Main.qml). State comes from
-// Main.qml via pluginApi.mainInstance.
+// goes live it appears as a red capsule with the relevant icon(s) only, no text: which
+// program is capturing is deliberately kept out of the bar (decided 08-09-26) and lives
+// in the click-detail popup (owned by Main.qml). State comes from Main.qml via
+// pluginApi.mainInstance.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -46,12 +47,6 @@ Rectangle {
       visible: root.main !== null && root.main.camActive
       color: Color.mError
       pointSize: Style.fontSizeM
-      anchors.verticalCenter: parent.verticalCenter
-    }
-    NText {
-      text: root.main ? root.main.summary() : ""
-      visible: text !== ""
-      color: hoverArea.containsMouse ? Color.mOnHover : Color.mOnSurface
       anchors.verticalCenter: parent.verticalCenter
     }
   }

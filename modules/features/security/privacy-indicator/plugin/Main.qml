@@ -86,14 +86,6 @@ Item {
     detailModel = rows;
   }
 
-  // Short label for the bar: the first app, plus "+N" when several are active.
-  function summary() {
-    var apps = (micApps || []).concat(camApps || []);
-    if (apps.length === 0)
-      return "";
-    return apps.length === 1 ? apps[0] : apps[0] + " +" + (apps.length - 1);
-  }
-
   // Poll the backend. Process resets running=false on exit; the timer restarts it.
   Process {
     id: poller
