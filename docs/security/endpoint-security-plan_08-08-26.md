@@ -2,7 +2,7 @@
 
 _Snapshot: 2026-08-08. Status: agreed plan, not yet executed. Part 1 of the
 security plan (part 2, the update lifecycle, sits beside this file). Companion to
-`../backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
+`../backups/backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
 ## Verdict first

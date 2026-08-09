@@ -6,7 +6,7 @@
 # nixos side decrypts the rclone config for the user, homeManager side runs the mount
 # as a user service, plus a small Thunar-visibility oneshot (sidebar bookmark + cloud
 # emblem) that lives here because it is this mount's UX, not a separate concern.
-# See docs/backup-encryption-plan_08-08-26.md.
+# See docs/backups/backup-encryption-plan_08-08-26.md.
 {
   flake.modules.nixos.rclone-media =
     { config, lib, ... }:

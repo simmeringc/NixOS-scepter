@@ -24,7 +24,7 @@
 
     # Encrypted secrets inside this (public) repo: sops + age. The backbone for the
     # backup layer's credentials (see modules/features/security/sops.nix and
-    # docs/backup-encryption-plan_08-08-26.md). Landed ahead of disko, deliberately:
+    # docs/backups/backup-encryption-plan_08-08-26.md). Landed ahead of disko, deliberately:
     # backups must exist before the disk-wipe reinstall (README.md §7).
     sops-nix = {
       url = "github:Mic92/sops-nix";

@@ -27,7 +27,7 @@
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
 
         # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
-        # The backup layer's credentials ride on it. See docs/backup-encryption-plan_08-08-26.md.
+        # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
         my.security.sops.enable = true;
 
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
