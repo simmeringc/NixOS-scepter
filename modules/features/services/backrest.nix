@@ -1,5 +1,6 @@
 # Backrest: FOSS web dashboard for restic (snapshot browser, one-click restore,
-# manual runs) at http://localhost:9898. VIEWER ONLY in this setup: the schedule and
+# manual runs) at http://localhost:9898, socket-activated: it spins up on first
+# visit and back down after 10 idle minutes. VIEWER ONLY in this setup: the schedule and
 # retention live declaratively in restic.nix, so never create Backrest "plans" for
 # these repos, or two schedulers will fight over the same repositories (Backrest
 # plans would also prune by their own rules). Repo connections are configured once
@@ -36,8 +37,18 @@
     # `or false` so the standalone homeConfigurations output (§5.4), whose osConfig
     # stub only defines my.roles, still evaluates.
     lib.mkIf (osConfig.my.services.backrest.enable or false) {
+      # On-demand, not resident: nothing runs until the first visit to :9898. A
+      # socket unit owns the public port; the first connection starts a proxy, the
+      # proxy pulls up Backrest (on the internal port below), and when the proxy has
+      # seen no connections for 10 minutes it exits, taking Backrest down with it
+      # (StopWhenUnneeded). The daemon is a dashboard, so it earns CPU/RAM only
+      # while a browser is actually looking at it.
       systemd.user.services.backrest = {
-        Unit.Description = "Backrest web UI for restic (localhost:9898)";
+        Unit = {
+          Description = "Backrest web UI for restic (behind backrest-proxy on localhost:9898)";
+          # Stop again once the proxy (the only unit that Requires us) is gone.
+          StopWhenUnneeded = true;
+        };
         Service = {
           # B2 credentials for any restic process Backrest spawns; the repo password
           # is referenced by path. In the UI, add each repo (b2:<bucket>:documents,
@@ -45,10 +56,10 @@
           EnvironmentFile = "/run/secrets/restic/b2-env";
           Environment = [
             "RESTIC_PASSWORD_FILE=/run/secrets/restic/password"
-            # Loopback-only bind: the UI is for this machine (no auth configured, so
-            # it must never listen beyond localhost; revisit if it should serve the
-            # tailnet, which would want Backrest's auth enabled).
-            "BACKREST_PORT=127.0.0.1:9898"
+            # Internal port, loopback only; the socket below is the real front door
+            # on 9898. No auth configured, so neither may ever listen beyond
+            # localhost (revisit both if this should serve the tailnet).
+            "BACKREST_PORT=127.0.0.1:9897"
             # Pin restic to the nixpkgs package; otherwise Backrest downloads its own
             # binary at runtime, which is exactly the impurity Nix exists to avoid.
             "BACKREST_RESTIC_COMMAND=${pkgs.restic}/bin/restic"
@@ -57,7 +68,28 @@
           Restart = "on-failure";
           RestartSec = 10;
         };
-        Install.WantedBy = [ "default.target" ];
+        # No Install section: only ever started by backrest-proxy.
+      };
+
+      # The activation shim: socket-started, forwards 9898 -> 9897, exits when idle.
+      systemd.user.services.backrest-proxy = {
+        Unit = {
+          Description = "socket-activated proxy that spins Backrest up on demand";
+          Requires = [ "backrest.service" ];
+          After = [ "backrest.service" ];
+        };
+        Service = {
+          # Backrest signals no readiness, so wait for its port before forwarding
+          # the first (already-accepted) connection; otherwise the first click in a
+          # browser races the daemon's startup and loses.
+          ExecStartPre = ''${pkgs.bash}/bin/bash -c 'for _ in $(seq 50); do ${pkgs.curl}/bin/curl -sf -o /dev/null http://127.0.0.1:9897 && exit 0; sleep 0.2; done; exit 1' '';
+          ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:9897";
+        };
+      };
+
+      systemd.user.sockets.backrest-proxy = {
+        Socket.ListenStream = "127.0.0.1:9898";
+        Install.WantedBy = [ "sockets.target" ];
       };
     };
 }

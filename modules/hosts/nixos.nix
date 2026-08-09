@@ -38,10 +38,11 @@
         my.services.restic.enable = false; # Tier 1: documents hourly + home nightly to B2
         my.services.rcloneMedia.enable = false; # Tier 2: crypt-encrypted media bucket at ~/media
 
-        # Restic dashboard at http://localhost:9898 (snapshot browser + restore). On
-        # already: it has no B2 dependency, the UI just shows no repos until Phase 0
-        # creds land and the repos are added in it. Viewer only; scheduling stays in
-        # restic.nix (see backrest.nix header for why plans must not be created there).
+        # Restic dashboard at http://localhost:9898 (snapshot browser + restore).
+        # On-demand: only a socket listens until the URL is visited, and the daemon
+        # exits after 10 idle minutes. Shows no repos until Phase 0 creds land and
+        # the repos are added in its UI. Viewer only; scheduling stays in restic.nix
+        # (see backrest.nix header for why plans must not be created there).
         my.services.backrest.enable = true;
 
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
