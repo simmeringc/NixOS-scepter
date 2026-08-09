@@ -303,7 +303,7 @@ new file mode 100644
 index 0000000..ddd8ef0
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,678 @@
+@@ -0,0 +1,700 @@
 +use futures::channel::oneshot;
 +use gtk::gdk;
 +use gtk::glib;
@@ -327,8 +327,12 @@ index 0000000..ddd8ef0
 +
 +/// Loupe radius in logical pixels.
 +const LOUPE_RADIUS: f64 = 75.0;
-+/// Magnification: logical pixels drawn per captured physical pixel.
-+const LOUPE_ZOOM: f64 = 12.0;
++/// Starting magnification: logical pixels drawn per captured physical pixel.
++const DEFAULT_ZOOM: f64 = 12.0;
++/// Scroll-zoom bounds, and the factor one wheel notch applies.
++const MIN_ZOOM: f64 = 2.0;
++const MAX_ZOOM: f64 = 64.0;
++const ZOOM_STEP: f64 = 1.3;
 +/// Size of the loupe widget box: the circle plus room for the hex label below.
 +const LOUPE_BOX_W: f64 = 2.0 * LOUPE_RADIUS + 20.0;
 +const LOUPE_BOX_H: f64 = 2.0 * LOUPE_RADIUS + 60.0;
@@ -620,6 +624,7 @@ index 0000000..ddd8ef0
 +    frame: &Frame,
 +    px: f64,
 +    py: f64,
++    zoom: f64,
 +) {
 +    let center_x = LOUPE_BOX_W / 2.0;
 +    let center_y = LOUPE_RADIUS + 10.0;
@@ -629,7 +634,7 @@ index 0000000..ddd8ef0
 +    cr.arc(center_x, center_y, LOUPE_RADIUS, 0.0, std::f64::consts::TAU);
 +    cr.clip();
 +    cr.translate(center_x, center_y);
-+    cr.scale(LOUPE_ZOOM, LOUPE_ZOOM);
++    cr.scale(zoom, zoom);
 +    cr.translate(-(px + 0.5), -(py + 0.5));
 +    let _ = cr.set_source_surface(surface, 0.0, 0.0);
 +    cr.source().set_filter(gtk::cairo::Filter::Nearest);
@@ -639,18 +644,18 @@ index 0000000..ddd8ef0
 +    // Center-pixel marker: white box with a black outline for visibility on any color.
 +    cr.set_line_width(1.0);
 +    cr.rectangle(
-+        center_x - LOUPE_ZOOM / 2.0,
-+        center_y - LOUPE_ZOOM / 2.0,
-+        LOUPE_ZOOM,
-+        LOUPE_ZOOM,
++        center_x - zoom / 2.0,
++        center_y - zoom / 2.0,
++        zoom,
++        zoom,
 +    );
 +    cr.set_source_rgb(1.0, 1.0, 1.0);
 +    let _ = cr.stroke();
 +    cr.rectangle(
-+        center_x - LOUPE_ZOOM / 2.0 - 1.0,
-+        center_y - LOUPE_ZOOM / 2.0 - 1.0,
-+        LOUPE_ZOOM + 2.0,
-+        LOUPE_ZOOM + 2.0,
++        center_x - zoom / 2.0 - 1.0,
++        center_y - zoom / 2.0 - 1.0,
++        zoom + 2.0,
++        zoom + 2.0,
 +    );
 +    cr.set_source_rgb(0.0, 0.0, 0.0);
 +    let _ = cr.stroke();
@@ -799,8 +804,8 @@ index 0000000..ddd8ef0
 +///
 +/// One output frame is captured via wlr-screencopy and shown frozen on a layer-shell
 +/// overlay with a zoom loupe following the pointer, like dedicated pickers such as
-+/// hyprpicker or macOS ColorSlurp. Left click picks, Escape or any other button
-+/// cancels.
++/// hyprpicker or macOS ColorSlurp. Left click picks, scrolling zooms the loupe,
++/// Escape or any other button cancels.
 +///
 +/// Returns `Ok(None)` if the user cancelled, and `Err` when capture is not possible
 +/// (no wlr-screencopy), so the caller can fall back to the portal picker.
@@ -848,6 +853,7 @@ index 0000000..ddd8ef0
 +    let (sender, receiver) = oneshot::channel::<Option<Color>>();
 +    let sender = Rc::new(RefCell::new(Some(sender)));
 +    let pointer = Rc::new(Cell::new((-1.0_f64, -1.0_f64)));
++    let zoom = Rc::new(Cell::new(DEFAULT_ZOOM));
 +
 +    let window = gtk::Window::builder().decorated(false).build();
 +    let picture = gtk::Picture::for_paintable(&texture);
@@ -867,6 +873,7 @@ index 0000000..ddd8ef0
 +
 +    let frame_draw = frame.clone();
 +    let pointer_draw = pointer.clone();
++    let zoom_draw = zoom.clone();
 +    let overlay_weak = overlay.downgrade();
 +    loupe.set_draw_func(move |_, cr, _, _| {
 +        let Some(overlay) = overlay_weak.upgrade() else {
@@ -884,6 +891,7 @@ index 0000000..ddd8ef0
 +            &frame_draw,
 +            (cx * sx).floor(),
 +            (cy * sy).floor(),
++            zoom_draw.get(),
 +        );
 +    });
 +
@@ -904,6 +912,20 @@ index 0000000..ddd8ef0
 +        });
 +    }
 +    overlay.add_controller(motion);
++
++    let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
++    {
++        let zoom = zoom.clone();
++        let loupe = loupe.clone();
++        scroll.connect_scroll(move |_, _, dy| {
++            // Scroll up zooms in; smooth-scroll deltas apply the step proportionally.
++            let stepped = zoom.get() * ZOOM_STEP.powf(-dy);
++            zoom.set(stepped.clamp(MIN_ZOOM, MAX_ZOOM));
++            loupe.queue_draw();
++            glib::Propagation::Stop
++        });
++    }
++    overlay.add_controller(scroll);
 +
 +    let click = gtk::GestureClick::new();
 +    // Listen to every button: primary picks, anything else cancels.
