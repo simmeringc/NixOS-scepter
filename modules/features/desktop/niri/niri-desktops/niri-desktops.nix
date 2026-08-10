@@ -118,7 +118,14 @@
             }
             ready() {
               for s in /run/user/*/niri.wayland-*.sock; do
-                if [ -S "$s" ] && probe "$(stat -c %u "$s")" "$s"; then
+                [ -S "$s" ] || continue
+                u="$(stat -c %u "$s")"
+                # Real logins only (login.defs UID_MIN). A graphical greeter running
+                # niri would otherwise satisfy the gate from the greeter's own session
+                # and load vkms against that instance instead of yours. Inert while the
+                # greeter is tuigreet on a TTY, but the old pgrep had the same hole.
+                [ "$u" -ge 1000 ] || continue
+                if probe "$u" "$s"; then
                   return 0
                 fi
               done
