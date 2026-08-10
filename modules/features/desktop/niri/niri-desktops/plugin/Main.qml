@@ -1502,8 +1502,11 @@ Item {
               readonly property bool isActive: index === root.activeIndex
               readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
 
+              // The desktop unit, same as BarWidget.qml's pill: capsule height, label
+              // plus marginM either side. It used to size itself off its own text and
+              // came out taller than the bar pill showing the same desktop.
               implicitWidth: (editing ? Math.max(stripMirror.contentWidth + Style.marginS, 140) : pillLabel.implicitWidth) + Style.margin2M
-              implicitHeight: pillLabel.implicitHeight + Style.margin2S
+              implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
               // While editing the pill reads as a text field: recessed surface + accent
               // ring, same treatment as the bar pill's editor.
@@ -1775,6 +1778,43 @@ Item {
   // Return/Esc = close-overview (no repeat). Bare keys only, same as niri's
   // mods-must-be-empty check; modified arrows stay with the compositor binds.
   //
+  // ---------- shared pill units ----------
+  //
+  // Two sizes exist in this shell and every pill is one of them: a DESKTOP pill is the
+  // bar capsule, a WORKSPACE pill is that capsule times the stock Workspace widget's
+  // pillSize. The bar already worked that way; the overview surfaces used to size
+  // themselves from their own text and merely looked similar, which is why nudging one
+  // never moved the other. They now take these, so a desktop is one size everywhere and
+  // a workspace is one size everywhere.
+  //
+  // pillSize is read out of the Workspace widget's own settings rather than copied, so
+  // the bar's slider moves the overview labels with it. Inlined into the binding, not
+  // hidden behind a helper, because a binding cannot see what a function body touches
+  // and this has to re-evaluate when the widget is reconfigured.
+  readonly property real barPillSize: {
+    const w = Settings.data.bar.widgets;
+    const groups = [w?.left, w?.center, w?.right];
+    for (var g = 0; g < groups.length; g++) {
+      const arr = groups[g] || [];
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i].id === "Workspace" && arr[i].pillSize !== undefined)
+          return arr[i].pillSize;
+      }
+    }
+    return 0.6; // BarWidgetRegistry's default, for a bar with no Workspace widget
+  }
+
+  function desktopUnit(screenName) {
+    return Style.getCapsuleHeightForScreen(screenName);
+  }
+
+  // toOdd here is not decoration: it is what the stock WorkspacePill does, so dropping
+  // it would leave the overview label a pixel off the bar pill at half the pillSize
+  // values.
+  function workspaceUnit(screenName) {
+    return Style.toOdd(Style.getCapsuleHeightForScreen(screenName) * barPillSize);
+  }
+
   // ---------- overview lane labels ----------
   //
   // niri draws the overview itself, so the labels are an overlay that has to be placed
@@ -2029,12 +2069,13 @@ Item {
       readonly property real laneX: Math.round((width - laneW) / 2)
       readonly property real laneY0: Math.round((height - laneH) / 2)
 
-      // Half the desktop pills in the switcher strip above them, which is also the size
-      // of the bar's workspace pills: a lane reads the same wherever you meet it, and a
-      // label sitting ON a zoomed-out lane has to stay quieter than the desktop pills
-      // that sit on the empty backdrop. Two earlier tries were too loud - sized off the
-      // lane height, then matched to the desktop pill.
-      readonly property real pillFont: Style.fontSizeM * 0.8
+      // The workspace unit, and the stock pill's own text ratio on top of it: this label
+      // and the bar's workspace pill are the same object in two places, not two things
+      // that resemble each other. applyUiScale is off for the same reason - the stock
+      // pill computes its point size from the pill and turns NText's scaling off, so
+      // leaving it on here would split them apart at any ui scale but 1.
+      readonly property real pillH: root.workspaceUnit(modelData.name)
+      readonly property real pillFont: pillH * 0.5
       readonly property real pillGap: Style.marginXS
 
       // How far down a pill may be pushed. The lane above the selected one is scrolled
@@ -2093,9 +2134,11 @@ Item {
 
           x: laneLabels.laneX
           y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
-          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginXS, 100) : laneLabel.implicitWidth) + Style.margin2S
-          height: laneLabel.implicitHeight + Style.margin2XS
-          radius: Style.radiusL
+          // Same shape as the stock pill: text plus 0.6 of the pill height, floored at a
+          // square, so a bare index is a circle and a name stretches it.
+          width: Math.max(laneLabels.pillH, (editing ? Math.max(laneMirror.contentWidth, 60) : laneLabel.implicitWidth) + laneLabels.pillH * 0.6)
+          height: laneLabels.pillH
+          radius: Style.radiusM
 
           // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
           // primary for the selected lane, secondary for the rest. While editing the
@@ -2163,6 +2206,7 @@ Item {
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
             pointSize: laneLabels.pillFont
+            applyUiScale: false
             // No forced capitalisation: the stock bar pill uppercases its labels, which
             // is a no-op on a bare index but throws away the case of a name you typed.
             font.weight: Font.Bold
@@ -2193,6 +2237,7 @@ Item {
               text: String(lanePill.modelData.idx) + " - "
               family: Settings.data.ui.fontFixed
               pointSize: laneLabels.pillFont
+              applyUiScale: false
               font.weight: Font.Bold
               color: Color.mOnSurface
             }
