@@ -261,7 +261,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +360,24 @@
+@@ -204,9 +360,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
@@ -274,8 +274,14 @@ when the plugin is absent.
 +    // Patched (nixos noctalia-lane-rename): right-click only when the plugin is there
 +    // to answer it. Without it the button stays unaccepted, so the event falls through
 +    // to the widget background and its stock menu, exactly as before the patch.
-+    acceptedButtons: pillContainer.laneEditor ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
++    acceptedButtons: pillContainer.laneEditor ? (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton) : Qt.LeftButton
 +    onClicked: mouse => {
++      if (mouse.button === Qt.MiddleButton) {
++        // Close every window on this lane and let it evaporate, the same gesture the
++        // plugin's desktop pills carry one level up. Invisible affordance on purpose.
++        pillContainer.laneEditor.closeLane(String(workspace.idx));
++        return;
++      }
 +      if (mouse.button === Qt.RightButton) {
 +        // Straight into the editor, no menu in between - same as right-clicking a
 +        // desktop pill in the plugin's own overview strip. No-op on the trailing

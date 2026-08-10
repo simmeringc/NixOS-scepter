@@ -204,6 +204,13 @@ binds {
     // Mod+Shift+N sends the focused column to it. With desktops active (see #"Desktops")
     // the strip holds only the current desktop's lanes, so these are per-desktop keys:
     // Mod+1 is the desktop's first lane, and the bottom empty lane is its fresh lane.
+    //
+    // Hyper+N goes straight to that fresh lane. niri has no "create workspace" action
+    // because it does not need one: there is always exactly one empty workspace at the
+    // bottom, and it becomes real when something lands on it. The reason this is worth
+    // a key is that the empty one's INDEX slides as lanes come and go, so no fixed
+    // Mod+<n> reaches it; the plugin knows which one it is.
+    Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Lane [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }

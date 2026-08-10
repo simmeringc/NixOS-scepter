@@ -533,13 +533,51 @@ Item {
           sentCloseIds = sc;
         }
 
-        // After a middle-click close of the ACTIVE desktop, cull its emptied lanes
-        // right away (normally they only evaporate on switch-away).
-        if (pendingClose !== "" && pendingClose === active) {
-          for (var pv = 0; pv < m.real.length; pv++) {
-            if (laneLabel(m.real[pv].name) === active && !m.real[pv].isOccupied)
-              fixes.push(["unset-workspace-name", m.real[pv].name]);
+        // Middle-click close of a single LANE. Same contract as the desktop close: only
+        // a request is recorded at click time, the commands are issued here, and each
+        // window is asked exactly once. Keyed on workspace id rather than index because
+        // indices renumber the instant any workspace is removed. Nothing here removes
+        // the lane: once the last window goes it is empty, and the sweep above takes it
+        // the moment focus moves off.
+        if (pendingCloseLaneId !== -1) {
+          var tgt = null;
+          for (var lz = 0; lz < m.real.length; lz++) {
+            if (m.real[lz].id === pendingCloseLaneId)
+              tgt = m.real[lz];
           }
+          if (tgt === null || !tgt.isOccupied) {
+            pendingCloseLaneId = -1;
+          } else {
+            var slc = sentCloseLaneIds;
+            const lwins = CompositorService.windows;
+            for (var lw = 0; lw < lwins.count; lw++) {
+              const lwin = lwins.get(lw);
+              if (lwin.workspaceId === tgt.id && !slc[lwin.id]) {
+                slc[lwin.id] = true;
+                fixes.push(["close-window", "--id", String(lwin.id)]);
+              }
+            }
+            sentCloseLaneIds = slc;
+          }
+        }
+
+        // Cull emptied lanes of the ACTIVE desktop as soon as focus leaves them, which
+        // is stock niri's own rule: the empty workspace you are standing on stays (it is
+        // your scratch space), the one you walked away from goes. Naming is what took
+        // that away — niri only garbage-collects UNNAMED workspaces, and this plugin
+        // names every occupied lane so it can be referenced once parked — so unnaming an
+        // empty lane simply hands it back to niri to remove. Before this, emptied lanes
+        // sat on the strip until you switched desktops and the park cull above caught
+        // them.
+        //
+        // Guarded on isActive, not isFocused: isFocused is global and goes false the
+        // moment a layer surface takes the keyboard, and this plugin's own overview grab
+        // does exactly that. Sweeping on isFocused would delete the lane under you every
+        // time you opened the overview.
+        for (var pv = 0; pv < m.real.length; pv++) {
+          const rl = m.real[pv];
+          if (laneLabel(rl.name) === active && !rl.isOccupied && !rl.isActive)
+            fixes.push(["unset-workspace-name", rl.name]);
         }
 
         // Recreate runtime-added desktops after a niri restart (their anchors are not
@@ -911,6 +949,42 @@ Item {
     reconcileSoon();
   }
 
+  // The same gesture one level down: middle-click a lane and every window on it is
+  // asked to close, then the lane evaporates on its own through the sweep. Takes an
+  // index at the boundary and resolves it to a stable workspace id immediately, the
+  // same shape as startLaneRename, and refuses the trailing spare for the same reason
+  // (it holds nothing, and it is niri's, not a lane).
+  property int pendingCloseLaneId: -1
+  property var sentCloseLaneIds: ({})
+
+  function closeLane(idxStr) {
+    const idx = parseInt(idxStr, 10);
+    if (isNaN(idx))
+      return;
+    const m = readModel();
+    for (var i = 0; i < m.real.length; i++) {
+      if (m.real[i].idx === idx && !isSpare(m.real, m.real[i])) {
+        pendingCloseLaneId = m.real[i].id;
+        sentCloseLaneIds = ({});
+        reconcileSoon();
+        return;
+      }
+    }
+  }
+
+  // "New lane" is really "go to the spare": niri keeps exactly one unnamed empty
+  // workspace at the end of every strip, and it becomes a real lane the moment a window
+  // lands on it (the reconciler then names it into the active desktop). It earns a
+  // keybind because the spare's index slides as lanes come and go, so no fixed Mod+<n>
+  // can point at it. If the last lane is somehow occupied, focusing it is still the
+  // closest sane answer.
+  function newLane() {
+    const m = readModel();
+    if (m.real.length === 0)
+      return;
+    Niri.dispatch(["focus-workspace", String(m.real[m.real.length - 1].idx)]);
+  }
+
   // Apps prompting about unsaved state or running processes do so INVISIBLY on a
   // hidden desktop, which reads as "the desktop just will not close". If windows
   // survive the close requests, bring the user there so the prompts can be answered.
@@ -1116,6 +1190,16 @@ Item {
     // lane-rename section for the validation and bookkeeping this routes through.
     function renameLane(idx: string): void {
       root.startLaneRename(idx);
+    }
+
+    // Lane siblings of addDesktop / closeDesktop. newLane takes no argument because
+    // there is only ever one place a new lane can be: the bottom of the strip.
+    function newLane(): void {
+      root.newLane();
+    }
+
+    function closeLane(idx: string): void {
+      root.closeLane(idx);
     }
 
     // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows
@@ -2466,10 +2550,17 @@ Item {
             enabled: !lanePill.editing
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: mouse => {
               if (mouse.button === Qt.RightButton) {
                 root.startLaneRename(String(lanePill.modelData.idx));
+                return;
+              }
+              // Same gesture as the desktop pills one level up: middle-click closes
+              // what the pill labels. Invisible affordance, deliberately, exactly as
+              // the desktop strip's is.
+              if (mouse.button === Qt.MiddleButton) {
+                root.closeLane(String(lanePill.modelData.idx));
                 return;
               }
               Niri.dispatch(["focus-workspace", String(lanePill.modelData.idx)]);
