@@ -65,6 +65,14 @@
         # so launching it directly via --cmd is unambiguous; no session picker is needed.
         services.greetd = {
           enable = true;
+          # tuigreet is a TUI on VT1, which is also the console systemd and the kernel
+          # write to, so boot output lands on top of the login box. This upstream flag
+          # exists for exactly that: it resets and deallocates the VT before the greeter
+          # draws. It only cleans what was printed BEFORE the greeter starts. Anything
+          # printed after still scribbles (that class is handled per-unit, see the
+          # Type=simple note in niri-desktops/niri-desktops.nix), and closing it fully
+          # would mean moving the console off VT1 and losing visible boot output.
+          useTextGreeter = true;
           settings.default_session = {
             command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd niri-session";
             user = "greeter";
