@@ -33,7 +33,7 @@ Rectangle {
   // which is the OLD name and still measured while editing, so the capsule could not
   // shrink as you deleted. The floor is now the capsule's own height - enough to be a
   // visible field when the name is empty, and proportional instead of a magic number.
-  implicitWidth: visible ? (editing ? Math.max(mirrorInput.contentWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.marginM * 2 : 0
+  implicitWidth: visible ? (editing ? Math.max(editRow.implicitWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
   radius: Style.radiusL
   // While editing the capsule reads as a text field: recessed surface + accent ring.
@@ -41,11 +41,14 @@ Rectangle {
   border.color: editing ? Color.mPrimary : Style.capsuleBorderColor
   border.width: editing ? 1 : Style.capsuleBorderWidth
 
+  // "index - name", composed in Main.qml so this capsule and the overview switcher strip
+  // spell a desktop the same way. The index leads because it is what you press to get
+  // here.
   NText {
     id: nameLabel
     anchors.centerIn: parent
     visible: !root.editing
-    text: root.main ? root.main.activeName : ""
+    text: root.main ? root.main.activePillText : ""
     color: hoverArea.containsMouse ? Color.mOnHover : Color.mOnSurface
   }
 
@@ -55,58 +58,74 @@ Rectangle {
   // GTK theme accent, also shipped as the Catppuccin-Blue Noctalia scheme accent in
   // noctalia-colorschemes.nix), with dark Catppuccin crust text on top: lighter and
   // friendlier than Qt's default dark steel blue.
-  TextInput {
-    id: mirrorInput
+  //
+  // The index sits OUTSIDE the editable part, matching the strip and lane pills: it is
+  // not yours to type over, and keeping it painted means the capsule reads the same
+  // mid-rename as it will after.
+  Row {
+    id: editRow
     anchors.centerIn: parent
-    width: root.width - Style.marginM
     visible: root.editing
-    readOnly: true
-    cursorVisible: root.editing
-    // The mirror never has focus, and TextInput only RENDERS its selection while
-    // focused unless persistentSelection is on. This is what actually paints the
-    // highlight.
-    persistentSelection: true
-    horizontalAlignment: TextInput.AlignHCenter
-    text: root.main ? root.main.barEditText : ""
-    font.family: nameLabel.font.family
-    font.pointSize: nameLabel.font.pointSize
-    color: Color.mOnSurface
-    selectionColor: "#89b4fa"
-    selectedTextColor: "#11111b"
+    spacing: 0
 
-    function syncFromMain() {
-      if (!root.editing || !root.main || root.main.barEditCursor < 0)
-        return;
-      cursorPosition = root.main.barEditCursor;
-      if (root.main.barEditSelStart !== root.main.barEditSelEnd)
-        select(root.main.barEditSelStart, root.main.barEditSelEnd);
-      else
-        deselect();
+    NText {
+      anchors.verticalCenter: parent.verticalCenter
+      text: (root.main ? root.main.activeDeskLabel : "") + " - "
+      color: Color.mOnSurface
     }
 
-    // Text binding updates reset the local caret and clear the selection, so every
-    // change reapplies both from the capture input's mirrored state.
-    onTextChanged: syncFromMain()
-    onVisibleChanged: syncFromMain()
+    TextInput {
+      id: mirrorInput
+      anchors.verticalCenter: parent.verticalCenter
+      readOnly: true
+      cursorVisible: root.editing
+      // The mirror never has focus, and TextInput only RENDERS its selection while
+      // focused unless persistentSelection is on. This is what actually paints the
+      // highlight.
+      persistentSelection: true
+      // Room for the caret on an empty name.
+      width: Math.max(contentWidth, 2)
+      text: root.main ? root.main.barEditText : ""
+      font.family: nameLabel.font.family
+      font.pointSize: nameLabel.font.pointSize
+      color: Color.mOnSurface
+      selectionColor: "#89b4fa"
+      selectedTextColor: "#11111b"
 
-    Connections {
-      target: root.main
-      enabled: root.editing
-
-      function onEditOpenChanged() {
-        mirrorInput.syncFromMain();
+      function syncFromMain() {
+        if (!root.editing || !root.main || root.main.barEditCursor < 0)
+          return;
+        cursorPosition = root.main.barEditCursor;
+        if (root.main.barEditSelStart !== root.main.barEditSelEnd)
+          select(root.main.barEditSelStart, root.main.barEditSelEnd);
+        else
+          deselect();
       }
 
-      function onBarEditCursorChanged() {
-        mirrorInput.syncFromMain();
-      }
+      // Text binding updates reset the local caret and clear the selection, so every
+      // change reapplies both from the capture input's mirrored state.
+      onTextChanged: syncFromMain()
+      onVisibleChanged: syncFromMain()
 
-      function onBarEditSelStartChanged() {
-        mirrorInput.syncFromMain();
-      }
+      Connections {
+        target: root.main
+        enabled: root.editing
 
-      function onBarEditSelEndChanged() {
-        mirrorInput.syncFromMain();
+        function onEditOpenChanged() {
+          mirrorInput.syncFromMain();
+        }
+
+        function onBarEditCursorChanged() {
+          mirrorInput.syncFromMain();
+        }
+
+        function onBarEditSelStartChanged() {
+          mirrorInput.syncFromMain();
+        }
+
+        function onBarEditSelEndChanged() {
+          mirrorInput.syncFromMain();
+        }
       }
     }
   }

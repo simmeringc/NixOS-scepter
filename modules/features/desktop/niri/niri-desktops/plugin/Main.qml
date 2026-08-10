@@ -52,8 +52,14 @@ Item {
   // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
   property var desktops: []
   property int activeIndex: -1
-  // Display name of the active desktop, for the bar widget.
+  // The active desktop, in the three forms its surfaces need: the name alone for the
+  // rename editor's seed and for prose, the anchor label because the bar capsule paints
+  // the index outside the editable part, and the composed pill text the capsule shows at
+  // rest. Composed here rather than in BarWidget so the bar and the overview strip
+  // cannot drift into two spellings of the same desktop.
   property string activeName: ""
+  property string activeDeskLabel: ""
+  property string activePillText: ""
 
 
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
@@ -654,6 +660,8 @@ Item {
     if (!switchQueued)
       intendedIndex = -1;
     activeName = act >= 0 ? pills[act].name : "";
+    activeDeskLabel = act >= 0 ? pills[act].label : "";
+    activePillText = act >= 0 ? displayLabel(pills[act]) : "";
     // Close an edit whose subject disappeared underneath it. The two edit kinds are
     // keyed differently and the check has to follow: a desktop edit by label, a lane
     // edit by workspace id. Without the editSource split the desktop test also ran for
