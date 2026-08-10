@@ -82,7 +82,11 @@
             "-w /var/spool/cron -p wa -k persist"
 
             # Persistence surfaces, this user: autostart, user units, shell rc, npm config.
+            # ~/.local/bin added 08-09-26: the live alert units already watched it
+            # (persistence.nix) but the recorder did not, so the one surface most
+            # likely to receive a dropped binary had an alert and no forensic record.
             "-w ${home}/.config/autostart -p wa -k persist"
+            "-w ${home}/.local/bin -p wa -k persist"
             "-w ${home}/.config/systemd/user -p wa -k persist"
             "-w ${home}/.bashrc -p wa -k persist"
             "-w ${home}/.zshrc -p wa -k persist"

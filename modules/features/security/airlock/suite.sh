@@ -484,10 +484,29 @@ cmd_events() {
         ((.ID // "0.0:0") | split(":")[0] | split(".")[0] | tonumber) as $ts |
         select($ts >= $cutoff) |
         ((.SYSCALL.key // "?") | if type == "array" then .[0] else . end) as $k |
-        {ts: $ts, source: "audit", severity: "critical",
-         text: ("audit " + $k + ": "
-                + ((.SYSCALL.exe // .SYSCALL.comm // "?") | tostring)
-                + ((.PATH? // [] | map(.name) | first) as $p | if $p then " -> " + $p else "" end))}
+        # What was touched matters more than what touched it. Audit names the file
+        # relative to a directory descriptor it frequently cannot resolve, so the
+        # honest rendering is the entry created or removed plus whatever parent audit
+        # did record. Joining a dirfd-relative name onto the working directory was
+        # tried and rejected: it invents absolute paths that were never written.
+        ([.PATH? // [] | .[] | select((.nametype? // "") == "CREATE") | .name?] | last) as $created |
+        ([.PATH? // [] | .[] | select((.nametype? // "") == "DELETE") | .name?] | last) as $deleted |
+        ([.PATH? // [] | .[] | select((.nametype? // "") == "PARENT") | .name?] | first) as $parent |
+        ([.PATH? // [] | .[] | .name? | select(type == "string")] | max_by(length)) as $any |
+        (($created // $deleted // $any) // "unknown path") as $target |
+        # comm before exe: on this system most tools are multi-call binaries, so exe
+        # reads "coreutils" where comm reads "touch".
+        ((.SYSCALL.comm // .SYSCALL.exe // "?") | tostring | sub("^/nix/store/[a-z0-9]+-"; "") | split("/") | last) as $actor |
+        # Severity: this recorder is a black box, not an alarm (endpoint plan, Layer
+        # 4), and a single rebuild writes hundreds of these. Marking them critical
+        # buried the actual alarms, which are the persistence path units and the
+        # undeclared count. A kernel module load is the exception: rare, and worth a
+        # second look.
+        {ts: $ts, source: "audit",
+         severity: (if $k == "modules" then "critical" else "info" end),
+         text: ($k + ": " + $target
+                + (if $parent != null and $parent != $target then " in " + $parent else "" end)
+                + "  by " + $actor)}
       ' >"$scratch/audit.jsonl" 2>/dev/null || true
   fi
 
