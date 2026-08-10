@@ -103,23 +103,46 @@ ShellRoot {
             anchors.margins: Theme.pad
             spacing: 3
 
-            Row {
-              spacing: Theme.padS
-              bottomPadding: Theme.pad
+            // Mark, wordmark, then the worst-state dot. The dot sits AFTER the name
+            // so it reads as a status on the suite rather than as a bullet in front
+            // of it, and every item is centred on the same line rather than sitting
+            // on text baselines that do not agree.
+            Item {
+              width: parent.width
+              height: wordmark.implicitHeight + Theme.padS
+              anchors.left: parent.left
 
-              StatusDot {
-                state_: Store.worst()
+              Row {
+                id: brand
                 anchors.verticalCenter: parent.verticalCenter
-                width: 11
-                height: 11
-                radius: 5.5
+                anchors.left: parent.left
+                spacing: 9
+
+                AirlockMark {
+                  size: Math.round(wordmark.implicitHeight * 0.82)
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                  id: wordmark
+                  text: "Airlock"
+                  color: Theme.text
+                  font.pointSize: Theme.fontXL
+                  font.bold: true
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+                StatusDot {
+                  state_: Store.worst()
+                  width: 9
+                  height: 9
+                  radius: 4.5
+                  anchors.verticalCenter: parent.verticalCenter
+                }
               }
-              Text {
-                text: "Airlock"
-                color: Theme.text
-                font.pointSize: Theme.fontXL
-                font.bold: true
-              }
+            }
+
+            Item {
+              width: 1
+              height: Theme.padS
             }
 
             Repeater {

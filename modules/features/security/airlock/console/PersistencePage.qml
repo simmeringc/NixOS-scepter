@@ -18,7 +18,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Persistence surfaces"
+      title: "Persistence surfaces (persistence-report)"
       dotState: Store.health("persistence")
       info: "persistence.surfaces"
 
@@ -50,7 +50,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Live watches"
+      title: "Live watches (systemd path units)"
       info: "persistence.alerts"
 
       Repeater {

@@ -1,5 +1,10 @@
 // Content card. Title row carries an optional health dot and an optional info button,
 // so every group on every page can explain itself without the page repeating layout.
+//
+// Title convention: a parenthetical names the PROGRAM or unit doing the work, because
+// knowing which piece of the stack you are looking at is situational awareness worth
+// carrying in the label. Editorial asides and rationale are not titles and belong in
+// the info modal. "Firmware (fwupd)" yes; "Firmware (separate door)" no.
 // Inner content is capped at a readable measure rather than stretching to the window
 // width, which is what made key/value rows look like they had a stray tab in them.
 import QtQuick

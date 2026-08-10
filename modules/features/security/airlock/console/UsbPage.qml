@@ -24,7 +24,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "USB allowlist"
+      title: "USB allowlist (USBGuard)"
       dotState: Store.health("usb")
       info: "usb.allowlist"
 

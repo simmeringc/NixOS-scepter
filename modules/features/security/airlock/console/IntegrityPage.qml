@@ -21,7 +21,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Kernel hardening"
+      title: "Kernel hardening (sysctl, kernel params)"
       dotState: Store.health("integrity")
       info: "integrity.hardening"
 
@@ -58,7 +58,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Store integrity"
+      title: "Store integrity (nix-store --verify)"
       info: "integrity.store"
 
       KVRow {
@@ -88,7 +88,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Configuration drift"
+      title: "Configuration drift (dotfile-drift-check)"
       info: "integrity.dotfiles"
 
       KVRow {

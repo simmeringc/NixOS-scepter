@@ -30,7 +30,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Flight recorder"
+      title: "Flight recorder (auditd + LAUREL)"
       dotState: Store.health("audit")
       info: "audit.recorder"
 

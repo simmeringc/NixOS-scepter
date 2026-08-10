@@ -63,7 +63,7 @@ Flickable {
     // ---- pipeline -----------------------------------------------------------------
     Card {
       width: parent.width
-      title: "Update pipeline"
+      title: "Update pipeline (nix flake)"
       dotState: Store.health("updates")
       info: "updates.pipeline"
 
@@ -262,7 +262,7 @@ Flickable {
     // ---- firmware -----------------------------------------------------------------
     Card {
       width: parent.width
-      title: "Firmware"
+      title: "Firmware (fwupd)"
       info: "updates.firmware"
 
       KVRow {
@@ -281,7 +281,7 @@ Flickable {
         width: parent.width
       }
       AButton {
-        label: "Apply firmware"
+        label: "Apply firmware (fwupdmgr)"
         danger: true
         enabled_: (((Store.overview || {}).firmware || {}).pending || 0) > 0
         disabledReason: "No firmware updates are pending. This machine checks daily."
@@ -299,7 +299,7 @@ Flickable {
     // ---- generations --------------------------------------------------------------
     Card {
       width: parent.width
-      title: "System generations"
+      title: "System generations (nix profiles)"
       info: "updates.generations"
       constrain: false
 

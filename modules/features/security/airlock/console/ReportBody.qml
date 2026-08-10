@@ -52,10 +52,20 @@ Item {
     current = 0;
   }
 
-  // Parenthetical qualifiers belong in the explanation, not in a navigation label.
+  // Keep the program named in the parenthetical, drop the editorial tail after it.
+  // "Recipe diff (nix-diff, capped at 150 KB)" becomes "Recipe diff (nix-diff)":
+  // which tool produced the section is worth carrying in a navigation label, how it
+  // was bounded is not.
   function shortTitle(t) {
-    var i = t.indexOf("(");
-    return (i > 0 ? t.substring(0, i) : t).trim();
+    var open = t.indexOf("(");
+    if (open < 0)
+      return t.trim();
+    var close = t.indexOf(")", open);
+    var inner = t.substring(open + 1, close < 0 ? t.length : close);
+    var cut = inner.search(/[,:]/);
+    if (cut >= 0)
+      inner = inner.substring(0, cut);
+    return (t.substring(0, open) + "(" + inner.trim() + ")").trim();
   }
 
   function bodyOf(idx) {
@@ -106,7 +116,7 @@ Item {
     // Section navigation. The report always has the same shape, so this doubles as a
     // reminder of what evidence was gathered.
     Rectangle {
-      width: 210
+      width: 252
       height: parent.height
       color: "transparent"
 
@@ -150,7 +160,7 @@ Item {
     }
 
     Rectangle {
-      width: parent.width - 210 - Theme.pad
+      width: parent.width - 252 - Theme.pad
       height: parent.height
       radius: Theme.radius - 2
       color: Theme.bgDeep

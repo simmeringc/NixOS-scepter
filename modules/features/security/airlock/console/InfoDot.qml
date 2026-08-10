@@ -1,6 +1,8 @@
-// The information affordance: a small circled i that opens the explanation for one
-// topic. Drawn rather than iconfont-loaded so it never depends on what glyphs the
-// system happens to ship.
+// The information affordance: a circled i that opens the explanation for one topic.
+// The glyph is DRAWN, not typeset. A text "i" centred in a 13 pixel circle lands
+// wherever the font's metrics put it, which is never quite the optical centre and
+// looked visibly off next to the labels; two rectangles land exactly where they are
+// told at any size.
 import QtQuick
 import qs
 
@@ -14,23 +16,37 @@ Item {
   // Silently absent rather than dead if a page names a topic that was never written.
   visible: topic !== "" && Docs.topics[topic] !== undefined
 
+  readonly property bool hot: area.containsMouse
+  readonly property color ink: hot ? Theme.onAccent : Theme.subtext
+  readonly property real stroke: Math.max(1.4, size * 0.115)
+
   Rectangle {
+    id: ring
     anchors.fill: parent
     radius: width / 2
-    color: area.containsMouse ? Theme.accent : "transparent"
-    border.color: area.containsMouse ? Theme.accent : Theme.subtext
+    color: root.hot ? Theme.accent : "transparent"
+    border.color: root.hot ? Theme.accent : Theme.subtext
     border.width: 1
-    opacity: area.containsMouse ? 1 : 0.65
+    opacity: root.hot ? 1 : 0.7
 
-    Text {
-      anchors.centerIn: parent
-      // Optical centering: the glyph sits slightly high in its own box.
-      anchors.verticalCenterOffset: 0.5
-      text: "i"
-      color: area.containsMouse ? Theme.onAccent : Theme.subtext
-      font.pointSize: Math.round(root.size * 0.62)
-      font.bold: true
-      font.family: "serif"
+    // Tittle.
+    Rectangle {
+      width: root.stroke
+      height: root.stroke
+      radius: width / 2
+      color: root.ink
+      x: (parent.width - width) / 2
+      y: parent.height * 0.235
+    }
+
+    // Stem.
+    Rectangle {
+      width: root.stroke
+      height: parent.height * 0.34
+      radius: width / 2
+      color: root.ink
+      x: (parent.width - width) / 2
+      y: parent.height * 0.44
     }
   }
 

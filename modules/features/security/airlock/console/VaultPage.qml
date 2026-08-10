@@ -19,7 +19,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Secrets"
+      title: "Secrets (sops-nix)"
       dotState: Store.health("vault")
       info: "vault.secrets"
 
@@ -41,7 +41,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Backups"
+      title: "Backups (restic)"
       info: "vault.backups"
 
       Repeater {
@@ -71,7 +71,7 @@ Flickable {
       }
 
       AButton {
-        label: "Open the dashboard"
+        label: "Open the dashboard (Backrest)"
         enabled_: (bak.backrest || {}).load !== "not-found"
         disabledReason: "The backup dashboard is not installed yet. It arrives with the rest of the backup layer once credentials exist."
         onClicked: Store.detach(["xdg-open", "http://localhost:9898"])

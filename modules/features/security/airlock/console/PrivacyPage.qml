@@ -20,7 +20,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Microphone"
+      title: "Microphone (PipeWire)"
       dotState: mic.active ? "warn" : "ok"
       info: "privacy.mic"
 
@@ -37,7 +37,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Camera"
+      title: "Camera (V4L2)"
       dotState: cam.active ? "warn" : "ok"
       info: "privacy.cam"
 

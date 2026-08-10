@@ -18,7 +18,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Outbound connections"
+      title: "Outbound connections (OpenSnitch)"
       dotState: Store.health("network")
       info: "network.firewall"
 
@@ -45,7 +45,7 @@ Flickable {
       Row {
         spacing: Theme.padS
         AButton {
-          label: "Open review interface"
+          label: "Open review interface (opensnitch-ui)"
           onClicked: Store.detach(["systemctl", "--user", "start", "opensnitch-ui"])
         }
         AButton {
