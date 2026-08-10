@@ -24,13 +24,22 @@
       ...
     }:
     {
-      # The parking display for hidden desktops. Must load AFTER niri is serving, not at
-      # boot: vkms can only connect once niri's primary renderer exists, and a boot-time
-      # load would take the lowest free DRM minor and sort ahead of the real cards with
-      # no primary to fall back to. config.kdl pins it to the AMD iGPU because NVIDIA's
-      # EGL shares no buffer format with vkms's linear-only planes
-      # (NoSupportedRendererFormat). The gate is niri answering IPC with a real
-      # connector; modprobe to Virtual-1 connected measures ~20ms.
+      # The parking display for hidden desktops. Loads AFTER niri is serving, not at
+      # boot: vkms can only connect once niri's primary renderer exists. The DRM minor
+      # is not the reason, whatever an earlier version of this comment claimed. vkms
+      # takes card0 even on a healthy boot (simpledrm holds minor 0 early and frees it
+      # when the real drivers bind), so what matters is only whether vkms is present
+      # while niri picks its renderer. config.kdl pins that pick to the AMD iGPU by PCI
+      # path, because NVIDIA's EGL shares no buffer format with vkms's linear-only
+      # planes (NoSupportedRendererFormat).
+      #
+      # That pin may well make this whole gate redundant: a pinned renderer should not
+      # care that vkms already exists. Untested, and testing it means booting with vkms
+      # in boot.kernelModules, so the payoff is deleting a unit and the downside is an
+      # unrecoverable session. Left alone deliberately.
+      #
+      # The gate is niri answering IPC with a real connector; modprobe to Virtual-1
+      # connected measures ~20ms.
       #
       # A failed bring-up is unrecoverable in-session: niri holds the card's fd open
       # (refcount pins the module, rmmod impossible) and `niri msg output Virtual-1
@@ -67,12 +76,14 @@
           ];
           serviceConfig = {
             # Not a oneshot, deliberately. The gate below blocks until someone logs in,
-            # and a start job left pending that long makes systemd turn console status
-            # on and print "A start job is running for ..." straight over tuigreet's
-            # login box — any login slower than ~25s got it. Type=simple counts the unit
-            # as started at exec, so no job ever pends and the greeter stays clean. The
-            # script bounds itself (150s of gate, 10s of verify), so it needs no start
-            # timeout to stop it running away.
+            # and systemd re-prints a pending job's progress line to /dev/console, which
+            # is VT1, which is where tuigreet draws: "A start job is running for ..."
+            # landed on the login box on any login slower than ~25s. Type=simple counts
+            # the unit started at exec, so no job ever pends and the greeter stays clean.
+            #
+            # That also makes waiting free, which is why the gate below can afford a
+            # 30min deadline. No start timeout: the gate carries its own deadline and
+            # every command inside it is bounded.
             Type = "simple";
             RemainAfterExit = true;
           };
@@ -83,18 +94,26 @@
             #
             # Probed as the socket's owner rather than straight from root: the socket
             # carries no write bit for others, so a root connect would ride on
-            # CAP_DAC_OVERRIDE alone, and a silently failing gate here stalls to the
-            # fallback below. Groups are left as-is because clearing them needs
+            # CAP_DAC_OVERRIDE alone, and a silently failing gate here costs the session
+            # its parking output. Groups are left as-is because clearing them needs
             # CAP_SETGID for no benefit; a read-only IPC call reads no group-owned path.
+            #
+            # Bounded with timeout: a stale socket fails fast (nothing listening, so
+            # connect is refused), but a live-and-wedged niri accepts the connection and
+            # may never answer, and this call is otherwise a blocking read with no clock
+            # on it. A killed probe reads as "not ready" and the loop tries again.
             probe() {
-              NIRI_SOCKET="$2" setpriv --reuid="$1" \
+              NIRI_SOCKET="$2" timeout 2 setpriv --reuid="$1" \
                 niri msg --json outputs 2>/dev/null \
                 | jq -e 'keys[] | select(startswith("Virtual") | not)' >/dev/null 2>&1
             }
             ready() {
               for s in /run/user/*/niri.wayland-*.sock; do
                 [ -S "$s" ] || continue
-                u="$(stat -c %u "$s")"
+                # Guarded: the job script runs under -e, so a socket that vanishes
+                # between the test and the stat would kill the whole gate on a failed
+                # assignment. Cheap insurance now that the gate can sit for 30min.
+                u="$(stat -c %u "$s")" || continue
                 # Real logins only (login.defs UID_MIN). A graphical greeter running
                 # niri would otherwise satisfy the gate from the greeter's own session
                 # and load vkms against that instance instead of yours. Inert while the
@@ -106,14 +125,24 @@
               done
               return 1
             }
-            for _ in $(seq 1 600); do
-              if ready; then
-                break
+            # Deadline off the clock, not an iteration count: probes are bounded but not
+            # instant, so counting sleeps would drift. 30min covers booting the machine
+            # and wandering off, which used to be the bad case.
+            #
+            # Expiry does NOT load the module. The old fallback loaded it at 150s on the
+            # theory that a later niri might pick it up, but that is precisely the
+            # pre-niri load this unit exists to avoid, so it turned a common walk-away
+            # boot into the one configuration the header warns about. Never loading
+            # costs a soft-mode session, which the plugin degrades to cleanly and says
+            # so; loading blind risks niri renderer-picking against it.
+            deadline=$(( $(date +%s) + 1800 ))
+            while ! ready; do
+              if [ "$(date +%s)" -ge "$deadline" ]; then
+                echo "no niri answered within 30min: parking output not loaded, desktops run in soft mode"
+                exit 0
               fi
               sleep 0.25
             done
-            # No niri after 150s still loads the module: worst case equals a boot-time
-            # load, and a later niri may still pick it up.
             modprobe vkms
             # Observability only. No retry is possible once niri has opened the card
             # (see comment above), so just say plainly which way the boot went.

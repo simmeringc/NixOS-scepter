@@ -1759,10 +1759,11 @@ Item {
   // the binds: every lane is still on the real monitor and switching falls back to
   // scrolling, so disabling desktops here would strand windows instead of freeing
   // them. parkFailed is the single source of truth for the chip: reconcile clears it
-  // if the output shows up after the grace (the unit's own fallback can still land at
-  // 150s), so a late arrival retracts the notice instead of leaving it contradicting
-  // the recovery toast. A shell restart inside a soft-mode session replays the warning
-  // once, accepted quirk (the alternative is plumbing systemd unit state into QML).
+  // if the output shows up after the grace (the unit gates on niri's IPC and can lose
+  // that race on a slow start), so a late arrival retracts the notice instead of
+  // leaving it contradicting the recovery toast. A shell restart inside a soft-mode
+  // session replays the warning once, accepted quirk (the alternative is plumbing
+  // systemd unit state into QML).
   // Not a bar widget: Noctalia allows one bar widget per plugin and this plugin's slot
   // is the desktop name pinned left (niri-desktops.nix oneshot), so it floats under
   // the bar's right end instead.
