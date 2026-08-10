@@ -2097,12 +2097,6 @@ Item {
       readonly property real pillFont: pillH * 0.5
       readonly property real pillGap: Style.marginXS
 
-      // How far down a pill may be pushed. The lane above the selected one is scrolled
-      // mostly off the top in niri's overview, so its label has no room above it; rather
-      // than drop the label of a lane you can still see, pin it here. Clears the bar,
-      // which shares this layer and whose stacking against it is creation order.
-      readonly property real pillTopLimit: (Settings.getBarPositionForScreen(modelData.name) === "top" ? Style.getBarHeightForScreen(modelData.name) : 0) + Style.marginS
-
       // Input region: the pills and nothing else, so clicking a lane still reaches the
       // overview. Rebuilt when the delegate set changes; each region tracks its pill's
       // geometry, and collapses to zero size while that pill is hidden.
@@ -2148,11 +2142,15 @@ Item {
           readonly property bool isOccupied: root.laneFlags[index]?.occupied ?? false
 
           // Exactly the lanes niri itself draws: it culls any workspace whose rect does
-          // not intersect the output.
-          visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0
+          // not intersect the output. The label is welded to its own lane's top edge, so
+          // it also goes when the edge it labels leaves the top of the output - the lane
+          // above the selected one is scrolled far enough up that its label is off-screen
+          // with it. Pinning that label to the top of the output instead made it read as
+          // bar furniture rather than as a label on a workspace.
+          visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0
 
           x: laneLabels.laneX
-          y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
+          y: laneTopY - laneLabels.pillGap - height
           // Same shape as the stock pill: text plus 0.6 of the pill height, floored at a
           // square, so a bare index is a circle and a name stretches it.
           // While editing this must measure the whole edit row, not just the mirror: the
