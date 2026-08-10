@@ -1097,6 +1097,10 @@ Item {
     const m = readModel();
     if (!m.parkExists || runnerBusy || switching || m.real.length === 0)
       return;
+    // 9-desktop ceiling: the Mod+Alt digit chords address 1-9, and a desktop no key
+    // can reach is a trap. The strip's + pill dims at the same bound.
+    if (allLabels(m).length >= 9)
+      return;
     const spare = m.real[m.real.length - 1];
     if (!isSpare(m.real, spare))
       return;
@@ -1518,6 +1522,40 @@ Item {
                   root.switchToIndex(pill.index);
                   Niri.dispatch(["close-overview"]);
                 }
+              }
+            }
+          }
+
+          // New-desktop pill: the pointer path to Mod+Alt+N, sitting after the last
+          // desktop like an empty slot. Dimmed and inert while the parking output is
+          // still settling (addDesktop is a guarded no-op in soft mode) and at the
+          // 9-desktop ceiling (the Mod+Alt digit chords only reach 9).
+          Rectangle {
+            id: plusPill
+
+            readonly property bool usable: root.parkArrived && root.desktops.length < 9
+
+            implicitWidth: plusLabel.implicitWidth + Style.margin2M
+            implicitHeight: plusLabel.implicitHeight + Style.margin2S
+            radius: Style.radiusL
+            opacity: usable ? 1.0 : 0.35
+            color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
+
+            NText {
+              id: plusLabel
+              anchors.centerIn: parent
+              text: "+"
+              color: plusMouse.containsMouse && plusPill.usable ? Color.mOnHover : Color.mOnSurfaceVariant
+            }
+
+            MouseArea {
+              id: plusMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: plusPill.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
+              onClicked: {
+                if (plusPill.usable)
+                  root.addDesktop();
               }
             }
           }
