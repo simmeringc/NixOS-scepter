@@ -1216,8 +1216,9 @@ Item {
   // so the reconcile pass the rename triggers already sees a coherent world. Entry:
   // the patched stock Workspace widget's context menu (noctalia-lane-rename/) calls
   // the renameLane IPC verb with the pill's workspace idx. The editor reuses the
-  // exclusive-grab capture window; the mirror is the small card below, since there is
-  // no plugin-owned pill to edit in place.
+  // exclusive-grab capture window; the mirror renders INSIDE the patched stock pill
+  // itself (it reads this plugin's editing state via PluginService), so lane rename
+  // is in-place exactly like desktop rename.
   property int laneEditWsId: -1
   property string laneEditWsName: ""
   property var pendingLaneCmd: null
@@ -1803,108 +1804,12 @@ Item {
     }
   }
 
-  // Lane rename editor card: a lane has no plugin-owned pill to mirror into (the
-  // pills belong to Noctalia's stock Workspace widget, patched only to add the menu
-  // item), so the mirror is this small top-left card, shown only while a lane edit is
-  // open. Same mechanism as the strip pill mirror: the capture window above owns the
-  // real editing state; this is a readOnly mirror of its text, caret, and selection.
-  Variants {
-    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
-
-    delegate: PanelWindow {
-      required property ShellScreen modelData
-
-      screen: modelData
-      visible: root.editOpen && root.editSource === "lane"
-      color: "transparent"
-
-      anchors.top: true
-      anchors.left: true
-      margins.top: Style.marginM
-      margins.left: Style.marginM
-      exclusionMode: ExclusionMode.Normal
-      exclusiveZone: 0
-
-      WlrLayershell.namespace: "noctalia-niri-desktops-lane-edit"
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-      implicitWidth: laneCard.implicitWidth
-      implicitHeight: laneCard.implicitHeight
-
-      Rectangle {
-        id: laneCard
-        implicitWidth: laneRow.implicitWidth + Style.margin2M
-        implicitHeight: laneRow.implicitHeight + Style.margin2S
-        radius: Style.radiusL
-        color: Color.mSurface
-        border.color: Color.mPrimary
-        border.width: 1
-
-        Row {
-          id: laneRow
-          anchors.centerIn: parent
-          spacing: Style.marginS
-
-          NText {
-            text: "Rename workspace:"
-            color: Color.mOnSurfaceVariant
-            anchors.verticalCenter: parent.verticalCenter
-          }
-
-          TextInput {
-            id: laneMirror
-            width: Math.max(contentWidth + Style.marginS, 140)
-            anchors.verticalCenter: parent.verticalCenter
-            readOnly: true
-            cursorVisible: root.editOpen && root.editSource === "lane"
-            // Unfocused TextInputs only render their selection with this on (the
-            // mirror never has focus); see the note in BarWidget.qml.
-            persistentSelection: true
-            text: root.barEditText
-            color: Color.mOnSurface
-            selectionColor: "#89b4fa"
-            selectedTextColor: "#11111b"
-            font.family: Settings.data.ui.fontDefault
-
-            function syncFromMain() {
-              if (!(root.editOpen && root.editSource === "lane") || root.barEditCursor < 0)
-                return;
-              cursorPosition = root.barEditCursor;
-              if (root.barEditSelStart !== root.barEditSelEnd)
-                select(root.barEditSelStart, root.barEditSelEnd);
-              else
-                deselect();
-            }
-
-            onTextChanged: syncFromMain()
-            onVisibleChanged: syncFromMain()
-
-            Connections {
-              target: root
-              enabled: root.editOpen && root.editSource === "lane"
-
-              function onEditOpenChanged() {
-                laneMirror.syncFromMain();
-              }
-
-              function onBarEditCursorChanged() {
-                laneMirror.syncFromMain();
-              }
-
-              function onBarEditSelStartChanged() {
-                laneMirror.syncFromMain();
-              }
-
-              function onBarEditSelEndChanged() {
-                laneMirror.syncFromMain();
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+  // Lane rename editor: no card here anymore. The patched stock WorkspacePill
+  // (noctalia-lane-rename/workspace-rename-menu.patch) renders the mirror INSIDE
+  // the pill being renamed - same in-place treatment as the desktop pills. It reads
+  // this plugin's editing state (editOpen/editSource/laneEditWsId + the barEdit*
+  // mirror values) via PluginService.loadedPlugins["niri-desktops"].instance; the
+  // capture window above still owns the real editor and the keyboard.
 
   // The visual switcher panel: centered icon row of the current desktop's windows,
   // selected one ringed in the accent color with its title below. Transient: it lives

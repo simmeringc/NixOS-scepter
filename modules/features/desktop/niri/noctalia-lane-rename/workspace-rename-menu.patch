@@ -1,7 +1,24 @@
-diff --color -ru a/Modules/Bar/Extras/WorkspacePill.qml b/Modules/Bar/Extras/WorkspacePill.qml
---- a/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 16:50:14.529684973 -0600
-+++ b/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 16:50:30.243947400 -0600
-@@ -9,6 +9,11 @@
+Right-click rename for the workspace pills (lanes), with a true in-place editor.
+
+Adds to the stock Workspace widget and its WorkspacePill:
+
+1. A "Rename workspace" context-menu item. Grouped mode captures the pill's
+workspace idx when the group container's menu opens; plain-pill mode gives
+each pill a right-click that does the same. Both hand off to the
+niri-desktops plugin's renameLane IPC verb, which owns validation and the
+name-keyed bookkeeping migration.
+
+2. An in-place editor mirror inside the pill. While the plugin has a lane
+edit open for a pill's workspace, the pill widens, recesses, and renders a
+readOnly mirror of the plugin's exclusive-grab capture editor (text, caret,
+selection) — the same mechanism as the plugin's own desktop pills, so lane
+rename looks and feels identical to desktop rename. The plugin instance is
+read via PluginService.loadedPlugins["niri-desktops"].instance; everything
+null-checks so the widget is unchanged when the plugin is absent.
+
+--- a/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 20:09:41.407401798 -0600
++++ b/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 20:10:33.232629365 -0600
+@@ -9,6 +9,19 @@
    required property var workspace
    required property bool isVertical
  
@@ -10,11 +27,129 @@ diff --color -ru a/Modules/Bar/Extras/WorkspacePill.qml b/Modules/Bar/Extras/Wor
 +  // Rename workspace item (grouped mode already had this via the group container).
 +  signal rightClicked(var workspace)
 +
++  // Patched in by nixos noctalia-lane-rename: while the niri-desktops plugin has its
++  // in-place lane edit open for THIS workspace, the pill renders a readOnly mirror
++  // of the plugin's exclusive-grab capture editor (text, caret, selection) — the
++  // same mechanism as the plugin's own desktop pills. The plugin owns the real
++  // editing state and the keyboard; the pill is presentation only.
++  property var laneEditor: null
++  readonly property bool editing: laneEditor !== null && laneEditor.editOpen && laneEditor.editSource === "lane" && laneEditor.laneEditWsId === (workspace?.id ?? -1)
++
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -206,7 +211,12 @@
+@@ -39,6 +52,17 @@
+   height: isVertical ? getWorkspaceHeight(workspace, false) : barHeight
+ 
+   states: [
++    // Patched in by nixos noctalia-lane-rename: first in the list so it wins while
++    // an edit is open — the pill widens to fit the mirrored editor text.
++    State {
++      name: "editing"
++      when: pillContainer.editing
++      PropertyChanges {
++        target: pillContainer
++        width: isVertical ? barHeight : Math.max(editMirror.contentWidth + Style.marginL * 2, 90)
++        pillWidth: isVertical ? fixedDimension : Math.max(editMirror.contentWidth + Style.marginL * 2, 90)
++      }
++    },
+     State {
+       name: "active"
+       when: workspace.isActive
+@@ -81,8 +105,15 @@
+     y: Style.pixelAlignCenter(parent.height, height)
+     radius: Style.radiusM
+     z: 0
++    // Patched in by nixos noctalia-lane-rename: while editing the pill reads as a
++    // text field — recessed surface + accent ring, same treatment as the plugin's
++    // desktop pill editors.
++    border.color: pillContainer.editing ? Color.mPrimary : "transparent"
++    border.width: pillContainer.editing ? 1 : 0
+ 
+     color: {
++      if (pillContainer.editing)
++        return Color.mSurface;
+       if (pillMouseArea.containsMouse)
+         return Color.mHover;
+       if (workspace.isFocused)
+@@ -95,7 +126,7 @@
+     }
+ 
+     Loader {
+-      active: (labelMode !== "none") && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
++      active: !pillContainer.editing && (labelMode !== "none") && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
+       anchors.fill: parent
+       sourceComponent: Component {
+         NText {
+@@ -147,6 +178,61 @@
+       }
+     }
+ 
++    // Patched in by nixos noctalia-lane-rename: readOnly mirror of the niri-desktops
++    // plugin's capture editor, shown only while THIS pill's lane is being renamed.
++    // Same mechanism and look as the plugin's own pill editors: the capture window
++    // owns the real text, caret, and selection; this just paints them. Selection is
++    // the config's canonical light blue, Catppuccin Mocha #89b4fa.
++    TextInput {
++      id: editMirror
++      anchors.centerIn: parent
++      visible: pillContainer.editing
++      readOnly: true
++      cursorVisible: pillContainer.editing
++      // Unfocused TextInputs only render their selection with this on (the mirror
++      // never has focus; the plugin's capture editor does).
++      persistentSelection: true
++      horizontalAlignment: TextInput.AlignHCenter
++      text: pillContainer.laneEditor?.barEditText ?? ""
++      font.family: Settings.data.ui.fontFixed
++      font.pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
++      color: Color.mOnSurface
++      selectionColor: "#89b4fa"
++      selectedTextColor: "#11111b"
++
++      function syncFromEditor() {
++        const ed = pillContainer.laneEditor;
++        if (!pillContainer.editing || !ed || ed.barEditCursor < 0)
++          return;
++        cursorPosition = ed.barEditCursor;
++        if (ed.barEditSelStart !== ed.barEditSelEnd)
++          select(ed.barEditSelStart, ed.barEditSelEnd);
++        else
++          deselect();
++      }
++
++      onTextChanged: syncFromEditor()
++      onVisibleChanged: syncFromEditor()
++
++      Connections {
++        target: pillContainer.laneEditor
++        enabled: pillContainer.editing
++
++        function onEditOpenChanged() {
++          editMirror.syncFromEditor();
++        }
++        function onBarEditCursorChanged() {
++          editMirror.syncFromEditor();
++        }
++        function onBarEditSelStartChanged() {
++          editMirror.syncFromEditor();
++        }
++        function onBarEditSelEndChanged() {
++          editMirror.syncFromEditor();
++        }
++      }
++    }
++
+     // Material 3-inspired smooth animations
+     Behavior on scale {
+       NumberAnimation {
+@@ -204,9 +290,17 @@
+   MouseArea {
+     id: pillMouseArea
      anchors.fill: parent
++    // Patched (nixos noctalia-lane-rename): inert during an edit; the plugin's
++    // fullscreen capture overlay owns every click then (click-away commits).
++    enabled: !pillContainer.editing
      cursorShape: Qt.PointingHandCursor
      hoverEnabled: true
 -    onClicked: {
@@ -27,10 +162,17 @@ diff --color -ru a/Modules/Bar/Extras/WorkspacePill.qml b/Modules/Bar/Extras/Wor
        CompositorService.switchToWorkspace(workspace);
      }
    }
-diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Workspace.qml
---- a/Modules/Bar/Widgets/Workspace.qml	2026-08-09 16:50:14.532124223 -0600
-+++ b/Modules/Bar/Widgets/Workspace.qml	2026-08-09 16:50:51.943382807 -0600
-@@ -93,6 +93,10 @@
+--- a/Modules/Bar/Widgets/Workspace.qml	2026-08-09 20:09:41.407499738 -0600
++++ b/Modules/Bar/Widgets/Workspace.qml	2026-08-09 20:10:50.668877857 -0600
+@@ -9,6 +9,7 @@
+ import qs.Commons
+ import qs.Modules.Bar.Extras
+ import qs.Services.Compositor
++import qs.Services.Noctalia
+ import qs.Services.UI
+ import qs.Widgets
+ 
+@@ -93,6 +94,14 @@
    // Context menu state for grouped mode - store IDs instead of object references to avoid stale references
    property string selectedWindowId: ""
    property string selectedAppId: ""
@@ -38,10 +180,14 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
 +  // grouped context menu opens on a workspace pill, -1 otherwise. Drives the
 +  // "Rename workspace" item, which hands off to the niri-desktops plugin over IPC.
 +  property int selectedWorkspaceIdx: -1
++  // Patched in by nixos noctalia-lane-rename: the niri-desktops plugin instance, so
++  // plain pills can mirror its in-place lane-rename editor. Null when the plugin is
++  // not loaded; every consumer null-checks.
++  readonly property var laneEditorInstance: PluginService.loadedPlugins["niri-desktops"]?.instance ?? null
  
    // Helper to get the current window object from ID
    function getSelectedWindow() {
-@@ -496,6 +500,13 @@
+@@ -496,6 +505,13 @@
            }
          }
        }
@@ -55,7 +201,7 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
        items.push({
                     "label": I18n.tr("actions.widget-settings"),
                     "action": "widget-settings",
-@@ -518,6 +529,8 @@
+@@ -518,6 +534,8 @@
                       CompositorService.closeWindow(selectedWindow);
                     } else if (action === "widget-settings") {
                       BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
@@ -64,7 +210,7 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
                     } else if (action.startsWith("desktop-action-") && item && item.desktopAction) {
                       if (item.desktopAction.command && item.desktopAction.command.length > 0) {
                         Quickshell.execDetached(item.desktopAction.command);
-@@ -527,6 +540,7 @@
+@@ -527,6 +545,7 @@
                     }
                     selectedWindowId = "";
                     selectedAppId = "";
@@ -72,7 +218,7 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
                   }
    }
  
-@@ -548,6 +562,7 @@
+@@ -548,6 +567,7 @@
        acceptedButtons: Qt.RightButton
        onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
@@ -80,10 +226,11 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
                       PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
                     }
                   }
-@@ -636,6 +651,13 @@
+@@ -636,6 +656,14 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
++        laneEditor: root.laneEditorInstance
 +        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
 +        // container's right-click - capture the pill's workspace idx and open the
 +        // shared context menu, which shows Rename workspace when idx >= 0.
@@ -94,10 +241,11 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
        }
      }
    }
-@@ -679,6 +701,13 @@
+@@ -679,6 +707,14 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
++        laneEditor: root.laneEditorInstance
 +        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
 +        // container's right-click - capture the pill's workspace idx and open the
 +        // shared context menu, which shows Rename workspace when idx >= 0.
@@ -108,7 +256,7 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
        }
      }
    }
-@@ -760,6 +789,7 @@
+@@ -760,6 +796,7 @@
                          TooltipService.hide();
                          root.selectedWindowId = "";
                          root.selectedAppId = "";
@@ -116,7 +264,7 @@ diff --color -ru a/Modules/Bar/Widgets/Workspace.qml b/Modules/Bar/Widgets/Works
                          openGroupedContextMenu(groupedContainer);
                        }
                      }
-@@ -841,6 +871,7 @@
+@@ -841,6 +878,7 @@
                                TooltipService.hide();
                                root.selectedWindowId = modelData.id || modelData.address || "";
                                root.selectedAppId = modelData.appId;
