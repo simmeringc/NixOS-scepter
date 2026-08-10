@@ -35,6 +35,26 @@
       options.my.security.auditd = {
         enable = lib.mkEnableOption "trimmed auditd forensic flight recorder (execve + persistence watches)";
         laurel.enable = lib.mkEnableOption "LAUREL audisp plugin (raw audit -> enriched JSON at /var/log/laurel)";
+        laurel.rotateSize = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 64000000;
+          description = ''
+            Bytes per LAUREL log generation. With generations below, this is the whole
+            retention budget of the flight recorder.
+          '';
+        };
+        laurel.generations = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 16;
+          description = ''
+            Rotated LAUREL generations to keep. Default 16 x 64 MB = ~1 GB, raised from
+            10 x 5 MB on 2026-08-09: measured on this machine, the original 50 MB held
+            SIX MINUTES of history, because execve logging dominates the stream
+            (27,000 exec records per 2 persistence records). A recorder whose window is
+            shorter than the time it takes to notice a problem answers no question, and
+            a gigabyte is nothing against the risk of having no evidence.
+          '';
+        };
       };
 
       config = lib.mkMerge [
@@ -123,8 +143,8 @@
 
             [auditlog]
             file = "audit.log"
-            size = 5000000
-            generations = 10
+            size = ${toString lcfg.rotateSize}
+            generations = ${toString lcfg.generations}
           '';
 
           # The unprivileged user laurel drops to, and its log/state directory. The ACL

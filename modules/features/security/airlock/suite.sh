@@ -1,89 +1,150 @@
 # Airlock suite surface: whole-posture collectors behind `airlock overview`, `airlock
 # events`, `airlock config`, and `airlock gui` (the console's data plane; the console
-# window itself is plugin-adjacent QML in console/, launched by cmd_gui). Composed by
-# airlock.nix between airlock.sh (whose cfg()/die()/g()/branch_json() helpers these
-# functions call at runtime) and main.sh (dispatch).
+# window itself is QML in console/, launched by cmd_gui). Composed by airlock.nix
+# between airlock.sh (whose cfg()/die()/g()/branch_json() helpers these call at
+# runtime) and main.sh (dispatch).
 #
 # Design rules, deliberate:
 #   - Read-only, except `config set` (the one curated write path, gated like apply).
 #   - Every collector DEGRADES per surface: a missing daemon, an unreadable log, or a
-#     scaffolded-off feature becomes a JSON field saying exactly that, never a dead
-#     overview. The GUI renders "unavailable", not a spinner of lies.
-#   - `overview` stays fast (single systemctl/property reads, one bounded 24h journal
-#     count, no network, no fwupdmgr): it feeds a refresh timer. Heavy scans live in
-#     `events`, which is on-demand and capped.
-#   - Declared truth comes from /etc/airlock/config.json (the .suite section airlock.nix
-#     renders from the my.security.* options); live truth comes from systemd and the
-#     logs. The GUI shows both; disagreement is itself a finding.
+#     scaffolded-off feature becomes a field saying exactly that, never a dead
+#     overview. Each section is also FAILSAFE: it can never emit invalid JSON, because
+#     one empty collector would otherwise take the whole snapshot down with it.
+#   - CHEAP, because this is the observability tool for an execve flight recorder and
+#     every process it spawns is a record that pushes real evidence out of the log
+#     (auditd records failed execs too, so even a PATH miss costs a line). Measured
+#     with strace 08-09-26: the first cut cost 258 execve syscalls per `overview` and
+#     was itself a top continuous noise source in /var/log/laurel. Now ~180 for the
+#     full snapshot and ~35 for the fast tier the console actually polls. Hence: the
+#     whole systemd surface in two batched `systemctl show` calls, config parsed in
+#     one jq, /proc read with shell builtins (no cat/grep/sysctl forks), no
+#     revalidation pass per section, and ONE jq assembling the snapshot.
+#   - Tiered, so the console can poll the live surfaces hard and the slow ones rarely:
+#     `--only <sections>` emits just those keys and the console merges them into what
+#     it already has.
+#
+# Declared truth comes from /etc/airlock/config.json (the .suite section airlock.nix
+# renders from the my.security.* options); live truth comes from systemd and the logs.
+# The console shows both; disagreement is itself a finding.
 
-# ------------------------------------------------------------ suite helpers ----------
+# All sections, in render order. `--only` takes any comma-separated subset.
+SUITE_SECTIONS="pipeline services timers usb network audit persistence integrity privacy secrets backups firmware"
 
-# unit_json <unit> <system|user>: one systemd unit's load/active state as JSON.
-# LoadState distinguishes "not-found" (feature scaffolded off; its units were never
-# generated) from a real unit that is inactive or failed.
-unit_json() {
-  local unit="$1" scope="$2" args=()
-  [ "$scope" = user ] && args=(--user)
-  local active load
-  active="$(systemctl "${args[@]}" show -p ActiveState --value "$unit" 2>/dev/null || echo unknown)"
-  load="$(systemctl "${args[@]}" show -p LoadState --value "$unit" 2>/dev/null || echo unknown)"
-  jq -n --arg u "$unit" --arg sc "$scope" --arg a "$active" --arg l "$load" \
-    '{unit:$u, scope:$sc, active:$a, load:$l}'
+# The units the suite reports on, queried in ONE `systemctl show` per scope. Adding a
+# surface means adding its units here, not adding another systemctl call.
+SUITE_SYS_UNITS="opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service backrest.socket"
+SUITE_USER_UNITS="opensnitch-ui.service noctalia-shell.service airlock-pull.timer airlock-pull.service dotfile-drift-check.timer dotfile-drift-check.service persist-autostart.path persist-local-bin.path rclone-media.service"
+
+# Suite policy, read in one jq instead of one per value (cfg() forks a jq per call;
+# these are read on every invocation). Separated by US (0x1f), NOT a tab: tab is IFS
+# whitespace, so `read` would collapse runs of them and shift values past empty fields.
+suite_load_config() {
+  local line
+  line="$(jq -r '
+    [ (.suite.opensnitchMode // ""), (.suite.usbguardMode // ""),
+      (.suite.hardeningEnabled // false | tostring),
+      (.suite.laurelEnabled // false | tostring),
+      (.suite.sopsEnabled // false | tostring),
+      (.suite.ageKeyFile // ""), (.suite.trustedDays // "" | tostring) ] | join("\u001f")
+  ' "$CONFIG_FILE" 2>/dev/null || true)"
+  IFS=$'\x1f' read -r SUITE_OPENSNITCH SUITE_USBGUARD SUITE_HARDENING SUITE_LAUREL \
+    SUITE_SOPS SUITE_AGEKEY SUITE_TRUSTED_DAYS <<<"$line"
+  : "${SUITE_OPENSNITCH:=unknown}"
+  : "${SUITE_USBGUARD:=unknown}"
+  : "${SUITE_HARDENING:=false}"
+  : "${SUITE_LAUREL:=false}"
+  : "${SUITE_SOPS:=false}"
+  : "${SUITE_AGEKEY:=$HOME/.config/sops/age/keys.txt}"
+  : "${SUITE_TRUSTED_DAYS:=7}"
 }
 
-# timer_json <timer-unit> <system|user>: last/next fire times (systemd's formatted
-# strings, shown verbatim) plus the paired service's last Result. The journal is NOT
-# persistent across boots on this host, so timer/service properties are the one
-# reliable "when did this last run, did it fail" source.
-timer_json() {
-  local unit="$1" scope="$2" args=()
-  [ "$scope" = user ] && args=(--user)
-  local last next active result svc
-  svc="${unit%.timer}.service"
-  last="$(systemctl "${args[@]}" show -p LastTriggerUSec --value "$unit" 2>/dev/null || true)"
-  next="$(systemctl "${args[@]}" show -p NextElapseUSecRealtime --value "$unit" 2>/dev/null || true)"
-  active="$(systemctl "${args[@]}" show -p ActiveState --value "$unit" 2>/dev/null || true)"
-  result="$(systemctl "${args[@]}" show -p Result --value "$svc" 2>/dev/null || true)"
-  jq -n --arg u "$unit" --arg sc "$scope" --arg l "$last" --arg n "$next" \
-    --arg a "$active" --arg r "$result" \
-    '{unit:$u, scope:$sc, last:$l, next:$n, active:$a, result:$r}'
+# The whole systemd surface as one JSON object keyed by unit name:
+#   {"auditd.service": {load, active, result, last, next, scope}, ...}
+# Two `systemctl show` calls (system + user) and one jq. A unit that does not exist
+# still answers, with load="not-found": the honest "this feature is scaffolded off"
+# signal the console renders as absent.
+suite_systemd_snapshot() {
+  local props=(-p Id -p LoadState -p ActiveState -p Result -p LastTriggerUSec -p NextElapseUSecRealtime)
+  {
+    # No scope marker on the lines: `systemctl show` separates unit blocks with a BLANK
+    # line, and appending anything to every line (even a tab) fills those blanks in, so
+    # the split below would see one giant block and keep only the last unit. The two
+    # unit lists share no names, so scope needs no tagging; the bare printf supplies
+    # the blank line that separates the system run from the user run.
+    # shellcheck disable=SC2086 # word splitting is the point: unit lists are plain names
+    systemctl show "${props[@]}" $SUITE_SYS_UNITS 2>/dev/null
+    printf '\n'
+    # shellcheck disable=SC2086
+    systemctl --user show "${props[@]}" $SUITE_USER_UNITS 2>/dev/null
+  } | jq -R -s '
+      [ splits("\n\n")
+        | select(test("Id="))
+        | [ splits("\n") | select(test("=")) as $l
+            | ($l | index("=")) as $i
+            | {(($l[0:$i])): ($l[$i+1:])} ] | add
+      ]
+      | INDEX(.Id)
+      | map_values({
+          load: (.LoadState // "unknown"),
+          active: (.ActiveState // "unknown"),
+          result: (.Result // ""),
+          last: (.LastTriggerUSec // ""),
+          next: (.NextElapseUSecRealtime // "")
+        })' 2>/dev/null || printf '{}'
 }
 
-# --------------------------------------------------------- overview collectors -------
-# Each col_* prints exactly one JSON object and never exits non-zero.
+# ------------------------------------------------------------ section gatherers ------
+# Each emits ONE JSON value on stdout and can never emit nothing (callers wrap with
+# json_or). Unit state comes from $SYSD (the batched snapshot), never a fresh call.
 
-col_services() {
-  jq -s '.' <<EOF
-$(unit_json opensnitchd system)
-$(unit_json usbguard system)
-$(unit_json auditd system)
-$(unit_json osqueryd system)
-$(unit_json fwupd system)
-$(unit_json opensnitch-ui user)
-$(unit_json noctalia-shell user)
-EOF
+# json_or <default>: pass stdin through if it is valid JSON, else the default. Used
+# ONLY where the input comes from a foreign program (privacy-status, a usbguard table
+# reshaped by jq): those can emit anything. The sec_* functions below are trusted to
+# emit valid JSON or nothing at all, so the dispatch in cmd_overview does the cheaper
+# empty-check instead of paying a cat + jq revalidation per section.
+json_or() {
+  local v
+  v="$(cat)"
+  if [ -n "$v" ] && jq -e . >/dev/null 2>&1 <<<"$v"; then
+    printf '%s' "$v"
+  else
+    printf '%s' "$1"
+  fi
 }
 
-col_timers() {
-  jq -s '.' <<EOF
-$(timer_json airlock-pull.timer user)
-$(timer_json nix-store-verify.timer system)
-$(timer_json dotfile-drift-check.timer user)
-$(timer_json fwupd-refresh.timer system)
-EOF
+sec_services() {
+  jq -c --argjson s "$SYSD" '
+    [ "opensnitchd.service","usbguard.service","auditd.service","osqueryd.service",
+      "fwupd.service","opensnitch-ui.service","noctalia-shell.service" ]
+    | map({unit: ., load: ($s[.].load // "unknown"), active: ($s[.].active // "unknown")})
+  ' <<<'{}'
+}
+
+sec_timers() {
+  jq -c --argjson s "$SYSD" '
+    [ {unit:"airlock-pull.timer", svc:"airlock-pull.service"},
+      {unit:"nix-store-verify.timer", svc:"nix-store-verify.service"},
+      {unit:"dotfile-drift-check.timer", svc:"dotfile-drift-check.service"},
+      {unit:"fwupd-refresh.timer", svc:"fwupd-refresh.service"} ]
+    | map({ unit: .unit,
+            load: ($s[.unit].load // "unknown"),
+            active: ($s[.unit].active // "unknown"),
+            last: ($s[.unit].last // ""),
+            next: ($s[.unit].next // ""),
+            result: ($s[.svc].result // "") })
+  ' <<<'{}'
 }
 
 # USB: declared mode + the daemon's live device table (IPCAllowedUsers lets this user
 # query without sudo). Line shape: `13: allow id 1d6b:0002 serial "..." name "..."
 # hash "..." parent-hash "..." via-port "usb1" with-interface ... with-connect-type ""`.
-col_usb() {
-  local mode devices
-  mode="$(cfg '.suite.usbguardMode' 'unknown')"
+sec_usb() {
+  local devices
   devices="$(timeout 10 usbguard list-devices 2>/dev/null |
-    jq -R -s '[ split("\n")[] | select(length > 0)
-      | (capture("^(?<num>[0-9]+): (?<target>\\S+) id (?<id>\\S+) serial \"(?<serial>[^\"]*)\" name \"(?<name>[^\"]*)\"(?:.* via-port \"(?<port>[^\"]*)\")?")? // empty) ]' ||
-    echo '[]')"
-  jq -n --arg m "$mode" --argjson d "${devices:-[]}" \
+    jq -R -s '[ splits("\n") | select(length > 0)
+      | (capture("^(?<num>[0-9]+): (?<target>\\S+) id (?<id>\\S+) serial \"(?<serial>[^\"]*)\" name \"(?<name>[^\"]*)\"(?:.* via-port \"(?<port>[^\"]*)\")?")? // empty) ]' 2>/dev/null |
+    json_or '[]')"
+  jq -c -n --arg m "$SUITE_USBGUARD" --argjson d "$devices" \
     '{mode:$m, devices:$d, blocked:[$d[] | select(.target=="block")]}'
 }
 
@@ -91,42 +152,55 @@ col_usb() {
 # In log-only mode with no UI attached, each unmatched outbound connection logs one
 # "Error while asking for rule" line, so the count reads as "outbound events the last
 # day". With the UI attached (prompt mode) those lines stop; 0 then means "the UI is
-# answering", not "no traffic". The GUI caption says which.
-col_network() {
-  local mode daemon ui count
-  mode="$(cfg '.suite.opensnitchMode' 'unknown')"
-  daemon="$(systemctl show -p ActiveState --value opensnitchd 2>/dev/null || echo unknown)"
-  ui="$(systemctl --user show -p ActiveState --value opensnitch-ui 2>/dev/null || echo unknown)"
+# answering", not "no traffic". The console's caption says which.
+sec_network() {
+  local count
   count="$(journalctl -u opensnitchd --since '-24h' -o cat --no-pager 2>/dev/null |
     grep -c 'asking for rule' || true)"
-  jq -n --arg m "$mode" --arg d "$daemon" --arg u "$ui" --argjson c "${count:-0}" \
-    '{mode:$m, daemon:$d, ui:$u, events_24h:$c}'
+  jq -c -n --arg m "$SUITE_OPENSNITCH" --argjson s "$SYSD" --argjson c "${count:-0}" \
+    '{mode:$m,
+      daemon: ($s["opensnitchd.service"].active // "unknown"),
+      ui: ($s["opensnitch-ui.service"].active // "unknown"),
+      events_24h:$c}'
 }
 
 # Audit: LAUREL's enriched JSON log. Readability is declarative (auditd.nix grants the
-# operator user an ACL); before that switch lands, or on a misconfigured box, this
-# degrades to readable:false and the GUI says so instead of guessing.
-col_audit() {
-  local f=/var/log/laurel/audit.log enabled size mtime readable=false last=""
-  enabled="$(cfg '.suite.laurelEnabled' 'false')"
-  size="$(stat -c %s "$f" 2>/dev/null || echo 0)"
-  mtime="$(stat -c %Y "$f" 2>/dev/null || echo 0)"
+# operator a read ACL); without it this degrades to readable:false and the console says
+# so instead of guessing. retention_min is the honest window the flight recorder holds:
+# the execve stream rotates it fast, and a feed that claims 7 days over a 6-minute log
+# would be theatre.
+sec_audit() {
+  local f=/var/log/laurel/audit.log readable=false size=0 mtime=0 last="" oldest=0 span=0
+  # One stat for both fields, not two: this collector is in the fast tier.
+  read -r size mtime < <(stat -c '%s %Y' "$f" 2>/dev/null || echo "0 0")
   if [ -r "$f" ]; then
     readable=true
-    last="$(tail -c 8000 "$f" 2>/dev/null | tail -n 1 |
-      jq -r '.ID // "" | split(":")[0] | split(".")[0]' 2>/dev/null || true)"
+    # tail -n 1 seeks from the end; no need to pipe a byte-tail into it.
+    last="$(tail -n 1 "$f" 2>/dev/null |
+      jq -r 'try (.ID | split(":")[0] | split(".")[0]) catch empty' 2>/dev/null || true)"
+    # Oldest surviving generation: laurel rotates audit.log -> .1 -> ... -> .N.
+    oldest="$(stat -c %Y /var/log/laurel/audit.log.* 2>/dev/null | sort -n | head -1 || true)"
+    [ -n "$oldest" ] || oldest=0
+    if [ "$oldest" -gt 0 ] && [ "$mtime" -gt "$oldest" ]; then
+      span=$(((mtime - oldest) / 60))
+    fi
   fi
-  jq -n --argjson e "$enabled" --argjson s "$size" --argjson mt "$mtime" \
-    --argjson r "$readable" --arg last "${last:-}" \
-    '{enabled:$e, log_bytes:$s, log_mtime:$mt, readable:$r,
+  case "$last" in
+    '' | *[!0-9]*) last="" ;;
+  esac
+  jq -c -n --argjson e "$SUITE_LAUREL" --argjson s "$size" --argjson mt "$mtime" \
+    --argjson r "$readable" --arg last "$last" --argjson span "$span" \
+    --argjson sy "$SYSD" \
+    '{enabled:$e, log_bytes:$s, log_mtime:$mt, readable:$r, retention_min:$span,
+      daemon: ($sy["auditd.service"].active // "unknown"),
       last_event: (if $last == "" then null else ($last|tonumber) end)}'
 }
 
-# Persistence: the KnockKnock split (declared vs undeclared counts, parsed from
-# persistence-report's own summary lines so there is exactly one classifier) plus the
-# two BlockBlock path-watch units.
-col_persistence() {
-  local dec="null" undec="null" out=""
+# Persistence: the KnockKnock split, parsed from persistence-report's own summary lines
+# so there is exactly one classifier. The most expensive collector on the list (it
+# walks the surfaces and lists user units), so it belongs to the slow tier only.
+sec_persistence() {
+  local dec=null undec=null out=""
   if command -v persistence-report >/dev/null 2>&1; then
     out="$(timeout 20 persistence-report 2>/dev/null || true)"
     dec="$(sed -n 's/^DECLARED.*: \([0-9]*\)$/\1/p' <<<"$out" | head -1)"
@@ -134,128 +208,178 @@ col_persistence() {
     [ -n "$dec" ] || dec=null
     [ -n "$undec" ] || undec=null
   fi
-  jq -n --argjson d "$dec" --argjson u "$undec" \
-    --argjson wa "$(unit_json persist-autostart.path user)" \
-    --argjson wb "$(unit_json persist-local-bin.path user)" \
-    '{declared:$d, undeclared:$u, watches:[$wa,$wb]}'
+  jq -c -n --argjson d "$dec" --argjson u "$undec" --argjson s "$SYSD" \
+    '{declared:$d, undeclared:$u,
+      watches: [ "persist-autostart.path","persist-local-bin.path"
+                 | {unit: ., load: ($s[.].load // "unknown"), active: ($s[.].active // "unknown")} ]}'
 }
 
-# Integrity: the two tripwire timers ride col_timers; this adds the live checks that
-# the hardened state actually holds: kernel params on the running cmdline (they only
-# apply at boot, so this is the "did the reboot happen" truth) and three spot-check
-# sysctls. The param list mirrors hardening.nix boot.kernelParams; keep in sync.
-col_integrity() {
-  local params=(slab_nomerge "page_alloc.shuffle=1" "randomize_kstack_offset=on" "vsyscall=none" "debugfs=off" "init_on_alloc=1")
-  local missing=() p
-  for p in "${params[@]}"; do
-    grep -qw -- "$p" /proc/cmdline 2>/dev/null || missing+=("$p")
+# Integrity: the hardened state as it actually holds. Kernel params apply only at boot,
+# so the cmdline check is the "did the reboot happen" truth. /proc is read with shell
+# builtins: no cat, no grep, no sysctl forks (this used to be 9 processes).
+sec_integrity() {
+  local cmdline="" missing=() p ptrace=-1 bpf=-1 dmesg=-1
+  read -r cmdline </proc/cmdline 2>/dev/null || true
+  # Mirrors hardening.nix boot.kernelParams; keep in sync.
+  for p in slab_nomerge "page_alloc.shuffle=1" "randomize_kstack_offset=on" \
+    "vsyscall=none" "debugfs=off" "init_on_alloc=1"; do
+    case " $cmdline " in
+      *" $p "*) ;;
+      *) missing+=("$p") ;;
+    esac
   done
-  local ptrace bpf dmesg
-  ptrace="$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || echo -1)"
-  bpf="$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null || echo -1)"
-  dmesg="$(sysctl -n kernel.dmesg_restrict 2>/dev/null || echo -1)"
-  local missing_json
-  missing_json="$(printf '%s\n' "${missing[@]:-}" | sed '/^$/d' | jq -R . | jq -sc .)"
-  jq -n --argjson e "$(cfg '.suite.hardeningEnabled' 'false')" \
-    --argjson m "$missing_json" \
-    --argjson pt "$ptrace" --argjson bp "$bpf" --argjson dm "$dmesg" \
-    --argjson sv "$(unit_json nix-store-verify.service system)" \
-    --argjson dd "$(unit_json dotfile-drift-check.service user)" \
+  read -r ptrace </proc/sys/kernel/yama/ptrace_scope 2>/dev/null || ptrace=-1
+  read -r bpf </proc/sys/kernel/unprivileged_bpf_disabled 2>/dev/null || bpf=-1
+  read -r dmesg </proc/sys/kernel/dmesg_restrict 2>/dev/null || dmesg=-1
+  local missing_json="[]"
+  if [ ${#missing[@]} -gt 0 ]; then
+    missing_json="$(printf '%s\n' "${missing[@]}" | jq -R . | jq -sc .)"
+  fi
+  jq -c -n --argjson e "$SUITE_HARDENING" --argjson m "$missing_json" \
+    --argjson pt "${ptrace:--1}" --argjson bp "${bpf:--1}" --argjson dm "${dmesg:--1}" \
+    --argjson s "$SYSD" \
     '{hardening_enabled:$e, cmdline_missing:$m,
       sysctl:{ptrace_scope:$pt, unprivileged_bpf_disabled:$bp, dmesg_restrict:$dm},
-      store_verify:$sv, dotfile_drift:$dd}'
+      store_verify: ($s["nix-store-verify.service"] // {}),
+      dotfile_drift: ($s["dotfile-drift-check.service"] // {})}'
 }
 
-col_privacy() {
+sec_privacy() {
   if command -v privacy-status >/dev/null 2>&1; then
-    timeout 5 privacy-status 2>/dev/null || jq -n '{unavailable:true}'
+    timeout 5 privacy-status 2>/dev/null | json_or '{"unavailable":true}'
   else
-    jq -n '{unavailable:true}'
+    printf '%s' '{"unavailable":true}'
   fi
 }
 
-# Secrets + backups: the adjacent layer (sops backbone live; restic/rclone scaffolded
-# until B2 credentials land, which reads as load:"not-found" here, honest by design).
-col_secrets() {
-  local keyfile mounted=false present=false
-  keyfile="$(cfg '.suite.ageKeyFile' "$HOME/.config/sops/age/keys.txt")"
-  [ -f "$keyfile" ] && present=true
+sec_secrets() {
+  local present=false mounted=false
+  [ -f "$SUITE_AGEKEY" ] && present=true
   [ -d /run/secrets ] && mounted=true
-  jq -n --argjson e "$(cfg '.suite.sopsEnabled' 'false')" \
-    --argjson k "$present" --argjson m "$mounted" \
+  jq -c -n --argjson e "$SUITE_SOPS" --argjson k "$present" --argjson m "$mounted" \
     '{sops_enabled:$e, age_key_present:$k, secrets_mounted:$m}'
 }
 
-col_backups() {
-  jq -n \
-    --argjson docs "$(timer_json restic-backups-documents.timer system)" \
-    --argjson home "$(timer_json restic-backups-home.timer system)" \
-    --argjson backrest "$(unit_json backrest.socket system)" \
-    --argjson rclone "$(unit_json rclone-media.service user)" \
-    '{restic:[$docs,$home], backrest:$backrest, rclone_media:$rclone}'
+sec_backups() {
+  jq -c -n --argjson s "$SYSD" '
+    def t($u; $svc): { unit: $u, load: ($s[$u].load // "unknown"),
+                       active: ($s[$u].active // "unknown"),
+                       last: ($s[$u].last // ""), result: ($s[$svc].result // "") };
+    { restic: [ t("restic-backups-documents.timer"; "restic-backups-documents.service"),
+                t("restic-backups-home.timer"; "restic-backups-home.service") ],
+      backrest: ($s["backrest.socket"] // {}),
+      rclone_media: ($s["rclone-media.service"] // {}) }'
 }
 
-col_firmware() {
-  local latest="" pending=0 j=""
+sec_firmware() {
+  local latest pending=0 j=""
   latest="$(latest_candidate)"
   if [ -n "$latest" ]; then
     j="$(branch_json "$latest")"
-    [ -n "$j" ] && pending="$(jq -r '.firmware_pending // 0' <<<"$j")"
+    [ -n "$j" ] && pending="$(jq -r '.firmware_pending // 0' <<<"$j" 2>/dev/null || echo 0)"
   fi
-  jq -n --argjson p "${pending:-0}" \
-    --arg d "$(systemctl show -p ActiveState --value fwupd 2>/dev/null || echo unknown)" \
-    '{pending:$p, daemon:$d}'
+  jq -c -n --argjson p "${pending:-0}" --argjson s "$SYSD" \
+    '{pending:$p, daemon: ($s["fwupd.service"].active // "unknown")}'
 }
 
 # ---------------------------------------------------------------- overview -----------
 
 cmd_overview() {
-  local as_json=false
-  [ "${1:-}" = "--json" ] && as_json=true
-  ensure_repo
+  local as_json=false only="" a next_is_only=false
+  for a in "$@"; do
+    if $next_is_only; then
+      only="$a"
+      next_is_only=false
+      continue
+    fi
+    case "$a" in
+      --json) as_json=true ;;
+      --only) next_is_only=true ;;
+      --only=*) only="${a#--only=}" ;;
+      *) die "overview: unknown argument $a" ;;
+    esac
+  done
 
-  local pipeline
-  pipeline="$(cmd_status --json 2>/dev/null || echo '{}')"
+  want() {
+    [ -z "$only" ] && return 0
+    case ",$only," in
+      *",$1,"*) return 0 ;;
+      *) return 1 ;;
+    esac
+  }
 
+  suite_load_config
+  SYSD="$(suite_systemd_snapshot)"
+
+  # Gather only the requested sections; a partial snapshot OMITS the rest so the
+  # console merges instead of blanking them.
+  local parts=() name val empty
+  for name in $SUITE_SECTIONS; do
+    want "$name" || continue
+    empty='{}'
+    case "$name" in
+      pipeline)
+        ensure_repo
+        val="$(cmd_status --json 2>/dev/null || true)"
+        ;;
+      services)
+        empty='[]'
+        val="$(sec_services 2>/dev/null || true)"
+        ;;
+      timers)
+        empty='[]'
+        val="$(sec_timers 2>/dev/null || true)"
+        ;;
+      usb) val="$(sec_usb 2>/dev/null || true)" ;;
+      network) val="$(sec_network 2>/dev/null || true)" ;;
+      audit) val="$(sec_audit 2>/dev/null || true)" ;;
+      persistence) val="$(sec_persistence 2>/dev/null || true)" ;;
+      integrity) val="$(sec_integrity 2>/dev/null || true)" ;;
+      privacy) val="$(sec_privacy 2>/dev/null || true)" ;;
+      secrets) val="$(sec_secrets 2>/dev/null || true)" ;;
+      backups) val="$(sec_backups 2>/dev/null || true)" ;;
+      firmware) val="$(sec_firmware 2>/dev/null || true)" ;;
+      *) die "overview: unknown section '$name' (have: $SUITE_SECTIONS)" ;;
+    esac
+    [ -n "$val" ] || val="$empty"
+    parts+=(--argjson "$name" "$val")
+  done
+
+  # $gen and $<section> are jq variables bound by --argjson below, not shell ones, so
+  # the single quotes here are deliberate.
+  # shellcheck disable=SC2016
+  local filter='{generated_at: $gen}'
+  for name in $SUITE_SECTIONS; do
+    want "$name" && filter="$filter + {$name: \$$name}"
+  done
+
+  # The single validity gate: if any section slipped through malformed, --argjson
+  # rejects it and the whole assembly fails. Answer with a snapshot that SAYS so
+  # rather than printing nothing, which the console would read as a dead collector.
   local snapshot
-  snapshot="$(jq -n \
-    --argjson generated_at "$(date +%s)" \
-    --argjson pipeline "$pipeline" \
-    --argjson services "$(col_services)" \
-    --argjson timers "$(col_timers)" \
-    --argjson usb "$(col_usb)" \
-    --argjson network "$(col_network)" \
-    --argjson audit "$(col_audit)" \
-    --argjson persistence "$(col_persistence)" \
-    --argjson integrity "$(col_integrity)" \
-    --argjson privacy "$(col_privacy)" \
-    --argjson secrets "$(col_secrets)" \
-    --argjson backups "$(col_backups)" \
-    --argjson firmware "$(col_firmware)" \
-    '{generated_at:$generated_at, pipeline:$pipeline, services:$services,
-      timers:$timers, usb:$usb, network:$network, audit:$audit,
-      persistence:$persistence, integrity:$integrity, privacy:$privacy,
-      secrets:$secrets, backups:$backups, firmware:$firmware}')"
+  if ! snapshot="$(jq -c -n --argjson gen "$(date +%s)" "${parts[@]}" "$filter" 2>/dev/null)"; then
+    snapshot="$(jq -c -n --argjson gen "$(date +%s)" \
+      '{generated_at:$gen, error:"a collector emitted malformed JSON"}')"
+  fi
 
   if $as_json; then
     printf '%s\n' "$snapshot"
     return 0
   fi
 
-  # Terminal rendering: the same snapshot, one line per surface, worst news first.
   jq -r '
-    def state(u): u.active + (if u.load == "not-found" then " (absent)" else "" end);
+    def sv(u): (.services // [] | map(select(.unit == u)) | .[0] // {});
     "airlock overview",
-    "  pipeline:    " + .pipeline.state + " (" + (.pipeline.candidates|length|tostring) + " candidate(s))",
-    "  services:    " + ([.services[] | .unit + "=" + state(.)] | join("  ")),
-    "  usb:         mode=" + .usb.mode + "  devices=" + (.usb.devices|length|tostring) + "  blocked=" + (.usb.blocked|length|tostring),
-    "  network:     mode=" + .network.mode + "  events_24h=" + (.network.events_24h|tostring),
-    "  audit:       enabled=" + (.audit.enabled|tostring) + "  readable=" + (.audit.readable|tostring) + "  log=" + (.audit.log_bytes|tostring) + "B",
-    "  persistence: declared=" + (.persistence.declared|tostring) + "  undeclared=" + (.persistence.undeclared|tostring),
-    "  integrity:   cmdline_missing=" + (.integrity.cmdline_missing|length|tostring) + "  store_verify=" + .integrity.store_verify.active + "/" + (.integrity.store_verify.load // "?"),
-    "  privacy:     mic=" + (.privacy.mic.active | if . == null then "?" else tostring end) + "  cam=" + (.privacy.cam.active | if . == null then "?" else tostring end),
-    "  secrets:     sops=" + (.secrets.sops_enabled|tostring) + "  key=" + (.secrets.age_key_present|tostring) + "  mounted=" + (.secrets.secrets_mounted|tostring),
-    "  firmware:    pending=" + (.firmware.pending|tostring)
+    (if .pipeline then "  pipeline:    " + (.pipeline.state // "?") + " (" + ((.pipeline.candidates // [])|length|tostring) + " candidate(s))" else empty end),
+    (if .services then "  services:    " + ([.services[] | .unit + "=" + .active + (if .load == "not-found" then "(absent)" else "" end)] | join("  ")) else empty end),
+    (if .usb then "  usb:         mode=" + .usb.mode + "  devices=" + (.usb.devices|length|tostring) + "  blocked=" + (.usb.blocked|length|tostring) else empty end),
+    (if .network then "  network:     mode=" + .network.mode + "  events_24h=" + (.network.events_24h|tostring) else empty end),
+    (if .audit then "  audit:       enabled=" + (.audit.enabled|tostring) + "  readable=" + (.audit.readable|tostring) + "  retention=" + (.audit.retention_min|tostring) + "min" else empty end),
+    (if .persistence then "  persistence: declared=" + (.persistence.declared|tostring) + "  undeclared=" + (.persistence.undeclared|tostring) else empty end),
+    (if .integrity then "  integrity:   cmdline_missing=" + (.integrity.cmdline_missing|length|tostring) + "  store_verify=" + (.integrity.store_verify.result // "?") else empty end),
+    (if .privacy then "  privacy:     mic=" + (.privacy.mic.active | if . == null then "?" else tostring end) + "  cam=" + (.privacy.cam.active | if . == null then "?" else tostring end) else empty end),
+    (if .secrets then "  secrets:     sops=" + (.secrets.sops_enabled|tostring) + "  key=" + (.secrets.age_key_present|tostring) + "  mounted=" + (.secrets.secrets_mounted|tostring) else empty end),
+    (if .firmware then "  firmware:    pending=" + (.firmware.pending|tostring) else empty end)
   ' <<<"$snapshot"
 }
 
@@ -264,24 +388,33 @@ cmd_overview() {
 # Recent security records, merged and time-sorted: USB device arrivals (and blocks),
 # outbound connections OpenSnitch had no rule for, persistence-alert firings, integrity
 # failures, and audit-flagged persistence/module events from LAUREL. Journal scans are
-# bounded by --days; LAUREL by a 2 MB tail. Capped at 300 rows, newest first.
+# bounded by --days; capped at 300 rows, newest first.
 cmd_events() {
-  local as_json=false days=7 a
+  local as_json=false days=7 a next_is_days=false
   for a in "$@"; do
+    if $next_is_days; then
+      days="$a"
+      next_is_days=false
+      continue
+    fi
     case "$a" in
       --json) as_json=true ;;
-      --days) ;; # value handled below
+      --days) next_is_days=true ;;
+      --days=*) days="${a#--days=}" ;;
       [0-9]*) days="$a" ;;
       *) die "events: unknown argument $a" ;;
     esac
   done
+  case "$days" in
+    '' | *[!0-9]*) die "events: --days takes a number" ;;
+  esac
 
   local scratch
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' RETURN
 
   # journald exports MESSAGE as a byte ARRAY (not a string) whenever the line carries
-  # ANSI color codes, which OpenSnitch's logger always does; msg() normalizes both
+  # ANSI colour codes, which OpenSnitch's logger always does; msg() normalizes both
   # shapes to a plain string and strips the escapes. Shared by every journal scan here.
   local jq_msg='def msg: (.MESSAGE | if type == "array" then implode else . end) | gsub("\\u001b\\[[0-9;]*m"; "");'
 
@@ -300,7 +433,7 @@ cmd_events() {
               + (if ($m|test("target.new=.block")) then " BLOCKED" else " allowed" end))}
     ' >"$scratch/usb.jsonl" 2>/dev/null || true
 
-  # Outbound connections without a rule (log-only mode's event stream; see col_network
+  # Outbound connections without a rule (log-only mode's event stream; see sec_network
   # for why this goes quiet in prompt mode).
   journalctl -u opensnitchd -o json --since "-${days}d" --no-pager 2>/dev/null |
     jq -c "$jq_msg"'
@@ -337,20 +470,20 @@ cmd_events() {
             severity:"critical", text:("dotfile-drift: " + msg)}' \
       >>"$scratch/integ.jsonl" 2>/dev/null || true
 
-  # LAUREL: audit-flagged writes to persistence surfaces and kernel module loads (the
-  # exec firehose is deliberately excluded; that is forensics, not a feed). Requires
-  # the declarative read ACL from auditd.nix.
-  local lf=/var/log/laurel/audit.log cutoff
-  cutoff="$(( $(date +%s) - days * 86400 ))"
-  if [ -r "$lf" ]; then
-    # Byte-capped tail starts mid-line; the truncated first record would abort jq's
-    # whole stream, so drop it (one event of slack, bounded memory).
-    tail -c 2000000 "$lf" 2>/dev/null | tail -n +2 |
-      jq -c --argjson cutoff "$cutoff" '
-        (try (.SYSCALL.key | if type=="array" then .[0] else . end) catch null) as $k |
-        select($k == "persist" or $k == "modules") |
+  # LAUREL: audit-flagged writes to persistence surfaces and module loads (the exec
+  # firehose is deliberately excluded; that is forensics, not a feed). GREP-prefiltered
+  # across EVERY surviving generation, not a byte tail of the newest file: execve
+  # records outnumber these ~13000:1 (measured 08-09-26), so a tail large enough to
+  # contain one would have to parse the whole log. grep picks the needles first and jq
+  # only ever sees them.
+  if [ -r /var/log/laurel/audit.log ]; then
+    grep -h -F -e '"key":"persist"' -e '"key":"modules"' \
+      -e '"key":["persist"' -e '"key":["modules"' \
+      /var/log/laurel/audit.log* 2>/dev/null | tail -n 500 |
+      jq -c --argjson cutoff "$(($(date +%s) - days * 86400))" '
         ((.ID // "0.0:0") | split(":")[0] | split(".")[0] | tonumber) as $ts |
         select($ts >= $cutoff) |
+        ((.SYSCALL.key // "?") | if type == "array" then .[0] else . end) as $k |
         {ts: $ts, source: "audit", severity: "critical",
          text: ("audit " + $k + ": "
                 + ((.SYSCALL.exe // .SYSCALL.comm // "?") | tostring)
@@ -359,14 +492,14 @@ cmd_events() {
   fi
 
   local merged
-  merged="$(cat "$scratch"/*.jsonl 2>/dev/null | jq -s 'sort_by(-.ts) | .[0:300]' || echo '[]')"
+  merged="$(cat "$scratch"/*.jsonl 2>/dev/null | jq -s 'sort_by(-.ts) | .[0:300]' 2>/dev/null | json_or '[]')"
 
   if $as_json; then
     printf '%s\n' "$merged"
     return 0
   fi
   if [ "$(jq 'length' <<<"$merged")" = 0 ]; then
-    echo "airlock: no security events in the last ${days}d (journal is volatile; this covers the current boot)"
+    echo "airlock: no security events in the last ${days}d (journald is volatile; this covers the current boot)"
     return 0
   fi
   jq -r '.[] | [(.ts|strflocaltime("%m-%d %H:%M")), .source, .severity, .text] | @tsv' <<<"$merged" |
@@ -408,6 +541,7 @@ cmd_config() {
   case "$sub" in
     get)
       ensure_repo
+      suite_load_config
       local rows="[]" key attr
       while IFS='|' read -r key attr _; do
         [ -n "$key" ] || continue
@@ -415,11 +549,11 @@ cmd_config() {
           '. + [{key:$k, declared:(if $d == "" then null else ($d|gsub("\"";"")) end)}]' <<<"$rows")"
       done <<<"$(sed '/^$/d' <<<"$CONFIG_KEYS")"
       # Active values come from the rendered suite config: what the RUNNING system
-      # believes, vs the repo's declared line (null = module default).
+      # believes, vs the repo's declared line (null = module default). A disagreement
+      # means the repo has been edited but not switched.
       jq -n --argjson rows "$rows" \
-        --arg osm "$(cfg '.suite.opensnitchMode' '')" \
-        --arg ubm "$(cfg '.suite.usbguardMode' '')" \
-        --arg td "$(cfg '.suite.trustedDays' '')" \
+        --arg osm "$SUITE_OPENSNITCH" --arg ubm "$SUITE_USBGUARD" \
+        --arg td "$SUITE_TRUSTED_DAYS" \
         '{keys: [ $rows[]
           | .active = (if .key == "opensnitch.mode" then $osm
                        elif .key == "usbguard.mode" then $ubm
@@ -468,8 +602,8 @@ cmd_config() {
         sed -i "s|^\([[:space:]]*\)${attr//./\\.} = [^;]*;|\1${attr} = ${lit};|" "$f"
       else
         # First explicit set: land the line right after the feature's enable line,
-        # matching its indentation.
-        sed -i "/^\([[:space:]]*\)${anchor//./\\.} = /a\\        ${attr} = ${lit}; # set via airlock config" "$f"
+        # matching the host file's option indentation.
+        sed -i "/^[[:space:]]*${anchor//./\\.} = /a\\        ${attr} = ${lit}; # set via airlock config" "$f"
       fi
 
       echo "airlock: declared change:"
@@ -477,9 +611,12 @@ cmd_config() {
       if ! $yes; then
         local ok=""
         read -r -p "airlock: switch to this configuration? [y/N] " ok
-        case "$ok" in y | Y | yes) ;; *)
-          git -C "$REPO" checkout -- "$HOSTS_REL"
-          die "aborted; edit reverted" ;;
+        case "$ok" in
+          y | Y | yes) ;;
+          *)
+            git -C "$REPO" checkout -- "$HOSTS_REL"
+            die "aborted; edit reverted"
+            ;;
         esac
       fi
 
@@ -489,8 +626,12 @@ cmd_config() {
         git -C "$REPO" checkout -- "$HOSTS_REL"
         die "switch failed; edit reverted (nothing committed)"
       fi
-      git -C "$REPO" add -- "$HOSTS_REL"
-      git -C "$REPO" commit -q -m "chore(airlock): set $key = $val" -- "$HOSTS_REL"
+      # Commit by pathspec WITHOUT staging: parallel sessions share this repo's index,
+      # and `git add` here would let another session's commit sweep the file up.
+      if ! git -C "$REPO" commit -q -m "chore(airlock): set $key = $val" -- "$HOSTS_REL"; then
+        echo "airlock: WARNING: switch succeeded but the commit failed; $HOSTS_REL is live but uncommitted" >&2
+        return 1
+      fi
       if ! git -C "$REPO" push -q; then
         echo "airlock: WARNING: push failed; commit is local only" >&2
       fi
@@ -506,8 +647,28 @@ cmd_config() {
 # The console window (console/ beside this file, symlinked to
 # ~/.config/quickshell/airlock-console by airlock.nix). qs resolves from the ambient
 # PATH: the quickshell package rides the Home Manager side of the airlock module.
+#
+# Idempotent on purpose: a second instance would be a second window polling the same
+# data, indistinguishable from the first and impossible to tell apart when closing one.
+# Already running -> raise the existing window and return.
 cmd_gui() {
   command -v qs >/dev/null 2>&1 ||
     die "quickshell (qs) not on PATH; is my.security.airlock wired and switched?"
+  # The running process reports as `quickshell -c airlock-console` whichever entry
+  # point launched it (qs is the same binary).
+  if pgrep -f 'quickshell -c airlock-console' >/dev/null 2>&1; then
+    local id=""
+    if command -v niri >/dev/null 2>&1; then
+      id="$(niri msg --json windows 2>/dev/null |
+        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Airlock") | .id) // empty' 2>/dev/null || true)"
+    fi
+    if [ -n "$id" ]; then
+      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
+      echo "airlock: console already open (raised)"
+    else
+      echo "airlock: console already running"
+    fi
+    return 0
+  fi
   exec qs -c airlock-console
 }

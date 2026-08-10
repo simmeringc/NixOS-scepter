@@ -49,16 +49,16 @@ Flickable {
 
       KVRow {
         k: "Last run"
-        v: Store.timerInfo("nix-store-verify.timer").last || "?"
+        v: Store.fmtWhen(Store.timerInfo("nix-store-verify.timer").last)
       }
       KVRow {
         k: "Next run"
-        v: Store.timerInfo("nix-store-verify.timer").next || "?"
+        v: Store.fmtWhen(Store.timerInfo("nix-store-verify.timer").next)
       }
       KVRow {
         k: "Last result"
         v: Store.timerInfo("nix-store-verify.timer").result || "?"
-        vColor: Store.timerInfo("nix-store-verify.timer").result === "success" ? Theme.text : Theme.warn
+        vColor: Store.timerInfo("nix-store-verify.timer").result === "exit-code" ? Theme.error : Theme.text
       }
       AButton {
         label: "Verify store now (sudo, slow)"
@@ -72,12 +72,12 @@ Flickable {
 
       KVRow {
         k: "Last run"
-        v: Store.timerInfo("dotfile-drift-check.timer").last || "?"
+        v: Store.fmtWhen(Store.timerInfo("dotfile-drift-check.timer").last)
       }
       KVRow {
         k: "Last result"
         v: Store.timerInfo("dotfile-drift-check.timer").result || "?"
-        vColor: Store.timerInfo("dotfile-drift-check.timer").result === "success" ? Theme.text : Theme.error
+        vColor: Store.timerInfo("dotfile-drift-check.timer").result === "exit-code" ? Theme.error : Theme.text
       }
       AButton {
         label: "Check drift now"

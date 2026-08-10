@@ -3,6 +3,24 @@
 // read of `airlock overview/events --json` or a spawn of the same commands the
 // terminal user would run, with every gate (quarantine, confirmations, sudo) enforced
 // by the CLI in the terminal it opens.
+//
+// Refresh model, rebuilt 08-09-26 after the first cut only polled every 30s and the
+// mic/camera state visibly lagged reality. Three tiers, because a security console
+// that polls hard is not free: every collector process is an execve record in the
+// LAUREL flight recorder this same console displays, and the naive version was one of
+// the top noise sources on the machine (437 execs per snapshot; see suite.sh header).
+//
+//   EVENT-DRIVEN  privacy, via a persistent pw-mon; a capture stream starting IS a
+//                 PipeWire graph change, so the mic reacts within the debounce plus
+//                 one privacy-status run. Same fast path the bar dot uses.
+//   EVENT-DRIVEN  everything else worth watching, via a persistent journalctl follow
+//                 on the security units: a USB insert, an OpenSnitch decision, a
+//                 persistence alert or a tripwire failure all log, so the log IS the
+//                 change notification. No polling needed to feel instant.
+//   POLLED        a cheap fast tier (5s: services, USB, audit liveness) as the
+//                 belt-and-braces for state that can change without logging, and the
+//                 full snapshot every 45s for the slow surfaces (pipeline clocks,
+//                 persistence report, integrity, backups).
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -11,28 +29,64 @@ import Quickshell.Io
 Singleton {
   id: root
 
+  // The merged snapshot. Partial refreshes MERGE into this (the CLI omits sections it
+  // was not asked for), so a fast tick never blanks the slow pages.
   property var overview: ({})
   property var events: []
   property double lastRefresh: 0
-  readonly property bool refreshing: overviewProc.running || eventsProc.running
+  property double lastFullRefresh: 0
+  property string lastError: ""
+  readonly property bool refreshing: fullProc.running || fastProc.running || eventsProc.running
 
-  function refresh() {
-    if (!overviewProc.running)
-      overviewProc.running = true;
-    if (!eventsProc.running)
-      eventsProc.running = true;
+  // Sections the fast tier asks for: state that can change without logging anything
+  // and is cheap to collect (~39 execs, measured). Privacy is deliberately NOT here —
+  // it has its own paths below, because privacy-status alone costs a third as much
+  // again and the mic never waits for a tick.
+  readonly property string fastSections: "services,usb,audit,network"
+
+  function mergeSnapshot(txt) {
+    var j;
+    try {
+      j = JSON.parse(txt);
+    } catch (e) {
+      lastError = "could not parse airlock output";
+      return;
+    }
+    if (!j || typeof j !== "object") {
+      lastError = "empty snapshot from airlock";
+      return;
+    }
+    // Reassign a NEW object: mutating in place would not re-evaluate bindings.
+    var merged = {};
+    for (var k in overview)
+      merged[k] = overview[k];
+    for (var n in j)
+      merged[n] = j[n];
+    overview = merged;
+    lastRefresh = Date.now();
+    lastError = "";
   }
 
   Process {
-    id: overviewProc
+    id: fullProc
     command: ["airlock", "overview", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
-        try {
-          root.overview = JSON.parse(this.text);
-          root.lastRefresh = Date.now();
-        } catch (e) {}
+        root.mergeSnapshot(this.text);
+        root.lastFullRefresh = Date.now();
       }
+    }
+    onExited: (code, status) => {
+      if (code !== 0)
+        root.lastError = "airlock overview exited " + code;
+    }
+  }
+
+  Process {
+    id: fastProc
+    command: ["airlock", "overview", "--json", "--only", root.fastSections]
+    stdout: StdioCollector {
+      onStreamFinished: root.mergeSnapshot(this.text)
     }
   }
 
@@ -48,10 +102,157 @@ Singleton {
     }
   }
 
-  // The pipeline's own refresh cadence is slow (clocks move in days); 30s keeps the
-  // live surfaces (privacy, services, USB) honest without measurable cost.
+  // privacy-status directly, not through `airlock overview`: this runs on every
+  // PipeWire graph change and must stay as small as possible.
+  Process {
+    id: privacyProc
+    command: ["privacy-status"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var j;
+        try {
+          j = JSON.parse(this.text);
+        } catch (e) {
+          return;
+        }
+        var merged = {};
+        for (var k in root.overview)
+          merged[k] = root.overview[k];
+        merged.privacy = j;
+        root.overview = merged;
+      }
+    }
+  }
+
+  function refreshPrivacy() {
+    if (!privacyProc.running)
+      privacyProc.running = true;
+  }
+
+  function refreshFast() {
+    if (!fastProc.running)
+      fastProc.running = true;
+  }
+
+  function refreshEvents() {
+    if (!eventsProc.running)
+      eventsProc.running = true;
+  }
+
+  // Full refresh: everything, including the slow collectors. Also what the manual
+  // Refresh button and every post-action refresh call.
+  function refresh() {
+    if (!fullProc.running)
+      fullProc.running = true;
+    refreshEvents();
+    refreshPrivacy();
+  }
+
+  // ---- event-driven triggers ---------------------------------------------------------
+
+  // PipeWire graph changes: the mic fast path. stdbuf keeps pw-mon line-buffered
+  // through the pipe; the debounce collapses bursts into a single poll.
+  Process {
+    id: pwMonitor
+    running: true
+    command: ["sh", "-c", "exec stdbuf -oL pw-mon"]
+    stdout: SplitParser {
+      onRead: () => privacyPoke.restart()
+    }
+  }
+
   Timer {
-    interval: 30 * 1000
+    id: privacyPoke
+    interval: 150
+    repeat: false
+    onTriggered: root.refreshPrivacy()
+  }
+
+  // The security journal as a change notification. -n0 so it starts at "now" and does
+  // not replay history; every line means one of these surfaces just did something, so
+  // the events feed and the cheap tier both refresh. Debounced hard (1.2s) because a
+  // burst of USB or connection records must cost one refresh, not twenty.
+  Process {
+    id: journalMonitor
+    running: true
+    command: ["sh", "-c", "exec journalctl -f -n0 -o cat --no-pager -u usbguard -u opensnitchd -u auditd -u nix-store-verify 2>/dev/null"]
+    stdout: SplitParser {
+      onRead: () => journalPoke.restart()
+    }
+  }
+
+  Timer {
+    id: journalPoke
+    interval: 1200
+    repeat: false
+    onTriggered: {
+      root.refreshEvents();
+      root.refreshFast();
+    }
+  }
+
+  // The user-scope counterpart: persistence alerts and the dotfile tripwire are user
+  // units, invisible to the system journal follow above.
+  Process {
+    id: userJournalMonitor
+    running: true
+    command: ["sh", "-c", "exec journalctl --user -f -n0 -o cat --no-pager -u persist-autostart.service -u persist-local-bin.service -u dotfile-drift-check.service 2>/dev/null"]
+    stdout: SplitParser {
+      onRead: () => userJournalPoke.restart()
+    }
+  }
+
+  Timer {
+    id: userJournalPoke
+    interval: 1200
+    repeat: false
+    onTriggered: {
+      root.refreshEvents();
+      // A persistence alert changes the declared/undeclared split, which only the
+      // full snapshot carries.
+      root.refresh();
+    }
+  }
+
+  // The safety net, not the mechanism: the event paths above carry anything that
+  // announces itself, so this only has to catch silent state (a daemon dying, the USB
+  // table drifting, a camera opening). 8s keeps its cost near the noise floor of the
+  // audit log it reports on. Also revives followers that died with journald or
+  // PipeWire.
+  Timer {
+    interval: 8000
+    repeat: true
+    running: true
+    triggeredOnStart: true
+    onTriggered: {
+      if (!pwMonitor.running)
+        pwMonitor.running = true;
+      if (!journalMonitor.running)
+        journalMonitor.running = true;
+      if (!userJournalMonitor.running)
+        userJournalMonitor.running = true;
+      root.refreshFast();
+      // Watchdog: a collector wedged on a hung daemon (usbguard IPC, a stuck
+      // persistence walk) would otherwise freeze the console silently, because every
+      // refresh path guards on `running`.
+      if (root.lastFullRefresh > 0 && Date.now() - root.lastFullRefresh > 180000)
+        root.lastError = "no full snapshot in 3 minutes (a collector may be stuck)";
+    }
+  }
+
+  // Camera fallback. A direct /dev/video* open never touches the PipeWire graph, so
+  // pw-mon cannot see it and only a poll will. Slow on purpose: the always-on alarm
+  // for this is the bar's privacy dot (2s, and it is the thing you notice), while
+  // this page is where you go for the detail. The mic is instant either way.
+  Timer {
+    interval: 20000
+    repeat: true
+    running: true
+    onTriggered: root.refreshPrivacy()
+  }
+
+  Timer {
+    interval: 45000
     repeat: true
     running: true
     onTriggered: root.refresh()
@@ -66,28 +267,43 @@ Singleton {
   // trailing read keeps the outcome on screen instead of dying with the window.
   function term(cmd) {
     Quickshell.execDetached(["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'airlock exited %s, press enter to close' \"$ec\"; read -r _"]);
+    postAction.restart();
   }
 
   function detach(argv) {
     Quickshell.execDetached(argv);
+    postAction.restart();
   }
 
   // The weekly pull's systemd unit, not a raw child: Nice=19 + idle IO, survives a
   // console close (same reasoning as the bar widget, 08-09).
   function runPull() {
     Quickshell.execDetached(["systemctl", "--user", "start", "airlock-pull.service"]);
+    postAction.restart();
+  }
+
+  // An action's effect lands after the terminal finishes, not when it launches; this
+  // catches the common quick ones without the user reaching for Refresh.
+  Timer {
+    id: postAction
+    interval: 4000
+    repeat: false
+    onTriggered: root.refresh()
   }
 
   // ---- health rollup ---------------------------------------------------------------
 
-  // Per-surface health drives the sidebar dots and the banner: "ok" | "warn" | "bad"
+  // Per-surface health drives the sidebar dots and the tiles: "ok" | "warn" | "bad"
   // | "off". Kept conservative: warn means "posture not final or signal degraded",
-  // bad means "something is failing or a tripwire fired".
+  // bad means "something is failing or a tripwire fired". "off" means the surface has
+  // no data yet or the feature is scaffolded off — never a false green.
   function health(key) {
     var o = overview || {};
     switch (key) {
     case "updates": {
-      var s = (o.pipeline || {}).state || "idle";
+      if (!o.pipeline)
+        return "off";
+      var s = o.pipeline.state || "idle";
       if (s === "attention")
         return "bad";
       if (s === "expedite" || s === "ready")
@@ -95,59 +311,68 @@ Singleton {
       return "ok";
     }
     case "network": {
-      var n = o.network || {};
-      if (n.daemon !== "active")
-        return "bad";
-      return "ok";
+      if (!o.network)
+        return "off";
+      return o.network.daemon === "active" ? "ok" : "bad";
     }
     case "usb": {
-      var u = o.usb || {};
-      if ((u.blocked || []).length > 0)
+      if (!o.usb)
+        return "off";
+      if ((o.usb.blocked || []).length > 0)
         return "warn";
-      if (u.mode === "observe")
+      if (o.usb.mode === "observe")
         return "warn";
       return "ok";
     }
     case "audit": {
-      var a = o.audit || {};
-      if (a.enabled && !a.readable)
-        return "warn";
+      var a = o.audit;
+      if (!a)
+        return "off";
       if (!a.enabled)
         return "off";
-      // A flight recorder that stopped recording is a failure: stale > 1h while
-      // auditd claims active.
+      if (a.daemon !== "active")
+        return "bad";
+      if (!a.readable)
+        return "warn";
+      // A flight recorder that stopped recording is a failure.
       if (a.log_mtime && (Date.now() / 1000 - a.log_mtime) > 3600)
+        return "warn";
+      // Retention so short the feed cannot answer a question asked an hour later.
+      if (a.retention_min !== undefined && a.retention_min > 0 && a.retention_min < 60)
         return "warn";
       return "ok";
     }
     case "persistence": {
-      var p = o.persistence || {};
-      if (p.undeclared === null || p.undeclared === undefined)
+      var p = o.persistence;
+      if (!p || p.undeclared === null || p.undeclared === undefined)
         return "off";
       return p.undeclared > 0 ? "warn" : "ok";
     }
     case "integrity": {
-      var i = o.integrity || {};
+      var i = o.integrity;
+      if (!i)
+        return "off";
+      if ((i.store_verify || {}).result === "exit-code" || (i.dotfile_drift || {}).result === "exit-code")
+        return "bad";
       if ((i.cmdline_missing || []).length > 0)
         return "warn";
-      if ((i.store_verify || {}).active === "failed" || (i.dotfile_drift || {}).active === "failed")
-        return "bad";
       return "ok";
     }
     case "privacy": {
-      var pr = o.privacy || {};
-      if (pr.unavailable)
+      var pr = o.privacy;
+      if (!pr || pr.unavailable)
         return "off";
       return ((pr.mic || {}).active || (pr.cam || {}).active) ? "warn" : "ok";
     }
     case "vault": {
-      var se = o.secrets || {};
-      var b = o.backups || {};
+      var se = o.secrets;
+      if (!se)
+        return "off";
       if (!se.age_key_present || !se.secrets_mounted)
         return "bad";
-      var restic = (b.restic || []);
-      var scaffolded = restic.length === 0 || restic.every(t => (t.active || "") === "" || t.last === "" );
-      return scaffolded ? "warn" : "ok";
+      var restic = ((o.backups || {}).restic || []);
+      var live = restic.some(t => (t.load || "") !== "not-found");
+      return live ? "ok" : "warn";
     }
     }
     return "off";
@@ -182,19 +407,26 @@ Singleton {
     return new Date(ts * 1000).toLocaleString(Qt.locale(), "MM-dd hh:mm");
   }
 
-  // Ordered worst-first so the sidebar and banner agree on what matters most.
+  // systemd prints these as human strings, or empty for a unit that never ran.
+  function fmtWhen(v) {
+    return (!v || v === "n/a") ? "never" : v;
+  }
+
   readonly property var surfaces: ["updates", "network", "usb", "audit", "persistence", "integrity", "privacy", "vault"]
 
   function worst() {
-    var rank = { bad: 3, warn: 2, ok: 1, off: 0 };
-    var w = "ok", wk = "";
+    var rank = {
+      bad: 3,
+      warn: 2,
+      ok: 1,
+      off: 0
+    };
+    var w = "ok";
     for (var i = 0; i < surfaces.length; i++) {
       var h = health(surfaces[i]);
-      if (rank[h] > rank[w]) {
+      if (rank[h] > rank[w])
         w = h;
-        wk = surfaces[i];
-      }
     }
-    return { state: w, key: wk };
+    return w;
   }
 }

@@ -26,7 +26,8 @@ Flickable {
     }
     case "audit": {
       var a = o.audit || {};
-      return [a.enabled ? "flight recorder on" : "off", a.readable ? (Math.round((a.log_bytes || 0) / 1024) + " KB · last " + Store.fmtTs(a.last_event)) : "log not readable"];
+      var ret = a.retention_min ? (a.retention_min < 90 ? a.retention_min + " min retention (!)" : Math.round(a.retention_min / 60) + "h retention") : "";
+      return [a.enabled ? "flight recorder on" : "off", a.readable ? ret : "log not readable"];
     }
     case "persistence": {
       var pe = o.persistence || {};

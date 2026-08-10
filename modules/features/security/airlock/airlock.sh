@@ -48,14 +48,31 @@ cfg_bool() {
   if [ -n "$val" ]; then printf '%s' "$val"; else printf '%s' "$2"; fi
 }
 
-REPO="$(cfg '.repo' "$HOME/nixos")"
-HOST="$(cfg '.flakeHost' 'nixos')"
-MAIN="$(cfg '.mainBranch' 'main')"
-REPORT_DIR="$(cfg '.reportDir' 'docs/security/airlock')"
-AGENT_ENABLED="$(cfg_bool 'agent' 'true')"
-FIRMWARE_ENABLED="$(cfg_bool 'firmware' 'true')"
-UNKNOWN_DAYS="$(cfg '.quarantine.unknownDays' '30')"
-WHITELIST_REL="$(cfg '.whitelist' 'docs/security/airlock/whitelist.csv')"
+# The hot config values in ONE jq, not one per key. Every fork here is an execve
+# record in the audit flight recorder, and this file runs on a timer, from the bar
+# widget, and from the console's poll loop (see suite.sh's header on that cost).
+# Separated by US (0x1f), NOT a tab: tab is IFS whitespace, so `read` would collapse
+# runs of them and silently shift every value left past an empty field.
+_airlock_load_config() {
+  local line
+  line="$(jq -r '
+    [ (.repo // ""), (.flakeHost // ""), (.mainBranch // ""), (.reportDir // ""),
+      (if has("agent") then (.agent | tostring) else "" end),
+      (if has("firmware") then (.firmware | tostring) else "" end),
+      (.quarantine.unknownDays // "" | tostring), (.whitelist // "") ] | join("\u001f")
+  ' "$CONFIG_FILE" 2>/dev/null || true)"
+  IFS=$'\x1f' read -r REPO HOST MAIN REPORT_DIR AGENT_ENABLED FIRMWARE_ENABLED \
+    UNKNOWN_DAYS WHITELIST_REL <<<"$line"
+  : "${REPO:=$HOME/nixos}"
+  : "${HOST:=nixos}"
+  : "${MAIN:=main}"
+  : "${REPORT_DIR:=docs/security/airlock}"
+  : "${AGENT_ENABLED:=true}"
+  : "${FIRMWARE_ENABLED:=true}"
+  : "${UNKNOWN_DAYS:=30}"
+  : "${WHITELIST_REL:=docs/security/airlock/whitelist.csv}"
+}
+_airlock_load_config
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/airlock"
 
 die() {

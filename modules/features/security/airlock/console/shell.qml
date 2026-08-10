@@ -1,9 +1,10 @@
 // The Airlock console: one window over the whole security suite (both plans; the
 // suite carries the Airlock name). Layout: sidebar of surfaces with live health dots,
 // content area loading one page per surface. All data arrives through Store
-// (`airlock overview/events --json`); all actions leave through the same CLI. Launch
-// via `airlock gui` or the desktop entry; QML edits go live on next launch (the
-// config dir is an out-of-store symlink into ~/nixos).
+// (`airlock overview/events --json`, plus event-driven fast paths); all actions leave
+// through the same CLI. Launch via `airlock gui` (idempotent: raises an open console
+// rather than starting a second one) or the desktop entry. QML edits go live on next
+// launch (the config dir is an out-of-store symlink into ~/nixos).
 import QtQuick
 import Quickshell
 import qs
@@ -14,6 +15,8 @@ ShellRoot {
     title: "Airlock"
     implicitWidth: 1200
     implicitHeight: 780
+    minimumSize.width: 900
+    minimumSize.height: 560
     color: Theme.bgDeep
 
     readonly property var pages: [
@@ -33,108 +36,198 @@ ShellRoot {
       return key.charAt(0).toUpperCase() + key.slice(1) + "Page.qml";
     }
 
-    Row {
+    function step(delta) {
+      for (var i = 0; i < pages.length; i++) {
+        if (pages[i].key === Nav.current) {
+          Nav.current = pages[(i + delta + pages.length) % pages.length].key;
+          return;
+        }
+      }
+    }
+
+    // Keyboard: this is a window, not a bar popup, so it takes focus and should be
+    // drivable without the mouse. Escape QUITS rather than hiding: with no window left
+    // the process would linger invisibly, and `airlock gui` would then find a running
+    // instance with nothing to raise.
+    Item {
+      id: keys
       anchors.fill: parent
-
-      // ---- sidebar -----------------------------------------------------------------
-      Rectangle {
-        id: sidebar
-        width: 210
-        height: parent.height
-        color: Theme.bgDeep
-
-        Column {
-          anchors.fill: parent
-          anchors.margins: Theme.pad
-          spacing: 4
-
-          // Wordmark + worst-state summary dot.
-          Row {
-            spacing: Theme.padS
-            bottomPadding: Theme.pad
-            StatusDot {
-              state_: Store.worst().state
-              anchors.verticalCenter: parent.verticalCenter
-              width: 11
-              height: 11
-              radius: 5.5
-            }
-            Text {
-              text: "Airlock"
-              color: Theme.text
-              font.pointSize: Theme.fontXL
-              font.bold: true
-            }
-          }
-
-          Repeater {
-            model: win.pages
-            delegate: Rectangle {
-              required property var modelData
-              width: sidebar.width - Theme.pad * 2
-              height: navText.implicitHeight + Theme.padS * 2
-              radius: Theme.radius - 2
-              color: Nav.current === modelData.key ? Theme.card : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.6) : "transparent")
-
-              Row {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.padS
-                spacing: Theme.padS
-
-                StatusDot {
-                  visible: modelData.key !== "overview" && modelData.key !== "events"
-                  state_: Store.health(modelData.key)
-                  anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                  id: navText
-                  text: modelData.label
-                  color: Nav.current === modelData.key ? Theme.text : Theme.subtext
-                  font.pointSize: Theme.fontM
-                }
-              }
-
-              MouseArea {
-                id: navArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Nav.current = modelData.key
-              }
-            }
-          }
-
-          Item {
-            width: 1
-            height: Theme.pad
-          }
-
-          // Refresh control + freshness, pinned under the nav.
-          AButton {
-            label: Store.refreshing ? "Refreshing…" : "Refresh"
-            enabled_: !Store.refreshing
-            onClicked: Store.refresh()
-          }
-          Text {
-            text: Store.lastRefresh ? "as of " + new Date(Store.lastRefresh).toLocaleTimeString(Qt.locale(), "hh:mm:ss") : "loading…"
-            color: Theme.subtext
-            font.pointSize: Theme.fontS
+      focus: true
+      Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape || (event.key === Qt.Key_Q && !(event.modifiers & Qt.ControlModifier))) {
+          Quickshell.quit();
+          event.accepted = true;
+        } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
+          Store.refresh();
+          event.accepted = true;
+        } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
+          win.step(1);
+          event.accepted = true;
+        } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
+          win.step(-1);
+          event.accepted = true;
+        } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+          var idx = event.key - Qt.Key_1;
+          if (idx < win.pages.length) {
+            Nav.current = win.pages[idx].key;
+            event.accepted = true;
           }
         }
       }
 
-      // ---- content -----------------------------------------------------------------
-      Rectangle {
-        width: parent.width - sidebar.width
-        height: parent.height
-        color: Theme.bg
-        topLeftRadius: Theme.radius
+      Row {
+        anchors.fill: parent
 
-        Loader {
-          anchors.fill: parent
-          anchors.margins: Theme.pad
-          source: win.pageFile(Nav.current)
+        // ---- sidebar ---------------------------------------------------------------
+        Rectangle {
+          id: sidebar
+          width: 210
+          height: parent.height
+          color: Theme.bgDeep
+
+          Column {
+            anchors.fill: parent
+            anchors.margins: Theme.pad
+            spacing: 4
+
+            // Wordmark + worst-state summary dot.
+            Row {
+              spacing: Theme.padS
+              bottomPadding: Theme.pad
+              StatusDot {
+                state_: Store.worst()
+                anchors.verticalCenter: parent.verticalCenter
+                width: 11
+                height: 11
+                radius: 5.5
+              }
+              Text {
+                text: "Airlock"
+                color: Theme.text
+                font.pointSize: Theme.fontXL
+                font.bold: true
+              }
+            }
+
+            Repeater {
+              model: win.pages
+              delegate: Rectangle {
+                required property var modelData
+                width: sidebar.width - Theme.pad * 2
+                height: navText.implicitHeight + Theme.padS * 2
+                radius: Theme.radius - 2
+                color: Nav.current === modelData.key ? Theme.card : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.6) : "transparent")
+
+                Row {
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.left: parent.left
+                  anchors.leftMargin: Theme.padS
+                  spacing: Theme.padS
+
+                  StatusDot {
+                    visible: modelData.key !== "overview" && modelData.key !== "events"
+                    state_: Store.health(modelData.key)
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+                  Text {
+                    id: navText
+                    text: modelData.label
+                    color: Nav.current === modelData.key ? Theme.text : Theme.subtext
+                    font.pointSize: Theme.fontM
+                  }
+                }
+
+                MouseArea {
+                  id: navArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: Nav.current = modelData.key
+                }
+              }
+            }
+
+            Item {
+              width: 1
+              height: Theme.pad
+            }
+
+            // Liveness. The console is event-driven (PipeWire graph changes and the
+            // security journal push updates); this says so rather than showing a
+            // timestamp that implies the data is only as fresh as the last tick.
+            Row {
+              spacing: Theme.padS
+              Rectangle {
+                width: 7
+                height: 7
+                radius: 3.5
+                anchors.verticalCenter: parent.verticalCenter
+                color: Store.refreshing ? Theme.accent : Theme.good
+                opacity: Store.refreshing ? 1 : 0.75
+                Behavior on color {
+                  ColorAnimation {
+                    duration: 200
+                  }
+                }
+              }
+              Text {
+                text: Store.refreshing ? "updating…" : "live"
+                color: Theme.subtext
+                font.pointSize: Theme.fontS
+              }
+            }
+            Text {
+              text: "Ctrl+R refresh · Esc quit"
+              color: Theme.off
+              font.pointSize: Theme.fontS
+            }
+          }
+        }
+
+        // ---- content ---------------------------------------------------------------
+        Rectangle {
+          width: parent.width - sidebar.width
+          height: parent.height
+          color: Theme.bg
+          topLeftRadius: Theme.radius
+
+          Column {
+            anchors.fill: parent
+            anchors.margins: Theme.pad
+            spacing: Theme.padS
+
+            // Only shown when the data plane itself is failing; a healthy console has
+            // no banner at all.
+            Rectangle {
+              width: parent.width
+              height: visible ? errText.implicitHeight + Theme.padS * 2 : 0
+              visible: Store.lastError !== ""
+              radius: Theme.radius - 2
+              color: Theme.card
+              border.color: Theme.error
+              border.width: 1
+              Text {
+                id: errText
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.padS
+                text: Store.lastError
+                color: Theme.error
+                font.pointSize: Theme.fontM
+              }
+            }
+
+            Loader {
+              id: pageLoader
+              width: parent.width
+              height: parent.height - (Store.lastError !== "" ? errText.implicitHeight + Theme.padS * 3 : 0)
+              source: win.pageFile(Nav.current)
+              onStatusChanged: {
+                if (status === Loader.Error)
+                  Store.lastError = "console page failed to load: " + win.pageFile(Nav.current);
+              }
+            }
+          }
         }
       }
     }

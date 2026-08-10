@@ -111,7 +111,10 @@
             local f verdict
             for f in "$d"/* "$d"/.*; do
               [ -e "$f" ] || [ -L "$f" ] || continue
-              case "$(basename "$f")" in .|..) continue ;; esac
+              # Parameter expansion, not basename: this loop runs per file and the
+              # Airlock console calls this report on a timer, so a fork per entry
+              # became a measurable share of the audit log's execve noise (08-09-26).
+              case "''${f##*/}" in .|..) continue ;; esac
               verdict="$(classify "$f")" || continue
               if [ "$verdict" = declared ]; then declared+=("$f"); else undeclared+=("$f"); fi
             done

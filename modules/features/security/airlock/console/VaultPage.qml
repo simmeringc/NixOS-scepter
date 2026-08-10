@@ -47,8 +47,8 @@ Flickable {
         delegate: KVRow {
           required property var modelData
           k: modelData.unit
-          v: (modelData.last && modelData.last !== "" && modelData.last !== "n/a") ? ("last " + modelData.last) : "scaffolded off (awaiting B2 credentials)"
-          vColor: (modelData.last && modelData.last !== "" && modelData.last !== "n/a") ? Theme.text : Theme.warn
+          v: modelData.load === "not-found" ? "scaffolded off (awaiting B2 credentials)" : ("last run " + Store.fmtWhen(modelData.last))
+          vColor: modelData.load === "not-found" ? Theme.warn : Theme.text
         }
       }
       KVRow {

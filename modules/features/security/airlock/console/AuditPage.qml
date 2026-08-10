@@ -23,7 +23,8 @@ Flickable {
 
       KVRow {
         k: "Recorder"
-        v: audit.enabled ? "enabled" : "disabled"
+        v: audit.enabled ? ("enabled · auditd " + (audit.daemon || "?")) : "disabled"
+        vColor: audit.daemon === "active" ? Theme.text : Theme.error
       }
       KVRow {
         k: "Log readable"
@@ -31,16 +32,25 @@ Flickable {
         vColor: audit.readable ? Theme.text : Theme.warn
       }
       KVRow {
-        k: "Log size"
-        v: Math.round((audit.log_bytes || 0) / 1024) + " KB (rotates at ~4.9 MB × 10)"
+        k: "Retention"
+        v: (audit.retention_min === undefined || audit.retention_min === 0) ? "?" : (audit.retention_min < 90 ? audit.retention_min + " minutes (!)" : Math.round(audit.retention_min / 60) + " hours")
+        vColor: (audit.retention_min > 0 && audit.retention_min < 90) ? Theme.error : Theme.text
+      }
+      KVRow {
+        k: "Current log"
+        v: Math.round((audit.log_bytes || 0) / 1024) + " KB"
       }
       KVRow {
         k: "Last write"
         v: audit.log_mtime ? Store.fmtTs(audit.log_mtime) : "?"
       }
-      KVRow {
-        k: "Last event"
-        v: audit.last_event ? Store.fmtTs(audit.last_event) : "?"
+      Text {
+        visible: audit.retention_min > 0 && audit.retention_min < 90
+        text: "The flight recorder holds well under two hours. Every execve is logged and dev work floods it, so evidence rolls off long before anyone thinks to look. Raise the rotation budget (my.security.auditd.laurel.*) or narrow the execve rule."
+        color: Theme.warn
+        font.pointSize: Theme.fontM
+        wrapMode: Text.Wrap
+        width: parent.width
       }
       Row {
         spacing: Theme.padS
