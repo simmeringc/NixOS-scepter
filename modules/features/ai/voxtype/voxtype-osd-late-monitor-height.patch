@@ -1,26 +1,66 @@
-Recompute the centered OSD margin on every show, not once at build.
+Recompute the centered OSD margin on every show, against real monitors.
 
-Centered positions (bottom-center, top-center) place the overlay at
-top_margin x monitor height, but build_window queries the height exactly
+Two failure modes, one patch:
+
+1. Centered positions (bottom-center, top-center) place the overlay at
+top_margin x monitor height, but build_window queried the height exactly
 once, at daemon startup. At a cold-boot login that query can run before
-GDK has enumerated any monitor, so focused_monitor_height_px() returns
-None and the 1080 fallback kicks in. On a 1440-logical display that
-parks the overlay at 66% of screen height instead of 85%, for the whole
-session (verified by pixel measurement 2026-08-09: top at 948 logical
-after a cold boot, 1254 after a daemon restart).
+GDK has enumerated any monitor, so focused_monitor_height_px() returned
+None and the 1080 fallback kicked in for the whole session. Split the
+computation into apply_centered_top_margin() and re-run it on every
+hide->show transition; by the time audio frames flow the monitor list
+is populated, so the first recording self-corrects. Also picks up
+monitor hotplug and scale changes between recordings.
 
-Split the margin computation into apply_centered_top_margin() and call
-it again on each hide->show transition. By the time audio frames flow
-the monitor list is always populated, so the first recording of a
-session self-corrects. This also picks up monitor hotplug and scale
-changes between recordings.
+2. The height query took the FIRST monitor in GDK's connection-ordered
+list, which can be a headless/virtual output rather than the physical
+panel (observed with a vkms parking display for hidden workspaces,
+connector "Virtual-1" at 1024x768: 0.85 x 768 parked the overlay
+dead-center on a 1440-logical screen, recompute or not). Skip Virtual-*
+connectors and take the max height across the rest, which is stable
+under any list ordering.
 
---- a/src/bin/voxtype_osd_gtk4.rs
-+++ b/src/bin/voxtype_osd_gtk4.rs
-@@ -316,6 +316,23 @@
-     None
- }
- 
+--- a/src/bin/voxtype_osd_gtk4.rs	2026-08-09 18:27:00.840874232 -0600
++++ b/src/bin/voxtype_osd_gtk4.rs	2026-08-09 18:27:10.840378611 -0600
+@@ -299,21 +299,49 @@
+     use gtk4::gdk;
+     let display = gdk::Display::default()?;
+     let monitors = display.monitors();
+-    // `monitors` is a GListModel; pull the first item with a non-zero
+-    // height. On multi-monitor setups this picks whichever the compositor
+-    // ordered first, which lines up with the layer-shell default in
+-    // practice.
++    // Pick the TALLEST real monitor, not the first listed one. The list is
++    // connection-ordered and can put a headless/virtual output ahead of the
++    // physical panel (observed with a vkms parking display for hidden
++    // workspaces, connector "Virtual-1" at 1024x768: 0.85 x 768 parked the
++    // overlay dead-center on a 1440-logical screen). Virtual-* connectors
++    // are never where the user is looking, so skip them outright;
++    // max-height across the rest is stable under any list ordering.
++    let mut best: Option<i32> = None;
+     for i in 0..monitors.n_items() {
+         if let Some(obj) = monitors.item(i) {
+             if let Ok(monitor) = obj.downcast::<gdk::Monitor>() {
++                if monitor
++                    .connector()
++                    .map(|c| c.starts_with("Virtual"))
++                    .unwrap_or(false)
++                {
++                    continue;
++                }
+                 let h = monitor.geometry().height();
+-                if h > 0 {
+-                    return Some(h);
++                if h > 0 && best.map_or(true, |b| h > b) {
++                    best = Some(h);
+                 }
+             }
+         }
+     }
+-    None
++    best
++}
++
 +/// Set the fractional top margin for a centered position. Split out of
 +/// `build_window` and re-run on every show transition: at a cold-boot
 +/// login the build-time query can run before GDK has enumerated any
@@ -36,12 +76,10 @@ changes between recordings.
 +    let monitor_height = focused_monitor_height_px().unwrap_or(1080);
 +    let top_px = (top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
 +    window.set_margin(Edge::Top, top_px);
-+}
-+
+ }
+ 
  /// Build the GTK window, attach layer-shell config, mount the DrawingArea,
- /// and start the redraw tick.
- fn build_window(app: &Application, cfg: &OsdConfig, palette: Palette, state: Arc<SharedState>) {
-@@ -347,19 +364,12 @@
+@@ -347,19 +375,12 @@
      );
  
      if centered {
@@ -62,7 +100,7 @@ changes between recordings.
      } else {
          // Corner positions: legacy anchor + uniform pixel margin behavior.
          let (anchor_top, anchor_bottom, anchor_left, anchor_right) = match cfg.position {
-@@ -418,6 +428,8 @@
+@@ -418,6 +439,8 @@
      let redraw_state = state.clone();
      let redraw_area = drawing_area.clone();
      let redraw_window = window.clone();
@@ -71,7 +109,7 @@ changes between recordings.
      let last_drawn_seq = Cell::new(0u64);
      // Tracks GTK visibility. Starts true because `window.present()` below maps
      // the surface, the first tick's idle check then hides it.
-@@ -447,6 +459,12 @@
+@@ -447,6 +470,12 @@
                  cur_seq,
                  last_at.elapsed().as_secs_f32()
              );
