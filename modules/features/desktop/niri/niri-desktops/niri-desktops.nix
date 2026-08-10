@@ -91,6 +91,7 @@
             pkgs.kmod
             pkgs.jq
             pkgs.niri
+            pkgs.util-linux
             pkgs.coreutils
           ];
           serviceConfig = {
@@ -104,10 +105,20 @@
             # Ready = niri answers IPC and reports a real connector. Skipping Virtual-*
             # mirrors the srgb clamp's output query. A stale socket from a previous niri
             # fails the probe rather than passing it, which pgrep could not distinguish.
+            #
+            # Probed as the socket's owner rather than straight from root: the socket
+            # carries no write bit for others, so a root connect would ride on
+            # CAP_DAC_OVERRIDE alone, and a silently failing gate here stalls to the
+            # fallback below. Groups are left as-is because clearing them needs
+            # CAP_SETGID for no benefit; a read-only IPC call reads no group-owned path.
+            probe() {
+              NIRI_SOCKET="$2" setpriv --reuid="$1" \
+                niri msg --json outputs 2>/dev/null \
+                | jq -e 'keys[] | select(startswith("Virtual") | not)' >/dev/null 2>&1
+            }
             ready() {
               for s in /run/user/*/niri.wayland-*.sock; do
-                if [ -S "$s" ] && NIRI_SOCKET="$s" niri msg --json outputs 2>/dev/null \
-                     | jq -e 'keys[] | select(startswith("Virtual") | not)' >/dev/null 2>&1; then
+                if [ -S "$s" ] && probe "$(stat -c %u "$s")" "$s"; then
                   return 0
                 fi
               done

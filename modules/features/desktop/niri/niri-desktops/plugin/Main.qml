@@ -1752,11 +1752,16 @@ Item {
   // workspaces_render_geo on every niri bump.
   readonly property real overviewZoom: 0.5
 
-  // Lanes of the real output in strip order, for the overview labels. Deliberately NOT
-  // rebuilt on a plain workspace switch: the array identity drives Repeater delegate
-  // creation, and recreating delegates would drop the y animation that makes the labels
-  // ride niri's own scroll. Switching moves laneActiveIdx only.
+  // Lanes of the real output in strip order, for the overview labels. Split in three on
+  // purpose. laneStrip is IDENTITY ONLY (id, idx, name) and is reassigned just when the
+  // set of lanes changes, because the array drives Repeater delegate creation and
+  // rebuilding delegates would drop the y animation that makes the labels ride niri's
+  // scroll. Everything that changes underneath a stable lane — which one is selected,
+  // whether it holds windows — lives in laneActiveIdx and laneFlags, reassigned every
+  // pass. Folding those into laneStrip is what froze the selected-lane highlight on
+  // whichever lane happened to be selected when the strip was last rebuilt.
   property var laneStrip: []
+  property var laneFlags: []
   property int laneActiveIdx: -1
   property string laneSignature: ""
   // Which output these lanes belong to. readModel() only ever describes one real strip,
@@ -1768,6 +1773,7 @@ Item {
     const m = readModel();
     laneOutput = m.realName ?? "";
     var lanes = [];
+    var flags = [];
     var act = -1;
     for (var i = 0; i < m.real.length; i++) {
       const ws = m.real[i];
@@ -1775,16 +1781,18 @@ Item {
                    "id": ws.id,
                    "idx": ws.idx,
                    "name": ws.name,
-                   "display": laneDisplayName(ws.name),
-                   "isActive": ws.isActive,
-                   "isUrgent": ws.isUrgent,
-                   "isOccupied": ws.isOccupied
+                   "display": laneDisplayName(ws.name)
+                 });
+      flags.push({
+                   "urgent": ws.isUrgent,
+                   "occupied": ws.isOccupied
                  });
       if (ws.isActive)
         act = i;
     }
     laneActiveIdx = act;
-    const sig = lanes.map(l => l.id + ":" + l.display).join("|");
+    laneFlags = flags;
+    const sig = lanes.map(l => l.id + ":" + l.idx + ":" + l.display).join("|");
     if (sig !== laneSignature) {
       laneSignature = sig;
       laneStrip = lanes;
@@ -1975,11 +1983,13 @@ Item {
       readonly property real laneX: Math.round((width - laneW) / 2)
       readonly property real laneY0: Math.round((height - laneH) / 2)
 
-      // Sized like the desktop pills in the switcher strip above them - a label at the
-      // stock text size in a margin2S/margin2M capsule - so the two overview surfaces
-      // read as one set. Sizing off the lane instead made them roughly twice this and
-      // they shouted over the thing they label.
-      readonly property real pillGap: Style.marginS
+      // Half the desktop pills in the switcher strip above them, which is also the size
+      // of the bar's workspace pills: a lane reads the same wherever you meet it, and a
+      // label sitting ON a zoomed-out lane has to stay quieter than the desktop pills
+      // that sit on the empty backdrop. Two earlier tries were too loud - sized off the
+      // lane height, then matched to the desktop pill.
+      readonly property real pillFont: Style.fontSizeM * 0.55
+      readonly property real pillGap: Style.marginXS
 
       // How far down a pill may be pushed. The lane above the selected one is scrolled
       // mostly off the top in niri's overview, so its label has no room above it; rather
@@ -2026,14 +2036,19 @@ Item {
           readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
           readonly property string labelText: modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display
 
+          // Read off the volatile halves, never off modelData: see laneStrip.
+          readonly property bool isActive: index === root.laneActiveIdx
+          readonly property bool isUrgent: root.laneFlags[index]?.urgent ?? false
+          readonly property bool isOccupied: root.laneFlags[index]?.occupied ?? false
+
           // Exactly the lanes niri itself draws: it culls any workspace whose rect does
           // not intersect the output.
           visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0
 
           x: laneLabels.laneX
           y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
-          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginS, 140) : laneLabel.implicitWidth) + Style.margin2M
-          height: laneLabel.implicitHeight + Style.margin2S
+          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginXS, 100) : laneLabel.implicitWidth) + Style.margin2S
+          height: laneLabel.implicitHeight + Style.margin2XS
           radius: Style.radiusL
 
           // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
@@ -2044,11 +2059,11 @@ Item {
               return Color.mSurface;
             if (laneMouse.containsMouse)
               return Color.mHover;
-            if (modelData.isActive)
+            if (lanePill.isActive)
               return Color.mPrimary;
-            if (modelData.isUrgent)
+            if (lanePill.isUrgent)
               return Color.mError;
-            if (modelData.isOccupied)
+            if (lanePill.isOccupied)
               return Color.mSecondary;
             return Qt.alpha(Color.mSecondary, 0.3);
           }
@@ -2060,9 +2075,9 @@ Item {
               return Color.mOnSurface;
             if (laneMouse.containsMouse)
               return Color.mOnHover;
-            if (modelData.isActive)
+            if (lanePill.isActive)
               return Color.mOnPrimary;
-            if (modelData.isUrgent)
+            if (lanePill.isUrgent)
               return Color.mOnError;
             return Color.mOnSecondary;
           }
@@ -2102,6 +2117,7 @@ Item {
             visible: !lanePill.editing
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
+            pointSize: laneLabels.pillFont
             font.capitalization: Font.AllUppercase
             font.weight: Font.Bold
             color: lanePill.contentColor
@@ -2130,6 +2146,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: String(lanePill.modelData.idx) + " - "
               family: Settings.data.ui.fontFixed
+              pointSize: laneLabels.pillFont
               font.capitalization: Font.AllUppercase
               font.weight: Font.Bold
               color: Color.mOnSurface
