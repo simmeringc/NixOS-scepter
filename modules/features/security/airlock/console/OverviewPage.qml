@@ -60,7 +60,12 @@ Flickable {
       if (pr.unavailable)
         return ["detection unavailable", ""];
       var m = (pr.mic || {}).active, c = (pr.cam || {}).active;
-      return [m ? "microphone in use by " + (((pr.mic || {}).apps || []).join(", ") || "unknown") : "microphone idle", c ? "camera in use" : "camera idle"];
+      // Second line gives up the camera state when the dot has stopped watching: an
+      // ambient warning that is off outranks "camera idle" on a machine with no camera,
+      // and it is the one privacy fact you cannot learn by looking at the bar.
+      var dotOff = (pr.indicator || {}).watching === false;
+      return [m ? "microphone in use by " + (((pr.mic || {}).apps || []).join(", ") || "unknown") : "microphone idle",
+              dotOff ? "bar indicator NOT watching" : (c ? "camera in use" : "camera idle")];
     }
     case "vault": {
       var s = o.secrets || {};

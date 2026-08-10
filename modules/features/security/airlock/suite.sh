@@ -56,6 +56,10 @@ suite_load_config() {
   : "${SUITE_SOPS:=false}"
   : "${SUITE_AGEKEY:=$HOME/.config/sops/age/keys.txt}"
   : "${SUITE_TRUSTED_DAYS:=7}"
+  # Where the privacy dot lives, for the indicator check in sec_privacy. Not from
+  # CONFIG_FILE (nothing declares it), just an overridable default like the age key.
+  : "${SUITE_NOCTALIA_PLUGINS:=$HOME/.config/noctalia/plugins.json}"
+  : "${SUITE_PRIVACY_PLUGIN:=$HOME/.config/noctalia/plugins/sc-privacy-dot/Main.qml}"
 }
 
 # The whole systemd surface as one JSON object keyed by unit name:
@@ -244,12 +248,30 @@ sec_integrity() {
       dotfile_drift: ($s["dotfile-drift-check.service"] // {})}'
 }
 
+# privacy-status answers "who is capturing right now", which is only half the layer.
+# The half that actually warns you is the bar dot, because these pages only speak when
+# you come looking. A console reporting privacy green while the dot is switched off is
+# reporting on the wrong thing, so the section carries the indicator's own state.
+#
+# Watching needs three things at once: the shell is up, the plugin is enabled, and its
+# files resolve. A plugin that loads and then throws a QML error still reads as watching.
+# That is the one hole, and it is not visible from out here (the plugin registers no
+# IPC handler to probe). The docs entry says so rather than implying proof.
 sec_privacy() {
+  local base='{"unavailable":true}'
   if command -v privacy-status >/dev/null 2>&1; then
-    timeout 5 privacy-status 2>/dev/null | json_or '{"unavailable":true}'
-  else
-    printf '%s' '{"unavailable":true}'
+    base="$(timeout 5 privacy-status 2>/dev/null | json_or '{"unavailable":true}')"
   fi
+  local enabled=false installed=false
+  if [ -e "$SUITE_PRIVACY_PLUGIN" ]; then installed=true; fi
+  if [ -f "$SUITE_NOCTALIA_PLUGINS" ] && [ "$(jq -r '.states["sc-privacy-dot"].enabled // false' \
+       "$SUITE_NOCTALIA_PLUGINS" 2>/dev/null)" = "true" ]; then enabled=true; fi
+  jq -c -n --argjson b "$base" --argjson en "$enabled" --argjson inst "$installed" \
+    --argjson s "$SYSD" '
+    (($s["noctalia-shell.service"] // {}).active // "unknown") as $shell
+    | $b + {indicator: {enabled: $en, installed: $inst, shell: $shell,
+                        watching: ($en and $inst and ($shell == "active"))}}' \
+    | json_or "$base"
 }
 
 sec_secrets() {
