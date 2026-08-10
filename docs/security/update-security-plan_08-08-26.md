@@ -365,6 +365,10 @@ present through one console window and one CLI. What landed:
    write to a watched path produced exactly one `key:persist` record). Budget raised
    to 16 × 64 MB (~1 GB) behind new `my.security.auditd.laurel.{rotateSize,
    generations}` options. Narrowing execve stays the next lever if that is not enough.
+   **Takes effect at the next reboot**, not at switch: auditd refuses manual restarts
+   (`RefuseManualStop`), so the running laurel keeps the config it started with. That
+   is the same reboot that lets laurel apply `read-users` itself and makes the
+   `laurel-acl-migrate` path/service pair removable.
 3. **The audit event feed could never fire.** It parsed a 2 MB tail of the newest
    generation only — a window of seconds, given the exec volume — so the rare records
    it wanted were always already rotated past. Now grep-prefiltered across every
