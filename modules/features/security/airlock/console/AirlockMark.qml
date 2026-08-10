@@ -1,8 +1,15 @@
-// The Airlock mark: a pressure hatch. Drawn geometrically rather than shipped as an
-// asset, so it inherits the live Noctalia accent colour, stays crisp at any size, and
-// adds no file to load. A ring, six bolts, and an inner wheel read as a sealed door
-// at 22 pixels, which is the whole idea behind the name.
+// The Airlock mark: a shield with a sealed latch across it.
+//
+// The first attempt was a literal pressure hatch, a ring with bolts and an inner
+// wheel. Concentric circles at 22 pixels do not read as a hatch; they read as a
+// target at best and worse at worst, and the user said so. A shield is unambiguous at
+// sidebar size, says "security console" before you have read a single label, and the
+// latch bar keeps the sealed-door idea the name is about.
+//
+// Drawn as a vector path rather than shipped as an asset, so it inherits the live
+// Noctalia accent colour and stays crisp at any size.
 import QtQuick
+import QtQuick.Shapes
 import qs
 
 Item {
@@ -13,41 +20,39 @@ Item {
   implicitWidth: size
   implicitHeight: size
 
-  // Hull.
-  Rectangle {
-    anchors.fill: parent
-    radius: width / 2
-    color: "transparent"
-    border.width: Math.max(1.5, root.size * 0.085)
-    border.color: root.tint
-  }
+  // The path is authored in a 24 unit box and scaled to whatever size is asked for,
+  // which keeps the geometry readable here and the stroke proportional there.
+  Shape {
+    width: 24
+    height: 24
+    scale: root.size / 24
+    transformOrigin: Item.TopLeft
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
 
-  // Bolts around the rim, evenly spaced from the centre so nothing drifts as the
-  // mark is resized.
-  Repeater {
-    model: 6
-    delegate: Rectangle {
-      required property int index
-      readonly property real bolt: Math.max(1.6, root.size * 0.085)
-      readonly property real ring: root.size * 0.335
-      width: bolt
-      height: bolt
-      radius: bolt / 2
-      color: root.tint
-      // -90 degrees so the first bolt sits at the top rather than the right.
-      x: root.width / 2 - width / 2 + Math.cos(index * Math.PI / 3 - Math.PI / 2) * ring
-      y: root.height / 2 - height / 2 + Math.sin(index * Math.PI / 3 - Math.PI / 2) * ring
+    ShapePath {
+      strokeColor: root.tint
+      strokeWidth: 2
+      fillColor: "transparent"
+      capStyle: ShapePath.RoundCap
+      joinStyle: ShapePath.RoundJoin
+      PathSvg {
+        path: "M12 2.2 L20.2 5.6 V12.1 C20.2 16.7 16.8 20.4 12 21.8 C7.2 20.4 3.8 16.7 3.8 12.1 V5.6 Z"
+      }
     }
-  }
 
-  // The wheel you turn to seal it.
-  Rectangle {
-    anchors.centerIn: parent
-    width: root.size * 0.30
-    height: width
-    radius: width / 2
-    color: "transparent"
-    border.width: Math.max(1.2, root.size * 0.07)
-    border.color: root.tint
+    // A check, not a bar. A horizontal stroke across a shield reads as a minus sign,
+    // which says "disabled" rather than "verified", and verifying is exactly what
+    // this thing does before anything is allowed through.
+    ShapePath {
+      strokeColor: root.tint
+      strokeWidth: 2.1
+      fillColor: "transparent"
+      capStyle: ShapePath.RoundCap
+      joinStyle: ShapePath.RoundJoin
+      PathSvg {
+        path: "M8.3 12.2 L11 14.9 L15.9 9.6"
+      }
+    }
   }
 }
