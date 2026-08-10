@@ -4,20 +4,26 @@ Adds to the stock Workspace widget and its WorkspacePill:
 
 1. A "Rename workspace" context-menu item. Grouped mode captures the pill's
 workspace idx when the group container's menu opens; plain-pill mode gives
-each pill a right-click that does the same. Both hand off to the
-niri-desktops plugin's renameLane IPC verb, which owns validation and the
-name-keyed bookkeeping migration.
+each pill a right-click that does the same. Both call startLaneRename on the
+niri-desktops plugin instance, which owns validation and the name-keyed
+bookkeeping migration.
 
 2. An in-place editor mirror inside the pill. While the plugin has a lane
 edit open for a pill's workspace, the pill widens, recesses, and renders a
 readOnly mirror of the plugin's exclusive-grab capture editor (text, caret,
 selection) — the same mechanism as the plugin's own desktop pills, so lane
-rename looks and feels identical to desktop rename. The plugin instance is
-read via PluginService.loadedPlugins["niri-desktops"].instance; everything
-null-checks so the widget is unchanged when the plugin is absent.
+rename looks and feels identical to desktop rename.
 
---- a/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 20:09:41.407401798 -0600
-+++ b/Modules/Bar/Extras/WorkspacePill.qml	2026-08-09 20:10:33.232629365 -0600
+The plugin instance comes from PluginService.loadedPlugins["niri-desktops"]
+and is refreshed from that service's load signals, because two things about
+that map bite: the entry key is mainInstance (the map is documented as
+`instance` and is not), and PluginService mutates it in place with no change
+notification, so a plain binding never sees a plugin that finishes loading
+after the bar is built. Everything null-checks, so the widget is unchanged
+when the plugin is absent.
+
+--- a/Modules/Bar/Extras/WorkspacePill.qml
++++ b/Modules/Bar/Extras/WorkspacePill.qml
 @@ -9,6 +9,19 @@
    required property var workspace
    required property bool isVertical
@@ -162,8 +168,8 @@ null-checks so the widget is unchanged when the plugin is absent.
        CompositorService.switchToWorkspace(workspace);
      }
    }
---- a/Modules/Bar/Widgets/Workspace.qml	2026-08-09 20:09:41.407499738 -0600
-+++ b/Modules/Bar/Widgets/Workspace.qml	2026-08-09 20:10:50.668877857 -0600
+--- a/Modules/Bar/Widgets/Workspace.qml
++++ b/Modules/Bar/Widgets/Workspace.qml
 @@ -9,6 +9,7 @@
  import qs.Commons
  import qs.Modules.Bar.Extras
@@ -172,7 +178,7 @@ null-checks so the widget is unchanged when the plugin is absent.
  import qs.Services.UI
  import qs.Widgets
  
-@@ -93,6 +94,14 @@
+@@ -93,6 +94,42 @@
    // Context menu state for grouped mode - store IDs instead of object references to avoid stale references
    property string selectedWindowId: ""
    property string selectedAppId: ""
@@ -181,17 +187,45 @@ null-checks so the widget is unchanged when the plugin is absent.
 +  // "Rename workspace" item, which hands off to the niri-desktops plugin over IPC.
 +  property int selectedWorkspaceIdx: -1
 +  // Patched in by nixos noctalia-lane-rename: the niri-desktops plugin instance, so
-+  // plain pills can mirror its in-place lane-rename editor. Null when the plugin is
-+  // not loaded; every consumer null-checks.
-+  readonly property var laneEditorInstance: PluginService.loadedPlugins["niri-desktops"]?.instance ?? null
++  // plain pills can render its lane name and host its in-place rename editor. Null when
++  // the plugin is not loaded; every consumer null-checks. Two traps, both hit live:
++  // the entry key is mainInstance (loadedPlugins is documented as `instance` and is
++  // not), and PluginService mutates that map in place without a change signal, so a
++  // plain binding evaluates once at bar construction and never sees a plugin that
++  // finishes loading afterwards. Hence the explicit refresh off its load signals.
++  property var laneEditorInstance: PluginService.loadedPlugins["niri-desktops"]?.mainInstance ?? null
++
++  function refreshLaneEditorInstance() {
++    root.laneEditorInstance = PluginService.loadedPlugins["niri-desktops"]?.mainInstance ?? null;
++  }
++
++  Connections {
++    target: PluginService
++
++    function onPluginLoaded(pluginId) {
++      if (pluginId === "niri-desktops")
++        root.refreshLaneEditorInstance();
++    }
++    function onPluginReloaded(pluginId) {
++      if (pluginId === "niri-desktops")
++        root.refreshLaneEditorInstance();
++    }
++    function onPluginUnloaded(pluginId) {
++      if (pluginId === "niri-desktops")
++        root.laneEditorInstance = null;
++    }
++    function onAllPluginsLoaded() {
++      root.refreshLaneEditorInstance();
++    }
++  }
  
    // Helper to get the current window object from ID
    function getSelectedWindow() {
-@@ -496,6 +505,13 @@
+@@ -496,6 +533,13 @@
            }
          }
        }
-+      if (root.selectedWorkspaceIdx >= 0) {
++      if (root.selectedWorkspaceIdx >= 0 && root.laneEditorInstance) {
 +        items.push({
 +                     "label": "Rename workspace",
 +                     "action": "rename-workspace",
@@ -201,16 +235,18 @@ null-checks so the widget is unchanged when the plugin is absent.
        items.push({
                     "label": I18n.tr("actions.widget-settings"),
                     "action": "widget-settings",
-@@ -518,6 +534,8 @@
+@@ -518,6 +562,10 @@
                       CompositorService.closeWindow(selectedWindow);
                     } else if (action === "widget-settings") {
                       BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
 +                   } else if (action === "rename-workspace" && root.selectedWorkspaceIdx >= 0) {
-+                     Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:niri-desktops", "renameLane", String(root.selectedWorkspaceIdx)]);
++                     // Straight into the plugin instance the pills already hold; the
++                     // renameLane IPC verb stays for callers outside the shell.
++                     root.laneEditorInstance?.startLaneRename(String(root.selectedWorkspaceIdx));
                     } else if (action.startsWith("desktop-action-") && item && item.desktopAction) {
                       if (item.desktopAction.command && item.desktopAction.command.length > 0) {
                         Quickshell.execDetached(item.desktopAction.command);
-@@ -527,6 +545,7 @@
+@@ -527,6 +575,7 @@
                     }
                     selectedWindowId = "";
                     selectedAppId = "";
@@ -218,7 +254,7 @@ null-checks so the widget is unchanged when the plugin is absent.
                   }
    }
  
-@@ -548,6 +567,7 @@
+@@ -548,6 +597,7 @@
        acceptedButtons: Qt.RightButton
        onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
@@ -226,7 +262,7 @@ null-checks so the widget is unchanged when the plugin is absent.
                       PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
                     }
                   }
-@@ -636,6 +656,14 @@
+@@ -636,6 +686,14 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
@@ -241,7 +277,7 @@ null-checks so the widget is unchanged when the plugin is absent.
        }
      }
    }
-@@ -679,6 +707,14 @@
+@@ -679,6 +737,14 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
@@ -256,7 +292,7 @@ null-checks so the widget is unchanged when the plugin is absent.
        }
      }
    }
-@@ -760,6 +796,7 @@
+@@ -760,6 +826,7 @@
                          TooltipService.hide();
                          root.selectedWindowId = "";
                          root.selectedAppId = "";
@@ -264,7 +300,7 @@ null-checks so the widget is unchanged when the plugin is absent.
                          openGroupedContextMenu(groupedContainer);
                        }
                      }
-@@ -841,6 +878,7 @@
+@@ -841,6 +908,7 @@
                                TooltipService.hide();
                                root.selectedWindowId = modelData.id || modelData.address || "";
                                root.selectedAppId = modelData.appId;

@@ -1846,7 +1846,7 @@ Item {
   // (noctalia-lane-rename/workspace-rename-menu.patch) renders the mirror INSIDE
   // the pill being renamed - same in-place treatment as the desktop pills. It reads
   // this plugin's editing state (editOpen/editSource/laneEditWsId + the barEdit*
-  // mirror values) via PluginService.loadedPlugins["niri-desktops"].instance; the
+  // mirror values) via PluginService.loadedPlugins["niri-desktops"].mainInstance; the
   // capture window above still owns the real editor and the keyboard.
 
   // The visual switcher panel: centered icon row of the current desktop's windows,
