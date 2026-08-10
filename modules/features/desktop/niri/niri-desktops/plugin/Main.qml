@@ -376,11 +376,11 @@ Item {
     if (switching)
       return;
     const m = readModel();
-    // Latch for the startup countdown chip: parking is up, hard isolation is live.
-    // Resolving the settle wait raises a toast (ToastService, the shell's own OSD)
-    // so the boot's verdict is explicit either way; the failure half lives in the
-    // countdown timer below. Gated on startupGraceOver: a healthy shell restart
-    // latches inside the grace window and stays silent.
+    // Latch for the soft-mode notice: parking is up, hard isolation is live. Raises
+    // a toast (ToastService, the shell's own OSD) so the boot's verdict is explicit
+    // either way; the failure half lives in the grace timer below. Gated on
+    // startupGraceOver: a healthy shell restart latches inside the grace window and
+    // stays silent.
     if (m.parkExists && !parkArrived) {
       parkArrived = true;
       if (startupGraceOver)
@@ -1648,40 +1648,35 @@ Item {
     }
   }
 
-  // Startup parking countdown: while the vkms-late settle window runs (60s after the
-  // niri process appears; unit in niri-desktops.nix), hidden-desktop isolation is not
-  // up yet and the session sits in visible soft mode. This chip under the bar's right
-  // corner counts down the expected wait and disappears the moment the parking output
-  // arrives (parkArrived, latched in reconcile). Either resolution raises a toast
-  // (notice on arrival, warning at zero), so the boot's verdict is explicit instead
-  // of the chip just vanishing. 65s = the unit's 60s settle plus modprobe/connect
-  // margin, minus the shell startup seconds already elapsed. Gated on
-  // startupGraceOver so a shell restart in a healthy session latches parkArrived
-  // before the chip can flash or toast; a restart inside a soft-mode session replays
-  // the chip and the warning once, accepted quirk (the alternative is plumbing
-  // systemd unit state into QML). Not a bar widget: Noctalia allows one bar
-  // widget per plugin and this plugin's slot is the desktop name pinned center
-  // (niri-desktops.nix oneshot), so it floats under the bar's right end instead.
-  property int parkEtaRemaining: 65
+  // Soft-mode notice. The parking output attaches about a second after login
+  // (niri-desktops.nix gates modprobe on niri's IPC), so a healthy session latches
+  // parkArrived on the first reconcile and nothing below ever renders. If the grace
+  // expires the bring-up genuinely failed and no retry is possible before the next
+  // niri start, so the chip says that and stays for the session rather than counting
+  // down to a number. Soft mode is the right degradation and the chip does not gate
+  // the binds: every lane is still on the real monitor and switching falls back to
+  // scrolling, so disabling desktops here would strand windows instead of freeing
+  // them. A shell restart inside a soft-mode session replays the warning once,
+  // accepted quirk (the alternative is plumbing systemd unit state into QML). Not a
+  // bar widget: Noctalia allows one bar widget per plugin and this plugin's slot is
+  // the desktop name pinned left (niri-desktops.nix oneshot), so it floats under the
+  // bar's right end instead.
   property bool parkArrived: false
+  property bool parkFailed: false
 
   Timer {
-    interval: 1000
-    repeat: true
-    running: !root.parkArrived && root.parkEtaRemaining > 0
+    interval: 8000
+    repeat: false
+    running: !root.parkArrived
     onTriggered: {
-      root.parkEtaRemaining = root.parkEtaRemaining - 1;
-      // Failure half of the settle-verdict toast (success half latches in
-      // reconcile): the window expired with no parking output, so this session
-      // runs soft. Longer duration than a notice; nobody stares at a countdown.
-      if (root.parkEtaRemaining === 0)
-        ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. See journalctl -u vkms-late.", 8000);
+      root.parkFailed = true;
+      ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. See journalctl -u vkms-late.", 8000);
     }
   }
 
   PanelWindow {
     screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
-    visible: root.startupGraceOver && !root.parkArrived && root.parkEtaRemaining > 0
+    visible: root.parkFailed && !root.parkArrived
     color: "transparent"
 
     anchors.top: true
@@ -1691,26 +1686,26 @@ Item {
     exclusionMode: ExclusionMode.Normal
     exclusiveZone: 0
 
-    WlrLayershell.namespace: "noctalia-niri-desktops-countdown"
+    WlrLayershell.namespace: "noctalia-niri-desktops-softmode"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    implicitWidth: countdownRect.implicitWidth
-    implicitHeight: countdownRect.implicitHeight
+    implicitWidth: softModeRect.implicitWidth
+    implicitHeight: softModeRect.implicitHeight
 
     Rectangle {
-      id: countdownRect
-      implicitWidth: countdownLabel.implicitWidth + Style.margin2M * 2
-      implicitHeight: countdownLabel.implicitHeight + Style.margin2M
+      id: softModeRect
+      implicitWidth: softModeLabel.implicitWidth + Style.margin2M * 2
+      implicitHeight: softModeLabel.implicitHeight + Style.margin2M
       radius: Style.radiusL
       color: Color.mSurface
       border.color: Color.mOutline
       border.width: 1
 
       NText {
-        id: countdownLabel
+        id: softModeLabel
         anchors.centerIn: parent
-        text: "Hidden desktops in " + root.parkEtaRemaining + "s"
+        text: "Hidden desktops unavailable (soft mode)"
         pointSize: Style.fontSizeM
         color: Color.mOnSurface
       }
@@ -1980,11 +1975,11 @@ Item {
       readonly property real laneX: Math.round((width - laneW) / 2)
       readonly property real laneY0: Math.round((height - laneH) / 2)
 
-      // Sized off the lane rather than the bar: the overview is a zoomed-out view and
-      // these have to read at a glance across it. Clamped so a very small or very tall
-      // output still lands somewhere sane.
-      readonly property real pillH: Math.max(28, Math.min(64, Math.round(laneH * 0.07)))
-      readonly property real pillGap: Math.round(pillH * 0.3)
+      // Sized like the desktop pills in the switcher strip above them - a label at the
+      // stock text size in a margin2S/margin2M capsule - so the two overview surfaces
+      // read as one set. Sizing off the lane instead made them roughly twice this and
+      // they shouted over the thing they label.
+      readonly property real pillGap: Style.marginS
 
       // How far down a pill may be pushed. The lane above the selected one is scrolled
       // mostly off the top in niri's overview, so its label has no room above it; rather
@@ -2037,8 +2032,8 @@ Item {
 
           x: laneLabels.laneX
           y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
-          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginM, laneLabels.pillH * 3) : laneLabel.implicitWidth) + laneLabels.pillH
-          height: laneLabels.pillH
+          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginS, 140) : laneLabel.implicitWidth) + Style.margin2M
+          height: laneLabel.implicitHeight + Style.margin2S
           radius: Style.radiusL
 
           // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
@@ -2107,8 +2102,6 @@ Item {
             visible: !lanePill.editing
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
-            pointSize: laneLabels.pillH * 0.5
-            applyUiScale: false
             font.capitalization: Font.AllUppercase
             font.weight: Font.Bold
             color: lanePill.contentColor
@@ -2137,8 +2130,6 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: String(lanePill.modelData.idx) + " - "
               family: Settings.data.ui.fontFixed
-              pointSize: laneLabels.pillH * 0.5
-              applyUiScale: false
               font.capitalization: Font.AllUppercase
               font.weight: Font.Bold
               color: Color.mOnSurface
@@ -2156,7 +2147,9 @@ Item {
               width: Math.max(contentWidth, 2)
               text: root.barEditText
               font.family: Settings.data.ui.fontFixed
-              font.pointSize: laneLabels.pillH * 0.5
+              // The resolved size of the label beside it, not the raw pointSize: NText
+              // scales pointSize by the UI ratio and a bare TextInput does not.
+              font.pointSize: laneLabel.font.pointSize
               font.weight: Font.Bold
               font.capitalization: Font.AllUppercase
               color: Color.mOnSurface
