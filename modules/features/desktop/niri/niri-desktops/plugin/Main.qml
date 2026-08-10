@@ -194,6 +194,18 @@ Item {
     return sep === -1 ? null : name.slice(anchorPrefix.length, sep);
   }
 
+  // What a lane pill in the stock Workspace widget should show as its name. The desk:*
+  // shapes are this plugin's plumbing, never something the user typed, so they map to
+  // "" and the pill falls back to its bare index; anything else is a user name. Read by
+  // the patched WorkspacePill (noctalia-lane-rename/).
+  function laneDisplayName(wsName) {
+    if (!wsName)
+      return "";
+    if (anchorLabel(wsName) !== null || laneLabel(wsName) !== null)
+      return "";
+    return wsName;
+  }
+
   // Names allocated in the current batch but not yet visible in the model.
   property var pendingNames: []
 
@@ -1218,11 +1230,13 @@ Item {
   // output; niri rejects duplicates silently) and migrates the name-keyed bookkeeping
   // (foreignMembers, lastFocused, laneOrder) in the same step, BEFORE the niri call,
   // so the reconcile pass the rename triggers already sees a coherent world. Entry:
-  // the patched stock Workspace widget's context menu (noctalia-lane-rename/) calls
-  // the renameLane IPC verb with the pill's workspace idx. The editor reuses the
-  // exclusive-grab capture window; the mirror renders INSIDE the patched stock pill
-  // itself (it reads this plugin's editing state via PluginService), so lane rename
-  // is in-place exactly like desktop rename.
+  // the patched stock Workspace widget (noctalia-lane-rename/) calls startLaneRename
+  // below on right-click-menu or double-click, reaching this instance through
+  // PluginService; renameLane is the same thing over IPC, for callers outside the
+  // shell. The editor reuses the exclusive-grab capture window; the mirror renders
+  // INSIDE the patched stock pill itself, so lane rename is in-place exactly like
+  // desktop rename.
+  readonly property int laneNameMax: 32
   property int laneEditWsId: -1
   property string laneEditWsName: ""
   property var pendingLaneCmd: null
@@ -1260,7 +1274,9 @@ Item {
     }
     if (ws === null)
       return;
-    const name = barEditText.trim();
+    // Capped: the pill grows to fit its name, so an accidental paste would otherwise
+    // push the rest of the bar off the screen.
+    const name = barEditText.trim().slice(0, laneNameMax);
     if (name.startsWith(anchorPrefix))
       return; // the plugin's namespace; a desk:* user name would park this lane
     if (name === ws.name)

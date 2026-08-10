@@ -1,30 +1,38 @@
-Right-click rename for the workspace pills (lanes), with a true in-place editor.
+In-place rename for the workspace pills (lanes): right-click or double-click a pill
+and it becomes a text field showing "<index> - <name>".
 
 Adds to the stock Workspace widget and its WorkspacePill:
 
-1. A "Rename workspace" context-menu item. Grouped mode captures the pill's
-workspace idx when the group container's menu opens; plain-pill mode gives
-each pill a right-click that does the same. Both call startLaneRename on the
-niri-desktops plugin instance, which owns validation and the name-keyed
-bookkeeping migration.
+1. Two ways in. A "Rename workspace" context-menu item (grouped mode captures the
+pill's workspace idx when the group container's menu opens; plain-pill mode gives
+each pill a right-click that does the same), and a double-click straight on the
+pill. Both call the niri-desktops plugin's startLaneRename, which owns validation
+and the name-keyed bookkeeping migration.
 
-2. An in-place editor mirror inside the pill. While the plugin has a lane
-edit open for a pill's workspace, the pill widens, recesses, and renders a
-readOnly mirror of the plugin's exclusive-grab capture editor (text, caret,
-selection) — the same mechanism as the plugin's own desktop pills, so lane
-rename looks and feels identical to desktop rename.
+2. The pill's label. niri workspace names are the plugin's key space, so its desk:*
+plumbing names must never reach the bar: with the plugin loaded the pill asks it for
+a display name and draws "<index> - <name>", or the bare index when the lane has no
+user name. Width is measured off the drawn text (TextMetrics, not stock's
+character-count approximation), so a long name widens the pill instead of clipping.
+This overrides labelMode for lanes on purpose - "index+name" would paint raw
+desk:1·2 plumbing into the bar.
 
-The plugin instance comes from PluginService.loadedPlugins["niri-desktops"]
-and is refreshed from that service's load signals, because two things about
-that map bite: the entry key is mainInstance (the map is documented as
-`instance` and is not), and PluginService mutates it in place with no change
-notification, so a plain binding never sees a plugin that finishes loading
-after the bar is built. Everything null-checks, so the widget is unchanged
+3. The editor, inside the pill. While the plugin has a lane edit open for a pill's
+workspace, the pill recesses and renders the index followed by a readOnly mirror of
+the plugin's exclusive-grab capture editor (text, caret, selection), growing as you
+type - the same mechanism as the plugin's own desktop pills, so lane rename looks
+and feels identical to desktop rename.
+
+The plugin instance is read via PluginService.loadedPlugins["niri-desktops"] and
+refreshed from that service's load signals: the entry key is mainInstance (the map
+is documented as `instance` and is not), and PluginService mutates the map in place
+with no change notification, so a plain binding never sees a plugin that finishes
+loading after the bar is built. Everything null-checks, so the widget is unchanged
 when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,19 @@
+@@ -9,6 +9,52 @@
    required property var workspace
    required property bool isVertical
  
@@ -41,10 +49,56 @@ when the plugin is absent.
 +  property var laneEditor: null
 +  readonly property bool editing: laneEditor !== null && laneEditor.editOpen && laneEditor.editSource === "lane" && laneEditor.laneEditWsId === (workspace?.id ?? -1)
 +
++  // Patched in by nixos noctalia-lane-rename: with the plugin loaded the pill label is
++  // the plugin's, not labelMode's. niri workspace names are the plugin's key space, so
++  // its desk:* plumbing names must never reach the bar; only a name the user typed
++  // does, as "3 - MAIL". "" means "no plugin, or nothing to draw" and the stock label
++  // rules below apply unchanged. Written as one binding (not a helper call) so it
++  // tracks workspace.name and re-evaluates the moment a rename lands.
++  readonly property bool laneLabelVisible: labelMode !== "none" && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
++  readonly property string laneText: {
++    if (laneEditor === null || !laneLabelVisible)
++      return "";
++    const idx = String(workspace?.idx ?? "");
++    const name = laneEditor.laneDisplayName(workspace?.name ?? "");
++    if (name === "")
++      return idx;
++    // Vertical bars have no room for a full name; keep stock's initial-only compaction.
++    return isVertical ? idx + name.substring(0, 1) : idx + " - " + name;
++  }
++
++  // Measured, not stock's characters × approximate-advance guess: long lane names are
++  // the point of this feature, and the pill has to be exactly as wide as what it draws.
++  TextMetrics {
++    id: laneMetrics
++    font.family: Settings.data.ui.fontFixed
++    font.pointSize: pillContainer.fixedDimension * pillContainer.textRatio
++    font.weight: pillContainer.fontWeight
++    font.capitalization: Font.AllUppercase
++    text: pillContainer.laneText
++  }
++
++  readonly property real laneDim: Math.round(capsuleHeight * baseDimensionRatio)
++  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.width + laneDim * 0.6))
++  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.width + laneDim * 0.6))
++
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -39,6 +52,17 @@
+@@ -31,22 +77,36 @@
+   readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
+ 
+   // Animated pill dimensions (for visual pill, not container)
+-  property real pillWidth: isVertical ? fixedDimension : getWorkspaceWidth(workspace, false)
++  // Patched (nixos noctalia-lane-rename): laneWidthInactive when the plugin owns the
++  // label, so the pill tracks its name; getWorkspaceWidth is a function call and would
++  // not re-evaluate on a rename.
++  property real pillWidth: isVertical ? fixedDimension : (laneText !== "" ? laneWidthInactive : getWorkspaceWidth(workspace, false))
+   property real pillHeight: isVertical ? getWorkspaceHeight(workspace, false) : fixedDimension
+ 
+   // Container uses full barHeight on cross-axis for larger click area
+-  width: isVertical ? barHeight : getWorkspaceWidth(workspace, false)
++  width: isVertical ? barHeight : (laneText !== "" ? laneWidthInactive : getWorkspaceWidth(workspace, false))
    height: isVertical ? getWorkspaceHeight(workspace, false) : barHeight
  
    states: [
@@ -55,14 +109,24 @@ when the plugin is absent.
 +      when: pillContainer.editing
 +      PropertyChanges {
 +        target: pillContainer
-+        width: isVertical ? barHeight : Math.max(editMirror.contentWidth + Style.marginL * 2, 90)
-+        pillWidth: isVertical ? fixedDimension : Math.max(editMirror.contentWidth + Style.marginL * 2, 90)
++        width: isVertical ? barHeight : Math.max(editRow.implicitWidth + Style.marginL * 2, 90)
++        pillWidth: isVertical ? fixedDimension : Math.max(editRow.implicitWidth + Style.marginL * 2, 90)
 +      }
 +    },
      State {
        name: "active"
        when: workspace.isActive
-@@ -81,8 +105,15 @@
+       PropertyChanges {
+         target: pillContainer
+-        width: isVertical ? barHeight : getWorkspaceWidth(workspace, true)
++        width: isVertical ? barHeight : (laneText !== "" ? laneWidthActive : getWorkspaceWidth(workspace, true))
+         height: isVertical ? getWorkspaceHeight(workspace, true) : barHeight
+-        pillWidth: isVertical ? fixedDimension : getWorkspaceWidth(workspace, true)
++        pillWidth: isVertical ? fixedDimension : (laneText !== "" ? laneWidthActive : getWorkspaceWidth(workspace, true))
+         pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
+       }
+     }
+@@ -81,8 +141,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -78,7 +142,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,7 +126,7 @@
+@@ -95,11 +162,16 @@
      }
  
      Loader {
@@ -87,61 +151,94 @@ when the plugin is absent.
        anchors.fill: parent
        sourceComponent: Component {
          NText {
-@@ -147,6 +178,61 @@
+           text: {
++            // Patched (nixos noctalia-lane-rename): the plugin's label wins when it has
++            // one; the stock labelMode rules below are the no-plugin path.
++            if (pillContainer.laneText !== "") {
++              return pillContainer.laneText;
++            }
+             if (workspace.name && workspace.name.length > 0) {
+               if (labelMode === "name") {
+                 return workspace.name.substring(0, characterCount);
+@@ -147,6 +219,85 @@
        }
      }
  
-+    // Patched in by nixos noctalia-lane-rename: readOnly mirror of the niri-desktops
-+    // plugin's capture editor, shown only while THIS pill's lane is being renamed.
-+    // Same mechanism and look as the plugin's own pill editors: the capture window
-+    // owns the real text, caret, and selection; this just paints them. Selection is
-+    // the config's canonical light blue, Catppuccin Mocha #89b4fa.
-+    TextInput {
-+      id: editMirror
++    // Patched in by nixos noctalia-lane-rename: the pill AS the editor while THIS
++    // lane is being renamed. The index stays put and only the name is edited, so the
++    // pill reads the same mid-rename as it will after ("3 - MAIL"). The name half is a
++    // readOnly mirror of the niri-desktops plugin's capture editor - same mechanism
++    // and look as the plugin's own pill editors: the capture window owns the real
++    // text, caret, and selection; this just paints them. Selection is the config's
++    // canonical light blue, Catppuccin Mocha #89b4fa.
++    Row {
++      id: editRow
 +      anchors.centerIn: parent
 +      visible: pillContainer.editing
-+      readOnly: true
-+      cursorVisible: pillContainer.editing
-+      // Unfocused TextInputs only render their selection with this on (the mirror
-+      // never has focus; the plugin's capture editor does).
-+      persistentSelection: true
-+      horizontalAlignment: TextInput.AlignHCenter
-+      text: pillContainer.laneEditor?.barEditText ?? ""
-+      font.family: Settings.data.ui.fontFixed
-+      font.pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
-+      color: Color.mOnSurface
-+      selectionColor: "#89b4fa"
-+      selectedTextColor: "#11111b"
++      spacing: 0
 +
-+      function syncFromEditor() {
-+        const ed = pillContainer.laneEditor;
-+        if (!pillContainer.editing || !ed || ed.barEditCursor < 0)
-+          return;
-+        cursorPosition = ed.barEditCursor;
-+        if (ed.barEditSelStart !== ed.barEditSelEnd)
-+          select(ed.barEditSelStart, ed.barEditSelEnd);
-+        else
-+          deselect();
++      NText {
++        anchors.verticalCenter: parent.verticalCenter
++        text: String(pillContainer.workspace?.idx ?? "") + " - "
++        family: Settings.data.ui.fontFixed
++        pointSize: pillContainer.fixedDimension * pillContainer.textRatio
++        applyUiScale: false
++        font.capitalization: Font.AllUppercase
++        font.weight: pillContainer.fontWeight
++        color: Color.mOnSurface
 +      }
 +
-+      onTextChanged: syncFromEditor()
-+      onVisibleChanged: syncFromEditor()
++      TextInput {
++        id: editMirror
++        anchors.verticalCenter: parent.verticalCenter
++        readOnly: true
++        cursorVisible: pillContainer.editing
++        // Unfocused TextInputs only render their selection with this on (the mirror
++        // never has focus; the plugin's capture editor does).
++        persistentSelection: true
++        // Room for the caret on an empty name, which is the state every rename of an
++        // unnamed lane starts in.
++        width: Math.max(contentWidth, 2)
++        text: pillContainer.laneEditor?.barEditText ?? ""
++        font.family: Settings.data.ui.fontFixed
++        font.pointSize: pillContainer.fixedDimension * pillContainer.textRatio
++        font.weight: pillContainer.fontWeight
++        // Matches the committed label, so typing previews the real result.
++        font.capitalization: Font.AllUppercase
++        color: Color.mOnSurface
++        selectionColor: "#89b4fa"
++        selectedTextColor: "#11111b"
 +
-+      Connections {
-+        target: pillContainer.laneEditor
-+        enabled: pillContainer.editing
++        function syncFromEditor() {
++          const ed = pillContainer.laneEditor;
++          if (!pillContainer.editing || !ed || ed.barEditCursor < 0)
++            return;
++          cursorPosition = ed.barEditCursor;
++          if (ed.barEditSelStart !== ed.barEditSelEnd)
++            select(ed.barEditSelStart, ed.barEditSelEnd);
++          else
++            deselect();
++        }
 +
-+        function onEditOpenChanged() {
-+          editMirror.syncFromEditor();
-+        }
-+        function onBarEditCursorChanged() {
-+          editMirror.syncFromEditor();
-+        }
-+        function onBarEditSelStartChanged() {
-+          editMirror.syncFromEditor();
-+        }
-+        function onBarEditSelEndChanged() {
-+          editMirror.syncFromEditor();
++        onTextChanged: syncFromEditor()
++        onVisibleChanged: syncFromEditor()
++
++        Connections {
++          target: pillContainer.laneEditor
++          enabled: pillContainer.editing
++
++          function onEditOpenChanged() {
++            editMirror.syncFromEditor();
++          }
++          function onBarEditCursorChanged() {
++            editMirror.syncFromEditor();
++          }
++          function onBarEditSelStartChanged() {
++            editMirror.syncFromEditor();
++          }
++          function onBarEditSelEndChanged() {
++            editMirror.syncFromEditor();
++          }
 +        }
 +      }
 +    }
@@ -149,7 +246,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +290,17 @@
+@@ -204,11 +355,28 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
@@ -167,7 +264,18 @@ when the plugin is absent.
 +      }
        CompositorService.switchToWorkspace(workspace);
      }
++    // Patched (nixos noctalia-lane-rename): double-click renames in place, the same
++    // editor the context menu opens. The first click of the pair still switches to the
++    // lane, which is what you want anyway when you are about to name it. No-op on the
++    // trailing spare - the plugin refuses to name it, since naming it would just make
++    // the reconciler mint a new one.
++    onDoubleClicked: mouse => {
++      if (mouse.button === Qt.LeftButton && pillContainer.laneEditor)
++        pillContainer.laneEditor.startLaneRename(String(workspace.idx));
++    }
    }
+ 
+   // Burst effect overlay for focused pill
 --- a/Modules/Bar/Widgets/Workspace.qml
 +++ b/Modules/Bar/Widgets/Workspace.qml
 @@ -9,6 +9,7 @@

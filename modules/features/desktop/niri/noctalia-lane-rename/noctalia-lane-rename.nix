@@ -1,12 +1,12 @@
-# Right-click rename for the workspace pills (lanes): patches Noctalia's stock
-# Workspace bar widget to add a "Rename workspace" item to the context menu that
-# already opens on pill right-click (grouped mode). The item hands the pill's
-# workspace idx to the niri-desktops plugin over IPC (renameLane), where everything
-# real lives: validation (workspace NAMES are that plugin's key space, so a raw
-# `niri msg` rename of a desk:* shape would corrupt desktop membership and park the
-# lane on the invisible output), bookkeeping migration (foreignMembers, lastFocused,
-# laneOrder), and the exclusive-grab editor with its top-left mirror card. See the
-# "lane rename" section in niri-desktops/plugin/Main.qml.
+# In-place rename for the workspace pills (lanes): patches Noctalia's stock Workspace
+# bar widget so right-click (a "Rename workspace" context-menu item) or double-click
+# turns the pill itself into a text field reading "<index> - <name>". The widget only
+# paints; it calls startLaneRename on the niri-desktops plugin instance and mirrors
+# that plugin's exclusive-grab capture editor. Everything real lives there: validation
+# (workspace NAMES are that plugin's key space, so a raw `niri msg` rename of a desk:*
+# shape would corrupt desktop membership and park the lane on the invisible output),
+# bookkeeping migration (foreignMembers, lastFocused, laneOrder), and the display name
+# the pill draws. See the "lane rename" section in niri-desktops/plugin/Main.qml.
 #
 # Overlay-with-patch, same shape as srgb-clamp/niri-srgb-clamp.nix. The patch is
 # written against noctalia-shell 4.7.7; a nixpkgs bump that breaks it fails the
