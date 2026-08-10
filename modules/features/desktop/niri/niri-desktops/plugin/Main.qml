@@ -1505,7 +1505,9 @@ Item {
               // The desktop unit, same as BarWidget.qml's pill: capsule height, label
               // plus marginM either side. It used to size itself off its own text and
               // came out taller than the bar pill showing the same desktop.
-              implicitWidth: (editing ? Math.max(stripMirror.contentWidth + Style.marginS, 140) : pillLabel.implicitWidth) + Style.margin2M
+              // Hugs the typed text, floor being the pill's own height; see BarWidget's
+              // note for what the old fixed 140 did.
+              implicitWidth: (editing ? Math.max(stripMirror.contentWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
               // While editing the pill reads as a text field: recessed surface + accent

@@ -27,7 +27,13 @@ Rectangle {
   readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar"
 
   visible: main !== null && (main.desktops || []).length > 0
-  implicitWidth: visible ? Math.max(nameLabel.implicitWidth, editing ? Math.max(mirrorInput.contentWidth + Style.marginS, 140) : 0) + Style.marginM * 2 : 0
+  // Hugs what you type, the same as the workspace pills. Two things used to stop it:
+  // a hardcoded 140 floor, so starting an edit snapped the capsule to a fixed width and
+  // it sat there until the name grew past it; and flooring on nameLabel.implicitWidth,
+  // which is the OLD name and still measured while editing, so the capsule could not
+  // shrink as you deleted. The floor is now the capsule's own height - enough to be a
+  // visible field when the name is empty, and proportional instead of a magic number.
+  implicitWidth: visible ? (editing ? Math.max(mirrorInput.contentWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
   radius: Style.radiusL
   // While editing the capsule reads as a text field: recessed surface + accent ring.
