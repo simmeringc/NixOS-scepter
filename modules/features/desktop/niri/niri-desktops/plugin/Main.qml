@@ -644,8 +644,17 @@ Item {
     if (!switchQueued)
       intendedIndex = -1;
     activeName = act >= 0 ? pills[act].name : "";
-    if (editOpen && !pills.some(p => p.label === editLabel))
-      editOpen = false; // the desktop being renamed vanished mid-edit
+    // Close an edit whose subject disappeared underneath it. The two edit kinds are
+    // keyed differently and the check has to follow: a desktop edit by label, a lane
+    // edit by workspace id. Without the editSource split the desktop test also ran for
+    // lane edits, where editLabel is "" and no pill can ever match it, so EVERY
+    // reconcile pass closed the editor - meaning any workspace event landing mid-rename
+    // (a window opening, focus moving, a lane filling) silently cancelled what the user
+    // was typing. Reconcile runs on every workspace change, so that was often.
+    if (editOpen && editSource !== "lane" && !pills.some(p => p.label === editLabel))
+      editOpen = false;
+    if (editOpen && editSource === "lane" && !laneStrip.some(l => l.id === laneEditWsId))
+      editOpen = false;
 
     // Finish a middle-click close: once the closed desktop is empty it is removed.
     // Closing the desktop you are standing on switches away first (macOS removes the
@@ -2138,7 +2147,12 @@ Item {
           y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
           // Same shape as the stock pill: text plus 0.6 of the pill height, floored at a
           // square, so a bare index is a circle and a name stretches it.
-          width: Math.max(laneLabels.pillH, (editing ? Math.max(laneMirror.contentWidth, 60) : laneLabel.implicitWidth) + laneLabels.pillH * 0.6)
+          // While editing this must measure the whole edit row, not just the mirror: the
+          // row is the "<index> - " prefix PLUS the mirror, and sizing off the mirror
+          // alone left the pill short by the prefix. The row is centred, so it burst out
+          // of both ends - index outside on the left, the name and its selection
+          // outside on the right.
+          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth) + laneLabels.pillH * 0.6)
           height: laneLabels.pillH
           radius: Style.radiusM
 
