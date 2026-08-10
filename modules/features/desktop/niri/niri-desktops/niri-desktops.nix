@@ -66,11 +66,15 @@
             pkgs.coreutils
           ];
           serviceConfig = {
-            Type = "oneshot";
+            # Not a oneshot, deliberately. The gate below blocks until someone logs in,
+            # and a start job left pending that long makes systemd turn console status
+            # on and print "A start job is running for ..." straight over tuigreet's
+            # login box — any login slower than ~25s got it. Type=simple counts the unit
+            # as started at exec, so no job ever pends and the greeter stays clean. The
+            # script bounds itself (150s of gate, 10s of verify), so it needs no start
+            # timeout to stop it running away.
+            Type = "simple";
             RemainAfterExit = true;
-            # Worst case is 150s of gate + 10s of verify; the 90s default would kill
-            # the unit mid-gate.
-            TimeoutStartSec = "4min";
           };
           script = ''
             # Ready = niri answers IPC and reports a real connector. Skipping Virtual-*
