@@ -1,5 +1,5 @@
-// Privacy: the OverSight port's backend, full size. Who holds the mic or camera
-// right now — same data as the bar dot, with the app names in the open.
+// Privacy: who is holding the microphone or camera right now. Same signal as the bar
+// dot, with the detail in the open.
 import QtQuick
 import qs
 
@@ -7,8 +7,11 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   readonly property var priv: (Store.overview || {}).privacy || {}
+  readonly property var mic: priv.mic || {}
+  readonly property var cam: priv.cam || {}
 
   Column {
     id: col
@@ -18,35 +21,37 @@ Flickable {
     Card {
       width: parent.width
       title: "Microphone"
-      dotState: (priv.mic || {}).active ? "warn" : "ok"
+      dotState: mic.active ? "warn" : "ok"
+      info: "privacy.mic"
 
       KVRow {
         k: "State"
-        v: (priv.mic || {}).active ? "LIVE" : "idle"
-        vColor: (priv.mic || {}).active ? Theme.error : Theme.good
+        v: mic.active ? "in use" : "idle"
+        vColor: mic.active ? Theme.error : Theme.good
       }
       KVRow {
         k: "Held by"
-        v: ((priv.mic || {}).apps || []).join(", ") || "—"
+        v: (mic.apps || []).join(", ") || "nothing"
       }
     }
 
     Card {
       width: parent.width
       title: "Camera"
-      dotState: (priv.cam || {}).active ? "warn" : "ok"
+      dotState: cam.active ? "warn" : "ok"
+      info: "privacy.cam"
 
       KVRow {
         k: "State"
-        v: (priv.cam || {}).active ? "LIVE" : "idle"
-        vColor: (priv.cam || {}).active ? Theme.error : Theme.good
+        v: cam.active ? "in use" : "idle"
+        vColor: cam.active ? Theme.error : Theme.good
       }
       KVRow {
         k: "Held by"
-        v: ((priv.cam || {}).apps || []).join(", ") || "—"
+        v: (cam.apps || []).join(", ") || "nothing"
       }
       Text {
-        text: "Mic truth comes from PipeWire stream state (RNNoise plumbing excluded); camera from held /dev/video* descriptors. No webcam on this box, so camera detection is unverified until the travel laptop."
+        text: "There is no camera on this machine, so this detection path stays unverified until the travel laptop."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap

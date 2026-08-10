@@ -508,6 +508,49 @@ cmd_events() {
     done
 }
 
+# ------------------------------------------------------------- generations -----------
+
+# The recovery surface: every past system generation is a boot-menu entry and a
+# rollback target, which is the whole reason this posture leans on recovery over
+# detection. Read from the profile symlinks rather than `nixos-rebuild
+# list-generations`, which wants a lock on the system profile and so needs root for a
+# read-only question.
+cmd_generations() {
+  local as_json=false
+  [ "${1:-}" = "--json" ] && as_json=true
+  local cur=""
+  cur="$(readlink /nix/var/nix/profiles/system 2>/dev/null || true)"
+
+  local rows
+  rows="$(
+    for link in /nix/var/nix/profiles/system-*-link; do
+      [ -e "$link" ] || continue
+      local base num target when
+      base="${link##*/}"
+      num="${base#system-}"
+      num="${num%-link}"
+      target="$(readlink -f "$link" 2>/dev/null || true)"
+      when="$(stat -c %Y "$link" 2>/dev/null || echo 0)"
+      printf '%s\t%s\t%s\t%s\n' "$num" "$when" "${target##*/}" "$base"
+    done | jq -R -s --arg cur "$cur" '
+      [ splits("\n") | select(length > 0) | split("\t")
+        | { number: (.[0] | tonumber), built: (.[1] | tonumber),
+            store: .[2], current: (.[3] == $cur) } ]
+      | sort_by(-.number)'
+  )"
+  [ -n "$rows" ] || rows='[]'
+
+  if $as_json; then
+    jq -c -n --argjson g "$rows" '{generations:$g}'
+    return 0
+  fi
+  jq -r '.[] | [(if .current then "*" else " " end), .number,
+                (.built | strflocaltime("%Y-%m-%d %H:%M")), .store] | @tsv' <<<"$rows" |
+    while IFS=$'\t' read -r mark num when store; do
+      printf '%s %-5s %-18s %s\n' "$mark" "$num" "$when" "$store"
+    done
+}
+
 # ---------------------------------------------------------------- config -------------
 
 # The curated toggle set: the ONLY settings the suite will edit on your behalf, each a

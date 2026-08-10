@@ -1,6 +1,5 @@
-// Network: OpenSnitch. Visibility, not enforcement (Linux has no app identity; the
-// value is seeing the surprise phone-home). Mode changes go through `airlock config
-// set` in a terminal: diff, confirm, switch.
+// Network: outbound connection monitoring. Visibility, not enforcement. Mode changes
+// are real configuration changes and go through the confirmation first.
 import QtQuick
 import qs
 
@@ -8,6 +7,7 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   readonly property var net: (Store.overview || {}).network || {}
 
@@ -18,60 +18,73 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Outbound firewall (OpenSnitch)"
+      title: "Outbound connections"
       dotState: Store.health("network")
+      info: "network.firewall"
 
       KVRow {
         k: "Mode"
-        v: net.mode || "?"
+        v: net.mode || "unknown"
+        info: "network.mode"
       }
       KVRow {
-        k: "Daemon"
-        v: net.daemon || "?"
+        k: "Monitor"
+        v: net.daemon || "unknown"
         vColor: net.daemon === "active" ? Theme.text : Theme.error
       }
       KVRow {
-        k: "Review UI"
-        v: net.ui === "active" ? "running" : "on demand (log-only mode)"
+        k: "Review interface"
+        v: net.ui === "active" ? "running" : "started on demand"
       }
       KVRow {
-        k: "Outbound events, 24h"
+        k: "Unmatched, last day"
         v: String(net.events_24h || 0)
-      }
-      Text {
-        text: net.mode === "log-only" ? "log-only: the daemon allows and logs; nothing prompts. The count above is connections with no matching rule." : "prompt: the UI answers per connection; unmatched events land there, not in this count."
-        color: Theme.subtext
-        font.pointSize: Theme.fontM
-        wrapMode: Text.Wrap
-        width: parent.width
+        info: "network.events24h"
       }
 
       Row {
         spacing: Theme.padS
         AButton {
-          label: "Open review UI"
+          label: "Open review interface"
           onClicked: Store.detach(["systemctl", "--user", "start", "opensnitch-ui"])
         }
         AButton {
-          label: "Switch to prompt mode"
+          label: "Switch to prompting"
           enabled_: net.mode !== "prompt"
-          onClicked: Store.term("airlock config set opensnitch.mode prompt")
+          disabledReason: "Already prompting on unmatched connections."
+          onClicked: Modals.confirm({
+            title: "Ask about every unmatched connection",
+            body: "Starts the review interface at login and prompts you to allow or deny connections that match no rule. Stricter, and much noisier: with no rules yet, expect a prompt for almost everything at first.\n\nThis edits your host configuration and rebuilds.",
+            detail: "airlock config set opensnitch.mode prompt",
+            actionLabel: "Open the change",
+            run: () => Store.term("airlock config set opensnitch.mode prompt")
+          })
         }
         AButton {
-          label: "Switch to log-only"
+          label: "Switch to log only"
           enabled_: net.mode !== "log-only"
-          onClicked: Store.term("airlock config set opensnitch.mode log-only")
+          disabledReason: "Already logging without prompting."
+          onClicked: Modals.confirm({
+            title: "Log connections without prompting",
+            body: "The monitor keeps attributing and logging outbound connections, but nothing pops up and nothing is blocked.\n\nThis edits your host configuration and rebuilds.",
+            detail: "airlock config set opensnitch.mode log-only",
+            actionLabel: "Open the change",
+            run: () => Store.term("airlock config set opensnitch.mode log-only")
+          })
         }
       }
     }
 
     Card {
       width: parent.width
-      title: "Recent outbound (no matching rule)"
+      title: "Recent unmatched connections"
+      info: "network.events24h"
+      constrain: false
+
       EventList {
         width: parent.width
         rows: Store.evFiltered("network", 25)
-        emptyText: "none this boot"
+        emptyText: "Nothing this boot."
       }
     }
   }

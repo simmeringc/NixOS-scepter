@@ -1,5 +1,7 @@
-// Content card: the console's basic grouping surface. Children land in a padded
-// column below the optional title row.
+// Content card. Title row carries an optional health dot and an optional info button,
+// so every group on every page can explain itself without the page repeating layout.
+// Inner content is capped at a readable measure rather than stretching to the window
+// width, which is what made key/value rows look like they had a stray tab in them.
 import QtQuick
 import qs
 
@@ -7,6 +9,9 @@ Rectangle {
   id: root
   property string title: ""
   property string dotState: ""
+  property string info: ""
+  // Set false for content that genuinely wants the full width (tables, event lists).
+  property bool constrain: true
   default property alias content: inner.children
 
   color: Theme.card
@@ -14,7 +19,6 @@ Rectangle {
   border.color: Theme.outline
   border.width: 1
   implicitHeight: col.implicitHeight + Theme.pad * 2
-  implicitWidth: col.implicitWidth + Theme.pad * 2
 
   Column {
     id: col
@@ -27,6 +31,8 @@ Rectangle {
     Row {
       spacing: Theme.padS
       visible: root.title !== ""
+      bottomPadding: 2
+
       StatusDot {
         visible: root.dotState !== ""
         state_: root.dotState
@@ -37,12 +43,17 @@ Rectangle {
         color: Theme.text
         font.pointSize: Theme.fontL
         font.bold: true
+        anchors.verticalCenter: parent.verticalCenter
+      }
+      InfoDot {
+        topic: root.info
+        anchors.verticalCenter: parent.verticalCenter
       }
     }
 
     Column {
       id: inner
-      width: parent.width
+      width: root.constrain ? Math.min(parent.width, Theme.measure) : parent.width
       spacing: Theme.padS
     }
   }

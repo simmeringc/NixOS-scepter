@@ -1,26 +1,45 @@
-// Key-value line: label left in subtext, value right in text. The console's basic
-// fact row.
+// One fact: label on the left, value beside it, optional explanation on the label.
+// The value is deliberately close to its label rather than pushed to the far edge of
+// the card, and the whole row is bounded by the card's readable measure.
 import QtQuick
 import qs
 
 Row {
+  id: root
   property string k: ""
   property string v: ""
+  property string info: ""
   property color vColor: Theme.text
+  property bool mono: false
+
   spacing: Theme.padS
+  width: parent ? parent.width : implicitWidth
+
+  Row {
+    width: Theme.labelWidth
+    spacing: 5
+    Text {
+      text: root.k
+      color: Theme.subtext
+      font.pointSize: Theme.fontM
+      anchors.verticalCenter: parent.verticalCenter
+      elide: Text.ElideRight
+      width: Math.min(implicitWidth, Theme.labelWidth - (root.info !== "" ? 20 : 0))
+    }
+    InfoDot {
+      topic: root.info
+      size: 13
+      anchors.verticalCenter: parent.verticalCenter
+    }
+  }
 
   Text {
-    text: k
-    color: Theme.subtext
+    text: root.v
+    color: root.vColor
     font.pointSize: Theme.fontM
-    width: 190
+    font.family: root.mono ? "monospace" : undefined
+    width: Math.max(0, root.width - Theme.labelWidth - Theme.padS)
     elide: Text.ElideRight
-  }
-  Text {
-    text: v
-    color: vColor
-    font.pointSize: Theme.fontM
-    elide: Text.ElideMiddle
-    width: Math.min(implicitWidth, 560)
+    anchors.verticalCenter: parent.verticalCenter
   }
 }

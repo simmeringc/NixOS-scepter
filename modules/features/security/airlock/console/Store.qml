@@ -102,6 +102,22 @@ Singleton {
     }
   }
 
+  // System generations: the recovery surface. Slow-moving (one entry per switch), so
+  // it rides the full refresh rather than a tick of its own.
+  property var generations: []
+
+  Process {
+    id: gensProc
+    command: ["airlock", "generations", "--json"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          root.generations = (JSON.parse(this.text) || {}).generations || [];
+        } catch (e) {}
+      }
+    }
+  }
+
   // privacy-status directly, not through `airlock overview`: this runs on every
   // PipeWire graph change and must stay as small as possible.
   Process {
@@ -144,6 +160,8 @@ Singleton {
   function refresh() {
     if (!fullProc.running)
       fullProc.running = true;
+    if (!gensProc.running)
+      gensProc.running = true;
     refreshEvents();
     refreshPrivacy();
   }

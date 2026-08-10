@@ -1,10 +1,11 @@
 // The Airlock console: one window over the whole security suite (both plans; the
 // suite carries the Airlock name). Layout: sidebar of surfaces with live health dots,
-// content area loading one page per surface. All data arrives through Store
-// (`airlock overview/events --json`, plus event-driven fast paths); all actions leave
-// through the same CLI. Launch via `airlock gui` (idempotent: raises an open console
-// rather than starting a second one) or the desktop entry. QML edits go live on next
-// launch (the config dir is an out-of-store symlink into ~/nixos).
+// content area loading one page per surface, and a modal layer above both for
+// explanations, the candidate report, and confirmations. All data arrives through
+// Store (`airlock overview/events --json`, plus event-driven fast paths); all actions
+// leave through the same CLI. Launch via `airlock gui` (idempotent: raises an open
+// console rather than starting a second one) or the desktop entry. QML edits go live
+// on next launch (the config dir is an out-of-store symlink into ~/nixos).
 import QtQuick
 import Quickshell
 import qs
@@ -13,10 +14,10 @@ ShellRoot {
   FloatingWindow {
     id: win
     title: "Airlock"
-    implicitWidth: 1200
-    implicitHeight: 780
-    minimumSize.width: 900
-    minimumSize.height: 560
+    implicitWidth: 1240
+    implicitHeight: 820
+    minimumSize.width: 940
+    minimumSize.height: 600
     color: Theme.bgDeep
 
     readonly property var pages: [
@@ -46,19 +47,31 @@ ShellRoot {
     }
 
     // Keyboard: this is a window, not a bar popup, so it takes focus and should be
-    // drivable without the mouse. Escape QUITS rather than hiding: with no window left
-    // the process would linger invisibly, and `airlock gui` would then find a running
-    // instance with nothing to raise.
+    // drivable without the mouse. Escape peels one modal at a time and only quits
+    // once nothing is open. It QUITS rather than hides, because a windowless instance
+    // would linger and leave `airlock gui` with nothing to raise.
     Item {
       id: keys
       anchors.fill: parent
       focus: true
       Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape || (event.key === Qt.Key_Q && !(event.modifiers & Qt.ControlModifier))) {
-          Quickshell.quit();
+        if (event.key === Qt.Key_Escape) {
+          if (Modals.open)
+            Modals.pop();
+          else
+            Quickshell.quit();
           event.accepted = true;
-        } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
+          return;
+        }
+        if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
           Store.refresh();
+          event.accepted = true;
+          return;
+        }
+        if (Modals.open)
+          return; // navigation belongs to the page underneath, not the dialog
+        if (event.key === Qt.Key_Q) {
+          Quickshell.quit();
           event.accepted = true;
         } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
           win.step(1);
@@ -88,12 +101,12 @@ ShellRoot {
           Column {
             anchors.fill: parent
             anchors.margins: Theme.pad
-            spacing: 4
+            spacing: 3
 
-            // Wordmark + worst-state summary dot.
             Row {
               spacing: Theme.padS
               bottomPadding: Theme.pad
+
               StatusDot {
                 state_: Store.worst()
                 anchors.verticalCenter: parent.verticalCenter
@@ -112,16 +125,31 @@ ShellRoot {
             Repeater {
               model: win.pages
               delegate: Rectangle {
+                id: navItem
                 required property var modelData
+                readonly property bool active: Nav.current === modelData.key
                 width: sidebar.width - Theme.pad * 2
-                height: navText.implicitHeight + Theme.padS * 2
+                height: navText.implicitHeight + Theme.padS * 1.9
                 radius: Theme.radius - 2
-                color: Nav.current === modelData.key ? Theme.card : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.6) : "transparent")
+                color: active ? Theme.selection : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.8) : "transparent")
+
+                // The current page needs to be unmistakable; a flat fill of the card
+                // colour was not.
+                Rectangle {
+                  visible: navItem.active
+                  width: 3
+                  height: parent.height - 10
+                  radius: 1.5
+                  color: Theme.accent
+                  anchors.left: parent.left
+                  anchors.leftMargin: 2
+                  anchors.verticalCenter: parent.verticalCenter
+                }
 
                 Row {
                   anchors.verticalCenter: parent.verticalCenter
                   anchors.left: parent.left
-                  anchors.leftMargin: Theme.padS
+                  anchors.leftMargin: Theme.padS + 4
                   spacing: Theme.padS
 
                   StatusDot {
@@ -132,8 +160,9 @@ ShellRoot {
                   Text {
                     id: navText
                     text: modelData.label
-                    color: Nav.current === modelData.key ? Theme.text : Theme.subtext
+                    color: navItem.active ? Theme.text : Theme.subtext
                     font.pointSize: Theme.fontM
+                    font.bold: navItem.active
                   }
                 }
 
@@ -152,9 +181,9 @@ ShellRoot {
               height: Theme.pad
             }
 
-            // Liveness. The console is event-driven (PipeWire graph changes and the
-            // security journal push updates); this says so rather than showing a
-            // timestamp that implies the data is only as fresh as the last tick.
+            // Liveness. The console is event-driven: PipeWire graph changes and the
+            // security journal push updates, so this says "live" rather than showing
+            // a timestamp that implies the data is only as fresh as the last tick.
             Row {
               spacing: Theme.padS
               Rectangle {
@@ -171,13 +200,18 @@ ShellRoot {
                 }
               }
               Text {
-                text: Store.refreshing ? "updating…" : "live"
+                text: Store.refreshing ? "updating" : "live"
                 color: Theme.subtext
                 font.pointSize: Theme.fontS
               }
+              InfoDot {
+                topic: "overview.health"
+                size: 13
+                anchors.verticalCenter: parent.verticalCenter
+              }
             }
             Text {
-              text: "Ctrl+R refresh · Esc quit"
+              text: "Ctrl+R refresh · Esc close"
               color: Theme.off
               font.pointSize: Theme.fontS
             }
@@ -196,9 +230,8 @@ ShellRoot {
             anchors.margins: Theme.pad
             spacing: Theme.padS
 
-            // Only shown when the data plane itself is failing; a healthy console has
-            // no banner at all.
             Rectangle {
+              id: errBar
               width: parent.width
               height: visible ? errText.implicitHeight + Theme.padS * 2 : 0
               visible: Store.lastError !== ""
@@ -220,7 +253,7 @@ ShellRoot {
             Loader {
               id: pageLoader
               width: parent.width
-              height: parent.height - (Store.lastError !== "" ? errText.implicitHeight + Theme.padS * 3 : 0)
+              height: parent.height - (errBar.visible ? errBar.height + Theme.padS : 0)
               source: win.pageFile(Nav.current)
               onStatusChanged: {
                 if (status === Loader.Error)
@@ -230,6 +263,10 @@ ShellRoot {
           }
         }
       }
+    }
+
+    ModalLayer {
+      anchors.fill: parent
     }
   }
 }

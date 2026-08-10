@@ -22,6 +22,7 @@ suite (Part 1 + Part 2, the console's data plane):
                                      privacy, secrets, backups
   airlock events [--json] [--days N] recent security records from the journal + audit
                                      log (default: last 7 days)
+  airlock generations [--json]       system generations, newest first (rollback targets)
   airlock config get                 active vs declared values of the curated toggles
   airlock config set <key> <value> [--yes]
                                      edit the declared toggle in the host config, show
@@ -43,6 +44,7 @@ case "${1:-}" in
   firmware-apply) shift; cmd_firmware_apply "$@" ;;
   overview) shift; cmd_overview "$@" ;;
   events) shift; cmd_events "$@" ;;
+  generations) shift; cmd_generations "$@" ;;
   config) shift; cmd_config "$@" ;;
   gui) shift; cmd_gui "$@" ;;
   -h | --help | help | "") usage ;;

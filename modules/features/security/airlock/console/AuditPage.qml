@@ -1,6 +1,5 @@
-// Audit: the auditd + LAUREL flight recorder. A black box, not an alarm — this page
-// answers "is it recording" and gives the forensics door; the feed below shows only
-// audit-flagged persistence writes and module loads (the exec firehose stays out).
+// Audit: the flight recorder. A black box, not an alarm. This page answers "is it
+// recording, and how far back can it answer" and gives the forensics door.
 import QtQuick
 import qs
 
@@ -8,8 +7,21 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   readonly property var audit: (Store.overview || {}).audit || {}
+  readonly property int ret: audit.retention_min || 0
+  readonly property bool retThin: ret > 0 && ret < 90
+
+  function retText() {
+    if (!ret)
+      return "unknown";
+    if (ret < 90)
+      return ret + " minutes";
+    if (ret < 2880)
+      return Math.round(ret / 60) + " hours";
+    return Math.round(ret / 1440) + " days";
+  }
 
   Column {
     id: col
@@ -18,23 +30,26 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Flight recorder (auditd + LAUREL)"
+      title: "Flight recorder"
       dotState: Store.health("audit")
+      info: "audit.recorder"
 
       KVRow {
-        k: "Recorder"
-        v: audit.enabled ? ("enabled · auditd " + (audit.daemon || "?")) : "disabled"
+        k: "Recording"
+        v: audit.enabled ? (audit.daemon === "active" ? "yes" : "configured, service " + (audit.daemon || "unknown")) : "disabled"
         vColor: audit.daemon === "active" ? Theme.text : Theme.error
       }
       KVRow {
-        k: "Log readable"
-        v: audit.readable ? "yes" : "no (needs the read ACL switch-activated)"
-        vColor: audit.readable ? Theme.text : Theme.warn
+        k: "History held"
+        v: flick.retText()
+        info: "audit.retention"
+        vColor: flick.retThin ? Theme.error : Theme.text
       }
       KVRow {
-        k: "Retention"
-        v: (audit.retention_min === undefined || audit.retention_min === 0) ? "?" : (audit.retention_min < 90 ? audit.retention_min + " minutes (!)" : Math.round(audit.retention_min / 60) + " hours")
-        vColor: (audit.retention_min > 0 && audit.retention_min < 90) ? Theme.error : Theme.text
+        k: "Readable here"
+        v: audit.readable ? "yes" : "no, needs the access grant applied"
+        info: "audit.readable"
+        vColor: audit.readable ? Theme.text : Theme.warn
       }
       KVRow {
         k: "Current log"
@@ -42,38 +57,45 @@ Flickable {
       }
       KVRow {
         k: "Last write"
-        v: audit.log_mtime ? Store.fmtTs(audit.log_mtime) : "?"
+        v: audit.log_mtime ? Store.fmtTs(audit.log_mtime) : "unknown"
       }
+
       Text {
-        visible: audit.retention_min > 0 && audit.retention_min < 90
-        text: "The flight recorder holds well under two hours. Every execve is logged and dev work floods it, so evidence rolls off long before anyone thinks to look. Raise the rotation budget (my.security.auditd.laurel.*) or narrow the execve rule."
+        visible: flick.retThin
+        text: "The recorder holds less than two hours. Every program execution is logged and development work floods it, so evidence rolls off long before anyone thinks to look. The rotation budget was raised to about a gigabyte; that takes effect at the next reboot, because the audit service refuses to restart while running."
         color: Theme.warn
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap
         width: parent.width
       }
+
       Row {
         spacing: Theme.padS
         AButton {
-          label: "Open recorder (last 500)"
+          label: "Browse the recorder"
           enabled_: audit.readable === true
+          disabledReason: "The log is not readable by this account yet."
           onClicked: Store.term("tail -n 500 /var/log/laurel/audit.log | jq -C . | less -R")
         }
         AButton {
           label: "Persistence writes only"
           enabled_: audit.readable === true
-          onClicked: Store.term("tail -n 5000 /var/log/laurel/audit.log | jq -C 'select((.SYSCALL.key? // \"\") | tostring | test(\"persist|modules\"))' | less -R")
+          disabledReason: "The log is not readable by this account yet."
+          onClicked: Store.term("grep -h -F -e '\"key\":\"persist\"' -e '\"key\":\"modules\"' /var/log/laurel/audit.log* | jq -C . | less -R")
         }
       }
     }
 
     Card {
       width: parent.width
-      title: "Audit-flagged events"
+      title: "Flagged writes"
+      info: "audit.flagged"
+      constrain: false
+
       EventList {
         width: parent.width
         rows: Store.evFiltered("audit", 25)
-        emptyText: audit.readable ? "none in the retained window" : "unavailable until the log is readable"
+        emptyText: audit.readable ? "Nothing flagged in the retained window." : "Unavailable until the log is readable."
       }
     }
   }

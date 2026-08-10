@@ -1,5 +1,5 @@
-// Overview: the whole posture at a glance. One clickable tile per surface (dot +
-// two summary lines, click-through to the page) and the recent critical events.
+// Overview: the whole posture at a glance. One clickable tile per surface, each with
+// its own explanation, then the events worth waking up for.
 import QtQuick
 import qs
 
@@ -7,58 +7,69 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
-  function summary(key) {
+  readonly property var tiles: [
+    { key: "updates", label: "Updates", info: "updates.pipeline" },
+    { key: "network", label: "Network", info: "network.firewall" },
+    { key: "usb", label: "USB", info: "usb.allowlist" },
+    { key: "audit", label: "Audit", info: "audit.recorder" },
+    { key: "persistence", label: "Persistence", info: "persistence.surfaces" },
+    { key: "integrity", label: "Integrity", info: "integrity.hardening" },
+    { key: "privacy", label: "Privacy", info: "privacy.mic" },
+    { key: "vault", label: "Vault", info: "vault.secrets" }
+  ]
+
+  function lines(key) {
     var o = Store.overview || {};
     switch (key) {
     case "updates": {
       var p = o.pipeline || {};
-      var f = o.firmware || {};
-      return [(p.state || "…") + " · " + ((p.candidates || []).length) + " candidate(s)", (f.pending || 0) + " firmware pending"];
+      var n = (p.candidates || []).length;
+      return [(p.state || "loading") + ", " + n + (n === 1 ? " candidate" : " candidates"), ((o.firmware || {}).pending || 0) + " firmware pending"];
     }
     case "network": {
-      var n = o.network || {};
-      return ["mode " + (n.mode || "?") + " · daemon " + (n.daemon || "?"), (n.events_24h || 0) + " outbound events / 24h"];
+      var n2 = o.network || {};
+      return [(n2.mode || "unknown") + ", monitor " + (n2.daemon || "unknown"), (n2.events_24h || 0) + " unmatched in a day"];
     }
     case "usb": {
       var u = o.usb || {};
-      return ["mode " + (u.mode || "?"), ((u.devices || []).length) + " devices · " + ((u.blocked || []).length) + " blocked"];
+      return [(u.mode || "unknown") + " enforcement", ((u.devices || []).length) + " attached, " + ((u.blocked || []).length) + " blocked"];
     }
     case "audit": {
       var a = o.audit || {};
-      var ret = a.retention_min ? (a.retention_min < 90 ? a.retention_min + " min retention (!)" : Math.round(a.retention_min / 60) + "h retention") : "";
-      return [a.enabled ? "flight recorder on" : "off", a.readable ? ret : "log not readable"];
+      if (!a.readable)
+        return [a.enabled ? "recording" : "off", "log not readable"];
+      var r = a.retention_min || 0;
+      var rt = r === 0 ? "unknown history" : r < 90 ? r + " minutes of history" : r < 2880 ? Math.round(r / 60) + " hours of history" : Math.round(r / 1440) + " days of history";
+      return [a.enabled ? "recording" : "off", rt];
     }
     case "persistence": {
       var pe = o.persistence || {};
-      var u2 = pe.undeclared;
-      return [(pe.declared === null || pe.declared === undefined ? "?" : pe.declared) + " declared entries", (u2 === null || u2 === undefined ? "?" : u2) + " undeclared" + (u2 > 0 ? " (!)" : "")];
+      var un = pe.undeclared;
+      return [(pe.declared === null || pe.declared === undefined ? "?" : pe.declared) + " entries placed by the config", (un === null || un === undefined ? "?" : un) + " undeclared"];
     }
     case "integrity": {
       var i = o.integrity || {};
       var miss = (i.cmdline_missing || []).length;
-      var vres = Store.timerInfo("nix-store-verify.timer").result || "?";
-      return [miss === 0 ? "hardening params live" : miss + " kernel params missing", "weekly store verify: " + (vres === "success" ? "ok" : vres)];
+      var vres = Store.timerInfo("nix-store-verify.timer").result;
+      return [miss === 0 ? "boot parameters applied" : miss + " parameters missing", "store verify " + (vres === "success" ? "clean" : (vres || "unknown"))];
     }
     case "privacy": {
       var pr = o.privacy || {};
       if (pr.unavailable)
-        return ["backend unavailable", ""];
-      var mic = (pr.mic || {}).active, cam = (pr.cam || {}).active;
-      return [mic ? ("MIC LIVE: " + (((pr.mic || {}).apps || []).join(", ") || "?")) : "mic idle", cam ? "CAMERA LIVE" : "camera idle"];
+        return ["detection unavailable", ""];
+      var m = (pr.mic || {}).active, c = (pr.cam || {}).active;
+      return [m ? "microphone in use by " + (((pr.mic || {}).apps || []).join(", ") || "unknown") : "microphone idle", c ? "camera in use" : "camera idle"];
     }
     case "vault": {
       var s = o.secrets || {};
-      var b = o.backups || {};
-      var resticOff = ((b.restic || [])[0] || {}).last === "" || ((b.restic || []).length === 0);
-      return [(s.age_key_present ? "age key ok" : "AGE KEY MISSING") + " · " + (s.secrets_mounted ? "secrets mounted" : "NOT MOUNTED"), resticOff ? "restic scaffolded (awaiting B2)" : "restic scheduled"];
+      var restic = ((o.backups || {}).restic || []);
+      var live = restic.some(t => (t.load || "") !== "not-found");
+      return [(s.age_key_present ? "key present" : "key missing") + ", " + (s.secrets_mounted ? "secrets decrypted" : "secrets not decrypted"), live ? "backups scheduled" : "backups not scheduled yet"];
     }
     }
     return ["", ""];
-  }
-
-  function label(key) {
-    return key === "usb" ? "USB" : key.charAt(0).toUpperCase() + key.slice(1);
   }
 
   Column {
@@ -71,43 +82,51 @@ Flickable {
       spacing: Theme.pad
 
       Repeater {
-        model: Store.surfaces
+        model: flick.tiles
         delegate: Rectangle {
           required property var modelData
           width: (col.width - Theme.pad) / 2
-          height: 96
+          height: 104
           radius: Theme.radius
-          color: tileArea.containsMouse ? Qt.lighter(Theme.card, 1.15) : Theme.card
-          border.color: Store.health(modelData) === "bad" ? Theme.error : Theme.outline
+          color: tileArea.containsMouse ? Theme.cardHi : Theme.card
+          border.color: Store.health(modelData.key) === "bad" ? Theme.error : Theme.outline
           border.width: 1
 
           Column {
             anchors.fill: parent
             anchors.margins: Theme.pad
-            spacing: 4
+            spacing: 5
+            // Above the tile's own click area, so the info dot gets its clicks.
+            z: 1
 
             Row {
               spacing: Theme.padS
+              width: parent.width
               StatusDot {
-                state_: Store.health(modelData)
+                state_: Store.health(modelData.key)
                 anchors.verticalCenter: parent.verticalCenter
               }
               Text {
-                text: flick.label(modelData)
+                text: modelData.label
                 color: Theme.text
                 font.pointSize: Theme.fontL
                 font.bold: true
+                anchors.verticalCenter: parent.verticalCenter
+              }
+              InfoDot {
+                topic: modelData.info
+                anchors.verticalCenter: parent.verticalCenter
               }
             }
             Text {
-              text: flick.summary(modelData)[0]
+              text: flick.lines(modelData.key)[0]
               color: Theme.text
               font.pointSize: Theme.fontM
               elide: Text.ElideRight
               width: parent.width
             }
             Text {
-              text: flick.summary(modelData)[1]
+              text: flick.lines(modelData.key)[1]
               color: Theme.subtext
               font.pointSize: Theme.fontM
               elide: Text.ElideRight
@@ -120,7 +139,8 @@ Flickable {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: Nav.current = modelData
+            // The info dot sits above this and takes its own clicks.
+            onClicked: Nav.current = modelData.key
           }
         }
       }
@@ -129,10 +149,13 @@ Flickable {
     Card {
       width: parent.width
       title: "Critical events"
+      info: "overview.events"
+      constrain: false
+
       EventList {
         width: parent.width
         rows: (Store.events || []).filter(e => e.severity === "critical").slice(0, 10)
-        emptyText: "none recorded this boot — quiet is the expected state"
+        emptyText: "None recorded this boot. Quiet is the expected state."
       }
     }
   }

@@ -1,6 +1,6 @@
-// Integrity: are the hardened states actually holding. Kernel params only apply at
-// boot, so the cmdline check is the "did the reboot happen" truth; the two tripwire
-// timers (store re-hash, dotfile drift) report their last run and result.
+// Integrity: whether the hardened states actually hold, and whether the two tripwires
+// are still running. Kernel parameters apply at boot, so this page is also how you
+// find out if a reboot after a configuration change ever happened.
 import QtQuick
 import qs
 
@@ -8,8 +8,11 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   readonly property var integ: (Store.overview || {}).integrity || {}
+  readonly property var sysctl: integ.sysctl || {}
+  readonly property var missing: integ.cmdline_missing || []
 
   Column {
     id: col
@@ -18,34 +21,45 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Hardened state"
+      title: "Kernel hardening"
       dotState: Store.health("integrity")
+      info: "integrity.hardening"
 
       KVRow {
-        k: "Kernel params (cmdline)"
-        v: (integ.cmdline_missing || []).length === 0 ? "all live" : "MISSING: " + (integ.cmdline_missing || []).join(", ")
-        vColor: (integ.cmdline_missing || []).length === 0 ? Theme.good : Theme.error
+        k: "Boot parameters"
+        v: flick.missing.length === 0 ? "all applied" : "missing: " + flick.missing.join(", ")
+        vColor: flick.missing.length === 0 ? Theme.good : Theme.error
+      }
+      Text {
+        visible: flick.missing.length > 0
+        text: "These only take effect at boot. If the list is not empty, the machine has not rebooted since they were declared."
+        color: Theme.warn
+        font.pointSize: Theme.fontM
+        wrapMode: Text.Wrap
+        width: parent.width
       }
       KVRow {
-        k: "ptrace_scope"
-        v: String((integ.sysctl || {}).ptrace_scope) + (((integ.sysctl || {}).ptrace_scope === 1) ? " (children only)" : "")
-        vColor: (integ.sysctl || {}).ptrace_scope === 1 ? Theme.text : Theme.warn
+        k: "Debugger attachment"
+        v: flick.sysctl.ptrace_scope === 1 ? "restricted to child processes" : "value " + flick.sysctl.ptrace_scope
+        info: "integrity.sysctl"
+        vColor: flick.sysctl.ptrace_scope === 1 ? Theme.text : Theme.warn
       }
       KVRow {
-        k: "unprivileged_bpf_disabled"
-        v: String((integ.sysctl || {}).unprivileged_bpf_disabled)
-        vColor: (integ.sysctl || {}).unprivileged_bpf_disabled === 1 ? Theme.text : Theme.warn
+        k: "Unprivileged kernel filters"
+        v: flick.sysctl.unprivileged_bpf_disabled === 1 ? "disabled" : "value " + flick.sysctl.unprivileged_bpf_disabled
+        vColor: flick.sysctl.unprivileged_bpf_disabled === 1 ? Theme.text : Theme.warn
       }
       KVRow {
-        k: "dmesg_restrict"
-        v: String((integ.sysctl || {}).dmesg_restrict)
-        vColor: (integ.sysctl || {}).dmesg_restrict === 1 ? Theme.text : Theme.warn
+        k: "Kernel log"
+        v: flick.sysctl.dmesg_restrict === 1 ? "root only" : "world readable"
+        vColor: flick.sysctl.dmesg_restrict === 1 ? Theme.text : Theme.warn
       }
     }
 
     Card {
       width: parent.width
-      title: "Store integrity (weekly re-hash)"
+      title: "Store integrity"
+      info: "integrity.store"
 
       KVRow {
         k: "Last run"
@@ -57,18 +71,25 @@ Flickable {
       }
       KVRow {
         k: "Last result"
-        v: Store.timerInfo("nix-store-verify.timer").result || "?"
+        v: Store.timerInfo("nix-store-verify.timer").result === "exit-code" ? "found a mismatch" : (Store.timerInfo("nix-store-verify.timer").result || "unknown")
         vColor: Store.timerInfo("nix-store-verify.timer").result === "exit-code" ? Theme.error : Theme.text
       }
       AButton {
-        label: "Verify store now (sudo, slow)"
-        onClicked: Store.term("sudo systemctl start nix-store-verify.service && echo started && journalctl -u nix-store-verify -f")
+        label: "Verify the store now"
+        onClicked: Modals.confirm({
+          title: "Re-hash the whole package store",
+          body: "Reads and hashes every path in the store against its recorded hash. It is thorough and slow, and it needs elevation. It runs at the lowest priority, so it will not fight your foreground work, but it does hit the disk hard.",
+          detail: "sudo systemctl start nix-store-verify.service",
+          actionLabel: "Open verification",
+          run: () => Store.term("sudo systemctl start nix-store-verify.service && echo started && journalctl -u nix-store-verify -f")
+        })
       }
     }
 
     Card {
       width: parent.width
-      title: "Dotfile drift (managed symlinks)"
+      title: "Configuration drift"
+      info: "integrity.dotfiles"
 
       KVRow {
         k: "Last run"
@@ -76,25 +97,25 @@ Flickable {
       }
       KVRow {
         k: "Last result"
-        v: Store.timerInfo("dotfile-drift-check.timer").result || "?"
+        v: Store.timerInfo("dotfile-drift-check.timer").result === "exit-code" ? "drift found" : (Store.timerInfo("dotfile-drift-check.timer").result || "unknown")
         vColor: Store.timerInfo("dotfile-drift-check.timer").result === "exit-code" ? Theme.error : Theme.text
       }
       AButton {
-        label: "Check drift now"
+        label: "Check for drift now"
         onClicked: {
           Store.detach(["systemctl", "--user", "start", "dotfile-drift-check.service"]);
-          Store.refresh();
         }
       }
     }
 
     Card {
       width: parent.width
-      title: "Integrity events"
+      title: "Tripwire failures"
+      constrain: false
       EventList {
         width: parent.width
         rows: Store.evFiltered("integrity", 20)
-        emptyText: "no failures recorded"
+        emptyText: "No failures recorded."
       }
     }
   }

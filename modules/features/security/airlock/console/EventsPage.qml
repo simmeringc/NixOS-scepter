@@ -1,6 +1,4 @@
-// Events: the merged security record — USB arrivals, unmatched outbound connections,
-// persistence alerts, integrity failures, audit-flagged writes. The journal is
-// volatile on this host, so this is the current boot plus whatever LAUREL retains.
+// Events: the merged security record across every surface.
 import QtQuick
 import qs
 
@@ -8,6 +6,7 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   Column {
     id: col
@@ -16,11 +15,20 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Security events (7 days)"
+      title: "Security record"
+      info: "events.sources"
+      constrain: false
+
+      Text {
+        text: (Store.events || []).length + " records from the last seven days, newest first."
+        color: Theme.subtext
+        font.pointSize: Theme.fontM
+      }
+
       EventList {
         width: parent.width
         rows: (Store.events || []).slice(0, 120)
-        emptyText: "no events recorded this boot"
+        emptyText: "Nothing recorded this boot."
       }
     }
   }

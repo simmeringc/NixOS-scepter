@@ -1,6 +1,5 @@
-// Persistence: the Objective-See ports. The one number that matters is UNDECLARED —
-// real files in the autostart surfaces that no flake declared. It should be zero;
-// anything else is drift or an intruder and deserves the full report.
+// Persistence: what has installed itself to survive a reboot. The number that matters
+// is undeclared, and it should be zero.
 import QtQuick
 import qs
 
@@ -8,6 +7,7 @@ Flickable {
   id: flick
   contentHeight: col.implicitHeight + Theme.pad
   clip: true
+  boundsBehavior: Flickable.StopAtBounds
 
   readonly property var pers: (Store.overview || {}).persistence || {}
 
@@ -20,48 +20,58 @@ Flickable {
       width: parent.width
       title: "Persistence surfaces"
       dotState: Store.health("persistence")
+      info: "persistence.surfaces"
 
       KVRow {
-        k: "Declared (flake-managed)"
-        v: pers.declared === null || pers.declared === undefined ? "?" : String(pers.declared)
+        k: "Placed by the config"
+        v: pers.declared === null || pers.declared === undefined ? "unknown" : String(pers.declared)
       }
       KVRow {
         k: "Undeclared"
-        v: pers.undeclared === null || pers.undeclared === undefined ? "?" : String(pers.undeclared)
+        v: pers.undeclared === null || pers.undeclared === undefined ? "unknown" : String(pers.undeclared)
+        info: "persistence.undeclared"
         vColor: pers.undeclared > 0 ? Theme.error : Theme.good
       }
+
       Text {
         visible: pers.undeclared > 0
-        text: "Undeclared entries exist. Open the report and account for every one: each is either drift to declare in the flake, or something that installed itself."
+        text: "Open the report and account for every one. Each is either drift to declare in your configuration, or something that installed itself. A number you have explained is fine; a number you have not looked at is the problem."
         color: Theme.warn
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap
         width: parent.width
       }
 
-      Repeater {
-        model: pers.watches || []
-        delegate: KVRow {
-          required property var modelData
-          k: "Watch " + modelData.unit
-          v: modelData.active
-          vColor: modelData.active === "active" ? Theme.text : Theme.error
-        }
-      }
-
       AButton {
-        label: "Full report (declared vs undeclared)"
+        label: "Open the full report"
         onClicked: Store.term("persistence-report | ${PAGER:-less}")
       }
     }
 
     Card {
       width: parent.width
-      title: "Alert firings"
+      title: "Live watches"
+      info: "persistence.alerts"
+
+      Repeater {
+        model: pers.watches || []
+        delegate: KVRow {
+          required property var modelData
+          k: modelData.unit.replace(".path", "").replace("persist-", "")
+          v: modelData.active === "active" ? "watching" : modelData.active
+          vColor: modelData.active === "active" ? Theme.text : Theme.error
+        }
+      }
+    }
+
+    Card {
+      width: parent.width
+      title: "Alerts fired"
+      constrain: false
       EventList {
         width: parent.width
         rows: Store.evFiltered("persistence", 20)
-        emptyText: "no alerts this boot"
+        emptyText: "No alerts this boot."
       }
     }
   }
