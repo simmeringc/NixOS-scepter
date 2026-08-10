@@ -49,14 +49,6 @@ Item {
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
-  // Fill for the strip pills' close button while the pointer is on it. Not mError:
-  // Noctalia's error colour is a bright alert red, and on a chip this small it shouts
-  // for attention the action does not need. A deep ruby still reads unmistakably as
-  // destructive without the smoke-alarm brightness. The foreground is pinned too - a
-  // fixed fill cannot borrow the theme's on-error pairing and stay legible.
-  readonly property color closeRed: "#8C1C2B"
-  readonly property color closeRedOn: "#F5E6E9"
-
   // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
   property var desktops: []
   property int activeIndex: -1
@@ -1711,12 +1703,36 @@ Item {
                 height: pill.closeSlot
                 radius: width / 2
                 visible: !pill.editing && pill.hovered
-                color: closeMouse.containsMouse ? root.closeRed : "transparent"
+                color: closeMouse.containsMouse ? Color.mError : "transparent"
 
-                NText {
+                // Drawn, not typed. A text "×" centres its LINE BOX, and the glyph's ink
+                // does not sit centred inside that box: measured a device pixel low and a
+                // device pixel right of the circle on a 26px button, which is visible at
+                // this size. Two crossed bars have no metrics to disagree with - they
+                // rotate about their own centre, so the cross is exactly concentric with
+                // the circle whatever the font does.
+                readonly property color markColor: closeMouse.containsMouse ? Color.mOnError : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
+                readonly property real markArm: Math.round(width * 0.46)
+                readonly property real markThickness: Math.max(1, Math.round(width * 0.14))
+
+                Rectangle {
                   anchors.centerIn: parent
-                  text: "×"
-                  color: closeMouse.containsMouse ? root.closeRedOn : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
+                  width: closeButton.markArm
+                  height: closeButton.markThickness
+                  radius: height / 2
+                  rotation: 45
+                  antialiasing: true
+                  color: closeButton.markColor
+                }
+
+                Rectangle {
+                  anchors.centerIn: parent
+                  width: closeButton.markArm
+                  height: closeButton.markThickness
+                  radius: height / 2
+                  rotation: -45
+                  antialiasing: true
+                  color: closeButton.markColor
                 }
 
                 MouseArea {
