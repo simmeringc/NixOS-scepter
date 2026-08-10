@@ -141,7 +141,7 @@ binds {
     // CleanShot-X-style capture on the Caps/Hyper key 1-5, color picker on Caps/Hyper E.
     // Caps = Ctrl+Alt+Shift+Super (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>;
     // the capture scripts live in desktop/niri/niri-screencapture.nix, the color picker app in
-    // niri-colorpicker/. The extra modifiers keep these clear of the plain Mod+1..4 workspace
+    // niri-colorpicker/. The extra modifiers keep these clear of the plain Mod+1..9 workspace
     // binds. Editor captures save to ~/Pictures/Screenshots; recordings to ~/Videos.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
     Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="OCR region to clipboard [Hyper+2]" { spawn "shot-ocr"; }
@@ -207,10 +207,20 @@ binds {
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
     Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
     Mod+Shift+1 { move-column-to-workspace 1; }
     Mod+Shift+2 { move-column-to-workspace 2; }
     Mod+Shift+3 { move-column-to-workspace 3; }
     Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+    Mod+Shift+6 { move-column-to-workspace 6; }
+    Mod+Shift+7 { move-column-to-workspace 7; }
+    Mod+Shift+8 { move-column-to-workspace 8; }
+    Mod+Shift+9 { move-column-to-workspace 9; }
 
     // Move up/down the workspace stack, and send the focused column with you.
     Mod+Page_Up         { focus-workspace-up; }
@@ -236,7 +246,7 @@ binds {
     // Desktops: isolated groups of workspace lanes (macOS Spaces), managed by the
     // niri-desktops Noctalia plugin (desktop/niri/niri-desktops/). The monitor only ever
     // shows the ACTIVE desktop's lanes; every other desktop's lanes are parked on the
-    // invisible Virtual-1 output, so the overview, Mod+Page_Up/Down, and Mod+1..4 all
+    // invisible Virtual-1 output, so the overview, Mod+Page_Up/Down, and Mod+1..9 all
     // operate within the current desktop only. Switching brings a desktop's lanes over
     // and returns to its last-focused lane. The overview (Mod+D) shows a clickable
     // switcher strip under the top bar. These go through Noctalia IPC because the plugin
@@ -244,7 +254,8 @@ binds {
     // visible on one strip and the plain workspace binds above keep working. In the
     // switcher strip: left-click switches, right-click renames inline, middle-click
     // closes the desktop (asks every window to close; runtime-added desktops are
-    // removed once emptied). While the overview is open, bare Tab / Shift+Tab cycle
+    // removed once emptied), and a trailing + pill adds a desktop (pointer path to
+    // Mod+Alt+N; both stop at the 9-desktop ceiling the digit chords can address). While the overview is open, bare Tab / Shift+Tab cycle
     // desktops forward / back with the overview staying up (no bind here: niri has no
     // overview-scoped binds, so the plugin holds an exclusive keyboard grab for
     // exactly the overview's lifetime). The grab re-dispatches niri's native overview
