@@ -1150,15 +1150,32 @@ Item {
   // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared
   // workspaces by their configured name, so renaming is purely presentational, stored
   // in plugin settings and applied everywhere the desktop is shown.
-  function displayName(label) {
+  // The name the user typed, "" when they never typed one. Separate from displayName
+  // because the two callers want opposite things from an unnamed desktop: prose wants
+  // the "Desktop N" stand-in, the pills and the rename editor want the empty string.
+  function customName(label) {
     const names = cfg().displayNames || ({});
-    if (names[label] !== undefined && names[label] !== "")
-      return names[label];
+    return names[label] !== undefined ? String(names[label]) : "";
+  }
+
+  // Prose: toasts and anywhere a desktop is named in a sentence, where a bare index
+  // reads as nothing.
+  function displayName(label) {
+    const custom = customName(label);
+    if (custom !== "")
+      return custom;
     return /^\d+$/.test(label) ? "Desktop " + label : label;
   }
 
+  // Pill text, and deliberately the SAME rule as the overview lane pills (see the lane
+  // label delegate): index alone when unnamed, "index - name" when named. The anchor
+  // label IS the desktop index, so a desktop identifies itself the way a lane does and
+  // both strips read as one system. No lane count: the pill is an identity, and the
+  // number of lanes behind it was a second number competing with the index for what
+  // "1" meant.
   function displayLabel(desk) {
-    return desk.count > 0 ? desk.name + "  " + laneSep + "  " + desk.count : desk.name;
+    const custom = customName(desk.label);
+    return custom === "" ? desk.label : desk.label + " - " + custom;
   }
 
   function renameDesktop(label, name) {
@@ -1260,10 +1277,13 @@ Item {
   property int barEditSelStart: 0
   property int barEditSelEnd: 0
 
+  // Seeded with the typed name, not the display name: on an unnamed desktop the editor
+  // now opens empty, the way a lane rename does. Seeding "Desktop 2" there would make
+  // committing it verbatim a real rename, and the pill would come back "2 - Desktop 2".
   function startRename(label, source) {
     editLabel = label;
     editSource = source;
-    barEditText = displayName(label);
+    barEditText = customName(label);
     editOpen = true;
   }
 
@@ -1521,7 +1541,7 @@ Item {
               // came out taller than the bar pill showing the same desktop.
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripMirror.contentWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
               // While editing the pill reads as a text field: recessed surface + accent
@@ -1542,55 +1562,72 @@ Item {
               // readOnly, forced caret, identical mechanism and look to the bar pill's
               // in-place editor. Selection is the config's canonical light blue,
               // Catppuccin Mocha #89b4fa (see the note in BarWidget.qml).
-              TextInput {
-                id: stripMirror
+              //
+              // The index sits OUTSIDE the editable part, same split as the lane pill:
+              // it is not yours to type over, and keeping it painted means the pill reads
+              // the same mid-rename as it will after.
+              Row {
+                id: stripEditRow
                 anchors.centerIn: parent
-                width: pill.width - Style.marginM
                 visible: pill.editing
-                readOnly: true
-                cursorVisible: pill.editing
-                // Unfocused TextInputs only render their selection with this on (the
-                // mirror never has focus); see the note in BarWidget.qml.
-                persistentSelection: true
-                horizontalAlignment: TextInput.AlignHCenter
-                text: root.barEditText
-                font.family: pillLabel.font.family
-                font.pointSize: pillLabel.font.pointSize
-                color: Color.mOnSurface
-                selectionColor: "#89b4fa"
-                selectedTextColor: "#11111b"
+                spacing: 0
 
-                function syncFromMain() {
-                  if (!pill.editing || root.barEditCursor < 0)
-                    return;
-                  cursorPosition = root.barEditCursor;
-                  if (root.barEditSelStart !== root.barEditSelEnd)
-                    select(root.barEditSelStart, root.barEditSelEnd);
-                  else
-                    deselect();
+                NText {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: pill.modelData.label + " - "
+                  font.pointSize: pillLabel.font.pointSize
+                  color: Color.mOnSurface
                 }
 
-                onTextChanged: syncFromMain()
-                onVisibleChanged: syncFromMain()
+                TextInput {
+                  id: stripMirror
+                  anchors.verticalCenter: parent.verticalCenter
+                  readOnly: true
+                  cursorVisible: pill.editing
+                  // Unfocused TextInputs only render their selection with this on (the
+                  // mirror never has focus); see the note in BarWidget.qml.
+                  persistentSelection: true
+                  // Room for the caret on an empty name.
+                  width: Math.max(contentWidth, 2)
+                  text: root.barEditText
+                  font.family: pillLabel.font.family
+                  font.pointSize: pillLabel.font.pointSize
+                  color: Color.mOnSurface
+                  selectionColor: "#89b4fa"
+                  selectedTextColor: "#11111b"
 
-                Connections {
-                  target: root
-                  enabled: pill.editing
-
-                  function onEditOpenChanged() {
-                    stripMirror.syncFromMain();
+                  function syncFromMain() {
+                    if (!pill.editing || root.barEditCursor < 0)
+                      return;
+                    cursorPosition = root.barEditCursor;
+                    if (root.barEditSelStart !== root.barEditSelEnd)
+                      select(root.barEditSelStart, root.barEditSelEnd);
+                    else
+                      deselect();
                   }
 
-                  function onBarEditCursorChanged() {
-                    stripMirror.syncFromMain();
-                  }
+                  onTextChanged: syncFromMain()
+                  onVisibleChanged: syncFromMain()
 
-                  function onBarEditSelStartChanged() {
-                    stripMirror.syncFromMain();
-                  }
+                  Connections {
+                    target: root
+                    enabled: pill.editing
 
-                  function onBarEditSelEndChanged() {
-                    stripMirror.syncFromMain();
+                    function onEditOpenChanged() {
+                      stripMirror.syncFromMain();
+                    }
+
+                    function onBarEditCursorChanged() {
+                      stripMirror.syncFromMain();
+                    }
+
+                    function onBarEditSelStartChanged() {
+                      stripMirror.syncFromMain();
+                    }
+
+                    function onBarEditSelEndChanged() {
+                      stripMirror.syncFromMain();
+                    }
                   }
                 }
               }
