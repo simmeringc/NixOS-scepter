@@ -49,6 +49,14 @@ Item {
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
+  // Fill for the strip pills' close button while the pointer is on it. Not mError:
+  // Noctalia's error colour is a bright alert red, and on a chip this small it shouts
+  // for attention the action does not need. A deep ruby still reads unmistakably as
+  // destructive without the smoke-alarm brightness. The foreground is pinned too - a
+  // fixed fill cannot borrow the theme's on-error pairing and stay legible.
+  readonly property color closeRed: "#8C1C2B"
+  readonly property color closeRedOn: "#F5E6E9"
+
   // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
   property var desktops: []
   property int activeIndex: -1
@@ -1568,7 +1576,7 @@ Item {
               // came out taller than the bar pill showing the same desktop.
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + closeSlot) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + Style.marginS + closeSlot) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
               // While editing the pill reads as a text field: recessed surface + accent
@@ -1581,10 +1589,11 @@ Item {
                 id: pillLabel
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
-                // Centred in what is left once the close slot is taken, not in the pill:
-                // centring on the whole pill would push the label right and leave the
-                // reserved space reading as a lopsided margin.
-                anchors.horizontalCenterOffset: -pill.closeSlot / 2
+                // Centred in what is left once the close slot and its gap are taken, not
+                // in the pill: centring on the whole pill would push the label right and
+                // leave the reserved space reading as a lopsided margin. With this the
+                // row is marginM | label | marginS | X | marginM - even ends.
+                anchors.horizontalCenterOffset: -(pill.closeSlot + Style.marginS) / 2
                 visible: !pill.editing
                 text: root.displayLabel(pill.modelData)
                 color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
@@ -1696,17 +1705,18 @@ Item {
                 id: closeButton
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
-                anchors.rightMargin: Style.marginXS
+                // Same inset as the label's leading margin, so the pill's two ends match.
+                anchors.rightMargin: Style.marginM
                 width: pill.closeSlot
                 height: pill.closeSlot
                 radius: width / 2
                 visible: !pill.editing && pill.hovered
-                color: closeMouse.containsMouse ? Color.mError : "transparent"
+                color: closeMouse.containsMouse ? root.closeRed : "transparent"
 
                 NText {
                   anchors.centerIn: parent
                   text: "×"
-                  color: closeMouse.containsMouse ? Color.mOnError : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
+                  color: closeMouse.containsMouse ? root.closeRedOn : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
                 }
 
                 MouseArea {
