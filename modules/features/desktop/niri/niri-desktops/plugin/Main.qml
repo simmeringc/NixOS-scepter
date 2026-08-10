@@ -74,6 +74,27 @@ Item {
   // way until the settle timer clears it (our model snapshots lag behind niri).
   property bool switching: false
 
+  // Where the last accepted switch request is taking us, in flight or queued, and -1
+  // once the reconciler confirms we arrived. Two things depend on it.
+  //
+  // A switch asked for while one was already in flight used to be dropped on the floor,
+  // and since the settle window is ~400ms that meant Tab cycling went deaf for most of a
+  // second per hop — the whole of the "switching desktops lags" complaint. It is queued
+  // now and applied the moment the runner settles.
+  //
+  // And step() counts from HERE rather than activeIndex, because activeIndex only moves
+  // when the debounced reconciler catches up: counting from it made every Tab in a burst
+  // compute the same neighbour, so three presses moved one desktop.
+  property int intendedIndex: -1
+  property bool switchQueued: false
+
+  function drainPendingSwitch() {
+    if (!switchQueued)
+      return;
+    switchQueued = false;
+    switchToIndex(intendedIndex);
+  }
+
   // Serial action runner. Niri.dispatch fires each action over its own IPC connection
   // and niri may process concurrent connections out of order (observed live: parked
   // lanes arriving interleaved, a focus action racing ahead of the parks and dragging
@@ -89,6 +110,8 @@ Item {
       root.runnerBusy = false;
       if (root.switching)
         settleTimer.restart();
+      else
+        root.drainPendingSwitch();
       root.reconcileSoon();
     }
   }
@@ -161,6 +184,7 @@ Item {
     onTriggered: {
       root.switching = false;
       root.reconcile();
+      root.drainPendingSwitch();
     }
   }
 
@@ -612,6 +636,13 @@ Item {
     }
     desktops = pills;
     activeIndex = act;
+    // Nothing is in flight here (reconcile bails while switching), so unless a switch is
+    // still queued behind this one we have arrived: step() goes back to counting from
+    // where we actually are. That also drops a stale intent if something outside the
+    // plugin moved the active desktop, which would otherwise send the next Tab somewhere
+    // the user never asked for.
+    if (!switchQueued)
+      intendedIndex = -1;
     activeName = act >= 0 ? pills[act].name : "";
     if (editOpen && !pills.some(p => p.label === editLabel))
       editOpen = false; // the desktop being renamed vanished mid-edit
@@ -659,8 +690,19 @@ Item {
   // ---------- switching ----------
 
   function switchToIndex(i) {
-    if (switching || i < 0 || i >= desktops.length || i === activeIndex)
+    if (i < 0 || i >= desktops.length)
       return;
+    if (switching) {
+      intendedIndex = i;
+      switchQueued = true;
+      return;
+    }
+    if (i === activeIndex) {
+      intendedIndex = -1;
+      switchQueued = false;
+      return;
+    }
+    intendedIndex = i;
     const target = desktops[i].label;
     const m = readModel();
     const labels = allLabels(m);
@@ -677,8 +719,12 @@ Item {
       return;
     }
 
-    if (runnerBusy)
+    if (runnerBusy) {
+      // Someone else's batch (a reconciler fix) is in flight; queue rather than drop,
+      // and the runner drains it on exit.
+      switchQueued = true;
       return;
+    }
     pendingNames = [];
     var cmds = [];
 
@@ -858,7 +904,7 @@ Item {
   function step(delta) {
     if (desktops.length === 0)
       return;
-    const cur = activeIndex >= 0 ? activeIndex : 0;
+    const cur = intendedIndex >= 0 ? intendedIndex : (activeIndex >= 0 ? activeIndex : 0);
     switchToIndex(((cur + delta) % desktops.length + desktops.length) % desktops.length);
   }
 
