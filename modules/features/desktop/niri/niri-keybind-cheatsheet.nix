@@ -84,9 +84,8 @@
           done
 
           # 2. Pin the bar widget immediately BEFORE the Launcher (the rocket), in
-          #    whichever cluster the Launcher lives (changed from a hard left[0] pin
-          #    08-09-26, when the launcher/clock tail moved to the far right: anchoring
-          #    to the rocket keeps the keyboard beside it through any future move).
+          #    whichever cluster the Launcher lives. Anchored to the rocket rather than
+          #    a fixed slot, so it follows the launcher through any bar rearrangement.
           #    Transform-and-compare instead of a positional check: apply the canonical
           #    transform and write only if it changes anything, so an already-correct
           #    bar is never rewritten. Preserves the existing widget object (with any

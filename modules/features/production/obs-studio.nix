@@ -3,7 +3,7 @@
 # stays on the niri stack (desktop/niri/niri-screencapture.nix), which is faster to
 # invoke. Wayland capture works out of the box here: it uses the PipeWire screencast
 # portal that programs.niri already wires. Plain package: Home Manager offers no
-# programs.obs-studio module (checked 08-08-26), so there is no module to prefer.
+# programs.obs-studio module, so there is no module to prefer.
 {
   flake.modules.homeManager.production =
     {

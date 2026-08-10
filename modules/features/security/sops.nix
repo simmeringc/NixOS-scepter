@@ -20,7 +20,7 @@
           # the age key below can open it.
           defaultSopsFile = ../../../secrets/secrets.yaml;
 
-          # Standalone age key, generated once (2026-08-08) and backed up in Bitwarden.
+          # Standalone age key, generated once and backed up in Bitwarden.
           # NOT derived from the SSH host key: the Phase 3 reinstall replaces host keys,
           # and the key that guards the backups must survive that wipe. Unencrypted on
           # disk on purpose (the machine must decrypt unattended at boot); its at-rest

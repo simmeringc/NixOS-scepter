@@ -1,42 +1,20 @@
-# Desktops for niri: macOS-Spaces-style isolated groups of workspace lanes, shipped as
-# a first-party Noctalia plugin (plugin/ beside this file). Desktops are RUNTIME state:
-# recorded in the plugin's settings (seeded 1-3 on a fresh machine), marked by
-# "desk:<label>" anchor workspaces the plugin creates and recreates at login, and a
-# no-anchor bootstrap infers desktops from lane names if anchors are ever lost. Nothing
-# is declared in config.kdl (a declared anchor would resurrect on every config reload,
-# which is what made removing desktops impossible). The plugin keeps the
-# active desktop's lanes on the monitor and parks everyone else's on the virtual output,
-# remembers the last-focused lane per desktop, answers the config.kdl keybinds over
-# Noctalia IPC (switchTo/next/prev/moveWindowTo/addDesktop/renameDesktop/removeDesktop/
-# closeDesktop), shows a clickable switcher strip under the top bar while the niri
-# overview is open (right-click a pill to rename, middle-click to close the desktop's
-# windows; names are display-only settings, anchors stay immutable), flashes an
-# OSD-style toast with the desktop name after each switch, and puts the active
-# desktop's name in the bar next to the Workspace pills (bar widget, pinned by the
-# oneshot below). Runtime-added desktops (Mod+Alt+N) are remembered in plugin settings,
-# recreated at login, and removed automatically when a middle-click close empties them.
+# Desktops for niri: macOS-Spaces-style isolated groups of workspace lanes, shipped as a
+# first-party Noctalia plugin (plugin/ beside this file).
 #
-# Packaging differs from niri-keybind-cheatsheet.nix deliberately: that plugin is
-# third-party QML pinned by rev, while this one is authored config we iterate on, so it
-# is an OUT-OF-STORE symlink straight to the working tree (README.md §6.3). Editing
-# plugin/ takes effect on the next Noctalia restart, no rebuild needed.
+# Desktops are RUNTIME state, held in the plugin's settings and marked by "desk:<label>"
+# anchor workspaces it recreates at login. Never declare an anchor in config.kdl: a
+# declared workspace resurrects on every config reload, which makes removing a desktop
+# impossible.
 #
-# Enable (concern 2): the plugin's ON state lives in ~/.config/noctalia/plugins.json,
-# an app-managed file. Same jq-merge login oneshot as the cheatsheet: idempotent,
-# atomic, merge-only, so the plugin is enabled reproducibly instead of a manual GUI
-# step. Noctalia reads it at shell start, so on a truly fresh machine the plugin loads
-# on the second shell start, once plugins.json has persisted enabled=true.
+# Hard isolation needs a second output, because niri's overview and workspace binds are
+# strictly per-output. The vkms module supplies a virtual connector (Virtual-1) that
+# config.kdl parks outside the reachable layout; inactive desktops' lanes live there, so
+# the real monitor only ever shows the active desktop.
 #
-# Hard isolation (concern 3): true hiding needs a second output, because niri's overview,
-# Mod+Page_Up/Down, and the workspace strip are all strictly per-output. The vkms kernel
-# module provides a virtual DRM connector (Virtual-1) that niri drives like a real monitor;
-# config.kdl parks it far outside the pointer-reachable layout. Inactive desktops' lanes
-# live there, so the real monitor only ever shows the active desktop. Loaded late by the
-# vkms-late oneshot below (see its comment for the born-dead history), nixos class below.
+# plugin/ is an out-of-store symlink (README.md §6.3), so QML edits go live on the next
+# Noctalia restart. A login oneshot jq-merges the plugin ON in plugins.json.
 #
-# Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri
-# (plugin) and flake.modules.nixos.desktop (vkms, beside niri.nix's system pieces).
-# The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+# Gated to niri; merges into homeManager.niri (plugin) and nixos.desktop (vkms).
 {
   flake.modules.nixos.desktop =
     {
@@ -46,20 +24,13 @@
       ...
     }:
     {
-      # The parking display for hidden desktops. vkms is inert beyond providing the
-      # virtual connector; nothing else in the system uses it.
-      #
-      # Loaded once niri is serving, not at boot. niri skips vkms's software EGL
-      # renderer and falls back to its primary GPU, so vkms can only connect after that
-      # primary exists; config.kdl pins it to the AMD iGPU because NVIDIA's EGL shares
-      # no buffer format with vkms's linear-only planes (NoSupportedRendererFormat, the
-      # sole cause of the "born dead" boots). A boot-time load would hand vkms the
-      # lowest free DRM minor and put it ahead of the real cards in niri's enumeration,
-      # with no primary to fall back to yet.
-      #
-      # The gate is niri answering IPC with a real connector, which is strictly after
-      # the primary renderer init. It replaces a 60s sleep that came from a refuted
-      # timing theory; modprobe to Virtual-1 connected measures ~20ms.
+      # The parking display for hidden desktops. Must load AFTER niri is serving, not at
+      # boot: vkms can only connect once niri's primary renderer exists, and a boot-time
+      # load would take the lowest free DRM minor and sort ahead of the real cards with
+      # no primary to fall back to. config.kdl pins it to the AMD iGPU because NVIDIA's
+      # EGL shares no buffer format with vkms's linear-only planes
+      # (NoSupportedRendererFormat). The gate is niri answering IPC with a real
+      # connector; modprobe to Virtual-1 connected measures ~20ms.
       #
       # A failed bring-up is unrecoverable in-session: niri holds the card's fd open
       # (refcount pins the module, rmmod impossible) and `niri msg output Virtual-1
@@ -215,10 +186,8 @@
           done
 
           # 3. Pin the desktop-name bar widget to left[0], the far-left start of the
-          # bar, just ahead of the Workspace pills that follow it (moved from
-          # center[0] on 08-09-26: desktops + workspaces now open the bar on the
-          # left). Same idempotent merge shape as the cheatsheet placement
-          # (niri-keybind-cheatsheet.nix).
+          # bar, just ahead of the Workspace pills that follow it. Same idempotent
+          # merge shape as the cheatsheet placement (niri-keybind-cheatsheet.nix).
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '

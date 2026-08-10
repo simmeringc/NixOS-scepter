@@ -194,7 +194,7 @@
       # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, but
       # PRESENCE-based (insert at right[0] only when absent). This oneshot runs FIRST
       # in the deterministic placement chain (this -> backup-status ->
-      # privacy-indicator, ordered by After= in those units, decided 08-09-26), so
+      # privacy-indicator, ordered by After= in those units), so
       # the two [0]-pinners land in front and the final order every login is privacy
       # dot, backup, airlock, then the stock right-side widgets.
       enablePlugin = pkgs.writeShellApplication {

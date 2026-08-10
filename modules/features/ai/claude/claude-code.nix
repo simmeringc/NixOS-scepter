@@ -1,25 +1,14 @@
-# Claude Code (Anthropic's CLI): declaratively manage only the authored layer of
-# ~/.claude. We capture what we write and want reproducible across machines: the
-# package, the global instructions file (CLAUDE.md, beside this file), and the MCP
-# server entries (mcpServers below; URLs only, tokens stay per machine).
+# Claude Code (Anthropic's CLI). Declares only the authored layer of ~/.claude: the
+# package, CLAUDE.md (beside this file), and the MCP server entries (URLs only, tokens
+# stay per machine). settings.json, session state, history, and credentials are left
+# app-managed or out of Nix entirely (README.md §6.3).
 #
-# We deliberately do not manage the user's settings.json, session state, history, caches, or
-# credentials. Those are app-maintained or secret, so they stay mutable or out of Nix.
-# Leaving `settings` and `marketplaces` unset means this module does not write the user's
-# settings.json, so the app keeps managing theme/model/permissions live.
+# Policy bits ride the system managed-settings file instead
+# (/etc/claude-code/managed-settings.json, nixos block below): it MERGES over the user's
+# settings.json, so Nix pins the policy without freezing model/theme/permissions. That
+# split is why this is a cross-layer feature (README.md §5.3).
 #
-# What we DO fix declaratively are policy bits and the statusline, via Claude Code's system
-# "managed settings" file (/etc/claude-code/managed-settings.json, the nixos-class block below):
-# no Co-Authored-By trailer, skip the dangerous-mode prompt, and the statusline command. Managed
-# settings MERGE and override only the keys they define, so these are pinned by Nix while the
-# user's own settings.json (model, theme, permissions) stays app-managed and live. This is a
-# cross-layer feature (README.md §5.3): the homeManager block installs the script, the nixos
-# block sets the policy.
-#
-# The package is pinned here (via programs.claude-code), not in the baseline.
-#
-# Gated on the cli role (a CLI tool wanted on every interactive host); the HM block reads it via
-# osConfig, the nixos block via config. See modules/features/profiles/profiles.nix.
+# Gated on the cli role; HM reads it via osConfig, nixos via config.
 {
   flake.modules.homeManager.claude =
     {
@@ -50,10 +39,9 @@
               url = "https://api.fastmail.com/mcp";
             };
 
-            # Live NixOS/HM/nixpkgs option and package lookup (README.md §7 step 2,
-            # landed 08-08-26): the agent queries real option names before writing
-            # them instead of building the system to spell-check its memory. Local
-            # stdio server from nixpkgs, version-pinned like everything else.
+            # Live NixOS/HM/nixpkgs option and package lookup: the agent queries real
+            # option names before writing them instead of building the system to
+            # spell-check its memory. Local stdio server, version-pinned from nixpkgs.
             mcp-nixos = {
               type = "stdio";
               command = lib.getExe pkgs.mcp-nixos;

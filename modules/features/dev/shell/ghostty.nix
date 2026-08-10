@@ -1,8 +1,7 @@
 # Ghostty terminal emulator (user app), declarative via programs.ghostty.
 #
 # settings is a freeform attrset written to Ghostty's config file; keybindings live
-# there too (as `keybind` entries). Scaffolded empty and ready to fill; empty stays a
-# near no-op until we add config.
+# there too (as `keybind` entries).
 #
 # Gated on the graphical role (GUI terminal); reads it via osConfig. See profiles/profiles.nix.
 {
@@ -42,15 +41,10 @@
             # the change just does not leak into the next one.
             window-inherit-font-size = false;
 
-            # Afterglow (customized): the exact palette from the macOS iTerm "Afterglow-
-            # custom" profile, with brighter greens (2/10) and a tweaked blue (4/12) versus
-            # stock Afterglow. Inlined rather than referencing a theme file. The #212121
-            # background sits under the green image.
-            #
-            # Note: an sRGB gamut-clamp experiment previously baked a compression matrix into
-            # this palette for the host's wide-gamut LG panel. It was reverted to stock
-            # Afterglow when the desktop-wide niri clamp was parked. See
-            # docs/srgb/srgb-color-management-results_07-05-26.md to resume.
+            # Afterglow (customized): the macOS iTerm "Afterglow-custom" palette, with
+            # brighter greens (2/10) and a tweaked blue (4/12) versus stock. The #212121
+            # background sits under the green image. The desktop-wide sRGB clamp
+            # (niri/srgb-clamp/) handles gamut, so these stay stock sRGB values.
             background = "#212121";
             foreground = "#d0d0d0";
             cursor-color = "#d0d0d0";

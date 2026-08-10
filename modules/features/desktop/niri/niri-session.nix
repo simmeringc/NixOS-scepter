@@ -1,48 +1,19 @@
-# niri user session, via Home Manager. The niri counterpart of kde/plasma-config.nix and
-# gnome/gnome-dconf.nix: the per-user pieces of the niri desktop. Gated on the niri desktop,
-# so it is inert under gnome/plasma. The osConfig reads use `or` defaults for the standalone
-# Home Manager path (README.md §5.4, §6), same reason as the other session modules.
+# niri user session (HM): the per-user pieces of the niri desktop, counterpart to
+# kde/plasma-config.nix and gnome/gnome-dconf.nix. Inert under gnome/plasma.
 #
-# Every long-lived piece runs as a systemd user service bound to graphical-session.target with
-# Restart=on-failure, NOT as a niri spawn-at-startup. A service logs to the journal and
-# self-heals, so a crash is visible and recovered. This matters because niri's empty backdrop
-# is solid grey: when the shell died silently under spawn-at-startup, the result was an
-# unrecoverable "grey screen" with no logs. Services plus the swaybg floor (concern 2) make
-# that state impossible to reach. (Concern 5 is the one exception: a oneshot bound to
-# noctalia-shell rather than a long-lived graphical-session service, since it sets the
-# wallpaper once and exits.)
+# Every long-lived piece runs as a systemd user service bound to graphical-session.target
+# with Restart=on-failure, NEVER as a niri spawn-at-startup. niri's empty backdrop is solid
+# grey, so a shell that dies under spawn-at-startup gives an unrecoverable grey screen with
+# no logs. A service is visible in the journal and self-heals; the swaybg wallpaper floor
+# below is the second half of that safety net.
 #
-# Five concerns, all specific to running niri:
-#   1. Noctalia, the session shell (bar, launcher, notifications, lock, OSD). Its own settings
-#      are TOML the app rewrites live (GUI-managed, hot-reloaded), so they stay app-managed
-#      (README.md §6.3); only the package and its service are declared here. The launcher/lock
-#      keybinds drive it over Noctalia's IPC from config.kdl; if a bind does nothing, confirm
-#      the IPC verbs against the running service with `noctalia-shell ipc show`.
-#   2. swaybg paints my.desktop.wallpaper as a guaranteed background: the safety net. Even if
-#      Noctalia is down, the screen shows the wallpaper, never bare grey. swaybg is only the
-#      FLOOR, though: Noctalia draws its own wallpaper on top and hides it (concern 5 makes
-#      them match). (Reuses the desktop-neutral my.desktop.wallpaper from
-#      desktop/wallpaper/wallpaper.nix, the same image GNOME uses.)
-#   3. The niri config (config.kdl), linked as an OUT-OF-STORE symlink straight to the repo
-#      working-tree file so niri's hot-reload picks up edits with no rebuild (README.md §6.3,
-#      mirroring ai/claude/claude-code.nix). Validate edits with `niri validate`.
-#   4. A graphical polkit agent. programs.niri enables only the polkit framework, not an agent,
-#      so privileged prompts (NetworkManager, removable-media mounts) would have nowhere to
-#      appear. Run polkit-gnome as a user service bound to the graphical session.
-#   5. Push my.desktop.wallpaper into Noctalia over IPC, so the one repo image drives both the
-#      swaybg floor (concern 2) AND Noctalia's own wallpaper, instead of Noctalia showing its
-#      packaged default (an owl) on top. Noctalia's wallpaper is app-managed runtime state, not
-#      a file we own (README.md §6.3), so the reproducible path is to SET it on each login via
-#      `noctalia-shell ipc call wallpaper set`. The repo wins on every login: change the
-#      wallpaper by editing my.desktop.wallpaper, not Noctalia's UI (a UI change is reverted
-#      next login). Bound to noctalia-shell so it re-pushes if the shell restarts.
-#   6. Push my.desktop.niri.colorScheme into Noctalia over IPC, the colour-scheme analogue of
-#      concern 5: pin a predefined scheme (dark variant) on each login instead of letting the
-#      GUI-managed theme drift. Noctalia's theme is app-managed runtime state too, so the repo
-#      wins by SETting generation method + scheme + dark mode every login. Unlike wallpaper there
-#      is no IPC `get` to verify against, so it is best-effort: retry until the calls succeed
-#      (the socket is ready), then exit. Change the theme by editing my.desktop.niri.colorScheme,
-#      not Noctalia's UI. Also a oneshot bound to noctalia-shell, so it re-pushes on restart.
+# config.kdl is an out-of-store symlink to the working tree so niri hot-reloads edits with
+# no rebuild (README.md §6.3). Validate with `niri validate`.
+#
+# Noctalia's own wallpaper and colour scheme are app-managed runtime state, so the repo
+# asserts them over IPC on every login. THE REPO WINS: change them via my.desktop.wallpaper
+# and my.desktop.niri.colorScheme, because a change made in Noctalia's UI is reverted at the
+# next login.
 {
   flake.modules.homeManager.niri =
     {

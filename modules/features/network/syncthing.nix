@@ -14,9 +14,8 @@
 # declared here (§6.3): device IDs are per-device and not known ahead of time.
 #
 # Host toggle (my.network.syncthing.enable), like its tailscale/mosh siblings: a sync
-# daemon is exactly what a headless host may want, so gating it on the graphical role
-# locked it out of the server profile for no reason (fixed 08-08-26; it previously
-# rode the workstation profile).
+# daemon is exactly what a headless host may want, so it must not gate on the graphical
+# role, which would lock it out of the server profile.
 {
   # System layer: open the default Syncthing ports for direct LAN sync. Also declares
   # the toggle, so the HM half below and any host can read it.

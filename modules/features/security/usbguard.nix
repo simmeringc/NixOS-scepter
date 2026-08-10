@@ -18,8 +18,8 @@
 #                while the machine was off" is the hotel-room attack).
 #
 # The allowlist below was generated with `usbguard generate-policy -P` (no port binding,
-# so devices work in any port) on 2026-08-08. REGENERATE it on the actual travel hardware
-# before advancing past "observe": run `sudo usbguard generate-policy -P`, paste here.
+# so devices work in any port). REGENERATE it on the actual travel hardware before
+# advancing past "observe": run `sudo usbguard generate-policy -P`, paste here.
 # USBGuard is not in the initrd, so the keyboard still types the LUKS PIN at early boot.
 {
   flake.modules.nixos.usbguard =

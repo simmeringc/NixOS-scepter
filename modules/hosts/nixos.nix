@@ -94,11 +94,9 @@
         my.desktop.niri.colorScheme = "Gunmetal";
 
         # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
-        # panel stops oversaturating sRGB content (see desktop/niri/srgb-clamp/niri-srgb-clamp.nix
-        # and docs/srgb/srgb-color-management_*.md). RESUMED 2026-08-07 after the July park: the root
-        # cause (NV_CRTC_REGAMMA_LUT and GAMMA_LUT share one hardware OLUT; the night light
-        # clobbered the re-encode) is fixed by composing the re-encode into GAMMA_LUT instead.
-        # Runtime probe/mode switching via ~/.config/niri/srgb-clamp-mode (no file = full clamp).
+        # panel stops oversaturating sRGB content. Runtime mode switching via
+        # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
+        # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         my.desktop.niri.srgbClamp.enable = true;
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
