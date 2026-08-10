@@ -1554,27 +1554,40 @@ Item {
 
               readonly property bool isActive: index === root.activeIndex
               readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
+              // One hover state for the pill and its close button. The two MouseAreas
+              // stack, so the top one steals containsMouse from the one below and the
+              // pill would drop its hover colour the moment the pointer reached the X.
+              readonly property bool hovered: pillMouse.containsMouse || closeMouse.containsMouse
+              // Room for the X, reserved whether or not it is showing. If the space
+              // appeared with the button, every pill the pointer crossed would widen and
+              // shove the rest of the strip sideways.
+              readonly property real closeSlot: Math.round(implicitHeight * 0.68)
 
               // The desktop unit, same as BarWidget.qml's pill: capsule height, label
               // plus marginM either side. It used to size itself off its own text and
               // came out taller than the bar pill showing the same desktop.
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + closeSlot) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
               // While editing the pill reads as a text field: recessed surface + accent
               // ring, same treatment as the bar pill's editor.
-              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (pillMouse.containsMouse ? Color.mHover : Color.mSurfaceVariant))
+              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : Color.mSurfaceVariant))
               border.color: editing ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent")
               border.width: editing ? 1 : (pill.modelData.urgent ? 2 : 0)
 
               NText {
                 id: pillLabel
-                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                // Centred in what is left once the close slot is taken, not in the pill:
+                // centring on the whole pill would push the label right and leave the
+                // reserved space reading as a lopsided margin.
+                anchors.horizontalCenterOffset: -pill.closeSlot / 2
                 visible: !pill.editing
                 text: root.displayLabel(pill.modelData)
-                color: pill.isActive ? Color.mOnPrimary : (pillMouse.containsMouse ? Color.mOnHover : Color.mOnSurface)
+                color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
               }
 
               // Mirror of the exclusive-grab capture editor (see Main's rename state):
@@ -1673,6 +1686,37 @@ Item {
                   Niri.dispatch(["close-overview"]);
                 }
               }
+
+              // The pointer path to the middle-click close, which is real but invisible:
+              // nothing on the pill says the button exists. Same action, not a second one
+              // - closeDesktop asks every window on that desktop to close, and the
+              // reconciler removes the desktop once the last one goes. Declared after
+              // pillMouse so it sits above it and takes the click instead of switching.
+              Rectangle {
+                id: closeButton
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: Style.marginXS
+                width: pill.closeSlot
+                height: pill.closeSlot
+                radius: width / 2
+                visible: !pill.editing && pill.hovered
+                color: closeMouse.containsMouse ? Color.mError : "transparent"
+
+                NText {
+                  anchors.centerIn: parent
+                  text: "×"
+                  color: closeMouse.containsMouse ? Color.mOnError : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
+                }
+
+                MouseArea {
+                  id: closeMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.closeDesktop(pill.modelData.label)
+                }
+              }
             }
           }
 
@@ -1685,8 +1729,11 @@ Item {
 
             readonly property bool usable: root.parkArrived && root.desktops.length < 9
 
-            implicitWidth: plusLabel.implicitWidth + Style.margin2M
-            implicitHeight: plusLabel.implicitHeight + Style.margin2S
+            // The desktop unit, exactly like the pills beside it. Sizing off its own text
+            // instead is what left it shorter than every pill in the row - the same bug
+            // the desktop pill's own note describes, never carried across to this one.
+            implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
+            implicitHeight: root.desktopUnit(stripWindow.modelData.name)
             radius: Style.radiusL
             opacity: usable ? 1.0 : 0.35
             color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
