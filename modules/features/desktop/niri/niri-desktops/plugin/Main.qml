@@ -404,11 +404,16 @@ Item {
     // a toast (ToastService, the shell's own OSD) so the boot's verdict is explicit
     // either way; the failure half lives in the grace timer below. Gated on
     // startupGraceOver: a healthy shell restart latches inside the grace window and
-    // stays silent.
+    // stays silent. If the grace already expired the session was told it was running
+    // soft, so clear that and say so rather than leaving the warning uncontradicted.
     if (m.parkExists && !parkArrived) {
       parkArrived = true;
-      if (startupGraceOver)
+      if (parkFailed) {
+        parkFailed = false;
+        ToastService.showNotice("Hidden desktops up", "Parking output arrived late; isolation is live after all.");
+      } else if (startupGraceOver) {
         ToastService.showNotice("Hidden desktops up", "Parking output arrived; isolation is live.");
+      }
     }
     const labels = allLabels(m);
     const active = activeLabel(m, labels);
@@ -1716,11 +1721,14 @@ Item {
   // down to a number. Soft mode is the right degradation and the chip does not gate
   // the binds: every lane is still on the real monitor and switching falls back to
   // scrolling, so disabling desktops here would strand windows instead of freeing
-  // them. A shell restart inside a soft-mode session replays the warning once,
-  // accepted quirk (the alternative is plumbing systemd unit state into QML). Not a
-  // bar widget: Noctalia allows one bar widget per plugin and this plugin's slot is
-  // the desktop name pinned left (niri-desktops.nix oneshot), so it floats under the
-  // bar's right end instead.
+  // them. parkFailed is the single source of truth for the chip: reconcile clears it
+  // if the output shows up after the grace (the unit's own fallback can still land at
+  // 150s), so a late arrival retracts the notice instead of leaving it contradicting
+  // the recovery toast. A shell restart inside a soft-mode session replays the warning
+  // once, accepted quirk (the alternative is plumbing systemd unit state into QML).
+  // Not a bar widget: Noctalia allows one bar widget per plugin and this plugin's slot
+  // is the desktop name pinned left (niri-desktops.nix oneshot), so it floats under
+  // the bar's right end instead.
   property bool parkArrived: false
   property bool parkFailed: false
 
@@ -1736,7 +1744,7 @@ Item {
 
   PanelWindow {
     screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
-    visible: root.parkFailed && !root.parkArrived
+    visible: root.parkFailed
     color: "transparent"
 
     anchors.top: true
