@@ -187,7 +187,7 @@ Singleton {
       },
       "privacy.dot": {
         title: "Always-on indicator",
-        body: "The dot in your bar is the part of this layer that actually warns you. These pages only speak when you come looking; the dot speaks the moment something opens the microphone or camera, and it names the program. It is the Privacy Dot plugin, reading the same two detections this page reads, every couple of seconds.\n\nWatching means three things hold at once: the shell is up, the plugin is enabled, and its files resolve. Any one of them false and the ambient warning is gone while the cards above still read green, which is why this is on the page at all.\n\nOne hole worth knowing: a plugin that loads and then fails in its own code still counts as watching here. Read a green as switched on, not as proven drawing."
+        body: "The dot in your bar is the part of this layer that actually warns you. These pages only speak when you come looking; the dot speaks the moment something opens the microphone or camera, and it names the program. It is the Privacy Dot plugin, reading the same two detections this page reads, every couple of seconds.\n\nWatching means three things hold at once: the shell is up, the plugin is enabled, and its files resolve. Any one of them false and the ambient warning is gone while the cards below still read green, which is why this leads the page.\n\nOne hole worth knowing: a plugin that loads and then fails in its own code still counts as watching here. Read a green as switched on, not as proven drawing."
       },
 
       // ---------------------------------------------------------------- vault -------

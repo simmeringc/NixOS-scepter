@@ -13,11 +13,43 @@ Flickable {
   readonly property var mic: priv.mic || {}
   readonly property var cam: priv.cam || {}
   readonly property var ind: priv.indicator || {}
+  // Absent is not the same as off. Before the indicator has been collected at all (an
+  // older airlock on PATH, or a degraded privacy section), the honest answer is
+  // "unknown", not an accusation that the dot has stopped watching.
+  readonly property bool indKnown: ind.watching !== undefined
 
   Column {
     id: col
     width: flick.width
     spacing: Theme.pad
+
+    // First: whether the dot is watching qualifies everything below it. Two green
+    // cards mean much less if the thing that would have warned you is switched off,
+    // so the meta-status leads and the live detail follows.
+    Card {
+      width: parent.width
+      title: "Always-on indicator (Privacy Dot)"
+      dotState: !indKnown ? "off" : (ind.watching ? "ok" : "warn")
+      info: "privacy.dot"
+
+      KVRow {
+        k: "State"
+        v: !indKnown ? "unknown" : (ind.watching ? "watching" : "not watching")
+        vColor: !indKnown ? Theme.subtext : (ind.watching ? Theme.good : Theme.error)
+      }
+      KVRow {
+        k: "Plugin"
+        v: !indKnown ? "unknown" : (ind.enabled ? "enabled" : "disabled")
+      }
+      KVRow {
+        k: "Files"
+        v: !indKnown ? "unknown" : (ind.installed ? "present" : "missing")
+      }
+      KVRow {
+        k: "Shell"
+        v: ind.shell || "unknown"
+      }
+    }
 
     Card {
       width: parent.width
@@ -60,32 +92,5 @@ Flickable {
       }
     }
 
-    // Last, not first: the two cards above are what you open this page for, and an
-    // indicator that has stopped watching announces itself on the overview tile and
-    // with a warn dot here rather than needing the top slot every day.
-    Card {
-      width: parent.width
-      title: "Always-on indicator (Privacy Dot)"
-      dotState: ind.watching ? "ok" : "warn"
-      info: "privacy.dot"
-
-      KVRow {
-        k: "State"
-        v: ind.watching ? "watching" : "not watching"
-        vColor: ind.watching ? Theme.good : Theme.error
-      }
-      KVRow {
-        k: "Plugin"
-        v: ind.enabled ? "enabled" : "disabled"
-      }
-      KVRow {
-        k: "Files"
-        v: ind.installed ? "present" : "missing"
-      }
-      KVRow {
-        k: "Shell"
-        v: ind.shell || "unknown"
-      }
-    }
   }
 }

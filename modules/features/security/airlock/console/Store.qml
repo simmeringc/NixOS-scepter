@@ -134,6 +134,16 @@ Singleton {
         var merged = {};
         for (var k in root.overview)
           merged[k] = root.overview[k];
+        // Carry the indicator forward. This path runs privacy-status alone, which
+        // answers who is capturing and knows nothing about the dot, so replacing the
+        // whole privacy object wiped the indicator on every audio graph change: the
+        // card read "not watching" from the moment you picked up the microphone, which
+        // is the one moment it needs to be right. The full overview refreshes the real
+        // value; between those the last known one is honest, since a plugin does not
+        // get enabled or disabled while you hold a key down.
+        var carried = (root.overview.privacy || {}).indicator;
+        if (j.indicator === undefined && carried !== undefined)
+          j.indicator = carried;
         merged.privacy = j;
         root.overview = merged;
       }
