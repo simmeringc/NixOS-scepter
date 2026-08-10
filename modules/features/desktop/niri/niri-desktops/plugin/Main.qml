@@ -154,14 +154,19 @@ Item {
   Connections {
     target: CompositorService
     function onWorkspaceChanged() {
-      // Undebounced on purpose: the overview labels ride niri's own switch animation,
-      // and the reconciler's 120ms settle would show as the labels lagging the lanes.
+      // Undebounced on purpose: the labels are blanked while niri animates (see
+      // laneMoving), so they have to be re-placed before the blanking lifts. Running
+      // this through the reconciler's 120ms settle would land them after.
       root.refreshLaneStrip();
       root.reconcileSoon();
     }
     function onOverviewActiveChanged() {
-      if (CompositorService.overviewActive)
+      // Opening the overview is a zoom out: every lane travels to its slot, same as a
+      // selection move, so the labels wait it out too.
+      if (CompositorService.overviewActive) {
         root.refreshLaneStrip();
+        root.beginLaneMotion();
+      }
     }
   }
 
@@ -1912,6 +1917,33 @@ Item {
   // lanes over that monitor's overview.
   property string laneOutput: ""
 
+  // These labels are static: they sit above a lane and they do not travel. niri, on the
+  // other hand, springs the whole strip whenever the selection moves or the overview
+  // opens. A still label over a moving lane is the worst of both - the lane slides up
+  // underneath it and the number reads as scrolling down through the workspace, which is
+  // the one thing a label on a workspace must never look like it is doing.
+  //
+  // So the labels are drawn only at rest. They fade out for the length of niri's spring
+  // and fade back in already in place. Nothing moves, ever; a label is either above its
+  // lane or it is not there.
+  property bool laneMoving: false
+
+  function beginLaneMotion() {
+    laneMoving = true;
+    laneMotionTimer.restart();
+  }
+
+  // niri's default workspace-switch spring (damping 1.0, stiffness 1000) has covered the
+  // distance the eye can follow well before it formally settles; the tail is sub-pixel.
+  // Timed to the visible part, not to the epsilon, so the labels are not gone longer
+  // than the movement they are hiding.
+  Timer {
+    id: laneMotionTimer
+    interval: 220
+    repeat: false
+    onTriggered: root.laneMoving = false
+  }
+
   function refreshLaneStrip() {
     const m = readModel();
     laneOutput = m.realName ?? "";
@@ -1933,6 +1965,10 @@ Item {
       if (ws.isActive)
         act = i;
     }
+    // A selection move is the one thing niri animates under these labels; arm the
+    // blanking window before the new index lands, so nothing is ever drawn in flight.
+    if (act !== laneActiveIdx && laneActiveIdx >= 0 && act >= 0)
+      beginLaneMotion();
     laneActiveIdx = act;
     laneFlags = flags;
     const sig = lanes.map(l => l.id + ":" + l.idx + ":" + l.display).join("|");
@@ -2187,6 +2223,21 @@ Item {
           // bar furniture rather than as a label on a workspace.
           visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0
 
+          // Blanked while niri moves the strip; see laneMoving. An edit outlives the
+          // motion it may have been interrupted by - hiding the field you are typing in
+          // would be worse than any animation.
+          opacity: (root.laneMoving && !editing) ? 0 : 1
+
+          // The shortest fade Noctalia has: long enough that the label reads as blinking
+          // out on purpose, short enough that it is gone before niri's spring has covered
+          // any distance worth looking at.
+          Behavior on opacity {
+            NumberAnimation {
+              duration: Style.animationFaster
+              easing.type: Easing.InOutQuad
+            }
+          }
+
           x: laneLabels.laneX
           y: laneTopY - laneLabels.pillGap - height
           // Same shape as the stock pill: text plus 0.6 of the pill height, floored at a
@@ -2239,24 +2290,26 @@ Item {
               easing.type: Easing.InOutQuad
             }
           }
-          // No Behavior on y, deliberately. The lane SLOTS are fixed - the selected lane
-          // always sits centred, the next one always a step below - so what a scroll
-          // changes is which lane occupies which slot, not where the slots are. Gliding
-          // the pills along with niri's scroll made the labels read as loose furniture
-          // sliding around the overview; snapping them leaves a still frame of pills
-          // that simply re-label, which is what the slots actually do. The colour
-          // crossfade stays: that one carries the selection moving.
+          // No Behavior on y, deliberately, and none is wanted: a label that travels is
+          // a label that reads as scrolling through the workspace it names. The slots are
+          // fixed - selected lane centred, the next one a step below - so a switch only
+          // changes which lane occupies which slot. Nothing slides; the fade above covers
+          // the moment niri spends rearranging them, and the colour crossfade carries the
+          // selection.
 
           // Zero-sized while hidden so a pill that is not drawn cannot eat a click that
-          // belongs to the overview.
+          // belongs to the overview. Keyed off the discrete blanking flag rather than the
+          // animated opacity: the latter would re-commit the surface's input region on
+          // every frame of the fade for no gain.
+          readonly property bool clickable: visible && (!root.laneMoving || editing)
           property var maskRegion: pillRegion
 
           Region {
             id: pillRegion
-            x: lanePill.visible ? Math.round(lanePill.x) : 0
-            y: lanePill.visible ? Math.round(lanePill.y) : 0
-            width: lanePill.visible ? Math.round(lanePill.width) : 0
-            height: lanePill.visible ? Math.round(lanePill.height) : 0
+            x: lanePill.clickable ? Math.round(lanePill.x) : 0
+            y: lanePill.clickable ? Math.round(lanePill.y) : 0
+            width: lanePill.clickable ? Math.round(lanePill.width) : 0
+            height: lanePill.clickable ? Math.round(lanePill.height) : 0
           }
 
           NText {
