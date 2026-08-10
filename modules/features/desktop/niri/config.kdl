@@ -122,14 +122,14 @@ binds {
     // the global list. Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows
     // on this desktop, compositor-side, no UI. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
     // briefly duplicated the switcher and are deliberately unbound again.)
-    Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "windowSwitcher"; }
+    Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher"; }
     // Visual app-window switcher (Alt+Grave), GNOME Alt+backtick semantics: live window
     // PREVIEWS of the focused application's windows on this desktop, most-recent first.
     // Each press advances the selection; it commits and closes shortly after the
     // presses stop (niri cannot observe modifier release, so there is no
     // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
-    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "visualSwitcher"; }
-    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "cycleSameApp"; }
+    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
+    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
     // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
     // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri
@@ -266,30 +266,30 @@ binds {
     // All desktop chords live on Alt+Super (Mod+Alt), macOS-adjacent and clear of the
     // Hyper screenshot layer (which adds Ctrl+Shift) and of xremap's exact-match
     // Super+<key> rewrites. Mod+Alt+C (clipboard, above) is the one neighbor.
-    Mod+Alt+1 repeat=false hotkey-overlay-title="Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "1"; }
-    Mod+Alt+2 repeat=false hotkey-overlay-title="Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "2"; }
-    Mod+Alt+3 repeat=false hotkey-overlay-title="Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "3"; }
-    Mod+Alt+4 repeat=false hotkey-overlay-title="Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "4"; }
-    Mod+Alt+5 repeat=false hotkey-overlay-title="Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "5"; }
-    Mod+Alt+6 repeat=false hotkey-overlay-title="Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "6"; }
-    Mod+Alt+7 repeat=false hotkey-overlay-title="Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "7"; }
-    Mod+Alt+8 repeat=false hotkey-overlay-title="Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "8"; }
-    Mod+Alt+9 repeat=false hotkey-overlay-title="Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "switchTo" "9"; }
-    Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Next Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "next"; }
-    Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Previous Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "prev"; }
-    Mod+Alt+Shift+1 repeat=false hotkey-overlay-title="Move Window to Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "1"; }
-    Mod+Alt+Shift+2 repeat=false hotkey-overlay-title="Move Window to Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "2"; }
-    Mod+Alt+Shift+3 repeat=false hotkey-overlay-title="Move Window to Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "3"; }
-    Mod+Alt+Shift+4 repeat=false hotkey-overlay-title="Move Window to Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "4"; }
-    Mod+Alt+Shift+5 repeat=false hotkey-overlay-title="Move Window to Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "5"; }
-    Mod+Alt+Shift+6 repeat=false hotkey-overlay-title="Move Window to Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "6"; }
-    Mod+Alt+Shift+7 repeat=false hotkey-overlay-title="Move Window to Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "7"; }
-    Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "8"; }
-    Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "moveWindowTo" "9"; }
+    Mod+Alt+1 repeat=false hotkey-overlay-title="Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "1"; }
+    Mod+Alt+2 repeat=false hotkey-overlay-title="Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "2"; }
+    Mod+Alt+3 repeat=false hotkey-overlay-title="Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "3"; }
+    Mod+Alt+4 repeat=false hotkey-overlay-title="Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "4"; }
+    Mod+Alt+5 repeat=false hotkey-overlay-title="Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "5"; }
+    Mod+Alt+6 repeat=false hotkey-overlay-title="Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "6"; }
+    Mod+Alt+7 repeat=false hotkey-overlay-title="Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "7"; }
+    Mod+Alt+8 repeat=false hotkey-overlay-title="Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "8"; }
+    Mod+Alt+9 repeat=false hotkey-overlay-title="Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "9"; }
+    Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Next Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "next"; }
+    Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Previous Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "prev"; }
+    Mod+Alt+Shift+1 repeat=false hotkey-overlay-title="Move Window to Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "1"; }
+    Mod+Alt+Shift+2 repeat=false hotkey-overlay-title="Move Window to Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "2"; }
+    Mod+Alt+Shift+3 repeat=false hotkey-overlay-title="Move Window to Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "3"; }
+    Mod+Alt+Shift+4 repeat=false hotkey-overlay-title="Move Window to Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "4"; }
+    Mod+Alt+Shift+5 repeat=false hotkey-overlay-title="Move Window to Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "5"; }
+    Mod+Alt+Shift+6 repeat=false hotkey-overlay-title="Move Window to Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "6"; }
+    Mod+Alt+Shift+7 repeat=false hotkey-overlay-title="Move Window to Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "7"; }
+    Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "8"; }
+    Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "9"; }
     // New desktop at runtime; the plugin remembers it across sessions and recreates its
     // anchor at login. Rename desktops by right-clicking their pill in the overview
     // switcher (names live in plugin settings; the desk:* anchors stay immutable).
-    Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:niri-desktops" "addDesktop"; }
+    Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
 
     // #"Overview & System"
 

@@ -15,6 +15,10 @@
 # Noctalia restart. A login oneshot jq-merges the plugin ON in plugins.json.
 #
 # Gated to niri; merges into homeManager.niri (plugin) and nixos.desktop (vkms).
+#
+# The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
+# Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
+# claim it and offer an "update" that replaces this one. See privacy-indicator.nix.
 {
   flake.modules.nixos.desktop =
     {
@@ -186,9 +190,9 @@
           # and retry because Noctalia creates the file on first run.
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["niri-desktops"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+              if [ "$(jq -r '.states["sc-niri-desktops"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
                 tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["niri-desktops"] = ((.states["niri-desktops"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                if jq '.states["sc-niri-desktops"] = ((.states["sc-niri-desktops"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$plugins"
                 else
                   rm -f "$tmp"
@@ -224,8 +228,8 @@
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
-                    def me: .id == "plugin:niri-desktops";
-                    (.bar.widgets.left[0].id == "plugin:niri-desktops")
+                    def me: .id == "plugin:sc-niri-desktops";
+                    (.bar.widgets.left[0].id == "plugin:sc-niri-desktops")
                     and ([.bar.widgets.center[]?, .bar.widgets.right[]?] | any(me) | not)
                     and ([.bar.widgets.left[]?] | map(select(me)) | length == 1)
                   ' "$settings" >/dev/null 2>&1; then
@@ -233,10 +237,10 @@
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def me: .id == "plugin:niri-desktops";
+                    def me: .id == "plugin:sc-niri-desktops";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:niri-desktops"}) as $w
+                    | ($found // {"id": "plugin:sc-niri-desktops"}) as $w
                     | .bar.widgets.left   = ([$w] + ((.bar.widgets.left   // []) | map(select(me | not))))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | map(select(me | not)))
@@ -259,13 +263,13 @@
         # directory: Noctalia persists plugin state to <pluginDir>/settings.json, so the
         # directory itself must stay a real writable dir (a dir symlink made that write
         # fail silently and the plugin lost activeDesktop/membership on every restart).
-        xdg.configFile."noctalia/plugins/niri-desktops/manifest.json".source =
+        xdg.configFile."noctalia/plugins/sc-niri-desktops/manifest.json".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/manifest.json";
-        xdg.configFile."noctalia/plugins/niri-desktops/Main.qml".source =
+        xdg.configFile."noctalia/plugins/sc-niri-desktops/Main.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/Main.qml";
-        xdg.configFile."noctalia/plugins/niri-desktops/BarWidget.qml".source =
+        xdg.configFile."noctalia/plugins/sc-niri-desktops/BarWidget.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/BarWidget.qml";
-        xdg.configFile."noctalia/plugins/niri-desktops/DesktopWindowsProvider.qml".source =
+        xdg.configFile."noctalia/plugins/sc-niri-desktops/DesktopWindowsProvider.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/DesktopWindowsProvider.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as noctalia-cheatsheet in

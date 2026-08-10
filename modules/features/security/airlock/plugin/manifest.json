@@ -1,5 +1,5 @@
 {
-  "id": "airlock",
+  "id": "sc-airlock",
   "name": "Airlock",
   "version": "1.0.0",
   "minNoctaliaVersion": "4.0.0",

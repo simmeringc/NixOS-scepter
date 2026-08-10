@@ -13,6 +13,10 @@
 #     weekly Home Manager pull timer, fwupd.
 #   - plugin/, the Noctalia review widget (U4): bar capsule with the pipeline state,
 #     click panel with candidates and the Run-updates / Report / Apply actions.
+#
+# The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
+# Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
+# claim it and offer an "update" that replaces this one. See privacy-indicator.nix.
 {
   flake.modules.nixos.airlock =
     {
@@ -211,9 +215,9 @@
           # files on first run).
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["airlock"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+              if [ "$(jq -r '.states["sc-airlock"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
                 tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["airlock"] = ((.states["airlock"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                if jq '.states["sc-airlock"] = ((.states["sc-airlock"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$plugins"
                 else
                   rm -f "$tmp"
@@ -229,7 +233,7 @@
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
-                    def me: .id == "plugin:airlock";
+                    def me: .id == "plugin:sc-airlock";
                     ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
                   ' "$settings" >/dev/null 2>&1; then
@@ -237,10 +241,10 @@
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def me: .id == "plugin:airlock";
+                    def me: .id == "plugin:sc-airlock";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:airlock"}) as $w
+                    | ($found // {"id": "plugin:sc-airlock"}) as $w
                     | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
@@ -313,11 +317,11 @@
           (lib.mkIf onNiri {
             # U4, the GUI: per-FILE out-of-store symlinks (README.md §6.3; the plugin dir
             # must stay writable for Noctalia's settings.json), edits live on shell restart.
-            xdg.configFile."noctalia/plugins/airlock/manifest.json".source =
+            xdg.configFile."noctalia/plugins/sc-airlock/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-            xdg.configFile."noctalia/plugins/airlock/Main.qml".source =
+            xdg.configFile."noctalia/plugins/sc-airlock/Main.qml".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-            xdg.configFile."noctalia/plugins/airlock/BarWidget.qml".source =
+            xdg.configFile."noctalia/plugins/sc-airlock/BarWidget.qml".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
 
             systemd.user.services.noctalia-airlock = {

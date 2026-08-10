@@ -17,6 +17,10 @@
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri.
 # The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+#
+# The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
+# Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
+# claim it and offer an "update" that replaces this one. See privacy-indicator.nix.
 {
   flake.modules.homeManager.niri =
     {
@@ -43,9 +47,9 @@
           # Noctalia creates the file on first run.
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["backup-status"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+              if [ "$(jq -r '.states["sc-backup-status"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
                 tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["backup-status"] = ((.states["backup-status"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                if jq '.states["sc-backup-status"] = ((.states["sc-backup-status"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$plugins"
                 else
                   rm -f "$tmp"
@@ -62,8 +66,8 @@
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
-                    def me: .id == "plugin:backup-status";
-                    (.bar.widgets.right[0].id == "plugin:backup-status")
+                    def me: .id == "plugin:sc-backup-status";
+                    (.bar.widgets.right[0].id == "plugin:sc-backup-status")
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
                     and ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                   ' "$settings" >/dev/null 2>&1; then
@@ -71,10 +75,10 @@
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def me: .id == "plugin:backup-status";
+                    def me: .id == "plugin:sc-backup-status";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:backup-status"}) as $w
+                    | ($found // {"id": "plugin:sc-backup-status"}) as $w
                     | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
@@ -95,11 +99,11 @@
         # Per-FILE out-of-store symlinks (not a dir symlink) so the plugin dir stays a
         # real writable dir for Noctalia's settings.json; see niri-desktops.nix for
         # the failure mode that rule comes from.
-        xdg.configFile."noctalia/plugins/backup-status/manifest.json".source =
+        xdg.configFile."noctalia/plugins/sc-backup-status/manifest.json".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/backup-status/plugin/manifest.json";
-        xdg.configFile."noctalia/plugins/backup-status/Main.qml".source =
+        xdg.configFile."noctalia/plugins/sc-backup-status/Main.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/backup-status/plugin/Main.qml";
-        xdg.configFile."noctalia/plugins/backup-status/BarWidget.qml".source =
+        xdg.configFile."noctalia/plugins/sc-backup-status/BarWidget.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/backup-status/plugin/BarWidget.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as the cheatsheet and

@@ -12,6 +12,17 @@
 #     jq-merge shape as the niri-desktops/cheatsheet oneshots.
 #
 # Cross-layer (README.md §5.3) and gated to niri like the other Noctalia pieces.
+#
+# The plugin id is `sc-privacy-dot`, prefixed on purpose, and this is the module that
+# learned why (08-10-26). Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's
+# registry: this plugin shipped as `privacy-indicator`, the official registry has a
+# plugin of the same id, and Noctalia matched them, badged mine "Official" and offered
+# an Update that would have installed the Noctalia Team's plugin over it. Worse, once
+# home-manager vacated the old directory, the shell re-fetched their copy into it
+# unasked. Every plugin here is `sc-`-prefixed now so nothing upstream publishes can
+# ever claim one of these ids. Display names stay human: `id` and `name` are separate
+# manifest fields and the plugin list renders `name`, so the prefix is invisible.
+# Renamed to "Privacy Dot" at the same time, since upstream owns the obvious name.
 {
   # NixOS side: declare the option and install the backend SYSTEM-wide. System-wide, not
   # home.packages, on purpose: the Noctalia bar runs as a systemd user service, whose PATH
@@ -78,7 +89,7 @@
     in
     {
       options.my.security.privacyIndicator.enable =
-        lib.mkEnableOption "Noctalia mic/camera privacy indicator (OverSight port; niri only)";
+        lib.mkEnableOption "Noctalia mic/camera privacy dot (OverSight port; niri only)";
 
       config = lib.mkIf (cfg.enable && onNiri) {
         environment.systemPackages = [ privacyStatus ];
@@ -116,9 +127,9 @@
           # 1. Enable the plugin (merge-only, preserve everything else).
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["privacy-indicator"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+              if [ "$(jq -r '.states["sc-privacy-dot"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
                 tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["privacy-indicator"] = ((.states["privacy-indicator"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                if jq '.states["sc-privacy-dot"] = ((.states["sc-privacy-dot"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$plugins"
                 else
                   rm -f "$tmp"
@@ -133,8 +144,8 @@
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
-                    def me: .id == "plugin:privacy-indicator";
-                    (.bar.widgets.right[0].id == "plugin:privacy-indicator")
+                    def me: .id == "plugin:sc-privacy-dot";
+                    (.bar.widgets.right[0].id == "plugin:sc-privacy-dot")
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
                     and ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                   ' "$settings" >/dev/null 2>&1; then
@@ -142,10 +153,10 @@
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def me: .id == "plugin:privacy-indicator";
+                    def me: .id == "plugin:sc-privacy-dot";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:privacy-indicator"}) as $w
+                    | ($found // {"id": "plugin:sc-privacy-dot"}) as $w
                     | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
@@ -165,11 +176,11 @@
       config = lib.mkIf enabled {
         # Out-of-store plugin symlinks (per file, so Noctalia can still write its own
         # settings.json into the plugin dir). Edits go live on the next shell restart.
-        xdg.configFile."noctalia/plugins/privacy-indicator/manifest.json".source =
+        xdg.configFile."noctalia/plugins/sc-privacy-dot/manifest.json".source =
           config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-        xdg.configFile."noctalia/plugins/privacy-indicator/Main.qml".source =
+        xdg.configFile."noctalia/plugins/sc-privacy-dot/Main.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-        xdg.configFile."noctalia/plugins/privacy-indicator/BarWidget.qml".source =
+        xdg.configFile."noctalia/plugins/sc-privacy-dot/BarWidget.qml".source =
           config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
 
         systemd.user.services.noctalia-privacy-indicator = {

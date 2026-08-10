@@ -29,7 +29,7 @@
 // strip, a clickable pill row under the top bar, and the LANE labels, an "<index> -
 // <name>" pill above each lane niri draws. The labels are placed with a transcription
 // of niri's own overview layout math — see the overviewZoom block for the formula and
-// what a niri bump can break. IPC (config.kdl keybinds): plugin:niri-desktops
+// what a niri bump can break. IPC (config.kdl keybinds): plugin:sc-niri-desktops
 // switchTo/next/prev/moveWindowTo.
 import QtQuick
 import Quickshell
@@ -1058,9 +1058,9 @@ Item {
     vsOpen = false;
   }
 
-  // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:niri-desktops ...`).
+  // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:sc-niri-desktops ...`).
   IpcHandler {
-    target: "plugin:niri-desktops"
+    target: "plugin:sc-niri-desktops"
 
     function switchTo(desktop: string): void {
       root.switchToIndex(parseInt(desktop, 10) - 1);
@@ -2484,7 +2484,7 @@ Item {
   // (noctalia-lane-rename/workspace-rename-menu.patch) renders the mirror INSIDE
   // the pill being renamed - same in-place treatment as the desktop pills. It reads
   // this plugin's editing state (editOpen/editSource/laneEditWsId + the barEdit*
-  // mirror values) via PluginService.loadedPlugins["niri-desktops"].mainInstance; the
+  // mirror values) via PluginService.loadedPlugins["sc-niri-desktops"].mainInstance; the
   // capture window above still owns the real editor and the keyboard.
 
   // The visual switcher panel: centered icon row of the current desktop's windows,

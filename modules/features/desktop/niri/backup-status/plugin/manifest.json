@@ -1,5 +1,5 @@
 {
-  "id": "backup-status",
+  "id": "sc-backup-status",
   "name": "Backup Status",
   "version": "1.0.0",
   "minNoctaliaVersion": "4.0.0",

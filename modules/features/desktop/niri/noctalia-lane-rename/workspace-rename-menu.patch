@@ -24,7 +24,7 @@ the plugin's exclusive-grab capture editor (text, caret, selection), growing as 
 type - the same mechanism as the plugin's own desktop pills, so lane rename looks
 and feels identical to desktop rename.
 
-The plugin instance is read via PluginService.loadedPlugins["niri-desktops"] and
+The plugin instance is read via PluginService.loadedPlugins["sc-niri-desktops"] and
 refreshed from that service's load signals: the entry key is mainInstance (the map
 is documented as `instance` and is not), and PluginService mutates the map in place
 with no change notification, so a plain binding never sees a plugin that finishes
@@ -312,10 +312,10 @@ when the plugin is absent.
 +  // not), and PluginService mutates that map in place without a change signal, so a
 +  // plain binding evaluates once at bar construction and never sees a plugin that
 +  // finishes loading afterwards. Hence the explicit refresh off its load signals.
-+  property var laneEditorInstance: PluginService.loadedPlugins["niri-desktops"]?.mainInstance ?? null
++  property var laneEditorInstance: PluginService.loadedPlugins["sc-niri-desktops"]?.mainInstance ?? null
 +
 +  function refreshLaneEditorInstance() {
-+    root.laneEditorInstance = PluginService.loadedPlugins["niri-desktops"]?.mainInstance ?? null;
++    root.laneEditorInstance = PluginService.loadedPlugins["sc-niri-desktops"]?.mainInstance ?? null;
 +  }
 +
 +  Connections {

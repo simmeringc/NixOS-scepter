@@ -1,6 +1,6 @@
 {
-  "id": "privacy-indicator",
-  "name": "Privacy Indicator",
+  "id": "sc-privacy-dot",
+  "name": "Privacy Dot",
   "version": "1.0.0",
   "minNoctaliaVersion": "4.0.0",
   "author": "simmeringc",
