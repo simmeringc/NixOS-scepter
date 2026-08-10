@@ -12,7 +12,10 @@ Item {
   readonly property var m: Modals.top
   readonly property bool isReport: m && m.kind === "report"
   readonly property bool isConfirm: m && m.kind === "confirm"
-  readonly property var doc: (m && m.kind === "info") ? Docs.get(m.topic) : null
+  readonly property var doc: (m && m.kind === "info") ? (Docs.topics[m.topic] || {
+      title: "No explanation written yet",
+      body: "This surface has no help attached. Add it in console/Docs.qml."
+    }) : null
 
   // Backdrop. Clicking away closes, which is the expected behaviour everywhere else
   // in the desktop.

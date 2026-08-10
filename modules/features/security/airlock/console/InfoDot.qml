@@ -12,7 +12,7 @@ Item {
   implicitWidth: size
   implicitHeight: size
   // Silently absent rather than dead if a page names a topic that was never written.
-  visible: Docs.has(topic)
+  visible: topic !== "" && Docs.topics[topic] !== undefined
 
   Rectangle {
     anchors.fill: parent

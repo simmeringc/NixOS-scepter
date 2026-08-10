@@ -11,6 +11,8 @@ Row {
   property string info: ""
   property color vColor: Theme.text
   property bool mono: false
+  // Long values (a list of inputs, a path) read better wrapped than truncated.
+  property bool wrap: false
 
   spacing: Theme.padS
   width: parent ? parent.width : implicitWidth
@@ -39,7 +41,8 @@ Row {
     font.pointSize: Theme.fontM
     font.family: root.mono ? "monospace" : undefined
     width: Math.max(0, root.width - Theme.labelWidth - Theme.padS)
-    elide: Text.ElideRight
+    elide: root.wrap ? Text.ElideNone : Text.ElideRight
+    wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
     anchors.verticalCenter: parent.verticalCenter
   }
 }

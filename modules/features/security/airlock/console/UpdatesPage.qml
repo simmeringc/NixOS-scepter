@@ -223,6 +223,7 @@ Flickable {
         k: "Trusted inputs"
         v: "nixpkgs, home-manager, flake-parts, import-tree, plasma-manager, sops-nix"
         info: "updates.inputs"
+        wrap: true
       }
       KVRow {
         k: "Trusted wait"

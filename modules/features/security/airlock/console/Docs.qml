@@ -3,25 +3,24 @@
 // call site, the wording stays consistent across pages, and the reasoning from the
 // two plan documents survives in the tool instead of only in docs/security/.
 //
-// Each topic is {title, body}. Blank lines separate paragraphs. No markdown: this is
-// rendered as plain text, so write it as prose, not as source.
+// Each topic carries a title and a body. Blank lines separate paragraphs. No
+// markdown: this is rendered as plain text, so write it as prose, not as source.
+//
+// TRAP, found the hard way 08-09-26: never put an opening brace in a comment ABOVE
+// `pragma Singleton`. Quickshell finds the pragma with a naive scan and stops at the
+// first brace it sees, so a brace in a leading comment makes it read the pragma as
+// being inside the object and register the file as an ordinary component instead.
+// There is no error. The type simply resolves to something with none of its
+// properties, and every binding against it fails at runtime. This header used to
+// describe the topic shape with braces and cost an hour.
 pragma Singleton
 import Quickshell
 
 Singleton {
   id: root
 
-  function get(topic) {
-    return topics[topic] || {
-      title: "No help written yet",
-      body: "This surface has no explanation attached. Add it in console/Docs.qml."
-    };
-  }
-
-  function has(topic) {
-    return topics[topic] !== undefined;
-  }
-
+  // Consumers read this map directly; there is no accessor method, because one map is
+  // less machinery than a wrapper around it.
   readonly property var topics: ({
       // ---------------------------------------------------------------- overview ----
       "overview.health": {

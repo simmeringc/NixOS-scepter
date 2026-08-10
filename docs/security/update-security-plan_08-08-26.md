@@ -394,6 +394,40 @@ quits — deliberately quits rather than hides, since a windowless instance woul
 stuck-collector watchdog, and partial-snapshot merging so a fast tick never blanks a
 slow page.
 
+**08-09-26, quality pass. The console became an application rather than a readout:**
+
+- **Reports open in the console.** The candidate report is ~2,000 lines and 200 KB,
+  and the section that actually has to be read (the recipe diff) sits a thousand
+  lines down. It is now split on its own headings into a navigable reader, rendering
+  only the selected section, with the terminal still one button away.
+- **An explanation on every surface.** `console/Docs.qml` holds every piece of copy,
+  reached by an info dot next to the thing it explains, on card headers and on the
+  individual rows that use jargon (quarantine, expedite, agent verdict, the
+  advisories delta, the USB ladder, log-only versus prompt, declared versus
+  undeclared, retention, and the rest). The reasoning from both plan documents now
+  lives in the tool, not only in this file.
+- **Modals with a stack.** Explanations, the report, and a confirmation in front of
+  anything that changes the machine. The confirmation states what will happen and
+  shows the exact command before the terminal opens, where the real gate still is.
+  Escape peels one layer and only quits once nothing is open.
+- **Generations are first-class.** `airlock generations` lists every bootable past
+  state, read from the profile symlinks rather than `nixos-rebuild list-generations`,
+  which wants a lock and therefore root for a read-only question. Rolling back to a
+  chosen generation is now an action, not just "back one".
+- **Naming and layout.** Parentheticals moved out of labels into the explanations
+  ("Firmware", not "Firmware (separate door)"). Cards stop at a readable measure, so
+  a key and its value no longer sit a hand's width apart and read as broken tab
+  spacing. Disabled controls keep a legible label and a visible fill. The current
+  sidebar item gets an accent bar. Markdown artefacts are gone from rendered prose.
+
+**Quickshell trap, on the record:** never put an opening brace in a comment ABOVE
+`pragma Singleton`. The pragma is found by a naive scan that stops at the first
+brace, so a brace in a leading comment makes the file register as an ordinary
+component instead of a singleton. There is no error at any stage, including
+`qmllint`: the type simply resolves to an object with none of its properties and
+every binding against it fails at runtime. A header that described a data shape with
+braces cost an hour to find.
+
 ## Performance
 
 Zero on the running system. Builds happen in the background on a timer against a
