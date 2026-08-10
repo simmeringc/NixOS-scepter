@@ -2034,7 +2034,7 @@ Item {
       // label sitting ON a zoomed-out lane has to stay quieter than the desktop pills
       // that sit on the empty backdrop. Two earlier tries were too loud - sized off the
       // lane height, then matched to the desktop pill.
-      readonly property real pillFont: Style.fontSizeM * 0.55
+      readonly property real pillFont: Style.fontSizeM * 0.8
       readonly property real pillGap: Style.marginXS
 
       // How far down a pill may be pushed. The lane above the selected one is scrolled
@@ -2136,14 +2136,13 @@ Item {
               easing.type: Easing.InOutQuad
             }
           }
-          // Rides niri's own workspace-switch animation. Only laneActiveIdx changes on a
-          // switch (see refreshLaneStrip), so these delegates survive it and can glide.
-          Behavior on y {
-            NumberAnimation {
-              duration: Style.animationNormal
-              easing.type: Easing.OutCubic
-            }
-          }
+          // No Behavior on y, deliberately. The lane SLOTS are fixed - the selected lane
+          // always sits centred, the next one always a step below - so what a scroll
+          // changes is which lane occupies which slot, not where the slots are. Gliding
+          // the pills along with niri's scroll made the labels read as loose furniture
+          // sliding around the overview; snapping them leaves a still frame of pills
+          // that simply re-label, which is what the slots actually do. The colour
+          // crossfade stays: that one carries the selection moving.
 
           // Zero-sized while hidden so a pill that is not drawn cannot eat a click that
           // belongs to the overview.
