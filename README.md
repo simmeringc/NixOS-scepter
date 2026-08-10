@@ -417,9 +417,11 @@ context.** Treat them as part of the code, not decoration.
 
 **Every module file must:**
 
-1. **Open with a header comment** of one to three lines, stating *what concern this
-   file owns* and any non-obvious *why*. Look at the existing files for the house
-   style:
+1. **Open with a header comment** stating *what concern this file owns* and any
+   non-obvious *why*. One to three lines for an ordinary module. A module with real
+   landmines may run longer, but only for the whys that stop someone breaking it, and
+   never as narrative. If it wants paragraphs, it wants a `docs/` page and a §11 entry.
+   Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
    # (LUKS / TPM / lanzaboote are staged later. See README.md §7.)
@@ -688,7 +690,9 @@ nix-store --optimise                               # one-off dedupe of the exist
 3. Keep modules single-concern and small; that is what makes your edits safe.
 4. **Comment every file and every non-obvious line (§6.1).** A header on each module,
    a `description` on each option, "why" not "what" inline, and update any comment you
-   make stale in the same edit. Undocumented code is an incomplete edit.
+   make stale in the same edit. Undocumented code is an incomplete edit. But comments
+   have a ceiling as well as a floor: no history, no dates, no narrative (§6.1 rule 7).
+   Over-documenting is its own defect, and it is the one this repo has had.
 5. Respect the staged build order in §7. Do not enable disko/sops/luks/lanzaboote/
    impermanence speculatively; each is a deliberate, verified step.
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
