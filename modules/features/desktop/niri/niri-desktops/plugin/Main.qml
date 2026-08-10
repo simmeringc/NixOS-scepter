@@ -1163,24 +1163,28 @@ Item {
     return names[label] !== undefined ? String(names[label]) : "";
   }
 
-  // Prose: toasts and anywhere a desktop is named in a sentence, where a bare index
-  // reads as nothing.
+  // Prose: toasts and anywhere a desktop is named in a sentence, where the index has to
+  // be part of the name for it to identify anything.
   function displayName(label) {
     const custom = customName(label);
     if (custom !== "")
       return custom;
-    return /^\d+$/.test(label) ? "Desktop " + label : label;
+    return /^\d+$/.test(label) ? defaultDeskName + " " + label : label;
   }
 
-  // Pill text, and deliberately the SAME rule as the overview lane pills (see the lane
-  // label delegate): index alone when unnamed, "index - name" when named. The anchor
-  // label IS the desktop index, so a desktop identifies itself the way a lane does and
-  // both strips read as one system. No lane count: the pill is an identity, and the
-  // number of lanes behind it was a second number competing with the index for what
-  // "1" meant.
+  // What an unnamed desktop is called. A word, not "Desktop N": the index is supplied
+  // by the pill format below and by displayName above, so carrying it in the name too
+  // would print it twice.
+  readonly property string defaultDeskName: "Desktop"
+
+  // Pill text, on the strip and in the bar capsule alike: always "index - name", with
+  // the default name standing in until you rename it. The anchor label IS the desktop
+  // index, so every desktop leads with the number you press to reach it, the same way
+  // the overview lane pills do. No lane count: the pill is an identity, and the number
+  // of lanes behind it was a second number competing with the index for what "1" meant.
   function displayLabel(desk) {
     const custom = customName(desk.label);
-    return custom === "" ? desk.label : desk.label + " - " + custom;
+    return desk.label + " - " + (custom === "" ? defaultDeskName : custom);
   }
 
   function renameDesktop(label, name) {
