@@ -2145,7 +2145,13 @@ Item {
       // leaving it on here would split them apart at any ui scale but 1.
       readonly property real pillH: root.workspaceUnit(modelData.name)
       readonly property real pillFont: pillH * 0.5
-      readonly property real pillGap: Style.marginXS
+      // Clearance between a label and the lane it names. niri leaves a gap of about 70px
+      // between lanes and the pill is ~19 tall, so this is the only number deciding how
+      // the leftover splits. At marginXS the label sat 4px off its own thumbnail and 46
+      // from the one above - correct about which lane it belongs to, and visibly jammed
+      // against it. marginM keeps the split lopsided enough that the label still reads as
+      // the lower lane's, with room to breathe.
+      readonly property real pillGap: Style.marginM
 
       // Input region: the pills and nothing else, so clicking a lane still reaches the
       // overview. Rebuilt when the delegate set changes; each region tracks its pill's
