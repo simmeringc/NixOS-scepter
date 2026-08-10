@@ -1,13 +1,14 @@
-In-place rename for the workspace pills (lanes): right-click or double-click a pill
-and it becomes a text field showing "<index> - <name>".
+In-place rename for the workspace pills (lanes): right-click a pill and it becomes a
+text field showing "<index> - <name>".
 
 Adds to the stock Workspace widget and its WorkspacePill:
 
-1. Two ways in. A "Rename workspace" context-menu item (grouped mode captures the
-pill's workspace idx when the group container's menu opens; plain-pill mode gives
-each pill a right-click that does the same), and a double-click straight on the
-pill. Both call the niri-desktops plugin's startLaneRename, which owns validation
-and the name-keyed bookkeeping migration.
+1. Right-click straight into the editor, no menu in between - the same gesture as
+right-clicking a desktop pill in the plugin's own overview strip. The pill only
+accepts the right button when the plugin is loaded, so without it the event falls
+through to the widget background and its stock menu exactly as before. Grouped mode
+(showApplications) keeps its "Rename workspace" context-menu item, since its group
+container's right-click is a menu surface in its own right.
 
 2. The pill's label. niri workspace names are the plugin's key space, so its desk:*
 plumbing names must never reach the bar: with the plugin loaded the pill asks it for
@@ -32,15 +33,10 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,52 @@
+@@ -9,6 +9,47 @@
    required property var workspace
    required property bool isVertical
  
-+  // Patched in by nixos noctalia-lane-rename: right-click on a plain pill hands the
-+  // workspace to the parent Workspace widget, which opens the context menu with its
-+  // Rename workspace item (grouped mode already had this via the group container).
-+  signal rightClicked(var workspace)
-+
 +  // Patched in by nixos noctalia-lane-rename: while the niri-desktops plugin has its
 +  // in-place lane edit open for THIS workspace, the pill renders a readOnly mirror
 +  // of the plugin's exclusive-grab capture editor (text, caret, selection) — the
@@ -85,7 +81,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +77,36 @@
+@@ -31,22 +72,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -126,7 +122,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +141,15 @@
+@@ -81,8 +136,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -142,7 +138,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +162,16 @@
+@@ -95,11 +157,16 @@
      }
  
      Loader {
@@ -160,7 +156,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -147,6 +219,85 @@
+@@ -147,6 +214,85 @@
        }
      }
  
@@ -246,7 +242,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,11 +355,28 @@
+@@ -204,9 +350,24 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
@@ -256,26 +252,22 @@ when the plugin is absent.
      cursorShape: Qt.PointingHandCursor
      hoverEnabled: true
 -    onClicked: {
-+    acceptedButtons: Qt.LeftButton | Qt.RightButton
++    // Patched (nixos noctalia-lane-rename): right-click only when the plugin is there
++    // to answer it. Without it the button stays unaccepted, so the event falls through
++    // to the widget background and its stock menu, exactly as before the patch.
++    acceptedButtons: pillContainer.laneEditor ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
 +    onClicked: mouse => {
 +      if (mouse.button === Qt.RightButton) {
-+        pillContainer.rightClicked(workspace);
++        // Straight into the editor, no menu in between - same as right-clicking a
++        // desktop pill in the plugin's own overview strip. No-op on the trailing
++        // spare: the plugin refuses to name it, since naming it would just make the
++        // reconciler mint a new one.
++        pillContainer.laneEditor.startLaneRename(String(workspace.idx));
 +        return;
 +      }
        CompositorService.switchToWorkspace(workspace);
      }
-+    // Patched (nixos noctalia-lane-rename): double-click renames in place, the same
-+    // editor the context menu opens. The first click of the pair still switches to the
-+    // lane, which is what you want anyway when you are about to name it. No-op on the
-+    // trailing spare - the plugin refuses to name it, since naming it would just make
-+    // the reconciler mint a new one.
-+    onDoubleClicked: mouse => {
-+      if (mouse.button === Qt.LeftButton && pillContainer.laneEditor)
-+        pillContainer.laneEditor.startLaneRename(String(workspace.idx));
-+    }
    }
- 
-   // Burst effect overlay for focused pill
 --- a/Modules/Bar/Widgets/Workspace.qml
 +++ b/Modules/Bar/Widgets/Workspace.qml
 @@ -9,6 +9,7 @@
@@ -370,37 +362,23 @@ when the plugin is absent.
                       PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
                     }
                   }
-@@ -636,6 +686,14 @@
+@@ -636,6 +686,7 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
 +        laneEditor: root.laneEditorInstance
-+        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
-+        // container's right-click - capture the pill's workspace idx and open the
-+        // shared context menu, which shows Rename workspace when idx >= 0.
-+        onRightClicked: ws => {
-+          root.selectedWorkspaceIdx = ws?.idx ?? -1;
-+          PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
-+        }
        }
      }
    }
-@@ -679,6 +737,14 @@
+@@ -679,6 +730,7 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
 +        laneEditor: root.laneEditorInstance
-+        // Patched in by nixos noctalia-lane-rename: same entry as the grouped
-+        // container's right-click - capture the pill's workspace idx and open the
-+        // shared context menu, which shows Rename workspace when idx >= 0.
-+        onRightClicked: ws => {
-+          root.selectedWorkspaceIdx = ws?.idx ?? -1;
-+          PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
-+        }
        }
      }
    }
-@@ -760,6 +826,7 @@
+@@ -760,6 +812,7 @@
                          TooltipService.hide();
                          root.selectedWindowId = "";
                          root.selectedAppId = "";
@@ -408,7 +386,7 @@ when the plugin is absent.
                          openGroupedContextMenu(groupedContainer);
                        }
                      }
-@@ -841,6 +908,7 @@
+@@ -841,6 +894,7 @@
                                TooltipService.hide();
                                root.selectedWindowId = modelData.id || modelData.address || "";
                                root.selectedAppId = modelData.appId;
