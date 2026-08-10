@@ -33,7 +33,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,47 @@
+@@ -9,6 +9,46 @@
    required property var workspace
    required property bool isVertical
  
@@ -70,7 +70,6 @@ when the plugin is absent.
 +    font.family: Settings.data.ui.fontFixed
 +    font.pointSize: pillContainer.fixedDimension * pillContainer.textRatio
 +    font.weight: pillContainer.fontWeight
-+    font.capitalization: Font.AllUppercase
 +    text: pillContainer.laneText
 +  }
 +
@@ -81,7 +80,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +72,36 @@
+@@ -31,22 +71,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -122,7 +121,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +136,15 @@
+@@ -81,8 +135,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -138,7 +137,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +157,16 @@
+@@ -95,11 +156,16 @@
      }
  
      Loader {
@@ -156,7 +155,19 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -147,6 +214,85 @@
+@@ -119,7 +185,10 @@
+           // Size based on the fixed dimension (cross-axis) of the visual pill
+           pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
+           applyUiScale: false
+-          font.capitalization: Font.AllUppercase
++          // Patched (nixos noctalia-lane-rename): stock uppercases every label, which is
++          // a no-op on a bare index but throws away the case of a name the user typed.
++          // Only the plugin's labels are exempted; without it this is stock behaviour.
++          font.capitalization: pillContainer.laneText !== "" ? Font.MixedCase : Font.AllUppercase
+           font.weight: fontWeight
+           horizontalAlignment: Text.AlignHCenter
+           verticalAlignment: Text.AlignVCenter
+@@ -147,6 +216,82 @@
        }
      }
  
@@ -179,7 +190,6 @@ when the plugin is absent.
 +        family: Settings.data.ui.fontFixed
 +        pointSize: pillContainer.fixedDimension * pillContainer.textRatio
 +        applyUiScale: false
-+        font.capitalization: Font.AllUppercase
 +        font.weight: pillContainer.fontWeight
 +        color: Color.mOnSurface
 +      }
@@ -199,8 +209,6 @@ when the plugin is absent.
 +        font.family: Settings.data.ui.fontFixed
 +        font.pointSize: pillContainer.fixedDimension * pillContainer.textRatio
 +        font.weight: pillContainer.fontWeight
-+        // Matches the committed label, so typing previews the real result.
-+        font.capitalization: Font.AllUppercase
 +        color: Color.mOnSurface
 +        selectionColor: "#89b4fa"
 +        selectedTextColor: "#11111b"
@@ -242,7 +250,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +350,24 @@
+@@ -204,9 +349,24 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent

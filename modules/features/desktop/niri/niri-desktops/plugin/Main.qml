@@ -2118,7 +2118,8 @@ Item {
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
             pointSize: laneLabels.pillFont
-            font.capitalization: Font.AllUppercase
+            // No forced capitalisation: the stock bar pill uppercases its labels, which
+            // is a no-op on a bare index but throws away the case of a name you typed.
             font.weight: Font.Bold
             color: lanePill.contentColor
 
@@ -2147,7 +2148,6 @@ Item {
               text: String(lanePill.modelData.idx) + " - "
               family: Settings.data.ui.fontFixed
               pointSize: laneLabels.pillFont
-              font.capitalization: Font.AllUppercase
               font.weight: Font.Bold
               color: Color.mOnSurface
             }
@@ -2168,7 +2168,6 @@ Item {
               // scales pointSize by the UI ratio and a bare TextInput does not.
               font.pointSize: laneLabel.font.pointSize
               font.weight: Font.Bold
-              font.capitalization: Font.AllUppercase
               color: Color.mOnSurface
               selectionColor: "#89b4fa"
               selectedTextColor: "#11111b"
