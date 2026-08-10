@@ -25,9 +25,12 @@
 // restart loses nothing. If the parking output is missing (vkms not loaded), everything
 // degrades to soft mode: all lanes visible, switching just focuses the anchor.
 //
-// The overview strip: a clickable pill row under the top bar, shown while the niri
-// overview is open (CompositorService.overviewActive). IPC (config.kdl keybinds):
-// plugin:niri-desktops switchTo/next/prev/moveWindowTo.
+// Two surfaces ride the niri overview (CompositorService.overviewActive): the DESKTOP
+// strip, a clickable pill row under the top bar, and the LANE labels, an "<index> -
+// <name>" pill above each lane niri draws. The labels are placed with a transcription
+// of niri's own overview layout math — see the overviewZoom block for the formula and
+// what a niri bump can break. IPC (config.kdl keybinds): plugin:niri-desktops
+// switchTo/next/prev/moveWindowTo.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -128,7 +131,14 @@ Item {
   Connections {
     target: CompositorService
     function onWorkspaceChanged() {
+      // Undebounced on purpose: the overview labels ride niri's own switch animation,
+      // and the reconciler's 120ms settle would show as the labels lagging the lanes.
+      root.refreshLaneStrip();
       root.reconcileSoon();
+    }
+    function onOverviewActiveChanged() {
+      if (CompositorService.overviewActive)
+        root.refreshLaneStrip();
     }
   }
 
@@ -249,6 +259,9 @@ Item {
                  "name": ws.name || "",
                  "output": ws.output,
                  "isFocused": ws.isFocused,
+                 // Active on its own output, which is what niri's overview scrolls to;
+                 // isFocused is global and only agrees while that output has focus.
+                 "isActive": ws.isActive,
                  "isUrgent": ws.isUrgent,
                  "isOccupied": ws.isOccupied
                });
@@ -1721,6 +1734,68 @@ Item {
   // Return/Esc = close-overview (no repeat). Bare keys only, same as niri's
   // mods-must-be-empty check; modified arrows stay with the compositor binds.
   //
+  // ---------- overview lane labels ----------
+  //
+  // niri draws the overview itself, so the labels are an overlay that has to be placed
+  // with niri's OWN layout math. Transcribed from src/layout/monitor.rs (niri 26.04):
+  // workspaces_render_geo + workspace_size + workspace_gap + compute_overview_zoom.
+  //
+  //   zoom  = clamp(overview.zoom, 0.0001, 0.75)   // config.kdl declares none -> 0.5
+  //   ws    = view_size * zoom
+  //   gap   = view_size.h * 0.1 * zoom
+  //   off   = (view_size - ws) / 2                 // the strip is centred on the output
+  //   x(i)  = off.x
+  //   y(i)  = off.y + (i - active_idx) * (ws.h + gap)
+  //
+  // view_size is the FULL output logical size (utils::output_size), NOT the working
+  // area, so a layer surface with exclusionMode Ignore shares niri's origin exactly and
+  // no bar/strut correction is needed.
+  //
+  // This is a copy of compositor internals, and the sharpest edge in this file: if a
+  // niri bump changes the overview layout the labels drift quietly, with no build
+  // failure to catch it (unlike niri-overview-ring.patch, which fails loudly). Re-read
+  // workspaces_render_geo on every niri bump.
+  readonly property real overviewZoom: 0.5
+
+  // Lanes of the real output in strip order, for the overview labels. Deliberately NOT
+  // rebuilt on a plain workspace switch: the array identity drives Repeater delegate
+  // creation, and recreating delegates would drop the y animation that makes the labels
+  // ride niri's own scroll. Switching moves laneActiveIdx only.
+  property var laneStrip: []
+  property int laneActiveIdx: -1
+  property string laneSignature: ""
+  // Which output these lanes belong to. readModel() only ever describes one real strip,
+  // so on a second real monitor the labels stay off rather than drawing this monitor's
+  // lanes over that monitor's overview.
+  property string laneOutput: ""
+
+  function refreshLaneStrip() {
+    const m = readModel();
+    laneOutput = m.realName ?? "";
+    var lanes = [];
+    var act = -1;
+    for (var i = 0; i < m.real.length; i++) {
+      const ws = m.real[i];
+      lanes.push({
+                   "id": ws.id,
+                   "idx": ws.idx,
+                   "name": ws.name,
+                   "display": laneDisplayName(ws.name),
+                   "isActive": ws.isActive,
+                   "isUrgent": ws.isUrgent,
+                   "isOccupied": ws.isOccupied
+                 });
+      if (ws.isActive)
+        act = i;
+    }
+    laneActiveIdx = act;
+    const sig = lanes.map(l => l.id + ":" + l.display).join("|");
+    if (sig !== laneSignature) {
+      laneSignature = sig;
+      laneStrip = lanes;
+    }
+  }
+
   // Kept 1x1 (not fullscreen like the rename capture below) so it never intercepts
   // overview pointer clicks; hidden while a rename is editing so that capture owns
   // the keyboard unambiguously. Tab ignores auto-repeat: holding it steps once, like
@@ -1855,6 +1930,291 @@ Item {
     MouseArea {
       anchors.fill: parent
       onClicked: root.commitBarRename()
+    }
+  }
+
+  // The overview lane labels: an "<index> - <name>" pill sitting above the top-left
+  // corner of every lane niri draws in the overview, styled like the bar's Workspace
+  // pills (active = primary, occupied = secondary, empty = the same faded secondary),
+  // so the selected lane reads goldenrod and the rest white under the Gunmetal scheme.
+  // Right-click renames in place, the same editor and mirror mechanism as the bar pill.
+  // Geometry: see the overviewZoom block above for niri's layout math and its coupling.
+  //
+  // Fullscreen surface rather than one small surface per lane: the pills have to slide
+  // with the lanes when the selection moves, and animating an Item's y inside one
+  // surface is free where animating a layer surface's margins is a reconfigure per
+  // frame. The cost is that the surface covers the output, so its input region is
+  // masked down to the pills themselves and every other click falls through to the
+  // overview untouched. Top layer, like the switcher strip: top-layer surfaces stay
+  // visible and clickable over niri's overview. Skipped on the parking output.
+  Variants {
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+
+    delegate: PanelWindow {
+      id: laneLabels
+
+      required property ShellScreen modelData
+
+      screen: modelData
+      visible: CompositorService.overviewActive && modelData.name === root.laneOutput && root.laneStrip.length > 0 && root.laneActiveIdx >= 0
+      color: "transparent"
+
+      anchors.top: true
+      anchors.bottom: true
+      anchors.left: true
+      anchors.right: true
+      // Ignore, not Normal: this puts the surface's origin on the output's top-left,
+      // which is the origin niri's overview geometry is expressed in (view_size is the
+      // full output, not the working area). Normal would shift it under the bar and
+      // every pill with it.
+      exclusionMode: ExclusionMode.Ignore
+
+      WlrLayershell.namespace: "noctalia-niri-desktops-overview-labels"
+      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      // niri's overview layout, in this surface's coordinates.
+      readonly property real laneW: width * root.overviewZoom
+      readonly property real laneH: height * root.overviewZoom
+      readonly property real laneStep: laneH + height * 0.1 * root.overviewZoom
+      readonly property real laneX: Math.round((width - laneW) / 2)
+      readonly property real laneY0: Math.round((height - laneH) / 2)
+
+      // Sized off the lane rather than the bar: the overview is a zoomed-out view and
+      // these have to read at a glance across it. Clamped so a very small or very tall
+      // output still lands somewhere sane.
+      readonly property real pillH: Math.max(28, Math.min(64, Math.round(laneH * 0.07)))
+      readonly property real pillGap: Math.round(pillH * 0.3)
+
+      // How far down a pill may be pushed. The lane above the selected one is scrolled
+      // mostly off the top in niri's overview, so its label has no room above it; rather
+      // than drop the label of a lane you can still see, pin it here. Clears the bar,
+      // which shares this layer and whose stacking against it is creation order.
+      readonly property real pillTopLimit: (Settings.getBarPositionForScreen(modelData.name) === "top" ? Style.getBarHeightForScreen(modelData.name) : 0) + Style.marginS
+
+      // Input region: the pills and nothing else, so clicking a lane still reaches the
+      // overview. Rebuilt when the delegate set changes; each region tracks its pill's
+      // geometry, and collapses to zero size while that pill is hidden.
+      property var maskRegions: []
+
+      function rebuildMask() {
+        var out = [];
+        for (var i = 0; i < laneRepeater.count; i++) {
+          const it = laneRepeater.itemAt(i);
+          if (it && it.maskRegion)
+            out.push(it.maskRegion);
+        }
+        maskRegions = out;
+      }
+
+      mask: Region {
+        regions: laneLabels.maskRegions
+      }
+
+      Repeater {
+        id: laneRepeater
+        model: root.laneStrip
+
+        onItemAdded: (i, item) => Qt.callLater(laneLabels.rebuildMask)
+        onItemRemoved: (i, item) => Qt.callLater(laneLabels.rebuildMask)
+
+        delegate: Rectangle {
+          id: lanePill
+
+          required property var modelData
+          required property int index
+
+          // Written out rather than called through a helper: a binding cannot see the
+          // properties a function body touches, so laneActiveIdx has to appear here or
+          // the pills never move when the selection does.
+          readonly property real laneTopY: laneLabels.laneY0 + (index - root.laneActiveIdx) * laneLabels.laneStep
+          readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
+          readonly property string labelText: modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display
+
+          // Exactly the lanes niri itself draws: it culls any workspace whose rect does
+          // not intersect the output.
+          visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0
+
+          x: laneLabels.laneX
+          y: Math.max(laneLabels.pillTopLimit, laneTopY - laneLabels.pillGap - height)
+          width: (editing ? Math.max(laneMirror.contentWidth + Style.marginM, laneLabels.pillH * 3) : laneLabel.implicitWidth) + laneLabels.pillH
+          height: laneLabels.pillH
+          radius: Style.radiusL
+
+          // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
+          // primary for the selected lane, secondary for the rest. While editing the
+          // pill becomes a text field, matching the bar and strip editors.
+          color: {
+            if (editing)
+              return Color.mSurface;
+            if (laneMouse.containsMouse)
+              return Color.mHover;
+            if (modelData.isActive)
+              return Color.mPrimary;
+            if (modelData.isUrgent)
+              return Color.mError;
+            if (modelData.isOccupied)
+              return Color.mSecondary;
+            return Qt.alpha(Color.mSecondary, 0.3);
+          }
+          border.color: editing ? Color.mPrimary : "transparent"
+          border.width: editing ? 1 : 0
+
+          readonly property color contentColor: {
+            if (editing)
+              return Color.mOnSurface;
+            if (laneMouse.containsMouse)
+              return Color.mOnHover;
+            if (modelData.isActive)
+              return Color.mOnPrimary;
+            if (modelData.isUrgent)
+              return Color.mOnError;
+            return Color.mOnSecondary;
+          }
+
+          // The white -> primary crossfade as the selection scrolls through the lanes.
+          Behavior on color {
+            enabled: !Color.isTransitioning
+            ColorAnimation {
+              duration: Style.animationNormal
+              easing.type: Easing.InOutQuad
+            }
+          }
+          // Rides niri's own workspace-switch animation. Only laneActiveIdx changes on a
+          // switch (see refreshLaneStrip), so these delegates survive it and can glide.
+          Behavior on y {
+            NumberAnimation {
+              duration: Style.animationNormal
+              easing.type: Easing.OutCubic
+            }
+          }
+
+          // Zero-sized while hidden so a pill that is not drawn cannot eat a click that
+          // belongs to the overview.
+          property var maskRegion: pillRegion
+
+          Region {
+            id: pillRegion
+            x: lanePill.visible ? Math.round(lanePill.x) : 0
+            y: lanePill.visible ? Math.round(lanePill.y) : 0
+            width: lanePill.visible ? Math.round(lanePill.width) : 0
+            height: lanePill.visible ? Math.round(lanePill.height) : 0
+          }
+
+          NText {
+            id: laneLabel
+            anchors.centerIn: parent
+            visible: !lanePill.editing
+            text: lanePill.labelText
+            family: Settings.data.ui.fontFixed
+            pointSize: laneLabels.pillH * 0.5
+            applyUiScale: false
+            font.capitalization: Font.AllUppercase
+            font.weight: Font.Bold
+            color: lanePill.contentColor
+
+            Behavior on color {
+              enabled: !Color.isTransitioning
+              ColorAnimation {
+                duration: Style.animationNormal
+                easing.type: Easing.InOutQuad
+              }
+            }
+          }
+
+          // Mirror of the exclusive-grab capture editor, identical mechanism to the bar
+          // pill and the switcher strip: the capture window owns the real text, caret
+          // and selection, this only paints them. The index stays outside the editable
+          // part, so the pill reads the same mid-rename as it will after. Selection is
+          // the config's canonical light blue, Catppuccin Mocha #89b4fa.
+          Row {
+            id: laneEditRow
+            anchors.centerIn: parent
+            visible: lanePill.editing
+            spacing: 0
+
+            NText {
+              anchors.verticalCenter: parent.verticalCenter
+              text: String(lanePill.modelData.idx) + " - "
+              family: Settings.data.ui.fontFixed
+              pointSize: laneLabels.pillH * 0.5
+              applyUiScale: false
+              font.capitalization: Font.AllUppercase
+              font.weight: Font.Bold
+              color: Color.mOnSurface
+            }
+
+            TextInput {
+              id: laneMirror
+              anchors.verticalCenter: parent.verticalCenter
+              readOnly: true
+              cursorVisible: lanePill.editing
+              // Unfocused TextInputs only render their selection with this on (the
+              // mirror never has focus; the capture editor does).
+              persistentSelection: true
+              // Room for the caret on an empty name.
+              width: Math.max(contentWidth, 2)
+              text: root.barEditText
+              font.family: Settings.data.ui.fontFixed
+              font.pointSize: laneLabels.pillH * 0.5
+              font.weight: Font.Bold
+              font.capitalization: Font.AllUppercase
+              color: Color.mOnSurface
+              selectionColor: "#89b4fa"
+              selectedTextColor: "#11111b"
+
+              function syncFromMain() {
+                if (!lanePill.editing || root.barEditCursor < 0)
+                  return;
+                cursorPosition = root.barEditCursor;
+                if (root.barEditSelStart !== root.barEditSelEnd)
+                  select(root.barEditSelStart, root.barEditSelEnd);
+                else
+                  deselect();
+              }
+
+              onTextChanged: syncFromMain()
+              onVisibleChanged: syncFromMain()
+
+              Connections {
+                target: root
+                enabled: lanePill.editing
+
+                function onEditOpenChanged() {
+                  laneMirror.syncFromMain();
+                }
+                function onBarEditCursorChanged() {
+                  laneMirror.syncFromMain();
+                }
+                function onBarEditSelStartChanged() {
+                  laneMirror.syncFromMain();
+                }
+                function onBarEditSelEndChanged() {
+                  laneMirror.syncFromMain();
+                }
+              }
+            }
+          }
+
+          MouseArea {
+            id: laneMouse
+            anchors.fill: parent
+            // Inert during an edit: the rename capture is a higher layer and owns every
+            // click then (click-away commits).
+            enabled: !lanePill.editing
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+              if (mouse.button === Qt.RightButton) {
+                root.startLaneRename(String(lanePill.modelData.idx));
+                return;
+              }
+              Niri.dispatch(["focus-workspace", String(lanePill.modelData.idx)]);
+            }
+          }
+        }
+      }
     }
   }
 
