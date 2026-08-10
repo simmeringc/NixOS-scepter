@@ -721,6 +721,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
+- `docs/niri-desktop-performance_08-10-26.md`: desktop-switch latency and idle CPU, with the deferred items.
 - `docs/srgb/srgb-color-management_06-22-26.md`: design doc for the wide-gamut sRGB clamp.
 - `docs/srgb/srgb-color-management-results_07-05-26.md`: results and handoff for the clamp.
 
