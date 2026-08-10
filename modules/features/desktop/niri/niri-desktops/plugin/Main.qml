@@ -183,9 +183,16 @@ Item {
     reconcileTimer.restart();
   }
 
+  // Quiet window after a batch: the runner exits once niri has ACCEPTED every action, but
+  // CompositorService's model trails by an event round trip, and reconciling against the
+  // stale half would fight the switch that just landed. This is dead time on the critical
+  // path - `switching` also gates the NEXT switch, so it is paid per step when cycling
+  // desktops, not once. Measured end to end: a switch dispatches at ~80ms, niri's last
+  // layout event lands ~100ms later, so the model is current well inside 150ms. At 400ms
+  // repeated switching ran at ~500ms/step; at 150 it runs at ~250.
   Timer {
     id: settleTimer
-    interval: 400
+    interval: 150
     repeat: false
     onTriggered: {
       root.switching = false;
