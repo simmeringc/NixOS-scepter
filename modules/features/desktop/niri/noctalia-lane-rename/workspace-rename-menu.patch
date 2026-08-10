@@ -33,7 +33,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,46 @@
+@@ -9,6 +9,57 @@
    required property var workspace
    required property bool isVertical
  
@@ -65,22 +65,33 @@ when the plugin is absent.
 +
 +  // Measured, not stock's characters × approximate-advance guess: long lane names are
 +  // the point of this feature, and the pill has to be exactly as wide as what it draws.
-+  TextMetrics {
++  //
++  // It measures with an NText rather than a TextMetrics, and that is not incidental. A
++  // TextMetrics given the same family, point size and weight came out about 14% wider
++  // than the NText that actually draws the label, so the pill carried ~10px of phantom
++  // padding and sat visibly wider than the identical pill in the overview. NText
++  // resolves its point size through its own font-scale path; a hand-built metrics object
++  // does not, and keeping the two in sync by hand is the bug. This one is the same type
++  // as the label, configured the same way, so it cannot drift from it.
++  NText {
 +    id: laneMetrics
-+    font.family: Settings.data.ui.fontFixed
-+    font.pointSize: pillContainer.fixedDimension * pillContainer.textRatio
-+    font.weight: pillContainer.fontWeight
++    visible: false
 +    text: pillContainer.laneText
++    family: Settings.data.ui.fontFixed
++    pointSize: pillContainer.fixedDimension * pillContainer.textRatio
++    applyUiScale: false
++    font.weight: pillContainer.fontWeight
++    font.capitalization: pillContainer.laneText !== "" ? Font.MixedCase : Font.AllUppercase
 +  }
 +
 +  readonly property real laneDim: Math.round(capsuleHeight * baseDimensionRatio)
-+  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.width + laneDim * 0.6))
-+  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.width + laneDim * 0.6))
++  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.implicitWidth + laneDim * 0.6))
++  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.implicitWidth + laneDim * 0.6))
 +
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +71,36 @@
+@@ -31,22 +82,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -121,7 +132,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +135,15 @@
+@@ -81,8 +146,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -137,7 +148,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +156,16 @@
+@@ -95,11 +167,16 @@
      }
  
      Loader {
@@ -155,7 +166,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +185,10 @@
+@@ -119,7 +196,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -167,7 +178,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -147,6 +216,82 @@
+@@ -147,6 +227,82 @@
        }
      }
  
@@ -250,7 +261,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +349,24 @@
+@@ -204,9 +360,24 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
