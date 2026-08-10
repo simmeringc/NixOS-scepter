@@ -82,8 +82,8 @@ options namespace yields composable, movable, reusable building blocks.
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
 ├── docs/                      # supplementary writeups, plus backups/, security/, srgb/ subfolders.
 │                              #   See §11 for the full annotated list (single source, so this line stays true).
-├── .githooks/                 # versioned git hooks: pre-commit gitleaks secret gate (armed per-repo by dev/git.nix core.hooksPath)
-├── .sops.yaml                 # sops rules: age PUBLIC key that encrypts secrets/ (private key: on-machine + Bitwarden, never here)
+├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
+├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
 │   └── secrets.yaml           # backup-layer credentials (restic/rclone/B2); edit with `sops secrets/secrets.yaml`
 │
