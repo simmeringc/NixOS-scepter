@@ -39,7 +39,8 @@ Row {
     text: root.v
     color: root.vColor
     font.pointSize: Theme.fontM
-    font.family: root.mono ? "monospace" : undefined
+    // Not undefined for the non-mono case: QML rejects it and warns per instance.
+    font.family: root.mono ? "monospace" : Qt.application.font.family
     width: Math.max(0, root.width - Theme.labelWidth - Theme.padS)
     elide: root.wrap ? Text.ElideNone : Text.ElideRight
     wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
