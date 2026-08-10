@@ -1,10 +1,9 @@
 // Bar widget: one capsule icon carrying the update pipeline's worst state (Main.qml
 // computes it): shield-check dimmed when idle (the airlock is empty), hourglass while
 // a candidate ages, download in accent when the quarantine clock has run out and apply
-// is waiting on the human press, refresh in accent while a pull runs, alert-triangle
-// in error red when the agent flagged an expedite, shield-x in error red when a
-// candidate failed to build. Hover shows the per-candidate clocks; click toggles the
-// review panel (candidates + Run-updates / Report / Apply).
+// is waiting on the human press, alert-triangle in error red when the agent flagged an
+// expedite, shield-x in error red when a candidate failed to build. Hover shows the
+// per-candidate clocks; click opens the console, which is where every action lives.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -31,8 +30,6 @@ Rectangle {
       return "alert-triangle";
     if (phase === "ready")
       return "download";
-    if (phase === "pulling")
-      return "refresh";
     if (phase === "aging")
       return "hourglass";
     return "shield-check";
@@ -50,7 +47,7 @@ Rectangle {
     id: icon
     anchors.centerIn: parent
     icon: root.glyph
-    color: hoverArea.containsMouse ? Color.mOnHover : root.phase === "attention" || root.phase === "expedite" ? Color.mError : root.phase === "ready" || root.phase === "pulling" ? Color.mPrimary : root.phase === "idle" ? Color.mOnSurfaceVariant : Color.mOnSurface
+    color: hoverArea.containsMouse ? Color.mOnHover : root.phase === "attention" || root.phase === "expedite" ? Color.mError : root.phase === "ready" ? Color.mPrimary : root.phase === "idle" ? Color.mOnSurfaceVariant : Color.mOnSurface
     opacity: root.phase === "idle" ? 0.6 : 1
   }
 
@@ -66,8 +63,10 @@ Rectangle {
     onExited: TooltipService.hide()
     onClicked: {
       TooltipService.hide();
-      if (root.main)
-        root.main.panelOpen = !root.main.panelOpen;
+      // Straight to the console (its own quickshell instance, airlock/console/).
+      // Detached so it outlives a shell restart. There is no intermediate panel: the
+      // console already carries every action and reads them better than a popup did.
+      Quickshell.execDetached(["airlock", "gui"]);
     }
   }
 }
