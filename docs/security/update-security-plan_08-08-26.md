@@ -348,6 +348,48 @@ present through one console window and one CLI. What landed:
   audit surface works without sudo. Within the accepted user≈root posture from the
   endpoint plan.
 
+**08-09-26, fresh-eyes review of the console. Six findings, all fixed:**
+
+1. **The observability tool was poisoning its own evidence.** Collecting one snapshot
+   cost 258 execve syscalls (strace-measured), auditd logs every exec *including
+   failed PATH lookups*, and the console polled forever while open — making it one of
+   the largest continuous noise sources in the very LAUREL log its Audit page reads.
+   Fixed by batching: the whole systemd surface in two `systemctl show` calls instead
+   of ~30, config in one jq instead of one per key, /proc read with shell builtins,
+   no per-section revalidation, and `persistence-report` using parameter expansion
+   instead of a `basename` fork per file. 258 → 170 full, ~39 for the fast tier.
+2. **The flight recorder held SIX MINUTES.** Measured across all 11 generations:
+   27,036 execve records against 2 persistence records, rotating 50 MB in 5m43s. A
+   recorder whose window is shorter than the time it takes to notice a problem
+   answers no question. The audit rules themselves were verified correct (a probe
+   write to a watched path produced exactly one `key:persist` record). Budget raised
+   to 16 × 64 MB (~1 GB) behind new `my.security.auditd.laurel.{rotateSize,
+   generations}` options. Narrowing execve stays the next lever if that is not enough.
+3. **The audit event feed could never fire.** It parsed a 2 MB tail of the newest
+   generation only — a window of seconds, given the exec volume — so the rare records
+   it wanted were always already rotated past. Now grep-prefiltered across every
+   surviving generation, so jq only ever sees the needles.
+4. **Nothing was live.** 30s polling for everything, mic included. Now event-driven:
+   `pw-mon` drives the microphone (verified: LIVE with the holding process named,
+   ~1s after the capture starts, and clear ~1s after it stops) and a `journalctl`
+   follow on the security units drives events and the fast tier. Polling is the
+   safety net only (8s fast, 45s full, 20s camera fallback, since a direct
+   /dev/video* open never touches the PipeWire graph).
+5. **`airlock gui` was not idempotent** — a second launch gave a second window with no
+   way to tell them apart. Now raises the existing one, using Quickshell's own
+   instance registry (`qs -c airlock-console list`); a `pgrep -f` also matches any
+   shell that merely mentions the command line, including the check itself.
+6. **One malformed collector blanked the whole console**, because every section fed a
+   single `jq --argjson` and an empty argument aborts the assembly. Sections now fall
+   back per-section, with one validity gate that emits a snapshot *saying* it failed
+   rather than nothing at all.
+
+Also added, on the "it should feel like an application" note: keyboard control (Esc
+quits — deliberately quits rather than hides, since a windowless instance would leave
+`airlock gui` with nothing to raise; Ctrl+R, 1-9, j/k), an error banner, a
+stuck-collector watchdog, and partial-snapshot merging so a fast tick never blanks a
+slow page.
+
 ## Performance
 
 Zero on the running system. Builds happen in the background on a timer against a
