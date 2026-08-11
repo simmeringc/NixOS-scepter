@@ -393,18 +393,24 @@ Phases 1-5).
 - **Phase 3, OpenSnitch (LANDED, tuned live):** `security/opensnitch.nix`, fail-open
   daemon + a precedence allow-loopback rule (localhost never prompts). First activation
   with no rules flooded prompts (incl. immich's own ::1 traffic), so after live use the
-  host was set to `my.security.opensnitch.mode = "log-only"`. That mode controls exactly
-  one thing: whether the tray UI autostarts. It is not a daemon setting, and the daemon
-  adopts the GUI's default action for as long as a GUI is connected, so opening a window
-  is what makes this host interactive. Launch it with `opensnitch-gui`, never
-  `opensnitch-ui` directly: the wrapper pins the GUI to allow (a GUI defaulting to deny
-  silently turns the fail-open daemon fail-closed, and prompts nobody answers become real
-  blocks), forces Qt onto xcb (the prompt dialog reads `QCursor.pos()`, which Wayland
-  does not report, and the AttributeError kills the GUI on the first prompt), and scales
-  the UI to the output (Qt renders at native pixels under xwayland-satellite).
-  ProcMonitorMethod = proc (ebpf is the live tune-up). On the record: log-only +
-  fail-open is visibility, not enforcement; if the prompt workflow is ever wanted back,
-  flip mode to "prompt" and allow apps as they appear.
+  host was set to `my.security.opensnitch.mode = "log-only"`, which declares a catch-all
+  allow rule (`999-observe-allow-all`, regexp `.*` on dest.ip) so the daemon always has an
+  answer and never asks. That rule, not the absence of a window, is what keeps the mode
+  quiet: the daemon asks whatever GUI is connected regardless of how it started, so
+  suppressing autostart alone still prompts the moment anyone opens the window. Every
+  connection is still recorded; the events view logs what a rule allowed and is not
+  limited to prompts. Launch the GUI with `opensnitch-gui`, never `opensnitch-ui`
+  directly: the wrapper pins the GUI to allow (the GUI overwrites the daemon's
+  DefaultAction while connected, so a GUI defaulting to deny turns the fail-open daemon
+  fail-closed and prompts nobody answers become real blocks, DNS included), forces Qt onto
+  xcb (the prompt dialog reads `QCursor.pos()`, which Wayland does not report, and the
+  AttributeError kills the GUI on the first prompt), scales the UI to the output (Qt
+  renders at native pixels under xwayland-satellite), and opens the window through its
+  tray item (the GUI hides itself whenever a tray exists and has no flag to override it,
+  so launching it otherwise looks like nothing happened). ProcMonitorMethod = proc (ebpf
+  is the live tune-up). On the record: log-only + fail-open is visibility, not
+  enforcement; enforcement starts by flipping mode to "prompt", which drops the catch-all
+  and hands decisions back to the prompts.
 - **Phase 4, detection (LANDED):** `security/osquery.nix` (persistence query pack),
   `security/auditd.nix` (trimmed rules + LAUREL, wired via `my.security.auditd.laurel`
   behind a small overlay that fixes laurel's 0.7.3 bindgen break against linux-7.1 UAPI

@@ -11,10 +11,13 @@
 # half pins the GUI to allow for exactly this reason. Without it, opening the window
 # turns this host fail-closed and prompts nobody answers become real blocks.
 #
-# UI behaviour is `my.security.opensnitch.mode`, which controls ONE thing: whether the
-# tray UI autostarts at login. It does not change daemon behaviour. Any connected GUI
-# makes the daemon interactive, so "log-only" means "no window unless you open one",
-# not "no prompts".
+# `my.security.opensnitch.mode` picks the posture. "log-only" declares a catch-all allow
+# rule so the daemon always has an answer and never asks, and leaves the tray out of
+# autostart; opening the window is then safe and shows a pure event log. "prompt" drops the
+# catch-all and autostarts the tray, so unmatched connections ask. The asymmetry worth
+# knowing: autostart is not what governs prompting. The daemon asks whatever GUI is
+# connected however it got there, so it is the catch-all rule, not the absence of a window,
+# that keeps log-only quiet.
 #
 # ProcMonitorMethod = proc, deliberately: the eBPF backend the research preferred needs
 # a kernel-matched probe module, which cannot be verified unattended; a mismatch makes
@@ -37,11 +40,12 @@
           ];
           default = "prompt";
           description = ''
-            UI behaviour. "prompt" autostarts the tray UI at login, so unmatched
-            connections ask (LuLu-style). "log-only" does not autostart it: nothing
-            appears unless you launch `opensnitch-gui` yourself. Autostart is all this
-            controls. The daemon turns interactive whenever a GUI connects, in either
-            mode, which is why the wrapper pins the GUI's default action to allow.
+            Posture. "prompt" autostarts the tray UI and lets unmatched connections ask
+            (LuLu-style). "log-only" declares a catch-all allow rule so nothing is ever
+            unmatched and nothing prompts, and does not autostart the tray; run
+            `opensnitch-gui` when you want to read the event log. Prefer this until the
+            log has shown what normal traffic looks like: it is visibility with no way
+            to block, which is the honest description of what OpenSnitch buys on Linux.
           '';
         };
       };
@@ -74,11 +78,33 @@
                 data = "^(127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|::1|::ffff:127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3})$";
               };
             };
+          }
+          // lib.optionalAttrs (cfg.mode == "log-only") {
+            # What makes log-only mean what it says. The daemon only asks the GUI about
+            # connections no rule matched, so a catch-all gives it an answer every time and
+            # nothing ever prompts. Without this, opening the window turns the host
+            # interactive again, which is the opposite of observing. Every connection is
+            # still recorded: the events view logs what a rule allowed, it is not limited
+            # to prompts. Deliberately not precedence, so a specific rule added later beats
+            # it; switching to mode = "prompt" removes it and hands decisions back to you.
+            "999-observe-allow-all" = {
+              name = "999-observe-allow-all";
+              enabled = true;
+              action = "allow";
+              duration = "always";
+              precedence = false;
+              operator = {
+                type = "regexp";
+                sensitive = false;
+                operand = "dest.ip"; # every connection has one, so this matches all of them
+                data = ".*";
+              };
+            };
           };
-          # Remaining prompts are for real outbound INTERNET connections from apps with no
-          # rule yet: the LuLu experience. Allow each app once and they go quiet. Add more
-          # declared rules here (e.g. an early allow for the browser's QUIC/UDP to dodge the
-          # interception throughput ceiling) as the event log shows the real traffic.
+          # In prompt mode the remaining prompts are real outbound INTERNET connections from
+          # apps with no rule yet: the LuLu experience. Allow each app once and they go quiet.
+          # Add more declared rules here (e.g. an early allow for the browser's QUIC/UDP to
+          # dodge the interception throughput ceiling) as the event log shows the real traffic.
         };
       };
     };
@@ -104,7 +130,9 @@
           coreutils
           findutils
           gawk
+          gnugrep
           jq
+          systemd # busctl, to open the window through its tray item
         ];
         text = ''
           # A connected GUI overwrites the daemon's DefaultAction with its own setting
@@ -150,7 +178,61 @@
           # so run under xcb (xwayland-satellite provides it, desktop/niri/niri-xwayland.nix).
           export QT_QPA_PLATFORM=xcb
 
-          exec opensnitch-ui "$@"
+          # The GUI hides itself whenever a system tray exists (service.py,
+          # _show_gui_if_tray_not_available) and has no flag to override that, so launching
+          # it looks like nothing happened: Noctalia always provides a tray. Opening the
+          # window means poking its StatusNotifierItem, which is also how a second launch
+          # raises the running instance instead of starting a doomed duplicate.
+          # Every step here tolerates its own failure on purpose: with no tray item yet the
+          # greps legitimately match nothing, and errexit would otherwise abort the launch.
+          tray_item() {
+            items=$(busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+                      org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems 2>/dev/null || true)
+            for svc in $(printf '%s\n' "$items" | grep -oE ':1\.[0-9]+' || true); do
+              owner=$(printf '%s\n' "$(busctl --user list --no-pager 2>/dev/null || true)" \
+                        | awk -v s="$svc" '$1 == s { print $2; exit }')
+              [ -n "$owner" ] || continue
+              if tr '\0' ' ' < "/proc/$owner/cmdline" 2>/dev/null | grep -q 'opensnitch-ui'; then
+                printf '%s\n' "$svc"
+                return 0
+              fi
+            done
+            return 0
+          }
+
+          raise() { busctl --user call "$1" /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null 2>&1; }
+
+          # Three states to land in the same place, a visible window. Activate toggles, so
+          # firing it at an already-open window would hide it: focus that case instead.
+          if command -v niri >/dev/null 2>&1; then
+            wid=$(niri msg -j windows 2>/dev/null \
+                    | jq -r 'first(.[] | select(.app_id != null)
+                                       | select(.app_id | test("opensnitch"; "i")) | .id) // empty' 2>/dev/null || true)
+            if [ -n "$wid" ]; then
+              niri msg action focus-window --id "$wid" >/dev/null 2>&1 || true
+              exit 0
+            fi
+          fi
+
+          running=$(tray_item || true)
+          if [ -n "$running" ]; then
+            raise "$running" || true
+            exit 0
+          fi
+
+          opensnitch-ui "$@" &
+          ui=$!
+          tries=0
+          while [ "$tries" -lt 150 ]; do
+            svc=$(tray_item || true)
+            if [ -n "$svc" ] && raise "$svc"; then
+              break
+            fi
+            kill -0 "$ui" 2>/dev/null || break
+            sleep 0.2
+            tries=$((tries + 1))
+          done
+          wait "$ui"
         '';
       };
     in
