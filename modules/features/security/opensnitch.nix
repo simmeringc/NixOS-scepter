@@ -29,6 +29,14 @@
     { config, lib, ... }:
     let
       cfg = config.my.security.opensnitch;
+
+      # Every rule needs a `created` the daemon can parse, or it warns twice per rule per
+      # reload and re-derives the value anyway. Left unset that is the loudest thing in the
+      # daemon's journal by an order of magnitude, which on a host running an execve
+      # flight recorder costs real evidence retention. The value is only ever "when this
+      # rule was declared", so a fixed RFC3339 stamp is the honest answer; the daemon
+      # requires the field, it is not history kept in the config (README.md §6.1).
+      declaredAt = "2026-08-11T00:00:00Z";
     in
     {
       options.my.security.opensnitch = {
@@ -71,6 +79,7 @@
               action = "allow";
               duration = "always";
               precedence = true;
+              created = declaredAt;
               operator = {
                 type = "regexp";
                 sensitive = false;
@@ -98,6 +107,7 @@
               action = "allow";
               duration = "always";
               precedence = false;
+              created = declaredAt;
               operator = {
                 type = "regexp";
                 sensitive = false;
