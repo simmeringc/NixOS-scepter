@@ -109,14 +109,23 @@ readonly MODEL_JQ='
           id: $w.id,
           idx: $w.idx,
           name: $w.name,
-          # What to CALL this workspace. The desk:<label>·<k> shape is plumbing owned by
-          # the desktops plugin (k is a collision-proof allocation counter, not a
-          # position), so it must never reach a human: those show as "Workspace <idx>",
-          # matching the number on the bar pill. A workspace someone actually named is
-          # shown verbatim. Mirrors laneDisplayName() in niri-desktops/plugin/Main.qml.
-          display: (if ($w.name == null) or (desk_of($w.name) != null)
-                    then ("Workspace " + ($w.idx | tostring))
-                    else $w.name end),
+          # What to CALL this workspace: "<index> - <name>", the same shape the bar
+          # pills use (niri-desktops/plugin/Main.qml, displayLabel). The index leads
+          # because it is the number you press to get here, and it is the one part
+          # that is always true. An unnamed workspace gets the noun as its stand-in,
+          # exactly as an unnamed desktop gets "Desktop".
+          #
+          # The desk:<label>·<k> shape is plumbing owned by the desktops plugin (k is
+          # a collision-proof allocation counter, not a position), so it counts as
+          # unnamed and must never reach a human.
+          display: (($w.idx | tostring) + " - "
+                    + (if ($w.name == null) or (desk_of($w.name) != null)
+                       then "Workspace" else $w.name end)),
+          # The bare name someone typed, "" when they never did. Distinct from `name`
+          # above, which is the RAW niri workspace name and is what restore hands to
+          # move-window-to-workspace; overwriting that with a display string silently
+          # breaks placement, so the two never share a key.
+          customName: (if ($w.name == null) or (desk_of($w.name) != null) then "" else $w.name end),
           named: (($w.name != null) and (desk_of($w.name) == null)),
           output: $w.output,
           outputLabel: ($outLabels[$w.output] // $w.output),
@@ -152,9 +161,15 @@ readonly MODEL_JQ='
       }) | sort_by(.parked, .name)),
       desktops: ($labels | map(. as $l | {
         label: $l,
-        # The plugin stores a display name only when the user set one; otherwise the
-        # label is a bare counter ("1"), which alone reads as a stray number.
-        display: ($names[$l] // ("Desktop " + $l)),
+        # "<index> - <name>", byte for byte what the bar pill shows (displayLabel in
+        # niri-desktops/plugin/Main.qml), with "Desktop" standing in until it is
+        # renamed. Same string in both places on purpose: the bar and this window are
+        # visible at once, and two spellings of one desktop is a puzzle nobody asked
+        # to solve.
+        display: ($l + " - " + (if (($names[$l] // "") == "") then "Desktop" else $names[$l] end)),
+        # The bare name the user typed, "" when they never did. The rename prompt
+        # seeds from this, never from `display`, or editing would re-commit the index.
+        name: ($names[$l] // ""),
         named: (($names[$l] // "") != ""),
         # 1-based position in the desktop order held by the plugin, which is the argument
         # its renameDesktop IPC expects. Carried here so a caller never has to guess.
@@ -173,11 +188,12 @@ readonly MODEL_JQ='
       # dropped rather than listed as something to look at. A NAMED empty lane stays:
       # someone named it, so it is deliberate and its emptiness is worth seeing.
       loose: ([$lanes[] | select(.desktop == null)
-               | select((.name != null) or (.count > 0))] | sort_by(.output, .idx)),
+               | select(.named or (.count > 0))] | sort_by(.output, .idx)),
       stats: {
-        lanes: ([$lanes[] | select((.anchor | not) and ((.desktop != null) or (.name != null) or (.count > 0)))] | length),
+        desktops: ($labels | length),
+        lanes: ([$lanes[] | select((.anchor | not) and ((.desktop != null) or .named or (.count > 0)))] | length),
         windows: ($wins | length),
-        parked: ([$lanes[] | select(.parked and (.anchor | not) and ((.desktop != null) or (.name != null) or (.count > 0)))] | length)
+        parked: ([$lanes[] | select(.parked and (.anchor | not) and ((.desktop != null) or .named or (.count > 0)))] | length)
       }
     }
 '
@@ -238,8 +254,10 @@ render_tree() {
     ( if (.loose | length) > 0 then
         "unassigned lanes", (.loose[] | lane(.)), ""
       else empty end ),
-    "\(.stats.lanes) workspaces, \(.stats.windows) windows"
-      + (if .stats.parked > 0 then ", \(.stats.parked) parked off-screen" else "" end)
+    "\(.stats.desktops) \(if .stats.desktops == 1 then "desktop" else "desktops" end)"
+      + "  ·  \(.stats.lanes) \(if .stats.lanes == 1 then "workspace" else "workspaces" end)"
+      + "  ·  \(.stats.windows) \(if .stats.windows == 1 then "window" else "windows" end)"
+      + (if .stats.parked > 0 then "  ·  \(.stats.parked) off-screen" else "" end)
   '
 }
 
@@ -388,7 +406,7 @@ cmd_capture() {
             floats: [.floats[] | . + {launch: ($hints[(.id|tostring)] // null)}]
           }]
         }
-    ' > "$(preset_path "$name")" || die "could not write preset"
+    ' > "$(preset_path "$name")" || die "could not write the layout"
 
   local n
   n=$(jq '[.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length' "$(preset_path "$name")")
@@ -421,11 +439,17 @@ cmd_list() {
   local rows="" f line
   for f in "$PRESETS"/*.json; do
     [ -e "$f" ] || continue
-    line=$(jq -r '"\(.preset)\t\(.saved[0:16])\tdesktop \(.scope)\t\([.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length) windows"' "$f" 2>/dev/null) || continue
+    # Same fields, order and wording as the cards in the window: name, when, what it
+    # holds, then its scope. One layout described two ways would be one way too many.
+    line=$(jq -r '
+      ([.desktops[].lanes[], .loose[]]) as $ws
+      | ($ws | map(.columns[].windows[], .floats[]) | length) as $n
+      | "\(.preset)\t\(.saved[0:16] | sub("T"; " "))\t\($ws | length) \(if ($ws | length) == 1 then "workspace" else "workspaces" end) · \($n) \(if $n == 1 then "window" else "windows" end)\t\(if .scope == "all" then "every desktop" else "desktop " + .scope end)"
+    ' "$f" 2>/dev/null) || continue
     rows="$rows$line"$'\n'
   done
   if [ -z "$rows" ]; then
-    echo "no presets saved yet"
+    echo "no layouts saved yet"
   else
     printf '%s' "$rows" | column -t -s$'\t'
   fi
@@ -437,7 +461,7 @@ cmd_delete() {
   slug_ok "$name" || die "bad name: $name"
   local p
   p=$(preset_path "$name")
-  [ -f "$p" ] || die "no such preset: $name"
+  [ -f "$p" ] || die "no such layout: $name"
   rm -f "$p"
   printf 'deleted "%s"\n' "$name"
 }
@@ -490,7 +514,7 @@ cmd_restore() {
   slug_ok "$name" || die "bad name: $name"
   local p
   p=$(preset_path "$name")
-  [ -f "$p" ] || die "no such preset: $name (try: wslayout list)"
+  [ -f "$p" ] || die "no such layout: $name (try: wslayout list)"
   need_niri
 
   # Presets are committed to the repo and therefore travel between machines, but their
@@ -528,7 +552,7 @@ cmd_restore() {
 
   local total
   total=$(echo "$targets" | jq 'length')
-  [ "$total" -gt 0 ] || die "preset \"$name\" has nothing placeable (all lanes parked?)"
+  [ "$total" -gt 0 ] || die "layout \"$name\" has nothing placeable (every workspace off-screen?)"
 
   # --- spawn missing apps first, then wait, so placement sees them ---------------
   local live
@@ -627,7 +651,7 @@ cmd_restore() {
 
   local placed
   placed=$(echo "$plan" | jq 'length')
-  [ "$placed" -gt 0 ] || die "no live windows matched preset \"$name\""
+  [ "$placed" -gt 0 ] || die "no live windows matched layout \"$name\""
 
   # --- ensure target lanes exist ------------------------------------------------
   # A named lane that no longer exists is recreated by naming the trailing empty
@@ -807,15 +831,17 @@ usage() {
 wslayout - observe and replay niri workspace layouts
 
   wslayout show [--json]              print the live layout (tree, or the raw model)
-  wslayout capture <name> [--all]     save the active desktop as a preset (--all: everything)
+  wslayout capture <name> [--all]     save the active desktop's layout (--all: every desktop)
                        [--desktop L]  save desktop L instead
-  wslayout list [--json]              list saved presets
-  wslayout restore <name> [--dry-run] replay a preset (--no-spawn: place only what is open)
-                          [--no-spawn]
-  wslayout delete <name>              remove a preset
+  wslayout list [--json]              list saved layouts
+  wslayout restore <name> [--dry-run] put a saved layout back
+                          [--no-spawn]  place only what is already open
+  wslayout delete <name>              remove a saved layout
   wslayout gui                        open the observer window (raises an existing one)
 
-Presets live in ${XDG_STATE_HOME:-~/.local/state}/wslayout/presets.
+Saved layouts live in the nixos repo, at
+modules/features/desktop/niri/workspace-layout/presets/, reached through a symlink at
+~/.local/state/wslayout/presets. They are version controlled: commit after saving one.
 EOF
 }
 

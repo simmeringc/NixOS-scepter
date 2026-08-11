@@ -87,10 +87,16 @@ ShellRoot {
             anchors.verticalCenter: parent.verticalCenter
           }
 
+
           Text {
+            // Widest container first, narrowing left to right: desktops hold
+            // workspaces hold windows. Same order and same wording as the footer of
+            // `wslayout show`, so the two readouts of one machine agree.
             text: {
               var s = Store.stats;
-              return s.lanes + (s.lanes === 1 ? " workspace · " : " workspaces · ")
+              var d = s.desktops || 0;
+              return d + (d === 1 ? " desktop · " : " desktops · ")
+                + s.lanes + (s.lanes === 1 ? " workspace · " : " workspaces · ")
                 + s.windows + (s.windows === 1 ? " window" : " windows")
                 + (s.parked > 0 ? " · " + s.parked + " off-screen" : "");
             }
@@ -201,9 +207,12 @@ ShellRoot {
                       cursorShape: Qt.PointingHandCursor
                       onDoubleClicked: Modals.prompt({
                         title: "Rename desktop",
-                        body: "What this desktop is called, here and on the bar.",
-                        value: deskGroup.modelData.named ? deskGroup.modelData.display : "",
-                        placeholder: deskGroup.modelData.display,
+                        body: "The name only. Its index stays in front of it, here and on the bar.",
+                        // Seeds the bare name, never `display`: display already
+                        // carries the "1 - " prefix, and committing that back would
+                        // store the index inside the name and render "1 - 1 - foo".
+                        value: deskGroup.modelData.name,
+                        placeholder: "Desktop",
                         run: function (name) {
                           Store.renameDesktop(deskGroup.modelData.position, name);
                         }
@@ -454,8 +463,12 @@ ShellRoot {
                       }
 
                       Text {
-                        text: modelData.windows + " windows · " + modelData.lanes + " lanes"
-                          + "  ·  desktop " + modelData.scope
+                        // Same nouns and same order as the header: workspaces, then
+                        // windows. "all" is the scope word `capture --all` writes, so
+                        // it is spelled out rather than shown as a bare token.
+                        text: modelData.lanes + (modelData.lanes === 1 ? " workspace · " : " workspaces · ")
+                          + modelData.windows + (modelData.windows === 1 ? " window" : " windows")
+                          + "  ·  " + (modelData.scope === "all" ? "every desktop" : "desktop " + modelData.scope)
                         color: Theme.subtext
                         font.pointSize: Theme.fontS
                         width: parent.width

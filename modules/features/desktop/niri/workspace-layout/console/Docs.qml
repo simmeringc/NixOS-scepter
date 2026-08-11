@@ -29,12 +29,12 @@ Singleton {
 
       "desktop": {
         title: "Desktops",
-        body: "A desktop is a group of workspaces, the way Spaces work on a Mac. Only one desktop is on screen at a time; the rest are parked off-screen until you switch to one.\n\nThis is not a niri feature. It is provided by the desktops plugin in the bar, which is why desktops have names and numbers of their own, separate from workspace numbers.\n\nDouble-click a desktop name here to rename it."
+        body: "A desktop is a group of workspaces, the way Spaces work on a Mac. Only one desktop is on screen at a time; the rest are parked off-screen until you switch to one.\n\nThis is not a niri feature. It comes from the desktops plugin in the bar, which is why desktops have names and numbers of their own, separate from workspace numbers.\n\nWritten as \"index - name\", like everything else here: \"1 - testero\". The index leads because it is the number you press to get there and the part that is always true; the name is optional, and until you set one the stand-in is just \"Desktop\". That is the same text the bar pill shows, deliberately, since the bar and this window are visible at once.\n\nDouble-click one to rename it. You type the name; the index stays in front of it."
       },
 
       "workspace": {
         title: "Workspaces",
-        body: "A workspace is one scrollable strip of windows on one display. Each desktop holds several.\n\nUnnamed workspaces show as \"Workspace 1\", \"Workspace 2\" and so on, matching the numbers on the bar. If you give one a name it shows that name instead, here and in the bar.\n\nTo rename a workspace, right-click its pill in the bar. It is done there rather than here on purpose: workspace names are the desktops plugin's internal key space, and renaming one has to migrate that plugin's bookkeeping in the same step. Doing it from the outside would quietly corrupt which desktop the workspace belongs to."
+        body: "A workspace is one scrollable strip of windows on one display. Each desktop holds several.\n\nWritten as \"index - name\", the same as desktops. The index matches the number on the bar pill, so \"2 - scratch\" here is the pill labelled the same way. Until you name one it reads \"2 - Workspace\".\n\nTo rename a workspace, right-click its pill in the bar. It is done there rather than here on purpose: workspace names are the desktops plugin's internal key space, and renaming one has to migrate that plugin's bookkeeping in the same step. Doing it from the outside would quietly corrupt which desktop the workspace belongs to."
       },
 
       "column": {
