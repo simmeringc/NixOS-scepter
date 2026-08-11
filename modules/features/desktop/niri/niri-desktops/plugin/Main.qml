@@ -2259,7 +2259,9 @@ Item {
   // corner of every lane niri draws in the overview, styled like the bar's Workspace
   // pills (active = primary, occupied = secondary, empty = the same faded secondary),
   // so the selected lane reads goldenrod and the rest white under the Gunmetal scheme.
-  // Right-click renames in place, the same editor and mirror mechanism as the bar pill.
+  // Right-click renames in place, the same editor and mirror mechanism as the bar pill;
+  // middle-click or the hover X closes the lane; and niri's trailing spare wears a "+"
+  // instead of an index, so the column ends the way the desktop strip's row does.
   // Geometry: see the overviewZoom block above for niri's layout math and its coupling.
   //
   // Fullscreen surface rather than one small surface per lane: the pills have to slide
@@ -2354,12 +2356,25 @@ Item {
           // the pills never move when the selection does.
           readonly property real laneTopY: laneLabels.laneY0 + (index - root.laneActiveIdx) * laneLabels.laneStep
           readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
-          readonly property string labelText: modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display
+          readonly property string labelText: isSpare ? "+" : (modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display)
 
           // Read off the volatile halves, never off modelData: see laneStrip.
           readonly property bool isActive: index === root.laneActiveIdx
           readonly property bool isUrgent: root.laneFlags[index]?.urgent ?? false
           readonly property bool isOccupied: root.laneFlags[index]?.occupied ?? false
+
+          // niri's trailing spare, tested here exactly as isSpare() tests it on the model
+          // side: unnamed, unoccupied, last. It is not a lane you own - closeLane and
+          // startLaneRename both refuse it - so instead of a faded index it wears the "+"
+          // and becomes the new-lane button, the direct counterpart of the desktop
+          // strip's plusPill. That also answers what an empty strip used to look like:
+          // the slot waiting to be filled now says so.
+          readonly property bool isSpare: index === root.laneStrip.length - 1 && modelData.name === "" && !isOccupied
+          // Hovered covers the close button too, so sliding onto the X does not dismiss
+          // the thing under the cursor.
+          readonly property bool hovered: laneMouse.containsMouse || laneCloseMouse.containsMouse
+          // The desktop pill's proportion, applied to the workspace unit.
+          readonly property real closeSlot: Math.round(laneLabels.pillH * 0.68)
 
           // Exactly the lanes niri itself draws: it culls any workspace whose rect does
           // not intersect the output. The label is welded to its own lane's top edge, so
@@ -2378,7 +2393,13 @@ Item {
           // alone left the pill short by the prefix. The row is centred, so it burst out
           // of both ends - index outside on the left, the name and its selection
           // outside on the right.
-          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth) + laneLabels.pillH * 0.6)
+          // The close slot is reserved PERMANENTLY, not on hover, and the label is
+          // offset by half of it to stay centred in what is left - both copied from the
+          // desktop pill. Widening under the cursor would make every label in the column
+          // twitch as the pointer crossed it, which is the same "loose furniture" the
+          // no-Behavior-on-y note above refuses. Not reserved while editing (the X is
+          // hidden then) and never on the spare, whose "+" owns the whole pill.
+          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (isSpare ? 0 : closeSlot)) + laneLabels.pillH * 0.6)
           height: laneLabels.pillH
           radius: Style.radiusM
 
@@ -2390,6 +2411,10 @@ Item {
               return Color.mSurface;
             if (laneMouse.containsMouse)
               return Color.mHover;
+            // The spare wears the desktop plusPill's surface, not a faded lane colour:
+            // it is a button, and it should not read as a dimmed workspace.
+            if (lanePill.isSpare)
+              return Color.mSurfaceVariant;
             if (lanePill.isActive)
               return Color.mPrimary;
             if (lanePill.isUrgent)
@@ -2406,6 +2431,8 @@ Item {
               return Color.mOnSurface;
             if (laneMouse.containsMouse)
               return Color.mOnHover;
+            if (lanePill.isSpare)
+              return Color.mOnSurfaceVariant;
             if (lanePill.isActive)
               return Color.mOnPrimary;
             if (lanePill.isUrgent)
@@ -2448,7 +2475,11 @@ Item {
 
           NText {
             id: laneLabel
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.horizontalCenter: parent.horizontalCenter
+            // Centre in the space left of the reserved close slot, so the label does not
+            // sit under the X. The spare has no slot, so it centres on the whole pill.
+            anchors.horizontalCenterOffset: lanePill.isSpare ? 0 : -lanePill.closeSlot / 2
             visible: !lanePill.editing
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
@@ -2552,18 +2583,75 @@ Item {
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: mouse => {
+              // The spare is a button, not a lane: rename and close both refuse it on the
+              // model side, so swallow those two here rather than calling in and relying
+              // on the refusal. Any click on it means the one thing it offers.
+              if (lanePill.isSpare) {
+                if (mouse.button === Qt.LeftButton)
+                  root.newLane();
+                return;
+              }
               if (mouse.button === Qt.RightButton) {
                 root.startLaneRename(String(lanePill.modelData.idx));
                 return;
               }
               // Same gesture as the desktop pills one level up: middle-click closes
-              // what the pill labels. Invisible affordance, deliberately, exactly as
-              // the desktop strip's is.
+              // what the pill labels. The X below is the visible path to it.
               if (mouse.button === Qt.MiddleButton) {
                 root.closeLane(String(lanePill.modelData.idx));
                 return;
               }
               Niri.dispatch(["focus-workspace", String(lanePill.modelData.idx)]);
+            }
+          }
+
+          // The pointer path to the middle-click close, mirroring the desktop pill's own
+          // close button down to the drawn cross: a text "x" centres its line box rather
+          // than its ink, which is visibly off at this size, and two crossed bars rotate
+          // about their own centre so the mark is concentric with the circle whatever the
+          // font does. Declared after laneMouse so it sits above it and takes the click
+          // instead of focusing the lane. Never on the spare, which closeLane refuses.
+          Rectangle {
+            id: laneCloseButton
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: parent.right
+            anchors.rightMargin: Math.round(laneLabels.pillH * 0.15)
+            width: lanePill.closeSlot
+            height: lanePill.closeSlot
+            radius: width / 2
+            visible: !lanePill.editing && lanePill.hovered && !lanePill.isSpare
+            color: laneCloseMouse.containsMouse ? Color.mError : "transparent"
+
+            readonly property color markColor: laneCloseMouse.containsMouse ? Color.mOnError : lanePill.contentColor
+            readonly property real markArm: Math.round(width * 0.46)
+            readonly property real markThickness: Math.max(1, Math.round(width * 0.14))
+
+            Rectangle {
+              anchors.centerIn: parent
+              width: laneCloseButton.markArm
+              height: laneCloseButton.markThickness
+              radius: height / 2
+              rotation: 45
+              antialiasing: true
+              color: laneCloseButton.markColor
+            }
+
+            Rectangle {
+              anchors.centerIn: parent
+              width: laneCloseButton.markArm
+              height: laneCloseButton.markThickness
+              radius: height / 2
+              rotation: -45
+              antialiasing: true
+              color: laneCloseButton.markColor
+            }
+
+            MouseArea {
+              id: laneCloseMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.closeLane(String(lanePill.modelData.idx))
             }
           }
         }
