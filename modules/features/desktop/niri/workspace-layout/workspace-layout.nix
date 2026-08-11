@@ -44,7 +44,9 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout/console";
+      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
+      consoleSrc = "${featureSrc}/console";
+      presetsSrc = "${featureSrc}/presets";
 
       wslayout = pkgs.writeShellApplication {
         name = "wslayout";
@@ -72,6 +74,25 @@
         # no rebuild.
         xdg.configFile."quickshell/wslayout-console".source =
           config.lib.file.mkOutOfStoreSymlink consoleSrc;
+
+        # Saved presets are AUTHORED CONFIG, not app state (README.md §6.3), so they
+        # live in the repo and `wslayout capture` writes straight into the working
+        # tree through this symlink. Same convention as claude/skills/: version
+        # controlled, backed up with the flake, transportable to another host, and
+        # still live (saving a preset needs no rebuild).
+        #
+        # The bucket call is deliberate. A preset is something you sit down and
+        # author, name, and want back later, which is the §6.3 description of
+        # authored config almost word for word. Left in ~/.local/state it would be
+        # covered by nothing at all today, since restic is still scaffolded off.
+        #
+        # Portability has a real limit, stated here so it is not oversold: a preset
+        # records output names, lane names, and pixel sizes from the machine that
+        # captured it, so it travels as a FILE but only means something on a machine
+        # with comparable displays and applications. `wslayout restore` warns when the
+        # preset's host is not this one rather than pretending.
+        home.file.".local/state/wslayout/presets".source =
+          config.lib.file.mkOutOfStoreSymlink presetsSrc;
 
         xdg.desktopEntries.wslayout = {
           name = "Workspace Layout";

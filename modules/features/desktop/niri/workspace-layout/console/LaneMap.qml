@@ -1,11 +1,15 @@
-// One workspace lane, drawn as the scrolling strip it actually is: columns left to
-// right, stacked windows top to bottom inside a column, each sized by its real share
-// of the lane. Proportional rather than uniform because the point of looking at a
-// layout is seeing which window is hogging the width.
+// One workspace, drawn as the scrolling strip it actually is: columns left to right,
+// stacked windows top to bottom inside a column, each sized by its real share of the
+// strip. Proportional rather than uniform because the point of looking at a layout is
+// seeing which window is taking the width.
 //
-// niri's own numbers are used as the weights (window_size), so a maximized column
-// looks maximized here. Windows niri reported no size for (rare, transient during a
-// move) fall back to an equal share instead of collapsing to nothing.
+// niri's own numbers are the weights (window_size), so a maximized column looks
+// maximized here. A window niri reported no size for (transient, mid-move) falls back
+// to an equal share instead of collapsing to nothing.
+//
+// Everything user-facing is a NAME, never an internal token: the model supplies
+// `display` (a real workspace name, or "Workspace 2" for the plugin's desk:*·k
+// plumbing) and `outputLabel` (the monitor, not the connector). See wslayout.sh.
 import QtQuick
 import qs
 
@@ -15,6 +19,9 @@ Rectangle {
   property var lane: ({})
   // Row height for the strip. The header sits above it.
   property int stripHeight: 150
+  // Set on the first workspace of the page so the column explainer appears once
+  // rather than on every strip.
+  property bool showColumnHelp: false
 
   readonly property var columns: (lane && lane.columns) ? lane.columns : []
   readonly property var floats: (lane && lane.floats) ? lane.floats : []
@@ -29,8 +36,8 @@ Rectangle {
   }
 
   function colWeight(c) {
-    // A column's width is its widest window; they are all the same width in niri, so
-    // the first one answers it. 100 is the neutral share for an unknown size.
+    // Every window in a niri column shares the column's width, so the first one
+    // answers for it. 100 is the neutral share for an unknown size.
     if (!c || !c.windows || c.windows.length === 0)
       return 100;
     var w = c.windows[0].w;
@@ -54,7 +61,8 @@ Rectangle {
       width: parent.width
 
       Text {
-        text: root.lane && root.lane.name ? String(root.lane.name) : ("lane " + (root.lane ? root.lane.idx : "?"))
+        id: nameText
+        text: root.lane ? String(root.lane.display || "") : ""
         color: root.focused ? Theme.accent : Theme.text
         font.pointSize: Theme.fontM
         font.bold: true
@@ -63,6 +71,7 @@ Rectangle {
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
+          hoverEnabled: true
           onClicked: {
             if (root.lane)
               Store.focusLane(root.lane.name ? root.lane.name : root.lane.idx);
@@ -70,10 +79,21 @@ Rectangle {
         }
       }
 
+      InfoDot {
+        topic: "workspace"
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
       Text {
-        text: root.lane ? String(root.lane.output || "") : ""
+        text: "on " + (root.lane ? String(root.lane.outputLabel || "") : "")
         color: Theme.subtext
         font.pointSize: Theme.fontS
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      InfoDot {
+        topic: "display"
+        size: 13
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -87,7 +107,7 @@ Rectangle {
         Text {
           id: parkedLabel
           anchors.centerIn: parent
-          text: "parked"
+          text: "off-screen"
           color: Theme.subtext
           font.pointSize: Theme.fontS - 1
         }
@@ -96,7 +116,7 @@ Rectangle {
       Text {
         text: {
           var n = root.lane && root.lane.count !== undefined ? root.lane.count : 0;
-          return n === 1 ? "1 window" : n + " windows";
+          return "·  " + n + (n === 1 ? " window" : " windows");
         }
         color: Theme.disabledText
         font.pointSize: Theme.fontS
@@ -142,7 +162,7 @@ Rectangle {
             }
 
             height: colRow.height
-            // Share of the lane width, minus this delegate's slice of the spacing.
+            // Share of the strip width, minus this delegate's slice of the spacing.
             width: Math.max(56, (colRow.width - (root.columns.length - 1) * colRow.spacing)
                                 * root.colWeight(modelData) / root.totalWeight)
 
@@ -150,10 +170,30 @@ Rectangle {
               anchors.fill: parent
               spacing: 3
 
-              Text {
-                text: "col " + (colItem.modelData ? colItem.modelData.index : "?")
-                color: Theme.disabledText
-                font.pointSize: Theme.fontS - 1
+              Row {
+                spacing: 4
+                height: 14
+
+                Text {
+                  text: {
+                    var n = colItem.wins.length;
+                    return "Column " + (colItem.modelData ? colItem.modelData.index : "?")
+                      + (n > 1 ? "  ·  " + n + " stacked" : "");
+                  }
+                  color: Theme.disabledText
+                  font.pointSize: Theme.fontS - 1
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                InfoDot {
+                  // Once per page, on the first column of the first workspace: the
+                  // explanation is about columns in general, and repeating the dot on
+                  // every column would be noise pretending to be help.
+                  visible: root.showColumnHelp && colItem.index === 0
+                  topic: "column"
+                  size: 12
+                  anchors.verticalCenter: parent.verticalCenter
+                }
               }
 
               Repeater {
@@ -166,7 +206,7 @@ Rectangle {
                   win: modelData
                   parked: root.parked
                   width: colItem.width
-                  height: Math.max(26, (colItem.height - 16 - (colItem.wins.length - 1) * 3)
+                  height: Math.max(26, (colItem.height - 17 - (colItem.wins.length - 1) * 3)
                                        * ((typeof modelData.h === "number" && modelData.h > 0) ? modelData.h : 100)
                                        / colItem.rowWeight)
                 }
@@ -177,7 +217,8 @@ Rectangle {
       }
     }
 
-    // Floating windows, listed after the strip: they have no column to belong to.
+    // Floating windows, listed after the strip: they sit outside the scrolling grid,
+    // so they have no column to belong to.
     Flow {
       width: parent.width
       spacing: 4

@@ -115,7 +115,7 @@ Singleton {
       // ---------------------------------------------------------------- firewall ----
       "firewall.inbound": {
         title: "Inbound firewall",
-        body: "The system firewall, and the only part of this surface that actually refuses traffic. It denies inbound by default: anything not explicitly opened is dropped, silently, so a port scan gets no answer rather than a refusal.\n\nThis is the opposite posture to the outbound monitor above, which allows by default and only watches. Worth keeping straight: inbound is a wall, outbound is a camera."
+        body: "The system firewall, and the only part of this surface that actually refuses traffic. It denies inbound by default: anything not explicitly opened is dropped, silently, so a port scan gets no answer rather than a refusal.\n\nNothing was installed to get this. It is NixOS's own networking.firewall, on by default, carried by whichever backend the config selects. That is why it has an option name in the title rather than a program name.\n\nThis is the opposite posture to the outbound monitor below, which allows by default and only watches. Worth keeping straight: inbound is a wall, outbound is a camera."
       },
       "firewall.reachable": {
         title: "Open and answering",

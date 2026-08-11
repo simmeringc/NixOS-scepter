@@ -36,7 +36,10 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Inbound firewall"
+      // Named like every other card: what provides this. NixOS's own firewall module
+      // rather than a separate program, so the option is the name worth knowing, and
+      // the backend comes from the config so the label cannot go stale.
+      title: "Inbound firewall (networking.firewall, " + (flick.fw.backend || "…") + ")"
       dotState: !flick.fwLoaded ? "off" : (flick.fw.enabled && flick.fw.daemon === "active" ? "ok" : "bad")
       info: "firewall.inbound"
 

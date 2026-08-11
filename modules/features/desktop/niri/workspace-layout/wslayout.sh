@@ -89,6 +89,18 @@ readonly MODEL_JQ='
   | ($cfg.laneOrder // {}) as $order
   | ($cfg.activeDesktop // "") as $active
 
+  # Human labels for the outputs. A connector name ("DP-3") is a wiring detail nobody
+  # asked to memorise, and niri already knows the monitor is an "LG HDR 4K", so the
+  # model carries that and the connector rides along as the secondary fact. Unknown is
+  # the literal string niri uses for a display that reported no EDID, not a missing key.
+  | ($outs | to_entries | map({
+      key: .key,
+      value: (if (.key | parked) then "Off-screen"
+              elif ((.value.model // "Unknown") != "Unknown") then .value.model
+              elif ((.value.make // "Unknown") != "Unknown") then .value.make
+              else .key end)
+    }) | from_entries) as $outLabels
+
   | ($ws | map(
       . as $w
       | ($wins | map(select(.workspace_id == $w.id)) | map(wrec)) as $mine
@@ -97,7 +109,17 @@ readonly MODEL_JQ='
           id: $w.id,
           idx: $w.idx,
           name: $w.name,
+          # What to CALL this workspace. The desk:<label>·<k> shape is plumbing owned by
+          # the desktops plugin (k is a collision-proof allocation counter, not a
+          # position), so it must never reach a human: those show as "Workspace <idx>",
+          # matching the number on the bar pill. A workspace someone actually named is
+          # shown verbatim. Mirrors laneDisplayName() in niri-desktops/plugin/Main.qml.
+          display: (if ($w.name == null) or (desk_of($w.name) != null)
+                    then ("Workspace " + ($w.idx | tostring))
+                    else $w.name end),
+          named: (($w.name != null) and (desk_of($w.name) == null)),
           output: $w.output,
+          outputLabel: ($outLabels[$w.output] // $w.output),
           parked: ($w.output | parked),
           active: ($w.is_active // false),
           focused: ($w.is_focused // false),
@@ -122,6 +144,7 @@ readonly MODEL_JQ='
       activeDesktop: $active,
       outputs: ($outs | to_entries | map({
         name: .key,
+        label: ($outLabels[.key] // .key),
         parked: (.key | parked),
         width: (.value.logical.width // null),
         height: (.value.logical.height // null),
@@ -129,7 +152,13 @@ readonly MODEL_JQ='
       }) | sort_by(.parked, .name)),
       desktops: ($labels | map(. as $l | {
         label: $l,
-        display: ($names[$l] // $l),
+        # The plugin stores a display name only when the user set one; otherwise the
+        # label is a bare counter ("1"), which alone reads as a stray number.
+        display: ($names[$l] // ("Desktop " + $l)),
+        named: (($names[$l] // "") != ""),
+        # 1-based position in the desktop order held by the plugin, which is the argument
+        # its renameDesktop IPC expects. Carried here so a caller never has to guess.
+        position: (($cfg.dynamicDesktops // []) | index($l) // null | if . == null then null else . + 1 end),
         active: ($l == $active),
         lanes: ([$lanes[] | select(.desktop == $l and (.anchor | not))] as $set
                 | (($order[$l] // [])
@@ -190,10 +219,9 @@ render_tree() {
 
     def lane($l):
       ["  " + (if $l.focused then "▸ " else "  " end)
-       + "lane " + ($l.idx | tostring)
-       + (if $l.name then "  " + $l.name else "" end)
-       + "  [" + $l.output + (if $l.parked then " parked" else "" end) + "]"
-       + "  " + ($l.count | tostring) + "w"]
+       + $l.display
+       + "  on " + $l.outputLabel + (if $l.parked then " (parked)" else "" end)
+       + "  ·  " + ($l.count | tostring) + (if $l.count == 1 then " window" else " windows" end)]
       + [ $l.columns[] | . as $c
           | ("    col " + ($c.index | tostring)
              + (if ($c.windows | length) > 1 then "  (" + ($c.windows | length | tostring) + " rows)" else "" end))
@@ -204,14 +232,14 @@ render_tree() {
     "workspace layout  \(.stamp)",
     "",
     ( .desktops[] | . as $d
-      | "desktop \(.label)" + (if .display != .label then "  (\(.display))" else "" end)
-        + (if .active then "   ← active" else "" end),
+      | .display + (if .active then "   ← active" else "" end),
         (.lanes[] | lane(.)),
         "" ),
     ( if (.loose | length) > 0 then
         "unassigned lanes", (.loose[] | lane(.)), ""
       else empty end ),
-    "\(.stats.lanes) lanes, \(.stats.windows) windows, \(.stats.parked) lanes parked"
+    "\(.stats.lanes) workspaces, \(.stats.windows) windows"
+      + (if .stats.parked > 0 then ", \(.stats.parked) parked off-screen" else "" end)
   '
 }
 
@@ -464,6 +492,17 @@ cmd_restore() {
   p=$(preset_path "$name")
   [ -f "$p" ] || die "no such preset: $name (try: wslayout list)"
   need_niri
+
+  # Presets are committed to the repo and therefore travel between machines, but their
+  # CONTENTS do not: output names, lane names, and pixel sizes all come from the box
+  # that captured them. Warn rather than refuse, because a preset from a machine with
+  # the same monitor restores fine and the user is the one who knows.
+  local preset_host
+  preset_host=$(jq -r '.host // ""' "$p")
+  if [ -n "$preset_host" ] && [ "$preset_host" != "$(uname -n)" ]; then
+    printf 'note: "%s" was captured on %s, not %s; lanes, outputs and sizes may not match\n' \
+      "$name" "$preset_host" "$(uname -n)" >&2
+  fi
 
   # Flatten the preset into placement targets, in the order they must be applied:
   # by lane, then column index, then row. Parked lanes are dropped: a restore must

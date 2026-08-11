@@ -176,6 +176,9 @@
             # the disagreement the console exists to show.
             firewall = {
               enabled = config.networking.firewall.enable;
+              # Which backend actually carries the rules, so the console can name it
+              # instead of hardcoding a label that goes stale the day this flips.
+              backend = if config.networking.nftables.enable then "nftables" else "iptables";
               tcp = config.networking.firewall.allowedTCPPorts;
               udp = config.networking.firewall.allowedUDPPorts;
               trusted = config.networking.firewall.trustedInterfaces;

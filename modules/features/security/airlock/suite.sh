@@ -203,6 +203,7 @@ sec_firewall() {
     | (($d.udp // []) | map({proto:"udp", port:.})) as $u
     | ($t + $u) as $open
     | {enabled: ($d.enabled // false),
+       backend: ($d.backend // "unknown"),
        daemon: ($s["firewall.service"].active // "unknown"),
        tcp: ($d.tcp // []), udp: ($d.udp // []),
        ranges: ($d.ranges // []), trusted: ($d.trusted // []),

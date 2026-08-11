@@ -130,6 +130,29 @@ Singleton {
     focusWs.running = true;
   }
 
+  // Renaming a DESKTOP goes through the desktops plugin, never `niri msg`: desktop
+  // names are that plugin's own state, not a compositor property, and it owns the
+  // bookkeeping. `position` is the 1-based index the plugin's IPC expects, computed in
+  // the model from its dynamicDesktops order so nothing here has to guess it.
+  //
+  // There is deliberately no workspace rename. The plugin's renameLane IPC takes no
+  // name and opens its own inline editor on the bar, and a raw `niri msg
+  // set-workspace-name` on a desk:*-shaped workspace would reclassify it and strand it
+  // on the hidden output. Renaming a workspace stays a right-click on its bar pill,
+  // which is what the "workspace" info topic says.
+  Process {
+    id: renamer
+    running: false
+    onExited: root.refresh()
+  }
+
+  function renameDesktop(position, name) {
+    if (position === null || position === undefined)
+      return;
+    renamer.command = ["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "renameDesktop", String(position), String(name)];
+    renamer.running = true;
+  }
+
   // ---- refresh triggers ----
 
   Timer {

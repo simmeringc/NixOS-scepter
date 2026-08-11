@@ -43,7 +43,12 @@ ShellRoot {
       focus: true
       Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
-          Qt.quit();
+          // Peel one modal at a time; only quit once nothing is open, so Escape never
+          // closes the window out from under an explanation you were reading.
+          if (Modals.open)
+            Modals.pop();
+          else
+            Qt.quit();
           event.accepted = true;
         } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
           Store.refresh();
@@ -76,11 +81,18 @@ ShellRoot {
             anchors.verticalCenter: parent.verticalCenter
           }
 
+          InfoDot {
+            topic: "app"
+            size: 16
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
           Text {
             text: {
               var s = Store.stats;
-              return s.lanes + " lanes · " + s.windows + " windows"
-                + (s.parked > 0 ? " · " + s.parked + " parked" : "");
+              return s.lanes + (s.lanes === 1 ? " workspace · " : " workspaces · ")
+                + s.windows + (s.windows === 1 ? " window" : " windows")
+                + (s.parked > 0 ? " · " + s.parked + " off-screen" : "");
             }
             color: Theme.subtext
             font.pointSize: Theme.fontM
@@ -152,19 +164,45 @@ ShellRoot {
               model: Store.desktops
 
               delegate: Column {
+                id: deskGroup
                 required property var modelData
+                required property int index
                 width: parent.width
                 spacing: Theme.padS
 
                 Row {
                   spacing: Theme.padS
+                  height: deskName.implicitHeight
 
                   Text {
-                    text: "desktop " + modelData.label
-                      + (modelData.display !== modelData.label ? "  (" + modelData.display + ")" : "")
+                    id: deskName
+                    // The desktop's own name. The model already falls back to
+                    // "Desktop 1" when nobody has named it, so a bare counter never
+                    // shows up here on its own.
+                    text: modelData.display
                     color: modelData.active ? Theme.accent : Theme.text
                     font.pointSize: Theme.fontL
                     font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onDoubleClicked: Modals.prompt({
+                        title: "Rename desktop",
+                        body: "What this desktop is called, here and on the bar.",
+                        value: deskGroup.modelData.named ? deskGroup.modelData.display : "",
+                        placeholder: deskGroup.modelData.display,
+                        run: function (name) {
+                          Store.renameDesktop(deskGroup.modelData.position, name);
+                        }
+                      })
+                    }
+                  }
+
+                  InfoDot {
+                    topic: "desktop"
+                    anchors.verticalCenter: parent.verticalCenter
                   }
 
                   Rectangle {
@@ -177,10 +215,18 @@ ShellRoot {
                     Text {
                       id: activeLabel
                       anchors.centerIn: parent
-                      text: "active"
+                      text: "on screen"
                       color: Theme.accent
                       font.pointSize: Theme.fontS - 1
                     }
+                  }
+
+                  Text {
+                    visible: !modelData.active
+                    text: "off-screen until you switch to it"
+                    color: Theme.disabledText
+                    font.pointSize: Theme.fontS
+                    anchors.verticalCenter: parent.verticalCenter
                   }
                 }
 
@@ -189,21 +235,33 @@ ShellRoot {
 
                   delegate: LaneMap {
                     required property var modelData
+                    required property int index
                     lane: modelData
                     width: parent.width
+                    showColumnHelp: deskGroup.index === 0 && index === 0
                   }
                 }
               }
             }
 
-            // Lanes belonging to no desktop. Only rendered when there are some, so
-            // the heading never sits above nothing.
-            Text {
+            // Workspaces belonging to no desktop. Only rendered when there are some,
+            // so the heading never sits above nothing.
+            Row {
               visible: Store.loose.length > 0
-              text: "unassigned"
-              color: Theme.text
-              font.pointSize: Theme.fontL
-              font.bold: true
+              spacing: Theme.padS
+
+              Text {
+                text: "Not in a desktop"
+                color: Theme.text
+                font.pointSize: Theme.fontL
+                font.bold: true
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              InfoDot {
+                topic: "desktop"
+                anchors.verticalCenter: parent.verticalCenter
+              }
             }
 
             Repeater {
@@ -242,15 +300,25 @@ ShellRoot {
               width: parent.width
               spacing: Theme.padS
 
-              Text {
-                text: "Presets"
-                color: Theme.text
-                font.pointSize: Theme.fontL
-                font.bold: true
+              Row {
+                spacing: Theme.padS
+
+                Text {
+                  text: "Saved layouts"
+                  color: Theme.text
+                  font.pointSize: Theme.fontL
+                  font.bold: true
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                InfoDot {
+                  topic: "presets"
+                  anchors.verticalCenter: parent.verticalCenter
+                }
               }
 
               Text {
-                text: "Save the current arrangement, put it back later."
+                text: "Save how your windows are arranged now, and put them back later."
                 color: Theme.subtext
                 font.pointSize: Theme.fontS
                 width: parent.width
@@ -286,7 +354,7 @@ ShellRoot {
 
               CheckBox {
                 id: scopeAll
-                text: "every desktop"
+                text: "every desktop, not just this one"
                 font.pointSize: Theme.fontS
                 contentItem: Text {
                   text: scopeAll.text
@@ -294,6 +362,24 @@ ShellRoot {
                   font.pointSize: Theme.fontS
                   leftPadding: scopeAll.indicator.width + 4
                   verticalAlignment: Text.AlignVCenter
+                  wrapMode: Text.Wrap
+                }
+              }
+
+              Row {
+                spacing: 4
+
+                Text {
+                  text: "Saved into the nixos repo"
+                  color: Theme.disabledText
+                  font.pointSize: Theme.fontS - 1
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                InfoDot {
+                  topic: "presets.storage"
+                  size: 12
+                  anchors.verticalCenter: parent.verticalCenter
                 }
               }
 
@@ -394,5 +480,9 @@ ShellRoot {
         }
       }
     }
+
+    // Above everything, so an explanation opened from any row covers the whole window
+    // rather than being clipped inside the panel it was opened from.
+    ModalLayer {}
   }
 }

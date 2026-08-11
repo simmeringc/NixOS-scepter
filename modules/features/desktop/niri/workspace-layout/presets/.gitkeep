@@ -1,0 +1,5 @@
+# Saved workspace layouts live here as <name>.json, written by `wslayout capture`.
+# This directory is the real store: ~/.local/state/wslayout/presets is an
+# out-of-store symlink to it (workspace-layout.nix), so saving a preset writes
+# straight into the working tree and is version-controlled like the rest of the
+# config. Commit after saving one, or it is only on this disk.
