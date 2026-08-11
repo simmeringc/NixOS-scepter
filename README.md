@@ -119,7 +119,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
-│   │   ├── ai/                # buzz, grok-bot, claude/ (code, desktop, skills), voxtype/
+│   │   ├── ai/                # buzz, grok-bot, grok-build, claude/, voxtype/
 │   │   ├── network/           # tailscale, mosh, syncthing
 │   │   ├── services/          # self-hosted: immich, restic, rclone-media, backrest
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
