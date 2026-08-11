@@ -649,6 +649,13 @@ airlock status    # quarantine clocks and verdicts
 airlock report    # read the committed candidate review
 airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
 
+# Observe and replay the niri workspace layout (desktop/niri/workspace-layout/).
+# The bar mini-map and the observer window are both views of `show --json`:
+wslayout show             # the live layout as a tree (--json for the model both GUIs read)
+wslayout capture <name>   # save the active desktop's arrangement (--all for every desktop)
+wslayout restore <name>   # put it back (--dry-run prints the niri actions and changes nothing)
+wslayout gui              # the observer window (idempotent: raises an open one)
+
 # Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
 # reserve it for emergencies (see docs/security/update-security-plan_08-08-26.md):
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos

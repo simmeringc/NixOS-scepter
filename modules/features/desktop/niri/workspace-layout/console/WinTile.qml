@@ -1,0 +1,92 @@
+// One window in the lane map. Sized by its neighbours, not by itself: the parent
+// hands it a share of the row, so a tile's size on screen is its size on screen.
+// Clicking focuses the real window, which is the whole reason the map is worth
+// drawing rather than listing.
+import QtQuick
+import qs
+
+Rectangle {
+  id: root
+
+  property var win: ({})
+  property bool parked: false
+
+  readonly property string app: {
+    var a = (win && win.app) ? String(win.app) : "?";
+    // app_ids are reverse-DNS as often as not; the last segment is the name a person
+    // would use for it.
+    var dot = a.lastIndexOf(".");
+    return dot >= 0 && dot < a.length - 1 ? a.slice(dot + 1) : a;
+  }
+  readonly property bool focused: win && win.focused === true
+
+  radius: Theme.radius - 4
+  color: hover.containsMouse ? Theme.cardHi : Theme.card
+  border.color: focused ? Theme.accent : (win && win.urgent ? Theme.error : Theme.outline)
+  border.width: focused || (win && win.urgent) ? 2 : 1
+  opacity: parked ? 0.55 : 1
+  clip: true
+
+  Column {
+    anchors.fill: parent
+    anchors.margins: 6
+    spacing: 1
+
+    Text {
+      width: parent.width
+      text: root.app
+      color: Theme.text
+      font.pointSize: Theme.fontS
+      font.bold: true
+      elide: Text.ElideRight
+    }
+
+    Text {
+      width: parent.width
+      // Hidden rather than shrunk on a short tile: half a line of clipped text reads
+      // as a rendering fault, an absent line reads as a small tile.
+      visible: root.height > 42 && root.win && String(root.win.title || "") !== ""
+      text: root.win ? String(root.win.title || "") : ""
+      color: Theme.subtext
+      font.pointSize: Theme.fontS
+      elide: Text.ElideRight
+      maximumLineCount: root.height > 74 ? 2 : 1
+      wrapMode: Text.Wrap
+    }
+  }
+
+  // Size readout, bottom-right, only where there is room for it.
+  Text {
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    anchors.margins: 5
+    visible: root.height > 58 && root.win && root.win.w
+    text: root.win ? (root.win.w + "×" + root.win.h) : ""
+    color: Theme.disabledText
+    font.pointSize: Theme.fontS - 1
+  }
+
+  Rectangle {
+    // Floating windows sit outside the scrolling grid, so the map marks them rather
+    // than pretending they are part of a column.
+    visible: root.win && root.win.floating === true
+    anchors.top: parent.top
+    anchors.right: parent.right
+    anchors.margins: 5
+    width: 6
+    height: 6
+    radius: 3
+    color: Theme.accent
+  }
+
+  MouseArea {
+    id: hover
+    anchors.fill: parent
+    hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
+    onClicked: {
+      if (root.win && root.win.id !== undefined)
+        Store.focusWindow(root.win.id);
+    }
+  }
+}

@@ -1,0 +1,800 @@
+# wslayout: the data plane for observing and replaying niri workspace layouts.
+# Shipped by workspace-layout.nix as a writeShellApplication (which provides the
+# shebang, `set -euo pipefail`, and PATH from runtimeInputs), so neither appears here.
+#
+# Everything the observer knows is computed here, not in QML, for the same reason
+# Airlock splits this way: a shell command is testable from a terminal, a QML binding
+# is not. Both consumers (the standalone console and the Noctalia bar plugin) read the
+# same `wslayout show --json`, so there is exactly one definition of what the layout is.
+#
+# The model is built from niri's own IPC (`niri msg --json workspaces/windows/outputs`)
+# rather than Noctalia's CompositorService, because only niri reports
+# layout.pos_in_scrolling_layout, and the column/row grid IS the thing being observed.
+#
+# Desktop grouping is read from the niri-desktops plugin's settings (../niri-desktops/):
+# a lane named "desk:<label>·<n>" belongs to desktop <label>, an unprefixed lane belongs
+# to whichever desktop claimed it in foreignMembers, and "desk:<label>" with no lane
+# number is that desktop's ANCHOR, bookkeeping rather than a real lane. That file is
+# advisory: with the plugin off, every lane reads as loose and everything still works.
+#
+# Hidden desktops' lanes are parked on the Virtual-1 output (see niri-desktops.nix), so
+# any output named Virtual-* is reported parked=true. Nothing here ever moves a window
+# TO a parked output; that is the desktops plugin's business, and doing it from a
+# restore would strand the window off-screen.
+
+readonly STATE="${XDG_STATE_HOME:-$HOME/.local/state}/wslayout"
+readonly PRESETS="$STATE/presets"
+readonly DESK_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/plugins/sc-niri-desktops/settings.json"
+
+die() {
+  printf 'wslayout: %s\n' "$1" >&2
+  exit 1
+}
+
+need_niri() {
+  niri msg --json version >/dev/null 2>&1 || die "niri is not answering IPC (is this a niri session?)"
+}
+
+# Preset names become filenames, so keep them to a boring alphabet rather than escaping
+# a free-for-all. Rejecting is friendlier than silently mangling: the name is what the
+# user types back at `restore`.
+slug_ok() {
+  case "$1" in
+    "" | *[!A-Za-z0-9._-]* | .* ) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+preset_path() {
+  printf '%s/%s.json' "$PRESETS" "$1"
+}
+
+# ---------------------------------------------------------------- the live model
+
+# One jq program, shared by `show` and `capture`, so a preset is by construction the
+# same shape the observer displays. Emits:
+#   { stamp, outputs[], desktops[{label,display,active,lanes[]}], loose[lanes], stats }
+# and each lane carries columns[] (scrolling grid, sorted) plus floats[] (untiled).
+# shellcheck disable=SC2016  # this is a jq program; $ws/$wins/$cfg are jq variables
+readonly MODEL_JQ='
+  def parked: (. // "") | startswith("Virtual-");
+
+  # "desk:2·3" -> "2"; "desk:2" -> "2" (the anchor); anything else -> null.
+  def desk_of($n):
+    if ($n | type) != "string" then null
+    elif ($n | startswith("desk:") | not) then null
+    else ($n | ltrimstr("desk:")) as $r
+      | if ($r | contains("·")) then ($r | split("·") | .[0]) else $r end
+    end;
+
+  def is_anchor($n):
+    ($n | type) == "string" and ($n | startswith("desk:")) and (($n | contains("·")) | not);
+
+  def wrec: {
+    id: .id,
+    app: (.app_id // "?"),
+    title: (.title // ""),
+    pid: (.pid // null),
+    focused: (.is_focused // false),
+    floating: (.is_floating // false),
+    urgent: (.is_urgent // false),
+    col: (.layout.pos_in_scrolling_layout[0]? // null),
+    row: (.layout.pos_in_scrolling_layout[1]? // null),
+    w: (.layout.window_size[0]? // null),
+    h: (.layout.window_size[1]? // null)
+  };
+
+  ($cfg.foreignMembers // {}) as $foreign
+  | ($cfg.displayNames // {}) as $names
+  | ($cfg.laneOrder // {}) as $order
+  | ($cfg.activeDesktop // "") as $active
+
+  | ($ws | map(
+      . as $w
+      | ($wins | map(select(.workspace_id == $w.id)) | map(wrec)) as $mine
+      | (desk_of($w.name) // $foreign[$w.name // ""] // null) as $desk
+      | {
+          id: $w.id,
+          idx: $w.idx,
+          name: $w.name,
+          output: $w.output,
+          parked: ($w.output | parked),
+          active: ($w.is_active // false),
+          focused: ($w.is_focused // false),
+          urgent: ($w.is_urgent // false),
+          anchor: is_anchor($w.name),
+          desktop: $desk,
+          columns: ([$mine[] | select(.floating | not) | select(.col != null)]
+                    | group_by(.col) | sort_by(.[0].col)
+                    | map({ index: .[0].col, windows: (. | sort_by(.row // 0)) })),
+          floats: [$mine[] | select(.floating)],
+          count: ($mine | length)
+        }
+    )) as $lanes
+
+  # Lane order inside a desktop: the desktops plugin records an explicit order, so
+  # honour it and append anything it has not seen yet (a lane created since its last
+  # save) in niri idx order rather than dropping it.
+  | ([$lanes[] | select(.desktop != null) | .desktop] | unique) as $labels
+  | {
+      stamp: $stamp,
+      host: $host,
+      activeDesktop: $active,
+      outputs: ($outs | to_entries | map({
+        name: .key,
+        parked: (.key | parked),
+        width: (.value.logical.width // null),
+        height: (.value.logical.height // null),
+        scale: (.value.logical.scale // null)
+      }) | sort_by(.parked, .name)),
+      desktops: ($labels | map(. as $l | {
+        label: $l,
+        display: ($names[$l] // $l),
+        active: ($l == $active),
+        lanes: ([$lanes[] | select(.desktop == $l and (.anchor | not))] as $set
+                | (($order[$l] // [])
+                   | map(. as $n | ($set | map(select(.name == $n)) | .[0]))
+                   | map(select(. != null))) as $known
+                | ($known | map(.id)) as $seen
+                | $known + ($set | map(select(.id as $i | ($seen | index($i)) == null)) | sort_by(.idx))),
+        anchors: [$lanes[] | select(.desktop == $l and .anchor)]
+      })),
+      # niri keeps one empty workspace at the end of every output at all times. Those
+      # are scaffolding, not lanes anyone arranged, so an unnamed empty loose lane is
+      # dropped rather than listed as something to look at. A NAMED empty lane stays:
+      # someone named it, so it is deliberate and its emptiness is worth seeing.
+      loose: ([$lanes[] | select(.desktop == null)
+               | select((.name != null) or (.count > 0))] | sort_by(.output, .idx)),
+      stats: {
+        lanes: ([$lanes[] | select((.anchor | not) and ((.desktop != null) or (.name != null) or (.count > 0)))] | length),
+        windows: ($wins | length),
+        parked: ([$lanes[] | select(.parked and (.anchor | not) and ((.desktop != null) or (.name != null) or (.count > 0)))] | length)
+      }
+    }
+'
+
+live_model() {
+  need_niri
+  local ws wins outs cfg
+  ws=$(niri msg --json workspaces) || die "could not read workspaces"
+  wins=$(niri msg --json windows) || die "could not read windows"
+  outs=$(niri msg --json outputs) || die "could not read outputs"
+  cfg=$(cat "$DESK_SETTINGS" 2>/dev/null) || cfg=""
+  [ -n "$cfg" ] || cfg='{}'
+  # A corrupt or half-written plugin settings file must not take the observer down
+  # with it: fall back to "no desktop grouping" and carry on.
+  echo "$cfg" | jq -e . >/dev/null 2>&1 || cfg='{}'
+
+  jq -n \
+    --argjson ws "$ws" \
+    --argjson wins "$wins" \
+    --argjson outs "$outs" \
+    --argjson cfg "$cfg" \
+    --arg stamp "$(date -Is)" \
+    --arg host "$(uname -n)" \
+    "$MODEL_JQ"
+}
+
+# ---------------------------------------------------------------- human rendering
+
+# The tree `wslayout show` prints without --json. Deliberately plain text: it is the
+# thing you paste into a bug report, and it is how this was developed before any QML
+# existed.
+render_tree() {
+  jq -r '
+    def wline($w):
+      "     " + ($w.app | sub("^.*\\."; ""))
+      + (if ($w.title | length) > 0 then "  “" + ($w.title[0:46]) + "”" else "" end)
+      + (if $w.w then "  " + ($w.w | tostring) + "×" + ($w.h | tostring) else "" end)
+      + (if $w.focused then "  ●" else "" end);
+
+    def lane($l):
+      ["  " + (if $l.focused then "▸ " else "  " end)
+       + "lane " + ($l.idx | tostring)
+       + (if $l.name then "  " + $l.name else "" end)
+       + "  [" + $l.output + (if $l.parked then " parked" else "" end) + "]"
+       + "  " + ($l.count | tostring) + "w"]
+      + [ $l.columns[] | . as $c
+          | ("    col " + ($c.index | tostring)
+             + (if ($c.windows | length) > 1 then "  (" + ($c.windows | length | tostring) + " rows)" else "" end))
+          , ($c.windows[] | wline(.)) ]
+      + [ $l.floats[] | "    float" , wline(.) ]
+      | .[];
+
+    "workspace layout  \(.stamp)",
+    "",
+    ( .desktops[] | . as $d
+      | "desktop \(.label)" + (if .display != .label then "  (\(.display))" else "" end)
+        + (if .active then "   ← active" else "" end),
+        (.lanes[] | lane(.)),
+        "" ),
+    ( if (.loose | length) > 0 then
+        "unassigned lanes", (.loose[] | lane(.)), ""
+      else empty end ),
+    "\(.stats.lanes) lanes, \(.stats.windows) windows, \(.stats.parked) lanes parked"
+  '
+}
+
+# ---------------------------------------------------------------- presets
+
+# A preset is the live model plus a launch hint per window, narrowed to one desktop
+# unless --all. The hint is resolved at CAPTURE time, while the process is alive and
+# /proc still has its cmdline; resolving it at restore would be too late.
+#
+# argv from /proc wins over the .desktop file, which is the opposite of what a launcher
+# would do, and deliberate: `ghostty --gtk-single-instance=false -e btop` restores the
+# terminal running btop, while ghostty.desktop restores a bare shell. The whole point of
+# a layout preset is getting the SAME windows back, not the same applications. The
+# .desktop file is kept as the fallback for windows whose process is gone or unreadable
+# (another user's, or one that re-execs into something unrunnable).
+#
+# argv is stored as an array, not a shell string, so it reaches `niri msg action spawn`
+# as distinct arguments and no quoting question is ever asked.
+launch_hint() {
+  local app="$1" pid="$2"
+  local argv="null" desktop="null"
+
+  if [ -n "$pid" ] && [ "$pid" != "null" ] && [ -r "/proc/$pid/cmdline" ]; then
+    # NUL-delimited; jq -R/-s with a split is cleaner than fighting bash arrays here.
+    # A trailing empty field is normal (cmdline ends in NUL) and gets dropped.
+    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null \
+      | jq -R . | jq -s 'map(select(. != ""))' 2>/dev/null) || argv="null"
+    [ "$(echo "$argv" | jq 'length' 2>/dev/null || echo 0)" -gt 0 ] || argv="null"
+  fi
+
+  # Search the real XDG path rather than a guessed list: on this config most GUI apps
+  # come from Home Manager and land in /etc/profiles/per-user, which no hardcoded
+  # list would have guessed right.
+  local d file=""
+  local IFS=:
+  for d in ${XDG_DATA_DIRS:-/usr/share} "${XDG_DATA_HOME:-$HOME/.local/share}"; do
+    unset IFS
+    d="$d/applications"
+    [ -d "$d" ] || continue
+    if [ -f "$d/$app.desktop" ]; then
+      file="$d/$app.desktop"
+      break
+    fi
+    # StartupWMClass is the authoritative app_id <-> desktop link when the basename
+    # does not match (Electron apps, mostly).
+    local hit
+    hit=$(grep -ilx "StartupWMClass=$app" "$d"/*.desktop 2>/dev/null | head -1) || true
+    if [ -n "$hit" ]; then
+      file="$hit"
+      break
+    fi
+    IFS=:
+  done
+  unset IFS
+
+  if [ -n "$file" ]; then
+    desktop=$(jq -n --arg f "$(basename "$file" .desktop)" '$f')
+  fi
+
+  if [ "$argv" = "null" ] && [ "$desktop" = "null" ]; then
+    printf 'null\n'
+    return
+  fi
+  jq -n --argjson a "$argv" --argjson d "$desktop" '{argv: $a, desktop: $d}'
+}
+
+cmd_capture() {
+  local name="" scope="active"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --all) scope="all" ;;
+      --desktop) shift; scope="desktop:${1:-}" ;;
+      -*) die "unknown flag for capture: $1" ;;
+      *) if [ -z "$name" ]; then name="$1"; else die "capture takes one name"; fi ;;
+    esac
+    shift
+  done
+  [ -n "$name" ] || die "capture needs a name: wslayout capture <name>"
+  slug_ok "$name" || die "name must be [A-Za-z0-9._-] and not start with a dot: $name"
+
+  local model
+  model=$(live_model) || exit 1
+
+  local label
+  case "$scope" in
+    all) label="" ;;
+    active) label=$(echo "$model" | jq -r '.activeDesktop // ""') ;;
+    desktop:*) label="${scope#desktop:}" ;;
+  esac
+
+  # Narrow to the chosen desktop. An empty label means "everything", which is also the
+  # fallback when the desktops plugin is off and there is nothing to narrow by.
+  local narrowed
+  narrowed=$(echo "$model" | jq --arg l "$label" '
+    if $l == "" then .
+    else .desktops = [.desktops[] | select(.label == $l)] | .loose = []
+    end
+    | if (.desktops | length) == 0 and (.loose | length) == 0
+      then error("no lanes matched")
+      else . end
+  ') || die "nothing to capture (desktop '$label' has no lanes)"
+
+  # Attach launch hints. One pass over every window in the narrowed model.
+  local hints="{}"
+  local id app pid
+  while IFS=$'\t' read -r id app pid; do
+    [ -n "$id" ] || continue
+    local h
+    h=$(launch_hint "$app" "$pid")
+    hints=$(echo "$hints" | jq --arg id "$id" --argjson h "$h" '.[$id] = $h')
+  done < <(echo "$narrowed" | jq -r '
+    [.desktops[].lanes[], .loose[]]
+    | .[] | (.columns[].windows[], .floats[])
+    | "\(.id)\t\(.app)\t\(.pid // "")"
+  ')
+
+  mkdir -p "$PRESETS"
+  echo "$narrowed" | jq \
+    --arg name "$name" \
+    --arg scope "$label" \
+    --argjson hints "$hints" '
+      . as $m
+      | {
+          preset: $name,
+          scope: (if $scope == "" then "all" else $scope end),
+          saved: $m.stamp,
+          host: $m.host,
+          outputs: $m.outputs,
+          desktops: [$m.desktops[] | {
+            label, display,
+            lanes: [.lanes[] | {
+              name, idx, output, parked,
+              columns: [.columns[] | {
+                index,
+                windows: [.windows[] | . + {launch: ($hints[(.id|tostring)] // null)}]
+              }],
+              floats: [.floats[] | . + {launch: ($hints[(.id|tostring)] // null)}]
+            }]
+          }],
+          loose: [$m.loose[] | {
+            name, idx, output, parked,
+            columns: [.columns[] | {
+              index,
+              windows: [.windows[] | . + {launch: ($hints[(.id|tostring)] // null)}]
+            }],
+            floats: [.floats[] | . + {launch: ($hints[(.id|tostring)] // null)}]
+          }]
+        }
+    ' > "$(preset_path "$name")" || die "could not write preset"
+
+  local n
+  n=$(jq '[.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length' "$(preset_path "$name")")
+  printf 'saved "%s": %s windows%s\n' "$name" "$n" \
+    "$([ -n "$label" ] && printf ' from desktop %s' "$label" || printf ' (all desktops)')"
+}
+
+cmd_list() {
+  mkdir -p "$PRESETS"
+  if [ "${1:-}" = "--json" ]; then
+    # Read each file rather than globbing into jq, so one corrupt preset cannot take
+    # the whole list down with it.
+    local out="[]" f
+    for f in "$PRESETS"/*.json; do
+      [ -e "$f" ] || continue
+      local one
+      one=$(jq -c '{
+        preset, scope, saved, host,
+        windows: ([.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length),
+        lanes: ([.desktops[].lanes[], .loose[]] | length)
+      }' "$f" 2>/dev/null) || continue
+      out=$(echo "$out" | jq --argjson o "$one" '. + [$o]')
+    done
+    echo "$out" | jq 'sort_by(.saved) | reverse'
+    return
+  fi
+
+  # Built into a variable rather than piped straight into `column`: a pipeline runs
+  # its left side in a subshell, so a flag set in there never survives to the test.
+  local rows="" f line
+  for f in "$PRESETS"/*.json; do
+    [ -e "$f" ] || continue
+    line=$(jq -r '"\(.preset)\t\(.saved[0:16])\tdesktop \(.scope)\t\([.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length) windows"' "$f" 2>/dev/null) || continue
+    rows="$rows$line"$'\n'
+  done
+  if [ -z "$rows" ]; then
+    echo "no presets saved yet"
+  else
+    printf '%s' "$rows" | column -t -s$'\t'
+  fi
+}
+
+cmd_delete() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "delete needs a name"
+  slug_ok "$name" || die "bad name: $name"
+  local p
+  p=$(preset_path "$name")
+  [ -f "$p" ] || die "no such preset: $name"
+  rm -f "$p"
+  printf 'deleted "%s"\n' "$name"
+}
+
+# ---------------------------------------------------------------- restore
+
+# Actions are dispatched as ONE `niri msg action a ; niri msg action b ; ...` chain for
+# the reason niri-desktops learned the hard way: niri may process concurrent IPC
+# connections out of order, and a focus racing ahead of a move drags focus somewhere
+# nobody asked for. Strictly sequential, each applied before the next is sent.
+ACTIONS=()
+
+act() {
+  local q="" a
+  for a in "$@"; do
+    q="$q '${a//\'/\'\\\'\'}'"
+  done
+  ACTIONS+=("niri msg action$q")
+}
+
+flush_actions() {
+  [ "${#ACTIONS[@]}" -gt 0 ] || return 0
+  local script
+  script=$(printf '%s ; ' "${ACTIONS[@]}")
+  ACTIONS=()
+  if [ "$DRY" = 1 ]; then
+    printf '%s\n' "${script//' ; '/$'\n'}"
+    return 0
+  fi
+  sh -c "$script" >/dev/null 2>&1
+}
+
+# Preset windows are matched to live ones greedily: exact app_id+title first (so two
+# terminals each land where they belong), then app_id alone, never reusing a live
+# window. Heuristic on purpose. The alternative is refusing to restore anything whose
+# title drifted since capture, which for a terminal or a browser is always.
+cmd_restore() {
+  local name="" spawn=1
+  DRY=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --no-spawn) spawn=0 ;;
+      --dry-run) DRY=1 ;;
+      -*) die "unknown flag for restore: $1" ;;
+      *) if [ -z "$name" ]; then name="$1"; else die "restore takes one name"; fi ;;
+    esac
+    shift
+  done
+  [ -n "$name" ] || die "restore needs a name: wslayout restore <name>"
+  slug_ok "$name" || die "bad name: $name"
+  local p
+  p=$(preset_path "$name")
+  [ -f "$p" ] || die "no such preset: $name (try: wslayout list)"
+  need_niri
+
+  # Flatten the preset into placement targets, in the order they must be applied:
+  # by lane, then column index, then row. Parked lanes are dropped: a restore must
+  # never put a window on the hidden output.
+  local targets
+  targets=$(jq -c '
+    [ (.desktops[].lanes[], .loose[])
+      | select(.parked | not)
+      | . as $l
+      | ( ($l.columns[] | . as $c | ($c.windows | to_entries[]) | {
+              lane: $l.name, laneIdx: $l.idx, output: $l.output,
+              col: $c.index, row: (.key + 1),
+              app: .value.app, title: .value.title,
+              w: .value.w, h: .value.h, launch: .value.launch, floating: false
+            }),
+          ($l.floats[] | {
+              lane: $l.name, laneIdx: $l.idx, output: $l.output,
+              col: null, row: null,
+              app: .app, title: .title, w: .w, h: .h, launch: .launch, floating: true
+            }) )
+    ] | sort_by(.laneIdx, (.col // 999), (.row // 0))
+  ' "$p")
+
+  local total
+  total=$(echo "$targets" | jq 'length')
+  [ "$total" -gt 0 ] || die "preset \"$name\" has nothing placeable (all lanes parked?)"
+
+  # --- spawn missing apps first, then wait, so placement sees them ---------------
+  local live
+  live=$(niri msg --json windows)
+
+  local missing
+  missing=$(jq -n --argjson t "$targets" --argjson w "$live" '
+    # Greedy assignment: exact app+title, then app alone. Returns the targets that
+    # found no live window.
+    #
+    # `.used as $used` before the comprehension is load-bearing: inside [$w[] | ...]
+    # the input `.` is the WINDOW, so a bare .used reads a field the window does not
+    # have, every lookup returns null, and the same window gets handed to every
+    # target that wants its app. Bind it out here where `.` is still the accumulator.
+    reduce ($t[]) as $x ({used: [], missing: []};
+      .used as $used
+      | ( [$w[] | select((.app_id // "?") == $x.app)
+                | select(.id as $wid | ($used | index($wid)) == null)] ) as $pool
+      | ( ([$pool[] | select((.title // "") == $x.title)] | .[0]) // ($pool | .[0]) ) as $hit
+      | if $hit == null
+        then .missing += [$x]
+        else .used += [$hit.id]
+        end)
+    | .missing
+  ')
+
+  local nmissing
+  nmissing=$(echo "$missing" | jq 'length')
+
+  if [ "$spawn" = 1 ] && [ "$nmissing" -gt 0 ]; then
+    local spawned=0 skipped=0 i
+    # Each window's argv is read with its own jq call, one argument per NUL. Fiddlier
+    # than a single pass, but an argument containing a space or a newline (a window
+    # title, a path) survives verbatim, which no line-oriented split of a joined
+    # string does.
+    for i in $(seq 0 $((nmissing - 1))); do
+      local -a argv=()
+      local part
+      while IFS= read -r -d '' part; do
+        argv+=("$part")
+      done < <(echo "$missing" | jq -j --argjson i "$i" '
+        .[$i] as $m
+        | (if ($m.launch.argv // null) != null then $m.launch.argv
+           elif ($m.launch.desktop // null) != null then ["gtk-launch", $m.launch.desktop]
+           else [] end)
+        | .[] | (., "\u0000")')
+      if [ "${#argv[@]}" -gt 0 ]; then
+        act spawn -- "${argv[@]}"
+        spawned=$((spawned + 1))
+      else
+        skipped=$((skipped + 1))
+      fi
+    done
+
+    if [ "$spawned" -gt 0 ]; then
+      printf 'spawning %s missing window(s)\n' "$spawned"
+      flush_actions
+      # Wait for the window count to stop climbing rather than for a fixed sleep:
+      # apps start at wildly different speeds and a fixed wait is either a stall or
+      # a race. Give up after ~8s and place whatever arrived.
+      if [ "$DRY" = 0 ]; then
+        local before now stable=0 i
+        before=$(niri msg --json windows | jq 'length')
+        for i in $(seq 1 40); do
+          sleep 0.2
+          now=$(niri msg --json windows | jq 'length')
+          if [ "$now" = "$before" ]; then
+            stable=$((stable + 1))
+            if [ "$stable" -ge 4 ]; then break; fi
+          else
+            stable=0
+            before="$now"
+          fi
+        done
+      fi
+      live=$(niri msg --json windows)
+    fi
+    if [ "$skipped" -gt 0 ]; then
+      printf 'skipped %s window(s) with no known launch command\n' "$skipped"
+    fi
+  fi
+
+  # --- assign live windows to targets ------------------------------------------
+  local plan
+  plan=$(jq -n --argjson t "$targets" --argjson w "$live" '
+    reduce ($t[]) as $x ({used: [], plan: []};
+      .used as $used
+      | ( [$w[] | select((.app_id // "?") == $x.app)
+                | select(.id as $wid | ($used | index($wid)) == null)] ) as $pool
+      | ( ([$pool[] | select((.title // "") == $x.title)] | .[0]) // ($pool | .[0]) ) as $hit
+      | if $hit == null then .
+        else .used += [$hit.id] | .plan += [$x + {id: $hit.id}]
+        end)
+    | .plan
+  ')
+
+  local placed
+  placed=$(echo "$plan" | jq 'length')
+  [ "$placed" -gt 0 ] || die "no live windows matched preset \"$name\""
+
+  # --- ensure target lanes exist ------------------------------------------------
+  # A named lane that no longer exists is recreated by naming the trailing empty
+  # workspace on its output. niri always keeps one empty workspace at the end of every
+  # output, so there is always something to name; set-workspace-name acts on the
+  # focused workspace, hence the focus/name pair.
+  local existing focus_before ws_before
+  existing=$(niri msg --json workspaces)
+  ws_before=$(echo "$existing" | jq -r '[.[] | select(.is_focused)] | .[0].name // (.[0].idx | tostring) // ""')
+  focus_before=$(echo "$live" | jq -r '[.[] | select(.is_focused)] | .[0].id // ""')
+
+  local lane out
+  while IFS=$'\t' read -r lane out; do
+    [ -n "$lane" ] && [ "$lane" != "null" ] || continue
+    if ! echo "$existing" | jq -e --arg n "$lane" 'any(.[]; .name == $n)' >/dev/null; then
+      # Pick the trailing (empty) workspace on the right output and name it.
+      local target_idx
+      target_idx=$(echo "$existing" | jq -r --arg o "$out" '[.[] | select(.output == $o)] | max_by(.idx) | .idx // empty')
+      if [ -n "$target_idx" ]; then
+        act focus-monitor "$out"
+        act focus-workspace "$target_idx"
+        act set-workspace-name "$lane"
+        printf 'recreating lane %s on %s\n' "$lane" "$out"
+      fi
+    fi
+  done < <(echo "$plan" | jq -r '[.[] | {lane, output}] | unique | .[] | "\(.lane // "")\t\(.output)"')
+  flush_actions
+
+  # --- move every window to its lane, without dragging focus along ---------------
+  local id ref
+  while IFS=$'\t' read -r id ref; do
+    [ -n "$id" ] || continue
+    act move-window-to-workspace --window-id "$id" --focus false "$ref"
+  done < <(echo "$plan" | jq -r '.[] | "\(.id)\t\(.lane // (.laneIdx | tostring))"')
+  flush_actions
+
+  # --- flatten every target lane to one window per column ------------------------
+  # The build step below assumes each planned window starts as its own column. That
+  # holds for a window that was just moved in, but NOT for one that was already on its
+  # target lane stacked with another: moving a window to the workspace it is already on
+  # is not guaranteed to extract it from its column. Rather than rely on that, flatten
+  # explicitly first. expel-window-from-column peels the BOTTOM window of the focused
+  # column into a column of its own, so n-1 expels reduce any stack to singles.
+  #
+  # Re-queried rather than reusing $live: the move phase above has already changed
+  # which windows sit where, and flattening against the pre-move picture would miss
+  # stacks the move itself created.
+  local after_move
+  if [ "$DRY" = 1 ]; then
+    after_move="$live"
+  else
+    after_move=$(niri msg --json windows)
+  fi
+
+  local lane_ids
+  lane_ids=$(echo "$plan" | jq -c '[.[] | .id] | unique')
+  local topid extra
+  while IFS=$'\t' read -r topid extra; do
+    [ -n "$topid" ] || continue
+    for _ in $(seq 1 "$extra"); do
+      act focus-window --id "$topid"
+      act expel-window-from-column
+    done
+  done < <(jq -rn --argjson w "$after_move" --argjson ids "$lane_ids" '
+    # Columns (per workspace) that hold more than one window and contain at least one
+    # window this restore is about. Everything else is left alone: a restore should not
+    # rearrange windows the preset never mentioned.
+    [$w[] | select(.layout.pos_in_scrolling_layout != null)]
+    | group_by([.workspace_id, .layout.pos_in_scrolling_layout[0]])
+    | map(select(length > 1))
+    | map(select(any(.[]; .id as $wid | ($ids | index($wid)) != null)))
+    | .[]
+    | (sort_by(.layout.pos_in_scrolling_layout[1]) | .[0].id) as $top
+    | "\($top)\t\(length - 1)"
+  ')
+  flush_actions
+
+  # --- order the columns and rebuild multi-row columns ---------------------------
+  # move-column-to-index and consume-window-into-column both act on the FOCUSED
+  # column, so this is necessarily a focus-then-act loop. Columns are walked in
+  # ascending target order, so each one lands in a region already settled to its left.
+  #
+  # Per column: seat the top window at the target index FIRST, then bring each
+  # remaining window to the slot immediately right of it and fold it in. Seating
+  # first matters. Consuming before the column is placed leaves the merged column
+  # wherever it happened to be, and the later move has to guess an index in a
+  # layout whose column count has been shrinking underneath it.
+  local lanes
+  lanes=$(echo "$plan" | jq -c '[.[] | .lane] | unique | map(select(. != null))')
+  local ln
+  while read -r ln; do
+    [ -n "$ln" ] || continue
+    local col
+    while read -r col; do
+      [ -n "$col" ] || continue
+      local ids
+      ids=$(echo "$plan" | jq -r --arg l "$ln" --argjson c "$col" \
+        '[.[] | select(.lane == $l and .col == $c)] | sort_by(.row) | .[].id')
+      local first="" wid
+      while read -r wid; do
+        [ -n "$wid" ] || continue
+        if [ -z "$first" ]; then
+          first="$wid"
+          act focus-window --id "$first"
+          act move-column-to-index "$col"
+        else
+          act focus-window --id "$wid"
+          act move-column-to-index "$((col + 1))"
+          act focus-window --id "$first"
+          act consume-window-into-column
+        fi
+      done <<< "$ids"
+    done < <(echo "$plan" | jq -r --arg l "$ln" '[.[] | select(.lane == $l and .col != null) | .col] | unique | sort | .[]')
+  done < <(echo "$lanes" | jq -r '.[]')
+  flush_actions
+
+  # --- sizes ---------------------------------------------------------------------
+  # Widths are per column, heights per window. Both are best-effort: a window with a
+  # size hint niri cannot satisfy just keeps the size it has.
+  local wid w h
+  while IFS=$'\t' read -r wid w h; do
+    [ -n "$wid" ] || continue
+    if [ "$w" != "null" ] && [ -n "$w" ]; then
+      act set-window-width --id "$wid" "$w"
+    fi
+    if [ "$h" != "null" ] && [ -n "$h" ]; then
+      act set-window-height --id "$wid" "$h"
+    fi
+  done < <(echo "$plan" | jq -r '.[] | "\(.id)\t\(.w // "null")\t\(.h // "null")"')
+  flush_actions
+
+  # --- put focus back where it started -------------------------------------------
+  if [ -n "$focus_before" ] && [ "$focus_before" != "null" ]; then
+    act focus-window --id "$focus_before"
+  elif [ -n "$ws_before" ]; then
+    act focus-workspace "$ws_before"
+  fi
+  flush_actions
+
+  local unmatched=$((total - placed))
+  printf 'restored "%s": placed %s of %s window(s)%s\n' "$name" "$placed" "$total" \
+    "$([ "$unmatched" -gt 0 ] && printf ', %s unmatched' "$unmatched" || true)"
+}
+
+# ---------------------------------------------------------------- gui
+
+# Idempotent, same contract as `airlock gui`: raise the console if one is already
+# running rather than starting a second.
+#
+# Quickshell's own instance registry answers "is it open", NOT pgrep. A `pgrep -f` for
+# the command line also matches any shell that merely MENTIONS it, including the one
+# running the check, so the console would look permanently open and never start. (Not
+# theoretical: the same pattern killed this script's own shell during development.)
+cmd_gui() {
+  command -v qs >/dev/null 2>&1 || die "quickshell (qs) not on PATH; is this feature switched in?"
+  if qs -c wslayout-console list 2>/dev/null | grep -q 'Process ID:'; then
+    local id=""
+    if command -v niri >/dev/null 2>&1; then
+      id=$(niri msg --json windows 2>/dev/null \
+        | jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Workspace Layout") | .id) // empty' 2>/dev/null || true)
+    fi
+    if [ -n "$id" ]; then
+      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
+      echo "wslayout: console already open (raised)"
+    else
+      echo "wslayout: console already running"
+    fi
+    return 0
+  fi
+  exec qs -c wslayout-console
+}
+
+# ---------------------------------------------------------------- entry
+
+usage() {
+  cat <<'EOF'
+wslayout - observe and replay niri workspace layouts
+
+  wslayout show [--json]              print the live layout (tree, or the raw model)
+  wslayout capture <name> [--all]     save the active desktop as a preset (--all: everything)
+                       [--desktop L]  save desktop L instead
+  wslayout list [--json]              list saved presets
+  wslayout restore <name> [--dry-run] replay a preset (--no-spawn: place only what is open)
+                          [--no-spawn]
+  wslayout delete <name>              remove a preset
+  wslayout gui                        open the observer window (raises an existing one)
+
+Presets live in ${XDG_STATE_HOME:-~/.local/state}/wslayout/presets.
+EOF
+}
+
+DRY=0
+case "${1:-show}" in
+  show)
+    shift || true
+    if [ "${1:-}" = "--json" ]; then
+      live_model
+    else
+      live_model | render_tree
+    fi
+    ;;
+  capture) shift; cmd_capture "$@" ;;
+  list)    shift; cmd_list "$@" ;;
+  restore) shift; cmd_restore "$@" ;;
+  delete)  shift; cmd_delete "$@" ;;
+  gui)     shift; cmd_gui "$@" ;;
+  -h | --help | help) usage ;;
+  *) die "unknown command: $1 (try --help)" ;;
+esac
