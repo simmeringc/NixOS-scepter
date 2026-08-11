@@ -393,11 +393,18 @@ Phases 1-5).
 - **Phase 3, OpenSnitch (LANDED, tuned live):** `security/opensnitch.nix`, fail-open
   daemon + a precedence allow-loopback rule (localhost never prompts). First activation
   with no rules flooded prompts (incl. immich's own ::1 traffic), so after live use the
-  host was set to `my.security.opensnitch.mode = "log-only"`: the daemon still
-  allows+logs but the tray UI does not autostart, so no popups; launch `opensnitch-ui`
-  on demand to review or add rules. ProcMonitorMethod = proc (ebpf is the live tune-up).
-  On the record: log-only + fail-open is visibility, not enforcement; if the prompt
-  workflow is ever wanted back, flip mode to "prompt" and allow apps as they appear.
+  host was set to `my.security.opensnitch.mode = "log-only"`. That mode controls exactly
+  one thing: whether the tray UI autostarts. It is not a daemon setting, and the daemon
+  adopts the GUI's default action for as long as a GUI is connected, so opening a window
+  is what makes this host interactive. Launch it with `opensnitch-gui`, never
+  `opensnitch-ui` directly: the wrapper pins the GUI to allow (a GUI defaulting to deny
+  silently turns the fail-open daemon fail-closed, and prompts nobody answers become real
+  blocks), forces Qt onto xcb (the prompt dialog reads `QCursor.pos()`, which Wayland
+  does not report, and the AttributeError kills the GUI on the first prompt), and scales
+  the UI to the output (Qt renders at native pixels under xwayland-satellite).
+  ProcMonitorMethod = proc (ebpf is the live tune-up). On the record: log-only +
+  fail-open is visibility, not enforcement; if the prompt workflow is ever wanted back,
+  flip mode to "prompt" and allow apps as they appear.
 - **Phase 4, detection (LANDED):** `security/osquery.nix` (persistence query pack),
   `security/auditd.nix` (trimmed rules + LAUREL, wired via `my.security.auditd.laurel`
   behind a small overlay that fixes laurel's 0.7.3 bindgen break against linux-7.1 UAPI
