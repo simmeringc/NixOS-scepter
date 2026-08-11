@@ -104,6 +104,11 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
+        # Pad the tray capsule so the programs showing a tray icon read as one group,
+        # matching the padding every other bar capsule already has.
+        # See desktop/niri/noctalia-tray-group/.
+        my.desktop.niri.trayGroup.enable = true;
+
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.
