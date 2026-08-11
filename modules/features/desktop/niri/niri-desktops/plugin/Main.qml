@@ -1698,15 +1698,15 @@ Item {
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
 
-              // Exempt while editing: the pill hugs what you type, and easing every
-              // keystroke reads as rubber.
-              Behavior on implicitWidth {
-                enabled: !pill.editing
-                NumberAnimation {
-                  duration: Style.animationFast
-                  easing.type: Easing.OutQuad
-                }
-              }
+              // NOT animated, unlike the lane pill's width. This pill's implicitWidth is
+              // the head of a chain that ends at a layer surface: pill -> pillRow ->
+              // capsule -> stripWindow.implicitWidth. Easing it asked the compositor for
+              // a new surface size on every frame of the transition, which is a
+              // reconfigure round trip each time, and the "expansion" arrived visibly
+              // behind the pointer. The lane pills can afford the same easing because
+              // they animate inside ONE fullscreen surface that never resizes - the same
+              // split the lane-label header describes. Snapping costs one reconfigure per
+              // hover and reads as instant, which is what a hover affordance should be.
               // While editing the pill reads as a text field: recessed surface + accent
               // ring, same treatment as the bar pill's editor.
               color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : Color.mSurfaceVariant))
@@ -1721,15 +1721,10 @@ Item {
                 // centred in what is left rather than under the X. Closed, the offset is
                 // zero and the label sits centred in the pill as it always did. Rides the
                 // width's easing so the two do not disagree mid-open.
+                // Snaps with the pill for the reason above: easing this while the width
+                // jumps would leave the label sliding after a pill that already arrived.
                 anchors.horizontalCenterOffset: pill.hovered ? -(pill.closeSlot + Style.marginS) / 2 : 0
                 visible: !pill.editing
-
-                Behavior on anchors.horizontalCenterOffset {
-                  NumberAnimation {
-                    duration: Style.animationFast
-                    easing.type: Easing.OutQuad
-                  }
-                }
                 text: root.displayLabel(pill.modelData)
                 color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
               }
