@@ -2424,8 +2424,13 @@ Item {
           // Hovered covers the close button too, so sliding onto the X does not dismiss
           // the thing under the cursor.
           readonly property bool hovered: laneMouse.containsMouse || laneCloseMouse.containsMouse
-          // The desktop pill's proportion, applied to the workspace unit.
-          readonly property real closeSlot: Math.round(laneLabels.pillH * 0.68)
+          // The desktop pill's close button, at its size, not this pill's proportion of
+          // its own smaller unit. The X is one control in two places, so it is one size
+          // in both; taking 0.68 of the workspace unit instead made the lane button
+          // visibly the smaller sibling (13px against 17px at default density and a 0.75
+          // pillSize). Clamped to the pill height, which only bites at pillSize values
+          // low enough that the desktop button would otherwise hang out of the pill.
+          readonly property real closeSlot: Math.min(Math.round(root.desktopUnit(laneLabels.modelData.name) * 0.68), laneLabels.pillH)
 
           // Exactly the lanes niri itself draws: it culls any workspace whose rect does
           // not intersect the output. The label is welded to its own lane's top edge, so
