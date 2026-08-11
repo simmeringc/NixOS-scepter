@@ -7,11 +7,12 @@
 # is the CPU/memory tile; Brightness is the display control.
 #
 # Only the TAIL is declared. Everything to the left of NotificationHistory keeps whatever
-# order it has, which is what lets this coexist with the widget modules that pin
-# themselves to right[0] and would otherwise fight a whole-cluster declaration: the
-# privacy dot (security/privacy-indicator/), the backup status and desktops widgets
-# (desktop/niri/), airlock (security/airlock/), and the keybind cheatsheet each prepend
-# only themselves, and none of them is in the run below.
+# order it has, which is what lets this coexist with the widget modules that place
+# themselves and would otherwise fight a whole-cluster declaration: the privacy dot
+# (security/privacy-indicator/), the backup status and desktops widgets (desktop/niri/),
+# airlock (security/airlock/), and the keybind cheatsheet each prepend only themselves,
+# and the tray (niri-tray.nix) anchors only itself beside the privacy dot. None of them is
+# in the run below.
 #
 # Widget PLACEMENT is app-managed everywhere else in this repo — niri-clock.nix declares
 # the Clock's settings and deliberately declines to create or move the widget. This module
@@ -127,6 +128,7 @@
               "noctalia-airlock.service"
               "noctalia-niri-desktops.service"
               "noctalia-cheatsheet.service"
+              "noctalia-tray.service"
             ];
           };
           Install.WantedBy = [ "noctalia-shell.service" ];
