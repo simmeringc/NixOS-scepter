@@ -1673,9 +1673,12 @@ Item {
               // stack, so the top one steals containsMouse from the one below and the
               // pill would drop its hover colour the moment the pointer reached the X.
               readonly property bool hovered: pillMouse.containsMouse || closeMouse.containsMouse
-              // Room for the X, reserved whether or not it is showing. If the space
-              // appeared with the button, every pill the pointer crossed would widen and
-              // shove the rest of the strip sideways.
+              // Room for the X, taken only while the button is showing. It used to be
+              // reserved permanently to stop the strip shifting as the pointer crossed
+              // it; the shift is fine once it is eased, and the permanent version left
+              // every pill carrying a gap for a button that was not there. A pill only
+              // ever grows to the RIGHT, so the pills it pushes move away from the
+              // pointer and the one under it keeps its hover.
               readonly property real closeSlot: Math.round(implicitHeight * 0.68)
 
               // The desktop unit, same as BarWidget.qml's pill: capsule height, label
@@ -1683,9 +1686,19 @@ Item {
               // came out taller than the bar pill showing the same desktop.
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + Style.marginS + closeSlot) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + (hovered ? Style.marginS + closeSlot : 0)) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
+
+              // Exempt while editing: the pill hugs what you type, and easing every
+              // keystroke reads as rubber.
+              Behavior on implicitWidth {
+                enabled: !pill.editing
+                NumberAnimation {
+                  duration: Style.animationFast
+                  easing.type: Easing.OutQuad
+                }
+              }
               // While editing the pill reads as a text field: recessed surface + accent
               // ring, same treatment as the bar pill's editor.
               color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : Color.mSurfaceVariant))
@@ -1696,12 +1709,19 @@ Item {
                 id: pillLabel
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
-                // Centred in what is left once the close slot and its gap are taken, not
-                // in the pill: centring on the whole pill would push the label right and
-                // leave the reserved space reading as a lopsided margin. With this the
-                // row is marginM | label | marginS | X | marginM - even ends.
-                anchors.horizontalCenterOffset: -(pill.closeSlot + Style.marginS) / 2
+                // Slides left by half the slot as the pill opens, keeping the label
+                // centred in what is left rather than under the X. Closed, the offset is
+                // zero and the label sits centred in the pill as it always did. Rides the
+                // width's easing so the two do not disagree mid-open.
+                anchors.horizontalCenterOffset: pill.hovered ? -(pill.closeSlot + Style.marginS) / 2 : 0
                 visible: !pill.editing
+
+                Behavior on anchors.horizontalCenterOffset {
+                  NumberAnimation {
+                    duration: Style.animationFast
+                    easing.type: Easing.OutQuad
+                  }
+                }
                 text: root.displayLabel(pill.modelData)
                 color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
               }
@@ -2424,15 +2444,25 @@ Item {
           // alone left the pill short by the prefix. The row is centred, so it burst out
           // of both ends - index outside on the left, the name and its selection
           // outside on the right.
-          // The close slot is reserved PERMANENTLY, not on hover, and the label is
-          // offset by half of it to stay centred in what is left - both copied from the
-          // desktop pill. Widening under the cursor would make every label in the column
-          // twitch as the pointer crossed it, which is the same "loose furniture" the
-          // no-Behavior-on-y note above refuses. Not reserved while editing (the X is
-          // hidden then) and never on the spare, whose "+" owns the whole pill.
-          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (isSpare ? 0 : closeSlot)) + laneLabels.pillH * 0.6)
+          // The close slot is taken only while hovered, and the pill eases into it.
+          // Reserving it permanently held the geometry still but left every lane wearing
+          // a lopsided gap for a button that was not there. The pill grows rightward off
+          // a fixed left edge, so the pointer stays inside the pill it just widened and
+          // there is no hover flutter. Not taken while editing (the X is hidden then),
+          // and never on the spare, whose "+" owns the whole pill.
+          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (hovered && !isSpare ? closeSlot : 0)) + laneLabels.pillH * 0.6)
           height: laneLabels.pillH
           radius: Style.radiusM
+
+          // Editing is exempt: the pill tracks what you type, and easing every keystroke
+          // reads as rubber.
+          Behavior on width {
+            enabled: !lanePill.editing
+            NumberAnimation {
+              duration: Style.animationFast
+              easing.type: Easing.OutQuad
+            }
+          }
 
           // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
           // primary for the selected lane, secondary for the rest. While editing the
@@ -2508,10 +2538,18 @@ Item {
             id: laneLabel
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            // Centre in the space left of the reserved close slot, so the label does not
-            // sit under the X. The spare has no slot, so it centres on the whole pill.
-            anchors.horizontalCenterOffset: lanePill.isSpare ? 0 : -lanePill.closeSlot / 2
+            // Slides left by half the slot as the pill opens, so the label stays centred
+            // in what is left rather than sitting under the X. Rides the same easing as
+            // the width, or the two would visibly disagree mid-open.
+            anchors.horizontalCenterOffset: (lanePill.hovered && !lanePill.isSpare) ? -lanePill.closeSlot / 2 : 0
             visible: !lanePill.editing
+
+            Behavior on anchors.horizontalCenterOffset {
+              NumberAnimation {
+                duration: Style.animationFast
+                easing.type: Easing.OutQuad
+              }
+            }
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
             pointSize: laneLabels.pillFont
