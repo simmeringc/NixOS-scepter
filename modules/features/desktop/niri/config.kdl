@@ -101,13 +101,17 @@ binds {
     // GUI file manager (desktop/thunar.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "thunar"; }
 
-    // App launcher (program/command palette) and lock via Noctalia IPC. The target/action
-    // names are from Noctalia's IPC surface; confirm them with `noctalia-shell ipc show`
-    // against a running instance and adjust if the packaged 4.7.7 differs. These strings only
-    // affect runtime, not validation. Mod+Space is the searchable launcher (Spotlight-style);
-    // Mod+D is the niri overview (under Overview & System below).
+    // App launcher (program/command palette) and lock via Noctalia IPC. Every verb here is
+    // checked against `noctalia-shell ipc show` on the running 4.7.7. That check matters:
+    // a wrong verb is not an error you ever see. niri spawns the command, the CLI prints
+    // "Function not found." to a terminal nobody is reading and still exits 0, so the key
+    // is simply dead. lockScreen took "toggle" for exactly that reason - the target only
+    // has lock(), and Mod+L did nothing at all until 2026-08-10. Unlike lockScreen, the
+    // launcher target does have toggle().
+    // Mod+Space is the searchable launcher (Spotlight-style); Mod+D is the niri overview
+    // (under Overview & System below).
     Mod+Space hotkey-overlay-title="App Launcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
-    Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "toggle"; }
+    Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
     // Clipboard history popup (Maccy equivalent). Alt+Super+C by preference (moved off
     // Maccy's Cmd+Shift+C default chord). Backed by cliphist + wl-clipboard from
     // niri-clipboard.nix; enable it once in Noctalia Settings -> Launcher -> Clipboard,
