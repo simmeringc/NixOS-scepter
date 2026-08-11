@@ -104,6 +104,11 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
+        # Lock screen clock: floated left above the password, in the same format the bar
+        # uses, instead of the stock stacked 24-hour block in the header card's corner.
+        # See desktop/niri/noctalia-lock-clock/.
+        my.desktop.niri.lockClock.enable = true;
+
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
         # macKeys supersedes the keyd-based capsHyper and turns it off (two evdev grabbers would
         # fight): xremap does the same Caps->Hyper remap PLUS Super+C/V/Shift+V/X/A/Z -> Ctrl+...

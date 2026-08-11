@@ -1,0 +1,178 @@
+Move the lock screen's clock out of the header card and reformat it to match the bar.
+
+Stock, the clock is a 90x90 slot at the right end of the header card, rendering
+Settings.data.general.clockFormat with clockStyle "custom". That default is "hh\nmm":
+zero-padded 24-hour hours stacked over minutes. It reads as military time, and no
+setting fixes it, because a 12-hour string with seconds does not fit the box it is
+drawn in - reformatting alone would wrap or clip it.
+
+1. LockScreenHeader.qml drops the clock slot and all three of its styles (analog,
+digital, custom). The card keeps identity only: avatar, greeting, date. The trailing
+spacer stays, so the remaining content stays packed against the card's left edge
+rather than being centred inside the card's 500px minimum width.
+
+2. LockScreen.qml gains a floated clock, left-aligned in the empty band above the
+password input. It prints "ddd MMM dd  h:mm:ss AP", which is character-for-character
+the format niri-clock.nix pins on the bar's Clock widget, so the desktop and the lock
+screen spell the time the same way. It ticks on its own 1s timer, matching the
+header's, rather than binding Time.now and repainting every frame.
+
+The clock is drawn twice, the lower copy offset 2px in translucent shadow. That is not
+decoration: lockScreenBlur and lockScreenTint both default to 0, so this text can land
+on an undimmed wallpaper of any brightness, and the shadow keeps it legible without
+forcing a scrim over the whole background.
+
+Written against noctalia-shell 4.7.7. A nixpkgs bump that moves these files fails the
+build loudly, which is the intended failure mode.
+
+diff --color -u -r a/Modules/LockScreen/LockScreenHeader.qml b/Modules/LockScreen/LockScreenHeader.qml
+--- a/Modules/LockScreen/LockScreenHeader.qml
++++ b/Modules/LockScreen/LockScreenHeader.qml
+@@ -127,70 +127,12 @@
+       }
+     }
+ 
+-    // Spacer to push time to the right
++    // Trailing spacer. The clock used to sit after it, pinned to the card's right edge
++    // in a 90x90 box; it now floats left above the password (LockScreen.qml), so this
++    // just keeps the avatar and the greeting packed against the card's left edge
++    // instead of letting the RowLayout centre them in the 500px minimum width.
+     Item {
+       Layout.fillWidth: true
+     }
+-
+-    // Clock
+-    Item {
+-      Layout.preferredWidth: Settings.data.general.clockStyle === "analog" ? 70 : (Settings.data.general.clockStyle === "custom" ? 90 : 70)
+-      Layout.preferredHeight: Settings.data.general.clockStyle === "analog" ? 70 : (Settings.data.general.clockStyle === "custom" ? 90 : 70)
+-      Layout.alignment: Qt.AlignVCenter
+-
+-      // Analog Clock
+-      NClock {
+-        anchors.centerIn: parent
+-        width: 70
+-        height: 70
+-        visible: Settings.data.general.clockStyle === "analog"
+-        now: root.currentTime
+-        clockStyle: "analog"
+-        backgroundColor: "transparent"
+-        clockColor: Color.mOnSurface
+-        secondHandColor: Color.mPrimary
+-      }
+-
+-      // Digital Clock (Standard)
+-      NClock {
+-        anchors.centerIn: parent
+-        width: 70
+-        height: 70
+-        visible: Settings.data.general.clockStyle === "digital"
+-        now: root.currentTime
+-        clockStyle: "digital"
+-        showProgress: true
+-        progressColor: Color.mPrimary
+-        backgroundColor: "transparent"
+-        clockColor: Color.mOnSurface
+-        hoursFontSize: Style.fontSizeL
+-        minutesFontSize: Style.fontSizeL
+-        hoursFontWeight: Style.fontWeightBold
+-        minutesFontWeight: Style.fontWeightBold
+-      }
+-
+-      // Custom Clock (Stacked)
+-      ColumnLayout {
+-        anchors.centerIn: parent
+-        width: parent.width
+-        visible: Settings.data.general.clockStyle === "custom"
+-        spacing: -3
+-
+-        Repeater {
+-          model: I18n.locale.toString(root.currentTime, (Settings.data.general.clockFormat || "hh\\nmm").replace(/\\n/g, "\n")).split("\n")
+-          NText {
+-            text: modelData
+-            pointSize: Style.fontSizeL
+-            font.weight: Style.fontWeightBold
+-            color: Color.mOnSurface
+-            wrapMode: Text.WordWrap
+-            horizontalAlignment: Text.AlignHCenter
+-            Layout.alignment: Qt.AlignHCenter
+-            Layout.maximumWidth: parent.width
+-            Layout.fillWidth: true
+-          }
+-        }
+-      }
+-    }
+   }
+ }
+diff --color -u -r a/Modules/LockScreen/LockScreen.qml b/Modules/LockScreen/LockScreen.qml
+--- a/Modules/LockScreen/LockScreen.qml
++++ b/Modules/LockScreen/LockScreen.qml
+@@ -142,11 +142,68 @@
+                   }
+                 }
+ 
+-                // Header with avatar, welcome, time, date
++                // Header with avatar, welcome, date
+                 LockScreenHeader {
+                   id: headerComponent
+                 }
+ 
++                // Floated clock. The header card carries identity - avatar, greeting,
++                // date - and this carries the time, in the bar Clock widget's exact
++                // format so the desktop and the lock screen spell it the same way.
++                //
++                // It is here rather than in the header because the header's clock slot
++                // is a 90x90 box holding a stacked hh/mm block, which is why the stock
++                // clock reads as 24-hour: no setting reformats it without also
++                // resizing that box. Left-aligned in the empty band above the password
++                // instead, which is dead space on a lock screen otherwise.
++                Item {
++                  id: floatingClock
++
++                  // Own 1s tick, matching the header's. Time.now would repaint every
++                  // frame for a display that changes once a second.
++                  property date now: new Date()
++
++                  Timer {
++                    interval: 1000
++                    running: true
++                    repeat: true
++                    onTriggered: floatingClock.now = new Date()
++                  }
++
++                  readonly property string label: I18n.locale.toString(now, "ddd MMM dd  h:mm:ss AP")
++
++                  anchors.left: parent.left
++                  anchors.leftMargin: 80 * Style.uiScaleRatio
++                  anchors.bottom: parent.bottom
++                  // Clear of everything the panel stacks at the bottom: the password
++                  // input sits 316 up, the info/error/countdown toasts 360 up and 50
++                  // tall. This leaves a gap under the clock rather than crowding them.
++                  anchors.bottomMargin: 470 * Style.uiScaleRatio
++                  implicitWidth: clockText.implicitWidth
++                  implicitHeight: clockText.implicitHeight
++
++                  // Drop shadow, not decoration: lockScreenBlur and lockScreenTint both
++                  // default to 0, so this text can land on an undimmed wallpaper of any
++                  // brightness. The offset copy underneath keeps it legible there
++                  // without forcing a scrim over the whole background.
++                  NText {
++                    x: 2
++                    y: 2
++                    text: floatingClock.label
++                    pointSize: Style.fontSizeXXXL * 1.5
++                    font.weight: Style.fontWeightBold
++                    color: Qt.alpha(Color.mShadow, 0.55)
++                  }
++
++                  NText {
++                    id: clockText
++                    text: floatingClock.label
++                    pointSize: Style.fontSizeXXXL * 1.5
++                    font.weight: Style.fontWeightBold
++                    color: Color.mOnSurface
++                  }
++                }
++
+                 // Info notification
+                 Rectangle {
+                   width: infoRowLayout.implicitWidth + Style.marginXL * 1.5
