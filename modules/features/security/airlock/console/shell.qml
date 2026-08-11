@@ -20,6 +20,19 @@ ShellRoot {
     minimumSize.height: 600
     color: Theme.bgDeep
 
+    // Closing the window ends the process. Quickshell does not do this for you: the
+    // titlebar X leaves the instance running with no window, and because `airlock gui`
+    // asks Quickshell's instance registry whether a console is open, the next launch
+    // reports "already running" and raises nothing. The console then appears to stop
+    // opening, permanently, until the stray process is killed.
+    //
+    // Not theoretical: this was found as a live zombie that had been running six hours
+    // with zero windows, having eaten every `airlock gui` since.
+    //
+    // The signal is `closed`; closing does not clear `visible`, so a visibility handler
+    // never fires.
+    onClosed: Qt.quit()
+
     readonly property var pages: [
       { key: "overview", label: "Overview" },
       { key: "updates", label: "Updates" },
@@ -59,7 +72,7 @@ ShellRoot {
           if (Modals.open)
             Modals.pop();
           else
-            Quickshell.quit();
+            Qt.quit();
           event.accepted = true;
           return;
         }
@@ -71,7 +84,7 @@ ShellRoot {
         if (Modals.open)
           return; // navigation belongs to the page underneath, not the dialog
         if (event.key === Qt.Key_Q) {
-          Quickshell.quit();
+          Qt.quit();
           event.accepted = true;
         } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
           win.step(1);
