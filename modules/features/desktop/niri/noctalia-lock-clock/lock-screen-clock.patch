@@ -1,4 +1,7 @@
-Print the time on the lock screen's existing date line, in the bar's format.
+Lock screen: put the time on the header card's date line, and clear the clutter above
+the password.
+
+1. The time, in the bar's format.
 
 Stock, the header card prints the date on one line and leaves the time to a separate
 90x90 slot at the card's right edge. That slot renders Settings.data.general.clockFormat
@@ -11,16 +14,33 @@ The card already had somewhere to put it. The date line now prints
 bar's Clock widget, so the desktop and the lock screen spell the moment the same way —
 and the clock slot goes, along with all three of its styles (analog, digital, custom).
 
-Two details:
+The line reads currentTime rather than currentDate: the date ticks on a 60s timer, and
+seconds driven by it would sit visibly frozen. The header's trailing spacer stays, or the
+RowLayout centres the avatar and greeting inside the card's 500px minimum width instead
+of packing them against its left edge.
 
-- The line reads currentTime rather than currentDate. The date ticks on a 60s timer, and
-seconds driven by it would sit visibly frozen; currentTime is the header's 1s timer.
+2. The battery, keyboard-layout and caps-lock indicators, in both modes.
 
-- The trailing spacer stays. Without it the RowLayout centres the avatar and the greeting
-inside the card's 500px minimum width instead of packing them against its left edge.
+On this machine the only power supply is a Logitech HID++ receiver, so the "battery"
+readout was the MOUSE's charge presented as though it were the system's. The layout and
+caps-lock readouts are noise on a single-layout desktop. Both the full-mode column and
+the compact-mode container are removed, so they are gone in either mode rather than
+lying in wait behind a settings toggle.
 
-Written against noctalia-shell 4.7.7. A nixpkgs bump that moves this file fails the build
-loudly, which is the intended failure mode.
+LockScreenPanel keeps its now-unused batteryIndicator and keyboardLayout required
+properties, and LockScreen.qml keeps passing them. That is deliberate: it holds the
+patch to one file and leaves the wiring intact for a future version that wants them.
+
+3. The gap that left.
+
+Those indicators shared the "top info row" with media and weather, both already
+conditional. With the column gone, a desktop with nothing playing and no weather fix had
+65px of blank card sitting directly above the password. The row now collapses when it
+has nothing to show — Layouts skip invisible items — and the card's height subtracts the
+row plus its spacing to match.
+
+Written against noctalia-shell 4.7.7. A nixpkgs bump that moves these files fails the
+build loudly, which is the intended failure mode.
 
 diff --color -u -r a/Modules/LockScreen/LockScreenHeader.qml b/Modules/LockScreen/LockScreenHeader.qml
 --- a/Modules/LockScreen/LockScreenHeader.qml
@@ -122,3 +142,224 @@ diff --color -u -r a/Modules/LockScreen/LockScreenHeader.qml b/Modules/LockScree
 -    }
    }
  }
+diff --color -u -r a/Modules/LockScreen/LockScreenPanel.qml b/Modules/LockScreen/LockScreenPanel.qml
+--- a/Modules/LockScreen/LockScreenPanel.qml
++++ b/Modules/LockScreen/LockScreenPanel.qml
+@@ -113,104 +113,6 @@
+     }
+   }
+ 
+-  // Compact status indicators container (compact mode only)
+-  Rectangle {
+-    width: {
+-      var hasBattery = batteryIndicator.isReady;
+-      var hasKeyboard = keyboardLayout.currentLayout !== "Unknown";
+-      var hasCaps = LockKeysService.capsLockOn;
+-      var hasCapsSlot = hasBattery || hasKeyboard || hasCaps;
+-
+-      var visibleCount = 0;
+-      if (hasBattery)
+-        visibleCount++;
+-      if (hasKeyboard)
+-        visibleCount++;
+-      if (hasCapsSlot)
+-        visibleCount++;
+-
+-      if (visibleCount >= 3) {
+-        return 280;
+-      } else if (visibleCount === 2) {
+-        return 200;
+-      } else if (visibleCount === 1) {
+-        return 120;
+-      } else {
+-        return 0;
+-      }
+-    }
+-    height: 40
+-    anchors.horizontalCenter: parent.horizontalCenter
+-    anchors.bottom: parent.bottom
+-    anchors.bottomMargin: 96 + (Settings.data.general.compactLockScreen ? 116 : 220)
+-    topLeftRadius: Style.radiusL
+-    topRightRadius: Style.radiusL
+-    color: Color.mSurface
+-    visible: Settings.data.general.compactLockScreen && (batteryIndicator.isReady || keyboardLayout.currentLayout !== "Unknown" || LockKeysService.capsLockOn)
+-
+-    RowLayout {
+-      id: compactStatusRow
+-      anchors.centerIn: parent
+-      spacing: Style.marginL
+-
+-      // Battery indicator
+-      RowLayout {
+-        spacing: Style.marginS
+-        visible: batteryIndicator.isReady
+-
+-        NIcon {
+-          icon: batteryIndicator.icon
+-          pointSize: Style.fontSizeM
+-          color: batteryIndicator.charging ? Color.mPrimary : Color.mOnSurfaceVariant
+-        }
+-
+-        NText {
+-          text: Math.round(batteryIndicator.percent) + "%"
+-          color: Color.mOnSurfaceVariant
+-          pointSize: Style.fontSizeM
+-        }
+-      }
+-
+-      // Keyboard layout indicator
+-      RowLayout {
+-        spacing: 6
+-        visible: keyboardLayout.currentLayout !== "Unknown"
+-
+-        NIcon {
+-          icon: "keyboard"
+-          pointSize: Style.fontSizeM
+-          color: Color.mOnSurfaceVariant
+-        }
+-
+-        NText {
+-          text: keyboardLayout.currentLayout
+-          color: Color.mOnSurfaceVariant
+-          pointSize: Style.fontSizeM
+-          elide: Text.ElideRight
+-        }
+-      }
+-
+-      // Caps Lock indicator
+-      RowLayout {
+-        spacing: 6
+-        visible: batteryIndicator.isReady || keyboardLayout.currentLayout !== "Unknown" || LockKeysService.capsLockOn
+-
+-        NIcon {
+-          icon: "lock"
+-          pointSize: Style.fontSizeM
+-          color: LockKeysService.capsLockOn ? Color.mPrimary : Qt.alpha(Color.mOnSurfaceVariant, 0.5)
+-        }
+-
+-        NText {
+-          text: I18n.tr("bar.lock-keys.show-caps-lock-label")
+-          color: LockKeysService.capsLockOn ? Color.mOnSurfaceVariant : Qt.alpha(Color.mOnSurfaceVariant, 0.65)
+-          pointSize: Style.fontSizeM
+-          elide: Text.ElideRight
+-        }
+-      }
+-    }
+-  }
+-
+   // Bottom container with weather, password input and controls
+   Rectangle {
+     id: bottomContainer
+@@ -218,11 +120,22 @@
+     // Support for removing the session/power buttons at the bottom.
+     readonly property int deltaY: Settings.data.general.showSessionButtonsOnLockScreen ? 0 : (Settings.data.general.compactLockScreen ? 36 : 48) + 14
+ 
++    // Whether the top info row has anything left to show. Once the battery, keyboard and
++    // caps-lock indicators went, that row holds only media and weather, and both are
++    // already conditional - so with nothing playing and no weather fix it was 65px of
++    // blank card sitting directly above the password. Collapsing it, and taking its
++    // height back off the card, is what closes that gap.
++    readonly property bool topRowVisible: !Settings.data.general.compactLockScreen && ((MediaService.currentPlayer && MediaService.canPlay) || (Settings.data.location.weatherEnabled && LocationService.data.weather !== null))
++
+     height: {
+       let calcHeight = Settings.data.general.compactLockScreen ? 120 : 220;
+       if (!Settings.data.general.showSessionButtonsOnLockScreen) {
+         calcHeight -= bottomContainer.deltaY;
+       }
++      // The row plus the ColumnLayout spacing that separated it from the password.
++      if (!Settings.data.general.compactLockScreen && !bottomContainer.topRowVisible) {
++        calcHeight -= 65 + Style.marginL;
++      }
+       return calcHeight;
+     }
+     anchors.horizontalCenter: parent.horizontalCenter
+@@ -243,7 +156,9 @@
+         Layout.fillWidth: true
+         Layout.preferredHeight: 65
+         spacing: Style.marginXL
+-        visible: !Settings.data.general.compactLockScreen
++        // Layouts skip invisible items, so this collapses the row rather than leaving a
++        // 65px hole. The card's height subtracts the same amount; see topRowVisible.
++        visible: bottomContainer.topRowVisible
+ 
+         // Media widget with visualizer
+         Item {
+@@ -654,72 +569,12 @@
+           }
+         }
+ 
+-        Item {
+-          Layout.fillWidth: batteryIndicator.isReady
+-        }
+-
+-        // Battery and Keyboard Layout (full mode only)
+-        ColumnLayout {
+-          Layout.alignment: (batteryIndicator.isReady) ? (Qt.AlignRight | Qt.AlignVCenter) : Qt.AlignVCenter
+-          spacing: Style.marginM
+-          visible: batteryIndicator.isReady || keyboardLayout.currentLayout !== "Unknown" || LockKeysService.capsLockOn
+-
+-          // Battery
+-          RowLayout {
+-            spacing: Style.marginXS
+-            visible: batteryIndicator.isReady
+-
+-            NIcon {
+-              icon: batteryIndicator.icon
+-              pointSize: Style.fontSizeM
+-              color: batteryIndicator.charging ? Color.mPrimary : Color.mOnSurfaceVariant
+-            }
+-
+-            NText {
+-              text: Math.round(batteryIndicator.percent) + "%"
+-              color: Color.mOnSurfaceVariant
+-              pointSize: Style.fontSizeM
+-            }
+-          }
+-
+-          // Keyboard Layout
+-          RowLayout {
+-            spacing: Style.marginXS
+-            visible: keyboardLayout.currentLayout !== "Unknown"
+-
+-            NIcon {
+-              icon: "keyboard"
+-              pointSize: Style.fontSizeM
+-              color: Color.mOnSurfaceVariant
+-            }
+-
+-            NText {
+-              text: keyboardLayout.currentLayout
+-              color: Color.mOnSurfaceVariant
+-              pointSize: Style.fontSizeM
+-              elide: Text.ElideRight
+-            }
+-          }
+-
+-          // Caps Lock
+-          RowLayout {
+-            spacing: Style.marginXS
+-            visible: batteryIndicator.isReady || keyboardLayout.currentLayout !== "Unknown" || LockKeysService.capsLockOn
+-
+-            NIcon {
+-              icon: "lock"
+-              pointSize: Style.fontSizeM
+-              color: LockKeysService.capsLockOn ? Color.mPrimary : Qt.alpha(Color.mOnSurfaceVariant, 0.5)
+-            }
+-
+-            NText {
+-              text: I18n.tr("bar.lock-keys.show-caps-lock-label")
+-              color: LockKeysService.capsLockOn ? Color.mOnSurfaceVariant : Qt.alpha(Color.mOnSurfaceVariant, 0.65)
+-              pointSize: Style.fontSizeM
+-              elide: Text.ElideRight
+-            }
+-          }
+-        }
++        // The battery, keyboard-layout and caps-lock indicators stood here. Removed:
++        // this machine's only power supply is a Logitech HID++ receiver, so "battery"
++        // meant the MOUSE, reported as though it were the system's, and the layout and
++        // caps-lock readouts are noise on a single-layout desktop. Their leading
++        // fillWidth spacer went with them, so media and weather now use the width the
++        // column was reserving on the right.
+ 
+         Item {
+           Layout.preferredWidth: Style.marginM
