@@ -1,17 +1,18 @@
-# Lock screen clock: float it left above the password, and print the bar's format.
+# Lock screen clock: print the time on the header card's existing date line, in the
+# bar's format.
 #
-# Stock, the clock sits in a 90x90 slot at the right end of the lock screen's header
-# card, drawing Settings.data.general.clockFormat with clockStyle "custom". That format
-# defaults to "hh\nmm" — zero-padded 24-hour hours stacked over minutes — which is where
-# the "military time" look comes from. It cannot be fixed in settings alone: a 12-hour
-# string with seconds does not fit the box it is drawn in, so the box has to move.
+# Stock, the card prints the date on one line and leaves the time to a separate 90x90
+# slot at its right edge, drawing Settings.data.general.clockFormat with clockStyle
+# "custom". That format defaults to "hh\nmm" — zero-padded 24-hour hours stacked over
+# minutes — which is where the "military time" look comes from, and settings alone cannot
+# fix it: a 12-hour string with seconds does not fit the box it is drawn in.
 #
-# The patch takes the clock out of the header card, which keeps identity only (avatar,
-# greeting, date), and floats it left in the empty band above the password input,
-# printing "ddd MMM dd  h:mm:ss AP" — the same string niri-clock.nix pins on the bar's
-# Clock widget, so the desktop and the lock screen spell the time identically. Change the
-# format in BOTH places or they drift apart; that duplication is the cost of the bar's
-# format living in app-managed settings.json while the lock screen's lives in QML.
+# So the time moves to the line that was already there. The date line now prints
+# "ddd MMM dd  h:mm:ss AP" — the same string niri-clock.nix pins on the bar's Clock
+# widget, so the desktop and the lock screen spell the moment identically — and the clock
+# slot goes with all three of its styles. Change the format in BOTH places or they drift
+# apart; that duplication is the cost of the bar's format living in app-managed
+# settings.json while the lock screen's lives in QML.
 #
 # Overlay-with-patch, same shape as noctalia-lane-rename/ and srgb-clamp/. Written
 # against noctalia-shell 4.7.7; a nixpkgs bump that moves these files fails the build

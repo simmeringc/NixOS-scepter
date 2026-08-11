@@ -104,8 +104,8 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
-        # Lock screen clock: floated left above the password, in the same format the bar
-        # uses, instead of the stock stacked 24-hour block in the header card's corner.
+        # Lock screen clock: folded into the header card's date line in the same format
+        # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
 
