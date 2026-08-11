@@ -726,6 +726,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/backups/backup-encryption-plan_08-08-26.md`: the backup/encryption design (restic + rclone-crypt to B2).
 - `docs/security/endpoint-security-plan_08-08-26.md`: security plan part 1, the endpoint design.
 - `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
+- `docs/security/ingest-security-plan_08-11-26.md`: security plan part 3, the data ingest door (planned).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
 - `docs/niri-desktop-performance_08-10-26.md`: desktop-switch latency and idle CPU, with the deferred items.
