@@ -768,8 +768,13 @@ Item {
         if (pills.length <= 1) {
           pendingClose = "";
         } else if (pc === act) {
+          // Land on the NEIGHBOUR, not on the first desktop: the strip reads left to
+          // right, so closing one should leave you where it stood, which is the desktop
+          // to its left. Closing the leftmost has no left to go to, so it falls right.
+          // Indices here are still the pre-removal ones, since the removal is a pass
+          // behind - pc - 1 is the pill you can see beside the one going away.
           if (!runnerBusy && !switching)
-            switchToIndex(pc === 0 ? 1 : 0);
+            switchToIndex(pc > 0 ? pc - 1 : 1);
           // Removal happens on the pass after the switch settles.
         } else if (!runnerBusy && !switching) {
           const lbl = pendingClose;
