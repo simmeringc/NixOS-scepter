@@ -85,8 +85,13 @@
             # nothing ever prompts. Without this, opening the window turns the host
             # interactive again, which is the opposite of observing. Every connection is
             # still recorded: the events view logs what a rule allowed, it is not limited
-            # to prompts. Deliberately not precedence, so a specific rule added later beats
-            # it; switching to mode = "prompt" removes it and hands decisions back to you.
+            # to prompts. Switching to mode = "prompt" removes it and hands decisions back.
+            #
+            # Deliberately NOT precedence, which is what leaves room above it: a deny added
+            # later with precedence = true is evaluated first and wins, so single apps can
+            # be blocked without leaving observe mode. Do give such a rule precedence
+            # rather than trusting the 999 prefix to sort it last — the ordering of two
+            # non-precedence rules is not something this repo has verified.
             "999-observe-allow-all" = {
               name = "999-observe-allow-all";
               enabled = true;
