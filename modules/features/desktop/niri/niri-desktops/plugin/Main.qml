@@ -545,7 +545,38 @@ Item {
             if (m.real[lz].id === pendingCloseLaneId)
               tgt = m.real[lz];
           }
-          if (tgt === null || !tgt.isOccupied) {
+          if (tgt === null) {
+            pendingCloseLaneId = -1;
+          } else if (!tgt.isOccupied) {
+            // The windows are gone, so the lane is now empty. The sweep below spares the
+            // lane you are STANDING on, deliberately - an empty active lane is scratch
+            // space - but that rule is for lanes that emptied on their own. Asking for
+            // one to close is not passive, and leaving the emptied lane under you is
+            // exactly what reads as "it closed the programs and then did nothing".
+            //
+            // So step off it and unname it in the same batch, in that order: the sweep
+            // below reads this pass's model, where the lane is still active, and would
+            // not take it for another pass. Fixes run as a serial chain, so by the time
+            // the unname lands focus has already moved and niri collects the workspace.
+            // Prefer the lane above so focus lands adjacent, falling back to the one
+            // below (the spare). With nowhere to step - a single-lane strip - the lane
+            // stays, because you have to be standing somewhere.
+            if (tgt.isActive) {
+              var ti = -1;
+              for (var tj = 0; tj < m.real.length; tj++) {
+                if (m.real[tj].id === tgt.id)
+                  ti = tj;
+              }
+              const away = ti > 0 ? m.real[ti - 1] : (ti >= 0 && ti + 1 < m.real.length ? m.real[ti + 1] : null);
+              if (away !== null) {
+                fixes.push(["focus-workspace", String(away.idx)]);
+                // Any name it carries, plugin-assigned or one you typed: you closed the
+                // lane, so the name goes with it. Anchors are never on the real strip,
+                // but the guard costs nothing and says so.
+                if (tgt.name !== "" && anchorLabel(tgt.name) === null)
+                  fixes.push(["unset-workspace-name", tgt.name]);
+              }
+            }
             pendingCloseLaneId = -1;
           } else {
             var slc = sentCloseLaneIds;
