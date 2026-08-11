@@ -28,11 +28,11 @@
 # The console shows both; disagreement is itself a finding.
 
 # All sections, in render order. `--only` takes any comma-separated subset.
-SUITE_SECTIONS="pipeline services timers usb network audit persistence integrity privacy secrets backups firmware"
+SUITE_SECTIONS="pipeline services timers usb network firewall audit persistence integrity privacy secrets backups firmware"
 
 # The units the suite reports on, queried in ONE `systemctl show` per scope. Adding a
 # surface means adding its units here, not adding another systemctl call.
-SUITE_SYS_UNITS="opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service backrest.socket"
+SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service backrest.socket"
 SUITE_USER_UNITS="opensnitch-ui.service noctalia-shell.service airlock-pull.timer airlock-pull.service dotfile-drift-check.timer dotfile-drift-check.service persist-autostart.path persist-local-bin.path rclone-media.service"
 
 # Suite policy, read in one jq instead of one per value (cfg() forks a jq per call;
@@ -158,14 +158,57 @@ sec_usb() {
 # day". With the UI attached (prompt mode) those lines stop; 0 then means "the UI is
 # answering", not "no traffic". The console's caption says which.
 sec_network() {
-  local count
+  local count observe=false
   count="$(journalctl -u opensnitchd --since '-24h' -o cat --no-pager 2>/dev/null |
     grep -c 'asking for rule' || true)"
+  # log-only declares a catch-all allow rule, so nothing is ever unmatched and the count
+  # above is structurally zero rather than quiet. Say which, instead of reporting a 0 the
+  # console would render as "no outbound traffic" (security/opensnitch.nix).
+  [ "$SUITE_OPENSNITCH" = "log-only" ] && observe=true
   jq -c -n --arg m "$SUITE_OPENSNITCH" --argjson s "$SYSD" --argjson c "${count:-0}" \
+    --argjson o "$observe" \
     '{mode:$m,
       daemon: ($s["opensnitchd.service"].active // "unknown"),
       ui: ($s["opensnitch-ui.service"].active // "unknown"),
-      events_24h:$c}'
+      observe:$o,
+      events_24h: (if $o then null else $c end)}'
+}
+
+# Firewall: the INBOUND half of the network surface. Declared openings come from
+# .suite.firewall (rendered from networking.firewall at build); live truth is the
+# listening-socket table. The interesting fields are the two derived ones:
+#   reachable: an opening with something actually behind it: the real inbound surface
+#   idle:      an opening with nothing listening: a hole doing no work
+#   shielded:  a socket bound beyond loopback that no opening covers, so the firewall is
+#               the only thing between it and the LAN
+# `shielded` is about the LAN specifically. Trusted interfaces bypass the opening list
+# entirely, so anything on the tailnet still reaches those ports; the console says so.
+# One ss call, parsed in the same jq that assembles the section: this collector is on the
+# slow tier, but the execve budget is the whole point of the file (see the header).
+sec_firewall() {
+  local declared listen
+  declared="$(jq -c '.suite.firewall // {}' "$CONFIG_FILE" 2>/dev/null | json_or '{}')"
+  # Local address column is field 5 for both tcp and udp rows; the port is whatever
+  # follows the last colon, which keeps [::]:x and [fe80::1%if]:x parsing correctly.
+  listen="$(ss -tulnH 2>/dev/null |
+    jq -R -s '[ splits("\n") | select(length > 0)
+      | (capture("^(?<proto>[a-z]+)\\s+\\S+\\s+\\S+\\s+\\S+\\s+(?<local>\\S+)")? // empty)
+      | { proto: .proto,
+          addr: (.local | split(":")[:-1] | join(":")),
+          port: (.local | split(":") | last | tonumber? // empty) }
+      | select(.addr | test("^127\\.|^\\[::1\\]$") | not)
+      | { proto, port } ] | unique' 2>/dev/null | json_or '[]')"
+  jq -c -n --argjson d "$declared" --argjson l "$listen" --argjson s "$SYSD" '
+    (($d.tcp // []) | map({proto:"tcp", port:.})) as $t
+    | (($d.udp // []) | map({proto:"udp", port:.})) as $u
+    | ($t + $u) as $open
+    | {enabled: ($d.enabled // false),
+       daemon: ($s["firewall.service"].active // "unknown"),
+       tcp: ($d.tcp // []), udp: ($d.udp // []),
+       ranges: ($d.ranges // []), trusted: ($d.trusted // []),
+       reachable: [ $open[] | select(. as $o | $l | any(.proto == $o.proto and .port == $o.port)) ],
+       idle:      [ $open[] | select(. as $o | ($l | any(.proto == $o.proto and .port == $o.port)) | not) ],
+       shielded:  [ $l[]   | select(. as $x | ($open | any(.proto == $x.proto and .port == $x.port)) | not) ]}'
 }
 
 # Audit: LAUREL's enriched JSON log. Readability is declarative (auditd.nix grants the
@@ -354,6 +397,7 @@ cmd_overview() {
         ;;
       usb) val="$(sec_usb 2>/dev/null || true)" ;;
       network) val="$(sec_network 2>/dev/null || true)" ;;
+      firewall) val="$(sec_firewall 2>/dev/null || true)" ;;
       audit) val="$(sec_audit 2>/dev/null || true)" ;;
       persistence) val="$(sec_persistence 2>/dev/null || true)" ;;
       integrity) val="$(sec_integrity 2>/dev/null || true)" ;;
@@ -395,7 +439,8 @@ cmd_overview() {
     (if .pipeline then "  pipeline:    " + (.pipeline.state // "?") + " (" + ((.pipeline.candidates // [])|length|tostring) + " candidate(s))" else empty end),
     (if .services then "  services:    " + ([.services[] | .unit + "=" + .active + (if .load == "not-found" then "(absent)" else "" end)] | join("  ")) else empty end),
     (if .usb then "  usb:         mode=" + .usb.mode + "  devices=" + (.usb.devices|length|tostring) + "  blocked=" + (.usb.blocked|length|tostring) else empty end),
-    (if .network then "  network:     mode=" + .network.mode + "  events_24h=" + (.network.events_24h|tostring) else empty end),
+    (if .network then "  network:     mode=" + .network.mode + "  unmatched_24h=" + (if .network.observe then "n/a (observe)" else (.network.events_24h|tostring) end) else empty end),
+    (if .firewall then "  firewall:    " + (if .firewall.enabled then .firewall.daemon else "disabled" end) + "  reachable=" + (.firewall.reachable|length|tostring) + "  idle=" + (.firewall.idle|length|tostring) + "  shielded=" + (.firewall.shielded|length|tostring) + "  trusted=" + ((.firewall.trusted // [])|join(",")) else empty end),
     (if .audit then "  audit:       enabled=" + (.audit.enabled|tostring) + "  readable=" + (.audit.readable|tostring) + "  retention=" + (.audit.retention_min|tostring) + "min" else empty end),
     (if .persistence then "  persistence: declared=" + (.persistence.declared|tostring) + "  undeclared=" + (.persistence.undeclared|tostring) else empty end),
     (if .integrity then "  integrity:   cmdline_missing=" + (.integrity.cmdline_missing|length|tostring) + "  store_verify=" + (.integrity.store_verify.result // "?") else empty end),

@@ -341,7 +341,14 @@ Singleton {
     case "network": {
       if (!o.network)
         return "off";
-      return o.network.daemon === "active" ? "ok" : "bad";
+      if (o.network.daemon !== "active")
+        return "bad";
+      // The inbound half rides the same surface, but arrives on the slow tier: an absent
+      // section means "not polled yet" and must not read as "this host has no firewall".
+      var fw = o.firewall;
+      if (fw && (!fw.enabled || fw.daemon !== "active"))
+        return "bad";
+      return "ok";
     }
     case "usb": {
       if (!o.usb)

@@ -322,7 +322,12 @@ rescan and switch.
 **08-09-26, the suite console (user decision): Airlock now names the WHOLE security
 suite**, not just the update pipeline. Part 1's surfaces (network, USB, audit,
 persistence, integrity, privacy) and the adjacent vault (sops, restic-when-enabled)
-present through one console window and one CLI. What landed:
+present through one console window and one CLI. The network surface covers BOTH
+directions: OpenSnitch outbound (visibility, never a boundary) and the system firewall
+inbound (the only part that actually refuses traffic), the latter pairing the declared
+opening list from `networking.firewall` against the live listening sockets so an
+opening with nothing behind it, or a service the firewall is the only cover for, shows
+up as the disagreement it is. What landed:
 
 - **CLI suite surface** (suite.sh + main.sh composed with airlock.sh into the one
   `airlock` binary): `overview --json` (whole-posture snapshot; every collector

@@ -46,6 +46,7 @@
           pkgs.libnotify # timer-run completion notifications
           pkgs.fwupd # fwupdmgr client (daemon comes from services.fwupd below)
           pkgs.procps # sysctl, for the suite's hardening spot-checks
+          pkgs.iproute2 # ss, for the inbound surface's listening-socket table
         ];
         # sudo, nixos-rebuild and the user's `claude` CLI resolve from the ambient PATH
         # (writeShellApplication prepends, not replaces); claude is deliberately not a
@@ -167,6 +168,27 @@
             sopsEnabled = lib.attrByPath [ "my" "security" "sops" "enable" ] false config;
             ageKeyFile = lib.attrByPath [ "sops" "age" "keyFile" ] "" config;
             trustedDays = toString cfg.quarantine.trustedDays;
+            # The inbound half of the network surface. Read straight from
+            # networking.firewall rather than through attrByPath: unlike the my.security.*
+            # siblings it is core NixOS and always evaluates. This is the declared opening
+            # list; sec_firewall pairs it with the live listening sockets, and a port open
+            # with nothing behind it (or a listener the firewall is covering) is exactly
+            # the disagreement the console exists to show.
+            firewall = {
+              enabled = config.networking.firewall.enable;
+              tcp = config.networking.firewall.allowedTCPPorts;
+              udp = config.networking.firewall.allowedUDPPorts;
+              trusted = config.networking.firewall.trustedInterfaces;
+              ranges =
+                map (r: {
+                  inherit (r) from to;
+                  proto = "tcp";
+                }) config.networking.firewall.allowedTCPPortRanges
+                ++ map (r: {
+                  inherit (r) from to;
+                  proto = "udp";
+                }) config.networking.firewall.allowedUDPPortRanges;
+            };
           };
         };
 

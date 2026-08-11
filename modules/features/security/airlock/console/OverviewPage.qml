@@ -30,7 +30,11 @@ Flickable {
     }
     case "network": {
       var n2 = o.network || {};
-      return [(n2.mode || "unknown") + ", monitor " + (n2.daemon || "unknown"), (n2.events_24h || 0) + " unmatched in a day"];
+      var f = o.firewall;
+      // Second line is the inbound half, which is the one that actually blocks. Falls
+      // back to the outbound count while the slow tier has not answered yet.
+      var inbound = !f ? ((n2.events_24h || 0) + " unmatched in a day") : !f.enabled ? "inbound firewall OFF" : ((f.reachable || []).length + " ports open and answering");
+      return [(n2.mode || "unknown") + " outbound, monitor " + (n2.daemon || "unknown"), inbound];
     }
     case "usb": {
       var u = o.usb || {};

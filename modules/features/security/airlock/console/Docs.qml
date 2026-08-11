@@ -104,12 +104,38 @@ Singleton {
         body: "OpenSnitch attributes outbound connections to the process that made them. It is the closest equivalent to LuLu on macOS.\n\nIt runs as visibility, not as a boundary. Linux has no real application identity, so an allowed binary is effectively an open proxy for anything that can invoke it. The value is seeing the surprise phone-home, not believing you have built a wall.\n\nIt fails open on purpose. Under this compositor a prompt can render behind other windows, and a firewall that silently blocks traffic with no visible prompt is worse than one that logs."
       },
       "network.mode": {
-        title: "Log-only and prompt",
-        body: "Log-only means the daemon allows everything and writes a line for each connection it had no rule for. Nothing pops up. This is the current setting, chosen after the first activation prompted on essentially every connection including local ones.\n\nPrompt starts the review interface and asks you to decide on unmatched connections, the way LuLu did. It is the stricter posture and the noisier one.\n\nSwitching modes edits your host configuration and rebuilds."
+        title: "Observe and prompt",
+        body: "Observe (log-only) declares a catch-all allow rule. Every connection matches something, so the daemon never has to ask and nothing is ever blocked. It keeps attributing and recording. This is the current setting, chosen after the first activation prompted on essentially every connection including local ones.\n\nThe catch-all is what makes observe quiet, not the absence of a window. The daemon asks whatever review interface is connected however it was started, so without the rule, opening the window would start prompting again.\n\nPrompt drops the catch-all and asks you to decide on unmatched connections, the way LuLu did. It is the stricter posture and the noisier one.\n\nSwitching modes edits your host configuration and rebuilds."
       },
       "network.events24h": {
         title: "Outbound events",
-        body: "Connections in the last day that matched no rule. In log-only mode this is a reasonable proxy for how much unattributed outbound traffic your machine generates.\n\nIf you switch to prompt mode this number goes quiet, because the interface answers those connections instead of logging them as unhandled. Zero then means the interface is running, not that nothing is talking."
+        body: "Connections in the last day that matched no rule.\n\nIn observe mode this is deliberately not applicable: the catch-all rule matches everything, so nothing is ever unmatched and the count would be a structural zero rather than a quiet day. The console says so instead of showing a 0 you might read as 'nothing talked to the network'.\n\nIn prompt mode it becomes meaningful again, as a proxy for how much unattributed outbound traffic this machine generates."
+      },
+
+      // ---------------------------------------------------------------- firewall ----
+      "firewall.inbound": {
+        title: "Inbound firewall",
+        body: "The system firewall, and the only part of this surface that actually refuses traffic. It denies inbound by default: anything not explicitly opened is dropped, silently, so a port scan gets no answer rather than a refusal.\n\nThis is the opposite posture to the outbound monitor above, which allows by default and only watches. Worth keeping straight: inbound is a wall, outbound is a camera."
+      },
+      "firewall.reachable": {
+        title: "Open and answering",
+        body: "Ports the firewall opens that also have a service listening behind them. This is the real inbound attack surface of this machine: every other opening leads nowhere, and every other listener is covered.\n\nRead as protocol/port, because a number can be open on TCP and UDP independently and those are two different holes."
+      },
+      "firewall.idle": {
+        title: "Openings with nothing behind them",
+        body: "Ports the firewall opens where nothing is listening. Harmless in the sense that traffic arrives at a closed door, but they are holes doing no work, usually left by a service that was turned off while its opening stayed declared.\n\nWorth closing when you see them, on the principle that the opening list should describe what this machine actually does."
+      },
+      "firewall.ranges": {
+        title: "Port ranges",
+        body: "Ranges are opened for protocols that bind a fresh port per session, such as mosh. Nothing listens in the range until a session starts, so unlike a single port an empty range is normal and is not counted as idle.\n\nThe catch is that a range cannot be checked the same way. If the service that uses it can no longer be reached at all, the whole range is open for nothing and only you can tell."
+      },
+      "firewall.shielded": {
+        title: "Listening, closed to the LAN",
+        body: "Services bound to all interfaces rather than just loopback, that the firewall does not open a port for. They are running and reachable locally, but nothing on your LAN can get to them. This is the firewall earning its keep on services that bound themselves wider than they needed to.\n\nOne caveat: trusted interfaces bypass the opening list entirely, so these are still reachable from anything on your tailnet."
+      },
+      "firewall.trusted": {
+        title: "Trusted interfaces",
+        body: "Interfaces where the opening list does not apply and every port is reachable. Traffic arriving over these is treated as already inside.\n\nThat is the point of a private network overlay, but it means the inbound surface for anything on your tailnet is not the list above, it is every service running on this machine."
       },
 
       // ---------------------------------------------------------------- usb ---------
