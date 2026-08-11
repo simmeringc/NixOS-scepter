@@ -1,7 +1,8 @@
 // Bar widget: the active desktop's display name in a capsule, auto-placed just before
 // the Workspace pills (niri-desktops.nix pins it to bar.widgets.center[0]). Click
 // toggles the niri overview (where the switcher strip lives), scroll wheel cycles
-// desktops, right-click renames IN PLACE: the pill turns into a text editor, exactly
+// desktops, middle-click closes the desktop it names (the same cascade the overview
+// strip pill's X runs), right-click renames IN PLACE: the pill turns into a text editor, exactly
 // like the overview strip pills. The bar surface takes no keyboard input, so this
 // field is a live mirror (text, caret, selection) of the hidden capture input in
 // Main.qml, which holds an exclusive keyboard grab while editing; Enter or clicking
@@ -136,14 +137,26 @@ Rectangle {
     visible: !root.editing
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     onClicked: ev => {
       if (!root.main)
         return;
-      if (ev.button === Qt.RightButton)
+      if (ev.button === Qt.RightButton) {
         root.main.startBarRename();
-      else
-        Niri.dispatch(["toggle-overview"]);
+        return;
+      }
+      // Same gesture as the overview strip pill, on the surface you can always see:
+      // middle-click closes the desktop this capsule names. It can only ever mean the
+      // ACTIVE desktop, because that is the only one the capsule shows, which is also
+      // why closing an active desktop has to be allowed - refusing it would make this
+      // gesture dead on the bar. Guarded on a non-empty label so a middle-click during
+      // the parking output's settle does nothing rather than closing "".
+      if (ev.button === Qt.MiddleButton) {
+        if (root.main.activeDeskLabel !== "")
+          root.main.closeDesktop(root.main.activeDeskLabel);
+        return;
+      }
+      Niri.dispatch(["toggle-overview"]);
     }
     onWheel: ev => {
       if (root.main)
