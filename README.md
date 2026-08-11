@@ -101,7 +101,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # nix, boot, locale, networking, users, earlyoom, zram, fstrim
 │   │   ├── home_manager/      # HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options, fonts, gtk, thunar, wallpaper/; per-DE subfolders:
+│   │   ├── desktop/           # options, fonts, gtk, mime, thunar, wallpaper/; per-DE subfolders:
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
