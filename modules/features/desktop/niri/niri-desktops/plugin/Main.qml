@@ -2319,8 +2319,8 @@ Item {
   // pills (active = primary, occupied = secondary, empty = the same faded secondary),
   // so the selected lane reads goldenrod and the rest white under the Gunmetal scheme.
   // Right-click renames in place, the same editor and mirror mechanism as the bar pill;
-  // middle-click or the hover X closes the lane; and niri's trailing spare wears a "+"
-  // instead of an index, so the column ends the way the desktop strip's row does.
+  // middle-click or the hover X closes the lane. Every lane wears its index, the trailing
+  // spare included, so the column and the bar's workspace pills spell the strip the same.
   // Geometry: see the overviewZoom block above for niri's layout math and its coupling.
   //
   // Fullscreen surface rather than one small surface per lane: the pills have to slide
@@ -2415,7 +2415,7 @@ Item {
           // the pills never move when the selection does.
           readonly property real laneTopY: laneLabels.laneY0 + (index - root.laneActiveIdx) * laneLabels.laneStep
           readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
-          readonly property string labelText: isSpare ? "+" : (modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display)
+          readonly property string labelText: modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display
 
           // Read off the volatile halves, never off modelData: see laneStrip.
           readonly property bool isActive: index === root.laneActiveIdx
@@ -2423,11 +2423,13 @@ Item {
           readonly property bool isOccupied: root.laneFlags[index]?.occupied ?? false
 
           // niri's trailing spare, tested here exactly as isSpare() tests it on the model
-          // side: unnamed, unoccupied, last. It is not a lane you own - closeLane and
-          // startLaneRename both refuse it - so instead of a faded index it wears the "+"
-          // and becomes the new-lane button, the direct counterpart of the desktop
-          // strip's plusPill. That also answers what an empty strip used to look like:
-          // the slot waiting to be filled now says so.
+          // side: unnamed, unoccupied, last. It labels itself with its index like every
+          // other lane, because that is what the bar's workspace pills show and the two
+          // surfaces are meant to read as one thing: the next number IS the next
+          // workspace, and clicking it goes there. It wore a "+" for a while, which said
+          // the same thing in a second vocabulary the bar does not speak. All that is
+          // left of the distinction is the close X, which it does not get because
+          // closeLane refuses the spare.
           readonly property bool isSpare: index === root.laneStrip.length - 1 && modelData.name === "" && !isOccupied
           // Hovered covers the close button too, so sliding onto the X does not dismiss
           // the thing under the cursor.
@@ -2462,7 +2464,7 @@ Item {
           // a lopsided gap for a button that was not there. The pill grows rightward off
           // a fixed left edge, so the pointer stays inside the pill it just widened and
           // there is no hover flutter. Not taken while editing (the X is hidden then),
-          // and never on the spare, whose "+" owns the whole pill.
+          // and never on the spare, which has no X to make room for.
           width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (hovered && !isSpare ? closeSlot : 0)) + laneLabels.pillH * 0.6)
           height: laneLabels.pillH
           radius: Style.radiusM
@@ -2485,10 +2487,6 @@ Item {
               return Color.mSurface;
             if (laneMouse.containsMouse)
               return Color.mHover;
-            // The spare wears the desktop plusPill's surface, not a faded lane colour:
-            // it is a button, and it should not read as a dimmed workspace.
-            if (lanePill.isSpare)
-              return Color.mSurfaceVariant;
             if (lanePill.isActive)
               return Color.mPrimary;
             if (lanePill.isUrgent)
@@ -2505,8 +2503,6 @@ Item {
               return Color.mOnSurface;
             if (laneMouse.containsMouse)
               return Color.mOnHover;
-            if (lanePill.isSpare)
-              return Color.mOnSurfaceVariant;
             if (lanePill.isActive)
               return Color.mOnPrimary;
             if (lanePill.isUrgent)
@@ -2665,14 +2661,6 @@ Item {
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: mouse => {
-              // The spare is a button, not a lane: rename and close both refuse it on the
-              // model side, so swallow those two here rather than calling in and relying
-              // on the refusal. Any click on it means the one thing it offers.
-              if (lanePill.isSpare) {
-                if (mouse.button === Qt.LeftButton)
-                  root.newLane();
-                return;
-              }
               if (mouse.button === Qt.RightButton) {
                 root.startLaneRename(String(lanePill.modelData.idx));
                 return;
