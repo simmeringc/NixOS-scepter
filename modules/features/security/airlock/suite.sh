@@ -32,7 +32,12 @@ SUITE_SECTIONS="pipeline services timers usb network firewall audit persistence 
 
 # The units the suite reports on, queried in ONE `systemctl show` per scope. Adding a
 # surface means adding its units here, not adding another systemctl call.
-SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service"
+# ydotoold is on this list for what it CAN do, not because it is suspect: it holds a
+# virtual keyboard on /dev/uinput and types into whatever has focus, which is exactly
+# the sort of capability the Services surface exists to keep visible. It is load-bearing
+# for voxtype dictation, so it is expected to be active; the point is that a change in
+# that state should be seen rather than discovered.
+SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service ydotoold.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service"
 # backrest-proxy.socket, not backrest.socket, and USER scope not system: backrest.nix
 # runs it as a socket-activated user service. The old name existed in neither manager,
 # so the Backups surface reported the dashboard permanently "not-found / inactive"
@@ -124,7 +129,7 @@ json_or() {
 sec_services() {
   jq -c --argjson s "$SYSD" '
     [ "opensnitchd.service","usbguard.service","auditd.service","osqueryd.service",
-      "fwupd.service","opensnitch-ui.service","noctalia-shell.service" ]
+      "fwupd.service","ydotoold.service","opensnitch-ui.service","noctalia-shell.service" ]
     | map({unit: ., load: ($s[.].load // "unknown"), active: ($s[.].active // "unknown")})
   ' <<<'{}'
 }
