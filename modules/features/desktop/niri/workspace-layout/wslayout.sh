@@ -223,10 +223,10 @@ render_tree() {
        + "  on " + $l.outputLabel + (if $l.parked then " (parked)" else "" end)
        + "  ·  " + ($l.count | tostring) + (if $l.count == 1 then " window" else " windows" end)]
       + [ $l.columns[] | . as $c
-          | ("    col " + ($c.index | tostring)
-             + (if ($c.windows | length) > 1 then "  (" + ($c.windows | length | tostring) + " rows)" else "" end))
+          | ("    Column " + ($c.index | tostring)
+             + (if ($c.windows | length) > 1 then "  ·  " + ($c.windows | length | tostring) + " stacked" else "" end))
           , ($c.windows[] | wline(.)) ]
-      + [ $l.floats[] | "    float" , wline(.) ]
+      + [ $l.floats[] | "    Floating" , wline(.) ]
       | .[];
 
     "workspace layout  \(.stamp)",

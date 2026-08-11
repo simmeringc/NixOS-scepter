@@ -147,6 +147,17 @@ ShellRoot {
           contentWidth: availableWidth
           clip: true
 
+          // Divide the height between the strips rather than fixing it. Each strip
+          // also costs a header row and margins, and each desktop costs a heading, so
+          // those come off the top before dividing. Floored at 120 so a session with
+          // many workspaces scrolls instead of collapsing to slivers, and capped at
+          // 420 so two workspaces on a tall screen do not become billboards.
+          readonly property int stripHeight: {
+            var n = Math.max(1, Store.laneCount);
+            var overhead = n * 46 + Store.desktops.length * 34 + Theme.pad * 2;
+            return Math.max(120, Math.min(420, (height - overhead) / n));
+          }
+
           Column {
             width: mapScroll.availableWidth - Theme.pad * 2
             x: Theme.pad
@@ -239,6 +250,7 @@ ShellRoot {
                     lane: modelData
                     width: parent.width
                     showColumnHelp: deskGroup.index === 0 && index === 0
+                    stripHeight: mapScroll.stripHeight
                   }
                 }
               }
@@ -271,6 +283,7 @@ ShellRoot {
                 required property var modelData
                 lane: modelData
                 width: parent.width
+                stripHeight: mapScroll.stripHeight
               }
             }
           }

@@ -30,6 +30,15 @@ Singleton {
       parked: 0
     })
 
+  // How many strips the page will draw. Used to divide the available height between
+  // them, so the map fills the window instead of sitting in a band at the top.
+  readonly property int laneCount: {
+    var n = loose.length;
+    for (var i = 0; i < desktops.length; i++)
+      n += (desktops[i].lanes || []).length;
+    return n;
+  }
+
   function refresh() {
     if (!reader.running)
       reader.running = true;

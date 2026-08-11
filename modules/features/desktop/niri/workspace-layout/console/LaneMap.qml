@@ -17,7 +17,9 @@ Rectangle {
   id: root
 
   property var lane: ({})
-  // Row height for the strip. The header sits above it.
+  // Height of the strip itself; the header sits above it. Set by the page from the
+  // space actually available, so a tall window draws tall windows instead of a band of
+  // thumbnails floating above half a screen of nothing.
   property int stripHeight: 150
   // Set on the first workspace of the page so the column explainer appears once
   // rather than on every strip.
