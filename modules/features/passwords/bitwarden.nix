@@ -20,8 +20,62 @@
       pkgs,
       ...
     }:
+    let
+      # Electron creates its tray icon once, at startup, and registers it with whatever
+      # owns org.kde.StatusNotifierWatcher at that instant. If nothing owns the name yet
+      # the registration is simply lost: there is no retry, and the icon never appears
+      # for the life of the process.
+      #
+      # That is a race Bitwarden loses at every login. Measured on this machine:
+      #   15:35:14.607  Starting Bitwarden
+      #   15:35:14.620  Started Noctalia desktop shell   (exec, not ready)
+      #   15:35:15.8    Noctalia QML actually up, watcher name finally owned
+      # Autostart fires from graphical-session.target with nothing ordering it after the
+      # shell, so the app is up and past tray creation a full second before there is a
+      # tray to register with. Enabling "tray icon" in Bitwarden changes nothing, which
+      # is what makes this look like a broken setting rather than a timing bug.
+      #
+      # Ordering after noctalia-shell.service is not sufficient on its own: it is
+      # Type=simple, so systemd calls it started the moment it execs, well before QML
+      # has claimed the DBus name. So wait for the NAME, which is the thing that
+      # actually has to exist.
+      #
+      # Deliberately DE-agnostic and non-blocking: GNOME and KDE own the same name from
+      # their own shells, and if no watcher ever appears this gives up after ~15s and
+      # lets the app start anyway. A password manager must never fail to launch because
+      # a bar did not.
+      waitForTray = pkgs.writeShellApplication {
+        name = "wait-for-status-notifier-watcher";
+        runtimeInputs = [
+          pkgs.systemd # busctl
+          pkgs.coreutils
+        ];
+        text = ''
+          for _ in $(seq 1 60); do
+            if busctl --user status org.kde.StatusNotifierWatcher >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 0.25
+          done
+          exit 0
+        '';
+      };
+    in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
+        # Drop-in over the unit the XDG autostart generator builds from Bitwarden's
+        # .desktop file. A drop-in rather than a hand-written unit so the app keeps
+        # being launched the way its own desktop entry says, and this only adds the
+        # ordering it was missing.
+        xdg.configFile."systemd/user/app-bitwarden@autostart.service.d/wait-for-tray.conf".text = ''
+          [Unit]
+          # Ordering only. A desktop without this unit skips the line rather than failing.
+          After=noctalia-shell.service
+
+          [Service]
+          ExecStartPre=${waitForTray}/bin/wait-for-status-notifier-watcher
+        '';
+
         home.packages = [
           (pkgs.symlinkJoin {
             name = "bitwarden-desktop-wayland";
