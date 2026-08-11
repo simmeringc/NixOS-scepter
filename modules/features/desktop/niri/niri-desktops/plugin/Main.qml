@@ -756,7 +756,15 @@ Item {
       }
       if (pc === -1) {
         pendingClose = "";
-      } else if (pills[pc].count === 0) {
+        // Keyed on WINDOWS, not on the pill's count, which is a count of lanes. Every
+        // window can be gone while the count sits at 1, because the lane you are standing
+        // on survives the sweep by design (an empty active lane is scratch space). So the
+        // close would stall here forever: the desktop was emptied, never emptied ENOUGH
+        // to finish, and the pill stayed on the strip with the view still on it. Windows
+        // are also what the gesture is actually about - "close this desktop" means close
+        // what is running on it - and the lane bookkeeping settles on its own once the
+        // switch below parks the strip.
+      } else if (desktopWindowIds(m, pendingClose, pendingClose === active).length === 0) {
         if (pills.length <= 1) {
           pendingClose = "";
         } else if (pc === act) {
