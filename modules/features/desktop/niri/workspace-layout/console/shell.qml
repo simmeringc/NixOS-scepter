@@ -21,14 +21,29 @@ ShellRoot {
     minimumSize.height: 520
     color: Theme.bgDeep
 
-    // Escape quits rather than hides: a windowless instance would linger and leave
-    // `wslayout gui` with nothing to raise. Same call the Airlock console makes.
+    // Closing the window ends the process. Quickshell does NOT do this for you: the
+    // instance keeps running with no window (verified live — after a close,
+    // `qs -c wslayout-console list` still reported the pid). That zombie is worse than
+    // untidy: `wslayout gui` asks that same registry whether a console is open, so it
+    // would report "already running" and raise nothing, and the app would appear to
+    // stop launching.
+    //
+    // The signal is `closed`, not a visibility change: closing the window does NOT
+    // clear `visible` (an onVisibleChanged handler was tried first and never fired).
+    //
+    // Qt.quit(), not Quickshell.quit(): QuickshellGlobal has no quit method in 0.3.0,
+    // so the latter throws "Property 'quit' ... is not a function" at runtime and the
+    // process stays up. It fails silently in a signal handler, which is exactly how a
+    // close-does-nothing bug hides.
+    onClosed: Qt.quit()
+
+    // Escape quits for the same reason, and is the fast way out.
     Item {
       anchors.fill: parent
       focus: true
       Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
-          Quickshell.quit();
+          Qt.quit();
           event.accepted = true;
         } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
           Store.refresh();
