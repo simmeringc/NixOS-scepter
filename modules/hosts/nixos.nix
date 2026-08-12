@@ -109,6 +109,11 @@
         # See desktop/niri/noctalia-tray-group/.
         my.desktop.niri.trayGroup.enable = true;
 
+        # Drag a tray icon to reorder it. The order is written into the repo
+        # (noctalia-tray-order/state/order.json), so it is version controlled and
+        # travels to another machine. See desktop/niri/noctalia-tray-order/.
+        my.desktop.niri.trayOrder.enable = true;
+
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.

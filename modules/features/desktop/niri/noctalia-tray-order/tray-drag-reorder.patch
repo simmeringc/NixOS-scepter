@@ -1,0 +1,304 @@
+Drag tray icons to reorder them, and remember the order.
+
+Upstream has no tray ordering at all. With the drawer disabled (which is how this
+config runs it, see niri-tray.nix) updateFilteredItems does `filteredItems = newItems`,
+so the icons sit in whatever order the SystemTray service happened to register them,
+which is application start order. That changes on every login and cannot be influenced.
+
+This adds three things:
+
+1. A persisted order. A JSON array of item keys in `~/.config/noctalia/tray/order.json`,
+   which noctalia-tray-order.nix symlinks into the nixos repo, so a drag edits the
+   working tree and the order is version controlled and transportable. Items absent
+   from the file keep service order and land after the known ones, so a newly
+   installed program appears at the end rather than jumping into the middle.
+
+2. Drag to reorder. Mirrors the drag Noctalia's own Taskbar widget already uses in this
+   same bar (drag.target + preventStealing + a drop commit), so the mechanism is one
+   already proven on this stack rather than a new one. A plain click still activates
+   the item: a reorder only begins once the pointer passes Qt's drag threshold, which
+   is exactly how Taskbar separates the two.
+
+3. Reflow that reads as movement. trayFlow is a Flow, a positioner, so a `move`
+   Transition animates icons sliding around each other as the dragged one displaces
+   them. Without it the icons teleport and it is impossible to tell what happened.
+
+The dragged icon lifts (raised z, reduced opacity) and the capsule takes an accent
+border for the duration, so it is obvious the bar is in a reorder rather than that a
+click misfired.
+
+Keys are the same string upstream already uses to identify an item for blacklist and
+pinned matching (tooltipTitle, falling back to name, then id), so ordering, hiding and
+pinning all agree on what an item is called.
+
+Reading and writing go through Process rather than FileView: Process with an argv array
+is the API this config already drives from QML elsewhere, and passing the JSON as an
+argument avoids every quoting question a shell redirect would raise.
+
+--- a/Modules/Bar/Widgets/Tray.qml
++++ b/Modules/Bar/Widgets/Tray.qml
+@@ -3,6 +3,7 @@
+ import QtQuick.Effects
+ import QtQuick.Layouts
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Services.SystemTray
+ import Quickshell.Widgets
+ import qs.Commons
+@@ -72,6 +73,106 @@
+   property var dropdownItems: [] // Items to show in drawer (unpinned)
+   property int hoveredItemIndex: -1 // Track hovered item for dot indicator
+ 
++  // ---- persisted order -------------------------------------------------------
++  // Item keys in the order they should appear. Anything not listed keeps service
++  // order and sorts after everything listed, so a newly installed program appears
++  // at the end instead of jumping into the middle.
++  property var trayOrder: []
++  // Index currently being dragged, -1 when idle.
++  property int dragIndex: -1
++  readonly property bool reordering: dragIndex >= 0
++
++  readonly property string orderPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/noctalia/tray/order.json"
++
++  // The name an item is known by. Same string blacklist and pinned already match
++  // against, so ordering, hiding and pinning agree on what an item is called.
++  function itemKey(item) {
++    if (!item)
++      return "";
++    return item.tooltipTitle || item.name || item.id || "";
++  }
++
++  function sortByTrayOrder(items) {
++    if (!items || items.length === 0)
++      return items;
++    const order = root.trayOrder || [];
++    // Decorated with the current position so the sort is stable and unknown items
++    // keep service order rather than being reshuffled by the comparison itself.
++    const decorated = [];
++    for (var i = 0; i < items.length; i++) {
++      const rank = order.indexOf(root.itemKey(items[i]));
++      decorated.push({
++        "item": items[i],
++        "rank": rank < 0 ? order.length + i : rank,
++        "seq": i
++      });
++    }
++    decorated.sort(function (a, b) {
++      return a.rank !== b.rank ? a.rank - b.rank : a.seq - b.seq;
++    });
++    const out = [];
++    for (var k = 0; k < decorated.length; k++)
++      out.push(decorated[k].item);
++    return out;
++  }
++
++  // Move an item within the live list. Called during the drag so icons reflow under
++  // the pointer, and the result is what gets committed on release.
++  function moveItem(from, to) {
++    if (from === to || from < 0 || to < 0)
++      return;
++    const list = root.filteredItems.slice();
++    if (from >= list.length || to >= list.length)
++      return;
++    list.splice(to, 0, list.splice(from, 1)[0]);
++    root.filteredItems = list;
++  }
++
++  function commitOrder() {
++    const keys = [];
++    for (var i = 0; i < root.filteredItems.length; i++) {
++      const key = root.itemKey(root.filteredItems[i]);
++      if (key !== "")
++        keys.push(key);
++    }
++    // Keep entries for items that are not running, so an order survives closing a
++    // program and is still there when it comes back.
++    const previous = root.trayOrder || [];
++    for (var p = 0; p < previous.length; p++) {
++      if (keys.indexOf(previous[p]) < 0)
++        keys.push(previous[p]);
++    }
++    root.trayOrder = keys;
++    orderWriter.command = ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && printf '%s' \"$2\" > \"$1\"", "sh", root.orderPath, JSON.stringify(keys)];
++    orderWriter.running = true;
++  }
++
++  Process {
++    id: orderWriter
++    running: false
++  }
++
++  // Read once at startup. The order file is small and only this widget writes it.
++  Process {
++    id: orderReader
++    running: true
++    command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '[]'", "sh", root.orderPath]
++    stdout: StdioCollector {
++      onStreamFinished: {
++        try {
++          const parsed = JSON.parse(this.text);
++          if (Array.isArray(parsed)) {
++            root.trayOrder = parsed;
++            root.updateFilteredItems();
++          }
++        } catch (e)
++        // An unreadable or half-written order file is not worth an empty tray:
++        // fall back to service order, which is what upstream does anyway.
++        {}
++      }
++    }
++  }
++
+   Timer {
+     id: updateDebounceTimer
+     interval: 100 // milliseconds
+@@ -169,7 +270,7 @@
+ 
+     // If drawer is disabled, show all items inline
+     if (!root.drawerEnabled) {
+-      filteredItems = newItems;
++      filteredItems = sortByTrayOrder(newItems);
+       dropdownItems = [];
+     } else {
+       // Build inline (pinned) and drawer (unpinned) lists
+@@ -188,7 +289,7 @@
+             }
+           }
+         }
+-        filteredItems = pinnedItems;
++        filteredItems = sortByTrayOrder(pinnedItems);
+ 
+         // Unpinned items go to drawer
+         let unpinnedItems = [];
+@@ -310,8 +411,16 @@
+     y: Style.pixelAlignCenter(parent.height, height)
+     radius: Style.radiusM
+     color: Style.capsuleColor
+-    border.color: Style.capsuleBorderColor
+-    border.width: Style.capsuleBorderWidth
++    // While reordering the capsule says so. Without it the icons appear to move on
++    // their own and a drag is indistinguishable from a click that misfired.
++    border.color: root.reordering ? Color.mPrimary : Style.capsuleBorderColor
++    border.width: root.reordering ? Math.max(1, Style.capsuleBorderWidth) : Style.capsuleBorderWidth
++
++    Behavior on border.color {
++      ColorAnimation {
++        duration: Style.animationFast
++      }
++    }
+   }
+ 
+   NPopupContextMenu {
+@@ -338,6 +447,16 @@
+   Flow {
+     id: trayFlow
+     spacing: 0
++
++    // Flow is a positioner, so this one Transition is the whole reflow animation:
++    // icons slide around the dragged one instead of teleporting.
++    move: Transition {
++      NumberAnimation {
++        properties: "x,y"
++        duration: Style.animationFast
++        easing.type: Easing.OutQuad
++      }
++    }
+     flow: isVertical ? Flow.TopToBottom : Flow.LeftToRight
+ 
+     // Position centered in capsule
+@@ -393,7 +512,12 @@
+         width: isVertical ? barHeight : capsuleHeight
+         height: isVertical ? capsuleHeight : barHeight
+         visible: modelData
++        // The dragged icon rides above its neighbours while they reflow beneath it.
++        z: root.dragIndex === index ? 2 : 1
+         readonly property bool isHovered: root.hoveredItemIndex === index
++        // Set once a drag passes the threshold, so the release that ends a reorder
++        // does not also activate the application.
++        property bool didDrag: false
+ 
+         // Tooltip anchor representing the visual area (for proper tooltip positioning)
+         Item {
+@@ -464,6 +588,68 @@
+           hoverEnabled: true
+           cursorShape: Qt.PointingHandCursor
+           acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
++
++          // Reorder drag, mirroring the one Noctalia's Taskbar already uses in this
++          // same bar. The icon itself is the drag target so it visibly lifts out of
++          // its slot; preventStealing keeps the bar from taking the gesture back.
++          drag.target: trayIcon
++          drag.axis: isVertical ? Drag.YAxis : Drag.XAxis
++          drag.smoothed: false
++          preventStealing: true
++
++          readonly property real iconHomeX: Style.pixelAlignCenter(trayDelegate.width, trayIcon.width)
++          readonly property real iconHomeY: Style.pixelAlignCenter(trayDelegate.height, trayIcon.height)
++
++          function restoreIcon() {
++            // drag.target writes x/y directly, which breaks the centering bindings.
++            // Rebind rather than assign, or the icon stays wherever it was dropped.
++            trayIcon.x = Qt.binding(function () {
++              return Style.pixelAlignCenter(trayDelegate.width, trayIcon.width);
++            });
++            trayIcon.y = Qt.binding(function () {
++              return Style.pixelAlignCenter(trayDelegate.height, trayIcon.height);
++            });
++          }
++
++          onPositionChanged: {
++            if (!drag.active)
++              return;
++            trayDelegate.didDrag = true;
++            if (root.dragIndex < 0)
++              root.dragIndex = trayDelegate.index;
++
++            // One slot is one delegate. Once the icon has travelled a whole slot the
++            // list is reordered and the icon is re-homed, so the next slot is
++            // measured from where it now sits rather than from where it started.
++            const slot = isVertical ? trayDelegate.height : trayDelegate.width;
++            if (slot <= 0)
++              return;
++            const delta = isVertical ? (trayIcon.y - iconHomeY) : (trayIcon.x - iconHomeX);
++            const shift = (delta > slot / 2) ? 1 : ((delta < -slot / 2) ? -1 : 0);
++            if (shift === 0)
++              return;
++
++            const target = trayDelegate.index + shift;
++            if (target < 0 || target >= root.filteredItems.length)
++              return;
++            root.moveItem(trayDelegate.index, target);
++            root.dragIndex = target;
++            restoreIcon();
++          }
++
++          onReleased: {
++            if (trayDelegate.didDrag) {
++              root.commitOrder();
++              root.dragIndex = -1;
++              restoreIcon();
++            }
++          }
++
++          onCanceled: {
++            trayDelegate.didDrag = false;
++            root.dragIndex = -1;
++            restoreIcon();
++          }
+           onContainsMouseChanged: {
+             if (containsMouse) {
+               if (popupMenuWindow) {
+@@ -481,6 +667,13 @@
+                          return;
+                        }
+ 
++                       // The release that ends a reorder is still a click as far as
++                       // MouseArea is concerned. Swallow it once.
++                       if (trayDelegate.didDrag) {
++                         trayDelegate.didDrag = false;
++                         return;
++                       }
++
+                        if (mouse.button === Qt.LeftButton) {
+                          // Close any open menu first
+                          if (popupMenuWindow) {

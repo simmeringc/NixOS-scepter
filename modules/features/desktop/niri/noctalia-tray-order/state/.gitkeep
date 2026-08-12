@@ -1,0 +1,3 @@
+# The tray icon order, written by dragging an icon in the bar (see the .nix header).
+# ~/.config/noctalia/tray is an out-of-store symlink to this directory, so a drag edits
+# the working tree directly. Commit after reordering or it stays on this disk only.
