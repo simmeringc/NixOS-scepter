@@ -113,7 +113,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── browsers/          # firefox.nix + chrome.nix
 │   │   ├── passwords/         # bitwarden.nix (current) + keepassxc.nix (migration target)
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
-│   │   ├── media/             # vlc, calibre, yt-dlp
+│   │   ├── media/             # vlc, loupe, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
 │   │   ├── gaming/            # steam.nix (my.gaming.steam; X11 client via niri-xwayland)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
