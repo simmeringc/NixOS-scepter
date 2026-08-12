@@ -97,7 +97,14 @@
         # panel stops oversaturating sRGB content. Runtime mode switching via
         # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
         # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
-        my.desktop.niri.srgbClamp.enable = true;
+        #
+        # OFF as of 2026-08-12: the clamp works (verified at scanout), but it flattens
+        # wide-gamut content to sRGB while macOS colour-manages per surface and keeps both.
+        # Off = stock nixpkgs niri, no patch, no revive oneshot, no login blink. The whole
+        # implementation stays in the tree; flip this back to true to resume. Note the
+        # born-dead-boot revive goes away with it, so a cold boot that swallows the night
+        # light needs a manual `niri msg output DP-3 off` / `on`.
+        my.desktop.niri.srgbClamp.enable = false;
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops

@@ -605,3 +605,40 @@ approximate — should be replaced with a measured one (§7.4). The plan:
    Grays should stay untouched in both modes (row sums = 1.0).
 5. **Record the numbers here** as §12.1, replacing "looks right" with measurements, and
    close §7 items 1, 4, and 5 in one pass.
+
+---
+
+## 13. Turned off (2026-08-12): the clamp works, the trade-off isn't worth it
+
+`my.desktop.niri.srgbClamp.enable = false`. Back to stock nixpkgs niri, no patch, no
+revive oneshot, no login blink. Everything stays in the tree; §6 still resumes it.
+
+**Why, and it is not because it failed.** Side-by-side against a MacBook on
+`wide-gamut.com/test` (night light matched at 3100K on both machines), the clamp did
+exactly what it is built to do: the monitor stopped reporting wide gamut, and
+wide-gamut-tagged content flattened to sRGB along with the oversaturated UI. macOS
+color-manages **per surface**, so it renders sRGB content accurately *and* ProPhoto/P3
+content at full panel gamut. One fixed CTM on the whole display cannot tell those apart.
+So the clamp trades correct sRGB for lost wide gamut, and the goal here was "look like
+macOS", which needs both.
+
+The right fix is per-surface colour management, i.e. the Wayland `color-management-v1`
+protocol (merged upstream Feb 2025, wayland-protocols 1.41). niri's stated plan is to
+wait for cosmic-comp to implement it and copy from there. That is the thing to watch;
+when it lands, this whole patch becomes deletable rather than resumable.
+
+**Also unresolved, and now moot:** the §8 matrix was never validated against a measured
+panel. The one hypothesis this session did not get to test was over-correction (EDID
+primaries overstating the panel, so the clamp pulls colours *inside* sRGB and reads flat
+next to the Mac). If the clamp is ever resumed, that is the first thing to check, and
+the cheap way in is graduated `clamp-25/50/75` modes tuned by eye against the Mac. No
+colorimeter needed for that; the Calibrite plan in §12 is only needed for absolute
+accuracy, which was never actually the goal.
+
+**One regression to know about:** the born-dead-boot revive (§11.4) lived in this module
+and goes away with it. Nothing depends on it now except the night light, which shares the
+same pipeline. If a cold boot comes up with no night light, the manual panic button is
+still `niri msg output DP-3 off` then `on`.
+
+`~/.config/niri/srgb-clamp-mode` was left at `off` and is now inert (stock niri ignores
+it), so a resume comes back up unclamped rather than surprising you.
