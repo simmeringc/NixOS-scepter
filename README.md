@@ -642,6 +642,13 @@ itself, in its own repo.** Four pieces, all of them in the project, none in this
 - `.direnv/` and `result*` in `.gitignore`; the built profile is regenerable and must not
   be committed.
 
+A project flake stays standalone. A plain `devShells.${system}.default` naming the one
+system we build on is correct there, and it deliberately does not pull in `flake-parts` or
+`import-tree`. The `perSystem` idiom in §8 describes *this* repo, which is many modules
+evaluated across a system list (`modules/flake/shells.nix`); a single-target project gains
+nothing from that machinery and should not import it. Do not "fix" a project flake to match
+this one.
+
 **Then run `direnv allow` once in the directory. Until that happens the pin is inert.**
 This is the part that is easy to skip and easy to misread. `flake.lock` is not a garbage
 collection root. It *names* a store path, it does not *claim* one, and `nix-collect-garbage`
@@ -653,18 +660,21 @@ past it and the project keeps working offline and after any system bump.
 
 The allow writes to three places, none of which are hand-managed:
 
-| Location | Holds | Survives |
+| Location | Holds | In the backup |
 |---|---|---|
-| `~/.local/share/direnv/allow/<hash>` | the trust decision, one file per `.envrc` | machine-local, not backed up |
-| `<project>/.direnv/` | the built profile and cached environment | gitignored, excluded from restic (`services/restic.nix`) |
-| `/nix/var/nix/gcroots/auto/` | root-owned symlinks back to `.direnv/` | until the project moves or is deleted |
+| `~/.local/share/direnv/allow/<hash>` | the trust decision, one file per `.envrc`, keyed by its absolute path | yes, via the nightly `home` job. The `**/.direnv` exclude does not match this path |
+| `<project>/.direnv/` | the built profile and cached environment | no, excluded by `**/.direnv` (`services/restic.nix`) and gitignored |
+| `/nix/var/nix/gcroots/auto/` | root-owned symlinks back into `.direnv/` | no, system state, re-registered on the next `cd` |
 
-Consequences worth knowing. Moving or renaming the project orphans the root, so re-run
-`direnv allow` at the new path. A fresh clone or a restic restore needs one `direnv allow`
-too, by design: `.direnv/` is regenerable and does not belong in a backup. Changing the
-pinned rev moves the root onto the new build and leaves the old version collectable, which
-is correct (we protect the toolchain in use, not every toolchain ever used) but means a
-version bump is also the moment cheap rollback ends.
+Consequences worth knowing. Trust is keyed by the absolute path of the `.envrc`, so moving
+or renaming a project orphans both the trust record and the root; re-run `direnv allow` at
+the new path. A restic restore onto the same paths does **not** need a re-allow: the trust
+record is in the backup even though `.direnv/` deliberately is not, so the first `cd`
+rebuilds the profile and re-registers the root by itself. A clone onto a fresh machine, or
+to a second path on this one, does need it. Changing the pinned rev moves the root onto the
+new build and leaves the old version collectable, which is correct (we protect the
+toolchain in use, not every toolchain ever used) but means a version bump is also the
+moment cheap rollback ends.
 
 **Scope this to our own repos.** `direnv allow` grants a directory the right to execute its
 `.envrc` on every `cd`, and `.envrc` is arbitrary shell controlled by whoever wrote the
