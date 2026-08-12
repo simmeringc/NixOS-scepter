@@ -398,6 +398,10 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   compatibility; changing it is a migration, not a cleanup.
 - **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc`; the agent
   workflow depends on it. It lives in the `base` config.
+- **Pin and root the toolchain of every project we own.** A project that depends on a
+  specific tool version gets its own rev-pinned `flake.nix`, a committed `flake.lock`, an
+  `.envrc`, and a one-time `direnv allow`. Without that last step the pin is inert. See
+  §6.5.
 - **Format and lint before declaring done:** `nix fmt`, `statix check`, `deadnix`,
   and `nix flake check`. A dev shell provides these.
 - **Scan for secrets before every commit (required).** This repo is public on GitHub and
@@ -616,6 +620,63 @@ spare display: `RUST_LOG=debug xwayland-satellite :12`.
 
 ---
 
+### 6.5 Per-project toolchains: pin the flake, then root it with direnv
+
+Everything this repo installs rides `nixos-unstable`, so a routine input bump (Airlock's
+weekly pull, or a raw `nix flake update`) can move a tool underneath a project that is
+mid-flight. That is fine for a browser and hostile for a build toolchain: Godot minor
+releases shift scene formats, and a project opened once on the newer engine is migrated in
+place. The system config is the wrong place to solve this, because pinning there would
+freeze the whole machine to hold one project still.
+
+**Convention: a project we own that depends on a specific tool version pins that version
+itself, in its own repo.** Four pieces, all of them in the project, none in this repo:
+
+- `flake.nix` with `inputs.nixpkgs.url` pinned to an explicit **rev**, not a branch. A
+  branch pin (`github:NixOS/nixpkgs/nixos-unstable`) still moves on the next
+  `nix flake update` and only looks like a pin.
+- `flake.lock`, committed. The rev says what was asked for; the lock records the hash of
+  what was actually resolved.
+- `.envrc` containing `use flake`. direnv puts the pinned tool ahead of the system one on
+  `PATH` inside the directory and restores it on the way out.
+- `.direnv/` and `result*` in `.gitignore`; the built profile is regenerable and must not
+  be committed.
+
+**Then run `direnv allow` once in the directory. Until that happens the pin is inert.**
+This is the part that is easy to skip and easy to misread. `flake.lock` is not a garbage
+collection root. It *names* a store path, it does not *claim* one, and `nix-collect-garbage`
+never reads it. Before the first allow, the only thing keeping the pinned tool alive is that
+some system generation happens to reference the identical build, which stops being true the
+moment the system moves ahead. `direnv allow` builds the devshell profile and registers it
+as a real root, so the weekly GC (§9, generation-preserving, frees dead paths only) walks
+past it and the project keeps working offline and after any system bump.
+
+The allow writes to three places, none of which are hand-managed:
+
+| Location | Holds | Survives |
+|---|---|---|
+| `~/.local/share/direnv/allow/<hash>` | the trust decision, one file per `.envrc` | machine-local, not backed up |
+| `<project>/.direnv/` | the built profile and cached environment | gitignored, excluded from restic (`services/restic.nix`) |
+| `/nix/var/nix/gcroots/auto/` | root-owned symlinks back to `.direnv/` | until the project moves or is deleted |
+
+Consequences worth knowing. Moving or renaming the project orphans the root, so re-run
+`direnv allow` at the new path. A fresh clone or a restic restore needs one `direnv allow`
+too, by design: `.direnv/` is regenerable and does not belong in a backup. Changing the
+pinned rev moves the root onto the new build and leaves the old version collectable, which
+is correct (we protect the toolchain in use, not every toolchain ever used) but means a
+version bump is also the moment cheap rollback ends.
+
+**Scope this to our own repos.** `direnv allow` grants a directory the right to execute its
+`.envrc` on every `cd`, and `.envrc` is arbitrary shell controlled by whoever wrote the
+repo. For a cloned third-party project, read the file before allowing it. Blanket-allowing
+clones would hand every upstream author a shell on this machine, which is not a trade the
+rest of the security layer would survive.
+
+Worked example: `~/game_dev/dragon_star` pins the rev shipping Godot 4.7.1 and is rooted;
+the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything else.
+
+---
+
 ## 7. Build order (staged; do not do these all at once)
 
 Each step is verified (boot, `nixos-rebuild switch`, reboot where relevant) before the
@@ -664,9 +725,9 @@ features start disabled):**
 
 (Graduated 2026-08-08: `sops-nix`, landed ahead of step 3, see §7.4; `mcp-nixos`, see §7.2.)
 
-**Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project; LSP via
-`nixd`; lint via `statix` and `deadnix`; format via `nixfmt`; inspect with `nvd`,
-`nix-diff`, and `nix-tree`.
+**Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project (pinned and
+GC-rooted per §6.5); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
+inspect with `nvd`, `nix-diff`, and `nix-tree`.
 
 **Avoid:** `flake-utils` (superseded here by `flake-parts` and `import-tree`); manual
 import wiring; per-host config duplication.
