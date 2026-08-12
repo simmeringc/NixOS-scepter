@@ -33,7 +33,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,57 @@
+@@ -9,6 +9,64 @@
    required property var workspace
    required property bool isVertical
  
@@ -85,13 +85,20 @@ when the plugin is absent.
 +  }
 +
 +  readonly property real laneDim: Math.round(capsuleHeight * baseDimensionRatio)
-+  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.implicitWidth + laneDim * 0.6))
-+  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.implicitWidth + laneDim * 0.6))
++  // Style.margin2M, not stock's laneDim * 0.6. Stock's ratio is tuned for a pill holding
++  // one or two digits, where the minimum-size clamp wins anyway and the padding never
++  // shows; on a named lane it does show, and at this capsule size it works out to ~11px
++  // against the 18px that both desktop pills use (niri-desktops BarWidget and the
++  // overview strip pill, each label + Style.margin2M). Same token here means a named
++  // lane and the desktop capsule beside it are padded identically instead of by
++  // coincidence.
++  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.implicitWidth + Style.margin2M))
++  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.implicitWidth + Style.margin2M))
 +
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +82,36 @@
+@@ -31,22 +89,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -132,7 +139,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +146,15 @@
+@@ -81,8 +153,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -148,7 +155,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +167,16 @@
+@@ -95,11 +174,16 @@
      }
  
      Loader {
@@ -166,7 +173,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +196,10 @@
+@@ -119,7 +203,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -178,7 +185,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -147,6 +227,82 @@
+@@ -147,6 +234,82 @@
        }
      }
  
@@ -261,7 +268,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +360,30 @@
+@@ -204,9 +367,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
