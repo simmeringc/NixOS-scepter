@@ -682,7 +682,7 @@ repo. For a cloned third-party project, read the file before allowing it. Blanke
 clones would hand every upstream author a shell on this machine, which is not a trade the
 rest of the security layer would survive.
 
-Worked example: `~/game_dev/dragon_star` pins the rev shipping Godot 4.7.1 and is rooted;
+Worked example: `~/game_dev/dragonstar` pins the rev shipping Godot 4.7.1 and is rooted;
 the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything else.
 
 ---
