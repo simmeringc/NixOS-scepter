@@ -25,6 +25,21 @@
 # formats where an editor is the better answer. SVG goes to the viewer because opening one
 # is usually a look, not an edit; Inkscape stays one "Open With" away.
 #
+# audio and video specifically: Audacity's desktop entry claims a dozen playback types
+# (mp3, flac, wav, aac, ac3, aiff, wma, mpeg video), and "audacity" sorts before "vlc", so
+# a double-clicked song opened a waveform editor. Rather than hand-copy VLC's 113 media
+# types, the list is read out of VLC's own desktop entry at build time and every audio/*
+# and video/* it claims is pinned to it. That cannot drift from what VLC actually plays,
+# which a transcribed list would. Read the result with `cat /etc/xdg/mimeapps.list`.
+#
+# Only audio/* and video/* are taken. VLC's desktop entry also claims playlist and container
+# types (application/ogg, application/x-matroska), stream schemes (rtsp, mms), and
+# application/x-cd-image; those are left out so the choice stays live rather than policy.
+# VLC still answers for some of them today by being the only claimant (an .iso is one), which
+# is a different thing from being pinned: install a rival handler and it competes normally.
+# Tracker formats VLC does claim (x-mod, x-it, x-s3m, x-xm) have no other claimant, so
+# pinning them changes nothing; furnace keeps audio/x-fur, which VLC does not claim.
+#
 # inode/directory specifically: Thunar and Filelight both claim it, but Thunar is a NixOS
 # module (system profile) while Filelight is a Home Manager package (user profile), and the
 # user profile sorts first in XDG_DATA_DIRS. With no default pinned, the first claimant wins,
@@ -38,27 +53,46 @@
     {
       config,
       lib,
+      pkgs,
       ...
     }:
+    let
+      # Pins written by hand, for types where the choice is a judgment call rather than
+      # "whatever this app supports". SVG goes here, not to the VLC block, on purpose.
+      handPinned = pkgs.writeText "mimeapps-hand-pinned" ''
+        inode/directory=thunar.desktop
+        text/markdown=dev.zed.Zed.desktop
+        text/x-markdown=dev.zed.Zed.desktop
+        image/png=org.gnome.Loupe.desktop
+        image/jpeg=org.gnome.Loupe.desktop
+        image/gif=org.gnome.Loupe.desktop
+        image/webp=org.gnome.Loupe.desktop
+        image/tiff=org.gnome.Loupe.desktop
+        image/bmp=org.gnome.Loupe.desktop
+        image/avif=org.gnome.Loupe.desktop
+        image/heif=org.gnome.Loupe.desktop
+        image/heic=org.gnome.Loupe.desktop
+        image/jxl=org.gnome.Loupe.desktop
+        image/svg+xml=org.gnome.Loupe.desktop
+      '';
+
+      # The playback block, derived from VLC rather than transcribed. See the header.
+      mimeappsList = pkgs.runCommand "mimeapps.list" { } ''
+        {
+          echo '[Default Applications]'
+          cat ${handPinned}
+          grep -m1 '^MimeType=' ${pkgs.vlc}/share/applications/vlc.desktop \
+            | cut -d= -f2- \
+            | tr ';' '\n' \
+            | grep -E '^(audio|video)/' \
+            | sort -u \
+            | sed 's|$|=vlc.desktop|'
+        } > $out
+      '';
+    in
     {
       config = lib.mkIf config.my.roles.graphical {
-        environment.etc."xdg/mimeapps.list".text = ''
-          [Default Applications]
-          inode/directory=thunar.desktop
-          text/markdown=dev.zed.Zed.desktop
-          text/x-markdown=dev.zed.Zed.desktop
-          image/png=org.gnome.Loupe.desktop
-          image/jpeg=org.gnome.Loupe.desktop
-          image/gif=org.gnome.Loupe.desktop
-          image/webp=org.gnome.Loupe.desktop
-          image/tiff=org.gnome.Loupe.desktop
-          image/bmp=org.gnome.Loupe.desktop
-          image/avif=org.gnome.Loupe.desktop
-          image/heif=org.gnome.Loupe.desktop
-          image/heic=org.gnome.Loupe.desktop
-          image/jxl=org.gnome.Loupe.desktop
-          image/svg+xml=org.gnome.Loupe.desktop
-        '';
+        environment.etc."xdg/mimeapps.list".source = mimeappsList;
       };
     };
 }
