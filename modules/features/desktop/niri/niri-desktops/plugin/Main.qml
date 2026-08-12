@@ -2452,8 +2452,12 @@ Item {
 
           x: laneLabels.laneX
           y: laneTopY - laneLabels.pillGap - height
-          // Same shape as the stock pill: text plus 0.6 of the pill height, floored at a
-          // square, so a bare index is a circle and a name stretches it.
+          // Text plus Style.margin2M, floored at a square, so a bare index is a circle
+          // and a name stretches it. The token, not stock's 0.6-of-the-height ratio: this
+          // pill and the bar's workspace pill are meant to be one object in two places,
+          // and the bar's carries margin2M for the same reason both desktop pills do. The
+          // ratio is tuned for a pill holding one or two digits, where the square floor
+          // wins and the padding never shows; on a named lane it does, ~11px against 18.
           // While editing this must measure the whole edit row, not just the mirror: the
           // row is the "<index> - " prefix PLUS the mirror, and sizing off the mirror
           // alone left the pill short by the prefix. The row is centred, so it burst out
@@ -2465,7 +2469,7 @@ Item {
           // a fixed left edge, so the pointer stays inside the pill it just widened and
           // there is no hover flutter. Not taken while editing (the X is hidden then),
           // and never on the spare, which has no X to make room for.
-          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (hovered && !isSpare ? closeSlot : 0)) + laneLabels.pillH * 0.6)
+          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (hovered && !isSpare ? closeSlot : 0)) + Style.margin2M)
           height: laneLabels.pillH
           radius: Style.radiusM
 

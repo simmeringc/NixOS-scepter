@@ -34,7 +34,10 @@ Rectangle {
   // which is the OLD name and still measured while editing, so the capsule could not
   // shrink as you deleted. The floor is now the capsule's own height - enough to be a
   // visible field when the name is empty, and proportional instead of a magic number.
-  implicitWidth: visible ? (editing ? Math.max(editRow.implicitWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.marginM * 2 : 0
+  // Style.margin2M, spelled the same as every other pill in this plugin and in the
+  // patched lane pill, so the shared padding is greppable rather than three equal numbers
+  // that happen to agree.
+  implicitWidth: visible ? (editing ? Math.max(editRow.implicitWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.margin2M : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
   radius: Style.radiusL
   // While editing the capsule reads as a text field: recessed surface + accent ring.
