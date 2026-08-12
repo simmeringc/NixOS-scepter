@@ -168,24 +168,12 @@
             END { if (!seen) { print "[global]"; print "default_action=1" } }
           ' "$conf" > "$conf.tmp" && mv "$conf.tmp" "$conf"
 
-          # Qt renders at native pixels under xwayland-satellite, so on a scaled output
-          # every widget lands at 1/scale. Take the scale from niri. Virtual-* is skipped
-          # deliberately: the vkms parking output is not a real display and its scale of
-          # 1.0 would win the comparison and shrink the UI again.
-          if [ -z "''${NIRI_SOCKET:-}" ]; then
-            NIRI_SOCKET=$(find "/run/user/$(id -u)" -maxdepth 1 -name 'niri.*.sock' -print -quit 2>/dev/null || true)
-            export NIRI_SOCKET
-          fi
-          scale=1
-          if [ -n "''${NIRI_SOCKET:-}" ] && command -v niri >/dev/null 2>&1; then
-            scale=$(niri msg -j outputs 2>/dev/null | jq -r '
-              [ .[]
-                | select((.name | startswith("Virtual-")) | not)
-                | select(.logical != null)
-                | .logical.scale
-              ] | max // 1' 2>/dev/null || echo 1)
-          fi
-          export QT_SCALE_FACTOR="''${scale:-1}"
+          # No QT_SCALE_FACTOR here on purpose. xwayland-satellite is the XSettings manager
+          # for the X11 display and publishes Xft/DPI itself, which Qt's xcb backend already
+          # honours; setting QT_SCALE_FACTOR on top MULTIPLIES with that (1.5 x 1.5 = 2.25x).
+          # This used to be needed because the vkms parking output pinned satellite's scale
+          # to 1x for every X11 app; that is fixed at the source now by giving Virtual-1 a
+          # matching scale in desktop/niri/config.kdl. See that file for the mechanism.
 
           # The prompt dialog positions itself from QCursor.pos(), which Wayland does not
           # report to clients: it resolves to no screen and the resulting AttributeError

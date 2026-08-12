@@ -39,8 +39,18 @@ input {
 // an invisible monitor holding the workspaces of every desktop that is not active, which
 // is what hides them from the overview and from Mod+Page_Up/Down (both are per-output in
 // niri). Positioned far from DP-3 with a gap so the pointer can never slide onto it.
+//
+// The scale must MATCH the real display even though nothing is ever visible here.
+// xwayland-satellite is the XSettings manager for the X11 display: it publishes one global
+// Xft/DPI to every X11 client, and it derives that from the SMALLEST scale across all
+// outputs ("Mixed output scales detected, choosing to give apps the smallest detected
+// scale"). Left at the default 1.0, this invisible output won that comparison and pinned
+// every X11 app on the machine to 1x, so on DP-3's 1.5x they all rendered at 2/3 size.
+// Matching DP-3 here lets satellite settle on 1.5 and GTK/Qt X11 apps scale correctly with
+// no per-app environment variables. Re-check this if DP-3's scale ever changes.
 output "Virtual-1" {
     position x=20000 y=20000
+    scale 1.5
 }
 
 // Pin rendering to the AMD iGPU (PCI 10:00.0). Without this, niri's primary-GPU pick
