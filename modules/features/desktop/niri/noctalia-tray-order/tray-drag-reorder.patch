@@ -19,9 +19,10 @@ This adds three things:
    the item: a reorder only begins once the pointer passes Qt's drag threshold, which
    is exactly how Taskbar separates the two.
 
-3. Reflow that reads as movement. trayFlow is a Flow, a positioner, so a `move`
-   Transition animates icons sliding around each other as the dragged one displaces
-   them. Without it the icons teleport and it is impossible to tell what happened.
+3. Reflow on drop. trayFlow is a Flow, a positioner, so a `move` Transition animates
+   the icons into their new places. The list is reordered on RELEASE, never while the
+   pointer moves: filteredItems is a plain JS array, so assigning it rebuilds every
+   delegate, and doing that mid-drag destroys the delegate holding the drag.
 
 The dragged icon lifts (raised z, reduced opacity) and the capsule takes an accent
 border for the duration, so it is obvious the bar is in a reorder rather than that a
@@ -45,7 +46,7 @@ argument avoids every quoting question a shell redirect would raise.
  import Quickshell.Services.SystemTray
  import Quickshell.Widgets
  import qs.Commons
-@@ -72,6 +73,106 @@
+@@ -72,6 +73,114 @@
    property var dropdownItems: [] // Items to show in drawer (unpinned)
    property int hoveredItemIndex: -1 // Track hovered item for dot indicator
  
@@ -92,8 +93,16 @@ argument avoids every quoting question a shell redirect would raise.
 +    return out;
 +  }
 +
-+  // Move an item within the live list. Called during the drag so icons reflow under
-+  // the pointer, and the result is what gets committed on release.
++  // Belt and braces for the accent border: the tray model changes on its own whenever
++  // a program shows or hides an icon, and any path that rebuilds the delegates while a
++  // drag is live would otherwise strand dragIndex and leave the capsule lit for good.
++  onFilteredItemsChanged: {
++    if (dragIndex >= filteredItems.length)
++      dragIndex = -1;
++  }
++
++  // Move an item within the list. Called once, on release; see the drag handlers for
++  // why this must not run while the pointer is moving.
 +  function moveItem(from, to) {
 +    if (from === to || from < 0 || to < 0)
 +      return;
@@ -152,7 +161,7 @@ argument avoids every quoting question a shell redirect would raise.
    Timer {
      id: updateDebounceTimer
      interval: 100 // milliseconds
-@@ -169,7 +270,7 @@
+@@ -169,7 +278,7 @@
  
      // If drawer is disabled, show all items inline
      if (!root.drawerEnabled) {
@@ -161,7 +170,7 @@ argument avoids every quoting question a shell redirect would raise.
        dropdownItems = [];
      } else {
        // Build inline (pinned) and drawer (unpinned) lists
-@@ -188,7 +289,7 @@
+@@ -188,7 +297,7 @@
              }
            }
          }
@@ -170,7 +179,7 @@ argument avoids every quoting question a shell redirect would raise.
  
          // Unpinned items go to drawer
          let unpinnedItems = [];
-@@ -310,8 +411,16 @@
+@@ -310,8 +419,16 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      color: Style.capsuleColor
@@ -189,7 +198,7 @@ argument avoids every quoting question a shell redirect would raise.
    }
  
    NPopupContextMenu {
-@@ -338,6 +447,16 @@
+@@ -338,6 +455,16 @@
    Flow {
      id: trayFlow
      spacing: 0
@@ -206,20 +215,24 @@ argument avoids every quoting question a shell redirect would raise.
      flow: isVertical ? Flow.TopToBottom : Flow.LeftToRight
  
      // Position centered in capsule
-@@ -393,7 +512,12 @@
+@@ -393,7 +520,16 @@
          width: isVertical ? barHeight : capsuleHeight
          height: isVertical ? capsuleHeight : barHeight
          visible: modelData
 +        // The dragged icon rides above its neighbours while they reflow beneath it.
 +        z: root.dragIndex === index ? 2 : 1
          readonly property bool isHovered: root.hoveredItemIndex === index
-+        // Set once a drag passes the threshold, so the release that ends a reorder
-+        // does not also activate the application.
++        // True for the duration of a reorder gesture.
 +        property bool didDrag: false
++        // Set when a reorder ends and consumed by onClicked, which fires after
++        // onReleased: without it the release that ends a drag would also activate the
++        // application. Separate from didDrag because the release has to clear the
++        // reorder state before the click is handled.
++        property bool swallowClick: false
  
          // Tooltip anchor representing the visual area (for proper tooltip positioning)
          Item {
-@@ -464,6 +588,68 @@
+@@ -464,6 +600,85 @@
            hoverEnabled: true
            cursorShape: Qt.PointingHandCursor
            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
@@ -246,56 +259,73 @@ argument avoids every quoting question a shell redirect would raise.
 +            });
 +          }
 +
++          // The list is NOT reordered while the pointer moves, only on release.
++          //
++          // filteredItems is a plain JS array, so assigning it makes the Repeater tear
++          // down and rebuild every delegate. Doing that mid-drag destroys the very
++          // delegate holding the drag: its onReleased never runs, so the reorder state
++          // was never cleared and the capsule kept its accent border forever, and the
++          // drag itself died after a single swap. Deferring the move to release keeps
++          // the delegates alive for the whole gesture.
 +          onPositionChanged: {
 +            if (!drag.active)
 +              return;
 +            trayDelegate.didDrag = true;
-+            if (root.dragIndex < 0)
-+              root.dragIndex = trayDelegate.index;
++            root.dragIndex = trayDelegate.index;
++          }
 +
-+            // One slot is one delegate. Once the icon has travelled a whole slot the
-+            // list is reordered and the icon is re-homed, so the next slot is
-+            // measured from where it now sits rather than from where it started.
++          // How many slots the icon has travelled, from where it started.
++          function slotShift() {
 +            const slot = isVertical ? trayDelegate.height : trayDelegate.width;
 +            if (slot <= 0)
-+              return;
++              return 0;
 +            const delta = isVertical ? (trayIcon.y - iconHomeY) : (trayIcon.x - iconHomeX);
-+            const shift = (delta > slot / 2) ? 1 : ((delta < -slot / 2) ? -1 : 0);
-+            if (shift === 0)
-+              return;
-+
-+            const target = trayDelegate.index + shift;
-+            if (target < 0 || target >= root.filteredItems.length)
-+              return;
-+            root.moveItem(trayDelegate.index, target);
-+            root.dragIndex = target;
-+            restoreIcon();
++            return Math.round(delta / slot);
 +          }
 +
-+          onReleased: {
-+            if (trayDelegate.didDrag) {
-+              root.commitOrder();
-+              root.dragIndex = -1;
-+              restoreIcon();
-+            }
-+          }
-+
-+          onCanceled: {
++          function endDrag(commit) {
++            const shift = commit ? slotShift() : 0;
++            if (trayDelegate.didDrag)
++              trayDelegate.swallowClick = true;
 +            trayDelegate.didDrag = false;
 +            root.dragIndex = -1;
 +            restoreIcon();
++            if (shift === 0)
++              return;
++            const target = Math.max(0, Math.min(root.filteredItems.length - 1, trayDelegate.index + shift));
++            if (target === trayDelegate.index)
++              return;
++            root.moveItem(trayDelegate.index, target);
++            root.commitOrder();
++          }
++
++          onReleased: {
++            // didDrag is read by onClicked, which fires after this, so clear the
++            // reorder state here but let onClicked decide about the click itself.
++            if (root.dragIndex >= 0 || trayDelegate.didDrag)
++              endDrag(true);
++          }
++
++          onCanceled: endDrag(false)
++
++          // A delegate can still be destroyed under a drag (the tray model updates on
++          // its own when a program comes or goes). Nothing else would clear the state
++          // in that case, and a stuck dragIndex leaves the capsule lit.
++          Component.onDestruction: {
++            if (root.dragIndex === trayDelegate.index)
++              root.dragIndex = -1;
 +          }
            onContainsMouseChanged: {
              if (containsMouse) {
                if (popupMenuWindow) {
-@@ -481,6 +667,13 @@
+@@ -481,6 +696,13 @@
                           return;
                         }
  
 +                       // The release that ends a reorder is still a click as far as
 +                       // MouseArea is concerned. Swallow it once.
-+                       if (trayDelegate.didDrag) {
-+                         trayDelegate.didDrag = false;
++                       if (trayDelegate.swallowClick) {
++                         trayDelegate.swallowClick = false;
 +                         return;
 +                       }
 +
