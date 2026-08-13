@@ -111,6 +111,8 @@ def collect(watched):
 
 def main():
     parser = argparse.ArgumentParser(
+        # Set explicitly: argv[0] is the script's /nix/store path, not the command name.
+        prog="measure-mouse-dpi",
         description="Measure mouse DPI relative to a reference mouse.",
         epilog="Drag each mouse the same distance the same number of times, then Ctrl-C.",
     )
