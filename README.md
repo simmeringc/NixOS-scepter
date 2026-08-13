@@ -846,6 +846,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/profiling_before_after_06-21-26.html`: build/eval profiling around the refactor.
 - `docs/implementation-review_07-05-26.html`: rendered review of the Jul 4-5 2026 work.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider.
+- `docs/macos-app-migration_08-13-26.md`: macOS-to-Linux app gap map (verdicts, verified packages, wiring).
 - `docs/backups/backup-encryption-plan_08-08-26.md`: the backup/encryption design (restic + rclone-crypt to B2).
 - `docs/security/endpoint-security-plan_08-08-26.md`: security plan part 1, the endpoint design.
 - `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
