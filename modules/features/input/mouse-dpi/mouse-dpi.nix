@@ -64,6 +64,14 @@
           exec python3 ${./measure-mouse-dpi.py} "$@"
         '';
       };
+
+      # Just the one tool, not all of libevdev: the package also carries C headers and two
+      # unrelated utilities that have no business on a system PATH. The symlink still resolves
+      # its libraries through the binary's RPATH, which points into the store.
+      mouseDpiTool = pkgs.runCommand "mouse-dpi-tool" { } ''
+        mkdir -p $out/bin
+        ln -s ${pkgs.libevdev}/bin/mouse-dpi-tool $out/bin/mouse-dpi-tool
+      '';
     in
     {
       options.my.input.mouseDpi = {
@@ -113,7 +121,7 @@
         # neither needs privilege of its own.
         environment.systemPackages = [
           measureMouseDpi
-          pkgs.libevdev # for mouse-dpi-tool (absolute dpi), per the header
+          mouseDpiTool
         ];
       };
     };

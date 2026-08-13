@@ -135,15 +135,21 @@
         my.input.capsHyper.enable = false;
         my.input.macKeys.enable = true;
 
-        # Two mice share this desk and must feel identical. The Teevo is a gaming mouse and
+        # Two mice share this desk and must feel identical. The Terra Pro is a gaming mouse and
         # resolves finer than the MX Master, so without these declarations libinput takes both
-        # for 1000 DPI and the Teevo's extra counts read as a permanently faster pointer.
-        # Only the RATIO between the two matters here; re-measure (README.md §9) if either mouse
-        # has its DPI button pressed, since that silently invalidates the number. See
-        # input/mouse-dpi.nix.
+        # for 1000 DPI and the Terra Pro's extra counts read as a permanently faster pointer.
+        # Only the RATIO between the two matters, so a wrong absolute pair still feels right.
+        # Re-measure (README.md §9) whenever either mouse's own DPI changes. See
+        # input/mouse-dpi/mouse-dpi.nix.
         my.input.mouseDpi = {
           enable = true;
           devices = {
+            # The Teevolution Terra Pro, wired. It reports itself under its controller vendor's
+            # name (compx), which is the string the hwdb match needs, not the brand on the box.
+            # Its DPI has no on-board button: it lives in firmware and is set through a WebHID
+            # configurator at https://www.controlhub.top/teevolink/, which needs a Chromium
+            # browser but does work on Linux. That page is the authoritative reading of this
+            # number; measuring only recovers it.
             "compx Teevo Terra Pro" = {
               bus = "usb";
               vendor = "3554";
