@@ -135,6 +135,32 @@
         my.input.capsHyper.enable = false;
         my.input.macKeys.enable = true;
 
+        # Two mice share this desk and must feel identical. The Teevo is a gaming mouse and
+        # resolves finer than the MX Master, so without these declarations libinput takes both
+        # for 1000 DPI and the Teevo's extra counts read as a permanently faster pointer.
+        # Only the RATIO between the two matters here; re-measure (README.md §9) if either mouse
+        # has its DPI button pressed, since that silently invalidates the number. See
+        # input/mouse-dpi.nix.
+        my.input.mouseDpi = {
+          enable = true;
+          devices = {
+            "compx Teevo Terra Pro" = {
+              bus = "usb";
+              vendor = "3554";
+              product = "f522";
+              dpi = 1600;
+            };
+            # Logitech's stock setting, and the value libinput already assumed for it. Declared
+            # anyway so the pair is one readable table instead of one number plus a default.
+            "Logitech MX Master 3S" = {
+              bus = "bluetooth";
+              vendor = "046d";
+              product = "b034";
+              dpi = 1000;
+            };
+          };
+        };
+
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
         # blank, or lock from inactivity. Applies under whichever desktop is active.

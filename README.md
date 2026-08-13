@@ -105,7 +105,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
-│   │   ├── input/             # evdev-layer remapping, below any compositor (caps-hyper, mac-keys)
+│   │   ├── input/             # evdev/udev tuning below any compositor (remaps, mouse DPI)
 │   │   ├── power/             # my.power.* policy (performance, idle)
 │   │   ├── audio/             # pipewire + RNNoise denoised mic source
 │   │   ├── printing/          # printing.nix
@@ -766,6 +766,14 @@ wslayout show             # the live layout as a tree (--json for the model both
 wslayout capture <name>   # save the active desktop's arrangement (--all for every desktop)
 wslayout restore <name>   # put it back (--dry-run prints the niri actions and changes nothing)
 wslayout gui              # the observer window (idempotent: raises an open one)
+
+# Re-measure mouse DPI when two mice stop feeling alike, e.g. after a DPI button gets
+# pressed (input/mouse-dpi/). Drag each mouse the same distance the same number of times,
+# Ctrl-C, and it prints the my.input.mouseDpi entries to paste into the host. Rebuild and
+# replug afterwards: hwdb is read when a device appears, so a plugged-in mouse keeps the
+# old value. Verify with `udevadm info /dev/input/eventN | grep MOUSE_DPI`:
+measure-mouse-dpi                            # slowest mouse becomes the reference
+measure-mouse-dpi --reference "MX Master"    # or name the one whose speed you like
 
 # Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
 # reserve it for emergencies (see docs/security/update-security-plan_08-08-26.md):
