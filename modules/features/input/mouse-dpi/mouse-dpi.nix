@@ -72,6 +72,28 @@
         mkdir -p $out/bin
         ln -s ${pkgs.libevdev}/bin/mouse-dpi-tool $out/bin/mouse-dpi-tool
       '';
+
+      hidAccessDevices = lib.filterAttrs (_: d: d.allowHidAccess) cfg.devices;
+
+      # `uaccess` hands the ACL to whoever is physically logged in, rather than opening the node
+      # to a group forever, so access follows the session in and out. idVendor/idProduct live on
+      # the USB device several levels above the hidraw node, hence ATTRS (which walks up) and not
+      # ATTR (which does not).
+      #
+      # The 60- prefix is load-bearing. systemd's 73-seat-late.rules is what turns the uaccess tag
+      # into an actual ACL, so a rule numbered above it sets a tag nothing ever reads. This is
+      # also why it ships as a udev package instead of services.udev.extraRules, which lands in
+      # 99-local.rules and would be far too late.
+      hidAccessRules = pkgs.writeTextFile {
+        name = "mouse-dpi-hidraw-uaccess";
+        destination = "/etc/udev/rules.d/60-mouse-dpi-hidraw.rules";
+        text = lib.concatStrings (
+          lib.mapAttrsToList (name: d: ''
+            # ${name}
+            KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="${d.vendor}", ATTRS{idProduct}=="${d.product}", TAG+="uaccess"
+          '') hidAccessDevices
+        );
+      };
     in
     {
       options.my.input.mouseDpi = {
@@ -95,6 +117,19 @@
                 product = lib.mkOption {
                   type = lib.types.strMatching "[0-9a-f]{4}";
                   description = "USB/Bluetooth product ID, lowercase 4-digit hex (the device's sysfs id/product).";
+                };
+                allowHidAccess = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = ''
+                    Grant the logged-in user read/write on this device's raw HID nodes, so a vendor
+                    configurator can reach its firmware to read or change on-board settings like DPI.
+                    These are root-only by default, which is why such a configurator otherwise fails
+                    to see the device at all.
+
+                    Only needed for USB. Bluetooth HID already gets the same access from systemd's
+                    own rules, so leave it off there rather than adding a rule that cannot match.
+                  '';
                 };
                 dpi = lib.mkOption {
                   type = lib.types.ints.positive;
@@ -123,6 +158,8 @@
           measureMouseDpi
           mouseDpiTool
         ];
+
+        services.udev.packages = lib.optional (hidAccessDevices != { }) hidAccessRules;
       };
     };
 }

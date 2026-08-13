@@ -149,12 +149,14 @@
             # Its DPI has no on-board button: it lives in firmware and is set through a WebHID
             # configurator at https://www.controlhub.top/teevolink/, which needs a Chromium
             # browser but does work on Linux. That page is the authoritative reading of this
-            # number; measuring only recovers it.
+            # number; measuring only recovers it. allowHidAccess is what makes that page work
+            # at all, since the browser talks to the mouse over raw HID.
             "compx Teevo Terra Pro" = {
               bus = "usb";
               vendor = "3554";
               product = "f522";
               dpi = 1600;
+              allowHidAccess = true;
             };
             # Logitech's stock setting, and the value libinput already assumed for it. Declared
             # anyway so the pair is one readable table instead of one number plus a default.
