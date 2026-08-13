@@ -80,7 +80,7 @@ options namespace yields composable, movable, reusable building blocks.
 ├── flake.lock
 ├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── docs/                      # supplementary writeups, plus backups/, security/, srgb/ subfolders.
+├── docs/                      # supplementary writeups, plus adjutant/, backups/, security/, srgb/ subfolders.
 │                              #   See §11 for the full annotated list (single source, so this line stays true).
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
@@ -850,6 +850,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/security/endpoint-security-plan_08-08-26.md`: security plan part 1, the endpoint design.
 - `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
 - `docs/security/ingest-security-plan_08-11-26.md`: security plan part 3, the data ingest door (planned).
+- `docs/adjutant/adjutant-plan_08-13-26.md`: the Adjutant, a resident system AI (voice, face, mind) (planned).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
 - `docs/niri-desktop-performance_08-10-26.md`: desktop-switch latency and idle CPU, with the deferred items.
