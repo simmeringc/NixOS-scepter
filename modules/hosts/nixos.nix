@@ -175,6 +175,25 @@
           };
         };
 
+        # Both peripherals keep their settings in firmware and expose them only through a
+        # vendor WebHID page, so give each a launcher entry instead of a bookmark nobody
+        # finds. Purely a shortcut: deleting this changes no device setting, because the
+        # devices remember their own. See input/web-configurators.nix.
+        my.input.webConfigurators = {
+          teevolution = {
+            name = "Teevolution Terra Pro";
+            url = "https://www.controlhub.top/teevolink/";
+            description = "Mouse DPI, polling rate and debounce";
+            icon = "input-mouse";
+          };
+          nuphy = {
+            name = "NuPhy Air75 V3";
+            url = "https://nuphy.io/";
+            description = "Keyboard layout and lighting";
+            icon = "input-keyboard";
+          };
+        };
+
         # Desktop power policy (see modules/features/power/). This workstation stays awake
         # and at full speed: always the high-performance profile, and never auto-suspend,
         # blank, or lock from inactivity. Applies under whichever desktop is active.

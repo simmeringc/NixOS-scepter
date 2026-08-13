@@ -105,7 +105,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
-│   │   ├── input/             # evdev/udev tuning below any compositor (remaps, mouse DPI)
+│   │   ├── input/             # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── power/             # my.power.* policy (performance, idle)
 │   │   ├── audio/             # pipewire + RNNoise denoised mic source
 │   │   ├── printing/          # printing.nix
