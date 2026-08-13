@@ -146,11 +146,17 @@
           devices = {
             # The Teevolution Terra Pro, wired. It reports itself under its controller vendor's
             # name (compx), which is the string the hwdb match needs, not the brand on the box.
-            # Its DPI has no on-board button: it lives in firmware and is set through a WebHID
-            # configurator at https://www.controlhub.top/teevolink/, which needs a Chromium
-            # browser but does work on Linux. That page is the authoritative reading of this
-            # number; measuring only recovers it. allowHidAccess is what makes that page work
-            # at all, since the browser talks to the mouse over raw HID.
+            #
+            # 1600 is READ OFF THE MOUSE, not inferred. Its firmware holds four DPI stages,
+            # 400/1600/1600/3200, and it currently sits on the second. The underside button
+            # cycles them, so one press silently makes this number wrong and unmatches the two
+            # mice. Nothing here can detect that; suspect it first if the Terra Pro ever feels
+            # off again. Setting the stage count to 1 in the configurator makes it unpressable.
+            #
+            # That configurator, https://www.controlhub.top/teevolink/, is both where the value
+            # is read and where it is locked. It is a WebHID page needing a Chromium browser,
+            # and it can only see the mouse because allowHidAccess opens its raw HID nodes to
+            # the logged-in user.
             "compx Teevo Terra Pro" = {
               bus = "usb";
               vendor = "3554";
