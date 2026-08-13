@@ -13,10 +13,18 @@
 # through Xwayland, and games, with one number per mouse and no per-app tuning.
 #
 # The DPI values are MEASURED, not read off a spec sheet, because the sheet lists the sensor's
-# maximum while the mouse ships on some middle stage of its DPI button. `measure-mouse-dpi`
-# (measure-mouse-dpi.py, installed by this module) does the measuring: drag each mouse the same
-# physical distance, and it counts the raw motion each one emits and prints the values to declare
-# here. Counts-per-distance is the definition of DPI, so no ruler is involved.
+# maximum while the mouse ships on some middle stage of its DPI button. Two tools are installed
+# for that, and they answer different questions:
+#
+#   measure-mouse-dpi  (measure-mouse-dpi.py, beside this file) reports the RATIO between mice.
+#                      Drag them the same span and it prints the entries to declare. The ratio
+#                      is all that equalizing feel needs, so this is the one to reach for.
+#   mouse-dpi-tool     (libevdev) reports one mouse's ABSOLUTE dpi against a physical inch, and
+#                      is what libinput's own documentation names for the job. Needed when the
+#                      true number matters rather than the ratio, e.g. computing eDPI for a game.
+#
+# A matching ratio does NOT confirm either absolute value: scaling every entry in the table by the
+# same factor leaves the feel identical, because libinput only ever divides by these numbers.
 #
 # Landmines:
 #   - The match string is exact and fails SILENTLY when wrong. It is built by udev's
@@ -101,9 +109,12 @@
       config = lib.mkIf cfg.enable {
         services.udev.extraHwdb = lib.concatStringsSep "\n" (lib.mapAttrsToList stanza cfg.devices);
 
-        # Reads /dev/input/event* directly, which the `input` group already grants, so it needs
-        # no privilege of its own.
-        environment.systemPackages = [ measureMouseDpi ];
+        # Both read /dev/input/event* directly, which the `input` group already grants, so
+        # neither needs privilege of its own.
+        environment.systemPackages = [
+          measureMouseDpi
+          pkgs.libevdev # for mouse-dpi-tool (absolute dpi), per the header
+        ];
       };
     };
 }

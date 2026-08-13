@@ -775,6 +775,9 @@ wslayout gui              # the observer window (idempotent: raises an open one)
 # old value. Verify with `udevadm info /dev/input/eventN | grep MOUSE_DPI`:
 measure-mouse-dpi                            # slowest mouse becomes the reference
 measure-mouse-dpi --reference "MX Master"    # or name the one whose speed you like
+# A matching ratio does not confirm either absolute DPI. For the true number (eDPI math,
+# and the only figure a game sees, since games bypass this normalization entirely):
+mouse-dpi-tool /dev/input/event12            # move that mouse a measured inch when prompted
 
 # Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
 # reserve it for emergencies (see docs/security/update-security-plan_08-08-26.md):
