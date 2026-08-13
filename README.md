@@ -769,7 +769,8 @@ wslayout gui              # the observer window (idempotent: raises an open one)
 
 # Re-measure mouse DPI when two mice stop feeling alike, e.g. after a DPI button gets
 # pressed (input/mouse-dpi/). Drag each mouse the same distance the same number of times,
-# Ctrl-C, and it prints the my.input.mouseDpi entries to paste into the host. Rebuild and
+# Ctrl-C, and it prints the my.input.mouseDpi entries to paste into the host. Polling rate
+# is reported alongside as a diagnostic; it does not affect pointer speed. Rebuild and
 # replug afterwards: hwdb is read when a device appears, so a plugged-in mouse keeps the
 # old value. Verify with `udevadm info /dev/input/eventN | grep MOUSE_DPI`:
 measure-mouse-dpi                            # slowest mouse becomes the reference

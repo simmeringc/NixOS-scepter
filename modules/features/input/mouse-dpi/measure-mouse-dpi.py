@@ -9,11 +9,17 @@ counting the raw REL_X/REL_Y events they emit gives their DPI ratio directly. No
 needed because only the ratio matters: libinput divides motion by the declared DPI, so
 scaling every mouse in the table by the same factor changes nothing.
 
+Report rate comes out of the same drag for free, since the spacing between motion reports is
+the rate. It is printed alongside but is NOT a sensitivity input: rate is how often the mouse
+speaks, DPI is how much it says per inch, and only the latter affects pointer speed. It reads
+low unless the mouse is dragged briskly, because an idle mouse sends nothing at all.
+
 Usage:
     measure-mouse-dpi [--reference NAME] [--reference-dpi N]
 
-Drag each mouse the same span the same number of times (mousepad edge to edge, five passes
-each), then press Ctrl-C.
+Plug both mice in BEFORE starting: devices are enumerated once, at startup. Drag each one the
+same span the same number of times (mousepad edge to edge, five brisk passes each), then press
+Ctrl-C.
 """
 
 import argparse
@@ -27,9 +33,15 @@ import sys
 EV_FORMAT = "llHHi"
 EV_SIZE = struct.calcsize(EV_FORMAT)
 
+EV_SYN = 0x00
+SYN_REPORT = 0x00
 EV_REL = 0x02
 REL_X = 0x00
 REL_Y = 0x01
+
+# Gaps longer than this are the user pausing between drags, not the device reporting slowly,
+# so they are excluded from the report-rate estimate.
+MAX_REPORT_GAP_S = 0.05
 
 # What libinput assumes for any mouse that does not declare a DPI, and therefore the scale
 # every measurement here is expressed against.
@@ -77,8 +89,27 @@ def open_mice():
             "vendor": sysfs_attr(node, "id/vendor"),
             "product": sysfs_attr(node, "id/product"),
             "counts": 0,
+            "gaps": [],
+            "last_report": None,
+            "moved_in_packet": False,
         }
     return watched
+
+
+def report_rate_hz(gaps):
+    """Estimate the device's report rate from the gaps between motion reports.
+
+    A mouse only sends a report when it has motion to report, so gaps measure how fast the
+    hand is moving as much as how fast the device polls, and any average of them under-reports.
+    The polling interval is the FLOOR the gaps cannot go below, so a low percentile is taken
+    rather than a median. Not the raw minimum, which a single coalesced pair of reports would
+    throw. This still reads low unless the mouse is dragged briskly enough to have something
+    to say every interval.
+    """
+    usable = sorted(g for g in gaps if 0 < g <= MAX_REPORT_GAP_S)
+    if len(usable) < 20:
+        return None
+    return 1.0 / usable[len(usable) // 10]
 
 
 def collect(watched):
@@ -96,10 +127,21 @@ def collect(watched):
                 except (BlockingIOError, OSError):
                     continue
                 for off in range(0, len(data) - EV_SIZE + 1, EV_SIZE):
-                    _, _, etype, code, value = struct.unpack_from(EV_FORMAT, data, off)
+                    sec, usec, etype, code, value = struct.unpack_from(EV_FORMAT, data, off)
                     # Absolute value, so back-and-forth passes accumulate instead of cancelling.
                     if etype == EV_REL and code in (REL_X, REL_Y):
                         info["counts"] += abs(value)
+                        info["moved_in_packet"] = True
+                    # One hardware report ends at each SYN_REPORT, so the spacing between the
+                    # ones carrying motion IS the report rate. Kernel timestamps are used
+                    # rather than clock readings here: they are taken at the driver, before
+                    # any delay this script might add.
+                    elif etype == EV_SYN and code == SYN_REPORT and info["moved_in_packet"]:
+                        info["moved_in_packet"] = False
+                        now = sec + usec / 1_000_000
+                        if info["last_report"] is not None:
+                            info["gaps"].append(now - info["last_report"])
+                        info["last_report"] = now
             moved = [i for i in watched.values() if i["counts"]]
             if moved:
                 line = "   ".join(f"{i['name'][:24]}: {i['counts']:>7}" for i in moved)
@@ -146,7 +188,7 @@ def main():
         print(f"  {info['node']:<20} {info['name']}")
     print(
         "\nDrag each mouse the SAME distance the SAME number of times.\n"
-        "Mousepad edge to edge, five passes each, is plenty. Ctrl-C when done.\n"
+        "Mousepad edge to edge, five brisk passes each, is plenty. Ctrl-C when done.\n"
     )
 
     moved = collect(watched)
@@ -164,7 +206,13 @@ def main():
         reference = min(moved, key=lambda i: i["counts"])
 
     print(f"\nReference: {reference['name']} at {args.reference_dpi} DPI\n")
-    print("Declare these in my.input.mouseDpi.devices:\n")
+    print("Measured:\n")
+    for info in sorted(moved, key=lambda i: -i["counts"]):
+        hz = report_rate_hz(info["gaps"])
+        rate = f"{round(hz):>5} Hz or better" if hz else "  too little motion to time"
+        print(f"  {info['name']:<28} {info['counts']:>8} counts   {rate}")
+
+    print("\nDeclare these in my.input.mouseDpi.devices:\n")
     for info in sorted(moved, key=lambda i: -i["counts"]):
         # Equal feel means equal counts-per-declared-DPI, so the ratio of raw counts over the
         # same distance is exactly the ratio the declared DPI values must have.
