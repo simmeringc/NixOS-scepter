@@ -899,24 +899,81 @@ Current ✅: Thunar (volman, archive plugin, tumbler, gvfs), Filelight, gdu.
 - ➕ `memtest86plus` ✅ as a boot entry via `boot.loader.systemd-boot.memtest86.enable`. Cheap
   and genuinely useful on a workstation.
 
-### 19.4 CleanMyMac
+### 19.4 AppCleaner and CleanMyMac
 
-**It has no legitimate NixOS equivalent, and that is a feature.**
-
-| CleanMyMac feature | Here |
+| macOS feature | Here |
 |---|---|
-| Uninstall leftovers | **Cannot exist.** Remove a package from a module, rebuild, nothing remains by construction |
-| Cache and junk cleaning | ✅ `nix-collect-garbage` already runs weekly, generation-preserving. `nh clean` ✅ is a nicer front end |
-| Disk visualisation | ✅ `gdu`, `filelight`. Add `nix-tree` ✅ and `nix-du` ✅ for the store |
-| Startup items | `systemctl list-unit-files --state=enabled`, `systemd-analyze blame` |
-| Malware scan | ✅ The existing security suite is a far better answer. Add `vulnix` ✅ for closure CVEs and `lynis` ✅ for a hardening score |
+| **Uninstall leftovers (AppCleaner)** | **Half solved.** See below: the store half is structural, the home-directory half is not |
+| Cache and junk cleaning | ✅ `nix-collect-garbage` runs weekly, generation-preserving. `nh clean` ✅ is a nicer front end. Neither touches `~` |
+| Disk visualisation | ✅ `gdu`, `filelight`. `nix-tree` ✅ and `nix-du` ✅ for the store |
+| Startup items | `systemctl list-unit-files --state=enabled`, `systemd-analyze blame`. `sysz` ✅ makes this pleasant |
+| Malware scan | ✅ The existing security suite is a far better answer. `vulnix` ✅ for closure CVEs, `lynis` ✅ for a hardening score |
 
-`stacer` and `bleachbit` ✅ are at best redundant here and at worst delete files Nix owns.
+**AppCleaner's job splits in two, and only one half is solved.**
 
-**Genuine performance additions:** `ananicy-cpp` ✅ (`services.ananicy` ✅) auto-nices
-foreground apps so a build does not stutter the desktop; `mission-center` ✅ or `resources` ✅
-as a modern Task Manager beside btop ✅; `powertop` ✅ and `s-tui` ✅ for thermal and power;
-`stress-ng` ✅ for burn-in; `hotspot` ✅ and `bpftrace` ✅ when something is slow.
+The **store half is genuinely gone**. Remove a package from a module, rebuild, and after GC
+nothing remains. There is no `/usr/local` to rot and no installer receipts to clean up. That
+part of AppCleaner cannot have an equivalent because the problem does not exist.
+
+The **home-directory half is untouched by Nix**, and that is exactly what AppCleaner was for.
+Measured on this machine:
+
+```
+~/.local/share  27G      ~/.cache  5.5G      ~/.config  770M     (59 config dirs, 42 dotfiles in $HOME)
+```
+
+Roughly 33 GB of state Nix does not manage and will never reclaim. Orphans are already
+visible: `~/.local/share/com.pais.handy` is 641M of models belonging to the dictation app
+voxtype replaced, and `~/.config` still holds `epiphany`, `evolution`, `nautilus`, `KDE`,
+`kdedefaults`, `goa-1.0` and `ibus` directories for software that is not installed. Removing
+a Home Manager module deletes its symlinks and leaves all of this behind.
+
+**The structural fix is already on your roadmap: impermanence (§7 step 6).** With `/home`
+wiped on boot and only declared paths persisted, an app you remove leaves nothing because
+nothing survives unless it was declared. That is the real AppCleaner, and it is the strongest
+practical argument for finishing the staged rollout rather than stopping after LUKS.
+
+Until then:
+
+- **`xdg-ninja` ✅** scans `$HOME` for non-XDG-compliant dotfiles and tells you where each
+  one should live. The closest thing to "what is all this junk", and the right first run.
+- **`bleachbit` ✅** is the legitimate tool for the 5.5G of application caches, which is the
+  one bucket Nix genuinely does not manage. (Earlier drafts of this document dismissed it;
+  that was wrong. It is redundant for *store* cleanup and correct for *app cache* cleanup.)
+  Avoid `stacer`, which does overreach into paths Nix owns.
+- **`czkawka` ✅** (§19.2) finds the empty directories and duplicates left behind.
+- Manual removal is three predictable paths per app: `~/.config/<app>`,
+  `~/.local/share/<app>`, `~/.cache/<app>`. Non-compliant apps are what `xdg-ninja` finds.
+
+### 19.5 The system administration toolkit
+
+What a workstation this size actually wants for maintenance and performance, none of it
+installed.
+
+| Tool | Nix | Why this machine specifically |
+|---|---|---|
+| **`sysz` ✅** | package | fzf TUI over systemctl. You now run a large number of custom units (Airlock, restic, store-verify, osquery, auditd + LAUREL, persistence, Immich, Syncthing, backrest, ram-alert). Driving those by raw `systemctl` is the daily friction this removes |
+| **`lnav` ✅** | package | Log navigator with format detection. You generate LAUREL audit JSON, OpenSnitch, osquery and Airlock logs; this is purpose-built for exactly that pile |
+| **`atop` ✅** | `programs.atop` ✅ | Historical process accounting. **Nothing on this machine records what happened at 3am.** atop's daily logs answer postmortems that live monitors cannot |
+| `sysstat` ✅ | `services.sysstat` ✅ | The `sar` alternative to atop, if you prefer counters to process snapshots |
+| **`netdata` ✅** | `services.netdata` ✅ | Per-second metrics dashboard with alerting. Given you built the Airlock Quickshell console, this is the monitoring centrepiece you do not have |
+| `iotop-c` ✅ | package | Disk I/O per process. btop shows aggregate only, so this is a genuine blind spot |
+| `smem` ✅ | package | Proportional-set-size memory accounting, the honest answer to "what is eating RAM". Pairs with your `ram-alert` module |
+| **`amdgpu_top` ✅** | package | The AMD iGPU is completely unmonitored; nvtop ✅ covers NVIDIA only |
+| `lshw` ✅, `inxi` ✅, `dmidecode` ✅ | packages | Hardware inventory, and the fastest way to answer a support question about this box |
+| `fio` ✅, `hdparm` ✅ | packages | Disk benchmarking, directly relevant to the §2.2 storage decisions |
+| `nix-health` ✅ | package | Checks a Nix installation for common misconfigurations |
+
+**Already-known performance additions:** `ananicy-cpp` ✅ (`services.ananicy` ✅) auto-nices
+foreground apps so a heavy build does not stutter the desktop; `mission-center` ✅ or
+`resources` ✅ as a modern Task Manager beside btop ✅; `powertop` ✅ and `s-tui` ✅ for thermal
+and power; `stress-ng` ✅ for burn-in; `hotspot` ✅ and `bpftrace` ✅ when something is slow but
+you cannot say why.
+
+**For the multi-host future** README §3 describes (Framework, System76, ThinkPads, VMs, a
+gaming rig): `colmena` ✅ or `deploy-rs` ✅ become necessary the moment host number two exists.
+Neither matters today, both are worth knowing about before the second machine, because the
+choice shapes how `mkHost` evolves.
 
 Still open from the 06-21 doc: `linuxPackages_zen` ✅ or `linuxPackages_xanmod` ✅ for desktop
 interactivity under load, and `scx` ✅ for pluggable schedulers.
@@ -1174,8 +1231,9 @@ PDF viewer plus the `application/pdf` mime pin (§1.1, §9); `carlito` + `calade
 **Batch 2, high value, no preference calls:**
 `pwvucontrol` + `easyeffects` + `alsa-utils` (§11.4); `qalculate-gtk` (§22); `localsend`
 (§22); `virt-manager` (§18.2); `atuin` + `zellij` (§17); `nvme-cli` + `smartmontools` +
-`services.smartd` (§2.1); `czkawka` + `trash-cli` + `gnome-disk-utility` (§19); a terminal
-editor and a database GUI (§18.3); `qmllint` in the dev shell (§21); scanning via
+`services.smartd` (§2.1); `czkawka` + `trash-cli` + `gnome-disk-utility` (§19); the admin
+toolkit `sysz` + `lnav` + `atop` (§19.5); `xdg-ninja` to survey the home directory (§19.4);
+a terminal editor and a database GUI (§18.3); `qmllint` in the dev shell (§21); scanning via
 `hardware.sane` + `simple-scan` (§15).
 
 **Batch 3, needs a decision first:**
