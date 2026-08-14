@@ -102,10 +102,18 @@ readonly MODEL_JQ='
     row: (.layout.pos_in_scrolling_layout[1]? // null),
     w: (.layout.window_size[0]? // null),
     h: (.layout.window_size[1]? // null),
-    wpct: (if ($ow // 0) > 0 and (.layout.window_size[0]? // null) != null
-           then ((.layout.window_size[0] / $ow) * 1000 | round) / 10 else null end),
-    hpct: (if ($oh // 0) > 0 and (.layout.window_size[1]? // null) != null
-           then ((.layout.window_size[1] / $oh) * 1000 | round) / 10 else null end)
+    # (w + gaps) / (output - gaps), not the naive w/output: a niri percentage is a share
+    # of the usable strip, and the strip is the logical size less one gap at each end
+    # and one between every pair of columns. Checked both ways on both outputs, where a
+    # half-width column reads 317 of 682 and 1256 of 2560 and this returns 50.0 for
+    # both, which the naive form does not. GAPS is niri default 16; config.kdl overrides
+    # only the focus ring, so if a gaps line is ever added there, change it here too.
+    wpct: (if ($ow // 0) > 16 and (.layout.window_size[0]? // null) != null
+           then ([(((.layout.window_size[0] + 16) / ($ow - 16)) * 1000 | round) / 10, 100] | min)
+           else null end),
+    hpct: (if ($oh // 0) > 16 and (.layout.window_size[1]? // null) != null
+           then ([(((.layout.window_size[1] + 16) / ($oh - 16)) * 1000 | round) / 10, 100] | min)
+           else null end)
   };
 
   ($cfg.foreignMembers // {}) as $foreign
@@ -1038,13 +1046,19 @@ cmd_restore() {
   # Widths are per column, heights per window. Both are best-effort: a window with a
   # size hint niri cannot satisfy just keeps the size it has.
   #
-  # Pixels are used when the window ended up on an output the same size as the one it
-  # was measured on. That is the ordinary case and it is exact. When it did not, whether
-  # because the lane is parked on the 682-wide virtual output or because the preset came
-  # from a bigger monitor, pixels would be clamped to that output, and since niri stores
-  # a pixel width as a FIXED column width they would STAY clamped once the desktop
-  # unparks. The recorded proportion is used there instead: approximate, but it travels
-  # with the lane.
+  # niri stores a pixel size as a FIXED width or height and a percentage as a
+  # PROPORTION, and the difference is the whole of this block.
+  #
+  # A window on a PARKED lane is on the 682x512 virtual output and is going to move to a
+  # 2560x1440 one the moment its desktop is switched to. Writing pixels there pins it to
+  # virtual-output dimensions that then survive the move: it cost a session of windows
+  # 450px tall on a 1440px monitor before this was understood. So a parked lane gets a
+  # proportional width and its height handed back to niri as automatic, which is what a
+  # freshly opened window gets and what an evenly split column wants anyway.
+  #
+  # An unparked lane keeps pixels, which are exact and are the point of a preset, unless
+  # the output is not the size it was measured on (a preset from another machine), where
+  # the proportion is the only thing that can travel.
   local size_rows
   if [ "$DRY" = 1 ]; then
     size_rows=$(echo "$plan" | jq -r '.[] | "\(.id)\t\(.w // "null")\t\(.h // "null")"')
@@ -1061,13 +1075,18 @@ cmd_restore() {
       | $plan[]
       | . as $x
       | ($wsOut[$winWs[($x.id | tostring)] // ""] // $x.output) as $now
+      | ($now | startswith("Virtual-")) as $isParked
       | (($outs[$now].logical.width // null) == ($was[$x.output].width // null)
          and ($outs[$now].logical.width // null) != null) as $exactW
       | (($outs[$now].logical.height // null) == ($was[$x.output].height // null)
          and ($outs[$now].logical.height // null) != null) as $exactH
       | [ ($x.id | tostring),
-          (if $exactW or ($x.wpct == null) then (($x.w // "null") | tostring) else "\($x.wpct)%" end),
-          (if $exactH or ($x.hpct == null) then (($x.h // "null") | tostring) else "\($x.hpct)%" end)
+          (if $isParked then (if $x.wpct == null then "null" else "\($x.wpct)%" end)
+           elif $exactW or ($x.wpct == null) then (($x.w // "null") | tostring)
+           else "\($x.wpct)%" end),
+          (if $isParked then "auto"
+           elif $exactH or ($x.hpct == null) then (($x.h // "null") | tostring)
+           else "\($x.hpct)%" end)
         ] | @tsv')
   fi
 
@@ -1077,9 +1096,11 @@ cmd_restore() {
     if [ "$w" != "null" ] && [ -n "$w" ]; then
       act set-window-width --id "$wid" "$w"
     fi
-    if [ "$h" != "null" ] && [ -n "$h" ]; then
-      act set-window-height --id "$wid" "$h"
-    fi
+    case "$h" in
+      auto) act reset-window-height --id "$wid" ;;
+      "" | null) : ;;
+      *) act set-window-height --id "$wid" "$h" ;;
+    esac
   done <<< "$size_rows"
   flush_actions
 
