@@ -371,6 +371,18 @@ cwd_flag() {
   esac
 }
 
+# A command that still exists, given the one a preset recorded. Most .desktop entries
+# here name an absolute store path, and a store path is not forever: the weekly GC
+# (base/nix.nix) collects it once the package is upgraded, and a preset from before that
+# upgrade then names a file that is gone. Falling back to the program name lets PATH
+# answer with the current version instead of the spawn failing with nothing to show.
+runnable() {
+  case "$1" in
+    /*) if [ -e "$1" ]; then printf '%s\n' "$1"; else basename "$1"; fi ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
 launch_hint() {
   local app="$1" pid="$2"
   local argv="null" desktop="null" owned=0
@@ -439,15 +451,45 @@ launch_hint() {
   done
   unset IFS
 
+  local dexec="null"
   if [ -n "$file" ]; then
     desktop=$(jq -n --arg f "$(basename "$file" .desktop)" '$f')
+
+    # The command out of the entry, split on whitespace with the field codes (%f, %U and
+    # friends, placeholders for files a restore does not have) dropped.
+    #
+    # Read here rather than handed to `gtk-launch <name>` at restore, which is what this
+    # used to do and which quietly did nothing: gtk-launch is not installed, and a
+    # spawn that fails leaves no error anywhere. Since the fallback is now the only path
+    # for every X11 window (whose pid belongs to xwayland-satellite, see above), a
+    # silent failure there would mean no X11 application ever came back.
+    #
+    # Quoted arguments containing spaces are not handled. No entry on this machine has
+    # one, and the alternative is running eval over a file this is about to execute.
+    local execline
+    execline=$(grep -m1 '^Exec=' "$file" 2>/dev/null | cut -d= -f2-) || true
+    if [ -n "$execline" ]; then
+      local -a etok=() ekeep=()
+      local e
+      read -ra etok <<< "$execline"
+      for e in "${etok[@]}"; do
+        case "$e" in
+          %[a-zA-Z]) continue ;;
+        esac
+        ekeep+=("$e")
+      done
+      if [ "${#ekeep[@]}" -gt 0 ]; then
+        dexec=$(printf '%s\n' "${ekeep[@]}" | jq -R . | jq -sc .)
+      fi
+    fi
   fi
 
   if [ "$argv" = "null" ] && [ "$desktop" = "null" ]; then
     printf 'null\n'
     return
   fi
-  jq -n --argjson a "$argv" --argjson d "$desktop" '{argv: $a, desktop: $d}'
+  jq -n --argjson a "$argv" --argjson d "$desktop" --argjson e "$dexec" \
+    '{argv: $a, desktop: $d, exec: $e}'
 }
 
 cmd_capture() {
@@ -779,6 +821,7 @@ cmd_restore() {
       done < <(echo "$missing" | jq -j --argjson i "$i" '
         .[$i] as $m
         | (if ($m.launch.argv // null) != null then $m.launch.argv
+           elif ($m.launch.exec // null) != null then $m.launch.exec
            elif ($m.launch.desktop // null) != null then ["gtk-launch", $m.launch.desktop]
            else [] end)
         | .[] | (., "\u0000")')
@@ -786,6 +829,7 @@ cmd_restore() {
         skipped=$((skipped + 1))
         continue
       fi
+      argv[0]=$(runnable "${argv[0]}")
 
       local app tix
       app=$(echo "$missing" | jq -r --argjson i "$i" '.[$i].app')
@@ -1159,7 +1203,7 @@ cmd_track() {
   mkdir -p "$STATE"
   [ -f "$UNDO" ] || echo '[]' > "$UNDO"
 
-  declare -A W_APP W_TITLE W_WS W_ARGV W_DESKTOP W_LAYOUT
+  declare -A W_APP W_TITLE W_WS W_ARGV W_EXEC W_DESKTOP W_LAYOUT
   declare -A WS_NAME
 
   # One jq for the whole stream, so bash only ever sees lines it cares about, already
@@ -1186,6 +1230,7 @@ cmd_track() {
           local hint
           hint=$(launch_hint "$b" "$d")
           W_ARGV[$a]=$(echo "$hint" | jq -c '.argv // null' 2>/dev/null || echo null)
+          W_EXEC[$a]=$(echo "$hint" | jq -c '.exec // null' 2>/dev/null || echo null)
           W_DESKTOP[$a]=$(echo "$hint" | jq -r '.desktop // ""' 2>/dev/null || echo "")
         fi
         # Cheap enough to redo every time: one readlink through /proc.
@@ -1208,8 +1253,9 @@ cmd_track() {
           IFS=: read -r col row ww wh <<< "${W_LAYOUT[$a]}"
         fi
         push_undo "${W_APP[$a]}" "${W_TITLE[$a]:-}" "${WS_NAME[${W_WS[$a]:-}]:-}" \
-          "${W_ARGV[$a]:-null}" "${W_DESKTOP[$a]:-}" "$col" "$row" "$ww" "$wh"
-        unset "W_APP[$a]" "W_TITLE[$a]" "W_WS[$a]" "W_ARGV[$a]" \
+          "${W_ARGV[$a]:-null}" "${W_EXEC[$a]:-null}" "${W_DESKTOP[$a]:-}" \
+          "$col" "$row" "$ww" "$wh"
+        unset "W_APP[$a]" "W_TITLE[$a]" "W_WS[$a]" "W_ARGV[$a]" "W_EXEC[$a]" \
               "W_DESKTOP[$a]" "W_LAYOUT[$a]"
         ;;
       wsclear) WS_NAME=() ;;
@@ -1247,14 +1293,15 @@ cmd_track() {
 }
 
 push_undo() {
-  local app="$1" title="$2" ws="$3" cmdline="$4" desktop="$5" col="$6" row="$7" w="$8" h="$9"
+  local app="$1" title="$2" ws="$3" cmdline="$4" dexec="$5" desktop="$6"
+  local col="$7" row="$8" w="$9" h="${10}"
   local tmp
   tmp=$(mktemp "$STATE/undo.XXXXXX") || return 0
   if jq -c --arg app "$app" --arg title "$title" --arg ws "$ws" \
-     --argjson argv "${cmdline:-null}" --arg desktop "$desktop" \
+     --argjson argv "${cmdline:-null}" --argjson exec "${dexec:-null}" --arg desktop "$desktop" \
      --arg col "$col" --arg row "$row" --arg w "$w" --arg h "$h" \
      --arg stamp "$(date -Iseconds)" --argjson depth "$UNDO_DEPTH" '
-    [{app: $app, title: $title, workspace: $ws, argv: $argv,
+    [{app: $app, title: $title, workspace: $ws, argv: $argv, exec: $exec,
       desktop: (if $desktop == "" then null else $desktop end),
       col: ($col | if . == "" then null else tonumber end),
       row: ($row | if . == "" then null else tonumber end),
@@ -1293,9 +1340,11 @@ cmd_undo() {
     argv+=("$part")
   done < <(printf '%s' "$top" | jq -j '
     (if (.argv // null) != null then .argv
+     elif (.exec // null) != null then .exec
      elif (.desktop // null) != null then ["gtk-launch", .desktop]
      else [] end) | .[] | (., "\u0000")')
   [ "${#argv[@]}" -gt 0 ] || die "no launch command was recorded for that window"
+  argv[0]=$(runnable "${argv[0]}")
 
   local app seen newid="" i
   app=$(printf '%s' "$top" | jq -r '.app')
