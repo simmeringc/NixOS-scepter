@@ -276,9 +276,78 @@ render_tree() {
 #
 # argv is stored as an array, not a shell string, so it reaches `niri msg action spawn`
 # as distinct arguments and no quoting question is ever asked.
+#
+# A window does not always OWN its process, and a process serving several windows
+# cannot describe any one of them. Two cases, both handled below:
+#
+#   - X11 windows report the xwayland-satellite pid (niri-xwayland.nix), never their
+#     own. Godot and Steam both report the satellite, whose argv is
+#     `xwayland-satellite :0 -listenfd ...`, so restoring it would spawn a second X
+#     server instead of the app. Its argv is discarded outright.
+#   - A single-instance application serves every window from one process, whose argv is
+#     whichever invocation happened to start it: right for at most one window, wrong for
+#     the rest. Only the program name survives, which reopens the app without pretending
+#     to know what was in the window.
+#
+# Both then fall back to the .desktop entry, which opens the app rather than the wrong
+# thing.
+
+# Pids serving more than one window, newline-delimited. Rescanned per capture rather
+# than cached for the process lifetime, because `wslayout track` is long-lived and the
+# answer changes every time a window opens. Read from the LIVE window list, not the
+# narrowed model: a process shared with a window on another desktop is just as unable
+# to describe this one.
+SHARED_PIDS=""
+scan_shared_pids() {
+  SHARED_PIDS=$(niri msg --json windows 2>/dev/null | jq -r '
+    [.[] | .pid | select(. != null)]
+    | group_by(.) | map(select(length > 1) | .[0]) | .[]
+  ' 2>/dev/null) || SHARED_PIDS=""
+}
+
+# argv[0] with the nix wrapper's leading dot and any path stripped. /proc/<pid>/comm is
+# truncated at 15 characters (".xwayland-satel"), which is exactly long enough to be
+# unreliable here, so the answer comes from cmdline.
+proc_program() {
+  local first
+  first=$(tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null | head -1) || return 0
+  first=$(basename "$first" 2>/dev/null)
+  printf '%s\n' "${first#.}"
+}
+
+# The directory a terminal window was sitting in, or nothing. A terminal's own cwd is
+# wherever it was launched from and never moves; the live answer is its child's, because
+# ghostty spawns the shell and the shell's cwd tracks every cd. Only ever asked about a
+# process this window owns, so the single child IS this window's shell.
+#
+# Deliberately does NOT capture the foreground program. Re-running an arbitrary command
+# at login is not undoable, and a layout tool cannot tell `lazygit` from `ssh prod` or a
+# half-finished rebase. A terminal launched with `-e` already carries its command in argv.
+terminal_cwd() {
+  local pid="$1" kids kid
+  [ -d "/proc/$pid" ] || return 0
+  kids=$(cat /proc/"$pid"/task/*/children 2>/dev/null | tr ' ' '\n' | grep -v '^$' | sort -u)
+  [ -n "$kids" ] || return 0
+  # More than one child is a process doing something this cannot reason about, so it
+  # declines rather than guesses.
+  [ "$(printf '%s\n' "$kids" | wc -l)" -eq 1 ] || return 0
+  kid="$kids"
+  readlink "/proc/$kid/cwd" 2>/dev/null || true
+}
+
+# How to tell an application to start in a directory. Terminals only: a terminal is the
+# window whose directory IS its state, and the flag is per-application rather than any
+# convention. Add a line here when the terminal changes (dev/shell/ghostty.nix).
+cwd_flag() {
+  case "$1" in
+    com.mitchellh.ghostty) printf -- '--working-directory=%s\n' "$2" ;;
+    *) : ;;
+  esac
+}
+
 launch_hint() {
   local app="$1" pid="$2"
-  local argv="null" desktop="null"
+  local argv="null" desktop="null" owned=0
 
   if [ -n "$pid" ] && [ "$pid" != "null" ] && [ -r "/proc/$pid/cmdline" ]; then
     # NUL-delimited; jq -R/-s with a split is cleaner than fighting bash arrays here.
@@ -286,6 +355,37 @@ launch_hint() {
     argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null \
       | jq -R . | jq -s 'map(select(. != ""))' 2>/dev/null) || argv="null"
     [ "$(echo "$argv" | jq 'length' 2>/dev/null || echo 0)" -gt 0 ] || argv="null"
+
+    if [ "$argv" != "null" ]; then
+      owned=1
+      # The satellite is named explicitly as well as caught by the shared-pid test
+      # below, because with exactly one X11 window open there is no collision to notice.
+      if [ "$(proc_program "$pid")" = "xwayland-satellite" ]; then
+        argv="null"
+        owned=0
+      elif printf '%s\n' "$SHARED_PIDS" | grep -qx -- "$pid"; then
+        argv=$(echo "$argv" | jq '.[0:1]')
+        owned=0
+      fi
+    fi
+  fi
+
+  # Terminals restore into the directory they were in. Only for a window that owns its
+  # process: a shared argv has already been cut back to the program name, and adding a
+  # directory to it would attach one window's cwd to all of them.
+  if [ "$owned" = 1 ]; then
+    local cwd flag
+    cwd=$(terminal_cwd "$pid")
+    if [ -n "$cwd" ]; then
+      flag=$(cwd_flag "$app" "$cwd")
+      if [ -n "$flag" ]; then
+        # Inserted after argv[0], never appended: ghostty's `-e` swallows everything
+        # after it, so a flag on the end becomes an argument to the program instead.
+        argv=$(echo "$argv" | jq --arg f "$flag" '
+          map(select(startswith("--working-directory") | not))
+          | [.[0], $f] + .[1:]')
+      fi
+    fi
   fi
 
   # Search the real XDG path rather than a guessed list: on this config most GUI apps
@@ -361,6 +461,7 @@ cmd_capture() {
   ') || die "nothing to capture (desktop '$label' has no lanes)"
 
   # Attach launch hints. One pass over every window in the narrowed model.
+  scan_shared_pids
   local hints="{}"
   local id app pid
   while IFS=$'\t' read -r id app pid; do
