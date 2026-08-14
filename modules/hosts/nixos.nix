@@ -126,6 +126,13 @@
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
 
+        # Clipboard history (Mod+Shift+C) pastes on Enter instead of only copying, and the
+        # paste chord is chosen from the focused window: Ctrl+Shift+V into a terminal,
+        # Ctrl+V into a GTK/Qt field. Without this the stock hardcoded Ctrl+Shift+V pastes
+        # into shells and browsers and silently does nothing in native text entries.
+        # See desktop/niri/noctalia-smart-paste.nix and desktop/niri/niri-clipboard.nix.
+        my.desktop.niri.smartPaste.enable = true;
+
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds
         # drop to a fullscreen set (so Mod+W cannot close a game), an unfocused fullscreen
         # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since
