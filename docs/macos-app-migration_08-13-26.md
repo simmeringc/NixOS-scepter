@@ -51,7 +51,8 @@ _Snapshot: 2026-08-13._
 20. [Security, device tracking, and remote access](#20-security-device-tracking-and-remote-access)
 21. [This repo's own toolchain](#21-this-repos-own-toolchain)
 22. [Other tools worth knowing](#22-other-tools-worth-knowing)
-23. [Suggested order](#23-suggested-order)
+23. [Messaging](#23-messaging)
+24. [Suggested order](#24-suggested-order)
 
 ---
 
@@ -1001,15 +1002,6 @@ was removed from nixpkgs, so any recipe referencing it is stale.
 
 All verified present in the pinned nixpkgs.
 
-### Messaging and calls
-
-`telegram-desktop` ✅ (official, FOSS, first-class Linux). WhatsApp has never had a Linux
-client: `zapzap` ✅ is the recommendation (Qt wrapper, maintained, tray, notifications),
-`whatsapp-for-linux` ✅ is the older Electron option, a Chrome PWA needs no packaging, and
-`waydroid` ✅ runs the real Android APK if you want the actual app. `signal-desktop` ✅,
-`element-desktop` ✅ for Matrix. `zoom-us` ✅ native, screen sharing works through the portals
-`programs.niri` ✅ wires; `jitsi-meet-electron` ✅ for FOSS video.
-
 ### Productivity gaps with no current answer
 
 - ➕ **Task management: nothing anywhere.** `super-productivity` ✅, `planify` ✅,
@@ -1084,7 +1076,91 @@ Wayland gaming (fullscreen handling, upscaling, framerate limiting) and is not i
 
 ---
 
-## 23. Suggested order
+## 23. Messaging
+
+Discord ✅ is installed. Everything else below is a gap or a swap.
+
+### 23.1 The networks you actually use
+
+| Network | Client | Nix | Notes |
+|---|---|---|---|
+| **Discord** | **`vesktop` ✅** | ➕ **swap** | The one change worth making immediately. The official `discord` ✅ client cannot share screen **with audio** on Wayland; Vesktop can, and it bundles Vencord. Same account, better client |
+| **Slack** | `slack` ✅ | ➕ GAP | Official, unfree, works. `slack-term` ✅ exists for CLI but loses threads and huddles |
+| **Facebook Messenger** | **`caprine` ✅** | ➕ GAP | There has never been an official Linux client. Caprine is the long-standing FOSS Electron wrapper and the only real option. `caprine-bin` ✅ if you would rather not build it |
+| **WhatsApp** | **`zapzap` ✅** | ➕ GAP | No official client, ever. Qt wrapper, maintained, tray and native notifications. `whatsapp-for-linux` ✅ is the older Electron option; a Chrome PWA needs no packaging; `waydroid` ✅ runs the real APK |
+| **Telegram** | `telegram-desktop` ✅ | ➕ GAP | Official, FOSS, first-class Linux. Nothing to weigh up |
+| **Signal** | `signal-desktop` ✅ | 🔀 | You do not use it, so this is only worth installing if §3's phone migration moves people off iMessage. `flare-signal` ✅ is a native GTK alternative to the Electron client |
+
+Discord alternatives beyond Vesktop, for completeness: `webcord` ✅ and `legcord` ✅ are
+web-wrapper clients that avoid the proprietary binary entirely (at the cost of voice
+quality), and `discordo` ✅ is a TUI.
+
+### 23.2 The FOSS answer: Matrix with bridges
+
+This is the thing worth knowing, and it fits how you already build. **Every network you named
+except Slack has a first-class NixOS bridge module**, so one self-hosted homeserver can carry
+all of them into a single client.
+
+| Piece | Nix | NixOS module |
+|---|---|---|
+| Homeserver | `matrix-synapse` ✅ | `services.matrix-synapse` ✅ |
+| Lighter homeserver | `conduit` ✅, `dendrite` ✅ | both ✅ |
+| Facebook Messenger + Instagram | `mautrix-meta` ✅ | ✅ |
+| WhatsApp | `mautrix-whatsapp` ✅ | ✅ |
+| Discord | `mautrix-discord` ✅ | ✅ |
+| Telegram | `mautrix-telegram` ✅ | ✅ |
+| Signal | `mautrix-signal` ✅ | ✅ |
+| IRC | `matrix-appservice-irc` ✅, `heisenbridge` ✅ | both ✅ |
+| **Slack** | `mautrix-slack` ✅ | ❌ **package only, wire it by hand** |
+
+Clients: `element-desktop` ✅ (reference), `nheko` ✅ (Qt, light), `fractal` ✅ (GTK4, native
+next to your other GTK apps), `cinny-desktop` ✅, and `gomuks` ✅ or `iamb` ✅ for a TUI.
+
+**The honest caveats, because this is the part people skip.** Bridges are unofficial and
+break when the upstream network changes, which WhatsApp and Messenger do deliberately. Most
+authenticate as *your* account, so there is a real ban risk on those two. Voice and
+screenshare do not bridge at all: Discord voice, Slack huddles and WhatsApp calls are simply
+absent. And each bridge is a service plus a database plus a registration file to maintain.
+
+So bridges are excellent for **consolidating and archiving text** and poor as a replacement
+for the apps. Beeper is the commercial version of exactly this stack (§4.4).
+
+**Recommendation:** install native clients for what you use daily, and treat Matrix plus
+bridges as a later consolidation project rather than a first move. You already self-host
+Immich ✅ with Vaultwarden (§6) and Radicale (§3) planned, so the infrastructure habit is
+there; this is just a bigger commitment than it looks.
+
+### 23.3 IRC and the older FOSS networks
+
+Since you asked specifically. IRC is alive and the tooling is excellent.
+
+- **GUI:** `halloy` ✅ is the modern one (Rust, actively developed, looks native).
+  `hexchat` ✅ is the traditional option.
+- **TUI:** `weechat` ✅ is the power-user standard and scriptable to death. `irssi` ✅ is the
+  classic. `senpai` ✅ and `catgirl` ✅ are the modern minimal takes.
+- **Always-on:** a bouncer keeps you connected and backlogged while the client is closed.
+  `soju` ✅ is the modern one, `znc` ✅ the established one. `thelounge` ✅ is a self-hosted
+  web client that doubles as a bouncer, which is the easiest path if you want IRC on the
+  phone too.
+- **`bitlbee` ✅** deserves a mention as the original idea behind all of this: an IRC server
+  that gateways other networks, so any IRC client becomes a multi-protocol client. Largely
+  superseded by Matrix bridges, still charming.
+
+**XMPP**, if it ever comes up: `dino` ✅ (GTK, modern, does OMEMO and calls) or `gajim` ✅
+(feature-complete), `profanity` ✅ for a TUI.
+
+**Others worth knowing:** `mumble` ✅ is the FOSS voice-chat answer and is genuinely better
+than Discord for low-latency voice, `revolt-desktop` ✅ is an open Discord-alike.
+
+### 23.4 Calls and meetings
+
+`zoom-us` ✅ native, and screen sharing works through the xdg portals `programs.niri` ✅
+already wires. `teams-for-linux` ✅ or the Teams PWA (§8). `jitsi-meet-electron` ✅ for FOSS
+video, or meet.jit.si in a browser. Signal does encrypted 1:1 and small group video.
+
+---
+
+## 24. Suggested order
 
 Nothing here is committed. This order returns the most per unit of risk.
 
@@ -1104,9 +1180,10 @@ editor and a database GUI (§18.3); `qmllint` in the dev shell (§21); scanning 
 
 **Batch 3, needs a decision first:**
 Vaultwarden and closing the hosted Bitwarden account (§6). The phone: Android and GrapheneOS,
-plus Radicale as the one missing server (§3). Which chat applications (§22). Whether Adobe or
-Office force the Windows path (§7, §8). Browser posture: LibreWolf as daily driver with Chrome
-demoted to a WebHID appliance (§16). Music streaming (§22).
+plus Radicale as the one missing server (§3). Which chat clients, and whether to self-host
+Matrix bridges (§23). Whether Adobe or Office force the Windows path (§7, §8). Browser
+posture: LibreWolf as daily driver with Chrome demoted to a WebHID appliance (§16). Music
+streaming (§22).
 
 **Batch 4, projects rather than installs:**
 The screenshot pin-to-screen tool (§13.1). The storage layout decision, which belongs with §7
