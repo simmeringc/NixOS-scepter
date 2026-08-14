@@ -1,42 +1,47 @@
-"""Scope a game's keyboard grab, audio, and dictation to whether it is actually focused.
+"""Scope niri's binds, per-app audio, and dictation to a focused fullscreen window.
 
-Driven entirely by niri's event stream. There is deliberately no "game mode" flag: the
-desktop's own state (which window is focused, is the overview open) IS the state, so the
-two can never disagree and any number of concurrent games needs no special casing.
+Driven entirely by niri's event stream. There is deliberately no "fullscreen mode" flag: the
+desktop's own state (which window is focused, is it fullscreen, is the overview open) IS the
+state, so the two can never disagree and any number of fullscreen windows needs no special
+casing.
 
-What counts as something to seal off is ANY FULLSCREEN WINDOW, plus anything matching the
-configured app-ids. Fullscreen is the honest signal for "I am immersed in this", and it needs
-no list to maintain: it catches a game the patterns miss, a video, an emulator. niri's IPC
-has no is_fullscreen field, so it is inferred from geometry (see is_fullscreen).
+What counts as sealed off is ANY FULLSCREEN WINDOW, plus anything matching the configured
+app-ids (which covers a game that runs windowed). niri's IPC has no is_fullscreen field, so
+it is inferred from geometry: see is_fullscreen.
 
-Three jobs, all keyed off one derived value, the "active game" (the focused window, when it
-is one of those and the overview is closed):
+Three jobs, each keyed off its own view of that state, because they have very different
+costs and very different right answers around transient events:
 
-  1. Audio. Every game that is not the active game is muted, per PipeWire stream, matched by
-     walking each stream's process ancestry up to the window's pid. Ancestry rather than pid
-     equality because a Proton game's audio comes from a descendant in its wine process
-     tree, not from the process owning the window. Only streams this process muted are
-     ever unmuted, so a stream the user muted by hand stays muted.
+  1. Compositor binds, keyed off `bind_target`. niri is switched to a generated config whose
+     binds are cut down to two exits, dictation and media keys, so Mod+W cannot close the app
+     and Mod+arrows cannot tile it. The overview counts as leaving, because the desktop's own
+     keys have to work there. Cheap (~15ms), so it follows state immediately.
 
-  2. Dictation. voxtype's push-to-talk is a hold on Left Ctrl, read straight off evdev, which
-     is crouch in most games and is below every compositor mechanism. So its normal daemon is
-     swapped for one with the evdev listener disabled, driven by a compositor bind instead.
-     Restored on exit, including a crash, so dictation can never stay dead.
+     niri's own shortcut inhibitor cannot do this job: it is client-initiated, and
+     xwayland-satellite never requests it, so an X11 app can never take the grab on its own.
+     Swapping the config needs no cooperation from the app at all.
 
-  3. Compositor binds. niri is switched to a generated config whose binds are cut down to
-     two exits, dictation and media keys, so Mod+W cannot close the app and Mod+arrows
-     cannot tile it. niri's own shortcut inhibitor cannot do this job: it is client-
-     initiated, and xwayland-satellite never requests it, so a Proton game can never take
-     the grab on its own. Swapping the config needs no cooperation from the app at all.
+  2. Audio, keyed off `sealed_window`. Every sealed window that is NOT the focused one is
+     muted, per PipeWire stream. Streams are attributed to windows by process ancestry, and
+     narrowed by stream name where the app provides one (see stream_windows), so two
+     fullscreen windows of the SAME browser are scoped separately rather than treated as
+     one app.
 
-     The generated config is the LIVE one with its binds block replaced, not a second copy to
-     keep in sync, so output/layout/window-rule changes are picked up automatically. It is
-     run through `niri validate` before being loaded, and a failure leaves the desktop on its
-     normal config rather than risking a session with no working keys.
+     Anything this process muted is unmuted as soon as it no longer qualifies, INCLUDING
+     when its window stops being fullscreen or disappears entirely. Getting that wrong is
+     how audio goes permanently silent, which is the worst failure this daemon can produce.
+     Anything ambiguous is left audible for the same reason.
 
-     THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
-     fullscreen while the app's own UI does not, so an exit that depends on the app
-     cooperating is not an exit. There are deliberately two: un-fullscreen, and the overview.
+  3. Dictation, keyed off `sealed_window` and DEBOUNCED. voxtype's push-to-talk is a hold on
+     Left Ctrl read straight off evdev, which is crouch in most games and is below every
+     compositor mechanism, so the daemon is swapped for one with the hotkey disabled. That
+     swap restarts a process, so it is debounced: flicking in and out of fullscreen costs
+     nothing, and only a state that has settled is acted on. Restored on exit, including a
+     crash, so dictation can never stay dead.
+
+THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
+fullscreen while the app's own UI does not, so an exit that depends on the app cooperating is
+not an exit. There are deliberately two: un-fullscreen, and the overview.
 """
 
 from __future__ import annotations
@@ -50,10 +55,24 @@ import select
 import signal
 import subprocess
 import sys
+import time
 
-# The event stream is the only wakeup source, and it is silent while nothing moves. Sweep on
-# this timeout as well so a stream that starts AFTER a game loses focus still gets muted.
+# Idle sweep, armed only while something is sealed. Catches a playback stream that starts
+# after its window lost focus, which no niri event announces.
 SWEEP_SECONDS = 2.0
+
+# How long the sealed state must hold before the dictation daemons are swapped. Covers
+# flicking through fullscreen windows, and the transient unfocused moment while niri
+# animates. Long enough to absorb a mistake, short enough to be invisible when deliberate.
+UNIT_DEBOUNCE_SECONDS = 1.5
+
+# Shortest `media.name` trusted to identify a window by title. Long enough that a generic
+# stream name ("Sound", "Playback") can never coincidentally match a window title.
+MEDIA_MATCH_MIN_CHARS = 12
+
+# Shortest `application.name` trusted to identify a window. Short on purpose: real app names
+# like "Tyr" are this short, and the whole-word rule in app_name_matches carries the safety.
+APP_MATCH_MIN_CHARS = 3
 
 log = logging.getLogger("fullscreen-focus")
 
@@ -86,20 +105,25 @@ def parent_pid(pid: int) -> int | None:
     return ppid or None
 
 
-def has_ancestor(pid: int, ancestor: int, limit: int = 64) -> bool:
-    """True if `ancestor` is `pid` itself or any process above it."""
+def ancestry(pid: int, limit: int = 64) -> set[int]:
+    """A pid and every process above it.
+
+    Collected in one walk rather than asking "is X an ancestor" per candidate window: a
+    Proton game's audio comes from a descendant in its wine tree, not from the process
+    owning the window, so the walk is unavoidable, but it only has to happen once.
+    """
+    out: set[int] = set()
     current: int | None = pid
     for _ in range(limit):
         if current is None or current <= 1:
-            return False
-        if current == ancestor:
-            return True
+            return out
+        out.add(current)
         current = parent_pid(current)
-    return False
+    return out
 
 
-def playback_streams() -> list[tuple[int, int]]:
-    """Every PipeWire playback stream as (node id, owning pid)."""
+def playback_streams() -> list[tuple[int, int, str, str]]:
+    """Every PipeWire playback stream as (node id, owning pid, media name, app name)."""
     raw = run("pw-dump")
     if raw is None:
         return []
@@ -117,7 +141,14 @@ def playback_streams() -> list[tuple[int, int]]:
         pid = props.get("application.process.id")
         node_id = node.get("id")
         if isinstance(pid, int) and isinstance(node_id, int):
-            streams.append((node_id, pid))
+            streams.append(
+                (
+                    node_id,
+                    pid,
+                    props.get("media.name") or "",
+                    props.get("application.name") or "",
+                )
+            )
     return streams
 
 
@@ -164,7 +195,6 @@ class FullscreenFocus:
         self.isolate_fullscreen = isolate_fullscreen
         self.niri_config = niri_config
         self.fullscreen_binds = fullscreen_binds
-        self.game_config_applied = False
 
         # niri state, rebuilt from the event stream.
         self.windows: dict[int, dict] = {}
@@ -177,10 +207,20 @@ class FullscreenFocus:
         # Our own state, i.e. everything we must undo.
         self.muted_nodes: set[int] = set()
         self.units_paused = False
+        self.config_applied = False
+
+        # The generated config is built once and reused: its only input is the live config,
+        # so it is rebuilt when that file's mtime moves, not on every transition.
+        self.generated_path: str | None = None
+        self.generated_from_mtime: float | None = None
+
+        # Debounce bookkeeping for the expensive unit swap.
+        self.units_want: bool = False
+        self.units_deadline: float | None = None
 
     # ---- classification -------------------------------------------------------------
 
-    def is_game(self, window_id: int | None) -> bool:
+    def matches_app_id(self, window_id: int | None) -> bool:
         if window_id is None:
             return False
         app_id = (self.windows.get(window_id) or {}).get("app_id") or ""
@@ -206,6 +246,7 @@ class FullscreenFocus:
 
         A fullscreen window is exactly its output's logical size. A merely maximized one
         never is: layout gaps and the shell's exclusive zones always take a few pixels off.
+        Compared per output, since parked workspaces live on Virtual-1 at a different size.
         """
         window = self.windows.get(window_id) if window_id is not None else None
         if not window:
@@ -222,99 +263,53 @@ class FullscreenFocus:
         return expected is not None and (round(size[0]), round(size[1])) == expected
 
     def should_isolate(self, window_id: int | None) -> bool:
-        """A window worth sealing off: a known game, or anything running fullscreen."""
-        return self.is_game(window_id) or (
+        """A window worth sealing off: fullscreen, or a configured app-id."""
+        return self.matches_app_id(window_id) or (
             self.isolate_fullscreen and self.is_fullscreen(window_id)
         )
 
-    def active_game(self) -> int | None:
-        """The window whose binds should be stripped: focused, sealed off, overview closed.
+    def bind_target(self) -> int | None:
+        """The window whose presence should strip niri's binds.
 
-        The overview counts as leaving, because that is the escape hatch and the desktop's
-        own keys have to work there.
+        The overview counts as leaving: it is the escape hatch, and the desktop's own keys
+        have to work while it is open.
         """
         if self.overview_open or not self.should_isolate(self.focused):
             return None
         return self.focused
 
     def sealed_window(self) -> int | None:
-        """Like active_game but HOLDING STATE across the overview, for the expensive work.
+        """Like bind_target but HOLDING STATE across the overview and transient focus loss.
 
-        Swapping voxtype daemons restarts a process that loads a multi-gigabyte model, so
-        tying that to the overview makes a one-second glance cost two restarts and several
-        seconds of dead dictation. The overview is a look at the desktop, not leaving the
-        app, so audio and the dictation daemon hold their state across it.
-
-        Holding is not the same as ignoring `overview_open`: opening the overview also
-        MOVES FOCUS, so a check that only ignored the overview flag would still flip on the
-        focus change underneath it. The last sealed window is remembered instead, and
-        forgotten when it closes or when the overview closes onto something else.
+        Audio and the dictation daemon must not react to a glance at the overview: one is
+        jarring, the other restarts a process. Holding is not the same as ignoring the
+        overview flag, because opening the overview also MOVES FOCUS, and niri emits that
+        first: the observed order is WindowFocusChanged{id:null} then
+        OverviewOpenedOrClosed{is_open:true}. A check that only honoured the flag would
+        already have dropped the state one event earlier.
         """
-        # `focused is None` is held too, and that is not belt-and-braces: niri drops focus
-        # BEFORE it announces the overview. The observed order opening the overview is
-        # WindowFocusChanged{id:null} then OverviewOpenedOrClosed{is_open:true}, so a check
-        # that only honoured the overview flag would already have thrown the state away on
-        # the preceding event and restarted the dictation daemon for nothing.
         if self.overview_open or self.focused is None:
             return self.last_sealed if self.last_sealed in self.windows else None
         self.last_sealed = self.focused if self.should_isolate(self.focused) else None
         return self.last_sealed
 
-    def any_games(self) -> bool:
-        """Whether there is any reason to touch PipeWire at all."""
-        return bool(self.muted_nodes) or any(self.should_isolate(w) for w in self.windows)
+    def any_sealed(self) -> bool:
+        return any(self.should_isolate(w) for w in self.windows)
 
     # ---- the three jobs -------------------------------------------------------------
 
-    def reconcile_audio(self) -> None:
-        # Guarded, not merely rate-limited: WindowOpenedOrChanged fires on every title
-        # change, so without this a terminal with a live status line would drive a full
-        # pw-dump per repaint.
-        if not self.any_games():
-            return
-        active = self.sealed_window()
-        active_pid = (self.windows.get(active) or {}).get("pid") if active else None
-        game_pids = {
-            window["pid"]
-            for window_id, window in self.windows.items()
-            if self.should_isolate(window_id) and isinstance(window.get("pid"), int)
-        }
-
-        for node_id, pid in playback_streams():
-            owner = next((g for g in game_pids if has_ancestor(pid, g)), None)
-            if owner is None:
-                continue
-            if owner == active_pid:
-                if node_id in self.muted_nodes:
-                    run("wpctl", "set-mute", str(node_id), "0")
-                    self.muted_nodes.discard(node_id)
-                    log.info("unmuted node %s (pid %s)", node_id, pid)
-            elif node_id not in self.muted_nodes:
-                run("wpctl", "set-mute", str(node_id), "1")
-                self.muted_nodes.add(node_id)
-                log.info("muted node %s (pid %s)", node_id, pid)
-
-    def reconcile_units(self) -> None:
-        if not self.pause_units and not self.resume_units:
-            return
-        should_pause = self.sealed_window() is not None
-        if should_pause == self.units_paused:
-            return
-        # Order matters: stop before start. The two voxtype daemons contend for the same
-        # microphone and typing path, so they must never overlap.
-        stopping = self.pause_units if should_pause else self.resume_units
-        starting = self.resume_units if should_pause else self.pause_units
-        if stopping and run("systemctl", "--user", "stop", *stopping) is None:
-            return
-        if starting and run("systemctl", "--user", "start", *starting) is None:
-            return
-        self.units_paused = should_pause
-        log.info("units: -%s +%s", " ".join(stopping) or "none", " ".join(starting) or "none")
-
-    def build_game_config(self) -> str | None:
-        """Write the cut-down config next to the runtime dir and return its path."""
+    def generated_config(self) -> str | None:
+        """Path to the cut-down config, rebuilt only when the live config changes."""
         if not self.niri_config or not self.fullscreen_binds:
             return None
+        try:
+            mtime = os.stat(self.niri_config).st_mtime
+        except OSError as exc:
+            log.warning("cannot stat %s: %s", self.niri_config, exc)
+            return None
+        if self.generated_path and self.generated_from_mtime == mtime:
+            return self.generated_path
+
         try:
             live = open(self.niri_config, encoding="utf-8").read()
             binds = open(self.fullscreen_binds, encoding="utf-8").read()
@@ -336,28 +331,155 @@ class FullscreenFocus:
             return None
 
         # Never hand niri something unvalidated: a broken config here would be a session
-        # with no working keys, and the game is holding the screen.
+        # with no working keys while a fullscreen window holds the screen.
         if run("niri", "validate", "-c", out) is None:
-            log.error("generated game config failed validation; not switching")
+            log.error("generated config failed validation; not switching")
             return None
+
+        self.generated_path = out
+        self.generated_from_mtime = mtime
+        log.info("regenerated fullscreen config")
         return out
 
     def reconcile_binds(self) -> None:
         if not self.niri_config or not self.fullscreen_binds:
             return
-        want_game = self.active_game() is not None
-        if want_game == self.game_config_applied:
+        want = self.bind_target() is not None
+        if want == self.config_applied:
             return
-        if want_game:
-            path = self.build_game_config()
-            if path is None:
-                return
-        else:
-            path = self.niri_config
+        path = self.generated_config() if want else self.niri_config
+        if path is None:
+            return
         if run("niri", "msg", "action", "load-config-file", "--path", path) is None:
             return
-        self.game_config_applied = want_game
-        log.info("niri binds: %s", "game set" if want_game else "normal set")
+        self.config_applied = want
+        log.info("binds: %s", "fullscreen set" if want else "normal set")
+
+    def app_name_matches(self, app_name: str, window: dict) -> bool:
+        """Whether a stream's `application.name` identifies this window.
+
+        Containment both ways for the app-id, because the two are rarely spelled alike
+        ("Godot Engine Editor" against app-id "Godot"). Against the title it is a whole-word
+        match only: a three-letter game name must not match inside a longer word.
+        """
+        name = app_name.strip().lower()
+        if len(name) < APP_MATCH_MIN_CHARS:
+            return False
+        app_id = (window.get("app_id") or "").lower()
+        if app_id and (name in app_id or app_id in name):
+            return True
+        title = (window.get("title") or "").lower()
+        if not title:
+            return False
+        return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", title) is not None
+
+    def stream_windows(self, pid: int, media_name: str, app_name: str) -> list[int]:
+        """The windows a playback stream could be coming from, most specific signal first.
+
+        No single signal is enough, and the reasons are worth stating because each one is a
+        bug someone will otherwise re-find:
+
+        1. The stream's own name, matched inside a window title. A browser names each audio
+           stream after the page producing it ("<page> - YouTube" appears inside the title
+           "<page> - YouTube - Mozilla Firefox"). This is the ONLY thing that separates two
+           windows of one browser, which share a process and are otherwise identical.
+
+        2. Process ancestry. Correct for Wayland-native apps, and it walks the tree because
+           a Proton game's audio comes from a descendant in its wine tree rather than from
+           the process owning the window.
+
+        3. The stream's application name. REQUIRED, not a nicety: niri reports
+           XWAYLAND-SATELLITE'S pid for every X11 window, so ancestry finds nothing at all
+           for a Steam game and would lump every X11 window together if it ever did match.
+           Without this, game audio would never be scoped.
+
+        Signals 2 and 3 are unioned rather than ranked, because a stream with more possible
+        owners is a stream we are less willing to mute.
+        """
+        if len(media_name) >= MEDIA_MATCH_MIN_CHARS:
+            exact = [
+                window_id
+                for window_id, window in self.windows.items()
+                if media_name.lower() in (window.get("title") or "").lower()
+            ]
+            if exact:
+                return exact
+
+        pids = ancestry(pid)
+        owners = {
+            window_id
+            for window_id, window in self.windows.items()
+            if isinstance(window.get("pid"), int) and window["pid"] in pids
+        }
+        owners |= {
+            window_id
+            for window_id, window in self.windows.items()
+            if self.app_name_matches(app_name, window)
+        }
+        return sorted(owners)
+
+    def reconcile_audio(self) -> None:
+        # Guarded, not merely rate-limited: WindowOpenedOrChanged fires on every title
+        # change, so without this a terminal with a live status line would drive a full
+        # pw-dump per repaint.
+        if not self.muted_nodes and not self.any_sealed():
+            return
+
+        active = self.sealed_window()
+        seen: set[int] = set()
+
+        for node_id, pid, media_name, app_name in playback_streams():
+            seen.add(node_id)
+            owners = self.stream_windows(pid, media_name, app_name)
+            # Mute only when every window this stream could be coming from is sealed and
+            # none of them is the one in front. Anything ambiguous stays audible: silencing
+            # something the user is looking at is a far worse failure than a stray sound.
+            attributable = bool(owners) and active not in owners
+            mute = attributable and all(self.should_isolate(w) for w in owners)
+            if mute and node_id not in self.muted_nodes:
+                if run("wpctl", "set-mute", str(node_id), "1") is not None:
+                    self.muted_nodes.add(node_id)
+                    log.info("muted node %s (%s)", node_id, media_name or pid)
+            elif not mute and node_id in self.muted_nodes:
+                # Unmuting does NOT require the window to still be sealed or to still exist.
+                # A stream muted for a window that has since left fullscreen or closed must
+                # come back, or that app is silent for the rest of the session.
+                if run("wpctl", "set-mute", str(node_id), "0") is not None:
+                    self.muted_nodes.discard(node_id)
+                    log.info("unmuted node %s (%s)", node_id, media_name or pid)
+
+        # Streams that vanished while muted cannot be unmuted and must not stay tracked: a
+        # recycled node id would otherwise be mistaken for one of ours.
+        self.muted_nodes &= seen
+
+    def reconcile_units(self) -> None:
+        if not self.pause_units and not self.resume_units:
+            return
+        want = self.sealed_window() is not None
+
+        # Debounced, because swapping restarts a daemon that loads a speech model. A state
+        # that has not settled is not acted on at all.
+        if want != self.units_want:
+            self.units_want = want
+            self.units_deadline = time.monotonic() + UNIT_DEBOUNCE_SECONDS
+            return
+        if want == self.units_paused:
+            self.units_deadline = None
+            return
+        if self.units_deadline is None or time.monotonic() < self.units_deadline:
+            return
+        self.units_deadline = None
+
+        # Order matters: stop before start. The two voxtype daemons contend for the same
+        # microphone and typing path, so they must never overlap.
+        stopping = self.pause_units if want else self.resume_units
+        starting = self.resume_units if want else self.pause_units
+        if stopping and run("systemctl", "--user", "stop", *stopping) is None:
+            return
+        if starting and run("systemctl", "--user", "start", *starting) is None:
+            return
+        self.units_paused = want
+        log.info("units: -%s +%s", " ".join(stopping) or "none", " ".join(starting) or "none")
 
     def reconcile(self) -> None:
         self.reconcile_binds()
@@ -367,7 +489,8 @@ class FullscreenFocus:
     # ---- teardown -------------------------------------------------------------------
 
     def restore(self) -> None:
-        """Undo everything, on any exit path. Dictation must never stay stopped."""
+        """Undo everything, on any exit path. Dictation must never stay stopped, audio must
+        never stay muted, and the desktop must never stay on the cut-down binds."""
         for node_id in sorted(self.muted_nodes):
             run("wpctl", "set-mute", str(node_id), "0")
         self.muted_nodes.clear()
@@ -377,9 +500,9 @@ class FullscreenFocus:
             if self.pause_units:
                 run("systemctl", "--user", "start", *self.pause_units)
             self.units_paused = False
-        if self.game_config_applied and self.niri_config:
+        if self.config_applied and self.niri_config:
             run("niri", "msg", "action", "load-config-file", "--path", self.niri_config)
-            self.game_config_applied = False
+            self.config_applied = False
         log.info("restored")
 
     # ---- event handling -------------------------------------------------------------
@@ -407,8 +530,8 @@ class FullscreenFocus:
                         self.focused = window["id"]
             elif kind == "WindowLayoutsChanged":
                 # The only event that reports a size change, and therefore the only way to
-                # notice a window going fullscreen. Without it the cached layout goes stale
-                # and is_fullscreen keeps answering from the pre-fullscreen geometry.
+                # notice a window entering or leaving fullscreen. Without it the cached
+                # layout goes stale and is_fullscreen answers from the old geometry.
                 for entry in payload.get("changes", []):
                     if len(entry) == 2 and entry[0] in self.windows:
                         self.windows[entry[0]]["layout"] = entry[1]
@@ -417,6 +540,8 @@ class FullscreenFocus:
                 self.windows.pop(closed, None)
                 if self.focused == closed:
                     self.focused = None
+                if self.last_sealed == closed:
+                    self.last_sealed = None
             elif kind == "WindowFocusChanged":
                 self.focused = payload.get("id")
             elif kind == "OverviewOpenedOrClosed":
@@ -435,14 +560,16 @@ class FullscreenFocus:
         assert proc.stdout is not None
         try:
             while proc.poll() is None:
-                # The sweep is only armed while a game exists. Otherwise this blocks purely
-                # on the event stream, which is what makes the daemon free to leave resident
-                # for a whole session that never launches a game.
-                timeout = SWEEP_SECONDS if self.any_games() else None
+                # The sweep is armed while something is sealed (to catch a late-starting
+                # audio stream) or while a debounced swap is pending. Otherwise this blocks
+                # purely on the event stream, so the daemon costs nothing to leave resident.
+                timeout = None
+                if self.muted_nodes or self.any_sealed() or self.units_deadline is not None:
+                    timeout = SWEEP_SECONDS
                 ready, _, _ = select.select([proc.stdout], [], [], timeout)
                 if not ready:
-                    # Periodic sweep: catches streams that start while a game is unfocused.
                     self.reconcile_audio()
+                    self.reconcile_units()
                     continue
                 line = proc.stdout.readline()
                 if not line:
@@ -465,36 +592,36 @@ def main() -> int:
         action="append",
         required=True,
         metavar="REGEX",
-        help="window app-id regex identifying a game (repeatable)",
+        help="window app-id regex to seal off whether fullscreen or not (repeatable)",
     )
     parser.add_argument(
         "--pause-unit",
         action="append",
         default=[],
         metavar="UNIT",
-        help="systemd user unit to stop while a game is active (repeatable)",
+        help="systemd user unit to stop while a fullscreen window is focused (repeatable)",
     )
     parser.add_argument(
         "--resume-unit",
         action="append",
         default=[],
         metavar="UNIT",
-        help="systemd user unit to run ONLY while a game is active (repeatable)",
+        help="systemd user unit to run ONLY while a fullscreen window is focused (repeatable)",
     )
     parser.add_argument(
         "--niri-config",
         metavar="PATH",
-        help="live niri config; binds are swapped out of a copy of it while a game is active",
+        help="live niri config; binds are swapped out of a copy of it while sealed",
     )
     parser.add_argument(
         "--fullscreen-binds",
         metavar="PATH",
-        help="binds block to substitute in while a game is active",
+        help="binds block to substitute in while sealed",
     )
     parser.add_argument(
         "--no-isolate-fullscreen",
         action="store_true",
-        help="only isolate windows matching --app-id-pattern, not any fullscreen window",
+        help="only seal windows matching --app-id-pattern, not any fullscreen window",
     )
     args = parser.parse_args()
 

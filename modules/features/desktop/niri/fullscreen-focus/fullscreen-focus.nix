@@ -1,32 +1,33 @@
-# Scope a game's keyboard grab, audio, and dictation to whether it is actually focused, so a
-# game behaves the way it does on Windows: sealed while you are in it, silent while you are
-# not, and left deliberately rather than by accident.
+# Fullscreen focus: while a fullscreen window is focused, the desktop gets out of its way.
+# Its keybinds stop firing, dictation stops listening for a key the app needs, and the app
+# goes silent the moment you look at something else. Leaving is always deliberate.
 #
-# Three grabbers steal keys from a game on this machine, on two different layers, and only
-# one of them is reachable from the compositor:
+# Fullscreen is the trigger because it is the honest signal for "I am immersed in this", and
+# it needs no list to maintain: a game, a video, an emulator, a VM all qualify. Steam's
+# app-ids are matched too, for a game that runs windowed.
 #
-#   - niri's own binds. Suppressed by swapping niri onto a cut-down config while a
-#     fullscreen app is focused. niri's shortcut inhibitor cannot do this: it is
-#     client-initiated, and xwayland-satellite (which runs every Proton game here) never
-#     requests it, so a game can never take the grab on its own.
+# Three things steal keys from a fullscreen app on this machine, on two layers, and only one
+# of them is reachable from the compositor:
+#
+#   - niri's own binds. Suppressed by swapping niri onto a cut-down config. niri's keyboard
+#     shortcut inhibitor cannot do this job: it is client-initiated, and xwayland-satellite
+#     (which runs every Proton game here) never requests it, so an X11 app can never take
+#     the grab on its own. Swapping the config needs no cooperation from the app at all.
 #   - voxtype's Left Ctrl push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
-#     evdev directly, BELOW the Wayland session, so no compositor or client mechanism touches
-#     them. Crouching would otherwise start dictation, duck the game's audio to listen, and
-#     type the transcript into the game. Stopping the units is the only fix.
+#     evdev directly, BELOW the Wayland session, so nothing in the compositor touches them.
+#     Left Ctrl is crouch in most games: it would otherwise start dictation, duck the game's
+#     audio to listen, and type the transcript into the game. Swapping to a daemon with the
+#     hotkey disabled is the only fix.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
-#     alone deliberately: Caps stays Hyper everywhere, which is what makes Hyper+Escape a
-#     door no game can claim.
+#     alone deliberately: Caps stays Hyper everywhere, which is what keeps Hyper+Space
+#     available as the dictation trigger inside a sealed app.
 #
-# The daemon is a niri event-stream watcher, not a mode. There is no "game mode" flag to get
-# out of sync, because the desktop's own state (focused window, overview open) is the state.
-# Concurrent games therefore need no special case at all: whichever is focused is the one
-# that grabs and the one that makes sound.
+# There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
+# window is focused, is it fullscreen, is the overview open) IS the state, so any number of
+# fullscreen windows needs no special casing.
 #
-# The overview is the subtle part, and the reason this cannot be pure config: opening it does
-# NOT move focus off the game, so the grab would follow you into the overview and leave the
-# desktop unusable. The watcher releases the grab when the overview opens over a game and
-# retakes it when the overview closes back onto it. See game-focus.py for the mechanism and
-# docs/gaming-keybind-isolation_08-13-26.md for the evidence behind the design.
+# See fullscreen-focus.py for the mechanism and docs/gaming-keybind-isolation_08-13-26.md for
+# the evidence behind the design.
 #
 # Cross-layer (README.md §5.3): the options are nixos-class so the host sets them in one
 # place, the daemon is homeManager-class because it is a per-session user service that needs
@@ -37,15 +38,13 @@
     { lib, ... }:
     {
       options.my.desktop.niri.fullscreenFocus = {
-        enable = lib.mkEnableOption "scoping a game's keyboard grab, audio, and dictation to focus";
+        enable = lib.mkEnableOption "scoping niri's binds, audio, and dictation to a focused fullscreen window";
 
         isolateFullscreen = lib.mkOption {
           type = lib.types.bool;
           default = true;
           description = ''
-            Treat ANY fullscreen window as something to seal off, not just the app-ids
-            below. Fullscreen is the honest signal for "I am immersed in this thing", so it
-            covers a game the patterns miss, a video, an emulator, anything.
+            Treat ANY fullscreen window as something to seal off, not just the app-ids below.
 
             niri's IPC has no is_fullscreen field, so this is inferred from geometry: a
             window is fullscreen when it is exactly its output's logical size. A merely
@@ -53,9 +52,9 @@
             zones always take a few pixels off. The comparison is per output, since the
             desktops plugin parks workspaces on Virtual-1 at a different logical size.
 
-            The trade-off worth knowing: a fullscreen video also counts, so its audio mutes
-            when you tab away and dictation stops while it is focused. Set false to go back
-            to matching app-ids only.
+            The trade-off worth knowing: a fullscreen video counts too, so its audio mutes
+            when you tab away and dictation moves to Hyper+Space while it is focused. Set
+            false to match app-ids only.
           '';
         };
 
@@ -63,15 +62,13 @@
           type = lib.types.listOf lib.types.str;
           default = [
             # A Proton game's WM_CLASS through xwayland-satellite, e.g. steam_app_4986460.
-            # Mostly redundant now that fullscreen is the main trigger; it covers a game
-            # that runs windowed.
+            # Mostly redundant now that fullscreen is the trigger; it covers a windowed game.
             "^steam_app_"
           ];
           description = ''
-            Regexes matched against a window's app-id to decide whether it is a game.
-            A wrong pattern disables the whole feature silently, with the daemon running
-            and simply never seeing a game, so check new cases against
-            `niri msg --json windows` rather than assuming.
+            Regexes matched against a window's app-id, sealed off whether fullscreen or not.
+            A wrong pattern fails silently, with the daemon running and simply never
+            matching, so check new cases against `niri msg --json windows`.
           '';
         };
 
@@ -79,8 +76,9 @@
           type = lib.types.listOf lib.types.str;
           default = [ "voxtype-fullscreen.service" ];
           description = ''
-            systemd user units run ONLY while a game is focused, stopped otherwise. The
-            mirror of pauseUnits, and swapped in the same step so the two never overlap.
+            systemd user units run ONLY while a fullscreen window is focused, stopped
+            otherwise. The mirror of pauseUnits, swapped in the same step so the two never
+            overlap.
 
             The default is voxtype with its evdev hotkey disabled (ai/voxtype/): dictation
             stays available while sealed in, driven by Hyper+Space instead of the Left Ctrl
@@ -95,9 +93,9 @@
             "voxtype-middle-ptt.service"
           ];
           description = ''
-            systemd user units stopped while a game is focused and started when it is not.
-            These are the evdev-level grabbers that no compositor mechanism can suppress.
-            Restored on daemon exit, including a crash, so dictation cannot stay dead.
+            systemd user units stopped while a fullscreen window is focused. These are the
+            evdev-level grabbers no compositor mechanism can suppress. Restored on daemon
+            exit, including a crash, so dictation cannot stay dead.
           '';
         };
       };
@@ -115,71 +113,42 @@
     let
       cfg = osConfig.my.desktop.niri.fullscreenFocus or { };
 
-      # The guaranteed way out of fullscreen. Clears niri's fullscreen, then checks whether
-      # it actually took: an app that fullscreened ITSELF (a video player) re-asserts it
-      # immediately, so the window is still its output's size a moment later and a plain
-      # toggle loses that race forever. The overview is the fallback because it does not
-      # touch the window at all, and the daemon treats an open overview as leaving.
-      leaveFullscreen = pkgs.writeShellApplication {
-        name = "niri-leave-fullscreen";
-        runtimeInputs = [
-          pkgs.niri
-          pkgs.jq
-          pkgs.coreutils
-        ];
-        text = ''
-          still_fullscreen() {
-            local w o
-            w=$(niri msg --json windows | jq -c '.[] | select(.is_focused) | {s: .layout.window_size, ws: .workspace_id}')
-            [ -n "$w" ] || return 1
-            o=$(niri msg --json workspaces | jq -r --argjson w "$w" '.[] | select(.id == $w.ws) | .output')
-            [ -n "$o" ] || return 1
-            niri msg --json outputs | jq -e --argjson w "$w" --arg o "$o" \
-              '.[] | select(.name == $o) | ($w.s == [(.logical.width|round), (.logical.height|round)])' >/dev/null
-          }
-
-          niri msg action fullscreen-window || true
-          sleep 0.4
-          if still_fullscreen; then
-            niri msg action open-overview || true
-          fi
-        '';
-      };
-
-      # The ONLY binds niri keeps while a game is focused. Everything else in config.kdl is
-      # dropped, so Mod+W cannot close the game and Mod+arrows cannot tile it. Hyper is the
-      # escape hatch because it is four modifiers and no game can bind it. Media keys stay
-      # because they are useful mid-game and no game claims them.
+      # The ONLY binds niri keeps while a fullscreen window is focused. Everything else in
+      # config.kdl is dropped, so Mod+W cannot close the app and Mod+arrows cannot tile it.
+      #
+      # EVERY BIND HERE CARRIES allow-inhibiting=false, and that is the precedence guarantee:
+      # niri always handles these itself and never passes them to the window, even when the
+      # app has asked niri to stop processing shortcuts (a VM, an RDP client, gamescope).
+      # Without it, a well-behaved app that takes the grab would swallow the exits and leave
+      # the session with no way out. These keys must be the one thing an app cannot take.
       fullscreenBinds = pkgs.writeText "niri-fullscreen-binds.kdl" ''
         binds {
             // #"Fullscreen"
 
-            // TWO WAYS OUT, and there must always be at least two. A fullscreen window with
-            // no way to leave it is a locked session: niri can consider a window fullscreen
-            // while the app's own UI does not (a browser fullscreened by the compositor
-            // rather than by the video player is the case that bit), so the exit cannot
-            // depend on the app cooperating.
+            // TWO WAYS OUT, and there must always be at least two, because niri can consider
+            // a window fullscreen while the app's own UI does not. An exit that depends on
+            // the app agreeing is not an exit.
             //
-            // Mod+Shift+F un-fullscreens, and falls back to the overview if the window is
-            // STILL fullscreen a moment later. That fallback is the important part: when an
-            // app put itself fullscreen (a video player, not the compositor), it re-asserts
-            // fullscreen the instant niri clears it, and a plain toggle can never win. The
-            // overview does not touch the window, so it always works.
+            // Mod+Shift+F toggles fullscreen, exactly as it does on the normal desktop. It
+            // is a plain toggle on purpose: an earlier version second-guessed the result and
+            // fell back to the overview, and the fallback raced niri's own animation, so
+            // pressing the key sometimes landed in the overview instead of just toggling.
+            // Fullscreen must fullscreen. The overview is its own key, not a side effect.
             //
-            // Mod+D and Mod+Shift+D both open the overview directly.
-            Mod+Shift+F hotkey-overlay-title="Exit Fullscreen" { spawn "niri-leave-fullscreen"; }
-            Mod+D       hotkey-overlay-title="Overview" { toggle-overview; }
-            Mod+Shift+D hotkey-overlay-title="Overview" { toggle-overview; }
+            // Mod+D opens the overview, which never touches the window and always works;
+            // it is the exit of last resort when an app re-asserts its own fullscreen.
+            Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
+            Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
 
-            // Dictation while sealed in. voxtype's normal hold-Left-Ctrl listener is off
-            // here (Ctrl is crouch), so the voxtype-fullscreen daemon is driven by this
-            // instead. Press to start, press again to stop and transcribe: niri binds fire
-            // on press only and cannot do hold-to-talk, so toggle is the only option.
-            Mod+Ctrl+Alt+Shift+Space hotkey-overlay-title="Dictation: start/stop [Hyper+Space]" { spawn "voxtype" "record" "toggle"; }
+            // Dictation while sealed in. voxtype's hold-Left-Ctrl listener is off here (Ctrl
+            // is crouch), so the voxtype-fullscreen daemon is driven by this instead. Press
+            // to start, press again to stop and transcribe: niri binds fire on press only
+            // and cannot express hold-to-talk, so toggle is the only shape available.
+            Mod+Ctrl+Alt+Shift+Space allow-inhibiting=false hotkey-overlay-title="Dictation: start/stop [Hyper+Space]" { spawn "voxtype" "record" "toggle"; }
 
-            XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
-            XF86AudioLowerVolume hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
-            XF86AudioMute        hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+            XF86AudioRaiseVolume allow-inhibiting=false hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+            XF86AudioLowerVolume allow-inhibiting=false hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+            XF86AudioMute        allow-inhibiting=false hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
         }
       '';
 
@@ -199,10 +168,10 @@
       fullscreenFocus = pkgs.writeShellApplication {
         name = "fullscreen-focus";
         runtimeInputs = [
-          pkgs.niri # niri msg: the event stream and the inhibitor toggle
+          pkgs.niri # niri msg: the event stream, config loading, validation
           pkgs.pipewire # pw-dump: playback streams and their owning pids
           pkgs.wireplumber # wpctl: the per-stream mute
-          pkgs.systemd # systemctl --user: pausing the dictation units
+          pkgs.systemd # systemctl --user: swapping the dictation daemons
         ];
         text = ''
           exec ${daemon}/bin/fullscreen-focus-daemon "$@"
@@ -226,13 +195,9 @@
     in
     {
       config = lib.mkIf (cfg.enable or false) {
-        # On the user's PATH, not the daemon's runtimeInputs: the fullscreen bind set spawns this
-        # from niri, which resolves it in the session environment.
-        home.packages = [ leaveFullscreen ];
-
         systemd.user.services.fullscreen-focus = {
           Unit = {
-            Description = "Scope game keyboard grab, audio, and dictation to focus (niri session)";
+            Description = "Scope niri binds, audio, and dictation to a focused fullscreen window";
             PartOf = [ "graphical-session.target" ];
             # graphical-session.target is listed explicitly for the same reason as the
             # voxtype units (ai/voxtype/voxtype.nix): without it systemd infers the reverse

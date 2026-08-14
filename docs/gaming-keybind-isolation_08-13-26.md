@@ -1,12 +1,13 @@
 # gaming-keybind-isolation_08-13-26.md: scoping keybinds and audio to a focused game
 
-_Snapshot: 2026-08-13. Status: SHIPPED AND VERIFIED, gamescope ABANDONED. The trigger is any
-FULLSCREEN window, not a Steam-game match: while one is focused, niri is swapped onto a
-cut-down bind set, its audio mutes when it loses focus, and voxtype's evdev hotkey is
-replaced by a compositor bind. All three verified live. gamescope was removed entirely (see
+_Snapshot: 2026-08-13. Status: SHIPPED AND VERIFIED, gamescope ABANDONED. The feature ended
+up generic and is named for what it does: **fullscreen-focus**, living at
+`modules/features/desktop/niri/fullscreen-focus/` under `my.desktop.niri.fullscreenFocus`.
+The trigger is any FULLSCREEN window, not a Steam-game match: while one is focused, niri is
+swapped onto a cut-down bind set, an unfocused fullscreen app's audio mutes, and voxtype's
+evdev hotkey is replaced by a compositor bind. gamescope was removed entirely (see
 "gamescope + Steam: BLOCKED" below for why, kept because the diagnosis is not obvious).
-Subject: `modules/features/gaming/game-focus/`, `modules/features/ai/voxtype/`,
-`modules/features/desktop/niri/config.kdl`._
+Subject: `desktop/niri/fullscreen-focus/`, `ai/voxtype/`, `desktop/niri/config.kdl`._
 
 ## The mechanism, in one paragraph
 
@@ -22,6 +23,33 @@ YouTube's own player did not, the binds stripped, and the only listed exit was a
 key that did not un-fullscreen. That is a locked session. There are now deliberately two
 exits, `Mod+Shift+F` and `Mod+D`, and `ExecStopPost` restores the real config so even a
 SIGKILL of the daemon cannot strand the desktop.
+
+**Every bind in that set carries `allow-inhibiting=false`.** That is the precedence
+guarantee: niri handles them itself and never passes them to the window, even for an app
+that has asked niri to stop processing shortcuts (a VM, an RDP client). Without it, a
+well-behaved app taking the grab would swallow the exits.
+
+**The exits do not second-guess themselves.** An earlier version had `Mod+Shift+F` check
+whether un-fullscreening took and fall back to the overview. That fallback raced niri's own
+animation and sometimes landed in the overview when the toggle had worked, so pressing
+fullscreen sometimes did something other than fullscreen. Fullscreen must fullscreen; the
+overview is its own key.
+
+## Two findings that make audio work at all
+
+**1. niri reports xwayland-satellite's pid for EVERY X11 window.** Confirmed live: Godot's
+window and Steam's window both reported pid 1273478, which is `xwayland-satellite` itself.
+So attributing audio streams to windows by process ancestry silently fails for every X11
+app, which is every Proton game. Game audio would never have been scoped, and the failure is
+invisible: no error, just no muting.
+
+**2. PipeWire's stream properties carry the missing signal.** `media.name` is the page title
+for a browser stream ("<page> - YouTube", which appears inside the window title), and
+`application.name` is the app's own name ("Tyr", "Godot Engine Editor"). So attribution is
+layered: stream name inside a window title first (the only thing that separates two windows
+of one browser, which share a process), then process ancestry, then app name (which is what
+rescues the X11 case). Anything still ambiguous is left audible, because muting something
+the user is looking at is a far worse failure than a stray sound.
 
 ## The problem is three stacked layers, not one
 

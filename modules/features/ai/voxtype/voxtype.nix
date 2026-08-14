@@ -180,12 +180,12 @@
         '';
       };
 
-      # Game-mode variant of the config: identical, except the evdev hotkey listener is off.
+      # Fullscreen variant of the config: identical, except the evdev hotkey listener is off.
       # Left Ctrl is crouch, so while a fullscreen app is focused the listener must not fire
       # at all; the daemon still runs, and `voxtype record toggle` (bound to Hyper+Space in
-      # the game bind set, gaming/game-focus/) drives it instead. Scoped to the [hotkey]
-      # section on purpose: [audio.feedback] and [osd] also say `enabled = true` and must
-      # stay on.
+      # the fullscreen bind set, desktop/niri/fullscreen-focus/) drives it instead. Scoped to
+      # the [hotkey] section on purpose: [audio.feedback] and [osd] also say `enabled = true`
+      # and must stay on.
       #
       # Generated from config.toml at BUILD time, so unlike the live out-of-store config it
       # needs a rebuild to pick up edits. The daemon reads its config once at startup anyway.
@@ -259,10 +259,18 @@
           };
         };
 
-        # Started only while a fullscreen app is focused, by the game-focus daemon
-        # (gaming/game-focus/), which stops voxtype.service first. Deliberately NOT
-        # wantedBy graphical-session.target: exactly one of the two must ever run, since
+        # Started only while a fullscreen app is focused, by the fullscreen-focus daemon
+        # (desktop/niri/fullscreen-focus/), which stops voxtype.service first. Deliberately
+        # NOT wantedBy graphical-session.target: exactly one of the two must ever run, since
         # both grab the same microphone and typing path.
+        #
+        # Two daemons rather than one reconfigured daemon because the hotkey listener can
+        # only be turned off in the config, which voxtype reads once at startup: there is no
+        # runtime toggle, so a swap is the only way to silence Left Ctrl. What makes the
+        # swap cheap is --on-demand-loading: this instance starts in milliseconds and loads
+        # the model on the first Hyper+Space press instead of at service start, so flicking
+        # in and out of fullscreen costs nothing. The first dictation after entering
+        # fullscreen pays the model load once; every one after that is instant.
         systemd.user.services.voxtype-fullscreen = {
           Unit = {
             Description = "Voxtype without the evdev hotkey (fullscreen apps; Hyper+Space triggers)";
@@ -271,9 +279,9 @@
             Conflicts = [ "voxtype.service" ];
           };
           Service = {
-            # -c is a GLOBAL option and must precede the subcommand: `voxtype daemon -c X`
-            # is rejected with "unexpected argument '-c' found".
-            ExecStart = "${voxtype}/bin/voxtype -c ${fullscreenConfig} daemon";
+            # -c and --on-demand-loading are GLOBAL options and must precede the
+            # subcommand: `voxtype daemon -c X` is rejected with "unexpected argument".
+            ExecStart = "${voxtype}/bin/voxtype -c ${fullscreenConfig} --on-demand-loading daemon";
             Restart = "on-failure";
             RestartSec = 3;
           };
