@@ -20,7 +20,12 @@
   # System: the option only. The declaration lives here rather than in the Home Manager half
   # because hosts set NixOS options, and which peripherals exist is a fact about the machine.
   flake.modules.nixos.web-configurators =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.my.input.webConfigurators;
       withHid = lib.filterAttrs (_: c: c.hid != null) cfg;
@@ -81,12 +86,24 @@
       # uaccess rather than a group: it grants the ACL to whoever is locally logged in and
       # revokes it on logout, so the permission follows the session instead of persisting.
       # udev applies rules when a device appears, so replug the device after a rebuild.
-      config.services.udev.extraRules = lib.concatStringsSep "\n" (
-        lib.mapAttrsToList
-          (_: c: ''
-            # ${c.name}
-            KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="${c.hid.vendor}", ATTRS{idProduct}=="${c.hid.product}", TAG+="uaccess"'')
-          withHid
+      #
+      # The 60- prefix is load-bearing, for the same reason input/mouse-dpi/ carries one.
+      # systemd's 73-seat-late.rules is what turns the uaccess tag into an ACL, so a rule
+      # that sets the tag later than 73 sets it on a device nothing will look at again:
+      # `udevadm test` shows the tag present and no ACL granted. That rules out
+      # services.udev.extraRules, which always lands in 99-local.rules.
+      config.services.udev.packages = lib.optional (withHid != { }) (
+        pkgs.writeTextFile {
+          name = "web-configurators-hidraw-rules";
+          destination = "/etc/udev/rules.d/60-web-configurators-hidraw.rules";
+          text = lib.concatStringsSep "\n" (
+            lib.mapAttrsToList
+              (_: c: ''
+                # ${c.name}
+                KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="${c.hid.vendor}", ATTRS{idProduct}=="${c.hid.product}", TAG+="uaccess"'')
+              withHid
+          );
+        }
       );
     };
 
