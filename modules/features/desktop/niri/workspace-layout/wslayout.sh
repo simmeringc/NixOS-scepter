@@ -1103,6 +1103,218 @@ cmd_session_restore() {
   rm -f "$STATE/restore.lock"
 }
 
+# ---------------------------------------------------------------- undo close
+
+# Reopening the last closed window, the Ctrl+Shift+T of the desktop.
+#
+# It needs a daemon because the answer must be known BEFORE the window dies. By the time
+# niri reports WindowClosed the process is gone, /proc with it, and nothing is left to
+# say what the window was. So `wslayout track` follows the event stream and keeps a
+# record per live window, and closing one moves that record onto a stack.
+#
+# The launch command is resolved once per window, when it first appears. The directory
+# is refreshed on every update, which for a terminal means every title change, which is
+# every cd: the stack ends up holding where the terminal was when it died, not where it
+# started.
+readonly UNDO="$STATE/undo-stack.json"
+readonly UNDO_DEPTH=20
+
+cmd_track() {
+  need_niri
+  mkdir -p "$STATE"
+  [ -f "$UNDO" ] || echo '[]' > "$UNDO"
+
+  declare -A W_APP W_TITLE W_WS W_ARGV W_DESKTOP W_LAYOUT
+  declare -A WS_NAME
+
+  # One jq for the whole stream, so bash only ever sees lines it cares about, already
+  # flattened to fields. The alternative, a jq per event, spawns a process every time a
+  # terminal changes its title.
+  #
+  # Every line is one tab-separated record and nothing is joined into a delimited blob,
+  # because workspace names are user-entered and a comma in one would silently split a
+  # record.
+  local kind a b c d e f g h i
+  while IFS=$'\t' read -r kind a b c d e f g h i; do
+    case "$kind" in
+      open)
+        W_APP[$a]="$b"; W_TITLE[$a]="$c"; W_WS[$a]="$e"
+        # The open event carries the layout too, so a window that opens and is closed
+        # again without ever moving still knows its column and size. Relying on
+        # WindowLayoutsChanged alone would leave those null for exactly that case.
+        W_LAYOUT[$a]="$f:$g:$h:$i"
+        # Resolved once: argv and the .desktop entry do not change while a window lives,
+        # and re-resolving on every title change would run several jq calls per keystroke
+        # in a terminal.
+        if [ -z "${W_ARGV[$a]:-}" ]; then
+          scan_shared_pids
+          local hint
+          hint=$(launch_hint "$b" "$d")
+          W_ARGV[$a]=$(echo "$hint" | jq -c '.argv // null' 2>/dev/null || echo null)
+          W_DESKTOP[$a]=$(echo "$hint" | jq -r '.desktop // ""' 2>/dev/null || echo "")
+        fi
+        # Cheap enough to redo every time: one readlink through /proc.
+        if [ -n "${W_ARGV[$a]:-}" ] && [ "${W_ARGV[$a]}" != "null" ]; then
+          local cwd flag
+          cwd=$(terminal_cwd "$d")
+          if [ -n "$cwd" ]; then
+            flag=$(cwd_flag "$b" "$cwd")
+            if [ -n "$flag" ]; then
+              W_ARGV[$a]=$(echo "${W_ARGV[$a]}" | jq -c --arg f "$flag" '
+                map(select(startswith("--working-directory") | not)) | [.[0], $f] + .[1:]')
+            fi
+          fi
+        fi
+        ;;
+      close)
+        [ -n "${W_APP[$a]:-}" ] || continue
+        local col="" row="" ww="" wh=""
+        if [ -n "${W_LAYOUT[$a]:-}" ]; then
+          IFS=: read -r col row ww wh <<< "${W_LAYOUT[$a]}"
+        fi
+        push_undo "${W_APP[$a]}" "${W_TITLE[$a]:-}" "${WS_NAME[${W_WS[$a]:-}]:-}" \
+          "${W_ARGV[$a]:-null}" "${W_DESKTOP[$a]:-}" "$col" "$row" "$ww" "$wh"
+        unset "W_APP[$a]" "W_TITLE[$a]" "W_WS[$a]" "W_ARGV[$a]" \
+              "W_DESKTOP[$a]" "W_LAYOUT[$a]"
+        ;;
+      wsclear) WS_NAME=() ;;
+      ws) WS_NAME[$a]="$b" ;;
+      layout) W_LAYOUT[$a]="$b:$c:$d:$e" ;;
+    esac
+  done < <(niri msg --json event-stream | jq --unbuffered -r '
+    def wrow: ["open", (.id | tostring), (.app_id // "?"), (.title // ""),
+               (.pid // "" | tostring), (.workspace_id // "" | tostring),
+               (.layout.pos_in_scrolling_layout[0] // "" | tostring),
+               (.layout.pos_in_scrolling_layout[1] // "" | tostring),
+               (.layout.window_size[0] // "" | tostring),
+               (.layout.window_size[1] // "" | tostring)] | @tsv;
+
+    # WindowsChanged is the whole window list, sent once when the stream opens. Without
+    # it the tracker only ever learns about windows that open or change AFTER it starts,
+    # so closing anything that was already on screen at login would record nothing.
+    if has("WindowsChanged") then .WindowsChanged.windows[] | wrow
+    elif has("WindowOpenedOrChanged") then .WindowOpenedOrChanged.window | wrow
+    elif has("WindowClosed") then ["close", (.WindowClosed.id | tostring)] | @tsv
+    elif has("WorkspacesChanged") then
+      (["wsclear"] | @tsv),
+      (.WorkspacesChanged.workspaces[]
+       | ["ws", (.id | tostring), (.name // (.idx | tostring))] | @tsv)
+    # Carries only the windows that moved or resized, not the whole layout, so these
+    # accumulate into a per-window map rather than replacing one.
+    elif has("WindowLayoutsChanged") then
+      .WindowLayoutsChanged.changes[]
+      | ["layout", (.[0] | tostring),
+         (.[1].pos_in_scrolling_layout[0] // "" | tostring),
+         (.[1].pos_in_scrolling_layout[1] // "" | tostring),
+         (.[1].window_size[0] // "" | tostring),
+         (.[1].window_size[1] // "" | tostring)] | @tsv
+    else empty end')
+}
+
+push_undo() {
+  local app="$1" title="$2" ws="$3" cmdline="$4" desktop="$5" col="$6" row="$7" w="$8" h="$9"
+  local tmp
+  tmp=$(mktemp "$STATE/undo.XXXXXX") || return 0
+  if jq -c --arg app "$app" --arg title "$title" --arg ws "$ws" \
+     --argjson argv "${cmdline:-null}" --arg desktop "$desktop" \
+     --arg col "$col" --arg row "$row" --arg w "$w" --arg h "$h" \
+     --arg stamp "$(date -Iseconds)" --argjson depth "$UNDO_DEPTH" '
+    [{app: $app, title: $title, workspace: $ws, argv: $argv,
+      desktop: (if $desktop == "" then null else $desktop end),
+      col: ($col | if . == "" then null else tonumber end),
+      row: ($row | if . == "" then null else tonumber end),
+      w: ($w | if . == "" then null else tonumber end),
+      h: ($h | if . == "" then null else tonumber end),
+      closed: $stamp}] + . | .[0:$depth]
+  ' "$UNDO" > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$UNDO"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+cmd_undo() {
+  case "${1:-}" in
+    --list)
+      [ -f "$UNDO" ] || die "nothing has been closed yet"
+      jq -r '
+        if length == 0 then "nothing closed yet"
+        else to_entries[] | "\(.key + 1)\t\(.value.app)\t\(.value.workspace // "-")\t\(.value.title)"
+        end' "$UNDO" | column -t -s $'\t'
+      return 0
+      ;;
+    --clear) echo '[]' > "$UNDO"; printf 'undo history cleared\n'; return 0 ;;
+  esac
+
+  [ -f "$UNDO" ] || die "nothing has been closed yet (is wslayout-track running?)"
+  need_niri
+  local top
+  top=$(jq -c '.[0] // empty' "$UNDO")
+  [ -n "$top" ] || die "nothing left to reopen"
+
+  local -a argv=()
+  local part
+  while IFS= read -r -d '' part; do
+    argv+=("$part")
+  done < <(printf '%s' "$top" | jq -j '
+    (if (.argv // null) != null then .argv
+     elif (.desktop // null) != null then ["gtk-launch", .desktop]
+     else [] end) | .[] | (., "\u0000")')
+  [ "${#argv[@]}" -gt 0 ] || die "no launch command was recorded for that window"
+
+  local app seen newid="" i
+  app=$(printf '%s' "$top" | jq -r '.app')
+  seen=$(niri msg --json windows | jq -c '[.[].id]')
+  niri msg action spawn -- "${argv[@]}" >/dev/null 2>&1 \
+    || die "could not spawn: ${argv[*]}"
+
+  # Five seconds, not the second and a half a restore allows: this is one window and the
+  # user is watching it, so waiting beats giving up and leaving it wherever it lands.
+  for i in $(seq 1 50); do
+    sleep 0.1
+    newid=$(niri msg --json windows | jq -r --argjson b "$seen" --arg a "$app" '
+      [.[] | select((.app_id // "?") == $a)
+           | select(.id as $i | ($b | index($i)) == null)] | .[0].id // empty')
+    [ -z "$newid" ] || break
+  done
+
+  # Pop only once the window exists. A spawn that never mapped is worth retrying, and a
+  # popped stack would have thrown the record away.
+  local tmp
+  tmp=$(mktemp "$STATE/undo.XXXXXX")
+  if jq -c '.[1:]' "$UNDO" > "$tmp"; then
+    mv -f "$tmp" "$UNDO"
+  else
+    rm -f "$tmp"
+  fi
+
+  if [ -z "$newid" ]; then
+    printf 'reopened %s (it did not map a window in time, so it is wherever it opened)\n' "$app"
+    return 0
+  fi
+
+  DRY=0
+  ACTIONS=()
+  local ws col w h
+  ws=$(printf '%s' "$top" | jq -r '.workspace // ""')
+  col=$(printf '%s' "$top" | jq -r '.col // ""')
+  w=$(printf '%s' "$top" | jq -r '.w // ""')
+  h=$(printf '%s' "$top" | jq -r '.h // ""')
+
+  # Only onto a lane that still exists. Recreating one would resurrect a workspace the
+  # user closed on purpose, which is a bigger claim than "put my window back".
+  if [ -n "$ws" ] && niri msg --json workspaces | jq -e --arg n "$ws" 'any(.[]; .name == $n)' >/dev/null; then
+    act move-window-to-workspace --window-id "$newid" --focus true "$ws"
+    [ -n "$col" ] && { act focus-window --id "$newid"; act move-column-to-index "$col"; }
+  fi
+  [ -n "$w" ] && act set-window-width --id "$newid" "$w"
+  [ -n "$h" ] && act set-window-height --id "$newid" "$h"
+  act focus-window --id "$newid"
+  flush_actions
+
+  printf 'reopened %s%s\n' "$app" "$([ -n "$ws" ] && printf ' on %s' "$ws" || true)"
+}
+
 # ---------------------------------------------------------------- gui
 
 # Idempotent, same contract as `airlock gui`: raise the console if one is already
@@ -1148,6 +1360,10 @@ wslayout - observe and replay niri workspace layouts
 
   wslayout session save               snapshot every desktop (a timer does this for you)
   wslayout session restore [--force]  put the snapshot back (login does this for you)
+  wslayout undo                       reopen the last window that was closed
+  wslayout undo --list                what is on the reopen stack
+  wslayout undo --clear               forget it
+  wslayout track                      the daemon that watches for closing windows
 
 Saved layouts live in the nixos repo, at
 modules/features/desktop/niri/workspace-layout/presets/, reached through a symlink at
@@ -1186,6 +1402,8 @@ case "${1:-show}" in
       *) die "session takes save or restore" ;;
     esac
     ;;
+  track)   shift; cmd_track "$@" ;;
+  undo)    shift; cmd_undo "$@" ;;
   gui)     shift; cmd_gui "$@" ;;
   -h | --help | help) usage ;;
   *) die "unknown command: $1 (try --help)" ;;

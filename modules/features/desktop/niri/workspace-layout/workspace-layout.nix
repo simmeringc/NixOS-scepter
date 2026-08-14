@@ -1,14 +1,16 @@
 # Workspace layout observer: see how the niri scrolling layout is actually arranged,
-# and put a saved arrangement back. Two things to arrange, one way of doing it:
+# and put a saved arrangement back. Three jobs over one data plane, in increasing order
+# of how much they run on their own:
 #
 #   - named presets, saved and restored by hand (`wslayout capture`/`restore`)
 #   - the session, snapshotted on a timer and put back at login, so a reboot costs
 #     nothing but the time the applications take to start
+#   - the reopen stack, so Mod+Shift+T brings back the window just closed
 #
-# The session is the preset machinery pointed at state instead of at the repo, with the
-# same capture format and the same restore path. What comes back is every window on the
-# right lane of the right desktop, in the right column, at the right size, started by
-# the command that made it, with terminals in the directory they were in. What was
+# All three share one capture format and one restore path; the last two are the same
+# machinery pointed at state instead of at the repo. What comes back is every window on
+# the right lane of the right desktop, in the right column, at the right size, started
+# by the command that made it, with terminals in the directory they were in. What was
 # INSIDE a window is the application's own business: Wayland has no session-management
 # protocol, so no compositor can ask a client to serialise itself, and any tool claiming
 # otherwise is really just relaunching things.
@@ -122,6 +124,24 @@
         # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
         # spawn that dies leaves no logs and no way back.
         systemd.user.services = {
+          # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
+          # running BEFORE anything closes, which is why it is a service and not
+          # something the keybind starts on demand: by then the window is gone and so is
+          # everything that described it.
+          wslayout-track = {
+            Unit = {
+              Description = "Remember closed windows so they can be reopened";
+              PartOf = [ "graphical-session.target" ];
+              After = [ "graphical-session.target" ];
+            };
+            Install.WantedBy = [ "graphical-session.target" ];
+            Service = {
+              ExecStart = "${wslayout}/bin/wslayout track";
+              Restart = "on-failure";
+              RestartSec = 2;
+            };
+          };
+
           # Snapshots every desktop. Driven by the timer below rather than by logout: a
           # user service at logout races niri going away, and a snapshot taken after the
           # compositor stops answering IPC is worth nothing. Polling is the reliable

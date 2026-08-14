@@ -180,6 +180,12 @@ binds {
     // #"Windows"
 
     Mod+W       { close-window; }
+    // Reopen the last window closed, the browser tab chord applied to windows. The
+    // wslayout-track service records what each window was while it is still alive
+    // (desktop/niri/workspace-layout/); by the time a window is gone there is nothing
+    // left to ask. It comes back on its old workspace, in its old column, at its old
+    // size, and a terminal comes back in the directory it was in.
+    Mod+Shift+T hotkey-overlay-title="Reopen Closed Window" { spawn "wslayout" "undo"; }
     Mod+F       { maximize-column; }
     // allow-inhibiting=false: niri always handles this itself and never passes it to the
     // window, even for an app that has asked niri to stop processing shortcuts (a VM, an
