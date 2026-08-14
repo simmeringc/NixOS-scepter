@@ -40,6 +40,26 @@
 # Tracker formats VLC does claim (x-mod, x-it, x-s3m, x-xm) have no other claimant, so
 # pinning them changes nothing; furnace keeps audio/x-fur, which VLC does not claim.
 #
+# documents specifically: Calibre's desktop entries claim PDF, plain text, ODT and DOCX, and
+# "calibre-ebook-edit" and "calibre-ebook-viewer" sort ahead of every rival, so a .docx opened
+# Calibre's e-book *editor* and every .nix file in this repo opened its e-book viewer. PDF now
+# goes to media/papers.nix, the office formats to LibreOffice, and e-books to Calibre's viewer
+# rather than its editor. The office types LibreOffice already answered for (xlsx, ods, pptx,
+# rtf, csv) are pinned too: they were winning on alphabetical luck, not policy.
+#
+# source code specifically: Zed's desktop entry claims text/plain and nothing else, so every
+# other code type had no handler at all and double-clicking a .json or a .py did nothing. The
+# list is curated, not exhaustive: these are the types worth a double-click. A pin works even
+# though Zed's desktop file does not declare the type, because the default is resolved from
+# this file rather than from the app's MimeType line. Left out on purpose: .tscn
+# (application/x-godot-scene), since opening a Godot scene outside its project is a Godot
+# decision rather than a text editor's, and application/x-desktop, since a .desktop file is
+# closer to something you run than something you edit.
+#
+# Font types are handled but absent below: desktop/font-viewer.nix is their only claimant, so
+# there is nothing to outrank. Archives are the same once desktop/thunar.nix installs
+# file-roller. A pin only earns its line where something would otherwise win by sorting first.
+#
 # inode/directory specifically: Thunar and Filelight both claim it, but Thunar is a NixOS
 # module (system profile) while Filelight is a Home Manager package (user profile), and the
 # user profile sorts first in XDG_DATA_DIRS. With no default pinned, the first claimant wins,
@@ -58,11 +78,53 @@
     }:
     let
       # Pins written by hand, for types where the choice is a judgment call rather than
-      # "whatever this app supports". SVG goes here, not to the VLC block, on purpose.
+      # "whatever this app supports". The header explains each group. The generated
+      # playback block below is the only part not chosen line by line.
       handPinned = pkgs.writeText "mimeapps-hand-pinned" ''
         inode/directory=thunar.desktop
+
+        application/pdf=org.gnome.Papers.desktop
+        image/vnd.djvu=org.gnome.Papers.desktop
+        image/vnd.djvu+multipage=org.gnome.Papers.desktop
+        application/epub+zip=calibre-ebook-viewer.desktop
+        application/x-mobipocket-ebook=calibre-ebook-viewer.desktop
+        application/vnd.oasis.opendocument.text=writer.desktop
+        application/vnd.oasis.opendocument.spreadsheet=calc.desktop
+        application/vnd.oasis.opendocument.presentation=impress.desktop
+        application/vnd.openxmlformats-officedocument.wordprocessingml.document=writer.desktop
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=calc.desktop
+        application/vnd.openxmlformats-officedocument.presentationml.presentation=impress.desktop
+        application/msword=writer.desktop
+        application/vnd.ms-excel=calc.desktop
+        application/vnd.ms-powerpoint=impress.desktop
+        application/rtf=writer.desktop
+        text/csv=calc.desktop
+
+        text/plain=dev.zed.Zed.desktop
         text/markdown=dev.zed.Zed.desktop
         text/x-markdown=dev.zed.Zed.desktop
+        text/x-log=dev.zed.Zed.desktop
+        text/x-patch=dev.zed.Zed.desktop
+        application/json=dev.zed.Zed.desktop
+        application/toml=dev.zed.Zed.desktop
+        application/yaml=dev.zed.Zed.desktop
+        application/sql=dev.zed.Zed.desktop
+        application/xml=dev.zed.Zed.desktop
+        application/x-shellscript=dev.zed.Zed.desktop
+        text/javascript=dev.zed.Zed.desktop
+        text/css=dev.zed.Zed.desktop
+        text/rust=dev.zed.Zed.desktop
+        text/x-go=dev.zed.Zed.desktop
+        text/x-python=dev.zed.Zed.desktop
+        text/x-lua=dev.zed.Zed.desktop
+        text/x-java=dev.zed.Zed.desktop
+        text/x-csrc=dev.zed.Zed.desktop
+        text/x-chdr=dev.zed.Zed.desktop
+        text/x-c++src=dev.zed.Zed.desktop
+        application/x-ruby=dev.zed.Zed.desktop
+        application/x-gdscript=dev.zed.Zed.desktop
+        application/x-subrip=dev.zed.Zed.desktop
+
         image/png=org.gnome.Loupe.desktop
         image/jpeg=org.gnome.Loupe.desktop
         image/gif=org.gnome.Loupe.desktop
