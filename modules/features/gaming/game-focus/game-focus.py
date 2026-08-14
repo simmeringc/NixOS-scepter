@@ -142,6 +142,10 @@ class GameFocus:
             return None
         return self.focused
 
+    def any_games(self) -> bool:
+        """Whether there is any reason to touch PipeWire at all."""
+        return bool(self.muted_nodes) or any(self.is_game(w) for w in self.windows)
+
     # ---- the three jobs -------------------------------------------------------------
 
     def reconcile_inhibit(self) -> None:
@@ -162,6 +166,11 @@ class GameFocus:
         log.info("grab %s for window %s", "released" if should_be_disabled else "held", focused)
 
     def reconcile_audio(self) -> None:
+        # Guarded, not merely rate-limited: WindowOpenedOrChanged fires on every title
+        # change, so without this a terminal with a live status line would drive a full
+        # pw-dump per repaint.
+        if not self.any_games():
+            return
         active = self.active_game()
         active_pid = (self.windows.get(active) or {}).get("pid") if active else None
         game_pids = {
@@ -252,7 +261,11 @@ class GameFocus:
         assert proc.stdout is not None
         try:
             while proc.poll() is None:
-                ready, _, _ = select.select([proc.stdout], [], [], SWEEP_SECONDS)
+                # The sweep is only armed while a game exists. Otherwise this blocks purely
+                # on the event stream, which is what makes the daemon free to leave resident
+                # for a whole session that never launches a game.
+                timeout = SWEEP_SECONDS if self.any_games() else None
+                ready, _, _ = select.select([proc.stdout], [], [], timeout)
                 if not ready:
                     # Periodic sweep: catches streams that start while a game is unfocused.
                     self.reconcile_audio()
