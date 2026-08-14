@@ -36,10 +36,12 @@ costs and very different right answers around transient events:
      desktop has entirely normal audio. Switching between two fullscreen windows switches
      the audio with them.
 
-     Streams are attributed to windows by process ancestry, narrowed by stream name where
-     the app provides one, and rescued by application name for X11 (see stream_windows).
-     Uncertainty always resolves in favour of the FOCUSED window: silencing what the user is
-     looking at is the worst outcome available here.
+     Streams are attributed to windows by Steam app id, by process ancestry, narrowed by
+     stream name where the app provides one, and rescued by application name for X11 (see
+     stream_windows). Uncertainty always resolves in favour of the FOCUSED window, and a
+     stream attributed to NO window is never muted at all: silencing what the user is
+     looking at is the worst outcome available here, so "everything else is muted" is
+     really "everything else we can positively identify".
 
      Anything this process muted is unmuted as soon as it no longer qualifies, INCLUDING
      when its window stops being fullscreen or disappears entirely, and anything left muted
@@ -91,6 +93,11 @@ MEDIA_MATCH_MIN_CHARS = 12
 # Shortest `application.name` trusted to identify a window. Short on purpose: real app names
 # like "Tyr" are this short, and the whole-word rule in app_name_matches carries the safety.
 APP_MATCH_MIN_CHARS = 3
+
+# xwayland-satellite names a Proton game's window `steam_app_<id>`, and Steam stamps that
+# same id into the environment of every process it launches. Matching the two is the only
+# EXACT link between a game's audio and its window: see read_steam_app_id.
+STEAM_APP_ID_PREFIX = "steam_app_"
 
 # Floor between audio passes when nothing about the sealed state changed. Each pass shells
 # out to pw-dump, and niri emits a window event on every TITLE change: a fullscreen video
@@ -150,6 +157,34 @@ def ancestry(pid: int, limit: int = 64) -> set[int]:
         out.add(current)
         current = parent_pid(current)
     return out
+
+
+def read_steam_app_id(pid: int) -> str | None:
+    """The Steam app id a process was launched under, from its environment, or None.
+
+    Steam exports SteamAppId into every process it starts and children inherit it, so any
+    process in a Proton game's tree carries the id that also names its window
+    (`steam_app_<id>`, from xwayland-satellite). Nothing else links the two: niri reports
+    XWAYLAND-SATELLITE'S pid for every X11 window, so ancestry can never reach the game, and
+    a wine stream's application.name is the executable or the engine's internal project name
+    ("Hordeguard.exe", "Tyr"), which need share nothing with the Steam title.
+
+    Reading /proc/<pid>/environ needs ptrace permission, and yama's ptrace_scope=1 (the
+    default here) grants it only over our own descendants. A game launched from this
+    session's Steam qualifies. One whose tree was reparented does not, and that is why this
+    is a signal rather than the answer: unreadable returns None and falls through to the
+    others, never to "no owner".
+    """
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as handle:
+            environ = handle.read()
+    except OSError:
+        return None
+    for entry in environ.split(b"\0"):
+        if entry.startswith(b"SteamAppId="):
+            value = entry[len(b"SteamAppId="):].decode("utf-8", "replace")
+            return value or None
+    return None
 
 
 def playback_streams() -> list[tuple[int, int, str, str]]:
@@ -252,6 +287,11 @@ class FullscreenFocus:
         # Rate-limit bookkeeping for the audio pass.
         self.audio_key: tuple | None = None
         self.audio_ran: float = 0.0
+
+        # Steam app id per stream pid, cached because a process's environment never changes
+        # and the sweep would otherwise re-read /proc every two seconds. Pruned to the pids
+        # actually seen, so a recycled pid cannot inherit a dead game's id.
+        self.steam_ids: dict[int, str | None] = {}
 
         # Crash-safety record of what we have muted. Runtime dir, so it cannot outlive the
         # session it describes.
@@ -473,6 +513,12 @@ class FullscreenFocus:
         match only: a three-letter game name must not match inside a longer word.
         """
         name = app_name.strip().lower()
+        # Wine reports the EXECUTABLE, not the app: "Hordeguard.exe" against a window titled
+        # "Hordeguard". Without this the whole-word match below can never fire for a Proton
+        # game, which is the case that most needs a fallback, since ancestry cannot reach an
+        # X11 window at all.
+        if name.endswith(".exe"):
+            name = name[: -len(".exe")]
         if len(name) < APP_MATCH_MIN_CHARS:
             return False
         app_id = (window.get("app_id") or "").lower()
@@ -483,29 +529,52 @@ class FullscreenFocus:
             return False
         return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", title) is not None
 
+    def steam_app_id(self, pid: int) -> str | None:
+        """read_steam_app_id, memoised for the duration of the stream's life."""
+        if pid not in self.steam_ids:
+            self.steam_ids[pid] = read_steam_app_id(pid)
+        return self.steam_ids[pid]
+
     def stream_windows(self, pid: int, media_name: str, app_name: str) -> list[int]:
         """The windows a playback stream could be coming from, most specific signal first.
 
         No single signal is enough, and the reasons are worth stating because each one is a
         bug someone will otherwise re-find:
 
-        1. The stream's own name, matched inside a window title. A browser names each audio
+        1. The Steam app id in the stream's environment, against the `steam_app_<id>` window
+           that xwayland-satellite created for it. EXACT, and the only signal that works for
+           a Proton game whose audio names share nothing with its Steam title (an Unreal
+           game announces itself by the engine's project name). Tried first because when it
+           answers at all, it is right.
+
+        2. The stream's own name, matched inside a window title. A browser names each audio
            stream after the page producing it ("<page> - YouTube" appears inside the title
            "<page> - YouTube - Mozilla Firefox"). This is the ONLY thing that separates two
            windows of one browser, which share a process and are otherwise identical.
 
-        2. Process ancestry. Correct for Wayland-native apps, and it walks the tree because
+        3. Process ancestry. Correct for Wayland-native apps, and it walks the tree because
            a Proton game's audio comes from a descendant in its wine tree rather than from
            the process owning the window.
 
-        3. The stream's application name. REQUIRED, not a nicety: niri reports
+        4. The stream's application name. REQUIRED, not a nicety: niri reports
            XWAYLAND-SATELLITE'S pid for every X11 window, so ancestry finds nothing at all
            for a Steam game and would lump every X11 window together if it ever did match.
-           Without this, game audio would never be scoped.
 
-        Signals 2 and 3 are unioned rather than ranked, because a stream with more possible
-        owners is a stream we are less willing to mute.
+        Signals 3 and 4 are unioned rather than ranked, because a stream with more possible
+        owners is a stream we are less willing to mute. AN EMPTY RESULT MEANS "NO IDEA", not
+        "belongs to nothing", and reconcile_audio treats it that way.
         """
+        steam_id = self.steam_app_id(pid)
+        if steam_id is not None:
+            want = STEAM_APP_ID_PREFIX + steam_id
+            steam = [
+                window_id
+                for window_id, window in self.windows.items()
+                if (window.get("app_id") or "") == want
+            ]
+            if steam:
+                return steam
+
         if len(media_name) >= MEDIA_MATCH_MIN_CHARS:
             exact = [
                 window_id
@@ -549,8 +618,10 @@ class FullscreenFocus:
         self.audio_ran = now
 
         seen: set[int] = set()
+        seen_pids: set[int] = set()
         for node_id, pid, media_name, app_name in playback_streams():
             seen.add(node_id)
+            seen_pids.add(pid)
             # THE RULE, in two halves that together mean "a fullscreen window is audible
             # only while you are looking at it":
             #
@@ -570,10 +641,24 @@ class FullscreenFocus:
             # ordinary window is never muted, because silencing what the user is actually
             # looking at is the worst outcome available here.
             owners = self.stream_windows(pid, media_name, app_name)
-            if active is not None:
+            if not owners:
+                # NO OWNER MEANS NO IDEA, AND NO IDEA NEVER MUTES. This is the whole
+                # "uncertainty resolves in favour of what is in front" rule, and it used to
+                # be applied in only one of the two branches below: with a fullscreen window
+                # focused, `active not in owners` is trivially true for an empty owner set,
+                # so every stream we could not attribute was silenced. That is precisely a
+                # Proton game muting ITSELF, because none of the signals can reach an X11
+                # window unaided, and it presents as "sound only works in the overview".
+                #
+                # The cost of the safe direction is that an unattributable BACKGROUND stream
+                # keeps playing while you game. That is the right trade: anything with a
+                # real pid (every Wayland app, every browser) is still attributed and still
+                # muted, so in practice this only spares the wine streams it has to.
+                mute = False
+            elif active is not None:
                 mute = active not in owners
             else:
-                mute = bool(owners) and all(self.should_isolate(w) for w in owners)
+                mute = all(self.should_isolate(w) for w in owners)
 
             if mute and node_id not in self.muted_nodes:
                 if run("wpctl", "set-mute", str(node_id), "1") is not None:
@@ -588,8 +673,11 @@ class FullscreenFocus:
                     log.info("unmuted %s (node %s)", app_name or pid, node_id)
 
         # Streams that vanished while muted cannot be unmuted and must not stay tracked: a
-        # recycled node id would otherwise be mistaken for one of ours.
+        # recycled node id would otherwise be mistaken for one of ours. The Steam id cache
+        # is pruned the same way and for the same reason, one level down: a recycled PID
+        # must not inherit a dead game's app id.
         self.muted_nodes &= seen
+        self.steam_ids = {pid: v for pid, v in self.steam_ids.items() if pid in seen_pids}
         self.save_muted()
 
     def voxtype_busy(self) -> bool:
