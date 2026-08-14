@@ -46,43 +46,12 @@
 
       # Pinned plugin source. Requires Noctalia >= 3.6.0 (this host runs 4.7.7). rev is the
       # noctalia-plugins repo commit; hash covers the whole repo, we use only keybind-cheatsheet/.
-      pluginsSrc = pkgs.fetchFromGitHub {
+      noctaliaPlugins = pkgs.fetchFromGitHub {
         owner = "noctalia-dev";
         repo = "noctalia-plugins";
         rev = "3ec1f1b5c65815bd675cd8ddf088a81bda9d55d8";
         hash = "sha256-Qy9p4HT0ZOcVyhKMzBgNCr51YMhpVM3ml+Uj/ogB4lA=";
       };
-
-      # Print "Command" where the sheet would print "Super", because that is what the keycap
-      # under the finger says and there is no key on this keyboard labelled Super. See the
-      # patch beside this file for what it changes: a manifest default plus one line in
-      # getKeyLabel, the rename mechanism the plugin already ships for Mod2/Mod3/Mod5 and
-      # simply never extended to Super. The patch header records why the setting is read
-      # inline instead of through a property beside the others, which is a gitleaks
-      # constraint rather than a style choice.
-      #
-      # THIS IS A LABEL, NOT A RENAME, and the distinction is worth keeping straight because
-      # it bounds what this can ever do. The keysym is Super_L (0xffeb) and stays Super_L:
-      # XKB has no Command keysym at all (the whole family is Super/Meta/Hyper, and the only
-      # "Command" in libxkbcommon's table is XF86VoiceCommand), so there is nothing to rename
-      # it TO. Anything that reports the keysym rather than a label keeps saying Super_L, wev
-      # included, and that is correct there: Super_L is the name every config file in this
-      # repo has to use to talk about the key. What changes is the one surface that exists to
-      # be read by a human.
-      #
-      # Patched here rather than through an overlay, unlike the noctalia-shell patches: this
-      # is a fetched source consumed directly, not a nixpkgs package to override. Same loud
-      # failure though — a rev bump that moves these hunks fails the build. Gated behind an
-      # option and flipped by the host, the convention for every patch in this repo.
-      noctaliaPlugins =
-        if (osConfig.my.desktop.niri.commandKey.enable or false) then
-          pkgs.applyPatches {
-            name = "noctalia-plugins-command-key";
-            src = pluginsSrc;
-            patches = [ ./keybind-cheatsheet-command-key.patch ];
-          }
-        else
-          pluginsSrc;
 
       # Enable the plugin (plugins.json) and pin its bar widget beside the Launcher rocket
       # (settings.json). Same jq-merge-oneshot shape as niri-nightlight.nix: retries because Noctalia
@@ -180,14 +149,5 @@
           };
         };
       };
-    };
-
-  # The option the Home Manager side above reads. Declared here rather than in its own
-  # feature directory because it toggles one behaviour of this plugin and nothing else.
-  flake.modules.nixos.desktop =
-    { lib, ... }:
-    {
-      options.my.desktop.niri.commandKey.enable =
-        lib.mkEnableOption "label the Super key \"Command\" in the keybind cheatsheet, matching the keycap (patches the cheatsheet plugin)";
     };
 }
