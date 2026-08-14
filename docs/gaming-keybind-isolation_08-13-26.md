@@ -1,0 +1,202 @@
+# gaming-keybind-isolation_08-13-26.md: scoping keybinds and audio to a focused game
+
+_Snapshot: 2026-08-13. Status: PLANNED, nothing landed. Everything in "Verified" below was
+checked on this machine against the installed binaries (niri 26.04, xwayland-satellite 0.8.2)
+or with `niri validate`; everything in "Open" is untested and gates the build. Goal: a Steam
+game behaves like it does on Windows. While it is focused, desktop keybinds do not fire and
+dictation does not trigger; leaving it is a deliberate act; a game that is not focused makes
+no sound. Subject: `modules/features/gaming/`, `modules/features/input/mac-keys.nix`,
+`modules/features/ai/voxtype/`, `modules/features/desktop/niri/config.kdl`._
+
+## The problem is three stacked layers, not one
+
+Keys pass through three independent grabbers before a game sees them. Fixing one layer does
+nothing for the other two, which is why the obvious single fixes all fall short.
+
+| layer | component | what it steals in-game | can gamescope stop it? |
+| --- | --- | --- | --- |
+| evdev (hardware) | `voxtype.service` (hold Left Ctrl PTT), `voxtype-middle-ptt.service` | Ctrl = crouch starts dictation; `voxtype-duck.service` ducks game audio to listen; transcript is typed into the game | **No** |
+| evdev (hardware) | `xremap` (`input/mac-keys.nix`) | Caps->Hyper kills Caps as a game key; `Alt+Left/Right` -> `Ctrl+arrow`; `Super+C/V/X/A/Z` | **No** |
+| compositor | niri binds | `Mod+W` closes the game, `Mod+arrows` tile it, launcher/overview/etc. | **Yes** |
+
+voxtype is the worst of the three and the least obvious. Left Ctrl is crouch in effectively
+every shooter, and `mac-keys.nix` already documents why voxtype cannot filter it out by
+device: xremap grabs the physical keyboards exclusively, so voxtype only ever hears xremap's
+virtual output. Both sit below the Wayland session entirely, so no compositor-level or
+client-level mechanism reaches them.
+
+## Verified
+
+1. **niri implements the inhibitor.** `zwp_keyboard_shortcuts_inhibit_manager_v1` and
+   `zwp_keyboard_shortcuts_inhibitor_v1` are both present in the niri 26.04 binary.
+2. **`allow-inhibiting=false` is valid config.** Accepted by `niri validate`.
+3. **`niri msg action toggle-keyboard-shortcuts-inhibit` exists**, described as "Enable or
+   disable the keyboard shortcuts inhibitor (**if any**) for the focused surface". The niri
+   docs confirm the mechanism is client-initiated: "Applications ... may request that niri
+   stops processing its keyboard shortcuts", and the action is "an escape hatch ... so a
+   buggy application can't hold your session hostage". It overrides an existing request. It
+   cannot invent one.
+4. **No window rule can force an inhibitor.** Probed `block-keyboard-shortcuts`,
+   `inhibit-keyboard-shortcuts`, `keyboard-shortcuts-inhibit`, `allow-inhibiting`,
+   `force-inhibit-shortcuts` as window-rule keys. All five rejected by `niri validate`.
+5. **xwayland-satellite 0.8.2 has no inhibitor support at all.** `grep -aoiE '[a-z_]*inhibit[a-z_0-9]*'`
+   over the binary returns zero matches.
+
+   **(3) + (4) + (5) is the load-bearing result: a Proton/X11 game running through
+   xwayland-satellite can never take the grab, by any configuration. gamescope is not a
+   preference here, it is the only available mechanism.** gamescope is a native Wayland
+   client and can request the inhibitor on the game's behalf.
+6. **niri binds fire on press only.** `on-release=true` and `release=true` are both rejected
+   by `niri validate` (`repeat`, `cooldown-ms`, `allow-when-locked` are accepted). So voxtype's
+   hold-to-talk cannot be reimplemented as a niri bind without becoming press-to-start /
+   press-to-stop. Rejected, see Decisions.
+7. **The event stream carries what the helper needs.** `OverviewOpenedOrClosed`,
+   `WindowFocusChanged`, `WindowOpenedOrChanged` and `WindowClosed` are all present.
+8. **Window pids are available.** `niri msg --json windows` reports `pid` per window.
+9. **Audio is addressable per process.** `pw-dump` exposes `application.process.id` on
+   `Stream/Output/Audio` nodes (confirmed live for Firefox and Godot). `wpctl set-mute` is
+   available. **`pactl` is not installed**, so use `wpctl`.
+10. **xremap can exempt games.** `application.{only,not}` works on modmap as well as keymap,
+    and accepts regex as `/pattern/`.
+11. **gamescope is absent.** Not installed, no `programs.gamescope` in the config. nixpkgs
+    exposes `programs.gamescope.enable`, `.args`, `.env`, `.capSysNice`.
+
+## Design
+
+The insight that keeps this small: drive everything off niri's own state (overview open,
+window focused) rather than off a "game mode" the user has to toggle and remember. Desktop
+state and game state then cannot disagree, and N games work exactly like one.
+
+**No new bind at all. One existing bind gains one property.**
+
+```kdl
+Mod+D allow-inhibiting=false { toggle-overview; }
+```
+
+That is the entire compositor-side change. `Mod+D` is already the overview key everywhere on
+this desktop, so the gesture is identical inside a game and outside it, and there is nothing
+extra to learn or remember. A dedicated `Hyper+Escape` door was considered and dropped in
+favour of this: Hyper is more collision-proof, but a second key for a job `Mod+D` already does
+is not native.
+
+Leaving it as `toggle-overview` rather than `open-overview` makes the return trip symmetric for
+free: `Mod+D` out of the game, `Mod+D` again to drop straight back in. Enter still works as
+niri's own default for landing on a *different* window, so both existing habits survive.
+
+`Mod+MouseMiddle` also toggles the overview and is deliberately left inhibitable. gamescope
+runs with `--force-grab-cursor`, so the pointer is captured and the binding is unreachable
+from inside a game regardless.
+
+**A `game-focus` helper daemon** does the arming, muting and dictation gating, reacting to
+`OverviewOpenedOrClosed` and `WindowFocusChanged`:
+
+| trigger | action |
+| --- | --- |
+| overview opens | drop the focused game's grab; mute all games; start voxtype + voxtype-middle-ptt |
+| overview closes onto a game | re-arm that game's grab; unmute that game only; stop voxtype + voxtype-middle-ptt |
+| overview closes onto a non-game | nothing re-arms; games stay muted; dictation stays on |
+| focus moves to a game (click, `Mod+arrow`, workspace switch) | as "closes onto a game" |
+| focus leaves a game | mute that game; start voxtype + voxtype-middle-ptt |
+
+Muting matches PipeWire nodes by walking the `/proc` ppid chain up to the window's pid, not by
+pid equality: under gamescope the window pid is gamescope and the game is a descendant, and
+Proton games sit under a wine process tree.
+
+Multiple concurrent games fall out for free. Each gamescope instance is its own window with
+its own process tree, so the focused game holds the grab and makes sound while the rest sit
+muted. The helper needs no notion of "how many games" at any point; it only ever asks whether
+the currently focused window is one.
+
+**There is no direct game-to-game switch, and that is correct.** Every app-switching chord on
+this desktop (`Mod+Grave`, the desktop chords, `Mod+arrow`) is itself a niri bind, so a game
+holding the grab suppresses all of them. `Mod+D` is the only key that pierces it. Switching
+from game A to game B is therefore always `Mod+D` out to the overview, navigate, Enter in.
+That is the same shape as the Windows behaviour being copied, and it is the intended cost of
+the game being genuinely sealed: exactly one door, no exceptions to reason about.
+
+**gamescope launch options**, per game in Steam:
+
+```
+gamescope -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+```
+
+`--backend sdl` is not optional. The niri wiki states the default Wayland backend does not
+lock the cursor properly, and separately gamescope's own `Super+*` hotkeys fail to bind when
+nested in Wayland (ValveSoftware/gamescope#1902), with `--backend sdl` given as the
+workaround. We do not depend on gamescope's `Super+G` grab toggle in any case; the escape
+hatch is the niri bind above, which is strictly more reliable.
+
+## Decisions
+
+- **Caps stays remapped to Hyper globally, including in games.** User's call. The cost is that
+  Caps is not available as a game key and the `Hyper+1..5` screenshot binds are suppressed
+  while a game holds the grab.
+- **voxtype stays at the evdev layer.** Moving it to a niri bind was considered and rejected on
+  Verified (6): it would trade hold-to-talk for a press/press toggle, and would break
+  `voxtype-middle-ptt` the same way. Stopping the two services while a game is focused costs
+  nothing and preserves the feel everywhere else.
+- **`Mod+D` is the single door, and it is the only bind marked `allow-inhibiting=false`.**
+  Chosen over a dedicated chord because it is already the overview key everywhere else, so the
+  gesture stays native. Residual risk: `Mod+D` is a two-key chord a game could theoretically
+  bind, where a Hyper chord could not. If that ever happens, add
+  `Mod+Ctrl+Alt+Shift+Escape allow-inhibiting=false { toggle-overview; }` as a second door
+  rather than moving the first one.
+- **The xremap game exemption is now optional and narrow.** With gamescope taking the
+  compositor layer, the only remaining xremap rule likely to bite is `mac-nav-keys`
+  (`Alt+Left/Right`). Exempt that rule with `application.not: ["/^steam_app_/", "gamescope"]`
+  if it actually shows up in play. The Caps->Hyper modmap stays global per the decision above.
+
+## Open, ranked
+
+### 1. gamescope on this machine's cross-GPU arrangement (blocks everything)
+
+`config.kdl` pins niri's renderer to the AMD iGPU by PCI path (`debug.render-drm-device`,
+`pci-0000:10:00.0`) because vkms needs linear buffers Mesa provides and the NVIDIA EGL does
+not, while DP-3 still scans out on the NVIDIA card. gamescope selects its own device and
+there is no reason to assume it lands correctly inside that arrangement. This is a ten-minute
+empirical test, not a design question, and its outcome decides whether the compositor-layer
+half of this plan is buildable as written.
+
+### 2. Inhibitor state tracking
+
+`toggle-keyboard-shortcuts-inhibit` is a toggle, not a set, and niri exposes no read of the
+current state through `niri msg`. The helper must therefore track which windows it believes
+are grabbed rather than flipping blindly, or it inverts the first time gamescope re-requests
+the grab on its own. Whether gamescope re-requests on every focus gain is unknown and needs
+observing against a running game.
+
+### 3. What `Mod+W` does to a gamescope window
+
+Whether niri's `close-window` reaches the game as a graceful quit request or terminates
+gamescope and takes the game with it. Assume the ungraceful case until measured, and use the
+game's own quit menu when a save is at stake.
+
+### 4. The actual app-id
+
+Assumed `steam_app_<id>` from WM_CLASS through xwayland-satellite, unverified because it
+needs a running game. Both the helper's game-detection and any xremap exemption match on it.
+Resolve with, while a game is open:
+
+```sh
+niri msg --json windows | jq '.[] | {app_id, title, pid}'
+```
+
+## Implementation sketch
+
+| file | change |
+| --- | --- |
+| `modules/features/gaming/gamescope.nix` (new) | `programs.gamescope.enable`, `capSysNice`; host toggle `my.gaming.gamescope.enable` alongside `my.gaming.steam.enable` |
+| `modules/features/gaming/game-focus.nix` (new) | the helper, as a systemd **user** service, `partOf`/`after` `graphical-session.target`, matching `niri-session.nix`'s pattern so it logs to the journal and restarts on failure |
+| `modules/features/desktop/niri/config.kdl` | add `allow-inhibiting=false` to the existing `Mod+D`; a `window-rule` matching the game app-id with `open-fullscreen true` |
+| `modules/features/input/mac-keys.nix` | optional, deferred: `application.not` on `mac-nav-keys` only |
+
+New modules are invisible to `nixos-rebuild` and `nix flake check` until `git add`-ed.
+
+The helper needs no privileges: it reads `NIRI_SOCKET`, shells out to `wpctl` and
+`systemctl --user`, all of which the session user already has. It must restore voxtype on its
+own exit (`ExecStopPost`), or a crash mid-game leaves dictation dead.
+
+## Next action
+
+Install gamescope, run one game through it, and answer Open 1-4 in a single pass. Write the
+findings back into this file before building anything.
