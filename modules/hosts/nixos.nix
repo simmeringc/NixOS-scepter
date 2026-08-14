@@ -133,6 +133,13 @@
         # See desktop/niri/noctalia-smart-paste.nix and desktop/niri/niri-clipboard.nix.
         my.desktop.niri.smartPaste.enable = true;
 
+        # The keybind cheatsheet prints "Command" where it would print "Super", because that
+        # is what the keycap says and no key on this board is labelled Super. Label only: the
+        # keysym is Super_L and stays Super_L, since XKB has no Command keysym to rename it
+        # to, so wev and every config file still say Super.
+        # See desktop/niri/niri-keybind-cheatsheet.nix.
+        my.desktop.niri.commandKey.enable = true;
+
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds
         # drop to a fullscreen set (so Mod+W cannot close a game), an unfocused fullscreen
         # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since
