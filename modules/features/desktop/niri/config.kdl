@@ -173,7 +173,12 @@ binds {
 
     Mod+W       { close-window; }
     Mod+F       { maximize-column; }
-    Mod+Shift+F { fullscreen-window; }
+    // allow-inhibiting=false: niri always handles this itself and never passes it to the
+    // window, even for an app that has asked niri to stop processing shortcuts (a VM, an
+    // RDP client, a remote-desktop viewer). Leaving fullscreen must never depend on the
+    // focused app's cooperation. Mod+D carries the same flag for the same reason; between
+    // them there is always a way out of a fullscreen app. See desktop/niri/fullscreen-focus/.
+    Mod+Shift+F allow-inhibiting=false { fullscreen-window; }
     Mod+Ctrl+F  { expand-column-to-available-width; }
 
     // Mod+C / Mod+V / Mod+Shift+V are deliberately UNBOUND as window actions: they are reserved
@@ -319,7 +324,7 @@ binds {
     // #"Overview & System"
 
     // Overview: zoomed-out view of all workspaces and windows (niri built-in).
-    Mod+D           { toggle-overview; }
+    Mod+D           allow-inhibiting=false { toggle-overview; }
     Mod+MouseMiddle { toggle-overview; }
 
     // Keybind cheatsheet: the Noctalia plugin (desktop/niri/niri-keybind-cheatsheet.nix) parses
