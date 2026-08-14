@@ -1387,9 +1387,27 @@ cmd_undo() {
 
   # Only onto a lane that still exists. Recreating one would resurrect a workspace the
   # user closed on purpose, which is a bigger claim than "put my window back".
-  if [ -n "$ws" ] && niri msg --json workspaces | jq -e --arg n "$ws" 'any(.[]; .name == $n)' >/dev/null; then
-    act move-window-to-workspace --window-id "$newid" --focus true "$ws"
-    if [ -n "$col" ]; then
+  #
+  # Focus follows the window only when its lane is on screen. A parked lane belongs to a
+  # hidden desktop, and switching desktops is a bigger move than the one that was asked
+  # for: the window still goes back where it lived, and it is waiting there when that
+  # desktop comes up.
+  local ws_out follow="true"
+  if [ -n "$ws" ]; then
+    ws_out=$(niri msg --json workspaces | jq -r --arg n "$ws" '[.[] | select(.name == $n)][0].output // ""')
+    case "$ws_out" in
+      Virtual-*) follow="false" ;;
+      "") follow="true" ;;
+    esac
+  fi
+
+  if [ -n "$ws" ] && [ -n "$ws_out" ]; then
+    act move-window-to-workspace --window-id "$newid" --focus "$follow" "$ws"
+    # move-column-to-index acts on the FOCUSED column, so restoring the column position
+    # means focusing the window, which on a parked lane is the very desktop switch this
+    # is avoiding. On a hidden desktop the window goes back to the lane and takes the
+    # last column; the alternative costs more than it buys.
+    if [ -n "$col" ] && [ "$follow" = "true" ]; then
       act focus-window --id "$newid"
       act move-column-to-index "$col"
     fi
@@ -1400,10 +1418,14 @@ cmd_undo() {
   if [ -n "$h" ]; then
     act set-window-height --id "$newid" "$h"
   fi
-  act focus-window --id "$newid"
+  if [ "$follow" = "true" ]; then
+    act focus-window --id "$newid"
+  fi
   flush_actions
 
-  printf 'reopened %s%s\n' "$app" "$([ -n "$ws" ] && printf ' on %s' "$ws" || true)"
+  printf 'reopened %s%s%s\n' "$app" \
+    "$([ -n "$ws" ] && printf ' on %s' "$ws" || true)" \
+    "$([ "$follow" = "false" ] && printf ' (a hidden desktop; it is waiting there)' || true)"
 }
 
 # ---------------------------------------------------------------- gui
