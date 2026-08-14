@@ -46,12 +46,46 @@
 
       # Pinned plugin source. Requires Noctalia >= 3.6.0 (this host runs 4.7.7). rev is the
       # noctalia-plugins repo commit; hash covers the whole repo, we use only keybind-cheatsheet/.
-      noctaliaPlugins = pkgs.fetchFromGitHub {
+      pluginsSrc = pkgs.fetchFromGitHub {
         owner = "noctalia-dev";
         repo = "noctalia-plugins";
         rev = "3ec1f1b5c65815bd675cd8ddf088a81bda9d55d8";
         hash = "sha256-Qy9p4HT0ZOcVyhKMzBgNCr51YMhpVM3ml+Uj/ogB4lA=";
       };
+
+      # Ctrl rendered as an EMPTY WHITE BOX, which is what this patch fixes. The plugin
+      # paints the Ctrl pill with Color.mSecondary and its label with keyLabelColor
+      # (#FFFFFF), and never checks the two against each other. noctalia-colorschemes.nix
+      # sets Gunmetal's mSecondary to pure white deliberately, because that is what makes
+      # the workspace pills read right, so white pill met white label and every Hyper chord
+      # in the sheet showed a blank gap where Ctrl belongs.
+      #
+      # The patch computes the fallback from luminance rather than pinning a colour, and
+      # the patch header records why: the per-key setting (keyTextCtrl) would fix whichever
+      # scheme it was tuned against and be a guess for the other one this repo ships. It
+      # only overrides labels that are genuinely invisible, so Super-on-goldenrod and
+      # Shift-on-steel keep the colours the theme gave them.
+      #
+      # A SETTINGS-FILE FIX WAS NOT AVAILABLE, which is worth knowing before reaching for
+      # one. Noctalia stores per-plugin settings at <pluginDir>/settings.json, INSIDE the
+      # plugin directory, and the drop-in below symlinks that directory out of the Nix
+      # store. It is read-only, so the plugin's own writes fail silently and no colour set
+      # in Noctalia's GUI can ever persist for this plugin. Patching the source is the only
+      # lever that actually holds.
+      #
+      # Patched with applyPatches rather than an overlay, unlike the noctalia-shell patches:
+      # this is a fetched source consumed directly, not a nixpkgs package to override. A rev
+      # bump that moves the hunks fails the build loudly. Gated behind an option and flipped
+      # by the host, the convention for every patch in this repo.
+      noctaliaPlugins =
+        if (osConfig.my.desktop.niri.cheatsheetContrast.enable or false) then
+          pkgs.applyPatches {
+            name = "noctalia-plugins-key-contrast";
+            src = pluginsSrc;
+            patches = [ ./keybind-cheatsheet-key-contrast.patch ];
+          }
+        else
+          pluginsSrc;
 
       # Enable the plugin (plugins.json) and pin its bar widget beside the Launcher rocket
       # (settings.json). Same jq-merge-oneshot shape as niri-nightlight.nix: retries because Noctalia
@@ -149,5 +183,14 @@
           };
         };
       };
+    };
+
+  # The option the Home Manager side above reads. Declared here rather than in its own
+  # feature directory because it toggles one behaviour of this plugin and nothing else.
+  flake.modules.nixos.desktop =
+    { lib, ... }:
+    {
+      options.my.desktop.niri.cheatsheetContrast.enable =
+        lib.mkEnableOption "keep every keybind-cheatsheet key label legible against its own pill, which Gunmetal's white mSecondary otherwise breaks for Ctrl (patches the cheatsheet plugin)";
     };
 }

@@ -133,6 +133,12 @@
         # See desktop/niri/noctalia-smart-paste.nix and desktop/niri/niri-clipboard.nix.
         my.desktop.niri.smartPaste.enable = true;
 
+        # Keybind cheatsheet: keep each key label legible against its own pill. Gunmetal
+        # sets mSecondary to pure white for the workspace pills, and the plugin paints the
+        # Ctrl pill with mSecondary and its label white, so Ctrl rendered as an empty box
+        # in every Hyper chord. See desktop/niri/niri-keybind-cheatsheet.nix.
+        my.desktop.niri.cheatsheetContrast.enable = true;
+
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds
         # drop to a fullscreen set (so Mod+W cannot close a game), an unfocused fullscreen
         # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since

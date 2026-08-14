@@ -1,0 +1,65 @@
+Keep a key pill's label legible against the pill.
+
+getKeyTextColor resolves the label colour and getKeyColor resolves the pill
+colour, and nothing checks that the two differ. They come from unrelated places:
+the label falls back to keyLabelColor (#FFFFFF by default), while the pill comes
+straight from the active colour scheme, Ctrl taking Color.mSecondary.
+
+Any scheme whose mSecondary is near-white therefore renders Ctrl as an empty
+white box. That is not hypothetical here: this repo's Gunmetal scheme sets
+mSecondary to pure white on purpose, because that is what makes the workspace
+pills read the way they do, so every Hyper chord in the sheet showed a blank gap
+where Ctrl belongs. Stock Catppuccin escapes it only by accident (mSecondary is
+peach), which is exactly why the per-key setting is the wrong lever: pinning
+keyTextCtrl to a dark colour fixes whichever scheme it was tuned against and is
+guesswork for every other one.
+
+So the fallback is computed instead. If a label's relative luminance is within
+0.15 of its pill's, it is swapped for the theme's mSurface or mOnSurface,
+whichever the pill is not. The threshold is deliberately low. It catches "same
+brightness, unreadable" and nothing else, so pills that are merely low-contrast
+by design keep the colours the theme gave them: white on goldenrod (Super,
+diff 0.35) and white on steel (Shift, diff 0.39) are untouched, and only Ctrl
+(diff 0.00) flips.
+
+Upstreamable as-is. It has no opinion about any particular theme, and on a
+scheme where every pill already contrasts it changes nothing at all.
+
+--- a/keybind-cheatsheet/Panel.qml
++++ b/keybind-cheatsheet/Panel.qml
+@@ -408,7 +408,7 @@
+               text: getKeyLabel(modelData)
+               font.pointSize: text.length > 12 ? 7 : 8
+               font.weight: Font.Bold
+-              color: getKeyTextColor(modelData)
++              color: getLegibleKeyTextColor(modelData)
+             }
+           }
+         }
+@@ -518,6 +518,26 @@
+     return root.keyTextDefaultOverride || root.keyLabelColor;
+   }
+
++  // Contrast floor for the label against its own pill. getKeyTextColor resolves the
++  // label colour and getKeyColor the pill colour, and nothing checks that the two
++  // differ. Under a scheme whose mSecondary is pure white the Ctrl pill is white and
++  // its label is keyLabelColor, also white, so Ctrl renders as an empty box. Fixed
++  // here rather than by pinning keyTextCtrl, which would only be right for the one
++  // scheme it was tuned against. The threshold is deliberately low: it catches
++  // "same brightness, unreadable" and leaves merely low-contrast pills as drawn.
++  function keyLuminance(c) {
++    var col = (typeof c === "string") ? Qt.color(c) : c;
++    return 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b;
++  }
++
++  function getLegibleKeyTextColor(keyName) {
++    var fgLum = keyLuminance(getKeyTextColor(keyName));
++    var bgLum = keyLuminance(getKeyColor(keyName));
++    if (Math.abs(fgLum - bgLum) >= 0.15)
++      return getKeyTextColor(keyName);
++    return bgLum > 0.5 ? Color.mSurface : Color.mOnSurface;
++  }
++
+   // Display label for a key token. Lets users rename the generic X11 modifier
+   // names (e.g. Mod3 -> "Hyper"); everything else renders as-is. Purely visual —
+   // colour lookup and the cached bind still use the original token.
