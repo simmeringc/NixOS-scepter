@@ -154,7 +154,13 @@
               vol=$(wpctl get-volume "$id" 2>/dev/null | awk '{print $2}') || continue
               [ -n "$vol" ] || continue
               printf '%s %s\n' "$id" "$vol" >> "$tmp"
-              ducked=$(awk "BEGIN{printf \"%.2f\", $vol * 0.25}")
+              # Duck TO 25%, not BY 75%. Multiplying compounds against whatever the stream
+              # was already at, so an app sitting at 0.5 landed near 0.12 and one at 0.3
+              # near 0.07: audibly gone rather than quieter, which defeats the point of
+              # ducking instead of muting. An absolute target is predictable whatever the
+              # app's own level is. A stream already quieter than the target is left alone,
+              # since ducking must never make anything louder.
+              ducked=$(awk "BEGIN{printf \"%.2f\", ($vol < 0.25) ? $vol : 0.25}")
               wpctl set-volume "$id" "$ducked" 2>/dev/null || true
             done
             mv "$tmp" "$saved"

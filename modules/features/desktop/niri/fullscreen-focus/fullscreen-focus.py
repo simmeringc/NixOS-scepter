@@ -12,7 +12,7 @@ it is inferred from geometry: see is_fullscreen.
 Three jobs, each keyed off its own view of that state, because they have very different
 costs and very different right answers around transient events:
 
-  1. Compositor binds, keyed off `bind_target`. niri is switched to a generated config whose
+  1. Compositor binds, keyed off `focused_sealed`. niri is switched to a generated config whose
      binds are cut down to the exits, dictation and media keys, so Mod+W cannot close the app
      and Mod+arrows cannot tile it. The overview counts as leaving, because the desktop's own
      keys have to work there. Cheap (~15ms), so it follows state immediately.
@@ -21,11 +21,20 @@ costs and very different right answers around transient events:
      xwayland-satellite never requests it, so an X11 app can never take the grab on its own.
      Swapping the config needs no cooperation from the app at all.
 
-  2. Audio, keyed off `sealed_window`. One rule, deliberately absolute: **a focused
-     fullscreen window is the only thing making sound.** Everything else is muted, whether
-     it is another fullscreen window, a windowed app, or a background player. With nothing
-     fullscreen in front, nothing is muted and audio behaves exactly as it normally would.
-     Switching between two fullscreen windows therefore switches the audio with them.
+  2. Audio, keyed off `focused_sealed`, with NO holding: it must follow focus the instant
+     it moves. One rule, in two halves, together meaning a fullscreen window is audible
+     only while you are looking at it:
+
+       - A fullscreen window IN FRONT is the only thing making sound. Everything else is
+         muted, whether another fullscreen window, a windowed app, or a background player.
+       - A fullscreen window NOT in front is muted, full stop, even when nothing fullscreen
+         has focus. Mod+D to the overview, or moving to another workspace, silences it
+         immediately: being fullscreen somewhere off-screen is not a reason to keep hearing
+         it.
+
+     Ordinary windows are untouched whenever no fullscreen window is in front, so a normal
+     desktop has entirely normal audio. Switching between two fullscreen windows switches
+     the audio with them.
 
      Streams are attributed to windows by process ancestry, narrowed by stream name where
      the app provides one, and rescued by application name for X11 (see stream_windows).
@@ -250,6 +259,10 @@ class FullscreenFocus:
         self.muted_state = os.path.join(runtime, "fullscreen-focus.muted")
         self.muted_saved: set[int] = set()
 
+        # voxtype publishes idle/recording/transcribing here (state_file = "auto"). Read to
+        # avoid swapping the dictation daemon out from under a take in progress.
+        self.voxtype_state = os.path.join(runtime, "voxtype", "state")
+
     # ---- classification -------------------------------------------------------------
 
     def matches_app_id(self, window_id: int | None) -> bool:
@@ -300,18 +313,20 @@ class FullscreenFocus:
             self.isolate_fullscreen and self.is_fullscreen(window_id)
         )
 
-    def bind_target(self) -> int | None:
-        """The window whose presence should strip niri's binds.
+    def focused_sealed(self) -> int | None:
+        """The sealed window that is in front RIGHT NOW, with no holding of any kind.
 
-        The overview counts as leaving: it is the escape hatch, and the desktop's own keys
-        have to work while it is open.
+        The overview counts as leaving, immediately and deliberately. It is the escape
+        hatch, so the desktop's own keys have to work while it is open, and pressing Mod+D
+        must silence the fullscreen window you just left rather than leave it playing at
+        you while you look around.
         """
         if self.overview_open or not self.should_isolate(self.focused):
             return None
         return self.focused
 
     def sealed_window(self) -> int | None:
-        """Like bind_target but holding state across the overview and a focus-loss BLIP.
+        """Like focused_sealed but holding state across the overview and a focus-loss BLIP.
 
         Audio and the dictation daemon must not react to a glance at the overview: one is
         jarring, the other restarts a process. Holding is not the same as ignoring the
@@ -439,7 +454,7 @@ class FullscreenFocus:
     def reconcile_binds(self) -> None:
         if not self.niri_config or not self.fullscreen_binds:
             return
-        want = self.bind_target() is not None
+        want = self.focused_sealed() is not None
         if want == self.config_applied:
             return
         path = self.generated_config() if want else self.niri_config
@@ -520,7 +535,9 @@ class FullscreenFocus:
         if not self.muted_nodes and not self.any_sealed():
             return
 
-        active = self.sealed_window()
+        # No holding here, unlike the dictation swap: audio must follow focus the instant it
+        # moves, including into the overview.
+        active = self.focused_sealed()
 
         # Rate limit, but only while the picture is unchanged: a genuine change in what is
         # sealed or focused always runs immediately, so muting never lags behind the user.
@@ -534,18 +551,29 @@ class FullscreenFocus:
         seen: set[int] = set()
         for node_id, pid, media_name, app_name in playback_streams():
             seen.add(node_id)
-            # THE RULE, and it is deliberately absolute: a focused fullscreen window is the
-            # only thing making sound. Everything else is muted, whether it is another
-            # fullscreen window, a windowed app, or a background player. With nothing
-            # fullscreen in front, nothing is muted at all and audio behaves normally.
+            # THE RULE, in two halves that together mean "a fullscreen window is audible
+            # only while you are looking at it":
             #
-            # The one exception is uncertainty about the FOCUSED window: if a stream might
-            # belong to it, it plays. Silencing what the user is actually looking at is the
-            # worst outcome available here, so ambiguity always resolves in its favour.
-            if active is None:
-                mute = False
+            #   1. A fullscreen window IN FRONT is the only thing making sound. Everything
+            #      else is muted, whether that is another fullscreen window, a windowed app
+            #      or a background player.
+            #   2. A fullscreen window that is NOT in front is muted, full stop, even when
+            #      nothing fullscreen has focus. Leaving one (Mod+D to the overview, or
+            #      moving to another workspace) silences it immediately, because being
+            #      fullscreen somewhere off-screen is not a reason to keep hearing it.
+            #
+            # Everything that is not fullscreen keeps behaving normally: with no fullscreen
+            # window in front, ordinary windows are never touched.
+            #
+            # Uncertainty always resolves in favour of what is in front. If a stream MIGHT
+            # belong to the focused window it plays, and a stream that might belong to an
+            # ordinary window is never muted, because silencing what the user is actually
+            # looking at is the worst outcome available here.
+            owners = self.stream_windows(pid, media_name, app_name)
+            if active is not None:
+                mute = active not in owners
             else:
-                mute = active not in self.stream_windows(pid, media_name, app_name)
+                mute = bool(owners) and all(self.should_isolate(w) for w in owners)
 
             if mute and node_id not in self.muted_nodes:
                 if run("wpctl", "set-mute", str(node_id), "1") is not None:
@@ -564,6 +592,19 @@ class FullscreenFocus:
         self.muted_nodes &= seen
         self.save_muted()
 
+    def voxtype_busy(self) -> bool:
+        """Whether voxtype is mid-take, from the state file it maintains itself.
+
+        Unknown or unreadable counts as NOT busy: this must never be able to wedge the swap
+        permanently, and the cost of getting it wrong in that direction is one lost take
+        rather than dictation stuck in the wrong mode for the rest of the session.
+        """
+        try:
+            with open(self.voxtype_state, encoding="utf-8") as handle:
+                return handle.read().strip() in ("recording", "transcribing")
+        except OSError:
+            return False
+
     def reconcile_units(self) -> None:
         if not self.pause_units and not self.resume_units:
             return
@@ -579,6 +620,16 @@ class FullscreenFocus:
             self.units_deadline = None
             return
         if self.units_deadline is None or time.monotonic() < self.units_deadline:
+            return
+
+        # NEVER swap mid-dictation. Stopping voxtype while it is recording or transcribing
+        # kills the take: the audio is lost, nothing is typed, and the on-screen indicator
+        # is left behind by a process that no longer exists. That is what "dictation got
+        # stuck" looks like, and it is trivially reachable, because clicking away from a
+        # fullscreen app WHILE TALKING is a normal thing to do. The swap simply waits: the
+        # deadline is left in place, the sweep keeps this armed, and it lands the moment
+        # voxtype goes idle.
+        if self.voxtype_busy():
             return
         self.units_deadline = None
 
