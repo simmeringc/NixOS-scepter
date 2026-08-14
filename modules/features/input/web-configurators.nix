@@ -4,8 +4,10 @@
 #
 # These pages are WebHID, which is why they are Chrome and not Firefox: Firefox implements no
 # WebHID at all, and browsers/chrome.nix exists on this machine for exactly that reason.
-# Reaching a USB device also needs its raw HID nodes opened to the logged-in user, which is
-# input/mouse-dpi/'s allowHidAccess; without it the page loads but finds no device.
+# Reaching a USB device also needs its raw HID nodes opened to the logged-in user: they are
+# root-owned by default, so the page loads, enumerates nothing it can open, and reports that
+# it cannot reach the device. Set `hid` on an entry to grant that access (input/mouse-dpi/
+# carries its own equivalent for the mice, whose DPI it must also declare).
 #
 # Nothing here configures a peripheral. It is a shortcut to the vendor's page, and deleting it
 # changes no device setting, because those settings persist in the device's own firmware
@@ -18,7 +20,11 @@
   # System: the option only. The declaration lives here rather than in the Home Manager half
   # because hosts set NixOS options, and which peripherals exist is a fact about the machine.
   flake.modules.nixos.web-configurators =
-    { lib, ... }:
+    { config, lib, ... }:
+    let
+      cfg = config.my.input.webConfigurators;
+      withHid = lib.filterAttrs (_: c: c.hid != null) cfg;
+    in
     {
       options.my.input.webConfigurators = lib.mkOption {
         type = lib.types.attrsOf (
@@ -41,12 +47,47 @@
                 default = "preferences-desktop-peripherals";
                 description = "Freedesktop icon name.";
               };
+              # Without this the launcher entry still works and the page still loads, so a
+              # missing hid reads as a broken vendor site rather than a missing permission.
+              hid = lib.mkOption {
+                type = lib.types.nullOr (
+                  lib.types.submodule {
+                    options = {
+                      vendor = lib.mkOption {
+                        type = lib.types.str;
+                        description = "USB idVendor, lowercase hex, no 0x (e.g. \"19f5\").";
+                      };
+                      product = lib.mkOption {
+                        type = lib.types.str;
+                        description = "USB idProduct, lowercase hex, no 0x (e.g. \"1028\").";
+                      };
+                    };
+                  }
+                );
+                default = null;
+                description = ''
+                  USB id of the device this page configures. Set it to open that device's
+                  raw HID nodes to the logged-in user, which WebHID needs. Read the pair
+                  from /sys/bus/usb/devices/*/{idVendor,idProduct}.
+                '';
+              };
             };
           }
         );
         default = { };
         description = "Peripheral configurator web pages to expose as launcher entries.";
       };
+
+      # uaccess rather than a group: it grants the ACL to whoever is locally logged in and
+      # revokes it on logout, so the permission follows the session instead of persisting.
+      # udev applies rules when a device appears, so replug the device after a rebuild.
+      config.services.udev.extraRules = lib.concatStringsSep "\n" (
+        lib.mapAttrsToList
+          (_: c: ''
+            # ${c.name}
+            KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="${c.hid.vendor}", ATTRS{idProduct}=="${c.hid.product}", TAG+="uaccess"'')
+          withHid
+      );
     };
 
   # User: one desktop entry per configurator. Gated on the graphical role, read through

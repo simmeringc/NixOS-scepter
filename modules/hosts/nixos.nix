@@ -205,6 +205,12 @@
             url = "https://nuphy.io/";
             description = "Keyboard layout and lighting";
             icon = "input-keyboard";
+            # The board claims four hidraw nodes and the configurator needs the
+            # vendor-defined one; matching on the USB id covers all four.
+            hid = {
+              vendor = "19f5";
+              product = "1028";
+            };
           };
         };
 
