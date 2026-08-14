@@ -21,16 +21,24 @@ costs and very different right answers around transient events:
      xwayland-satellite never requests it, so an X11 app can never take the grab on its own.
      Swapping the config needs no cooperation from the app at all.
 
-  2. Audio, keyed off `sealed_window`. Every sealed window that is NOT the focused one is
-     muted, per PipeWire stream. Streams are attributed to windows by process ancestry, and
-     narrowed by stream name where the app provides one (see stream_windows), so two
-     fullscreen windows of the SAME browser are scoped separately rather than treated as
-     one app.
+  2. Audio, keyed off `sealed_window`. One rule, deliberately absolute: **a focused
+     fullscreen window is the only thing making sound.** Everything else is muted, whether
+     it is another fullscreen window, a windowed app, or a background player. With nothing
+     fullscreen in front, nothing is muted and audio behaves exactly as it normally would.
+     Switching between two fullscreen windows therefore switches the audio with them.
+
+     Streams are attributed to windows by process ancestry, narrowed by stream name where
+     the app provides one, and rescued by application name for X11 (see stream_windows).
+     Uncertainty always resolves in favour of the FOCUSED window: silencing what the user is
+     looking at is the worst outcome available here.
 
      Anything this process muted is unmuted as soon as it no longer qualifies, INCLUDING
-     when its window stops being fullscreen or disappears entirely. Getting that wrong is
-     how audio goes permanently silent, which is the worst failure this daemon can produce.
-     Anything ambiguous is left audible for the same reason.
+     when its window stops being fullscreen or disappears entirely, and anything left muted
+     by an unclean exit is undone at startup (see recover_muted). Audio that never comes
+     back is the single worst failure this daemon can produce, so every path out restores
+     it. Note also that audio/pipewire.nix stops WirePlumber persisting stream mute, without
+     which these transient mutes would be written down per application and reapplied to
+     future streams.
 
   3. Dictation, keyed off `sealed_window` and DEBOUNCED. voxtype's push-to-talk is a hold on
      Left Ctrl read straight off evdev, which is crouch in most games and is below every
@@ -80,6 +88,12 @@ APP_MATCH_MIN_CHARS = 3
 # player that puts the timestamp in its title would otherwise drive one dump per update.
 # A real transition bypasses this, so nothing user-visible is ever delayed by it.
 AUDIO_MIN_INTERVAL_SECONDS = 0.3
+
+# How long "no window focused" is treated as a blip rather than a real state. Covers the
+# event-ordering race when the overview opens (focus is dropped one event before the
+# overview is announced). Anything longer is a real unfocused desktop: switching desktops
+# leaves a workspace with no active window, and that must NOT read as "still in fullscreen".
+FOCUS_GRACE_SECONDS = 1.0
 
 log = logging.getLogger("fullscreen-focus")
 
@@ -210,6 +224,7 @@ class FullscreenFocus:
         self.focused: int | None = None
         self.overview_open = False
         self.last_sealed: int | None = None
+        self.focus_lost_at: float = 0.0
 
         # Our own state, i.e. everything we must undo.
         self.muted_nodes: set[int] = set()
@@ -228,6 +243,12 @@ class FullscreenFocus:
         # Rate-limit bookkeeping for the audio pass.
         self.audio_key: tuple | None = None
         self.audio_ran: float = 0.0
+
+        # Crash-safety record of what we have muted. Runtime dir, so it cannot outlive the
+        # session it describes.
+        runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+        self.muted_state = os.path.join(runtime, "fullscreen-focus.muted")
+        self.muted_saved: set[int] = set()
 
     # ---- classification -------------------------------------------------------------
 
@@ -290,7 +311,7 @@ class FullscreenFocus:
         return self.focused
 
     def sealed_window(self) -> int | None:
-        """Like bind_target but HOLDING STATE across the overview and transient focus loss.
+        """Like bind_target but holding state across the overview and a focus-loss BLIP.
 
         Audio and the dictation daemon must not react to a glance at the overview: one is
         jarring, the other restarts a process. Holding is not the same as ignoring the
@@ -298,14 +319,77 @@ class FullscreenFocus:
         first: the observed order is WindowFocusChanged{id:null} then
         OverviewOpenedOrClosed{is_open:true}. A check that only honoured the flag would
         already have dropped the state one event earlier.
+
+        THE HOLD ON UNFOCUSED IS TIME-BOUNDED, and that bound is load-bearing. "No window
+        focused" is not only a blip on this desktop: switching desktops leaves a workspace
+        with no active window, so focus sits at None indefinitely. An unbounded hold treats
+        that as "the fullscreen window is still in front" forever, which strands every other
+        app muted with nothing on screen to explain why. That is the worst bug this daemon
+        can have, and it is exactly what a session that "randomly lost audio" looks like.
         """
-        if self.overview_open or self.focused is None:
+        if self.overview_open:
             return self.last_sealed if self.last_sealed in self.windows else None
+        if self.focused is None:
+            blip = time.monotonic() - self.focus_lost_at < FOCUS_GRACE_SECONDS
+            if blip:
+                return self.last_sealed if self.last_sealed in self.windows else None
+            self.last_sealed = None
+            return None
         self.last_sealed = self.focused if self.should_isolate(self.focused) else None
         return self.last_sealed
 
     def any_sealed(self) -> bool:
         return any(self.should_isolate(w) for w in self.windows)
+
+    def set_focus(self, window_id: int | None) -> None:
+        """Record focus, and when it goes away, when it went away.
+
+        The timestamp is what lets sealed_window tell a one-event blip (the overview about
+        to open) from a desktop that genuinely has nothing focused.
+        """
+        if window_id is None and self.focused is not None:
+            self.focus_lost_at = time.monotonic()
+        self.focused = window_id
+
+    # ---- crash safety ---------------------------------------------------------------
+
+    def save_muted(self) -> None:
+        """Write down what we have muted, so an unclean exit can be undone.
+
+        Cheap: a handful of integers to tmpfs, only when the set changes.
+        """
+        if self.muted_nodes == self.muted_saved:
+            return
+        try:
+            with open(self.muted_state, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(str(n) for n in sorted(self.muted_nodes)))
+        except OSError as exc:
+            log.warning("cannot write %s: %s", self.muted_state, exc)
+            return
+        self.muted_saved = set(self.muted_nodes)
+
+    def recover_muted(self) -> None:
+        """Unmute whatever a previous run left behind, before doing anything else.
+
+        SIGKILL skips teardown entirely, and systemd restarts us with an empty muted set,
+        so without this the streams that run had muted stay muted with nothing tracking
+        them: silent audio with no way back short of a reboot. Node ids are still valid
+        within a session, which is exactly the case this covers. Across a reboot there is
+        nothing to recover, because audio/pipewire.nix stops WirePlumber persisting mute.
+        """
+        try:
+            with open(self.muted_state, encoding="utf-8") as handle:
+                stale = [int(line) for line in handle.read().split()]
+        except (OSError, ValueError):
+            return
+        for node_id in stale:
+            run("wpctl", "set-mute", str(node_id), "0")
+        if stale:
+            log.info("recovered %d stream(s) left muted by a previous run", len(stale))
+        try:
+            os.unlink(self.muted_state)
+        except OSError:
+            pass
 
     # ---- the three jobs -------------------------------------------------------------
 
@@ -448,30 +532,37 @@ class FullscreenFocus:
         self.audio_ran = now
 
         seen: set[int] = set()
-
         for node_id, pid, media_name, app_name in playback_streams():
             seen.add(node_id)
-            owners = self.stream_windows(pid, media_name, app_name)
-            # Mute only when every window this stream could be coming from is sealed and
-            # none of them is the one in front. Anything ambiguous stays audible: silencing
-            # something the user is looking at is a far worse failure than a stray sound.
-            attributable = bool(owners) and active not in owners
-            mute = attributable and all(self.should_isolate(w) for w in owners)
+            # THE RULE, and it is deliberately absolute: a focused fullscreen window is the
+            # only thing making sound. Everything else is muted, whether it is another
+            # fullscreen window, a windowed app, or a background player. With nothing
+            # fullscreen in front, nothing is muted at all and audio behaves normally.
+            #
+            # The one exception is uncertainty about the FOCUSED window: if a stream might
+            # belong to it, it plays. Silencing what the user is actually looking at is the
+            # worst outcome available here, so ambiguity always resolves in its favour.
+            if active is None:
+                mute = False
+            else:
+                mute = active not in self.stream_windows(pid, media_name, app_name)
+
             if mute and node_id not in self.muted_nodes:
                 if run("wpctl", "set-mute", str(node_id), "1") is not None:
                     self.muted_nodes.add(node_id)
-                    log.info("muted node %s (%s)", node_id, media_name or pid)
+                    log.info("muted %s (node %s)", app_name or pid, node_id)
             elif not mute and node_id in self.muted_nodes:
                 # Unmuting does NOT require the window to still be sealed or to still exist.
                 # A stream muted for a window that has since left fullscreen or closed must
                 # come back, or that app is silent for the rest of the session.
                 if run("wpctl", "set-mute", str(node_id), "0") is not None:
                     self.muted_nodes.discard(node_id)
-                    log.info("unmuted node %s (%s)", node_id, media_name or pid)
+                    log.info("unmuted %s (node %s)", app_name or pid, node_id)
 
         # Streams that vanished while muted cannot be unmuted and must not stay tracked: a
         # recycled node id would otherwise be mistaken for one of ours.
         self.muted_nodes &= seen
+        self.save_muted()
 
     def reconcile_units(self) -> None:
         if not self.pause_units and not self.resume_units:
@@ -515,6 +606,7 @@ class FullscreenFocus:
         for node_id in sorted(self.muted_nodes):
             run("wpctl", "set-mute", str(node_id), "0")
         self.muted_nodes.clear()
+        self.save_muted()
         if self.units_paused:
             if self.resume_units:
                 run("systemctl", "--user", "stop", *self.resume_units)
@@ -540,15 +632,15 @@ class FullscreenFocus:
                 self.refresh_outputs()
             elif kind == "WindowsChanged":
                 self.windows = {w["id"]: w for w in payload.get("windows", [])}
-                self.focused = next(
-                    (w["id"] for w in payload.get("windows", []) if w.get("is_focused")), None
+                self.set_focus(
+                    next((w["id"] for w in payload.get("windows", []) if w.get("is_focused")), None)
                 )
             elif kind == "WindowOpenedOrChanged":
                 window = payload.get("window") or {}
                 if "id" in window:
                     self.windows[window["id"]] = window
                     if window.get("is_focused"):
-                        self.focused = window["id"]
+                        self.set_focus(window["id"])
             elif kind == "WindowLayoutsChanged":
                 # The only event that reports a size change, and therefore the only way to
                 # notice a window entering or leaving fullscreen. Without it the cached
@@ -560,11 +652,11 @@ class FullscreenFocus:
                 closed = payload.get("id")
                 self.windows.pop(closed, None)
                 if self.focused == closed:
-                    self.focused = None
+                    self.set_focus(None)
                 if self.last_sealed == closed:
                     self.last_sealed = None
             elif kind == "WindowFocusChanged":
-                self.focused = payload.get("id")
+                self.set_focus(payload.get("id"))
             elif kind == "OverviewOpenedOrClosed":
                 self.overview_open = bool(payload.get("is_open"))
             else:
@@ -665,6 +757,7 @@ def main() -> int:
     )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    watcher.recover_muted()
     return watcher.run_forever()
 
 

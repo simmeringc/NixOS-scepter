@@ -324,12 +324,7 @@ binds {
     // #"Overview & System"
 
     // Overview: zoomed-out view of all workspaces and windows (niri built-in).
-    // Mod+Shift+D is a deliberate alias, not a duplicate: Shift is easy to still be holding
-    // on the way to or from Mod+Shift+F, and the two keys sit next to each other in the
-    // fullscreen bind set (desktop/niri/fullscreen-focus/). A near-miss that silently does
-    // nothing reads as the desktop being broken, so both spellings do the same safe thing.
     Mod+D           allow-inhibiting=false { toggle-overview; }
-    Mod+Shift+D     allow-inhibiting=false { toggle-overview; }
     Mod+MouseMiddle { toggle-overview; }
 
     // Keybind cheatsheet: the Noctalia plugin (desktop/niri/niri-keybind-cheatsheet.nix) parses

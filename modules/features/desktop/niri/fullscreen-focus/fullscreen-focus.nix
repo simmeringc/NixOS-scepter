@@ -142,12 +142,8 @@
             //
             // Mod+D opens the overview, which never touches the window and always works;
             // it is the exit of last resort when an app re-asserts its own fullscreen.
-            // Mod+Shift+D is the same action: the Shift variant is easy to hit by accident
-            // on the way to Mod+Shift+F, and a key that silently does nothing while you are
-            // sealed in reads as the desktop being broken.
             Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
             Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
-            Mod+Shift+D allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
 
             // Dictation while sealed in. voxtype's hold-Left-Ctrl listener is off here (Ctrl
             // is crouch), so the voxtype-fullscreen daemon is driven by this instead. Press
