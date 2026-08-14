@@ -4,8 +4,13 @@ Driven entirely by niri's event stream. There is deliberately no "game mode" fla
 desktop's own state (which window is focused, is the overview open) IS the state, so the
 two can never disagree and any number of concurrent games needs no special casing.
 
-Three jobs, all keyed off one derived value, the "active game" (the focused window, when it
-is a game and the overview is closed):
+What counts as something to seal off is ANY FULLSCREEN WINDOW, plus anything matching the
+configured app-ids. Fullscreen is the honest signal for "I am immersed in this", and it needs
+no list to maintain: it catches a game the patterns miss, a video, an emulator. niri's IPC
+has no is_fullscreen field, so it is inferred from geometry (see is_fullscreen).
+
+Four jobs, all keyed off one derived value, the "active game" (the focused window, when it
+is one of those and the overview is closed):
 
   1. Keyboard grab. gamescope requests niri's shortcut inhibitor, which suppresses niri
      binds while the game holds focus. Opening the overview does NOT move focus off the
@@ -159,15 +164,19 @@ class GameFocus:
         pause_units: list[str],
         niri_config: str | None = None,
         game_binds: str | None = None,
+        isolate_fullscreen: bool = True,
     ) -> None:
         self.patterns = [re.compile(p) for p in app_id_patterns]
         self.pause_units = pause_units
+        self.isolate_fullscreen = isolate_fullscreen
         self.niri_config = niri_config
         self.game_binds = game_binds
         self.game_config_applied = False
 
         # niri state, rebuilt from the event stream.
         self.windows: dict[int, dict] = {}
+        self.workspace_output: dict[int, str] = {}
+        self.output_size: dict[str, tuple[int, int]] = {}
         self.focused: int | None = None
         self.overview_open = False
 
@@ -184,15 +193,56 @@ class GameFocus:
         app_id = (self.windows.get(window_id) or {}).get("app_id") or ""
         return any(p.search(app_id) for p in self.patterns)
 
+    def refresh_outputs(self) -> None:
+        raw = run("niri", "msg", "--json", "outputs")
+        if raw is None:
+            return
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return
+        entries = data.values() if isinstance(data, dict) else data
+        for out in entries:
+            logical = out.get("logical") or {}
+            name = out.get("name")
+            if name and logical.get("width") and logical.get("height"):
+                self.output_size[name] = (round(logical["width"]), round(logical["height"]))
+
+    def is_fullscreen(self, window_id: int | None) -> bool:
+        """niri's IPC has no is_fullscreen field, so infer it from geometry.
+
+        A fullscreen window is exactly its output's logical size. A merely maximized one
+        never is: layout gaps and the shell's exclusive zones always take a few pixels off.
+        """
+        window = self.windows.get(window_id) if window_id is not None else None
+        if not window:
+            return False
+        size = (window.get("layout") or {}).get("window_size")
+        if not size:
+            return False
+        name = self.workspace_output.get(window.get("workspace_id"))
+        if name is None:
+            return False
+        if name not in self.output_size:
+            self.refresh_outputs()
+        expected = self.output_size.get(name)
+        return expected is not None and (round(size[0]), round(size[1])) == expected
+
+    def should_isolate(self, window_id: int | None) -> bool:
+        """A window worth sealing off: a known game, or anything running fullscreen."""
+        return self.is_game(window_id) or (
+            self.isolate_fullscreen and self.is_fullscreen(window_id)
+        )
+
     def active_game(self) -> int | None:
-        """The window whose game should be audible and grabbing the keyboard."""
-        if self.overview_open or not self.is_game(self.focused):
+        """The window that should be audible, unbound, and holding the keyboard."""
+        if self.overview_open or not self.should_isolate(self.focused):
             return None
         return self.focused
 
     def any_games(self) -> bool:
         """Whether there is any reason to touch PipeWire at all."""
-        return bool(self.muted_nodes) or any(self.is_game(w) for w in self.windows)
+        return bool(self.muted_nodes) or any(self.should_isolate(w) for w in self.windows)
 
     # ---- the three jobs -------------------------------------------------------------
 
@@ -224,7 +274,7 @@ class GameFocus:
         game_pids = {
             window["pid"]
             for window_id, window in self.windows.items()
-            if self.is_game(window_id) and isinstance(window.get("pid"), int)
+            if self.should_isolate(window_id) and isinstance(window.get("pid"), int)
         }
 
         for node_id, pid in playback_streams():
@@ -328,7 +378,15 @@ class GameFocus:
 
     def handle(self, event: dict) -> None:
         for kind, payload in event.items():
-            if kind == "WindowsChanged":
+            if kind == "WorkspacesChanged":
+                # Which output a workspace sits on is how a window's size is judged against
+                # the right display: the desktops plugin parks most workspaces on the
+                # invisible Virtual-1, which has its own (much smaller) logical size.
+                self.workspace_output = {
+                    w["id"]: w["output"] for w in payload.get("workspaces", []) if w.get("output")
+                }
+                self.refresh_outputs()
+            elif kind == "WindowsChanged":
                 self.windows = {w["id"]: w for w in payload.get("windows", [])}
                 self.focused = next(
                     (w["id"] for w in payload.get("windows", []) if w.get("is_focused")), None
@@ -339,6 +397,13 @@ class GameFocus:
                     self.windows[window["id"]] = window
                     if window.get("is_focused"):
                         self.focused = window["id"]
+            elif kind == "WindowLayoutsChanged":
+                # The only event that reports a size change, and therefore the only way to
+                # notice a window going fullscreen. Without it the cached layout goes stale
+                # and is_fullscreen keeps answering from the pre-fullscreen geometry.
+                for entry in payload.get("changes", []):
+                    if len(entry) == 2 and entry[0] in self.windows:
+                        self.windows[entry[0]]["layout"] = entry[1]
             elif kind == "WindowClosed":
                 closed = payload.get("id")
                 self.windows.pop(closed, None)
@@ -412,6 +477,11 @@ def main() -> int:
         metavar="PATH",
         help="binds block to substitute in while a game is active",
     )
+    parser.add_argument(
+        "--no-isolate-fullscreen",
+        action="store_true",
+        help="only isolate windows matching --app-id-pattern, not any fullscreen window",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO, stream=sys.stderr)
@@ -421,7 +491,11 @@ def main() -> int:
         return 1
 
     watcher = GameFocus(
-        args.app_id_pattern, args.pause_unit, args.niri_config, args.game_binds
+        args.app_id_pattern,
+        args.pause_unit,
+        args.niri_config,
+        args.game_binds,
+        not args.no_isolate_fullscreen,
     )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

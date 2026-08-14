@@ -37,6 +37,26 @@
       options.my.gaming.gameFocus = {
         enable = lib.mkEnableOption "scoping a game's keyboard grab, audio, and dictation to focus";
 
+        isolateFullscreen = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = ''
+            Treat ANY fullscreen window as something to seal off, not just the app-ids
+            below. Fullscreen is the honest signal for "I am immersed in this thing", so it
+            covers a game the patterns miss, a video, an emulator, anything.
+
+            niri's IPC has no is_fullscreen field, so this is inferred from geometry: a
+            window is fullscreen when it is exactly its output's logical size. A merely
+            maximized window never matches, because layout gaps and the shell's exclusive
+            zones always take a few pixels off. The comparison is per output, since the
+            desktops plugin parks workspaces on Virtual-1 at a different logical size.
+
+            The trade-off worth knowing: a fullscreen video also counts, so its audio mutes
+            when you tab away and dictation stops while it is focused. Set false to go back
+            to matching app-ids only.
+          '';
+        };
+
         appIdPatterns = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [
@@ -133,6 +153,7 @@
           "--niri-config ${config.home.homeDirectory}/.config/niri/config.kdl"
           "--game-binds ${gameBinds}"
         ]
+        ++ lib.optional (!(cfg.isolateFullscreen or true)) "--no-isolate-fullscreen"
       );
     in
     {
