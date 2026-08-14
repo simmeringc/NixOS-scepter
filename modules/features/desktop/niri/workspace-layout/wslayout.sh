@@ -698,8 +698,34 @@ cmd_restore() {
   local live
   live=$(niri msg --json windows)
 
+  # Which live windows a restore is ALLOWED to touch, and it is not all of them.
+  #
+  # Matching on app_id alone meant a preset whose own windows were gone would reach out
+  # and drag in any window of the same application from anywhere else on the machine:
+  # restoring a three-terminal layout emptied three unrelated lanes of their terminals.
+  # A window qualifies only if it was spawned by this restore, or is already on a lane
+  # the preset owns, or still carries the exact title the preset recorded. The last
+  # clause is what lets a window that wandered off be gathered back, while a window that
+  # merely shares an application is left where it is.
+  local pre_ids on_lane
+  pre_ids=$(echo "$live" | jq -c '[.[].id]')
+  on_lane=$(jq -cn \
+    --argjson w "$live" \
+    --argjson t "$targets" \
+    --argjson ws "$(niri msg --json workspaces)" '
+    ([$t[] | if (.lane // null) != null then .lane else (.laneIdx | tostring) end] | unique) as $refs
+    | ($ws | map({key: (.id | tostring), value: (.name // (.idx | tostring))}) | from_entries) as $wsRef
+    # $win is bound before the pipe for the reason the missing pass documents below:
+    # inside `$refs | index(...)` the input is $refs, so a bare .workspace_id would be
+    # read off the array rather than off the window.
+    | ($w | map(. as $win
+                | {key: ($win.id | tostring),
+                   value: (($refs | index($wsRef[($win.workspace_id | tostring)] // "")) != null)})
+       | from_entries)')
+
   local missing
-  missing=$(jq -n --argjson t "$targets" --argjson w "$live" '
+  missing=$(jq -n --argjson t "$targets" --argjson w "$live" \
+    --argjson pre "$pre_ids" --argjson onLane "$on_lane" '
     # Greedy assignment: exact app+title, then app alone. Returns the targets that
     # found no live window.
     #
@@ -710,7 +736,10 @@ cmd_restore() {
     reduce ($t[]) as $x ({used: [], missing: []};
       .used as $used
       | ( [$w[] | select((.app_id // "?") == $x.app)
-                | select(.id as $wid | ($used | index($wid)) == null)] ) as $pool
+                | select(.id as $wid | ($used | index($wid)) == null)
+                | select((.id as $i | ($pre | index($i)) == null)
+                         or ($onLane[(.id | tostring)] == true)
+                         or ((.title // "") == $x.title))] ) as $pool
       | ( ([$pool[] | select((.title // "") == $x.title)] | .[0]) // ($pool | .[0]) ) as $hit
       | if $hit == null
         then .missing += [$x]
@@ -817,7 +846,8 @@ cmd_restore() {
 
   # --- assign live windows to targets ------------------------------------------
   local plan
-  plan=$(jq -n --argjson t "$targets" --argjson w "$live" --argjson bound "$BOUND" '
+  plan=$(jq -n --argjson t "$targets" --argjson w "$live" --argjson bound "$BOUND" \
+    --argjson pre "$pre_ids" --argjson onLane "$on_lane" '
     reduce ($t[]) as $x ({used: [], plan: []};
       .used as $used
       # A window spawned FOR this target wins outright. It is the only claim that does
@@ -825,8 +855,13 @@ cmd_restore() {
       | ($bound[($x.tix | tostring)] // null) as $pin
       | ( [$w[] | select(.id == $pin)
                 | select(.id as $wid | ($used | index($wid)) == null)] | .[0] ) as $pinned
+      # Same eligibility as the missing pass above: spawned here, already on one of the
+      # lanes this preset owns, or still carrying the recorded title.
       | ( [$w[] | select((.app_id // "?") == $x.app)
-                | select(.id as $wid | ($used | index($wid)) == null)] ) as $pool
+                | select(.id as $wid | ($used | index($wid)) == null)
+                | select((.id as $i | ($pre | index($i)) == null)
+                         or ($onLane[(.id | tostring)] == true)
+                         or ((.title // "") == $x.title))] ) as $pool
       | ( $pinned
           // ([$pool[] | select((.title // "") == $x.title)] | .[0])
           // ($pool | .[0]) ) as $hit
@@ -1305,10 +1340,17 @@ cmd_undo() {
   # user closed on purpose, which is a bigger claim than "put my window back".
   if [ -n "$ws" ] && niri msg --json workspaces | jq -e --arg n "$ws" 'any(.[]; .name == $n)' >/dev/null; then
     act move-window-to-workspace --window-id "$newid" --focus true "$ws"
-    [ -n "$col" ] && { act focus-window --id "$newid"; act move-column-to-index "$col"; }
+    if [ -n "$col" ]; then
+      act focus-window --id "$newid"
+      act move-column-to-index "$col"
+    fi
   fi
-  [ -n "$w" ] && act set-window-width --id "$newid" "$w"
-  [ -n "$h" ] && act set-window-height --id "$newid" "$h"
+  if [ -n "$w" ]; then
+    act set-window-width --id "$newid" "$w"
+  fi
+  if [ -n "$h" ]; then
+    act set-window-height --id "$newid" "$h"
+  fi
   act focus-window --id "$newid"
   flush_actions
 
