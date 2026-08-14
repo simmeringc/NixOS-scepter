@@ -13,7 +13,7 @@ Three jobs, each keyed off its own view of that state, because they have very di
 costs and very different right answers around transient events:
 
   1. Compositor binds, keyed off `bind_target`. niri is switched to a generated config whose
-     binds are cut down to two exits, dictation and media keys, so Mod+W cannot close the app
+     binds are cut down to the exits, dictation and media keys, so Mod+W cannot close the app
      and Mod+arrows cannot tile it. The overview counts as leaving, because the desktop's own
      keys have to work there. Cheap (~15ms), so it follows state immediately.
 
@@ -41,7 +41,8 @@ costs and very different right answers around transient events:
 
 THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
 fullscreen while the app's own UI does not, so an exit that depends on the app cooperating is
-not an exit. There are deliberately two: un-fullscreen, and the overview.
+not an exit. There are deliberately two mechanisms: un-fullscreen, and the overview (which
+never touches the window, so it works even when the app re-asserts its own fullscreen).
 """
 
 from __future__ import annotations
