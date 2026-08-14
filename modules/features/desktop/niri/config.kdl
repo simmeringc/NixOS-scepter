@@ -233,6 +233,11 @@ binds {
     // bottom, and it becomes real when something lands on it. The reason this is worth
     // a key is that the empty one's INDEX slides as lanes come and go, so no fixed
     // Mod+<n> reaches it; the plugin knows which one it is.
+    //
+    // That spare is invisible until you are standing on it (hide-spare-lane, see
+    // desktop/niri/hide-spare-lane/): neither the overview nor the bar draws a lane you
+    // did not make. So this key is now the only deliberate way to reach one, and pressing
+    // it is what brings the lane into view.
     Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Lane [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }

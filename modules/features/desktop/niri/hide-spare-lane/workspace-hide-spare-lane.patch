@@ -1,0 +1,62 @@
+Drop niri's trailing spare from the bar's workspace pills.
+
+The compositor half of this feature (niri-hide-spare-lane.patch, beside this file) stops
+the overview drawing the empty unnamed workspace niri parks at the bottom of every output.
+The pills are the other place that workspace shows up, and a blank pill standing by is the
+same complaint in a smaller font, so both go or neither does.
+
+One filter at the end of refreshWorkspaces(), on the assembled per-screen list rather than
+inside the loop, so it can pick the strip's last entry rather than guessing from iteration
+order. Hidden unless it is unnamed, unoccupied, and not the active workspace: the same
+three conditions the compositor patch tests, and the same ones the niri-desktops plugin's
+own isSpare() uses. The pill comes straight back the moment you stand on the lane.
+
+Stacks with workspace-rename-menu.patch, which patches this same file. The two touch
+different hunks (that one adds the plugin lane-editor plumbing; this one edits
+refreshWorkspaces), so whichever applies second lands with an offset. A collision fails
+the build loudly, which is the point of carrying them as patches.
+
+--- a/Modules/Bar/Widgets/Workspace.qml
++++ b/Modules/Bar/Widgets/Workspace.qml
+@@ -368,6 +368,41 @@
+ 
+         targetList.push(workspaceData);
+       }
++
++      // Patched in by nixos hide-spare-lane: drop niri's trailing spare, the empty
++      // unnamed workspace it keeps at the bottom of every output. niri itself is patched
++      // to stop drawing that one in the overview (desktop/niri/hide-spare-lane/), so
++      // without this the bar would be the last surface still advertising a lane that is
++      // no longer on screen, and a blank pill standing by is the whole thing the change
++      // exists to remove.
++      //
++      // Picked by highest idx rather than by taking the last element. The list above is
++      // documented as pre-sorted by output then idx, so the two agree today; this way
++      // does not quietly start hiding the wrong pill if that ever stops being true.
++      //
++      // Three conditions, matching the compositor's own test for a workspace that is
++      // really there. Unnamed: the niri-desktops plugin names every occupied lane, so a
++      // name means a real lane even when it happens to hold nothing. Unoccupied: a window
++      // can land on the spare a frame before the plugin names it. And not active, because
++      // the spare becomes an ordinary lane the moment you stand on it, which is exactly
++      // what Hyper+N does.
++      //
++      // isActive, not isFocused: isFocused is global and drops the moment a layer surface
++      // takes the keyboard, which the niri-desktops overview grab does, so an isFocused
++      // test would delete the pill for the lane under you every time you opened the
++      // overview. Same trap the plugin's own emptied-lane cull documents.
++      //
++      // Skipped under globalWorkspaces (LabWC and friends), where the list spans outputs
++      // and the highest idx need not be this screen's last workspace.
++      if (!CompositorService.globalWorkspaces) {
++        var spare = -1;
++        for (var s = 0; s < targetList.length; s++) {
++          if (spare < 0 || targetList[s].idx > targetList[spare].idx)
++            spare = s;
++        }
++        if (spare >= 0 && !targetList[spare].name && !targetList[spare].isOccupied && !targetList[spare].isActive)
++          targetList.splice(spare, 1);
++      }
+     }
+ 
+     // In-place update to preserve delegates for animations

@@ -2448,7 +2448,16 @@ Item {
           // above the selected one is scrolled far enough up that its label is off-screen
           // with it. Pinning that label to the top of the output instead made it read as
           // bar furniture rather than as a label on a workspace.
-          visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0
+          //
+          // The spare is the other thing niri stops drawing, since hide-spare-lane
+          // (desktop/niri/hide-spare-lane/): it is culled from the overview until it is
+          // the lane you are standing on, which is what Hyper+N makes it. Labelling a
+          // thumbnail that is not there would be the loudest possible way to advertise
+          // the workspace the patch exists to hide. Held to the same rule as the
+          // compositor's, minus its mid-switch grace: this side cannot see a workspace
+          // switch, so the label leaves a beat before the lane does on the way out, which
+          // is the quieter order of the two.
+          visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0 && !(isSpare && !isActive)
 
           x: laneLabels.laneX
           y: laneTopY - laneLabels.pillGap - height

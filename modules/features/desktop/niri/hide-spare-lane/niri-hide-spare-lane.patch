@@ -1,0 +1,130 @@
+Stop drawing niri's trailing spare workspace.
+
+niri keeps exactly one empty unnamed workspace at the bottom of every output, and the
+overview draws it like any other lane: wallpaper thumbnail, drop shadow, its slot in the
+column. So the overview always ends in a blank lane standing by, which reads as a place
+you left something rather than as an invariant.
+
+This makes new lanes deliberate. The spare is skipped by the render and hit-test paths
+until you are standing on it, which is what Hyper+N does: it focuses the spare, and
+focusing it is what turns it into a lane. Nothing about the workspace model changes.
+
+One filter, in Monitor::workspaces_with_render_geo_idx(), because that iterator is the
+single place both rendering and pointer hits agree on which workspaces are on screen. It
+feeds, in niri.rs and monitor.rs: the per-workspace wallpaper and background-layer copies
+in the overview, the workspace background colour, the workspace shadows, the window
+elements, workspace_under() and window_under(), and insert_position(). Filtering there
+gets all of them at once and cannot leave a workspace that is drawn but unclickable or
+clickable but undrawn. workspaces_with_render_geo() is rewritten to delegate to it for the
+same reason. The _mut() variant is deliberately NOT filtered: it updates render-element
+state rather than deciding visibility, and an empty workspace costs nothing there.
+
+Geometry is untouched, so every other lane sits exactly where it did and the overview's
+scroll math is unchanged. Dragging a window past the last lane still lands on the spare
+exactly as it did before: insert_position() falls through to its "anything below" arm and
+returns NewAt(last + 1), the spare's own index, and the NewAt handler in layout/mod.rs
+resolves that back to "reuse the bottom empty workspace". All that is lost is the drawn
+thumbnail to aim at, replaced by the insert hint in the gap below the last lane.
+
+Kept visible through the animations that actually touch it, by testing the switch's
+animated render position rather than just "is a switch running". The naive version holds
+the spare through EVERY switch, which flashes a blank workspace in at the bottom of the
+overview and out again on every scroll between two ordinary lanes.
+
+Known rough edge: leaving the spare, meaning scrolling off a fresh lane you never used,
+pops it out of the overview the instant the animation settles, that being the point the
+view finishes stepping off it. Fading it instead would mean an animation of its own, for
+the one case where you made a lane and immediately walked away from it.
+
+Two surfaces have to agree with this or the spare comes back in another spelling: the
+bar's workspace pills (workspace-hide-spare-lane.patch, beside this file) and the
+niri-desktops plugin's overview lane labels (its Main.qml, which already computes isSpare).
+
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -1502,24 +1502,79 @@
+         })
+     }
+ 
++    /// Index of the trailing spare workspace, when it should be hidden.
++    ///
++    /// Patched in by the nixos repo (desktop/niri/hide-spare-lane/). niri keeps one empty
++    /// unnamed workspace at the bottom of every output and draws it in the overview like
++    /// any other, so there is always a blank lane standing by below the real ones. This
++    /// config makes new lanes deliberate instead. Hyper+N focuses this workspace, which is
++    /// what brings it into existence, so the standing-by copy is only something to read
++    /// past and dismiss.
++    ///
++    /// Presentation only. The workspace still exists everywhere else: IPC reports it,
++    /// binds reach it, and the niri-desktops plugin still consumes it to mint anchors and
++    /// lanes. Only what is drawn, and what the pointer can hit, skip it.
++    ///
++    /// `has_windows_or_name()` is niri's own test for a workspace that is really there:
++    /// it is what `clean_up_workspaces()` garbage-collects by.
++    fn hidden_spare_idx(&self) -> Option<usize> {
++        // Never hide the workspace you are standing on. Hyper+N lands here, and the
++        // overview has to show you where you went. active_workspace_idx is set the instant
++        // a switch starts, not when it ends, so this already covers scrolling INTO the
++        // spare: it is drawn for the whole animation that brings you there.
++        let last = self.workspaces.len().checked_sub(1)?;
++        if last == self.active_workspace_idx || self.workspaces[last].has_windows_or_name() {
++            return None;
++        }
++
++        // Leaving the spare is the other half, and it needs the animated render position
++        // rather than the target: by the time this runs, active_workspace_idx is already
++        // the workspace you are heading to, and cutting the spare there would blank the
++        // thumbnail you are looking straight at before the view has moved off it. Held
++        // until the view has finished stepping off, one workspace up.
++        //
++        // Tested against the render position and not simply "is a switch running", which
++        // was the first cut of this: that keeps the spare through EVERY switch, so
++        // scrolling between two ordinary lanes flashed a blank workspace in at the bottom
++        // of the overview and out again on every press.
++        if let Some(switch) = &self.workspace_switch {
++            if switch.current_idx() > last as f64 - 1. {
++                return None;
++            }
++        }
++
++        Some(last)
++    }
++
+     pub fn workspaces_with_render_geo(
+         &self,
+     ) -> impl Iterator<Item = (&Workspace<W>, Rectangle<f64, Logical>)> {
+-        let output_geo = Rectangle::from_size(self.view_size);
+-
+-        let geo = self.workspaces_render_geo();
+-        zip(self.workspaces.iter(), geo)
+-            // Cull out workspaces outside the output.
+-            .filter(move |(_ws, geo)| geo.intersection(output_geo).is_some())
++        // Delegated to the _idx variant rather than repeating its body, so the spare cull
++        // cannot end up in one and not the other: these two feed rendering and pointer
++        // hits respectively, and they have to agree on which workspaces are on screen or
++        // a click lands on something that was never drawn.
++        self.workspaces_with_render_geo_idx()
++            .map(|((_idx, ws), geo)| (ws, geo))
+     }
+ 
+     pub fn workspaces_with_render_geo_idx(
+         &self,
+     ) -> impl Iterator<Item = ((usize, &Workspace<W>), Rectangle<f64, Logical>)> {
+         let output_geo = Rectangle::from_size(self.view_size);
++        let hidden = self.hidden_spare_idx();
+ 
+         let geo = self.workspaces_render_geo();
+         zip(self.workspaces.iter().enumerate(), geo)
++            // Cull out the trailing spare (see hidden_spare_idx). Nothing about the
++            // layout moves: every other lane keeps the position it had, and the spare's
++            // slot simply shows the overview backdrop. Dropping a dragged window down
++            // there still works out to landing on it, unchanged from stock: with the
++            // spare gone from this iterator, insert_position() falls through to its
++            // "anything below" arm and returns NewAt(last + 1), which is the spare's own
++            // index, and the NewAt handler in layout/mod.rs turns that back into "reuse
++            // the bottom empty workspace". What you lose is the pre-drawn thumbnail to
++            // aim at; you get the insert hint in the gap instead.
++            .filter(move |((idx, _ws), _geo)| Some(*idx) != hidden)
+             // Cull out workspaces outside the output.
+             .filter(move |(_ws, geo)| geo.intersection(output_geo).is_some())
+     }

@@ -111,6 +111,13 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
+        # Stop drawing the empty workspace niri always keeps at the bottom of the strip,
+        # in both the overview and the bar pills, until it is the lane you are standing
+        # on. New lanes become deliberate: Hyper+N goes there, and going there is what
+        # makes it a lane. Patches niri and noctalia-shell.
+        # See desktop/niri/hide-spare-lane/.
+        my.desktop.niri.hideSpareLane.enable = true;
+
         # Pad the tray capsule so the programs showing a tray icon read as one group,
         # matching the padding every other bar capsule already has.
         # See desktop/niri/noctalia-tray-group/.
