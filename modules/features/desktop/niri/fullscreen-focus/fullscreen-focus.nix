@@ -145,11 +145,15 @@
             Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
             Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
 
-            // Dictation while sealed in. voxtype's hold-Left-Ctrl listener is off here (Ctrl
-            // is crouch), so the voxtype-fullscreen daemon is driven by this instead. Press
-            // to start, press again to stop and transcribe: niri binds fire on press only
-            // and cannot express hold-to-talk, so toggle is the only shape available.
-            Mod+Ctrl+Alt+Shift+Space allow-inhibiting=false hotkey-overlay-title="Dictation: start/stop [Hyper+Space]" { spawn "voxtype" "record" "toggle"; }
+            // Dictation while sealed in is HOLD-to-talk, exactly as it is on the desktop,
+            // and this bind is deliberately a no-op that does not perform it.
+            //
+            // niri fires binds on key press and never reports the release, so a bind can
+            // only ever toggle. The hold comes from voxtype's own evdev listener instead,
+            // which the fullscreen config points at this same chord (ai/voxtype/). This
+            // bind exists purely so NIRI SWALLOWS THE KEYSTROKE: without it the focused app
+            // would also receive a bare Space, and dictating in a game would jump.
+            Mod+Ctrl+Alt+Shift+Space allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Hyper+Space]" { spawn "true"; }
 
             XF86AudioRaiseVolume allow-inhibiting=false hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
             XF86AudioLowerVolume allow-inhibiting=false hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }

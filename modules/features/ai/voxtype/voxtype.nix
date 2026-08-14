@@ -180,18 +180,34 @@
         '';
       };
 
-      # Fullscreen variant of the config: identical, except the evdev hotkey listener is off.
-      # Left Ctrl is crouch, so while a fullscreen app is focused the listener must not fire
-      # at all; the daemon still runs, and `voxtype record toggle` (bound to Hyper+Space in
-      # the fullscreen bind set, desktop/niri/fullscreen-focus/) drives it instead. Scoped to
-      # the [hotkey] section on purpose: [audio.feedback] and [osd] also say `enabled = true`
-      # and must stay on.
+      # Fullscreen variant of the config: identical, except the push-to-talk key moves off
+      # Left Ctrl (which is crouch in most games) and onto Hyper+Space.
       #
-      # Generated from config.toml at BUILD time, so unlike the live out-of-store config it
-      # needs a rebuild to pick up edits. The daemon reads its config once at startup anyway.
+      # The listener stays ENABLED, and that is the whole point. A niri bind cannot express
+      # hold-to-talk: niri fires binds on key press and never reports the release, so a
+      # compositor-driven trigger can only ever be press-to-start / press-again-to-stop.
+      # voxtype's own listener reads evdev, which has both edges, so keeping it on with a
+      # different key gives the SAME hold gesture inside a fullscreen app as outside it.
+      #
+      # Hyper is Caps (input/mac-keys.nix), which the modmap expands to exactly
+      # RightCtrl+LeftAlt+LeftShift+LeftMeta, so those four are what voxtype must match.
+      # No game binds that chord, and holding it never reads as a crouch.
+      #
+      # The matching niri bind (desktop/niri/fullscreen-focus/) is a deliberate no-op: it
+      # exists only so niri swallows the keystroke, otherwise the app would ALSO receive a
+      # bare Space and dictating in a game would make the character jump.
+      #
+      # Scoped edits only: [audio.feedback] and [osd] also say `enabled = true` and must
+      # stay on. Generated from config.toml at BUILD time, so unlike the live out-of-store
+      # config it needs a rebuild to pick up edits; the daemon reads its config once at
+      # startup anyway.
       fullscreenConfig = pkgs.runCommand "voxtype-fullscreen.toml" { } ''
         awk '/^\[/ { section = $0 }
-             section == "[hotkey]" && /^enabled = true/ { print "enabled = false"; next }
+             section == "[hotkey]" && /^key = / {
+               print "key = \"SPACE\"";
+               print "modifiers = [\"RIGHTCTRL\", \"LEFTALT\", \"LEFTSHIFT\", \"LEFTMETA\"]";
+               next
+             }
              { print }' ${./config.toml} > $out
       '';
 
