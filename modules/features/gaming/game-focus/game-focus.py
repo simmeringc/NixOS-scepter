@@ -29,6 +29,18 @@ is a game and the overview is closed):
      is crouch in most games and is below every compositor mechanism. Nothing but stopping
      the units can prevent it, so they stop while a game is active and come back when it is
      not. Restored on exit, including a crash, so dictation can never stay dead.
+
+  4. Compositor binds. While a game is active, niri is switched to a generated config whose
+     binds are cut down to an escape hatch plus media keys, so Mod+W cannot close the game
+     and Mod+arrows cannot tile it. This is the job gamescope's keyboard-shortcuts inhibitor
+     was supposed to do; niri's inhibitor is client-initiated and xwayland-satellite cannot
+     request it, so a Proton game can never take the grab on its own. Swapping the config
+     needs no cooperation from the game at all.
+
+     The generated config is the LIVE one with its binds block replaced, not a second copy to
+     keep in sync, so output/layout/window-rule changes are picked up automatically. It is
+     run through `niri validate` before being loaded, and a failure leaves the desktop on its
+     normal config rather than risking a session with no working keys.
 """
 
 from __future__ import annotations
@@ -113,10 +125,46 @@ def playback_streams() -> list[tuple[int, int]]:
     return streams
 
 
+def strip_binds_block(config: str) -> str | None:
+    """The config text with its top-level `binds { ... }` block removed.
+
+    Brace counting ignores anything after `//`, because this config comments out example
+    snippets that contain braces and a naive count trips over them. Returns None if no binds
+    block is found, which means the file is not what we think it is and must be left alone.
+    """
+    kept: list[str] = []
+    depth: int | None = None
+    found = False
+    for line in config.splitlines(keepends=True):
+        code = line.split("//", 1)[0]
+        if depth is None:
+            if re.match(r"\s*binds\s*\{", code):
+                found = True
+                depth = code.count("{") - code.count("}")
+                if depth <= 0:
+                    depth = None
+                continue
+            kept.append(line)
+        else:
+            depth += code.count("{") - code.count("}")
+            if depth <= 0:
+                depth = None
+    return "".join(kept) if found else None
+
+
 class GameFocus:
-    def __init__(self, app_id_patterns: list[str], pause_units: list[str]) -> None:
+    def __init__(
+        self,
+        app_id_patterns: list[str],
+        pause_units: list[str],
+        niri_config: str | None = None,
+        game_binds: str | None = None,
+    ) -> None:
         self.patterns = [re.compile(p) for p in app_id_patterns]
         self.pause_units = pause_units
+        self.niri_config = niri_config
+        self.game_binds = game_binds
+        self.game_config_applied = False
 
         # niri state, rebuilt from the event stream.
         self.windows: dict[int, dict] = {}
@@ -194,6 +242,8 @@ class GameFocus:
                 log.info("muted node %s (pid %s)", node_id, pid)
 
     def reconcile_units(self) -> None:
+        if not self.pause_units:
+            return
         should_pause = self.active_game() is not None
         if should_pause == self.units_paused:
             return
@@ -203,8 +253,57 @@ class GameFocus:
         self.units_paused = should_pause
         log.info("%s %s", "stopped" if should_pause else "started", " ".join(self.pause_units))
 
+    def build_game_config(self) -> str | None:
+        """Write the cut-down config next to the runtime dir and return its path."""
+        if not self.niri_config or not self.game_binds:
+            return None
+        try:
+            live = open(self.niri_config, encoding="utf-8").read()
+            binds = open(self.game_binds, encoding="utf-8").read()
+        except OSError as exc:
+            log.warning("cannot read config: %s", exc)
+            return None
+
+        stripped = strip_binds_block(live)
+        if stripped is None:
+            log.warning("no binds block in %s; leaving binds alone", self.niri_config)
+            return None
+
+        out = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-game-mode.kdl")
+        try:
+            with open(out, "w", encoding="utf-8") as handle:
+                handle.write(stripped + "\n" + binds)
+        except OSError as exc:
+            log.warning("cannot write %s: %s", out, exc)
+            return None
+
+        # Never hand niri something unvalidated: a broken config here would be a session
+        # with no working keys, and the game is holding the screen.
+        if run("niri", "validate", "-c", out) is None:
+            log.error("generated game config failed validation; not switching")
+            return None
+        return out
+
+    def reconcile_binds(self) -> None:
+        if not self.niri_config or not self.game_binds:
+            return
+        want_game = self.active_game() is not None
+        if want_game == self.game_config_applied:
+            return
+        if want_game:
+            path = self.build_game_config()
+            if path is None:
+                return
+        else:
+            path = self.niri_config
+        if run("niri", "msg", "action", "load-config-file", "--path", path) is None:
+            return
+        self.game_config_applied = want_game
+        log.info("niri binds: %s", "game set" if want_game else "normal set")
+
     def reconcile(self) -> None:
         self.reconcile_inhibit()
+        self.reconcile_binds()
         self.reconcile_audio()
         self.reconcile_units()
 
@@ -215,9 +314,12 @@ class GameFocus:
         for node_id in sorted(self.muted_nodes):
             run("wpctl", "set-mute", str(node_id), "0")
         self.muted_nodes.clear()
-        if self.units_paused:
+        if self.units_paused and self.pause_units:
             run("systemctl", "--user", "start", *self.pause_units)
             self.units_paused = False
+        if self.game_config_applied and self.niri_config:
+            run("niri", "msg", "action", "load-config-file", "--path", self.niri_config)
+            self.game_config_applied = False
         # The inhibitor is left as-is: it can only be addressed while its surface is focused,
         # which is not guaranteed here. Hyper+G is the manual resync for that.
         log.info("restored")
@@ -300,6 +402,16 @@ def main() -> int:
         metavar="UNIT",
         help="systemd user unit to stop while a game is active (repeatable)",
     )
+    parser.add_argument(
+        "--niri-config",
+        metavar="PATH",
+        help="live niri config; binds are swapped out of a copy of it while a game is active",
+    )
+    parser.add_argument(
+        "--game-binds",
+        metavar="PATH",
+        help="binds block to substitute in while a game is active",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO, stream=sys.stderr)
@@ -308,7 +420,9 @@ def main() -> int:
         log.error("NIRI_SOCKET is unset; this must run inside a niri session")
         return 1
 
-    watcher = GameFocus(args.app_id_pattern, args.pause_unit)
+    watcher = GameFocus(
+        args.app_id_pattern, args.pause_unit, args.niri_config, args.game_binds
+    )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     return watcher.run_forever()

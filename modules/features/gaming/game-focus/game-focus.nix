@@ -73,6 +73,7 @@
   # ---- The watcher itself: one user service for the niri session ----
   flake.modules.homeManager.game-focus =
     {
+      config,
       lib,
       pkgs,
       osConfig,
@@ -80,6 +81,22 @@
     }:
     let
       cfg = osConfig.my.gaming.gameFocus or { };
+
+      # The ONLY binds niri keeps while a game is focused. Everything else in config.kdl is
+      # dropped, so Mod+W cannot close the game and Mod+arrows cannot tile it. Hyper is the
+      # escape hatch because it is four modifiers and no game can bind it. Media keys stay
+      # because they are useful mid-game and no game claims them.
+      gameBinds = pkgs.writeText "niri-game-binds.kdl" ''
+        binds {
+            // #"Gaming"
+            Mod+Ctrl+Alt+Shift+Escape hotkey-overlay-title="Leave Game [Hyper+Escape]" { toggle-overview; }
+            Mod+Ctrl+Alt+Shift+G hotkey-overlay-title="Force-release Keyboard Grab [Hyper+G]" { toggle-keyboard-shortcuts-inhibit; }
+
+            XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+            XF86AudioLowerVolume hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+            XF86AudioMute        hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+        }
+      '';
 
       # Two layers, each doing one job, because neither writer does both.
       #
@@ -110,6 +127,12 @@
       args = lib.concatStringsSep " " (
         map (p: "--app-id-pattern ${lib.escapeShellArg p}") (cfg.appIdPatterns or [ ])
         ++ map (u: "--pause-unit ${lib.escapeShellArg u}") (cfg.pauseUnits or [ ])
+        ++ [
+          # The user-facing path, not the repo file: it is an out-of-store symlink to the
+          # working tree (README.md §6.3), so reading through it always sees live edits.
+          "--niri-config ${config.home.homeDirectory}/.config/niri/config.kdl"
+          "--game-binds ${gameBinds}"
+        ]
       );
     in
     {
