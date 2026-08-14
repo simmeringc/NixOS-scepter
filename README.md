@@ -115,7 +115,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
 │   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
-│   │   ├── gaming/            # steam.nix + game-focus/ (my.gaming.*)
+│   │   ├── gaming/            # steam.nix (my.gaming.steam)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
@@ -855,7 +855,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
 - `docs/niri-desktop-performance_08-10-26.md`: desktop-switch latency and idle CPU, with the deferred items.
-- `docs/gaming-keybind-isolation_08-13-26.md`: scoping keybinds, audio and dictation to a focused game.
+- `docs/gaming-keybind-isolation_08-13-26.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
 - `docs/srgb/srgb-color-management_06-22-26.md`: design doc for the wide-gamut sRGB clamp.
 - `docs/srgb/srgb-color-management-results_07-05-26.md`: results and handoff for the clamp.
 

@@ -55,7 +55,7 @@ import sys
 # this timeout as well so a stream that starts AFTER a game loses focus still gets muted.
 SWEEP_SECONDS = 2.0
 
-log = logging.getLogger("game-focus")
+log = logging.getLogger("fullscreen-focus")
 
 
 def run(*cmd: str) -> str | None:
@@ -148,14 +148,14 @@ def strip_binds_block(config: str) -> str | None:
     return "".join(kept) if found else None
 
 
-class GameFocus:
+class FullscreenFocus:
     def __init__(
         self,
         app_id_patterns: list[str],
         pause_units: list[str],
         resume_units: list[str] | None = None,
         niri_config: str | None = None,
-        game_binds: str | None = None,
+        fullscreen_binds: str | None = None,
         isolate_fullscreen: bool = True,
     ) -> None:
         self.patterns = [re.compile(p) for p in app_id_patterns]
@@ -163,7 +163,7 @@ class GameFocus:
         self.resume_units = resume_units or []
         self.isolate_fullscreen = isolate_fullscreen
         self.niri_config = niri_config
-        self.game_binds = game_binds
+        self.fullscreen_binds = fullscreen_binds
         self.game_config_applied = False
 
         # niri state, rebuilt from the event stream.
@@ -313,11 +313,11 @@ class GameFocus:
 
     def build_game_config(self) -> str | None:
         """Write the cut-down config next to the runtime dir and return its path."""
-        if not self.niri_config or not self.game_binds:
+        if not self.niri_config or not self.fullscreen_binds:
             return None
         try:
             live = open(self.niri_config, encoding="utf-8").read()
-            binds = open(self.game_binds, encoding="utf-8").read()
+            binds = open(self.fullscreen_binds, encoding="utf-8").read()
         except OSError as exc:
             log.warning("cannot read config: %s", exc)
             return None
@@ -327,7 +327,7 @@ class GameFocus:
             log.warning("no binds block in %s; leaving binds alone", self.niri_config)
             return None
 
-        out = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-game-mode.kdl")
+        out = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-fullscreen.kdl")
         try:
             with open(out, "w", encoding="utf-8") as handle:
                 handle.write(stripped + "\n" + binds)
@@ -343,7 +343,7 @@ class GameFocus:
         return out
 
     def reconcile_binds(self) -> None:
-        if not self.niri_config or not self.game_binds:
+        if not self.niri_config or not self.fullscreen_binds:
             return
         want_game = self.active_game() is not None
         if want_game == self.game_config_applied:
@@ -487,7 +487,7 @@ def main() -> int:
         help="live niri config; binds are swapped out of a copy of it while a game is active",
     )
     parser.add_argument(
-        "--game-binds",
+        "--fullscreen-binds",
         metavar="PATH",
         help="binds block to substitute in while a game is active",
     )
@@ -504,12 +504,12 @@ def main() -> int:
         log.error("NIRI_SOCKET is unset; this must run inside a niri session")
         return 1
 
-    watcher = GameFocus(
+    watcher = FullscreenFocus(
         args.app_id_pattern,
         args.pause_unit,
         resume_units=args.resume_unit,
         niri_config=args.niri_config,
-        game_binds=args.game_binds,
+        fullscreen_binds=args.fullscreen_binds,
         isolate_fullscreen=not args.no_isolate_fullscreen,
     )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.

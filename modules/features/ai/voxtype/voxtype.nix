@@ -189,7 +189,7 @@
       #
       # Generated from config.toml at BUILD time, so unlike the live out-of-store config it
       # needs a rebuild to pick up edits. The daemon reads its config once at startup anyway.
-      gameModeConfig = pkgs.runCommand "voxtype-gamemode.toml" { } ''
+      fullscreenConfig = pkgs.runCommand "voxtype-fullscreen.toml" { } ''
         awk '/^\[/ { section = $0 }
              section == "[hotkey]" && /^enabled = true/ { print "enabled = false"; next }
              { print }' ${./config.toml} > $out
@@ -263,7 +263,7 @@
         # (gaming/game-focus/), which stops voxtype.service first. Deliberately NOT
         # wantedBy graphical-session.target: exactly one of the two must ever run, since
         # both grab the same microphone and typing path.
-        systemd.user.services.voxtype-gamemode = {
+        systemd.user.services.voxtype-fullscreen = {
           Unit = {
             Description = "Voxtype without the evdev hotkey (fullscreen apps; Hyper+Space triggers)";
             PartOf = [ "graphical-session.target" ];
@@ -273,7 +273,7 @@
           Service = {
             # -c is a GLOBAL option and must precede the subcommand: `voxtype daemon -c X`
             # is rejected with "unexpected argument '-c' found".
-            ExecStart = "${voxtype}/bin/voxtype -c ${gameModeConfig} daemon";
+            ExecStart = "${voxtype}/bin/voxtype -c ${fullscreenConfig} daemon";
             Restart = "on-failure";
             RestartSec = 3;
           };

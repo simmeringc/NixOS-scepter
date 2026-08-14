@@ -33,10 +33,10 @@
 # NIRI_SOCKET and drives `systemctl --user`. It needs no privileges beyond the session's own.
 {
   # ---- Options: host-facing, read by the Home Manager layer below via osConfig ----
-  flake.modules.nixos.game-focus =
+  flake.modules.nixos.fullscreen-focus =
     { lib, ... }:
     {
-      options.my.gaming.gameFocus = {
+      options.my.desktop.niri.fullscreenFocus = {
         enable = lib.mkEnableOption "scoping a game's keyboard grab, audio, and dictation to focus";
 
         isolateFullscreen = lib.mkOption {
@@ -77,7 +77,7 @@
 
         resumeUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ "voxtype-gamemode.service" ];
+          default = [ "voxtype-fullscreen.service" ];
           description = ''
             systemd user units run ONLY while a game is focused, stopped otherwise. The
             mirror of pauseUnits, and swapped in the same step so the two never overlap.
@@ -104,7 +104,7 @@
     };
 
   # ---- The watcher itself: one user service for the niri session ----
-  flake.modules.homeManager.game-focus =
+  flake.modules.homeManager.fullscreen-focus =
     {
       config,
       lib,
@@ -113,7 +113,7 @@
       ...
     }:
     let
-      cfg = osConfig.my.gaming.gameFocus or { };
+      cfg = osConfig.my.desktop.niri.fullscreenFocus or { };
 
       # The guaranteed way out of fullscreen. Clears niri's fullscreen, then checks whether
       # it actually took: an app that fullscreened ITSELF (a video player) re-asserts it
@@ -150,7 +150,7 @@
       # dropped, so Mod+W cannot close the game and Mod+arrows cannot tile it. Hyper is the
       # escape hatch because it is four modifiers and no game can bind it. Media keys stay
       # because they are useful mid-game and no game claims them.
-      gameBinds = pkgs.writeText "niri-game-binds.kdl" ''
+      fullscreenBinds = pkgs.writeText "niri-fullscreen-binds.kdl" ''
         binds {
             // #"Fullscreen"
 
@@ -172,7 +172,7 @@
             Mod+Shift+D hotkey-overlay-title="Overview" { toggle-overview; }
 
             // Dictation while sealed in. voxtype's normal hold-Left-Ctrl listener is off
-            // here (Ctrl is crouch), so the voxtype-gamemode daemon is driven by this
+            // here (Ctrl is crouch), so the voxtype-fullscreen daemon is driven by this
             // instead. Press to start, press again to stop and transcribe: niri binds fire
             // on press only and cannot do hold-to-talk, so toggle is the only option.
             Mod+Ctrl+Alt+Shift+Space hotkey-overlay-title="Dictation: start/stop [Hyper+Space]" { spawn "voxtype" "record" "toggle"; }
@@ -190,14 +190,14 @@
       # activation. It also stamps the shebang with the interpreter from this flake's locked
       # nixpkgs, which a `/usr/bin/env python3` shebang would not. E501 is ignored because
       # flake8 wants 79 columns and this repo formats to nixfmt's 100.
-      daemon = pkgs.writers.writePython3Bin "game-focus-daemon" {
+      daemon = pkgs.writers.writePython3Bin "fullscreen-focus-daemon" {
         flakeIgnore = [ "E501" ];
-      } (builtins.readFile ./game-focus.py);
+      } (builtins.readFile ./fullscreen-focus.py);
 
       # writePython3Bin sets no PATH, and the daemon shells out to four tools it must not
       # resolve ambiently. This wrapper pins them, and shellcheck runs over it at build time.
-      gameFocus = pkgs.writeShellApplication {
-        name = "game-focus";
+      fullscreenFocus = pkgs.writeShellApplication {
+        name = "fullscreen-focus";
         runtimeInputs = [
           pkgs.niri # niri msg: the event stream and the inhibitor toggle
           pkgs.pipewire # pw-dump: playback streams and their owning pids
@@ -205,7 +205,7 @@
           pkgs.systemd # systemctl --user: pausing the dictation units
         ];
         text = ''
-          exec ${daemon}/bin/game-focus-daemon "$@"
+          exec ${daemon}/bin/fullscreen-focus-daemon "$@"
         '';
       };
 
@@ -219,18 +219,18 @@
         ++ map (u: "--resume-unit ${lib.escapeShellArg u}") (cfg.resumeUnits or [ ])
         ++ [
           "--niri-config ${niriConfig}"
-          "--game-binds ${gameBinds}"
+          "--fullscreen-binds ${fullscreenBinds}"
         ]
         ++ lib.optional (!(cfg.isolateFullscreen or true)) "--no-isolate-fullscreen"
       );
     in
     {
       config = lib.mkIf (cfg.enable or false) {
-        # On the user's PATH, not the daemon's runtimeInputs: the game bind set spawns this
+        # On the user's PATH, not the daemon's runtimeInputs: the fullscreen bind set spawns this
         # from niri, which resolves it in the session environment.
         home.packages = [ leaveFullscreen ];
 
-        systemd.user.services.game-focus = {
+        systemd.user.services.fullscreen-focus = {
           Unit = {
             Description = "Scope game keyboard grab, audio, and dictation to focus (niri session)";
             PartOf = [ "graphical-session.target" ];
@@ -245,7 +245,7 @@
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
-            ExecStart = "${gameFocus}/bin/game-focus ${args}";
+            ExecStart = "${fullscreenFocus}/bin/fullscreen-focus ${args}";
             Restart = "on-failure";
             RestartSec = 3;
             # Belt and braces on top of the daemon's own restore path, for a SIGKILL that

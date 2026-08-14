@@ -341,16 +341,12 @@ binds {
     Mod+Shift+E { quit; }
 }
 
-// Games open fullscreen instead of joining the scrolling layout, which is what a non-stacking
-// compositor otherwise does to them. The app-id covers gamescope's own Wayland window and a
-// bare Proton game's WM_CLASS through xwayland-satellite. The same pattern gates the
-// game-focus daemon (my.gaming.gameFocus.appIdPatterns), so if a game misses this rule it is
-// also missing its grab and mute handling: check the real value with `niri msg --json windows`
-// and widen both.
-// Games open fullscreen rather than joining the scrolling layout. Fullscreen is also what
-// the game-focus daemon (gaming/game-focus/) keys off to strip these binds down and mute
-// the app when it loses focus, so this rule is what puts a game into that state on launch.
-// Verify a new game's app-id with `niri msg --json windows` if it does not take effect.
+// Games open fullscreen rather than joining the scrolling layout, which is what a
+// non-stacking compositor otherwise does to them. Fullscreen is also what the
+// fullscreen-focus daemon (desktop/niri/fullscreen-focus/) keys off to strip these binds
+// down and mute the app when it loses focus, so this rule is what puts a game into that
+// state on launch. Verify a new game's app-id with `niri msg --json windows` if it does not
+// take effect.
 window-rule {
     match app-id="^steam_app_"
     open-fullscreen true

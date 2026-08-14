@@ -27,11 +27,6 @@
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
-        # Scopes niri's binds, the app's audio, and voxtype's evdev dictation to whether a
-        # fullscreen app is focused, so a game cannot lose keys to the desktop and Left Ctrl
-        # is a crouch again rather than a dictation trigger. See
-        # docs/gaming-keybind-isolation_08-13-26.md.
-        my.gaming.gameFocus.enable = true;
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)
@@ -130,6 +125,13 @@
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
+
+        # While a fullscreen window is focused the desktop gets out of its way: niri's binds
+        # drop to a fullscreen set (so Mod+W cannot close a game), an unfocused fullscreen
+        # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since
+        # that key is crouch. See desktop/niri/fullscreen-focus/ and
+        # docs/gaming-keybind-isolation_08-13-26.md.
+        my.desktop.niri.fullscreenFocus.enable = true;
 
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
         # macKeys supersedes the keyd-based capsHyper and turns it off (two evdev grabbers would
