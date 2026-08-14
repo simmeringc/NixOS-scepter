@@ -113,6 +113,11 @@
     let
       cfg = osConfig.my.desktop.niri.fullscreenFocus or { };
 
+      # Every input and output of this daemon is niri IPC, so it has nothing to do on
+      # another session. Gated the same way as the other niri features (niri-dock.nix,
+      # niri-clipboard.nix) rather than left to fail at runtime.
+      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+
       # The ONLY binds niri keeps while a fullscreen window is focused. Everything else in
       # config.kdl is dropped, so Mod+W cannot close the app and Mod+arrows cannot tile it.
       #
@@ -137,8 +142,12 @@
             //
             // Mod+D opens the overview, which never touches the window and always works;
             // it is the exit of last resort when an app re-asserts its own fullscreen.
+            // Mod+Shift+D is the same action: the Shift variant is easy to hit by accident
+            // on the way to Mod+Shift+F, and a key that silently does nothing while you are
+            // sealed in reads as the desktop being broken.
             Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
             Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
+            Mod+Shift+D allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
 
             // Dictation while sealed in. voxtype's hold-Left-Ctrl listener is off here (Ctrl
             // is crouch), so the voxtype-fullscreen daemon is driven by this instead. Press
@@ -194,7 +203,7 @@
       );
     in
     {
-      config = lib.mkIf (cfg.enable or false) {
+      config = lib.mkIf (onNiri && (cfg.enable or false)) {
         systemd.user.services.fullscreen-focus = {
           Unit = {
             Description = "Scope niri binds, audio, and dictation to a focused fullscreen window";

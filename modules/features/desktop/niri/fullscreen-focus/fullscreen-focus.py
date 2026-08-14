@@ -74,6 +74,12 @@ MEDIA_MATCH_MIN_CHARS = 12
 # like "Tyr" are this short, and the whole-word rule in app_name_matches carries the safety.
 APP_MATCH_MIN_CHARS = 3
 
+# Floor between audio passes when nothing about the sealed state changed. Each pass shells
+# out to pw-dump, and niri emits a window event on every TITLE change: a fullscreen video
+# player that puts the timestamp in its title would otherwise drive one dump per update.
+# A real transition bypasses this, so nothing user-visible is ever delayed by it.
+AUDIO_MIN_INTERVAL_SECONDS = 0.3
+
 log = logging.getLogger("fullscreen-focus")
 
 
@@ -217,6 +223,10 @@ class FullscreenFocus:
         # Debounce bookkeeping for the expensive unit swap.
         self.units_want: bool = False
         self.units_deadline: float | None = None
+
+        # Rate-limit bookkeeping for the audio pass.
+        self.audio_key: tuple | None = None
+        self.audio_ran: float = 0.0
 
     # ---- classification -------------------------------------------------------------
 
@@ -426,6 +436,16 @@ class FullscreenFocus:
             return
 
         active = self.sealed_window()
+
+        # Rate limit, but only while the picture is unchanged: a genuine change in what is
+        # sealed or focused always runs immediately, so muting never lags behind the user.
+        key = (active, frozenset(w for w in self.windows if self.should_isolate(w)))
+        now = time.monotonic()
+        if key == self.audio_key and now - self.audio_ran < AUDIO_MIN_INTERVAL_SECONDS:
+            return
+        self.audio_key = key
+        self.audio_ran = now
+
         seen: set[int] = set()
 
         for node_id, pid, media_name, app_name in playback_streams():
@@ -590,7 +610,7 @@ def main() -> int:
     parser.add_argument(
         "--app-id-pattern",
         action="append",
-        required=True,
+        default=[],
         metavar="REGEX",
         help="window app-id regex to seal off whether fullscreen or not (repeatable)",
     )
@@ -628,8 +648,11 @@ def main() -> int:
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO, stream=sys.stderr)
 
     if not os.environ.get("NIRI_SOCKET"):
-        log.error("NIRI_SOCKET is unset; this must run inside a niri session")
-        return 1
+        # Exit 0, not 1: with Restart=on-failure a non-zero exit here would spin forever on
+        # a session that is not niri, filling the journal for as long as the user is logged
+        # in. Nothing to do is not a failure.
+        log.error("NIRI_SOCKET is unset; not a niri session, nothing to do")
+        return 0
 
     watcher = FullscreenFocus(
         args.app_id_pattern,
