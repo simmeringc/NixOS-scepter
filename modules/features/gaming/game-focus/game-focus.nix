@@ -40,14 +40,18 @@
         appIdPatterns = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [
-            "^gamescope$" # the gamescope wrapper's own Wayland window
-            "^steam_app_" # a Proton game's WM_CLASS through xwayland-satellite
+            # Deliberately UNANCHORED. gamescope's window reports app-id
+            # ".gamescope-wrapped", not "gamescope": the Nix wrapper's name leaks through,
+            # so "^gamescope$" matches nothing and silently disables the feature.
+            "gamescope"
+            # A Proton game's WM_CLASS through xwayland-satellite, e.g. steam_app_4986460.
+            "^steam_app_"
           ];
           description = ''
             Regexes matched against a window's app-id to decide whether it is a game.
-            Verify against a real game with `niri msg --json windows` and adjust: the
-            xwayland-satellite side of this is inferred from WM_CLASS conventions, not
-            measured, and a wrong pattern silently disables the whole feature.
+            A wrong pattern disables the whole feature silently, with the daemon running
+            and simply never seeing a game, so check new cases against
+            `niri msg --json windows` rather than assuming.
           '';
         };
 

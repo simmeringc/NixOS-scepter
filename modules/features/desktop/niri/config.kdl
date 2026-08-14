@@ -367,7 +367,13 @@ binds {
 // game-focus daemon (my.gaming.gameFocus.appIdPatterns), so if a game misses this rule it is
 // also missing its grab and mute handling: check the real value with `niri msg --json windows`
 // and widen both.
+// The gamescope half is deliberately UNANCHORED: its window reports app-id
+// ".gamescope-wrapped", not "gamescope", because the Nix wrapper's name leaks through. An
+// anchored "^gamescope" matches nothing. The same pattern gates the game-focus daemon
+// (my.gaming.gameFocus.appIdPatterns), and a game that misses it silently loses its grab
+// and mute handling, so check new cases with `niri msg --json windows`.
 window-rule {
-    match app-id="^(gamescope|steam_app_)"
+    match app-id="gamescope"
+    match app-id="^steam_app_"
     open-fullscreen true
 }

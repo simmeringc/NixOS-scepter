@@ -201,7 +201,7 @@ class GameFocus:
         if run("systemctl", "--user", verb, *self.pause_units) is None:
             return
         self.units_paused = should_pause
-        log.info("%sped %s", verb, " ".join(self.pause_units))
+        log.info("%s %s", "stopped" if should_pause else "started", " ".join(self.pause_units))
 
     def reconcile(self) -> None:
         self.reconcile_inhibit()
