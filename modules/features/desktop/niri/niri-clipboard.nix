@@ -59,14 +59,20 @@
           settings="$HOME/.config/noctalia/settings.json"
           held=0
 
-          # This one CONFIRMS the write instead of exiting on it, which the widget-placement
-          # syncs beside it do not have to. Noctalia persists its entire in-memory settings
-          # object on any change, so a write that lands during startup is simply overwritten
-          # by the first thing that changes — the colour scheme being applied over IPC by
-          # noctalia-colorscheme.service is exactly such a change, and it clobbered this
-          # value on the first login after it was written. Once the shell is up its watcher
-          # reloads external edits and a write sticks for good, so the fix is to keep
-          # rewriting until the value is seen holding across three consecutive checks.
+          # This one CONFIRMS the write instead of exiting on it. Noctalia persists its
+          # entire in-memory settings object on any change, so a write that lands during
+          # startup is simply overwritten by the first thing that changes — the colour
+          # scheme applied over IPC by noctalia-colorscheme.service is exactly such a
+          # change, and it clobbered this value on the first login after it was written.
+          # Once the shell is up its watcher reloads external edits and a write sticks for
+          # good, so the fix is to keep rewriting until the value is seen holding across
+          # three consecutive checks.
+          #
+          # The widget-placement syncs beside this one exit on their first write and are
+          # exposed to the same race. They get away with it because they are ordered behind
+          # a chain of other oneshots and therefore land after the startup churn, not
+          # because anything protects them. Read this loop as the pattern the others should
+          # grow if one of them is ever seen losing its write, not as a special case.
           for _ in $(seq 1 60); do
             if [ -f "$settings" ]; then
               if [ "$(jq -r '.appLauncher.autoPasteClipboard == true' "$settings" 2>/dev/null)" = "true" ]; then
