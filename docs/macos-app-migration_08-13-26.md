@@ -534,6 +534,56 @@ The only input is the motherboard's ALC897 analog mic jack. That is the weakest 
 chain and no DSP fixes it; RNNoise is currently compensating for a cheap onboard codec. A USB
 mic, or an interface for XLR, outclasses every software change listed here.
 
+### 11.6 Media control across all players
+
+Separate concern from §11.3, which is about volume. This is about transport: play, pause,
+skip, and seeing what is playing where.
+
+**Nothing on this machine controls media globally.** `config.kdl` binds
+`XF86AudioRaiseVolume`, `XF86AudioLowerVolume` and `XF86AudioMute` to `wpctl`, and **zero**
+transport keys. The keyboard's play, next and previous keys do nothing at all.
+
+**What Noctalia actually does**, since the mini widget understates it:
+
+- `MediaMini` follows exactly one player, whichever "most recently mattered" (anything
+  actively playing wins, then `audio.preferredPlayer`, then first to register). That is by
+  design, and `niri-media.nix` documents it.
+- The **Media panel is better than the widget**: `MediaPlayerPanel.qml` carries a player
+  dropdown that repeats over every available player and switches on click. It is
+  `visible: getAvailablePlayers().length > 1`, so with a single player running it is hidden
+  entirely, which is why the shell looks like it cannot handle more than one. Open a second
+  player and the picker appears.
+- So Noctalia gives **one player at a time with a switcher**, not a simultaneous view.
+
+**There is no packaged GUI that shows and controls every player at once.** Checked against
+the pinned nixpkgs: `mpris-timer` ✅ is a timer, `ymuse` ✅ and `plattenalbum` ✅ are MPD
+clients. Multi-player control on Linux is either CLI or built into the shell, and Plasma's
+applet and the GNOME extension are the only shell implementations, neither usable here.
+
+**The missing piece is `playerctl` ✅, and it is not installed** despite being recommended
+elsewhere in this document.
+
+- `playerctl -a play-pause` acts on **every** player at once, which is the "control all media"
+  request in its simplest form. `-p <name>` targets one, `playerctl -a metadata` lists
+  everything currently registered.
+- The package also ships **`playerctld`**, a daemon that tracks the most recently active
+  player and makes it a stable target. That is the fix for media keys hitting the wrong
+  application, which is the usual reason people give up on them.
+- Binding `XF86AudioPlay`, `XF86AudioNext` and `XF86AudioPrev` in `config.kdl` alongside the
+  existing volume keys is the actual gap to close, and it works regardless of which window
+  has focus.
+
+**If you genuinely want every player visible and controllable simultaneously, that is a
+Noctalia plugin**, and it is a small one. `MediaService` already enumerates
+`Mpris.players.values` and already exposes `getAvailablePlayers()`; the panel simply narrows
+that to `currentPlayer`. A panel that repeats over the full list with per-player transport
+controls is a modest amount of QML against an API that already exists, and it follows the
+same pattern as the lane-rename, tray-order, lock-clock and backup-status plugins.
+
+**Order:** install `playerctl` and bind the transport keys first, because that is a real
+missing capability rather than a preference. Try the existing panel picker with two players
+running. Build the plugin only if switching turns out not to be enough.
+
 ---
 
 ## 12. Display management
@@ -1229,7 +1279,8 @@ PDF viewer plus the `application/pdf` mime pin (§1.1, §9); `carlito` + `calade
 `wl-clip-persist` (§14.3).
 
 **Batch 2, high value, no preference calls:**
-`pwvucontrol` + `easyeffects` + `alsa-utils` (§11.4); `qalculate-gtk` (§22); `localsend`
+`pwvucontrol` + `easyeffects` + `alsa-utils` (§11.4); `playerctl` plus the transport
+keybinds niri has never had (§11.6); `qalculate-gtk` (§22); `localsend`
 (§22); `virt-manager` (§18.2); `atuin` + `zellij` (§17); `nvme-cli` + `smartmontools` +
 `services.smartd` (§2.1); `czkawka` + `trash-cli` + `gnome-disk-utility` (§19); the admin
 toolkit `sysz` + `lnav` + `atop` (§19.5); `xdg-ninja` to survey the home directory (§19.4);
