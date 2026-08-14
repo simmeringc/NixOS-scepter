@@ -115,6 +115,37 @@
     let
       cfg = osConfig.my.gaming.gameFocus or { };
 
+      # The guaranteed way out of fullscreen. Clears niri's fullscreen, then checks whether
+      # it actually took: an app that fullscreened ITSELF (a video player) re-asserts it
+      # immediately, so the window is still its output's size a moment later and a plain
+      # toggle loses that race forever. The overview is the fallback because it does not
+      # touch the window at all, and the daemon treats an open overview as leaving.
+      leaveFullscreen = pkgs.writeShellApplication {
+        name = "niri-leave-fullscreen";
+        runtimeInputs = [
+          pkgs.niri
+          pkgs.jq
+          pkgs.coreutils
+        ];
+        text = ''
+          still_fullscreen() {
+            local w o
+            w=$(niri msg --json windows | jq -c '.[] | select(.is_focused) | {s: .layout.window_size, ws: .workspace_id}')
+            [ -n "$w" ] || return 1
+            o=$(niri msg --json workspaces | jq -r --argjson w "$w" '.[] | select(.id == $w.ws) | .output')
+            [ -n "$o" ] || return 1
+            niri msg --json outputs | jq -e --argjson w "$w" --arg o "$o" \
+              '.[] | select(.name == $o) | ($w.s == [(.logical.width|round), (.logical.height|round)])' >/dev/null
+          }
+
+          niri msg action fullscreen-window || true
+          sleep 0.4
+          if still_fullscreen; then
+            niri msg action open-overview || true
+          fi
+        '';
+      };
+
       # The ONLY binds niri keeps while a game is focused. Everything else in config.kdl is
       # dropped, so Mod+W cannot close the game and Mod+arrows cannot tile it. Hyper is the
       # escape hatch because it is four modifiers and no game can bind it. Media keys stay
@@ -129,10 +160,16 @@
             // rather than by the video player is the case that bit), so the exit cannot
             // depend on the app cooperating.
             //
-            // Mod+Shift+F un-fullscreens, which drops isolation at the source.
-            // Mod+D opens the overview, which the daemon also treats as leaving.
-            Mod+Shift+F hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
+            // Mod+Shift+F un-fullscreens, and falls back to the overview if the window is
+            // STILL fullscreen a moment later. That fallback is the important part: when an
+            // app put itself fullscreen (a video player, not the compositor), it re-asserts
+            // fullscreen the instant niri clears it, and a plain toggle can never win. The
+            // overview does not touch the window, so it always works.
+            //
+            // Mod+D and Mod+Shift+D both open the overview directly.
+            Mod+Shift+F hotkey-overlay-title="Exit Fullscreen" { spawn "niri-leave-fullscreen"; }
             Mod+D       hotkey-overlay-title="Overview" { toggle-overview; }
+            Mod+Shift+D hotkey-overlay-title="Overview" { toggle-overview; }
 
             // Dictation while sealed in. voxtype's normal hold-Left-Ctrl listener is off
             // here (Ctrl is crouch), so the voxtype-gamemode daemon is driven by this
@@ -189,6 +226,10 @@
     in
     {
       config = lib.mkIf (cfg.enable or false) {
+        # On the user's PATH, not the daemon's runtimeInputs: the game bind set spawns this
+        # from niri, which resolves it in the session environment.
+        home.packages = [ leaveFullscreen ];
+
         systemd.user.services.game-focus = {
           Unit = {
             Description = "Scope game keyboard grab, audio, and dictation to focus (niri session)";

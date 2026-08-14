@@ -172,6 +172,7 @@ class GameFocus:
         self.output_size: dict[str, tuple[int, int]] = {}
         self.focused: int | None = None
         self.overview_open = False
+        self.last_sealed: int | None = None
 
         # Our own state, i.e. everything we must undo.
         self.muted_nodes: set[int] = set()
@@ -227,10 +228,37 @@ class GameFocus:
         )
 
     def active_game(self) -> int | None:
-        """The window that should be audible, unbound, and holding the keyboard."""
+        """The window whose binds should be stripped: focused, sealed off, overview closed.
+
+        The overview counts as leaving, because that is the escape hatch and the desktop's
+        own keys have to work there.
+        """
         if self.overview_open or not self.should_isolate(self.focused):
             return None
         return self.focused
+
+    def sealed_window(self) -> int | None:
+        """Like active_game but HOLDING STATE across the overview, for the expensive work.
+
+        Swapping voxtype daemons restarts a process that loads a multi-gigabyte model, so
+        tying that to the overview makes a one-second glance cost two restarts and several
+        seconds of dead dictation. The overview is a look at the desktop, not leaving the
+        app, so audio and the dictation daemon hold their state across it.
+
+        Holding is not the same as ignoring `overview_open`: opening the overview also
+        MOVES FOCUS, so a check that only ignored the overview flag would still flip on the
+        focus change underneath it. The last sealed window is remembered instead, and
+        forgotten when it closes or when the overview closes onto something else.
+        """
+        # `focused is None` is held too, and that is not belt-and-braces: niri drops focus
+        # BEFORE it announces the overview. The observed order opening the overview is
+        # WindowFocusChanged{id:null} then OverviewOpenedOrClosed{is_open:true}, so a check
+        # that only honoured the overview flag would already have thrown the state away on
+        # the preceding event and restarted the dictation daemon for nothing.
+        if self.overview_open or self.focused is None:
+            return self.last_sealed if self.last_sealed in self.windows else None
+        self.last_sealed = self.focused if self.should_isolate(self.focused) else None
+        return self.last_sealed
 
     def any_games(self) -> bool:
         """Whether there is any reason to touch PipeWire at all."""
@@ -244,7 +272,7 @@ class GameFocus:
         # pw-dump per repaint.
         if not self.any_games():
             return
-        active = self.active_game()
+        active = self.sealed_window()
         active_pid = (self.windows.get(active) or {}).get("pid") if active else None
         game_pids = {
             window["pid"]
@@ -269,7 +297,7 @@ class GameFocus:
     def reconcile_units(self) -> None:
         if not self.pause_units and not self.resume_units:
             return
-        should_pause = self.active_game() is not None
+        should_pause = self.sealed_window() is not None
         if should_pause == self.units_paused:
             return
         # Order matters: stop before start. The two voxtype daemons contend for the same
