@@ -27,6 +27,12 @@
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
+        # gamescope is the only client on this machine that can hold a keyboard shortcuts
+        # inhibitor, so it is what stops niri binds reaching a game; game-focus scopes the
+        # grab, the game's audio, and voxtype's evdev dictation to whether the game is
+        # actually focused. See docs/gaming-keybind-isolation_08-13-26.md.
+        my.gaming.gamescope.enable = true;
+        my.gaming.gameFocus.enable = true;
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)

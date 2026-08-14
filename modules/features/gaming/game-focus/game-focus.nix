@@ -1,0 +1,130 @@
+# Scope a game's keyboard grab, audio, and dictation to whether it is actually focused, so a
+# game behaves the way it does on Windows: sealed while you are in it, silent while you are
+# not, and left deliberately rather than by accident.
+#
+# Three grabbers steal keys from a game on this machine, on two different layers, and only
+# one of them is reachable from the compositor:
+#
+#   - niri's own binds. Suppressed by gamescope holding a shortcut inhibitor (gaming/
+#     gamescope.nix explains why gamescope is the only thing that can hold one here).
+#   - voxtype's Left Ctrl push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
+#     evdev directly, BELOW the Wayland session, so no compositor or client mechanism touches
+#     them. Crouching would otherwise start dictation, duck the game's audio to listen, and
+#     type the transcript into the game. Stopping the units is the only fix.
+#   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
+#     alone deliberately: Caps stays Hyper everywhere, which is what makes Hyper+Escape a
+#     door no game can claim.
+#
+# The daemon is a niri event-stream watcher, not a mode. There is no "game mode" flag to get
+# out of sync, because the desktop's own state (focused window, overview open) is the state.
+# Concurrent games therefore need no special case at all: whichever is focused is the one
+# that grabs and the one that makes sound.
+#
+# The overview is the subtle part, and the reason this cannot be pure config: opening it does
+# NOT move focus off the game, so the grab would follow you into the overview and leave the
+# desktop unusable. The watcher releases the grab when the overview opens over a game and
+# retakes it when the overview closes back onto it. See game-focus.py for the mechanism and
+# docs/gaming-keybind-isolation_08-13-26.md for the evidence behind the design.
+#
+# Cross-layer (README.md §5.3): the options are nixos-class so the host sets them in one
+# place, the daemon is homeManager-class because it is a per-session user service that needs
+# NIRI_SOCKET and drives `systemctl --user`. It needs no privileges beyond the session's own.
+{
+  # ---- Options: host-facing, read by the Home Manager layer below via osConfig ----
+  flake.modules.nixos.game-focus =
+    { lib, ... }:
+    {
+      options.my.gaming.gameFocus = {
+        enable = lib.mkEnableOption "scoping a game's keyboard grab, audio, and dictation to focus";
+
+        appIdPatterns = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "^gamescope$" # the gamescope wrapper's own Wayland window
+            "^steam_app_" # a Proton game's WM_CLASS through xwayland-satellite
+          ];
+          description = ''
+            Regexes matched against a window's app-id to decide whether it is a game.
+            Verify against a real game with `niri msg --json windows` and adjust: the
+            xwayland-satellite side of this is inferred from WM_CLASS conventions, not
+            measured, and a wrong pattern silently disables the whole feature.
+          '';
+        };
+
+        pauseUnits = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "voxtype.service"
+            "voxtype-middle-ptt.service"
+          ];
+          description = ''
+            systemd user units stopped while a game is focused and started when it is not.
+            These are the evdev-level grabbers that no compositor mechanism can suppress.
+            Restored on daemon exit, including a crash, so dictation cannot stay dead.
+          '';
+        };
+      };
+    };
+
+  # ---- The watcher itself: one user service for the niri session ----
+  flake.modules.homeManager.game-focus =
+    {
+      lib,
+      pkgs,
+      osConfig,
+      ...
+    }:
+    let
+      cfg = osConfig.my.gaming.gameFocus or { };
+
+      gameFocus = pkgs.writeShellApplication {
+        name = "game-focus";
+        runtimeInputs = [
+          pkgs.niri # niri msg: the event stream and the inhibitor toggle
+          pkgs.pipewire # pw-dump: playback streams and their owning pids
+          pkgs.wireplumber # wpctl: the per-stream mute
+          pkgs.systemd # systemctl --user: pausing the dictation units
+          pkgs.python3
+        ];
+        text = ''
+          exec python3 ${./game-focus.py} "$@"
+        '';
+      };
+
+      args = lib.concatStringsSep " " (
+        map (p: "--app-id-pattern ${lib.escapeShellArg p}") (cfg.appIdPatterns or [ ])
+        ++ map (u: "--pause-unit ${lib.escapeShellArg u}") (cfg.pauseUnits or [ ])
+      );
+    in
+    {
+      config = lib.mkIf (cfg.enable or false) {
+        systemd.user.services.game-focus = {
+          Unit = {
+            Description = "Scope game keyboard grab, audio, and dictation to focus (niri session)";
+            PartOf = [ "graphical-session.target" ];
+            # graphical-session.target is listed explicitly for the same reason as the
+            # voxtype units (ai/voxtype/voxtype.nix): without it systemd infers the reverse
+            # ordering and creates a cycle that drops a start job at login. voxtype.service
+            # is ordered before this one because this one stops and starts it.
+            After = [
+              "graphical-session.target"
+              "voxtype.service"
+            ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            ExecStart = "${gameFocus}/bin/game-focus ${args}";
+            Restart = "on-failure";
+            RestartSec = 3;
+            # Belt and braces on top of the daemon's own restore path: if it is killed in a
+            # way that skips teardown, dictation still comes back. --no-block because this
+            # also runs at logout, when the units it names are themselves stopping: waiting
+            # on that job would deadlock the session teardown against itself.
+            ExecStopPost = "${pkgs.systemd}/bin/systemctl --user --no-block start ${
+              lib.concatStringsSep " " (cfg.pauseUnits or [ ])
+            }";
+          };
+        };
+      };
+    };
+}

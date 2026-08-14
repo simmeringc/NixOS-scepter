@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Scope a game's keyboard grab, audio, and dictation to whether it is actually focused.
+
+Driven entirely by niri's event stream. There is deliberately no "game mode" flag: the
+desktop's own state (which window is focused, is the overview open) IS the state, so the
+two can never disagree and any number of concurrent games needs no special casing.
+
+Three jobs, all keyed off one derived value, the "active game" (the focused window, when it
+is a game and the overview is closed):
+
+  1. Keyboard grab. gamescope requests niri's shortcut inhibitor, which suppresses niri
+     binds while the game holds focus. Opening the overview does NOT move focus off the
+     game, so the grab would survive into the overview and leave the desktop unusable. So
+     when the overview opens over a game we toggle the inhibitor off, and toggle it back on
+     when the overview closes onto it again.
+
+     niri exposes only a TOGGLE with no read-back, so this tracks which surfaces it has
+     flipped rather than flipping blind. It also only ever acts on the FOCUSED surface,
+     because that is all the IPC action can address. When focus leaves a game entirely, niri
+     deactivates that surface's inhibitor on its own and no action is needed; the tracked
+     state is reconciled if focus comes back.
+
+  2. Audio. Every game that is not the active game is muted, per PipeWire stream, matched by
+     walking each stream's process ancestry up to the window's pid. Ancestry rather than pid
+     equality because under gamescope the window pid is gamescope and the game is a
+     descendant, and Proton games sit under a wine tree. Only streams this process muted are
+     ever unmuted, so a stream the user muted by hand stays muted.
+
+  3. Dictation. voxtype's push-to-talk is a hold on Left Ctrl, read straight off evdev, which
+     is crouch in most games and is below every compositor mechanism. Nothing but stopping
+     the units can prevent it, so they stop while a game is active and come back when it is
+     not. Restored on exit, including a crash, so dictation can never stay dead.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+
+# The event stream is the only wakeup source, and it is silent while nothing moves. Sweep on
+# this timeout as well so a stream that starts AFTER a game loses focus still gets muted.
+SWEEP_SECONDS = 2.0
+
+log = logging.getLogger("game-focus")
+
+
+def run(*cmd: str) -> str | None:
+    """Run a command, returning stdout, or None if it failed. Never raises."""
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("%s failed: %s", cmd[0], exc)
+        return None
+    if out.returncode != 0:
+        log.warning("%s exited %d: %s", cmd[0], out.returncode, out.stderr.strip())
+        return None
+    return out.stdout
+
+
+def parent_pid(pid: int) -> int | None:
+    """Read a pid's parent from /proc. The comm field can contain spaces and parentheses,
+    so split after the LAST ')' rather than tokenizing the whole line."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as handle:
+            stat = handle.read()
+    except OSError:
+        return None
+    try:
+        ppid = int(stat[stat.rindex(")") + 2 :].split()[1])
+    except (ValueError, IndexError):
+        return None
+    return ppid or None
+
+
+def has_ancestor(pid: int, ancestor: int, limit: int = 64) -> bool:
+    """True if `ancestor` is `pid` itself or any process above it."""
+    current: int | None = pid
+    for _ in range(limit):
+        if current is None or current <= 1:
+            return False
+        if current == ancestor:
+            return True
+        current = parent_pid(current)
+    return False
+
+
+def playback_streams() -> list[tuple[int, int]]:
+    """Every PipeWire playback stream as (node id, owning pid)."""
+    raw = run("pw-dump")
+    if raw is None:
+        return []
+    try:
+        nodes = json.loads(raw)
+    except json.JSONDecodeError:
+        log.warning("pw-dump returned unparseable JSON")
+        return []
+
+    streams = []
+    for node in nodes:
+        props = (node.get("info") or {}).get("props") or {}
+        if props.get("media.class") != "Stream/Output/Audio":
+            continue
+        pid = props.get("application.process.id")
+        node_id = node.get("id")
+        if isinstance(pid, int) and isinstance(node_id, int):
+            streams.append((node_id, pid))
+    return streams
+
+
+class GameFocus:
+    def __init__(self, app_id_patterns: list[str], pause_units: list[str]) -> None:
+        self.patterns = [re.compile(p) for p in app_id_patterns]
+        self.pause_units = pause_units
+
+        # niri state, rebuilt from the event stream.
+        self.windows: dict[int, dict] = {}
+        self.focused: int | None = None
+        self.overview_open = False
+
+        # Our own state, i.e. everything we must undo.
+        self.inhibit_disabled: set[int] = set()
+        self.muted_nodes: set[int] = set()
+        self.units_paused = False
+
+    # ---- classification -------------------------------------------------------------
+
+    def is_game(self, window_id: int | None) -> bool:
+        if window_id is None:
+            return False
+        app_id = (self.windows.get(window_id) or {}).get("app_id") or ""
+        return any(p.search(app_id) for p in self.patterns)
+
+    def active_game(self) -> int | None:
+        """The window whose game should be audible and grabbing the keyboard."""
+        if self.overview_open or not self.is_game(self.focused):
+            return None
+        return self.focused
+
+    # ---- the three jobs -------------------------------------------------------------
+
+    def reconcile_inhibit(self) -> None:
+        """Only the focused surface is addressable, so only it can be reconciled."""
+        focused = self.focused
+        if not self.is_game(focused):
+            return
+        should_be_disabled = self.overview_open
+        is_disabled = focused in self.inhibit_disabled
+        if should_be_disabled == is_disabled:
+            return
+        if run("niri", "msg", "action", "toggle-keyboard-shortcuts-inhibit") is None:
+            return
+        if should_be_disabled:
+            self.inhibit_disabled.add(focused)
+        else:
+            self.inhibit_disabled.discard(focused)
+        log.info("grab %s for window %s", "released" if should_be_disabled else "held", focused)
+
+    def reconcile_audio(self) -> None:
+        active = self.active_game()
+        active_pid = (self.windows.get(active) or {}).get("pid") if active else None
+        game_pids = {
+            window["pid"]
+            for window_id, window in self.windows.items()
+            if self.is_game(window_id) and isinstance(window.get("pid"), int)
+        }
+
+        for node_id, pid in playback_streams():
+            owner = next((g for g in game_pids if has_ancestor(pid, g)), None)
+            if owner is None:
+                continue
+            if owner == active_pid:
+                if node_id in self.muted_nodes:
+                    run("wpctl", "set-mute", str(node_id), "0")
+                    self.muted_nodes.discard(node_id)
+                    log.info("unmuted node %s (pid %s)", node_id, pid)
+            elif node_id not in self.muted_nodes:
+                run("wpctl", "set-mute", str(node_id), "1")
+                self.muted_nodes.add(node_id)
+                log.info("muted node %s (pid %s)", node_id, pid)
+
+    def reconcile_units(self) -> None:
+        should_pause = self.active_game() is not None
+        if should_pause == self.units_paused:
+            return
+        verb = "stop" if should_pause else "start"
+        if run("systemctl", "--user", verb, *self.pause_units) is None:
+            return
+        self.units_paused = should_pause
+        log.info("%sped %s", verb, " ".join(self.pause_units))
+
+    def reconcile(self) -> None:
+        self.reconcile_inhibit()
+        self.reconcile_audio()
+        self.reconcile_units()
+
+    # ---- teardown -------------------------------------------------------------------
+
+    def restore(self) -> None:
+        """Undo everything, on any exit path. Dictation must never stay stopped."""
+        for node_id in sorted(self.muted_nodes):
+            run("wpctl", "set-mute", str(node_id), "0")
+        self.muted_nodes.clear()
+        if self.units_paused:
+            run("systemctl", "--user", "start", *self.pause_units)
+            self.units_paused = False
+        # The inhibitor is left as-is: it can only be addressed while its surface is focused,
+        # which is not guaranteed here. Hyper+G is the manual resync for that.
+        log.info("restored")
+
+    # ---- event handling -------------------------------------------------------------
+
+    def handle(self, event: dict) -> None:
+        for kind, payload in event.items():
+            if kind == "WindowsChanged":
+                self.windows = {w["id"]: w for w in payload.get("windows", [])}
+                self.focused = next(
+                    (w["id"] for w in payload.get("windows", []) if w.get("is_focused")), None
+                )
+            elif kind == "WindowOpenedOrChanged":
+                window = payload.get("window") or {}
+                if "id" in window:
+                    self.windows[window["id"]] = window
+                    if window.get("is_focused"):
+                        self.focused = window["id"]
+            elif kind == "WindowClosed":
+                closed = payload.get("id")
+                self.windows.pop(closed, None)
+                self.inhibit_disabled.discard(closed)
+                if self.focused == closed:
+                    self.focused = None
+            elif kind == "WindowFocusChanged":
+                self.focused = payload.get("id")
+            elif kind == "OverviewOpenedOrClosed":
+                self.overview_open = bool(payload.get("is_open"))
+            else:
+                continue
+            self.reconcile()
+
+    def run_forever(self) -> int:
+        proc = subprocess.Popen(
+            ["niri", "msg", "--json", "event-stream"],
+            stdout=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        assert proc.stdout is not None
+        try:
+            while proc.poll() is None:
+                ready, _, _ = select.select([proc.stdout], [], [], SWEEP_SECONDS)
+                if not ready:
+                    # Periodic sweep: catches streams that start while a game is unfocused.
+                    self.reconcile_audio()
+                    continue
+                line = proc.stdout.readline()
+                if not line:
+                    break
+                try:
+                    self.handle(json.loads(line))
+                except json.JSONDecodeError:
+                    log.warning("unparseable event: %s", line.strip())
+        finally:
+            proc.terminate()
+            self.restore()
+        log.error("niri event stream ended")
+        return 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--app-id-pattern",
+        action="append",
+        required=True,
+        metavar="REGEX",
+        help="window app-id regex identifying a game (repeatable)",
+    )
+    parser.add_argument(
+        "--pause-unit",
+        action="append",
+        default=[],
+        metavar="UNIT",
+        help="systemd user unit to stop while a game is active (repeatable)",
+    )
+    args = parser.parse_args()
+
+    logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO, stream=sys.stderr)
+
+    if not os.environ.get("NIRI_SOCKET"):
+        log.error("NIRI_SOCKET is unset; this must run inside a niri session")
+        return 1
+
+    watcher = GameFocus(args.app_id_pattern, args.pause_unit)
+    # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    return watcher.run_forever()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

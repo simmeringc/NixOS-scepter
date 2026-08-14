@@ -1,11 +1,14 @@
 # gaming-keybind-isolation_08-13-26.md: scoping keybinds and audio to a focused game
 
-_Snapshot: 2026-08-13. Status: PLANNED, nothing landed. Everything in "Verified" below was
-checked on this machine against the installed binaries (niri 26.04, xwayland-satellite 0.8.2)
-or with `niri validate`; everything in "Open" is untested and gates the build. Goal: a Steam
-game behaves like it does on Windows. While it is focused, desktop keybinds do not fire and
-dictation does not trigger; leaving it is a deliberate act; a game that is not focused makes
-no sound. Subject: `modules/features/gaming/`, `modules/features/input/mac-keys.nix`,
+_Snapshot: 2026-08-13. Status: BUILT AND ACTIVE, UNVALIDATED AGAINST A REAL GAME. The
+modules, binds and daemon are live (`nix flake check` and `nixos-rebuild switch` both clean,
+`game-focus.service` running, gamescope 3.16.25 on PATH), but nothing here has yet been
+exercised with a game actually running, and the four items under "Open" are exactly the
+things only a running game can settle. Everything in "Verified" was checked against the
+installed binaries (niri 26.04, xwayland-satellite 0.8.2) or with `niri validate`. Goal: a
+Steam game behaves like it does on Windows. While it is focused, desktop keybinds do not fire
+and dictation does not trigger; leaving it is a deliberate act; a game that is not focused
+makes no sound. Subject: `modules/features/gaming/`, `modules/features/input/mac-keys.nix`,
 `modules/features/ai/voxtype/`, `modules/features/desktop/niri/config.kdl`._
 
 ## The problem is three stacked layers, not one
@@ -67,25 +70,29 @@ The insight that keeps this small: drive everything off niri's own state (overvi
 window focused) rather than off a "game mode" the user has to toggle and remember. Desktop
 state and game state then cannot disagree, and N games work exactly like one.
 
-**No new bind at all. One existing bind gains one property.**
+**Two new binds, both `allow-inhibiting=false`. Nothing existing changes behaviour.**
 
 ```kdl
-Mod+D allow-inhibiting=false { toggle-overview; }
+Mod+Ctrl+Alt+Shift+Escape allow-inhibiting=false hotkey-overlay-title="Leave Game [Hyper+Escape]" { toggle-overview; }
+Mod+Ctrl+Alt+Shift+G      allow-inhibiting=false hotkey-overlay-title="Force-release Keyboard Grab [Hyper+G]" { toggle-keyboard-shortcuts-inhibit; }
 ```
 
-That is the entire compositor-side change. `Mod+D` is already the overview key everywhere on
-this desktop, so the gesture is identical inside a game and outside it, and there is nothing
-extra to learn or remember. A dedicated `Hyper+Escape` door was considered and dropped in
-favour of this: Hyper is more collision-proof, but a second key for a job `Mod+D` already does
-is not native.
+Hyper is Caps (`input/mac-keys.nix` modmap), a four-modifier chord no game can bind. `Mod+D`
+was tried as the door and rejected: it is already native everywhere, but it is a two-key chord
+a game could plausibly claim, and the entire value of this design is that the door cannot be
+taken away from inside the room. Collision-proof beats familiar for the one key that has to
+work.
 
-Leaving it as `toggle-overview` rather than `open-overview` makes the return trip symmetric for
-free: `Mod+D` out of the game, `Mod+D` again to drop straight back in. Enter still works as
+`toggle-overview` rather than `open-overview` makes the return trip symmetric for free: Hyper+
+Escape out of the game, Hyper+Escape again to drop straight back in. Enter still works as
 niri's own default for landing on a *different* window, so both existing habits survive.
 
-`Mod+MouseMiddle` also toggles the overview and is deliberately left inhibitable. gamescope
-runs with `--force-grab-cursor`, so the pointer is captured and the binding is unreachable
-from inside a game regardless.
+Hyper+G is the panic key, and it is what niri's own docs recommend binding ("so a buggy
+application can't hold your session hostage"). It exists because the inhibitor control is a
+blind toggle with no read-back (Open 2), so a manual resync must always be reachable.
+
+`Mod+D` and `Mod+MouseMiddle` stay inhibitable. gamescope runs with `--force-grab-cursor`, so
+the pointer binding is unreachable from inside a game regardless.
 
 **A `game-focus` helper daemon** does the arming, muting and dictation gating, reacting to
 `OverviewOpenedOrClosed` and `WindowFocusChanged`:
@@ -109,10 +116,11 @@ the currently focused window is one.
 
 **There is no direct game-to-game switch, and that is correct.** Every app-switching chord on
 this desktop (`Mod+Grave`, the desktop chords, `Mod+arrow`) is itself a niri bind, so a game
-holding the grab suppresses all of them. `Mod+D` is the only key that pierces it. Switching
-from game A to game B is therefore always `Mod+D` out to the overview, navigate, Enter in.
-That is the same shape as the Windows behaviour being copied, and it is the intended cost of
-the game being genuinely sealed: exactly one door, no exceptions to reason about.
+holding the grab suppresses all of them. Hyper+Escape is the only key that pierces it.
+Switching from game A to game B is therefore always Hyper+Escape out to the overview,
+navigate, Enter in. That is the same shape as the Windows behaviour being copied, and it is
+the intended cost of the game being genuinely sealed: exactly one door, no exceptions to
+reason about.
 
 **gamescope launch options**, per game in Steam:
 
@@ -135,12 +143,9 @@ hatch is the niri bind above, which is strictly more reliable.
   Verified (6): it would trade hold-to-talk for a press/press toggle, and would break
   `voxtype-middle-ptt` the same way. Stopping the two services while a game is focused costs
   nothing and preserves the feel everywhere else.
-- **`Mod+D` is the single door, and it is the only bind marked `allow-inhibiting=false`.**
-  Chosen over a dedicated chord because it is already the overview key everywhere else, so the
-  gesture stays native. Residual risk: `Mod+D` is a two-key chord a game could theoretically
-  bind, where a Hyper chord could not. If that ever happens, add
-  `Mod+Ctrl+Alt+Shift+Escape allow-inhibiting=false { toggle-overview; }` as a second door
-  rather than moving the first one.
+- **Hyper+Escape is the single door.** Chosen over `Mod+D` because a game cannot bind four
+  modifiers, and a door a game can claim is not a door. Hyper+G is the only other bind marked
+  `allow-inhibiting=false`, and it is a recovery control rather than a navigation one.
 - **The xremap game exemption is now optional and narrow.** With gamescope taking the
   compositor layer, the only remaining xremap rule likely to bite is `mac-nav-keys`
   (`Alt+Left/Right`). Exempt that rule with `application.not: ["/^steam_app_/", "gamescope"]`
@@ -187,7 +192,7 @@ niri msg --json windows | jq '.[] | {app_id, title, pid}'
 | --- | --- |
 | `modules/features/gaming/gamescope.nix` (new) | `programs.gamescope.enable`, `capSysNice`; host toggle `my.gaming.gamescope.enable` alongside `my.gaming.steam.enable` |
 | `modules/features/gaming/game-focus.nix` (new) | the helper, as a systemd **user** service, `partOf`/`after` `graphical-session.target`, matching `niri-session.nix`'s pattern so it logs to the journal and restarts on failure |
-| `modules/features/desktop/niri/config.kdl` | add `allow-inhibiting=false` to the existing `Mod+D`; a `window-rule` matching the game app-id with `open-fullscreen true` |
+| `modules/features/desktop/niri/config.kdl` | the two Hyper binds above, in a `#"Gaming"` cheatsheet section; a `window-rule` matching the game app-id with `open-fullscreen true` |
 | `modules/features/input/mac-keys.nix` | optional, deferred: `application.not` on `mac-nav-keys` only |
 
 New modules are invisible to `nixos-rebuild` and `nix flake check` until `git add`-ed.
@@ -198,5 +203,21 @@ own exit (`ExecStopPost`), or a crash mid-game leaves dictation dead.
 
 ## Next action
 
-Install gamescope, run one game through it, and answer Open 1-4 in a single pass. Write the
-findings back into this file before building anything.
+Run one game through gamescope and answer Open 1-4 in a single pass, then write the findings
+back into this file and flip the status line. Nothing above is trustworthy until that
+happens: the whole design turns on behaviours (device selection, inhibitor re-request timing,
+the real app-id) that only appear with a game on screen.
+
+First launch, in Steam under Properties > Launch Options:
+
+```
+gamescope -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+```
+
+Then, with the game running, check the app-id assumption before anything else, since a wrong
+pattern silently disables the daemon:
+
+```sh
+niri msg --json windows | jq '.[] | {app_id, title, pid}'
+journalctl --user -u game-focus -f
+```
