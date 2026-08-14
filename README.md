@@ -101,7 +101,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── profiles/          # my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # nix, boot, locale, networking, users, earlyoom, zram, fstrim
 │   │   ├── home_manager/      # HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options, fonts, gtk, mime, thunar, wallpaper/; per-DE subfolders:
+│   │   ├── desktop/           # options, fonts, font-viewer, gtk, mime, thunar, wallpaper/; per-DE:
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
@@ -113,7 +113,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── browsers/          # firefox.nix + chrome.nix
 │   │   ├── passwords/         # bitwarden.nix (current) + keepassxc.nix (migration target)
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
-│   │   ├── media/             # vlc, loupe, calibre, yt-dlp
+│   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
 │   │   ├── gaming/            # steam, gamescope, game-focus/ (my.gaming.*)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
