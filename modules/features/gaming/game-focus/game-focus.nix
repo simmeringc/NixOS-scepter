@@ -77,6 +77,19 @@
     let
       cfg = osConfig.my.gaming.gameFocus or { };
 
+      # Two layers, each doing one job, because neither writer does both.
+      #
+      # writePython3Bin compiles the source and runs flake8 AT BUILD TIME, so a syntax error
+      # or an undefined name is a failed rebuild rather than a service that crash-loops after
+      # activation. It also stamps the shebang with the interpreter from this flake's locked
+      # nixpkgs, which a `/usr/bin/env python3` shebang would not. E501 is ignored because
+      # flake8 wants 79 columns and this repo formats to nixfmt's 100.
+      daemon = pkgs.writers.writePython3Bin "game-focus-daemon" {
+        flakeIgnore = [ "E501" ];
+      } (builtins.readFile ./game-focus.py);
+
+      # writePython3Bin sets no PATH, and the daemon shells out to four tools it must not
+      # resolve ambiently. This wrapper pins them, and shellcheck runs over it at build time.
       gameFocus = pkgs.writeShellApplication {
         name = "game-focus";
         runtimeInputs = [
@@ -84,10 +97,9 @@
           pkgs.pipewire # pw-dump: playback streams and their owning pids
           pkgs.wireplumber # wpctl: the per-stream mute
           pkgs.systemd # systemctl --user: pausing the dictation units
-          pkgs.python3
         ];
         text = ''
-          exec python3 ${./game-focus.py} "$@"
+          exec ${daemon}/bin/game-focus-daemon "$@"
         '';
       };
 

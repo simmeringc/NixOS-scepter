@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Scope a game's keyboard grab, audio, and dictation to whether it is actually focused.
 
 Driven entirely by niri's event stream. There is deliberately no "game mode" flag: the
@@ -73,7 +72,7 @@ def parent_pid(pid: int) -> int | None:
     except OSError:
         return None
     try:
-        ppid = int(stat[stat.rindex(")") + 2 :].split()[1])
+        ppid = int(stat[stat.rindex(")") + 2:].split()[1])
     except (ValueError, IndexError):
         return None
     return ppid or None
