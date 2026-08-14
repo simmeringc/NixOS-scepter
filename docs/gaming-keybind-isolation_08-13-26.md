@@ -170,6 +170,56 @@ hatch is the niri bind above, which is strictly more reliable.
   (`Alt+Left/Right`). Exempt that rule with `application.not: ["/^steam_app_/", "gamescope"]`
   if it actually shows up in play. The Caps->Hyper modmap stays global per the decision above.
 
+## gamescope + Steam: BLOCKED, and where exactly
+
+gamescope works on this machine. What does not work is gamescope wrapping a game that Steam
+launches. The blocker is precisely located, and it is not the GPU, not niri, and not gamescope.
+
+**Everything below was proven working, in this order, each ruling out a suspect:**
+
+| test | result |
+| --- | --- |
+| `gamescope -- true` | backend up, child reaped, exit 0 |
+| `gamescope -- xeyes` (X11, draws) | window mapped in niri, title propagated |
+| `gamescope -- vkcube` (Vulkan, draws) | window mapped instantly |
+| `steam-run gamescope -- vkcube` (inside Steam's FHS sandbox) | window mapped instantly |
+| `gamescope --prefer-vk-device 10de:2c02` | selects the RTX 5080, composites, no errors |
+
+So gamescope composites Vulkan clients on the dGPU and presents them to an AMD-rendered niri
+without trouble, even inside Steam's FHS sandbox. The cross-GPU pin is not the problem.
+
+**The blocker is pressure-vessel overriding the display.** gamescope hands its child
+`DISPLAY=:2` (its own Xwayland) and clears `WAYLAND_DISPLAY`. Confirmed directly:
+
+```sh
+gamescope ... -- sh -c 'echo $DISPLAY'   # -> :2
+```
+
+But the game inside the container receives:
+
+```
+DISPLAY=:0                 # xwayland-satellite, the HOST
+WAYLAND_DISPLAY=wayland-1  # niri, the HOST
+```
+
+The Steam Linux Runtime resets both to the host's. The game therefore renders straight to
+niri and never connects to gamescope at all. The signature is unmistakable once known:
+**gamescope sits at 0% CPU with no window while the game burns a full core.** It presents as
+a GPU fault or a failed launch, and is neither.
+
+Tried and did NOT fix it:
+- `--expose-wayland` (on the theory that pressure-vessel wants gamescope's Wayland socket,
+  given Steam sets `GAMESCOPE_WAYLAND_DISPLAY=/run/pressure-vessel/gamescope-socket`).
+- `pkgs.gamescope` unwrapped instead of `config.programs.gamescope.package`, on a NixOS
+  report that the `programs.gamescope` wrapper breaks Steam launches.
+
+Both were reverted rather than left in on a hunch. Next avenues, untried: disabling the
+container for one game (`PRESSURE_VESSEL_*`), or `programs.steam.gamescopeSession` which puts
+Steam itself inside gamescope so no boundary exists to cross.
+
+Note Tyr Playtest is a bad test case: its executable never starts even WITHOUT gamescope,
+with Wine fully up. EthrA (`steam_app_4986460`) is the known-good game.
+
 ## Open, ranked
 
 ### 1. ~~gamescope on this machine's cross-GPU arrangement~~ RESOLVED, it works
