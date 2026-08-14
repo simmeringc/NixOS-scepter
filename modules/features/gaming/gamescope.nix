@@ -17,7 +17,10 @@
 # here. Set them in Steam under Properties > Launch Options, replacing the executable with
 # %command%:
 #
-#   gamescope -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+#   gamescope-run -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+#
+# gamescope-run, NOT gamescope: see the loader note on the wrapper below. Bare gamescope in
+# launch options fails on this machine with an error that looks like a GPU fault.
 #
 # -W/-H is the output size (DP-3), -w/-h the game's render size, so the game renders at 1440p
 # and gamescope scales it. --backend sdl is NOT optional: gamescope's default Wayland backend
@@ -31,7 +34,52 @@
 # machine.
 {
   flake.modules.nixos.gamescope =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      # Steam exports an LD_LIBRARY_PATH pointing at its bundled Ubuntu runtime, and every
+      # binary it launches inherits it. That path poisons the loader for anything built
+      # against nixpkgs: even plain coreutils dies with "libattr.so.1: version ATTR_1.3 not
+      # found". gamescope is a nixpkgs binary, so launched from Steam it fails to resolve
+      # its own libraries and aborts with "Failed to create backend", which reads like a GPU
+      # problem and is not one.
+      #
+      # So gamescope runs with the loader variables cleared, and the game gets them back.
+      # Both are needed: Steam's 32-bit overlay lives in LD_PRELOAD, and its own launch
+      # wrappers genuinely need LD_LIBRARY_PATH. Restoring via an env argv array rather than
+      # a shell string because these paths contain spaces (game directories like
+      # "Tyr Playtest"), which word-splitting would tear apart.
+      gamescopeRun = pkgs.writeShellApplication {
+        name = "gamescope-run";
+        runtimeInputs = [ config.programs.gamescope.package ];
+        text = ''
+          # Split our own argv at the first "--": gamescope's flags, then the game command.
+          gs=()
+          while (( $# )); do
+            if [[ $1 == -- ]]; then shift; break; fi
+            gs+=("$1"); shift
+          done
+
+          restore=()
+          if [[ -n ''${LD_LIBRARY_PATH-} ]]; then restore+=("LD_LIBRARY_PATH=$LD_LIBRARY_PATH"); fi
+          if [[ -n ''${LD_PRELOAD-} ]]; then restore+=("LD_PRELOAD=$LD_PRELOAD"); fi
+
+          # `unset` is a shell BUILTIN, and it has to be. Steam's LD_LIBRARY_PATH is broken
+          # enough that coreutils cannot load under it, so clearing this with `env -u` fails
+          # before env has run: "env: libattr.so.1: version ATTR_1.3 not found". Only a
+          # builtin can get us out, because it spawns nothing.
+          unset LD_LIBRARY_PATH LD_PRELOAD
+
+          # The inner `env` is safe: by the time it runs the variables are already gone, so
+          # it loads normally and re-exports them for the game alone.
+          exec gamescope ''${gs[@]+"''${gs[@]}"} -- env ''${restore[@]+"''${restore[@]}"} "$@"
+        '';
+      };
+    in
     {
       options.my.gaming.gamescope.enable =
         lib.mkEnableOption "gamescope, so a game can hold a keyboard grab under niri";
@@ -49,6 +97,10 @@
           # does nothing.
           capSysNice = false;
         };
+
+        # The launcher Steam should actually call. Never put bare `gamescope` in a game's
+        # launch options on this machine: it will fail for the loader reason above.
+        environment.systemPackages = [ gamescopeRun ];
       };
     };
 }

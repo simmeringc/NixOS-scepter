@@ -61,8 +61,27 @@ client-level mechanism reaches them.
    available. **`pactl` is not installed**, so use `wpctl`.
 10. **xremap can exempt games.** `application.{only,not}` works on modmap as well as keymap,
     and accepts regex as `/pattern/`.
-11. **gamescope is absent.** Not installed, no `programs.gamescope` in the config. nixpkgs
-    exposes `programs.gamescope.enable`, `.args`, `.env`, `.capSysNice`.
+11. **gamescope runs correctly on this machine.** 3.16.25, verified bare and under
+    `steam-run`: backend created, own Xwayland started, PipeWire stream attached, child
+    reaped, exit 0. The cross-GPU pin does not affect it.
+12. **Steam's `LD_LIBRARY_PATH` breaks every nixpkgs binary, and this is the whole reason
+    gamescope appeared to fail.** Steam exports a path leading with its bundled Ubuntu
+    runtime, and everything it launches inherits it. Under that path even plain coreutils
+    dies: `timeout: libattr.so.1: version 'ATTR_1.3' not found`. gamescope inherits it too,
+    cannot resolve its own libraries, and aborts with `Failed to create backend`, which reads
+    exactly like a GPU fault and is not one.
+
+    Two consequences that cost real time to find:
+    - The clearing has to use the shell builtin `unset`, not `env -u`. `env` is coreutils and
+      cannot itself load under the poisoned path, so it fails before it can fix anything.
+    - `programs.gamescope.capSysNice` must stay off. It setcaps the binary, pressure-vessel
+      cannot pass the capability down, and gamescope aborts with `failed to inherit
+      capabilities: Operation not permitted`, leaving nothing in the journal.
+
+    Both are handled by the `gamescope-run` wrapper in `gaming/gamescope.nix`, which clears
+    the loader variables for gamescope and re-exports them for the game alone.
+13. **Steam's FHS sandbox has a private, empty `/tmp`.** Anything placed there by the host is
+    invisible to a game's launch options. Debug helpers go under `$HOME`.
 
 ## Design
 
@@ -125,7 +144,7 @@ reason about.
 **gamescope launch options**, per game in Steam:
 
 ```
-gamescope -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+gamescope-run -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
 ```
 
 `--backend sdl` is not optional. The niri wiki states the default Wayland backend does not
@@ -153,14 +172,15 @@ hatch is the niri bind above, which is strictly more reliable.
 
 ## Open, ranked
 
-### 1. gamescope on this machine's cross-GPU arrangement (blocks everything)
+### 1. ~~gamescope on this machine's cross-GPU arrangement~~ RESOLVED, it works
 
-`config.kdl` pins niri's renderer to the AMD iGPU by PCI path (`debug.render-drm-device`,
-`pci-0000:10:00.0`) because vkms needs linear buffers Mesa provides and the NVIDIA EGL does
-not, while DP-3 still scans out on the NVIDIA card. gamescope selects its own device and
-there is no reason to assume it lands correctly inside that arrangement. This is a ten-minute
-empirical test, not a design question, and its outcome decides whether the compositor-layer
-half of this plan is buildable as written.
+The worry was that gamescope picks its own DRM device and would not survive niri's renderer
+being pinned to the AMD iGPU (`debug.render-drm-device`, `pci-0000:10:00.0`) while DP-3 scans
+out on the NVIDIA card. It survives it. `gamescope -w 640 -h 480 --backend sdl -- true` comes
+up clean both bare and under `steam-run`: backend created, own Xwayland started, PipeWire
+stream attached, child reaped, exit 0. The cross-GPU pin is a non-issue for gamescope.
+
+Everything that looked like this failing was Verified (12) instead.
 
 ### 2. Inhibitor state tracking
 
@@ -211,7 +231,7 @@ the real app-id) that only appear with a game on screen.
 First launch, in Steam under Properties > Launch Options:
 
 ```
-gamescope -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
+gamescope-run -f -W 3840 -H 2160 -w 2560 -h 1440 --force-grab-cursor --backend sdl -- %command%
 ```
 
 Then, with the game running, check the app-id assumption before anything else, since a wrong
