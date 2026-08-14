@@ -767,6 +767,15 @@ wslayout capture <name>   # save the active desktop's arrangement (--all for eve
 wslayout restore <name>   # put it back (--dry-run prints the niri actions and changes nothing)
 wslayout gui              # the observer window (idempotent: raises an open one)
 
+# The session carries itself across a reboot: a timer snapshots every desktop every two
+# minutes and a login service puts it back, so both commands below are for when you want
+# to force the issue. What returns is every window on the right lane of the right
+# desktop, in the right column, at the right size, from the command that made it, and
+# terminals in the directory they were in. What was INSIDE a window is the application's
+# own business: Wayland has no session protocol for a compositor to ask.
+wslayout session save     # snapshot now (~/.local/state/wslayout/session.json, not the repo)
+wslayout session restore  # put it back now (--force: again, even if login already did)
+
 # Re-measure mouse DPI when two mice stop feeling alike, e.g. after a DPI button gets
 # pressed (input/mouse-dpi/). Drag each mouse the same distance the same number of times,
 # Ctrl-C, and it prints the my.input.mouseDpi entries to paste into the host. Polling rate

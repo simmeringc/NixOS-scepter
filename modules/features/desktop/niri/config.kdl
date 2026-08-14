@@ -103,10 +103,18 @@ gestures {
 binds {
     // #"Apps & Launchers"
 
-    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), launched plain.
+    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
     // (Zellij used to wrap every terminal here; removed with the multiplexer during the
     // 08-26 simplification pass.)
-    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty"; }
+    //
+    // --gtk-single-instance=false gives every terminal window its own process, and it is
+    // load-bearing for session restore and for reopening a closed window
+    // (workspace-layout/). A single-instance ghostty serves every window from one
+    // process, so all of them report one pid and one argv: nothing can tell which window
+    // was in which directory, and each one restores as an empty shell. Separate
+    // processes cost memory, roughly 350MB at ten terminals against 30GB, which buys
+    // terminals that come back where they were.
+    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "--gtk-single-instance=false"; }
 
     // Web browser: firefox by name, not xdg-open (which needs a URL and cannot open a
     // blank window). google-chrome-stable is also installed, so the choice is deliberate.

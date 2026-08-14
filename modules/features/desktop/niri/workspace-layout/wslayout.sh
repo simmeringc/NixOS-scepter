@@ -1,4 +1,5 @@
-# wslayout: the data plane for observing and replaying niri workspace layouts.
+# wslayout: the data plane for observing and replaying niri workspace layouts, for
+# carrying the session across a reboot, and for reopening the window just closed.
 # Shipped by workspace-layout.nix as a writeShellApplication (which provides the
 # shebang, `set -euo pipefail`, and PATH from runtimeInputs), so neither appears here.
 #
@@ -45,8 +46,16 @@ slug_ok() {
   esac
 }
 
+# "session" is reserved. It resolves outside the presets directory because that
+# directory is a symlink into the repo working tree, and the session snapshot is
+# rewritten by a timer: kept there it would leave the repo permanently dirty. See the
+# session section below and workspace-layout.nix.
 preset_path() {
-  printf '%s/%s.json' "$PRESETS" "$1"
+  if [ "$1" = "session" ]; then
+    printf '%s/session.json' "$STATE"
+  else
+    printf '%s/%s.json' "$PRESETS" "$1"
+  fi
 }
 
 # ---------------------------------------------------------------- the live model
@@ -70,7 +79,18 @@ readonly MODEL_JQ='
   def is_anchor($n):
     ($n | type) == "string" and ($n | startswith("desk:")) and (($n | contains("·")) | not);
 
-  def wrec: {
+  # Sizes are recorded twice, in pixels and as a share of the output they were measured
+  # on. Pixels are exact and are what a restore onto the same monitor uses. The share is
+  # for the case pixels cannot survive: niri stores a pixel width as a FIXED column
+  # width, so a lane parked on the 682-wide virtual output (niri-desktops.nix) would
+  # come back squeezed and STAY squeezed after the desktop unparks. A proportion moves
+  # with the lane. It is approximate, because a niri percentage is a share of the usable
+  # strip and that is the logical width less gaps this cannot see, so it is used only
+  # when the exact answer is unavailable.
+  #
+  # (No apostrophes below this line: the whole program is one single-quoted shell
+  # string, and one apostrophe ends it.)
+  def wrec($ow; $oh): {
     id: .id,
     app: (.app_id // "?"),
     title: (.title // ""),
@@ -81,7 +101,11 @@ readonly MODEL_JQ='
     col: (.layout.pos_in_scrolling_layout[0]? // null),
     row: (.layout.pos_in_scrolling_layout[1]? // null),
     w: (.layout.window_size[0]? // null),
-    h: (.layout.window_size[1]? // null)
+    h: (.layout.window_size[1]? // null),
+    wpct: (if ($ow // 0) > 0 and (.layout.window_size[0]? // null) != null
+           then ((.layout.window_size[0] / $ow) * 1000 | round) / 10 else null end),
+    hpct: (if ($oh // 0) > 0 and (.layout.window_size[1]? // null) != null
+           then ((.layout.window_size[1] / $oh) * 1000 | round) / 10 else null end)
   };
 
   ($cfg.foreignMembers // {}) as $foreign
@@ -103,7 +127,9 @@ readonly MODEL_JQ='
 
   | ($ws | map(
       . as $w
-      | ($wins | map(select(.workspace_id == $w.id)) | map(wrec)) as $mine
+      | ($outs[$w.output].logical.width // null) as $ow
+      | ($outs[$w.output].logical.height // null) as $oh
+      | ($wins | map(select(.workspace_id == $w.id)) | map(wrec($ow; $oh))) as $mine
       | (desk_of($w.name) // $foreign[$w.name // ""] // null) as $desk
       | {
           id: $w.id,
@@ -630,25 +656,38 @@ cmd_restore() {
   fi
 
   # Flatten the preset into placement targets, in the order they must be applied:
-  # by lane, then column index, then row. Parked lanes are dropped: a restore must
-  # never put a window on the hidden output.
+  # by lane, then column index, then row.
+  #
+  # A parked lane is kept when it belongs to a desktop and dropped when it does not.
+  # The distinction is who owns the parking: a desk:<label>·<k> lane sits on the virtual
+  # output because its desktop is hidden, and the desktops plugin brings it back the
+  # moment that desktop is switched to, so placing a window there is placing it where it
+  # lives. A LOOSE lane on Virtual-* has nobody to bring it back, and a window sent there
+  # is stranded off-screen with no way to reach it.
   local targets
   targets=$(jq -c '
-    [ (.desktops[].lanes[], .loose[])
-      | select(.parked | not)
+    [ ( (.desktops[].lanes[] | . + {managed: true}), (.loose[] | . + {managed: false}) )
+      | select((.parked | not) or .managed)
       | . as $l
       | ( ($l.columns[] | . as $c | ($c.windows | to_entries[]) | {
-              lane: $l.name, laneIdx: $l.idx, output: $l.output,
+              lane: $l.name, laneIdx: $l.idx, output: $l.output, parked: $l.parked,
               col: $c.index, row: (.key + 1),
               app: .value.app, title: .value.title,
-              w: .value.w, h: .value.h, launch: .value.launch, floating: false
+              w: .value.w, h: .value.h,
+              wpct: .value.wpct, hpct: .value.hpct,
+              launch: .value.launch, floating: false
             }),
           ($l.floats[] | {
-              lane: $l.name, laneIdx: $l.idx, output: $l.output,
+              lane: $l.name, laneIdx: $l.idx, output: $l.output, parked: $l.parked,
               col: null, row: null,
-              app: .app, title: .title, w: .w, h: .h, launch: .launch, floating: true
+              app: .app, title: .title, w: .w, h: .h,
+              wpct: .wpct, hpct: .hpct,
+              launch: .launch, floating: true
             }) )
     ] | sort_by(.laneIdx, (.col // 999), (.row // 0))
+      # A stable identity per target, so a window spawned FOR one can be pinned to it.
+      # Nothing else in the preset distinguishes two windows of the same application.
+      | to_entries | map(.value + {tix: .key})
   ' "$p")
 
   local total
@@ -683,8 +722,22 @@ cmd_restore() {
   local nmissing
   nmissing=$(echo "$missing" | jq 'length')
 
+  # Windows spawned for a target, as tix -> window id. Populated only for applications
+  # this restore opens more than once.
+  local BOUND="{}"
+
   if [ "$spawn" = 1 ] && [ "$nmissing" -gt 0 ]; then
     local spawned=0 skipped=0 i
+
+    # Two windows of one application are indistinguishable to the matcher below: same
+    # app_id, and a window that has just been spawned has not settled on its title yet.
+    # Without a binding, the terminal restored for one lane can be placed on another and
+    # the directory this went to the trouble of capturing lands in the wrong window. So
+    # applications wanted more than once are spawned one at a time and claimed as they
+    # appear. Everything unique is left to the matcher, which keeps a slow application
+    # off the critical path.
+    local dup_apps
+    dup_apps=$(echo "$missing" | jq -r '[.[].app] | group_by(.) | map(select(length > 1) | .[0]) | .[]')
     # Each window's argv is read with its own jq call, one argument per NUL. Fiddlier
     # than a single pass, but an argument containing a space or a newline (a window
     # title, a path) survives verbatim, which no line-oriented split of a joined
@@ -700,12 +753,38 @@ cmd_restore() {
            elif ($m.launch.desktop // null) != null then ["gtk-launch", $m.launch.desktop]
            else [] end)
         | .[] | (., "\u0000")')
-      if [ "${#argv[@]}" -gt 0 ]; then
-        act spawn -- "${argv[@]}"
-        spawned=$((spawned + 1))
-      else
+      if [ "${#argv[@]}" -eq 0 ]; then
         skipped=$((skipped + 1))
+        continue
       fi
+
+      local app tix
+      app=$(echo "$missing" | jq -r --argjson i "$i" '.[$i].app')
+      tix=$(echo "$missing" | jq -r --argjson i "$i" '.[$i].tix')
+
+      if [ "$DRY" = 0 ] && printf '%s\n' "$dup_apps" | grep -qxF -- "$app"; then
+        # Spawn alone and claim whatever window it produces. The wait is capped low on
+        # purpose: an application that has not mapped a window in a second and a half is
+        # slow enough that waiting would stall every window queued behind it, and one
+        # that slow is nearly always a singleton the matcher can place unaided.
+        local seen newid=""
+        seen=$(niri msg --json windows | jq -c '[.[].id]')
+        act spawn -- "${argv[@]}"
+        flush_actions
+        for _ in $(seq 1 15); do
+          sleep 0.1
+          newid=$(niri msg --json windows | jq -r --argjson b "$seen" --arg a "$app" '
+            [.[] | select((.app_id // "?") == $a)
+                 | select(.id as $i | ($b | index($i)) == null)] | .[0].id // empty')
+          [ -z "$newid" ] || break
+        done
+        if [ -n "$newid" ]; then
+          BOUND=$(echo "$BOUND" | jq --arg k "$tix" --argjson v "$newid" '.[$k] = $v')
+        fi
+      else
+        act spawn -- "${argv[@]}"
+      fi
+      spawned=$((spawned + 1))
     done
 
     if [ "$spawned" -gt 0 ]; then
@@ -738,12 +817,19 @@ cmd_restore() {
 
   # --- assign live windows to targets ------------------------------------------
   local plan
-  plan=$(jq -n --argjson t "$targets" --argjson w "$live" '
+  plan=$(jq -n --argjson t "$targets" --argjson w "$live" --argjson bound "$BOUND" '
     reduce ($t[]) as $x ({used: [], plan: []};
       .used as $used
+      # A window spawned FOR this target wins outright. It is the only claim that does
+      # not rest on app_id and title, which is exactly why it exists.
+      | ($bound[($x.tix | tostring)] // null) as $pin
+      | ( [$w[] | select(.id == $pin)
+                | select(.id as $wid | ($used | index($wid)) == null)] | .[0] ) as $pinned
       | ( [$w[] | select((.app_id // "?") == $x.app)
                 | select(.id as $wid | ($used | index($wid)) == null)] ) as $pool
-      | ( ([$pool[] | select((.title // "") == $x.title)] | .[0]) // ($pool | .[0]) ) as $hit
+      | ( $pinned
+          // ([$pool[] | select((.title // "") == $x.title)] | .[0])
+          // ($pool | .[0]) ) as $hit
       | if $hit == null then .
         else .used += [$hit.id] | .plan += [$x + {id: $hit.id}]
         end)
@@ -872,6 +958,40 @@ cmd_restore() {
   # --- sizes ---------------------------------------------------------------------
   # Widths are per column, heights per window. Both are best-effort: a window with a
   # size hint niri cannot satisfy just keeps the size it has.
+  #
+  # Pixels are used when the window ended up on an output the same size as the one it
+  # was measured on. That is the ordinary case and it is exact. When it did not, whether
+  # because the lane is parked on the 682-wide virtual output or because the preset came
+  # from a bigger monitor, pixels would be clamped to that output, and since niri stores
+  # a pixel width as a FIXED column width they would STAY clamped once the desktop
+  # unparks. The recorded proportion is used there instead: approximate, but it travels
+  # with the lane.
+  local size_rows
+  if [ "$DRY" = 1 ]; then
+    size_rows=$(echo "$plan" | jq -r '.[] | "\(.id)\t\(.w // "null")\t\(.h // "null")"')
+  else
+    size_rows=$(jq -rn \
+      --argjson plan "$plan" \
+      --argjson capt "$(jq -c '.outputs // []' "$p")" \
+      --argjson ws "$(niri msg --json workspaces)" \
+      --argjson wins "$(niri msg --json windows)" \
+      --argjson outs "$(niri msg --json outputs)" '
+      ($capt | map({key: .name, value: .}) | from_entries) as $was
+      | ($ws | map({key: (.id | tostring), value: .output}) | from_entries) as $wsOut
+      | ($wins | map({key: (.id | tostring), value: (.workspace_id | tostring)}) | from_entries) as $winWs
+      | $plan[]
+      | . as $x
+      | ($wsOut[$winWs[($x.id | tostring)] // ""] // $x.output) as $now
+      | (($outs[$now].logical.width // null) == ($was[$x.output].width // null)
+         and ($outs[$now].logical.width // null) != null) as $exactW
+      | (($outs[$now].logical.height // null) == ($was[$x.output].height // null)
+         and ($outs[$now].logical.height // null) != null) as $exactH
+      | [ ($x.id | tostring),
+          (if $exactW or ($x.wpct == null) then (($x.w // "null") | tostring) else "\($x.wpct)%" end),
+          (if $exactH or ($x.hpct == null) then (($x.h // "null") | tostring) else "\($x.hpct)%" end)
+        ] | @tsv')
+  fi
+
   local wid w h
   while IFS=$'\t' read -r wid w h; do
     [ -n "$wid" ] || continue
@@ -881,7 +1001,7 @@ cmd_restore() {
     if [ "$h" != "null" ] && [ -n "$h" ]; then
       act set-window-height --id "$wid" "$h"
     fi
-  done < <(echo "$plan" | jq -r '.[] | "\(.id)\t\(.w // "null")\t\(.h // "null")"')
+  done <<< "$size_rows"
   flush_actions
 
   # --- put focus back where it started -------------------------------------------
@@ -895,6 +1015,92 @@ cmd_restore() {
   local unmatched=$((total - placed))
   printf 'restored "%s": placed %s of %s window(s)%s\n' "$name" "$placed" "$total" \
     "$([ "$unmatched" -gt 0 ] && printf ', %s unmatched' "$unmatched" || true)"
+}
+
+# ---------------------------------------------------------------- session
+
+# The session snapshot is the same preset format, written on a timer and put back at
+# login. It is NOT a preset: presets are authored config and live in the repo working
+# tree (workspace-layout.nix explains the bucket call), and a file rewritten every two
+# minutes by a timer would leave the repo permanently dirty. So it lives in state, where
+# app state belongs, and `wslayout list` never shows it.
+#
+# What survives a reboot and what does not is worth being exact about, because the gap
+# is not a bug anyone can fix here. Wayland has no session-management protocol: no
+# compositor can ask a client to serialise itself, so nothing generic restores what was
+# INSIDE a window. What comes back is every window, on the right lane of the right
+# desktop, in the right column, at the right size, launched by the command that made it.
+# Terminals additionally come back in the directory they were in (launch_hint). Anything
+# beyond that is the application's own business: a browser restores its tabs because
+# browsers do that, and an editor restores its buffers if it was told to.
+readonly SESSION="$STATE/session.json"
+
+# Refuses to overwrite a good snapshot with an empty one. Shutdown closes windows before
+# it stops the timer, so without this the last save of every session records nothing and
+# the login restore has nothing to do. One generation is kept for the same reason.
+cmd_session_save() {
+  need_niri
+  local n
+  n=$(niri msg --json windows | jq 'length')
+  if [ "${n:-0}" -lt 1 ]; then
+    printf 'session: nothing open, keeping the previous snapshot\n' >&2
+    return 0
+  fi
+  # A restore in flight moves windows one at a time, so a save landing in the middle of
+  # one records a layout that never existed. The lock is advisory and skipping is right:
+  # another save is two minutes away.
+  if [ -e "$STATE/restore.lock" ]; then
+    printf 'session: a restore is running, skipping this save\n' >&2
+    return 0
+  fi
+  mkdir -p "$STATE"
+  [ -f "$SESSION" ] && cp -f "$SESSION" "$SESSION.prev"
+  cmd_capture session --all >/dev/null
+  printf 'session: saved %s window(s)\n' "$n"
+}
+
+cmd_session_restore() {
+  local force=0
+  [ "${1:-}" = "--force" ] && force=1
+  # Not an error. A first boot after switching this on has nothing to put back, and the
+  # login service should not report a failure for the ordinary case.
+  if [ ! -f "$SESSION" ]; then
+    printf 'session: no snapshot yet, nothing to restore\n'
+    return 0
+  fi
+  need_niri
+
+  # Once per login. The service is Restart=on-failure and a hand-run restore is a
+  # deliberate act, so the stamp lives in the runtime dir and dies with the session.
+  local stamp="${XDG_RUNTIME_DIR:-/tmp}/wslayout-session-restored"
+  if [ "$force" = 0 ] && [ -e "$stamp" ]; then
+    printf 'session: already restored this login (--force to do it again)\n'
+    return 0
+  fi
+
+  # Wait for the desktops plugin to put its anchors back. Restoring first would recreate
+  # the lanes by naming trailing workspaces, and the plugin would then create ITS anchors
+  # beside them: two sets of workspaces claiming one desktop. With the plugin off or slow
+  # the restore still goes ahead, because a desktop-less restore is the soft-mode case
+  # and works (wslayout.sh header).
+  local want have i
+  want=$(jq -r '[.desktops[].label] | length' "$SESSION" 2>/dev/null || echo 0)
+  if [ "${want:-0}" -gt 0 ]; then
+    for i in $(seq 1 60); do
+      have=$(niri msg --json workspaces | jq '[.[] | select((.name // "") | startswith("desk:") and (contains("·") | not))] | length')
+      [ "${have:-0}" -lt "$want" ] || break
+      sleep 1
+    done
+    [ "${have:-0}" -lt "$want" ] && printf 'session: %s of %s desktop anchors are up, restoring anyway\n' "${have:-0}" "$want" >&2
+  fi
+
+  mkdir -p "$STATE"
+  : > "$STATE/restore.lock"
+  # shellcheck disable=SC2064  # $STATE is wanted at trap-setting time, not at exit
+  trap "rm -f '$STATE/restore.lock'" EXIT
+  touch "$stamp"
+  cmd_restore session
+  rm -f "$STATE/restore.lock"
 }
 
 # ---------------------------------------------------------------- gui
@@ -940,9 +1146,21 @@ wslayout - observe and replay niri workspace layouts
   wslayout delete <name>              remove a saved layout
   wslayout gui                        open the observer window (raises an existing one)
 
+  wslayout session save               snapshot every desktop (a timer does this for you)
+  wslayout session restore [--force]  put the snapshot back (login does this for you)
+
 Saved layouts live in the nixos repo, at
 modules/features/desktop/niri/workspace-layout/presets/, reached through a symlink at
 ~/.local/state/wslayout/presets. They are version controlled: commit after saving one.
+
+The session snapshot is not one of them. It is app state, rewritten every couple of
+minutes, so it stays in ~/.local/state/wslayout/session.json and out of the repo. The
+name "session" is reserved for it.
+
+What a restore brings back: every window, on the right lane of the right desktop, in the
+right column and at the right size, started by the command that made it, with terminals
+in the directory they were in. What is INSIDE a window is up to the application, because
+Wayland has no session protocol for a compositor to ask.
 EOF
 }
 
@@ -960,6 +1178,14 @@ case "${1:-show}" in
   list)    shift; cmd_list "$@" ;;
   restore) shift; cmd_restore "$@" ;;
   delete)  shift; cmd_delete "$@" ;;
+  session)
+    shift || true
+    case "${1:-}" in
+      save)    shift; cmd_session_save "$@" ;;
+      restore) shift; cmd_session_restore "$@" ;;
+      *) die "session takes save or restore" ;;
+    esac
+    ;;
   gui)     shift; cmd_gui "$@" ;;
   -h | --help | help) usage ;;
   *) die "unknown command: $1 (try --help)" ;;

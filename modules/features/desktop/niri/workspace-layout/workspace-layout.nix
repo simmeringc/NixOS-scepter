@@ -1,5 +1,17 @@
 # Workspace layout observer: see how the niri scrolling layout is actually arranged,
-# and put a saved arrangement back.
+# and put a saved arrangement back. Two things to arrange, one way of doing it:
+#
+#   - named presets, saved and restored by hand (`wslayout capture`/`restore`)
+#   - the session, snapshotted on a timer and put back at login, so a reboot costs
+#     nothing but the time the applications take to start
+#
+# The session is the preset machinery pointed at state instead of at the repo, with the
+# same capture format and the same restore path. What comes back is every window on the
+# right lane of the right desktop, in the right column, at the right size, started by
+# the command that made it, with terminals in the directory they were in. What was
+# INSIDE a window is the application's own business: Wayland has no session-management
+# protocol, so no compositor can ask a client to serialise itself, and any tool claiming
+# otherwise is really just relaunching things.
 #
 # Two pieces over one data plane:
 #   - wslayout (wslayout.sh), the CLI. Builds the layout model from niri's IPC and
@@ -106,6 +118,64 @@
           ];
         };
 
+        # The three units that make the layout survive a reboot and a misclick. Services
+        # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
+        # spawn that dies leaves no logs and no way back.
+        systemd.user.services = {
+          # Snapshots every desktop. Driven by the timer below rather than by logout: a
+          # user service at logout races niri going away, and a snapshot taken after the
+          # compositor stops answering IPC is worth nothing. Polling is the reliable
+          # half of that trade, and at 0.24s per capture it costs nothing to poll often.
+          wslayout-session-save = {
+            Unit = {
+              Description = "Snapshot the niri session layout";
+              PartOf = [ "graphical-session.target" ];
+              After = [ "graphical-session.target" ];
+            };
+            Service = {
+              Type = "oneshot";
+              ExecStart = "${wslayout}/bin/wslayout session save";
+            };
+          };
+
+          # Puts the snapshot back at login. Ordered after Noctalia because the desktops
+          # plugin lives in it and recreates the desk:<label> anchors; the command waits
+          # for those anchors itself, so this ordering only saves it some waiting.
+          wslayout-session-restore = {
+            Unit = {
+              Description = "Restore the niri session layout from the last snapshot";
+              PartOf = [ "graphical-session.target" ];
+              After = [
+                "graphical-session.target"
+                "noctalia-shell.service"
+              ];
+            };
+            Install.WantedBy = [ "graphical-session.target" ];
+            Service = {
+              Type = "oneshot";
+              ExecStart = "${wslayout}/bin/wslayout session restore";
+            };
+          };
+        };
+
+        systemd.user.timers.wslayout-session-save = {
+          Unit = {
+            Description = "Snapshot the niri session layout every two minutes";
+            PartOf = [ "graphical-session.target" ];
+          };
+          # Wanted by the graphical session, not by timers.target: a snapshot needs niri
+          # answering IPC, so on a plain console login the timer should not exist at all
+          # rather than fail every two minutes.
+          Install.WantedBy = [ "graphical-session.target" ];
+          Timer = {
+            # The first save waits for the restore to have finished, or the snapshot of a
+            # half-restored session would overwrite the good one it is being restored
+            # from. Two minutes between saves bounds what a crash can cost to two
+            # minutes of rearranging.
+            OnActiveSec = "3min";
+            OnUnitActiveSec = "2min";
+          };
+        };
       };
     };
 }
