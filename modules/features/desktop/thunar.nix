@@ -11,6 +11,15 @@
 #   gvfs      trash, removable-media mounts, and MTP/network locations
 #   volman    auto-handling of plugged-in volumes (thunar-volman plugin)
 #   archive   create/extract archives from the context menu (thunar-archive-plugin)
+#
+# thunar-archive-plugin is a front end only: it shells out to whichever archive manager it
+# finds, via the wrapper scripts in its libexec/thunar-archive-plugin/ (file-roller,
+# engrampa, ark). With none of them installed the plugin loads and its menu entries never
+# appear, so file-roller is installed here as the backend that makes it real. It doubles as
+# the handler for a double-clicked .zip, which nothing else on the machine claimed. It is
+# a system package rather than a user one because the plugin runs inside system-installed
+# Thunar and resolves `file-roller` from PATH. Note xarchiver, the XFCE-native manager, has
+# no wrapper script in this version and would not work.
 # Thunar is a GTK app, so it runs natively on Wayland (no XWayland involved).
 #
 # Gated on the graphical role; reads it via config.my.roles (NixOS class, like pipewire.nix).
@@ -32,6 +41,9 @@
             thunar-archive-plugin
           ];
         };
+
+        # The archive plugin's backend. Without it the plugin is inert; see the header.
+        environment.systemPackages = [ pkgs.file-roller ];
 
         # Supporting daemons. gvfs powers trash and mounting; tumbler renders thumbnails.
         services.gvfs.enable = true;
