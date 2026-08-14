@@ -10,9 +10,9 @@
 # order it has, which is what lets this coexist with the widget modules that place
 # themselves and would otherwise fight a whole-cluster declaration: the privacy dot
 # (security/privacy-indicator/), the backup status and desktops widgets (desktop/niri/),
-# airlock (security/airlock/), and the keybind cheatsheet each prepend only themselves,
-# and the tray (niri-tray.nix) anchors only itself beside the privacy dot. None of them is
-# in the run below.
+# airlock (security/airlock/), and the keybind cheatsheet each prepend only themselves, and
+# the media widget (niri-media.nix) and tray (niri-tray.nix) anchor only themselves beside
+# their left-hand neighbour. None of them is in the run below.
 #
 # Widget PLACEMENT is app-managed everywhere else in this repo — niri-clock.nix declares
 # the Clock's settings and deliberately declines to create or move the widget. This module
@@ -128,6 +128,7 @@
               "noctalia-airlock.service"
               "noctalia-niri-desktops.service"
               "noctalia-cheatsheet.service"
+              "noctalia-media.service"
               "noctalia-tray.service"
             ];
           };
