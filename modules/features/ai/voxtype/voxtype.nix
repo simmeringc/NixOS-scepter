@@ -180,6 +180,21 @@
         '';
       };
 
+      # Game-mode variant of the config: identical, except the evdev hotkey listener is off.
+      # Left Ctrl is crouch, so while a fullscreen app is focused the listener must not fire
+      # at all; the daemon still runs, and `voxtype record toggle` (bound to Hyper+Space in
+      # the game bind set, gaming/game-focus/) drives it instead. Scoped to the [hotkey]
+      # section on purpose: [audio.feedback] and [osd] also say `enabled = true` and must
+      # stay on.
+      #
+      # Generated from config.toml at BUILD time, so unlike the live out-of-store config it
+      # needs a rebuild to pick up edits. The daemon reads its config once at startup anyway.
+      gameModeConfig = pkgs.runCommand "voxtype-gamemode.toml" { } ''
+        awk '/^\[/ { section = $0 }
+             section == "[hotkey]" && /^enabled = true/ { print "enabled = false"; next }
+             { print }' ${./config.toml} > $out
+      '';
+
       # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.25s to dictate.
       # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
       # off the shelf does "only when held past a threshold". Caveats in the .py header.
@@ -239,6 +254,26 @@
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
             ExecStart = "${duckOtherAudio}/bin/voxtype-duck";
+            Restart = "on-failure";
+            RestartSec = 3;
+          };
+        };
+
+        # Started only while a fullscreen app is focused, by the game-focus daemon
+        # (gaming/game-focus/), which stops voxtype.service first. Deliberately NOT
+        # wantedBy graphical-session.target: exactly one of the two must ever run, since
+        # both grab the same microphone and typing path.
+        systemd.user.services.voxtype-gamemode = {
+          Unit = {
+            Description = "Voxtype without the evdev hotkey (fullscreen apps; Hyper+Space triggers)";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "graphical-session.target" ];
+            Conflicts = [ "voxtype.service" ];
+          };
+          Service = {
+            # -c is a GLOBAL option and must precede the subcommand: `voxtype daemon -c X`
+            # is rejected with "unexpected argument '-c' found".
+            ExecStart = "${voxtype}/bin/voxtype -c ${gameModeConfig} daemon";
             Restart = "on-failure";
             RestartSec = 3;
           };

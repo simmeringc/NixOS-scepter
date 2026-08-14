@@ -115,7 +115,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
 │   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
-│   │   ├── gaming/            # steam, gamescope, game-focus/ (my.gaming.*)
+│   │   ├── gaming/            # steam.nix + game-focus/ (my.gaming.*)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream

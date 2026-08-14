@@ -9,43 +9,34 @@ configured app-ids. Fullscreen is the honest signal for "I am immersed in this",
 no list to maintain: it catches a game the patterns miss, a video, an emulator. niri's IPC
 has no is_fullscreen field, so it is inferred from geometry (see is_fullscreen).
 
-Four jobs, all keyed off one derived value, the "active game" (the focused window, when it
+Three jobs, all keyed off one derived value, the "active game" (the focused window, when it
 is one of those and the overview is closed):
 
-  1. Keyboard grab. gamescope requests niri's shortcut inhibitor, which suppresses niri
-     binds while the game holds focus. Opening the overview does NOT move focus off the
-     game, so the grab would survive into the overview and leave the desktop unusable. So
-     when the overview opens over a game we toggle the inhibitor off, and toggle it back on
-     when the overview closes onto it again.
-
-     niri exposes only a TOGGLE with no read-back, so this tracks which surfaces it has
-     flipped rather than flipping blind. It also only ever acts on the FOCUSED surface,
-     because that is all the IPC action can address. When focus leaves a game entirely, niri
-     deactivates that surface's inhibitor on its own and no action is needed; the tracked
-     state is reconciled if focus comes back.
-
-  2. Audio. Every game that is not the active game is muted, per PipeWire stream, matched by
+  1. Audio. Every game that is not the active game is muted, per PipeWire stream, matched by
      walking each stream's process ancestry up to the window's pid. Ancestry rather than pid
-     equality because under gamescope the window pid is gamescope and the game is a
-     descendant, and Proton games sit under a wine tree. Only streams this process muted are
+     equality because a Proton game's audio comes from a descendant in its wine process
+     tree, not from the process owning the window. Only streams this process muted are
      ever unmuted, so a stream the user muted by hand stays muted.
 
-  3. Dictation. voxtype's push-to-talk is a hold on Left Ctrl, read straight off evdev, which
-     is crouch in most games and is below every compositor mechanism. Nothing but stopping
-     the units can prevent it, so they stop while a game is active and come back when it is
-     not. Restored on exit, including a crash, so dictation can never stay dead.
+  2. Dictation. voxtype's push-to-talk is a hold on Left Ctrl, read straight off evdev, which
+     is crouch in most games and is below every compositor mechanism. So its normal daemon is
+     swapped for one with the evdev listener disabled, driven by a compositor bind instead.
+     Restored on exit, including a crash, so dictation can never stay dead.
 
-  4. Compositor binds. While a game is active, niri is switched to a generated config whose
-     binds are cut down to an escape hatch plus media keys, so Mod+W cannot close the game
-     and Mod+arrows cannot tile it. This is the job gamescope's keyboard-shortcuts inhibitor
-     was supposed to do; niri's inhibitor is client-initiated and xwayland-satellite cannot
-     request it, so a Proton game can never take the grab on its own. Swapping the config
-     needs no cooperation from the game at all.
+  3. Compositor binds. niri is switched to a generated config whose binds are cut down to
+     two exits, dictation and media keys, so Mod+W cannot close the app and Mod+arrows
+     cannot tile it. niri's own shortcut inhibitor cannot do this job: it is client-
+     initiated, and xwayland-satellite never requests it, so a Proton game can never take
+     the grab on its own. Swapping the config needs no cooperation from the app at all.
 
      The generated config is the LIVE one with its binds block replaced, not a second copy to
      keep in sync, so output/layout/window-rule changes are picked up automatically. It is
      run through `niri validate` before being loaded, and a failure leaves the desktop on its
      normal config rather than risking a session with no working keys.
+
+     THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
+     fullscreen while the app's own UI does not, so an exit that depends on the app
+     cooperating is not an exit. There are deliberately two: un-fullscreen, and the overview.
 """
 
 from __future__ import annotations
@@ -162,12 +153,14 @@ class GameFocus:
         self,
         app_id_patterns: list[str],
         pause_units: list[str],
+        resume_units: list[str] | None = None,
         niri_config: str | None = None,
         game_binds: str | None = None,
         isolate_fullscreen: bool = True,
     ) -> None:
         self.patterns = [re.compile(p) for p in app_id_patterns]
         self.pause_units = pause_units
+        self.resume_units = resume_units or []
         self.isolate_fullscreen = isolate_fullscreen
         self.niri_config = niri_config
         self.game_binds = game_binds
@@ -181,7 +174,6 @@ class GameFocus:
         self.overview_open = False
 
         # Our own state, i.e. everything we must undo.
-        self.inhibit_disabled: set[int] = set()
         self.muted_nodes: set[int] = set()
         self.units_paused = False
 
@@ -246,23 +238,6 @@ class GameFocus:
 
     # ---- the three jobs -------------------------------------------------------------
 
-    def reconcile_inhibit(self) -> None:
-        """Only the focused surface is addressable, so only it can be reconciled."""
-        focused = self.focused
-        if not self.is_game(focused):
-            return
-        should_be_disabled = self.overview_open
-        is_disabled = focused in self.inhibit_disabled
-        if should_be_disabled == is_disabled:
-            return
-        if run("niri", "msg", "action", "toggle-keyboard-shortcuts-inhibit") is None:
-            return
-        if should_be_disabled:
-            self.inhibit_disabled.add(focused)
-        else:
-            self.inhibit_disabled.discard(focused)
-        log.info("grab %s for window %s", "released" if should_be_disabled else "held", focused)
-
     def reconcile_audio(self) -> None:
         # Guarded, not merely rate-limited: WindowOpenedOrChanged fires on every title
         # change, so without this a terminal with a live status line would drive a full
@@ -292,16 +267,21 @@ class GameFocus:
                 log.info("muted node %s (pid %s)", node_id, pid)
 
     def reconcile_units(self) -> None:
-        if not self.pause_units:
+        if not self.pause_units and not self.resume_units:
             return
         should_pause = self.active_game() is not None
         if should_pause == self.units_paused:
             return
-        verb = "stop" if should_pause else "start"
-        if run("systemctl", "--user", verb, *self.pause_units) is None:
+        # Order matters: stop before start. The two voxtype daemons contend for the same
+        # microphone and typing path, so they must never overlap.
+        stopping = self.pause_units if should_pause else self.resume_units
+        starting = self.resume_units if should_pause else self.pause_units
+        if stopping and run("systemctl", "--user", "stop", *stopping) is None:
+            return
+        if starting and run("systemctl", "--user", "start", *starting) is None:
             return
         self.units_paused = should_pause
-        log.info("%s %s", "stopped" if should_pause else "started", " ".join(self.pause_units))
+        log.info("units: -%s +%s", " ".join(stopping) or "none", " ".join(starting) or "none")
 
     def build_game_config(self) -> str | None:
         """Write the cut-down config next to the runtime dir and return its path."""
@@ -352,7 +332,6 @@ class GameFocus:
         log.info("niri binds: %s", "game set" if want_game else "normal set")
 
     def reconcile(self) -> None:
-        self.reconcile_inhibit()
         self.reconcile_binds()
         self.reconcile_audio()
         self.reconcile_units()
@@ -364,14 +343,15 @@ class GameFocus:
         for node_id in sorted(self.muted_nodes):
             run("wpctl", "set-mute", str(node_id), "0")
         self.muted_nodes.clear()
-        if self.units_paused and self.pause_units:
-            run("systemctl", "--user", "start", *self.pause_units)
+        if self.units_paused:
+            if self.resume_units:
+                run("systemctl", "--user", "stop", *self.resume_units)
+            if self.pause_units:
+                run("systemctl", "--user", "start", *self.pause_units)
             self.units_paused = False
         if self.game_config_applied and self.niri_config:
             run("niri", "msg", "action", "load-config-file", "--path", self.niri_config)
             self.game_config_applied = False
-        # The inhibitor is left as-is: it can only be addressed while its surface is focused,
-        # which is not guaranteed here. Hyper+G is the manual resync for that.
         log.info("restored")
 
     # ---- event handling -------------------------------------------------------------
@@ -407,7 +387,6 @@ class GameFocus:
             elif kind == "WindowClosed":
                 closed = payload.get("id")
                 self.windows.pop(closed, None)
-                self.inhibit_disabled.discard(closed)
                 if self.focused == closed:
                     self.focused = None
             elif kind == "WindowFocusChanged":
@@ -468,6 +447,13 @@ def main() -> int:
         help="systemd user unit to stop while a game is active (repeatable)",
     )
     parser.add_argument(
+        "--resume-unit",
+        action="append",
+        default=[],
+        metavar="UNIT",
+        help="systemd user unit to run ONLY while a game is active (repeatable)",
+    )
+    parser.add_argument(
         "--niri-config",
         metavar="PATH",
         help="live niri config; binds are swapped out of a copy of it while a game is active",
@@ -493,9 +479,10 @@ def main() -> int:
     watcher = GameFocus(
         args.app_id_pattern,
         args.pause_unit,
-        args.niri_config,
-        args.game_binds,
-        not args.no_isolate_fullscreen,
+        resume_units=args.resume_unit,
+        niri_config=args.niri_config,
+        game_binds=args.game_binds,
+        isolate_fullscreen=not args.no_isolate_fullscreen,
     )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

@@ -5,8 +5,10 @@
 # Three grabbers steal keys from a game on this machine, on two different layers, and only
 # one of them is reachable from the compositor:
 #
-#   - niri's own binds. Suppressed by gamescope holding a shortcut inhibitor (gaming/
-#     gamescope.nix explains why gamescope is the only thing that can hold one here).
+#   - niri's own binds. Suppressed by swapping niri onto a cut-down config while a
+#     fullscreen app is focused. niri's shortcut inhibitor cannot do this: it is
+#     client-initiated, and xwayland-satellite (which runs every Proton game here) never
+#     requests it, so a game can never take the grab on its own.
 #   - voxtype's Left Ctrl push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
 #     evdev directly, BELOW the Wayland session, so no compositor or client mechanism touches
 #     them. Crouching would otherwise start dictation, duck the game's audio to listen, and
@@ -60,11 +62,9 @@
         appIdPatterns = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [
-            # Deliberately UNANCHORED. gamescope's window reports app-id
-            # ".gamescope-wrapped", not "gamescope": the Nix wrapper's name leaks through,
-            # so "^gamescope$" matches nothing and silently disables the feature.
-            "gamescope"
             # A Proton game's WM_CLASS through xwayland-satellite, e.g. steam_app_4986460.
+            # Mostly redundant now that fullscreen is the main trigger; it covers a game
+            # that runs windowed.
             "^steam_app_"
           ];
           description = ''
@@ -72,6 +72,19 @@
             A wrong pattern disables the whole feature silently, with the daemon running
             and simply never seeing a game, so check new cases against
             `niri msg --json windows` rather than assuming.
+          '';
+        };
+
+        resumeUnits = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "voxtype-gamemode.service" ];
+          description = ''
+            systemd user units run ONLY while a game is focused, stopped otherwise. The
+            mirror of pauseUnits, and swapped in the same step so the two never overlap.
+
+            The default is voxtype with its evdev hotkey disabled (ai/voxtype/): dictation
+            stays available while sealed in, driven by Hyper+Space instead of the Left Ctrl
+            hold that a game needs for crouch.
           '';
         };
 
@@ -108,9 +121,24 @@
       # because they are useful mid-game and no game claims them.
       gameBinds = pkgs.writeText "niri-game-binds.kdl" ''
         binds {
-            // #"Gaming"
-            Mod+Ctrl+Alt+Shift+Escape hotkey-overlay-title="Leave Game [Hyper+Escape]" { toggle-overview; }
-            Mod+Ctrl+Alt+Shift+G hotkey-overlay-title="Force-release Keyboard Grab [Hyper+G]" { toggle-keyboard-shortcuts-inhibit; }
+            // #"Fullscreen"
+
+            // TWO WAYS OUT, and there must always be at least two. A fullscreen window with
+            // no way to leave it is a locked session: niri can consider a window fullscreen
+            // while the app's own UI does not (a browser fullscreened by the compositor
+            // rather than by the video player is the case that bit), so the exit cannot
+            // depend on the app cooperating.
+            //
+            // Mod+Shift+F un-fullscreens, which drops isolation at the source.
+            // Mod+D opens the overview, which the daemon also treats as leaving.
+            Mod+Shift+F hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
+            Mod+D       hotkey-overlay-title="Overview" { toggle-overview; }
+
+            // Dictation while sealed in. voxtype's normal hold-Left-Ctrl listener is off
+            // here (Ctrl is crouch), so the voxtype-gamemode daemon is driven by this
+            // instead. Press to start, press again to stop and transcribe: niri binds fire
+            // on press only and cannot do hold-to-talk, so toggle is the only option.
+            Mod+Ctrl+Alt+Shift+Space hotkey-overlay-title="Dictation: start/stop [Hyper+Space]" { spawn "voxtype" "record" "toggle"; }
 
             XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
             XF86AudioLowerVolume hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
@@ -144,13 +172,16 @@
         '';
       };
 
+      # The user-facing path, not the repo file: it is an out-of-store symlink to the
+      # working tree (README.md §6.3), so reading through it always sees live edits.
+      niriConfig = "${config.home.homeDirectory}/.config/niri/config.kdl";
+
       args = lib.concatStringsSep " " (
         map (p: "--app-id-pattern ${lib.escapeShellArg p}") (cfg.appIdPatterns or [ ])
         ++ map (u: "--pause-unit ${lib.escapeShellArg u}") (cfg.pauseUnits or [ ])
+        ++ map (u: "--resume-unit ${lib.escapeShellArg u}") (cfg.resumeUnits or [ ])
         ++ [
-          # The user-facing path, not the repo file: it is an out-of-store symlink to the
-          # working tree (README.md §6.3), so reading through it always sees live edits.
-          "--niri-config ${config.home.homeDirectory}/.config/niri/config.kdl"
+          "--niri-config ${niriConfig}"
           "--game-binds ${gameBinds}"
         ]
         ++ lib.optional (!(cfg.isolateFullscreen or true)) "--no-isolate-fullscreen"
@@ -176,13 +207,23 @@
             ExecStart = "${gameFocus}/bin/game-focus ${args}";
             Restart = "on-failure";
             RestartSec = 3;
-            # Belt and braces on top of the daemon's own restore path: if it is killed in a
-            # way that skips teardown, dictation still comes back. --no-block because this
-            # also runs at logout, when the units it names are themselves stopping: waiting
-            # on that job would deadlock the session teardown against itself.
-            ExecStopPost = "${pkgs.systemd}/bin/systemctl --user --no-block start ${
-              lib.concatStringsSep " " (cfg.pauseUnits or [ ])
-            }";
+            # Belt and braces on top of the daemon's own restore path, for a SIGKILL that
+            # skips teardown entirely. Restoring the config is the important one: without
+            # it a hard kill during fullscreen leaves niri on the cut-down bind set with
+            # nothing left running to switch it back, which is a locked session.
+            #
+            # Every entry is `-` prefixed so one failure cannot block the rest, and the
+            # systemctl calls are --no-block because this also runs at logout, when the
+            # units named are themselves stopping and waiting would deadlock teardown.
+            ExecStopPost = [
+              "-${pkgs.niri}/bin/niri msg action load-config-file --path ${niriConfig}"
+              "-${pkgs.systemd}/bin/systemctl --user --no-block stop ${
+                lib.concatStringsSep " " (cfg.resumeUnits or [ ])
+              }"
+              "-${pkgs.systemd}/bin/systemctl --user --no-block start ${
+                lib.concatStringsSep " " (cfg.pauseUnits or [ ])
+              }"
+            ];
           };
         };
       };

@@ -27,17 +27,11 @@
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
-        # gamescope is the only client on this machine that can hold a keyboard shortcuts
-        # inhibitor, so it is what stops niri binds reaching a game; game-focus scopes the
-        # grab, the game's audio, and voxtype's evdev dictation to whether the game is
-        # actually focused. See docs/gaming-keybind-isolation_08-13-26.md.
-        my.gaming.gamescope.enable = true;
+        # Scopes niri's binds, the app's audio, and voxtype's evdev dictation to whether a
+        # fullscreen app is focused, so a game cannot lose keys to the desktop and Left Ctrl
+        # is a crouch again rather than a dictation trigger. See
+        # docs/gaming-keybind-isolation_08-13-26.md.
         my.gaming.gameFocus.enable = true;
-        # The RTX 5080 (10de:2c02), because that is where GAMES render. niri deliberately
-        # renders on the AMD iGPU instead (desktop/niri/config.kdl pins it for vkms), and
-        # leaving gamescope on that default makes it composite nothing at all: no window,
-        # no error, the game running invisibly. See the option's description.
-        my.gaming.gamescope.preferVkDevice = "10de:2c02";
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)

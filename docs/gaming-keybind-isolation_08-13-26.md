@@ -1,15 +1,27 @@
 # gaming-keybind-isolation_08-13-26.md: scoping keybinds and audio to a focused game
 
-_Snapshot: 2026-08-13. Status: BUILT AND ACTIVE, UNVALIDATED AGAINST A REAL GAME. The
-modules, binds and daemon are live (`nix flake check` and `nixos-rebuild switch` both clean,
-`game-focus.service` running, gamescope 3.16.25 on PATH), but nothing here has yet been
-exercised with a game actually running, and the four items under "Open" are exactly the
-things only a running game can settle. Everything in "Verified" was checked against the
-installed binaries (niri 26.04, xwayland-satellite 0.8.2) or with `niri validate`. Goal: a
-Steam game behaves like it does on Windows. While it is focused, desktop keybinds do not fire
-and dictation does not trigger; leaving it is a deliberate act; a game that is not focused
-makes no sound. Subject: `modules/features/gaming/`, `modules/features/input/mac-keys.nix`,
-`modules/features/ai/voxtype/`, `modules/features/desktop/niri/config.kdl`._
+_Snapshot: 2026-08-13. Status: SHIPPED AND VERIFIED, gamescope ABANDONED. The trigger is any
+FULLSCREEN window, not a Steam-game match: while one is focused, niri is swapped onto a
+cut-down bind set, its audio mutes when it loses focus, and voxtype's evdev hotkey is
+replaced by a compositor bind. All three verified live. gamescope was removed entirely (see
+"gamescope + Steam: BLOCKED" below for why, kept because the diagnosis is not obvious).
+Subject: `modules/features/gaming/game-focus/`, `modules/features/ai/voxtype/`,
+`modules/features/desktop/niri/config.kdl`._
+
+## The mechanism, in one paragraph
+
+niri accepts a config path at runtime (`niri msg action load-config-file --path`). The
+daemon watches niri's event stream, and when the focused window is fullscreen it generates a
+config from the LIVE one with the `binds` block swapped for a minimal set, validates it, and
+loads it. Leaving fullscreen loads the real config back. No keyboard grab, no inhibitor, no
+cooperation from the application.
+
+**A fullscreen bind set MUST contain a way out of fullscreen.** This was learned the hard
+way: `Mod+Shift+F` fullscreened a Firefox window, niri considered it fullscreen while
+YouTube's own player did not, the binds stripped, and the only listed exit was an overview
+key that did not un-fullscreen. That is a locked session. There are now deliberately two
+exits, `Mod+Shift+F` and `Mod+D`, and `ExecStopPost` restores the real config so even a
+SIGKILL of the daemon cannot strand the desktop.
 
 ## The problem is three stacked layers, not one
 
