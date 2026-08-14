@@ -40,10 +40,14 @@
         programs.gamescope = {
           enable = true;
 
-          # Lets gamescope renice its own threads for scheduling priority. Off by default
-          # upstream because it setcaps the binary (CAP_SYS_NICE on a setuid-adjacent path);
-          # accepted here because the whole point of the wrapper is smooth input handling.
-          capSysNice = true;
+          # LANDMINE, leave this off. It setcaps the binary so gamescope can renice its own
+          # threads, but Steam launches the game through pressure-vessel, which cannot pass
+          # the capability down. gamescope aborts with "failed to inherit capabilities:
+          # Operation not permitted" and the game exits instantly, with nothing in the
+          # journal: the only trace is Steam's own console-linux.txt. Upstream defaults it
+          # off for this reason. The scheduling gain is not worth a launcher that silently
+          # does nothing.
+          capSysNice = false;
         };
       };
     };
