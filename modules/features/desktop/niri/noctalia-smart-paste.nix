@@ -27,6 +27,24 @@
 # No single keystroke pastes everywhere. That is the finding, and it is why this module
 # stops looking for one.
 #
+# AND NO, SUPER+V IS NOT THE ANSWER, however much it looks like one. input/mac-keys.nix
+# does make Super+V paste in every app, ghostty included, so the obvious thought is to send
+# that one chord and let the existing rule sort it out. It cannot work, and the reason is
+# structural rather than a detail: xremap builds that uniformity by reading PHYSICAL
+# keyboards out of /dev/input and re-emitting through uinput, while wtype injects through
+# the Wayland virtual-keyboard protocol, which never touches an evdev device. xremap is
+# blind to anything wtype sends. Measured, not assumed: `wtype -M logo -k v` into a GTK
+# entry pastes nothing at all. Super+V is real for FINGERS and does not exist for
+# synthesised keys, so this module has to speak each app's native chord.
+#
+# THE IMAGE CASE IS ITS OWN BRANCH, which is why the helper takes --image. Ctrl+Shift+V is
+# the terminal EMULATOR's paste; an image is the one payload it cannot do anything useful
+# with, while the program running inside the terminal can. Ctrl+V is what reaches that
+# program, because ghostty.nix moved ghostty's own paste to Super+V and left Ctrl+V unbound
+# so it falls through, and Claude Code's image paste sits on Ctrl+V. Upstream splits the
+# same way and the split is worth preserving: collapsing both branches onto one chord
+# quietly breaks pasting a screenshot into Claude.
+#
 # The chord therefore has to be chosen at paste time, from the window being pasted into.
 # niri already knows which that is, so the patch replaces the three hardcoded wtype calls
 # with one helper that asks:
@@ -85,18 +103,32 @@
                                 | jq -r 'if type == "object" then (.app_id // "") else "" end' \
                                 2>/dev/null || true)"
 
-                    # Modifiers are released explicitly rather than left to wtype's exit, so
-                    # a crash between the press and the release cannot strand ctrl or shift
-                    # held down across the whole session.
+                    terminal=false
                     case "''${app_id,,}" in
                       *ghostty* | *alacritty* | *kitty* | *foot* | *wezterm* | *rio* \
                         | *konsole* | *terminal* | *termite* | *urxvt* | xterm | *tilix*)
-                        wtype -M ctrl -M shift -k v -m shift -m ctrl
-                        ;;
-                      *)
-                        wtype -M ctrl -k v -m ctrl
+                        terminal=true
                         ;;
                     esac
+
+                    # Ctrl+Shift+V is the TERMINAL EMULATOR's own paste, and only a terminal
+                    # pasting text wants it. An image pasted into a terminal does not: the
+                    # emulator would paste it as text and produce nothing, while the
+                    # program running inside is the thing that can actually take an image.
+                    # Ctrl+V is what reaches that program, because ghostty.nix deliberately
+                    # moved ghostty's paste to Super+V and left Ctrl+V unbound, so it falls
+                    # through to the application. Claude Code's image paste is on Ctrl+V,
+                    # which is the case this exists for. Everything outside a terminal takes
+                    # Ctrl+V either way.
+                    #
+                    # Modifiers are released explicitly rather than left to wtype's exit, so
+                    # a crash between the press and the release cannot strand ctrl or shift
+                    # held down across the whole session.
+                    if [ "$terminal" = true ] && [ "''${1:-}" != "--image" ]; then
+                      wtype -M ctrl -M shift -k v -m shift -m ctrl
+                    else
+                      wtype -M ctrl -k v -m ctrl
+                    fi
                   '';
                 };
               in
@@ -104,7 +136,7 @@
                 postPatch = (old.postPatch or "") + ''
                   substituteInPlace Services/Keyboard/ClipboardService.qml \
                     --replace-fail 'wtype -M ctrl -M shift v' '${smartPaste}/bin/noctalia-smart-paste' \
-                    --replace-fail 'wtype -M ctrl -k v' '${smartPaste}/bin/noctalia-smart-paste'
+                    --replace-fail 'wtype -M ctrl -k v' '${smartPaste}/bin/noctalia-smart-paste --image'
                 '';
               });
           })
