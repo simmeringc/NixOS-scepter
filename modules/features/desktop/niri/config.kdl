@@ -108,6 +108,10 @@ binds {
     // 08-26 simplification pass.)
     Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty"; }
 
+    // Web browser: firefox by name, not xdg-open (which needs a URL and cannot open a
+    // blank window). google-chrome-stable is also installed, so the choice is deliberate.
+    Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "firefox"; }
+
     // GUI file manager (desktop/thunar.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "thunar"; }
 
