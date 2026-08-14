@@ -33,6 +33,11 @@
         # actually focused. See docs/gaming-keybind-isolation_08-13-26.md.
         my.gaming.gamescope.enable = true;
         my.gaming.gameFocus.enable = true;
+        # The RTX 5080 (10de:2c02), because that is where GAMES render. niri deliberately
+        # renders on the AMD iGPU instead (desktop/niri/config.kdl pins it for vkms), and
+        # leaving gamescope on that default makes it composite nothing at all: no window,
+        # no error, the game running invisibly. See the option's description.
+        my.gaming.gamescope.preferVkDevice = "10de:2c02";
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
         my.trading.enable = true; # trading toolchain: TradingView (modules/features/trading/)
         my.production.enable = true; # media production suite: video, audio, music, image, vector, streaming (modules/features/production/)

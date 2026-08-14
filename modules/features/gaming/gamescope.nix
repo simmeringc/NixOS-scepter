@@ -76,13 +76,42 @@
 
           # The inner `env` is safe: by the time it runs the variables are already gone, so
           # it loads normally and re-exports them for the game alone.
-          exec gamescope ''${gs[@]+"''${gs[@]}"} -- env ''${restore[@]+"''${restore[@]}"} "$@"
+          # The device flag goes FIRST so anything the caller passes overrides it.
+          exec gamescope ${
+            lib.optionalString (
+              config.my.gaming.gamescope.preferVkDevice != ""
+            ) "--prefer-vk-device ${config.my.gaming.gamescope.preferVkDevice}"
+          } ''${gs[@]+"''${gs[@]}"} -- env ''${restore[@]+"''${restore[@]}"} "$@"
         '';
       };
     in
     {
-      options.my.gaming.gamescope.enable =
-        lib.mkEnableOption "gamescope, so a game can hold a keyboard grab under niri";
+      options.my.gaming.gamescope = {
+        enable = lib.mkEnableOption "gamescope, so a game can hold a keyboard grab under niri";
+
+        preferVkDevice = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          example = "10de:2c02";
+          description = ''
+            Vulkan device gamescope composites on, as `vendor:device` (from
+            /sys/class/drm/card*/device/{vendor,device}). Passed as --prefer-vk-device.
+
+            REQUIRED on a two-GPU machine, and its absence is the single worst failure mode
+            of this whole feature. gamescope defaults to the first Vulkan device it
+            enumerates, which here is the AMD iGPU, while a game renders on the NVIDIA card.
+            The two cannot share buffers, so gamescope composites nothing at all: no window
+            appears, the game runs invisibly at full tilt, and gamescope itself burns zero
+            CPU. Nothing is logged as an error, which makes it look like the game failed to
+            launch rather than a device mismatch.
+
+            Set this to whichever card the GAME renders on, not the one niri renders on.
+
+            Note that the first launch on a cold NVIDIA shader cache takes well over 30
+            seconds to produce any output at all. That is normal and is not a hang.
+          '';
+        };
+      };
 
       config = lib.mkIf config.my.gaming.gamescope.enable {
         programs.gamescope = {
