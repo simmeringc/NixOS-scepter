@@ -101,8 +101,12 @@
           "/notes/archive/" # Evernote imports and backups, all pre-2025
           "/Evernote/"
           "/_resources/" # Evernote note attachments
-          "^/?documents/" # personal records
-          "^/?writing/" # Scrivener manuscripts
+          # NOT anchored with ^. The scanner sees these under the sandbox mount point
+          # (/batch/documents/...), so a start-of-string anchor never matches and the
+          # rule is silently dead. Verified by counting findings with and without the
+          # config on a planted-credential tree; see the plan's "verify the allowlist".
+          "(^|/)documents/" # personal records
+          "(^|/)writing/" # Scrivener manuscripts
           "/\\.trash/" # deleted notes are still notes
           "/business/client/01_archived/" # ~23.6k extensionless mail files
         ];
