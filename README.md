@@ -41,7 +41,7 @@ config into shared modules.
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
 | Desktop | niri + Noctalia shell (greetd/tuigreet); Plasma 6 and GNOME selectable via `my.desktop.environment` |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: never auto-suspend, blank, or lock |
-| Peripherals | Bluetooth + Logitech/Solaar (`my.hardware.bluetooth.enable`, `my.hardware.logitech.enable`); Calibrite Display Pro HL colorimeter driven by ArgyllCMS (`my.hardware.argyllcms.enable`, see `docs/srgb/`) |
+| Peripherals | Bluetooth + Logitech/Solaar (`my.hardware.bluetooth.enable`, `my.hardware.logitech.enable`); Calibrite Display Pro HL colorimeter driven by ArgyllCMS (`my.hardware.argyllcms.enable`, see `color-management/`) |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -80,11 +80,14 @@ options namespace yields composable, movable, reusable building blocks.
 ├── flake.lock
 ├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── docs/                      # supplementary writeups, plus adjutant/, backups/, srgb/ subfolders.
+├── docs/                      # supplementary writeups, plus adjutant/ and backups/ subfolders.
 │                              #   See §11 for the full annotated list (single source, so this line stays true).
 ├── security/                  # the security programme, top level because it is not commentary
-│   ├── plans/                 # the three security plans (parts 1-3); see §11
+│   ├── plans/                 # the four security plans (parts 1-4); see §11
 │   └── outputs/               # scan and pipeline artifacts, one dated directory per run
+├── color-management/          # the display colour programme, top level for the same reason
+│   ├── srgb-clamp-*.md        # the clamp's design doc and its running results log; see §11
+│   └── measurements/          # colorimeter readings, one dated directory per session
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
@@ -878,8 +881,6 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/niri-session-restore_08-15-26.md`: the session across a reboot and reopening a closed window; what Wayland cannot restore, and the sizing and matching traps.
 - `docs/gaming-keybind-isolation_08-13-26.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
 - `docs/font-improvements_08-15-26.md`: web UI font substitution, what shipped and what is left (partly done).
-- `docs/srgb/srgb-color-management_06-22-26.md`: design doc for the wide-gamut sRGB clamp.
-- `docs/srgb/srgb-color-management-results_07-05-26.md`: results and handoff for the clamp.
 
 ### The security programme (`security/`)
 
@@ -895,6 +896,25 @@ this machine. Both are read and written by the tooling, not just by humans.
   Contents are gitignored: findings carry corpus paths, and corpus paths are PII in a
   public repo. Each run's `SUMMARY.md` is path-free and is the only committed artifact.
 - `security/outputs/airlock/`: the update pipeline's own committed candidate reviews.
+
+### The colour programme (`color-management/`)
+
+Top level for the same reason as `security/`, and it graduated out of `docs/` on 08-16-26
+once the colorimeter was bought. The docs specify what the clamp module must do, and the
+measurements are evidence about this hardware: instrument readings of the LG panel and of
+the MacBook that has been the reference for the whole effort and is being sold. Those
+numbers outlive both the config and the hardware, which is what makes them not commentary.
+
+- `color-management/srgb-clamp-design_06-22-26.md`: the design doc. Theory, panel
+  primaries, the compositor options, and the §8 gamut matrix derivation. Status lives in
+  the results doc, not here.
+- `color-management/srgb-clamp-results_07-05-26.md`: the running log of the whole effort,
+  appended to rather than rewritten. Built and verified at scanout (§1-§12), turned **off**
+  2026-08-12 because one fixed CTM cannot keep wide-gamut content (§13), restarted 08-15
+  around the meter and the MacBook deadline (§14). Read §13 then §14 for current truth.
+- `color-management/measurements/<YYYY-MM-DD>/<display>/`: one directory per session, ISO
+  dates so they sort. Committed, unlike `security/outputs/`: no paths, no PII, and they are
+  unrepeatable once the reference machine is gone. Conventions in its README.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 

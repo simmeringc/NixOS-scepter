@@ -45,7 +45,7 @@
 > resume with a stronger model.
 >
 > This doc is the handoff. It is the *results/retrospective* companion to the original
-> design doc [`srgb-color-management_06-22-26.md`](./srgb-color-management_06-22-26.md)
+> design doc [`srgb-clamp-design_06-22-26.md`](./srgb-clamp-design_06-22-26.md)
 > (which has the full theory, panel measurements, and the three candidate tracks). Read that
 > first for the "why"; read this for "what we actually did, what happened, and where to pick
 > up."
@@ -294,8 +294,8 @@ In rough priority order:
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
-| `docs/srgb/srgb-color-management_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
-| `docs/srgb/srgb-color-management-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
+| `color-management/srgb-clamp-design_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
+| `color-management/srgb-clamp-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
 
 ---
 
@@ -818,6 +818,9 @@ cannot deliver, and it is independent of whether the clamp ever comes back.
 
 ### §14.5 Where the numbers go
 
-Raw instrument output goes in `docs/srgb/measurements/` (committed — it outlives the
-Mac), summarised here as §14.6 with the comparison and the ΔE table. Until §14.6 exists,
-nothing in this document is a measurement.
+Raw instrument output goes in `color-management/measurements/<YYYY-MM-DD>/<display>/`
+(committed — it outlives the Mac), summarised here as §14.6 with the comparison and the
+ΔE table. See that directory's README for the per-session conventions, in particular the
+`NOTES.md` recording meter, correction, and display settings: a reading without its
+conditions is not a measurement. Until §14.6 exists, nothing in this document is a
+measurement.

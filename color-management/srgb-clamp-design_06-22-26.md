@@ -1,8 +1,13 @@
 # sRGB color management on niri (wide-gamut LG panel, NVIDIA Blackwell)
 
-> Design + decision doc. Status: **Track 2 implemented, Phase 1 live.** The Phase-0 probe (§6)
-> confirmed on this host that NVIDIA 595 honors a legacy-set CRTC CTM, and the patched niri now
-> ships the real §8 gamut matrix (CTM-only / gamma-space). Written 2026-06-22.
+> Design + decision doc, written 2026-06-22. **This document is the theory, not the status.**
+> Track 2 was built through Phase 2 and verified at scanout: the Phase-0 probe (§6) confirmed
+> NVIDIA 595 honors a legacy-set CRTC CTM, and the patched niri shipped the real §8 gamut
+> matrix. The clamp is nonetheless **off since 2026-08-12** — it works, but one fixed CTM
+> flattens wide-gamut content along with the oversaturated UI. For what actually happened and
+> what is live now, read [`srgb-clamp-results_07-05-26.md`](./srgb-clamp-results_07-05-26.md),
+> §13 (the turn-off) and §14 (the colorimeter restart). The math in §8 and the panel data in
+> §1 remain the reference and are unchanged.
 > Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;
 > LG "HDR 4K" wide-gamut panel on DP-3). See README.md §2 for the machine.
 

@@ -1,5 +1,5 @@
 # Desktop-wide sRGB gamut clamp for the wide-gamut LG panel, by patching niri to program
-# the KMS color pipeline. Design and live results: docs/srgb/srgb-color-management_*.md.
+# the KMS color pipeline. Design and live results: color-management/srgb-clamp-*.md.
 #
 # Why a patch + overlay: only the DRM master may write these properties and niri holds it,
 # so the clamp has to come from inside niri. programs.niri installs pkgs.niri, so an
