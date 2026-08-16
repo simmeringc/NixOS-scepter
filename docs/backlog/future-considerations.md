@@ -5,7 +5,7 @@
 > **not** committed work and **not** the apps menu.
 >
 > - Committed roadmap: `README.md` §7 (sops, disko, LUKS, lanzaboote, impermanence).
-> - Apps/features/hardening to consider installing: `docs/2026-06-21_recommendations.md`.
+> - Apps/features/hardening to consider installing: `docs/backlog/2026-06-21_recommendations.md`.
 > - This file: cross-cutting *structure/convention* questions (how the config is shaped),
 >   not "what to add."
 >

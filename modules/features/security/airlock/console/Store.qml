@@ -304,7 +304,7 @@ Singleton {
   }
 
   // The weekly pull's systemd unit, not a raw child: Nice=19 + idle IO, survives a
-  // console close (same reasoning as the bar widget, 08-09).
+  // console close (same reasoning as the bar widget, 2026-08-09).
   function runPull() {
     Quickshell.execDetached(["systemctl", "--user", "start", "airlock-pull.service"]);
     postAction.restart();

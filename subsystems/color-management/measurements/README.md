@@ -7,12 +7,12 @@ Raw instrument output from the Calibrite Display Pro HL, driven by ArgyllCMS
 measurements/<YYYY-MM-DD>/<display>/…
 ```
 
-ISO dates, because the whole point of these directories is chronology and `MM-DD-YY`
-(the convention for doc filenames in this repo) does not sort. `<display>` names the
-panel measured — `lg-dp3`, `macbook` — because the useful readings are comparisons
-between two displays taken in one sitting.
+Date-only directory name, per the global rule in `~/.claude/CLAUDE.md`: the parent
+already says these are measurements, so *when* is the only thing distinguishing two of
+them. `<display>` names the panel — `lg-dp3`, `macbook` — because the useful readings are
+comparisons between two displays taken in one sitting, and one session covers both.
 
-**Committed, unlike `security/outputs/`.** These files carry no paths and no PII, they
+**Committed, unlike `subsystems/security/outputs/`.** These files carry no paths and no PII, they
 are small, and they outlive the hardware: once the MacBook is sold its numbers exist
 nowhere else. That irreversibility is the reason this directory exists.
 

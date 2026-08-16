@@ -3,7 +3,7 @@
 _Snapshot: 2026-08-13. Status: PLANNED, no code yet. A talking head that administers this
 machine, announces what the other agents are doing, and gives the desktop a voice. Named for
 the Terran Adjutant, which is the reference the whole aesthetic is copied from. Sits beside
-Airlock (`security/plans/2026-08-08_os-update-security-plan.md`) rather than inside it: Airlock is a
+Airlock (`subsystems/security/plans/2026-08-08_os-update-security-plan.md`) rather than inside it: Airlock is a
 gate, the Adjutant is a presence, and the two meet at exactly one place (§7)._
 
 ## The question

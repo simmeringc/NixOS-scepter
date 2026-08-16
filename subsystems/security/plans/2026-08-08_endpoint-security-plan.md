@@ -9,7 +9,7 @@ Part 2 (`2026-08-08_os-update-security-plan.md`) is the update lifecycle, Part 3
 document's `user ≈ root` acceptance:** that reasoning holds for privilege and not for
 applications, since SSH keys, the sops age key and the password database are all
 readable without root. Companion to
-`../backups/2026-08-08_backup-encryption-plan.md` (which it amends in one place, see Layer 1).
+`../../backups/2026-08-08_backup-encryption-plan.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
 ## Verdict first
@@ -134,7 +134,7 @@ take the piecemeal subset the NixOS Hardening wiki now recommends, all of it fre
 - **Kept deliberately on:** unprivileged user namespaces (the browser sandbox,
   Podman, and Flatpak need them; disabling them is a net security regression),
   SMT, `mitigations=auto`, the default kernel, the default allocator.
-- **Firmware updates: moved to Part 2 (amended 08-08, same day).** fwupd is real
+- **Firmware updates: moved to Part 2 (amended 2026-08-08, same day).** fwupd is real
   endpoint security (UEFI CVEs), but it is an *update channel*, so it now rides
   the Airlock firmware channel in `2026-08-08_os-update-security-plan.md` (enabled at
   its U3, surfaced by `airlock pull`, applied only via the separate
@@ -205,7 +205,7 @@ equivalent exists, so we compose one from parts:
   any managed dotfile suddenly a real file?" a one-line daily check that catches
   the most common user-level persistence trick on Linux. Ships as a timer beside
   the verify timer.
-**The Objective-See ports (amended 08-08, same day).** The macOS tooling this
+**The Objective-See ports (amended 2026-08-08, same day).** The macOS tooling this
 user ran (Objective-See's suite) maps onto this layer, and three of its
 paradigms are adopted as first-class deliverables:
 
@@ -388,7 +388,7 @@ Phases 1-5).
   in flight, not a new module.
 - **Phase 1, free hardening (LANDED):** `security/hardening.nix` (sysctls, params,
   blacklist, protectKernelImage) and `security/store-verify.nix` (verify timer +
-  the HM symlink-drift check). fwupd left this phase 08-08: it rides Part 2's
+  the HM symlink-drift check). fwupd left this phase 2026-08-08: it rides Part 2's
   Airlock firmware channel (U3) instead. REMAINING: reboot to apply kernel params;
   confirm the debugger and perf edges are livable.
 - **Phase 2, supply chain (LANDED):** `security/supply-chain.nix` (mkForce-pinned

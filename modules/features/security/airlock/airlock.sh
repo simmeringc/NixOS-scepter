@@ -66,11 +66,11 @@ _airlock_load_config() {
   : "${REPO:=$HOME/nixos}"
   : "${HOST:=nixos}"
   : "${MAIN:=main}"
-  : "${REPORT_DIR:=security/outputs/airlock}"
+  : "${REPORT_DIR:=subsystems/security/outputs/airlock}"
   : "${AGENT_ENABLED:=true}"
   : "${FIRMWARE_ENABLED:=true}"
   : "${UNKNOWN_DAYS:=30}"
-  : "${WHITELIST_REL:=security/outputs/airlock/whitelist.csv}"
+  : "${WHITELIST_REL:=subsystems/security/outputs/airlock/whitelist.csv}"
 }
 _airlock_load_config
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/airlock"

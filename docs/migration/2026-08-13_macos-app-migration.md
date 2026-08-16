@@ -838,7 +838,7 @@ p10k assumption here is POSIX-shaped, so switching the login shell is a migratio
 an install. **Fish** ✅ has the same trade-off with less upside. **Starship** ✅ only wins if
 you switch shells, since p10k is faster and configured; `carapace` ✅ pairs with nushell.
 
-Also worth adding: `just` ✅, flagged in the 06-21 doc and still unwired.
+Also worth adding: `just` ✅, flagged in the 2026-06-21 doc and still unwired.
 
 ---
 
@@ -894,7 +894,7 @@ with better tooling.
   a root-owned file. `helix` ✅ (no config needed) or `neovim` ✅.
 - ➕ **Git:** `dev/git.nix` has neither `delta` ✅ nor `difftastic` ✅. Also `gh` ✅,
   `gitui` ✅ beside lazygit ✅.
-- ➕ **Nix workflow, still unwired from the 06-21 doc:** `nh` ✅ (`programs.nh` ✅),
+- ➕ **Nix workflow, still unwired from the 2026-06-21 doc:** `nh` ✅ (`programs.nh` ✅),
   `nix-output-monitor` ✅, `comma` ✅ + `nix-index` ✅, `nix-tree` ✅ and `nix-du` ✅.
 - ➕ **Nix authoring**, which this repo does constantly and has none of: `nix-init` ✅ and
   `nurl` ✅ (generate a package from a URL), `nix-update` ✅, `manix` ✅ (search options and
@@ -938,7 +938,7 @@ Current ✅: Thunar (volman, archive plugin, tumbler, gvfs), Filelight, gdu.
   the same trash Thunar uses.
 - Alternative file managers: `kdePackages.dolphin` ✅ is the most capable on any platform
   (split panes, tabs, embedded terminal, real search). `nautilus` ✅ GNOME-native. TUI:
-  `yazi` ✅ (removed here in the 08-26 pass), `superfile` ✅. `spacedrive` ✅ is early.
+  `yazi` ✅ (removed here in the August 2026 pass), `superfile` ✅. `spacedrive` ✅ is early.
 - On ext4, `duperemove` ✅ and `compsize` ✅ do not apply; they are btrfs tools. See §2.2.
 
 ### 19.3 Disks and media
@@ -1025,7 +1025,7 @@ gaming rig): `colmena` ✅ or `deploy-rs` ✅ become necessary the moment host n
 Neither matters today, both are worth knowing about before the second machine, because the
 choice shapes how `mkHost` evolves.
 
-Still open from the 06-21 doc: `linuxPackages_zen` ✅ or `linuxPackages_xanmod` ✅ for desktop
+Still open from the 2026-06-21 doc: `linuxPackages_zen` ✅ or `linuxPackages_xanmod` ✅ for desktop
 interactivity under load, and `scx` ✅ for pluggable schedulers.
 
 ---
@@ -1063,7 +1063,7 @@ macOS Screen Sharing has no answer in this config, and you are planning a Window
 `security.pam.u2f` for login and sudo 2FA (this is also the §15 biometrics gap).
 `veracrypt` ✅ for encrypted containers until LUKS lands. `wireshark` ✅, `nmap` ✅,
 `termshark` ✅, `mtr` ✅, `iperf3` ✅ for network work. `vulnix` ✅ and `lynis` ✅ were in the
-06-21 doc and neither is wired. `firejail` ✅ to sandbox individual risky applications.
+2026-06-21 doc and neither is wired. `firejail` ✅ to sandbox individual risky applications.
 
 ---
 
@@ -1096,7 +1096,7 @@ The genuine gaps:
 - ➕ **The markdown style rules are enforced by hand.** §6 bans em dashes, §6.1 caps README
   lines at 120 characters. Both are two lines of `rg` in a pre-commit hook beside the existing
   gitleaks gate, or `markdownlint-cli2` ✅ with a custom rule. `pre-commit` ✅ and
-  `git-hooks.nix` were in the 06-21 doc and are still unwired, and `.githooks/` already exists
+  `git-hooks.nix` were in the 2026-06-21 doc and are still unwired, and `.githooks/` already exists
   to hang them off.
 
 Also useful in the dev shell: `shellcheck` ✅ and `shfmt` ✅ directly (for editing scripts
@@ -1172,7 +1172,7 @@ Claude does that better anyway.
 ### Local AI on the idle 5080
 
 `ollama` ✅ (`services.ollama` ✅ with `acceleration = "cuda"`), `open-webui` ✅, `lmstudio` ✅,
-`aichat` ✅. Flagged in the 06-21 doc and still unwired.
+`aichat` ✅. Flagged in the 2026-06-21 doc and still unwired.
 
 ### Gaming beyond Steam
 

@@ -107,7 +107,7 @@ enters an agent's context, and let the tools see what they need to.
 ### Findings are PII even when redacted
 
 Scan output names paths, and paths carry client names, a legal-evidence directory, and
-personal folder names. This repo is public. `security/outputs/` therefore gitignores run
+personal folder names. This repo is public. `subsystems/security/outputs/` therefore gitignores run
 contents and commits only a path-free `SUMMARY.md` per run. Note the gitignore shape:
 excluding `*/` stops git descending into the directory at all, so the `!*/SUMMARY.md`
 re-include silently fails. Exclude `*/*`.
@@ -361,7 +361,7 @@ nicety, when a stage can run for an hour.
    approved entries to their destination (instant, same filesystem), normalizes NFD
    to NFC with `convmv`, deletes `._*` and `.DS_Store`, reports case collisions rather
    than silently clobbering, keeps exec bits off outside approved code batches, and
-   writes the batch report to `security/outputs/airlock/ingest/<batch>.md`, committed and
+   writes the batch report to `subsystems/security/outputs/airlock/ingest/<batch>.md`, committed and
    reviewable exactly like an update candidate. Quarantined clusters stay in staging.
 9. **Verify, then delete the source.** Re-hash the promoted tree against the manifest
    and report any mismatch. Only after this passes is the Mac copy safe to delete, and

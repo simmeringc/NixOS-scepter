@@ -1,4 +1,4 @@
-// backup-status: ambient health for the backup layer (docs/backups/2026-08-08_backup-encryption-plan.md).
+// backup-status: ambient health for the backup layer (subsystems/backups/2026-08-08_backup-encryption-plan.md).
 // A 60s systemd poll answers three questions: is the rclone media mount up (user unit),
 // when did each restic job (system units home/documents) last finish, and did it succeed.
 // Everything is read via `systemctl show`, so the plugin needs no privileges and no state;

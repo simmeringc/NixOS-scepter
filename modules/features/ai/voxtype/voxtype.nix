@@ -102,7 +102,7 @@
         #  - osd-late-monitor-height: recompute the bottom-center margin on every show
         #    instead of once at build. At cold-boot login GDK can report no monitors
         #    yet, so the one-shot query fell back to assuming a 1080-tall screen and
-        #    parked the overlay mid-screen for the whole session. Amended 08-09: the
+        #    parked the overlay mid-screen for the whole session. Amended 2026-08-09: the
         #    query also skips Virtual-* connectors and takes the tallest remaining
         #    monitor; GDK's list is connection-ordered, and once the vkms parking
         #    output (niri-desktops) exists it can sort first, so the recompute kept

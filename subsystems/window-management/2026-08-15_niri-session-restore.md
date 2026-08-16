@@ -157,7 +157,7 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
 
 1. **Reboot and watch the login restore.** The one unproven step. Worth having
    `journalctl --user -u wslayout-session-restore.service` ready on the first try.
-2. **Godot exited during the 08-14 session and nobody knows why.** It was alive after the
+2. **Godot exited during the 2026-08-14 session and nobody knows why.** It was alive after the
    size repair pass and gone by the next snapshot; nothing in this code closes windows,
    and the repair skipped Godot by name. Still not running as of this snapshot. If it
    recurs on a desktop switch or a size change, that is a real lead and this note is the
@@ -171,6 +171,6 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
    default and what `config.kdl` uses today. A `gaps` line added to `layout {}` there must
    be mirrored in `wslayout.sh`, and the comment at that constant says so.
 
-Adjacent and unstarted: `docs/2026-08-14_niri-workspace-improvements.md` covers making lanes
+Adjacent and unstarted: `subsystems/window-management/2026-08-14_niri-workspace-improvements.md` covers making lanes
 deliberate (walk limits, `Hyper+N`). Nothing here depends on it and it does not depend on
 this.

@@ -1,4 +1,4 @@
-# Airlock (update security plan Part 2, security/plans/2026-08-08_os-update-security-plan.md):
+# Airlock (update security plan Part 2, subsystems/security/plans/2026-08-08_os-update-security-plan.md):
 # the update lifecycle. Nothing on this system updates itself; the OS changes at exactly
 # one moment, the flake.lock bump, and Airlock is the vetting gate in front of it:
 # weekly candidate branches (build-not-switch), nvd/nix-diff manifest, vulnxscan CVE
@@ -106,7 +106,7 @@
             default = 7;
             description = ''
               Quarantine days for the trusted, heavily-watched inputs. 7 by decision
-              (plan, 08-08): documented worm yank-latency is hours to days, so a week
+              (plan, 2026-08-08): documented worm yank-latency is hours to days, so a week
               keeps nearly all the protection at half the staleness.
             '';
           };
@@ -150,10 +150,10 @@
         # a host without some sibling module still evaluates).
         environment.etc."airlock/config.json".text = builtins.toJSON {
           inherit (cfg) flakeHost mainBranch;
-          reportDir = "security/outputs/airlock";
+          reportDir = "subsystems/security/outputs/airlock";
           agent = cfg.agent.enable;
           firmware = cfg.firmware.enable; # gates the CLI's fwupd queries (the client binary is always in its closure)
-          whitelist = "security/outputs/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
+          whitelist = "subsystems/security/outputs/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
           quarantine = {
             unknownDays = cfg.quarantine.unknownDays;
             inputs =
@@ -196,7 +196,7 @@
         };
 
         # The firmware channel's daemon. Moved here from Part 1 Phase 1 (amended
-        # 08-08): fwupd is an update channel, so it rides the Airlock doors.
+        # 2026-08-08): fwupd is an update channel, so it rides the Airlock doors.
         services.fwupd.enable = cfg.firmware.enable;
       };
     };

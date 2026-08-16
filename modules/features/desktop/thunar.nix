@@ -1,7 +1,7 @@
 # Thunar (XFCE): the GUI file manager for graphical hosts. niri pulls in no desktop
 # environment and GNOME's Nautilus left with it, so this is the standalone file manager
 # (the terminal yazi that used to cover keyboard-driven file work was removed in the
-# 08-26 simplification pass).
+# August 2026 simplification pass).
 #
 # Uses the programs.thunar NixOS module (prefer-a-module over a bare package, README.md §6.3):
 # a file manager is only useful with its supporting daemons, which a lone `pkgs.thunar` would

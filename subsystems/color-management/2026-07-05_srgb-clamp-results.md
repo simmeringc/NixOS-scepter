@@ -294,8 +294,8 @@ In rough priority order:
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
-| `color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
-| `color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions. |
+| `subsystems/color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
+| `subsystems/color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions. |
 
 ---
 
@@ -818,7 +818,7 @@ cannot deliver, and it is independent of whether the clamp ever comes back.
 
 ### §14.5 Where the numbers go
 
-Raw instrument output goes in `color-management/measurements/<YYYY-MM-DD>/<display>/`
+Raw instrument output goes in `subsystems/color-management/measurements/<YYYY-MM-DD>/<display>/`
 (committed — it outlives the Mac), summarised here as §14.6 with the comparison and the
 ΔE table. See that directory's README for the per-session conventions, in particular the
 `NOTES.md` recording meter, correction, and display settings: a reading without its

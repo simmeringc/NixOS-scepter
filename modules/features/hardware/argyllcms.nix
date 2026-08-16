@@ -31,7 +31,7 @@
       # device they ship under it is a colour instrument this CLI exists to drive,
       # so naming a product buys nothing. Pinning one would be a landmine: the i1d3
       # family is 0765:5020, but whether the Display Pro HL reuses that product ID
-      # is UNCONFIRMED, and color-management/srgb-clamp-results §14.2 calls a
+      # is UNCONFIRMED, and subsystems/color-management/srgb-clamp-results §14.2 calls a
       # different ID the most likely outcome. A wrong ID here fails silently, as a
       # permission error on the first spotread rather than at build time. Record the
       # real pair in §14.2 once the meter is plugged in and lsusb reports it.

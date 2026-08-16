@@ -49,7 +49,7 @@ Enumerated honestly, with control status:
 | Dev package managers | npm/pnpm/pip/cargo pulling into projects | Part 1 Layer 5 (ignore-scripts, release-age cooldown, lockfiles) |
 | Pinned third-party fetches | fetchFromGitHub/fetchurl with hash (Noctalia plugins, Buzz .deb) | frozen by hash; changes only when we bump the hash. Rides this plan's review lane |
 | Browser + extensions | Chrome auto-updates itself is off (it is nixpkgs-pinned here), but **extensions auto-update from the Chrome Web Store** | residual accepted channel; mitigation is a minimal extension list (today: Bitwarden only). Extension additions are config changes and get reviewed as such |
-| Firmware | fwupd from LVFS | vendor-signed, deliberate `fwupdmgr update`; surfaced through Airlock (coupled 08-08, see the tool section and U3) |
+| Firmware | fwupd from LVFS | vendor-signed, deliberate `fwupdmgr update`; surfaced through Airlock (coupled 2026-08-08, see the tool section and U3) |
 | Binary caches | substituted builds | trust pinned to cache.nixos.org keys (Part 1 Layer 5); lock hashes verify content regardless |
 
 The first row is where nearly all bytes and nearly all risk arrive. Everything
@@ -72,7 +72,7 @@ Every element of that maps onto Nix-native machinery, most of it already present
 | Scan on update, known CVEs "and other stuff" | sbomnix generates an SBOM from the candidate closure; vulnxscan aggregates **vulnix + grype + osv-scanner** over it (three independent feeds; all four tools verified in nixpkgs today) |
 | Release notes into a DB | a per-candidate report file committed to the update branch: `nvd diff` version manifest, input revision ranges, changelog links, scan output, triage. Git history of reports is the DB |
 | TUI to review and accept | **Airlock** (the tool section below): tray icon, review panel, Run-updates and Apply buttons, backed by a CLI that owns the pipeline. The pull request and committed report remain the underlying record; the GUI is the daily face |
-| Quarantine per SBOM, default 14 days | quarantine per **flake input** (the Nix-shaped unit), policy table below; default chosen here is **7 days** (decision 08-08); the candidate branch must age out before apply |
+| Quarantine per SBOM, default 14 days | quarantine per **flake input** (the Nix-shaped unit), policy table below; default chosen here is **7 days** (decision 2026-08-08); the candidate branch must age out before apply |
 | Day-14 recheck against multiple APIs | the apply gate reruns vulnxscan at quarantine end: CVE feeds move, and what was clean at day 0 may be flagged by day 7. That delta is the entire point of quarantine |
 | Old versions kept to cycle +2 | generations + git: every previous system remains a boot-menu entry until pruned, and every previous lock is one `git checkout` away. Strictly stronger than +2 |
 
@@ -127,7 +127,7 @@ One cycle, end to end:
 | Input class | Quarantine | Reasoning |
 |---|---|---|
 | This repo's own files | none | our code, reviewed at commit time |
-| nixpkgs, home-manager, flake-parts, import-tree | 7 days (was 14 at first writing; tightened to 7 by decision, 08-08: the documented worm yank-latency is hours to days, so 7 keeps nearly all of the protection at half the staleness) | large, heavily-watched projects; the window lets the ecosystem catch what scanners cannot |
+| nixpkgs, home-manager, flake-parts, import-tree | 7 days (was 14 at first writing; tightened to 7 by decision, 2026-08-08: the documented worm yank-latency is hours to days, so 7 keeps nearly all of the protection at half the staleness) | large, heavily-watched projects; the window lets the ecosystem catch what scanners cannot |
 | Third-party app flakes and pinned-hash fetches (Noctalia plugins, Buzz .deb, future inputs) | 30 days, plus actually reading the upstream diff | small projects, few eyes, the AUR-attack shape from Part 1's threat model |
 | Security expedite lane | same day, after scan + report review | see below |
 
@@ -165,7 +165,7 @@ and the inner door opens only on a deliberate press.
   reports). A small local index (SQLite) caches what the GUI needs to render
   fast: package deltas, release notes, scan and agent verdicts, clock
   deadlines. It is rebuildable from git; losing it loses nothing.
-  _As built (08-09): the index is a JSON sidecar committed beside each report
+  _As built (2026-08-09): the index is a JSON sidecar committed beside each report
   (`report_<date>.json`), read via `git show`; the rebuildable-from-git property
   holds by construction and there is no local database to lose. SQLite returns
   only if candidate volume ever makes `git show` slow, which one box will not._
@@ -176,7 +176,7 @@ and the inner door opens only on a deliberate press.
   curl-pipes in build phases. Verdict and reasoning go into the report. The
   division of labor: CVE feeds catch the known, the agent hunts the anomalous,
   and the 7 days let the world catch what both miss.
-- **Firmware channel (coupled 08-08).** fwupd rides inside Airlock as a second
+- **Firmware channel (coupled 2026-08-08).** fwupd rides inside Airlock as a second
   door, never a second pipeline: `airlock pull` also runs `fwupdmgr refresh` +
   `get-updates` and folds pending firmware into the report; `airlock status`
   shows it beside the input clocks; `airlock apply` never touches it. Firmware
@@ -311,7 +311,7 @@ Remaining after landing (live verification, no code): the first real `airlock pu
 end to end (vulnxscan feed downloads, the agent pass, the branch push), the widget
 appearing in the bar after a shell restart, the timer firing on its weekly schedule,
 and, at the first apply, the merge-gate rescan and switch. The vulnxscan
-false-positive whitelist (`security/outputs/airlock/whitelist.csv`) starts absent and
+false-positive whitelist (`subsystems/security/outputs/airlock/whitelist.csv`) starts absent and
 gets created the first time the scanners over-report.
 
 **Verified 2026-08-09:** the weekly timer fired and the first real pull ran end to end,
@@ -320,7 +320,7 @@ eyedropper buildEnv collision from a half-committed module move on main, not
 upstream), the agent triage correctly refused to call unvetted churn routine
 (`VERDICT: review`, with the observation that a rebuilt candidate deserves a fresh
 clock), and discard + re-pull produced a green candidate: build=ok, agent=routine,
-7d quarantine, apply opens 08-16. Still unexercised: the first apply's merge-gate
+7d quarantine, apply opens 2026-08-16. Still unexercised: the first apply's merge-gate
 rescan and switch.
 
 **2026-08-09, the suite console (user decision): Airlock now names the WHOLE security

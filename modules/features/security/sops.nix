@@ -2,7 +2,7 @@
 # into /run/secrets at activation. Consumers (restic.nix, rclone-media.nix) declare
 # their own sops.secrets.* entries; this file only wires the machinery. Landed ahead
 # of README.md §7's disko step, deliberately: backups need credentials, and backups
-# must predate the disk-wipe reinstall. See docs/backups/2026-08-08_backup-encryption-plan.md.
+# must predate the disk-wipe reinstall. See subsystems/backups/2026-08-08_backup-encryption-plan.md.
 {
   flake.modules.nixos.sops =
     { config, lib, ... }:
