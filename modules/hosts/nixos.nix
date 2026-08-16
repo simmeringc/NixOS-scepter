@@ -57,6 +57,13 @@
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
+        # The Windows disk belongs to Windows and is never mounted from here. ntfs3
+        # ignores NTFS ACLs, so mounting it would hand anything running as the user the
+        # registry hives and every Windows profile. Hiding it by disk serial also covers
+        # its ESP and recovery partitions. The WD Blue and the T7 Shield are separate
+        # physical disks and stay mountable; do not "simplify" this into an ntfs rule.
+        my.security.hiddenDisks = [ "TPBF2503310120100275" ]; # T-FORCE TM8FPZ002T (dual-boot Windows)
+
         # Update security, Part 2 (docs/security/update-security-plan_08-08-26.md):
         # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
         # (build-not-switch), scans and triages it; apply is always a deliberate
