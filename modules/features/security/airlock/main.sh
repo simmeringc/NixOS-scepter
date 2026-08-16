@@ -4,7 +4,7 @@
 
 usage() {
   cat <<'EOF'
-airlock: the security suite console (docs/security/, both plans)
+airlock: the security suite console (security/, both plans)
 
 update pipeline (Part 2):
   airlock pull [--notify]            candidate branch: update, build, scan, triage

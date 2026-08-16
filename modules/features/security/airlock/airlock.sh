@@ -18,7 +18,7 @@
 #                   rollback cannot roll back a BIOS, so this never shares apply.
 #
 # State model: git is the source of truth. Candidates are branches off the main branch,
-# each carrying its flake.lock bump plus report_<date>.{md,json} under docs/security/
+# each carrying its flake.lock bump plus report_<date>.{md,json} under security/
 # airlock/. status/report/apply read the branch via `git show` without touching the
 # working tree; pull works in a throwaway `git worktree` so concurrent sessions in the
 # repo are never disturbed. The JSON sidecar is the machine-readable index (the plan's
@@ -66,11 +66,11 @@ _airlock_load_config() {
   : "${REPO:=$HOME/nixos}"
   : "${HOST:=nixos}"
   : "${MAIN:=main}"
-  : "${REPORT_DIR:=docs/security/airlock}"
+  : "${REPORT_DIR:=security/outputs/airlock}"
   : "${AGENT_ENABLED:=true}"
   : "${FIRMWARE_ENABLED:=true}"
   : "${UNKNOWN_DAYS:=30}"
-  : "${WHITELIST_REL:=docs/security/airlock/whitelist.csv}"
+  : "${WHITELIST_REL:=security/outputs/airlock/whitelist.csv}"
 }
 _airlock_load_config
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/airlock"

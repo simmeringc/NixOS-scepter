@@ -80,8 +80,11 @@ options namespace yields composable, movable, reusable building blocks.
 ├── flake.lock
 ├── nix_init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── docs/                      # supplementary writeups, plus adjutant/, backups/, security/, srgb/ subfolders.
+├── docs/                      # supplementary writeups, plus adjutant/, backups/, srgb/ subfolders.
 │                              #   See §11 for the full annotated list (single source, so this line stays true).
+├── security/                  # the security programme, top level because it is not commentary
+│   ├── plans/                 # the three security plans (parts 1-3); see §11
+│   └── outputs/               # scan and pipeline artifacts, one dated directory per run
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
@@ -125,7 +128,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
-│   │   ├── security/          # sops + the Airlock suite (see docs/security/ and §11)
+│   │   ├── security/          # sops + the Airlock suite (plans and outputs live in /security)
 │   │   └── storage/           # (planned) disko profiles, impermanence
 │   │
 │   └── hosts/                 # thin composers: one file per machine
@@ -799,7 +802,7 @@ measure-mouse-dpi --reference "MX Master"    # or name the one whose speed you l
 mouse-dpi-tool /dev/input/event12            # move that mouse a measured inch when prompted
 
 # Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
-# reserve it for emergencies (see docs/security/update-security-plan_08-08-26.md):
+# reserve it for emergencies (see security/plans/os-update-security-plan_08-08-26.md):
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
 
 # Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
@@ -867,9 +870,6 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider.
 - `docs/macos-app-migration_08-13-26.md`: macOS-to-Linux app and capability gap map (verdicts, packages, wiring).
 - `docs/backups/backup-encryption-plan_08-08-26.md`: the backup/encryption design (restic + rclone-crypt to B2).
-- `docs/security/endpoint-security-plan_08-08-26.md`: security plan part 1, the endpoint design.
-- `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
-- `docs/security/ingest-security-plan_08-11-26.md`: security plan part 3, the data ingest door (I0 + I2 landed).
 - `docs/adjutant/adjutant-plan_08-13-26.md`: the Adjutant, a resident system AI (voice, face, mind) (planned).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
@@ -880,6 +880,20 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/font-improvements_08-15-26.md`: web UI font substitution, what shipped and what is left (partly done).
 - `docs/srgb/srgb-color-management_06-22-26.md`: design doc for the wide-gamut sRGB clamp.
 - `docs/srgb/srgb-color-management-results_07-05-26.md`: results and handoff for the clamp.
+
+### The security programme (`security/`)
+
+Top level rather than under `docs/`, because these are not commentary on the config:
+the plans define what the security modules must do, and the outputs are evidence about
+this machine. Both are read and written by the tooling, not just by humans.
+
+- `security/plans/endpoint-security-plan_08-08-26.md`: part 1, the endpoint posture (threat model, layers 1-6).
+- `security/plans/os-update-security-plan_08-08-26.md`: part 2, the OS update lifecycle (Airlock).
+- `security/plans/ingest-security-plan_08-11-26.md`: part 3, the data ingest door (I0 + I2 landed).
+- `security/outputs/<YYYY-MM-DD>/`: one directory per scan run. ISO dates, so they sort.
+  Contents are gitignored: findings carry corpus paths, and corpus paths are PII in a
+  public repo. Each run's `SUMMARY.md` is path-free and is the only committed artifact.
+- `security/outputs/airlock/`: the update pipeline's own committed candidate reviews.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 

@@ -37,7 +37,7 @@
         # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
         my.security.sops.enable = true;
 
-        # Endpoint security, Part 1 (docs/security/endpoint-security-plan_08-08-26.md).
+        # Endpoint security, Part 1 (security/plans/endpoint-security-plan_08-08-26.md).
         # All land in SAFE starting states: opensnitch fail-open (visibility), usbguard
         # observe (blocks nothing). Kernel-param hardening applies on the next reboot.
         # Live-VERIFY items (need a running/rebooted session, none block the switch):
@@ -68,30 +68,43 @@
         # They hold data, never anything this machine should run in place.
         my.security.udisksMounts.noexec = true;
 
-        # Update security, Part 2 (docs/security/update-security-plan_08-08-26.md):
+        # Update security, Part 2 (security/plans/os-update-security-plan_08-08-26.md):
         # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
         # (build-not-switch), scans and triages it; apply is always a deliberate
         # `airlock apply` after the per-input quarantine (7d trusted / 30d unknown).
         # Also enables fwupd as the separate firmware door (airlock firmware-apply).
         my.security.airlock.enable = true;
 
-        # Ingest security, Part 3 (docs/security/ingest-security-plan_08-11-26.md):
+        # Ingest security, Part 3 (security/plans/ingest-security-plan_08-11-26.md):
         # the scanner toolchain and its sandbox (phases I0 + I2). The `airlock ingest`
         # pipeline itself (I1) is not built yet, so these are hand-callable building
         # blocks. canaryPaths is deliberately empty: a wrong entry hides a real leak,
         # so it stays unset until the planted-token paths are actually known.
         my.security.airlock.ingest.enable = true;
 
-        # Corpus policy for the macOS/Windows migration batch. Markdown and documents
-        # are out by decision: markdown cannot execute, and the documents are personal
-        # files whose only real risk (Office macros) is checked separately by olevba.
-        # The 01_archived path holds ~23.6k extensionless mail files that no extension
-        # rule can catch; `file` magic found them, and mail is out of scope for this run.
+        # Corpus policy for the migration batch. The rule this encodes: scan CODE, never
+        # personal content. Everything that can execute or carry a credential stays in
+        # scope; everything that is a thing the operator wrote or received is out.
+        #
+        # Learned the hard way, three times: content exists in more formats than the
+        # obvious one. Excluding *.md left the same notes as .csv and .db beside them,
+        # and excluding *.eml left 23.6k extensionless mail that only `file` magic could
+        # see. Cut by tree as well as by extension, and verify with magic afterwards.
         my.security.airlock.ingest.skipPaths = [
+          # Authored and received content, by format.
           "(?i)\\.(md|markdown|txt|org)$"
           "(?i)\\.(pdf|docx?|xlsx?m?|pptx?|rtf|odt|pages|numbers)$"
           "(?i)\\.(mbox|enex|eml|pst|olm)$"
-          "/business/client/01_archived/"
+          "(?i)\\.(csv|db|sqlite3?|canvas|mdb)$"
+
+          # ... and by tree, because format rules alone kept missing it.
+          "/notes/archive/" # Evernote imports and backups, all pre-2025
+          "/Evernote/"
+          "/_resources/" # Evernote note attachments
+          "^/?documents/" # personal records
+          "^/?writing/" # Scrivener manuscripts
+          "/\\.trash/" # deleted notes are still notes
+          "/business/client/01_archived/" # ~23.6k extensionless mail files
         ];
 
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2

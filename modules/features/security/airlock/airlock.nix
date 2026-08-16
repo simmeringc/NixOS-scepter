@@ -1,4 +1,4 @@
-# Airlock (update security plan Part 2, docs/security/update-security-plan_08-08-26.md):
+# Airlock (update security plan Part 2, security/plans/os-update-security-plan_08-08-26.md):
 # the update lifecycle. Nothing on this system updates itself; the OS changes at exactly
 # one moment, the flake.lock bump, and Airlock is the vetting gate in front of it:
 # weekly candidate branches (build-not-switch), nvd/nix-diff manifest, vulnxscan CVE
@@ -150,10 +150,10 @@
         # a host without some sibling module still evaluates).
         environment.etc."airlock/config.json".text = builtins.toJSON {
           inherit (cfg) flakeHost mainBranch;
-          reportDir = "docs/security/airlock";
+          reportDir = "security/outputs/airlock";
           agent = cfg.agent.enable;
           firmware = cfg.firmware.enable; # gates the CLI's fwupd queries (the client binary is always in its closure)
-          whitelist = "docs/security/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
+          whitelist = "security/outputs/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
           quarantine = {
             unknownDays = cfg.quarantine.unknownDays;
             inputs =

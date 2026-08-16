@@ -1,7 +1,7 @@
 // Every explanation the console shows, in one place. The pages carry layout; this
 // carries meaning. Keeping the copy here means an info dot is one topic key at the
 // call site, the wording stays consistent across pages, and the reasoning from the
-// two plan documents survives in the tool instead of only in docs/security/.
+// two plan documents survives in the tool instead of only in security/.
 //
 // Each topic carries a title and a body. Blank lines separate paragraphs. No
 // markdown: this is rendered as plain text, so write it as prose, not as source.
