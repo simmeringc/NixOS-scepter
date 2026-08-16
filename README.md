@@ -869,6 +869,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/niri-workspace-improvements_08-14-26.md`: making lanes deliberate: walk limits and Hyper+N (planned).
 - `docs/niri-session-restore_08-15-26.md`: the session across a reboot and reopening a closed window; what Wayland cannot restore, and the sizing and matching traps.
 - `docs/gaming-keybind-isolation_08-13-26.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
+- `docs/font-improvements_08-15-26.md`: web UI font substitution, what shipped and what is left (partly done).
 - `docs/srgb/srgb-color-management_06-22-26.md`: design doc for the wide-gamut sRGB clamp.
 - `docs/srgb/srgb-color-management-results_07-05-26.md`: results and handoff for the clamp.
 
