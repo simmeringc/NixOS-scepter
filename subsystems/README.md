@@ -15,17 +15,24 @@ yet, which is what `adjutant/` is: a plan with no code under it.
 A module is a unit of implementation and moves freely. A subsystem is a unit of
 responsibility and changes name only when what the machine is responsible for changes.
 
-## What lives here rather than in `docs/`
+## What lives here, and what does not
 
 These are not commentary. The plans are specifications the modules are built against,
 the outputs and measurements are evidence about this specific hardware, and both are
 read and written by tooling rather than only by people — Airlock writes
 `security/outputs/airlock/` by name.
 
-The test for graduating a topic into this directory: **does the work outlive a single
-writeup?** When it accumulates a plan, then results, then evidence, and a reader needs
-the whole thread rather than one page, it belongs here. A snapshot read once stays in
-`docs/`.
+There are exactly three homes in this repo for prose, and every piece of writing belongs
+to one of them:
+
+- **`README.md`** — how the repo itself works. Maintained, undated, the source of truth.
+- **`subsystems/<name>/`** — the record of one subsystem, here.
+- **`backlog/`** — work not started, captured but not scheduled.
+
+The test for this directory: **does the work outlive a single writeup?** When it
+accumulates a plan, then results, then evidence, and a reader needs the whole thread
+rather than one page, it belongs here. If it has not started, it is backlog. If it
+explains the repo rather than the machine, it is the README.
 
 ## The six
 

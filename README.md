@@ -109,13 +109,13 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 ├── flake.lock
 ├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── docs/                      # commentary on the repo, one folder per topic:
-│   ├── backlog/               #   recommendations + future-considerations (living lists)
-│   └── migration/             #   the macOS-to-Linux app and capability gap map
+├── backlog/                   # candidate work, captured but deliberately not scheduled.
+│                              #   Apps to consider, architecture questions, the macOS gap
+│                              #   map. Nothing here is committed work; see §11.
 ├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
 │   │                          #   not its code: the plans specify what the modules must do
-│   │                          #   and the outputs are evidence about this machine, so it is
-│   │                          #   not commentary and not docs/. §11 has the annotated list.
+│   │                          #   and the outputs are evidence about this machine.
+│   │                          #   §11 has the annotated list.
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
@@ -464,7 +464,8 @@ context.** Treat them as part of the code, not decoration.
 1. **Open with a header comment** stating *what concern this file owns* and any
    non-obvious *why*. One to three lines for an ordinary module. A module with real
    landmines may run longer, but only for the whys that stop someone breaking it, and
-   never as narrative. If it wants paragraphs, it wants a `docs/` page and a §11 entry.
+   never as narrative. If it wants paragraphs, it wants a
+   `subsystems/` record and a §11 entry.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
@@ -496,33 +497,33 @@ context.** Treat them as part of the code, not decoration.
 7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
    comment describing a past state is a comment that is already wrong. Describe the
-   code as it is now. If the history matters, it belongs in `docs/`.
+   code as it is now. If the history matters, it belongs in that subsystem's record.
 
 **Maintenance rule:** a comment that no longer matches the code is a **bug**; fix it
 in the same edit that changes the code. Stale documentation is worse than none. When
 you add a staged feature (disko/sops/etc.), document *why it's disabled* and *what
 enabling it depends on*, right at the toggle.
 
-**Keep this README and `docs/` in sync with the repo (required).** The README is the
+**Keep this README and `subsystems/` in sync with the repo (required).** The README is the
 source of truth; treat updating it as part of the change, not an afterthought. In the
 **same commit** that changes the repo, update every place that now disagrees with reality:
 
 - **Structural changes** (a new flake output, a new feature area or concern folder, a
   moved/renamed/deleted file, a new `my.*` option, a new convention, a new command) **must**
   be reflected in the affected sections: the §4 layout tree, the relevant §5 mechanics, §9
-  commands, §11 deep-dive list, and any `docs/` writeup that describes that area. The
+  commands, §11 deep-dive list, and any `subsystems/` record covering that area. The
   standalone `homeConfigurations` work (§5.4) is the worked example: it touched §4, §5.4, §9,
   and the architecture page, all in one pass.
 - **The §4 tree is a tree, not a description.** A new file or folder adds a *line*: the
   path, and a label under 60 characters saying what it owns. Never append detail to an
   existing tree line. The detail belongs in that file's own header (rule 1 above), and
   duplicating it here is how this section grew to a single 9,000-character line. If a
-  concern genuinely needs explaining at length, it gets a `docs/` page and a §11 entry.
+  concern genuinely needs explaining at length, it gets a `subsystems/` record and a §11 entry.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
   option name, a path, a command, a default).
-- A README or `docs/` page that no longer matches the repo is a **bug**, the same as a
+- A README or `subsystems/` record that no longer matches the repo is a **bug**, the same as a
   stale comment. If a change genuinely affects nothing documented, that is fine; do not
   invent documentation, just keep what exists true.
 
@@ -552,8 +553,9 @@ by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
-Dated files here are everything under `subsystems/` and the writeups in `docs/`. Everything
-else — every module, this README, the living lists in `docs/backlog/` — is undated because it
+Dated files here are everything under `subsystems/`, plus the two dated lists in
+`backlog/`. Everything
+else — every module, this README, `backlog/future-considerations.md` — is undated because it
 is maintained rather than superseded. The two dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the
@@ -915,7 +917,7 @@ nix-store --optimise                               # one-off dedupe of the exist
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
    report failures with their output.
 7. Never edit a host's `hardware/<host>.nix` scan by hand or bump `stateVersion`.
-8. **Update this README and `docs/` in the same commit** whenever the change touches
+8. **Update this README and the affected `subsystems/` record in the same commit** whenever the change touches
    anything they describe, especially structural changes (§6.1). Stale docs are bugs.
 9. **Scan the staged diff for secrets before committing (§6).** Never commit tokens, keys,
    passwords, or credentials: the store is world-readable and this repo is public.
@@ -928,14 +930,14 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 One folder per subsystem, in the sense §4 defines it: one coherent piece of this machine
 owning a concern end to end. This directory is its *record*; the code is in
-`modules/features/`. Top level rather than under `docs/`, because these are not
+`modules/features/`. Top level, and not commentary: these are not
 commentary on the config: the plans specify what the modules must do, the outputs and
 measurements are evidence about this hardware, and both are read and written by tooling
 rather than only by people.
 
 A topic graduates here when the work outlives a single writeup — when it accumulates a
 plan, then results, then evidence, and a reader needs the whole thread rather than one
-page. Everything still in `docs/` is the other kind: a snapshot that is read once.
+page. Work not yet started is the other thing entirely, and lives in `backlog/`.
 
 - `subsystems/security/` — the endpoint security posture, in four parts.
   - `plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
@@ -972,15 +974,20 @@ page. Everything still in `docs/` is the other kind: a snapshot that is read onc
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what
   shipped and what is left (partly done).
 
-### In-repo deep dives (`docs/`)
+### The backlog (`backlog/`)
 
-Commentary, not load-bearing; this README is the source of truth. One folder per topic.
+Candidate work: captured so it is not lost, deliberately **not** scheduled. Nothing here
+is committed, and an item sitting untouched for months is the expected outcome rather
+than a missed deadline — which is why this is a backlog and not a to-do list. When an
+item is picked up and grows a plan, it leaves for `subsystems/`.
 
-- `docs/backlog/` — the two living lists, undated because they are maintained, not superseded.
-  - `2026-06-21_recommendations.md`: advisory backlog of apps/features/security to consider.
-  - `future-considerations.md`: architecture questions to revisit.
-- `docs/migration/2026-08-13_macos-app-migration.md`: macOS-to-Linux app and capability gap
-  map (verdicts, packages, wiring).
+- `2026-06-21_recommendations.md`: apps, tooling, and hardening to consider. Dated,
+  because it is a snapshot of what looked worth doing that day; done items are struck
+  through in place rather than deleted.
+- `2026-08-13_macos-app-migration.md`: the macOS-to-Linux app and capability gap map,
+  one section per application with a verdict, the Linux answer, and the wiring.
+- `future-considerations.md`: architecture and organization questions to revisit.
+  Undated, because it is maintained rather than superseded.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 

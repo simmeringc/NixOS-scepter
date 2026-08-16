@@ -234,4 +234,4 @@ shrinks the §6.1 sync burden that produced the drift in the first place.
 | Item | What / why |
 |---|---|
 | Parametrize the `mkHost` user | `mkHost` hardcodes `users.simmeringc.imports`. Fine while every machine belongs to the same user; a `user ? "simmeringc"` argument costs two lines now versus a refactor later. Deliberate simplicity is defensible; this records the trade-off. |
-| ~~ISO dates in `docs/` filenames~~ **DONE 2026-08-16** | Landed, and wider than this entry proposed: ISO is now the repo-wide rule for every date, in filenames, in prose, and in the generation labels `base/generations.nix` emits. All 20 dated docs renamed with their cross-references. The rule lives in the global `CLAUDE.md`, not just here. |
+| ~~ISO dates in doc filenames~~ **DONE 2026-08-16** | Landed, and wider than this entry proposed: ISO is now the repo-wide rule for every date, in filenames, in prose, and in the generation labels `base/generations.nix` emits. All 20 dated docs renamed with their cross-references. The rule lives in the global `CLAUDE.md`, not just here. |
