@@ -1,4 +1,4 @@
-# font-improvements_08-15-26.md: what the browser actually gets
+# 2026-08-15_font-improvements.md: what the browser actually gets
 
 _Snapshot: 2026-08-15. Status: item 0 SHIPPED (`cd7200c`). Items 1 to 6 are PLANNED, no
 code. Item 1 is a regression that ships alongside item 0 and should land first. Subject:

@@ -86,7 +86,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   ├── plans/                 # the four security plans (parts 1-4); see §11
 │   └── outputs/               # scan and pipeline artifacts, one dated directory per run
 ├── color-management/          # the display colour programme, top level for the same reason
-│   ├── srgb-clamp-*.md        # the clamp's design doc and its running results log; see §11
+│   ├── 2026-*_srgb-clamp-*.md # the clamp's design doc and its running results log; see §11
 │   └── measurements/          # colorimeter readings, one dated directory per session
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
@@ -459,7 +459,7 @@ context.** Treat them as part of the code, not decoration.
 6. **Point to the readme for cross-cutting context.** Reference sections like
    `# see README.md §7` rather than re-explaining the staged rollout in each file.
 
-7. **Keep history in git, not in comments.** No dates, no "landed 08-08-26", no
+7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
    comment describing a past state is a comment that is already wrong. Describe the
    code as it is now. If the history matters, it belongs in `docs/`.
@@ -545,7 +545,7 @@ the code is.
   the tool. The genre folders are the model (`browsers/`, `comms/`, `production/`: one
   independent tool per file), and `monitoring/` follows it (`btop.nix`, `nvtop.nix`,
   `lm-sensors.nix`, `bandwhich.nix`, one independent TUI apiece). The old catch-all
-  `apps/` bucket is retired (08-08-26): a new GUI app starts in the genre folder it
+  `apps/` bucket is retired (2026-08-08): a new GUI app starts in the genre folder it
   belongs to (`browsers/`, `passwords/`, `comms/`, `media/`, `notes/`, ...), creating a
   new genre folder if none fits. Do not recreate a miscellaneous bucket. Group several
   tools into one file *only* when they form one
@@ -735,7 +735,7 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    declarative partitioning and *proves* the config is truly reproducible.
 4. **Secrets (`sops-nix`). LANDED 2026-08-08, deliberately ahead of step 3**, with a
    standalone age key instead of one derived from the SSH host key: the backup layer
-   (restic + rclone, `docs/backups/backup-encryption-plan_08-08-26.md`) needs credentials
+   (restic + rclone, `docs/backups/2026-08-08_backup-encryption-plan.md`) needs credentials
    *before* the step 3 disk wipe, and the key guarding the backups must survive that
    reinstall (a host-key-derived key would not).
 5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
@@ -831,7 +831,7 @@ measure-mouse-dpi --reference "MX Master"    # or name the one whose speed you l
 mouse-dpi-tool /dev/input/event12            # move that mouse a measured inch when prompted
 
 # Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
-# reserve it for emergencies (see security/plans/os-update-security-plan_08-08-26.md):
+# reserve it for emergencies (see security/plans/2026-08-08_os-update-security-plan.md):
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
 
 # Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
@@ -892,21 +892,21 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 Supplementary, not load-bearing; this README is the source of truth.
 
-- `docs/architecture_06-21-26.html`: rendered architecture overview.
-- `docs/dendritic-migration_06-21-26.html`: the migration writeup (inline `configuration.nix` to dendritic).
-- `docs/profiling-before-after_06-21-26.html`: build/eval profiling around the refactor.
-- `docs/implementation-review_07-05-26.html`: rendered review of the Jul 4-5 2026 work.
-- `docs/recommendations_06-21-26.md`: advisory backlog of apps/features/security to consider.
-- `docs/macos-app-migration_08-13-26.md`: macOS-to-Linux app and capability gap map (verdicts, packages, wiring).
-- `docs/backups/backup-encryption-plan_08-08-26.md`: the backup/encryption design (restic + rclone-crypt to B2).
-- `docs/adjutant/adjutant-plan_08-13-26.md`: the Adjutant, a resident system AI (voice, face, mind) (planned).
+- `docs/2026-06-21_architecture.html`: rendered architecture overview.
+- `docs/2026-06-21_dendritic-migration.html`: the migration writeup (inline `configuration.nix` to dendritic).
+- `docs/2026-06-21_profiling-before-after.html`: build/eval profiling around the refactor.
+- `docs/2026-07-05_implementation-review.html`: rendered review of the Jul 4-5 2026 work.
+- `docs/2026-06-21_recommendations.md`: advisory backlog of apps/features/security to consider.
+- `docs/2026-08-13_macos-app-migration.md`: macOS-to-Linux app and capability gap map (verdicts, packages, wiring).
+- `docs/backups/2026-08-08_backup-encryption-plan.md`: the backup/encryption design (restic + rclone-crypt to B2).
+- `docs/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI (voice, face, mind) (planned).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
-- `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.
-- `docs/niri-desktop-performance_08-10-26.md`: desktop-switch latency and idle CPU, with the deferred items.
-- `docs/niri-workspace-improvements_08-14-26.md`: making lanes deliberate: walk limits and Hyper+N (planned).
-- `docs/niri-session-restore_08-15-26.md`: the session across a reboot and reopening a closed window; what Wayland cannot restore, and the sizing and matching traps.
-- `docs/gaming-keybind-isolation_08-13-26.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
-- `docs/font-improvements_08-15-26.md`: web UI font substitution, what shipped and what is left (partly done).
+- `docs/2026-06-22_niri-layout-experiments.md`: how-to for niri tabbed columns and `layout {}` tuning.
+- `docs/2026-08-10_niri-desktop-performance.md`: desktop-switch latency and idle CPU, with the deferred items.
+- `docs/2026-08-14_niri-workspace-improvements.md`: making lanes deliberate: walk limits and Hyper+N (planned).
+- `docs/2026-08-15_niri-session-restore.md`: the session across a reboot and reopening a closed window; what Wayland cannot restore, and the sizing and matching traps.
+- `docs/2026-08-13_gaming-keybind-isolation.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
+- `docs/2026-08-15_font-improvements.md`: web UI font substitution, what shipped and what is left (partly done).
 
 ### The security programme (`security/`)
 
@@ -914,10 +914,10 @@ Top level rather than under `docs/`, because these are not commentary on the con
 the plans define what the security modules must do, and the outputs are evidence about
 this machine. Both are read and written by the tooling, not just by humans.
 
-- `security/plans/endpoint-security-plan_08-08-26.md`: part 1, the endpoint posture (threat model, layers 1-6).
-- `security/plans/os-update-security-plan_08-08-26.md`: part 2, the OS update lifecycle (Airlock).
-- `security/plans/ingest-security-plan_08-11-26.md`: part 3, the data ingest door (I0 + I2 landed).
-- `security/plans/app-sandboxing-plan_08-16-26.md`: part 4, application confinement (planned; no sandboxing today).
+- `security/plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
+- `security/plans/2026-08-08_os-update-security-plan.md`: part 2, the OS update lifecycle (Airlock).
+- `security/plans/2026-08-11_ingest-security-plan.md`: part 3, the data ingest door (I0 + I2 landed).
+- `security/plans/2026-08-16_app-sandboxing-plan.md`: part 4, application confinement (planned; no sandboxing today).
 - `security/outputs/<YYYY-MM-DD>/`: one directory per scan run. ISO dates, so they sort.
   Contents are gitignored: findings carry corpus paths, and corpus paths are PII in a
   public repo. Each run's `SUMMARY.md` is path-free and is the only committed artifact.
@@ -925,16 +925,16 @@ this machine. Both are read and written by the tooling, not just by humans.
 
 ### The colour programme (`color-management/`)
 
-Top level for the same reason as `security/`, and it graduated out of `docs/` on 08-16-26
+Top level for the same reason as `security/`, and it graduated out of `docs/` on 2026-08-16
 once the colorimeter was bought. The docs specify what the clamp module must do, and the
 measurements are evidence about this hardware: instrument readings of the LG panel and of
 the MacBook that has been the reference for the whole effort and is being sold. Those
 numbers outlive both the config and the hardware, which is what makes them not commentary.
 
-- `color-management/srgb-clamp-design_06-22-26.md`: the design doc. Theory, panel
+- `color-management/2026-06-22_srgb-clamp-design.md`: the design doc. Theory, panel
   primaries, the compositor options, and the §8 gamut matrix derivation. Status lives in
   the results doc, not here.
-- `color-management/srgb-clamp-results_07-05-26.md`: the running log of the whole effort,
+- `color-management/2026-07-05_srgb-clamp-results.md`: the running log of the whole effort,
   appended to rather than rewritten. Built and verified at scanout (§1-§12), turned **off**
   2026-08-12 because one fixed CTM cannot keep wide-gamut content (§13), restarted 08-15
   around the meter and the MacBook deadline (§14). Read §13 then §14 for current truth.

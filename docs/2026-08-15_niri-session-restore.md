@@ -1,4 +1,4 @@
-# niri-session-restore_08-15-26.md: carrying the session across a reboot
+# 2026-08-15_niri-session-restore.md: carrying the session across a reboot
 
 _Snapshot: 2026-08-15. Status: LANDED and running, ONE THING UNVERIFIED. Seven commits
 (`d991e74`, `cd437b1`, `b0acd01`, then the fixes `384a2eb`, `87e64d0`, `735ac21`,
@@ -171,6 +171,6 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
    default and what `config.kdl` uses today. A `gaps` line added to `layout {}` there must
    be mirrored in `wslayout.sh`, and the comment at that constant says so.
 
-Adjacent and unstarted: `docs/niri-workspace-improvements_08-14-26.md` covers making lanes
+Adjacent and unstarted: `docs/2026-08-14_niri-workspace-improvements.md` covers making lanes
 deliberate (walk limits, `Hyper+N`). Nothing here depends on it and it does not depend on
 this.

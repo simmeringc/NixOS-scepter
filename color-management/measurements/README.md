@@ -24,6 +24,6 @@ Record per session, in the session directory:
   A reading without its conditions is not a measurement.
 - the raw `spotread` / `dispread` / `dispcal` output, unedited.
 
-What to capture and why is in `../srgb-clamp-results_07-05-26.md` §14.3. Summaries and
+What to capture and why is in `../2026-07-05_srgb-clamp-results.md` §14.3. Summaries and
 ΔE tables go back into that document as §14.6, not here — this directory holds evidence,
 not conclusions.

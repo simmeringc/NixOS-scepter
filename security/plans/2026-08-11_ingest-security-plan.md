@@ -1,10 +1,10 @@
-# ingest-security-plan_08-11-26.md: data ingest security plan (part 3)
+# 2026-08-11_ingest-security-plan.md: data ingest security plan (part 3)
 
 _Snapshot: 2026-08-11, revised 2026-08-16 after the first real run. Status: **I0 and I2
 IMPLEMENTED** (staging directory, scanner toolchain, sandbox); I1, I3, I4 unbuilt. Part 3
-of the security plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture),
-`os-update-security-plan_08-08-26.md` is Part 2 (the update lifecycle),
-`app-sandboxing-plan_08-16-26.md` is Part 4 (application confinement). This is the data
+of the security plan: `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
+`2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
+`2026-08-16_app-sandboxing-plan.md` is Part 4 (application confinement). This is the data
 lifecycle: how a personal file corpus is allowed onto this system. Part 2 built a door
 for third-party **code**; the same metaphor, tooling, and CLI now get a door for
 **data**. The occasion is the one-time migration, but the door outlives it._
@@ -577,9 +577,9 @@ peak requirement is one copy of the corpus plus a margin, against 734 GB free to
 
 ## Sources
 
-- Part 1 (`endpoint-security-plan_08-08-26.md`): the threat model, the skip table's
+- Part 1 (`2026-08-08_endpoint-security-plan.md`): the threat model, the skip table's
   ClamAV exception, the `user ≈ root` posture, and Layer 5's `ignore-scripts`.
-- Part 2 (`update-security-plan_08-08-26.md`): the door metaphor, the collectors →
+- Part 2 (`2026-08-08_os-update-security-plan.md`): the door metaphor, the collectors →
   agent → human-gate architecture, the `VERDICT:` contract, the JSON-sidecar state
   decision, and the console conventions this plan extends.
 - `rename(2)`: `EXDEV` across mount points, including bind mounts of the same

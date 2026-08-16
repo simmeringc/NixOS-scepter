@@ -45,7 +45,7 @@
 > resume with a stronger model.
 >
 > This doc is the handoff. It is the *results/retrospective* companion to the original
-> design doc [`srgb-clamp-design_06-22-26.md`](./srgb-clamp-design_06-22-26.md)
+> design doc [`2026-06-22_srgb-clamp-design.md`](./2026-06-22_srgb-clamp-design.md)
 > (which has the full theory, panel measurements, and the three candidate tracks). Read that
 > first for the "why"; read this for "what we actually did, what happened, and where to pick
 > up."
@@ -294,8 +294,8 @@ In rough priority order:
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
-| `color-management/srgb-clamp-design_06-22-26.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
-| `color-management/srgb-clamp-results_07-05-26.md` | This doc: results, retrospective, parking decision, resume instructions. |
+| `color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
+| `color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions. |
 
 ---
 

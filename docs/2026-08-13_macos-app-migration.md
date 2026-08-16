@@ -1,4 +1,4 @@
-# macos-app-migration_08-13-26.md: application and capability gap map for full-time Linux
+# 2026-08-13_macos-app-migration.md: application and capability gap map for full-time Linux
 
 _Snapshot: 2026-08-13._
 
@@ -7,7 +7,7 @@ _Snapshot: 2026-08-13._
 > rejected, and the Nix wiring needed.
 >
 > This is **advice, not committed work**, in the same spirit as
-> `recommendations_06-21-26.md`. The committed roadmap is still `README.md` §7.
+> `2026-06-21_recommendations.md`. The committed roadmap is still `README.md` §7.
 > Structural and convention questions live in `future-considerations.md`.
 >
 > **What "verified" means here.** Every package attribute and NixOS/Home Manager option

@@ -4,7 +4,7 @@
 # (services/backrest.nix, localhost:9898). Degrades gracefully while the backup layer
 # is scaffolded-disabled (shows a dim "off", never an error), so it ships enabled with
 # the niri desktop rather than waiting on Phase 0. See
-# docs/backups/backup-encryption-plan_08-08-26.md for the layer it watches.
+# docs/backups/2026-08-08_backup-encryption-plan.md for the layer it watches.
 #
 # Packaging mirrors niri-desktops/niri-desktops.nix exactly: authored config we
 # iterate on, so per-FILE out-of-store symlinks into a real plugin dir (Noctalia must

@@ -1,15 +1,15 @@
-# endpoint-security-plan_08-08-26.md: endpoint security plan
+# 2026-08-08_endpoint-security-plan.md: endpoint security plan
 
 _Snapshot: 2026-08-08. Status: Phases 1-5 IMPLEMENTED and building green in safe
 starting states (not yet `switch`-activated; see Execution phases for the runbook).
 Phase 0 pending B2; privacy dot + soak steps outstanding. Part 1 of the security plan;
-Part 2 (`os-update-security-plan_08-08-26.md`) is the update lifecycle, Part 3
-(`ingest-security-plan_08-11-26.md`) is the data lifecycle, and Part 4
-(`app-sandboxing-plan_08-16-26.md`) is application confinement. **Part 4 revisits this
+Part 2 (`2026-08-08_os-update-security-plan.md`) is the update lifecycle, Part 3
+(`2026-08-11_ingest-security-plan.md`) is the data lifecycle, and Part 4
+(`2026-08-16_app-sandboxing-plan.md`) is application confinement. **Part 4 revisits this
 document's `user ≈ root` acceptance:** that reasoning holds for privilege and not for
 applications, since SSH keys, the sops age key and the password database are all
 readable without root. Companion to
-`../backups/backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
+`../backups/2026-08-08_backup-encryption-plan.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
 ## Verdict first
@@ -136,7 +136,7 @@ take the piecemeal subset the NixOS Hardening wiki now recommends, all of it fre
   SMT, `mitigations=auto`, the default kernel, the default allocator.
 - **Firmware updates: moved to Part 2 (amended 08-08, same day).** fwupd is real
   endpoint security (UEFI CVEs), but it is an *update channel*, so it now rides
-  the Airlock firmware channel in `update-security-plan_08-08-26.md` (enabled at
+  the Airlock firmware channel in `2026-08-08_os-update-security-plan.md` (enabled at
   its U3, surfaced by `airlock pull`, applied only via the separate
   `firmware-apply` door). No longer a Phase 1 deliverable of this plan.
 - **Weekly `nix store verify --all` timer:** re-hashes every store path against the
@@ -273,14 +273,14 @@ desktop sandboxing frameworks. All of this is config, not daemons:
   rebuild cadence: on nixos-unstable, the flake update IS the browser security
   patch channel, which is one more reason the monthly-or-better cadence matters.
 
-_Amended 08-08-26, same day: this layer grew a Part 2._ The update lifecycle
+_Amended 2026-08-08, same day: this layer grew a Part 2._ The update lifecycle
 itself (how `flake.lock` bumps are built, scanned, quarantined, reviewed, and
-accepted) is now its own companion plan: `update-security-plan_08-08-26.md`. It
+accepted) is now its own companion plan: `2026-08-08_os-update-security-plan.md`. It
 supersedes the bare "monthly cadence" line above with a full pipeline.
 
 ## Layer 6: physical access: boot chain and USB
 
-_Amended 08-08-26, same day: this setup is intended to travel._ That changes two
+_Amended 2026-08-08, same day: this setup is intended to travel._ That changes two
 things. The boot chain (LUKS, TPM, lanzaboote) stops being an endgame nicety and
 becomes the most important pending item on the whole plan: a stolen unencrypted
 NVMe is game over regardless of every layer above, so backup plan Phase 3 should

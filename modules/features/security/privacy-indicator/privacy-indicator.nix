@@ -14,7 +14,7 @@
 # Cross-layer (README.md §5.3) and gated to niri like the other Noctalia pieces.
 #
 # The plugin id is `sc-privacy-dot`, prefixed on purpose, and this is the module that
-# learned why (08-10-26). Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's
+# learned why (2026-08-10). Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's
 # registry: this plugin shipped as `privacy-indicator`, the official registry has a
 # plugin of the same id, and Noctalia matched them, badged mine "Official" and offered
 # an Update that would have installed the Noctalia Team's plugin over it. Worse, once

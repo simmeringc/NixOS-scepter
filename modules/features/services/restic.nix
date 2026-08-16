@@ -1,7 +1,7 @@
 # Tier 1 backup: restic snapshots of the precious data (documents hourly, full home
 # nightly) to Backblaze B2, client-side encrypted, plus a monthly deep verify that
 # re-downloads a sample so the backup proves it restores. Credentials come from
-# security/sops.nix. Design and phasing: docs/backups/backup-encryption-plan_08-08-26.md.
+# security/sops.nix. Design and phasing: docs/backups/2026-08-08_backup-encryption-plan.md.
 # The bulk-media tier is deliberately NOT here (rclone-media.nix); restic only ever
 # sees what is really on local disk.
 {

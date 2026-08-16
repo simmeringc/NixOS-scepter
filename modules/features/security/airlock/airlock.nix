@@ -1,4 +1,4 @@
-# Airlock (update security plan Part 2, security/plans/os-update-security-plan_08-08-26.md):
+# Airlock (update security plan Part 2, security/plans/2026-08-08_os-update-security-plan.md):
 # the update lifecycle. Nothing on this system updates itself; the OS changes at exactly
 # one moment, the flake.lock bump, and Airlock is the vetting gate in front of it:
 # weekly candidate branches (build-not-switch), nvd/nix-diff manifest, vulnxscan CVE

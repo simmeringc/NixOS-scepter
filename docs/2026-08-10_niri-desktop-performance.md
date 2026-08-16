@@ -1,4 +1,4 @@
-# niri-desktop-performance_08-10-26.md: desktop switching latency and idle CPU
+# 2026-08-10_niri-desktop-performance.md: desktop switching latency and idle CPU
 
 _Snapshot: 2026-08-10. Status: one fix LANDED (`5d07322`, the post-switch settle cut
 from 400ms to 150ms). Two items CLOSED by decision, not by code: the wheel cooldown

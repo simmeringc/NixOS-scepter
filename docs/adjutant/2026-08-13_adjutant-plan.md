@@ -1,9 +1,9 @@
-# adjutant-plan_08-13-26.md: the Adjutant, a resident system AI
+# 2026-08-13_adjutant-plan.md: the Adjutant, a resident system AI
 
 _Snapshot: 2026-08-13. Status: PLANNED, no code yet. A talking head that administers this
 machine, announces what the other agents are doing, and gives the desktop a voice. Named for
 the Terran Adjutant, which is the reference the whole aesthetic is copied from. Sits beside
-Airlock (`security/plans/os-update-security-plan_08-08-26.md`) rather than inside it: Airlock is a
+Airlock (`security/plans/2026-08-08_os-update-security-plan.md`) rather than inside it: Airlock is a
 gate, the Adjutant is a presence, and the two meet at exactly one place (§7)._
 
 ## The question

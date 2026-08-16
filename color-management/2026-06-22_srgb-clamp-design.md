@@ -5,7 +5,7 @@
 > NVIDIA 595 honors a legacy-set CRTC CTM, and the patched niri shipped the real §8 gamut
 > matrix. The clamp is nonetheless **off since 2026-08-12** — it works, but one fixed CTM
 > flattens wide-gamut content along with the oversaturated UI. For what actually happened and
-> what is live now, read [`srgb-clamp-results_07-05-26.md`](./srgb-clamp-results_07-05-26.md),
+> what is live now, read [`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md),
 > §13 (the turn-off) and §14 (the colorimeter restart). The math in §8 and the panel data in
 > §1 remain the reference and are unchanged.
 > Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;

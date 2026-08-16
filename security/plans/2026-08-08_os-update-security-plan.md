@@ -1,4 +1,4 @@
-# os-update-security-plan_08-08-26.md: OS update lifecycle security plan (part 2)
+# 2026-08-08_os-update-security-plan.md: OS update lifecycle security plan (part 2)
 
 _Snapshot: 2026-08-08. Status: U1-U4 IMPLEMENTED 2026-08-09 and building green
 (`modules/features/security/airlock/`: the `airlock` CLI, the `my.security.airlock`
@@ -7,10 +7,10 @@ firmware door, and the Noctalia review plugin). U0's habit is superseded by the 
 on day one. Remaining is live verification, not code: the first real `airlock pull`
 (exercises vulnxscan feeds, the claude agent pass, and the branch push), the widget
 appearing in the bar after a shell restart, and the timer firing on schedule. Part 2
-of the security plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture); this
+of the security plan: `2026-08-08_endpoint-security-plan.md` is Part 1 (posture); this
 is the update lifecycle (how third-party code is allowed onto the system over time).
-`ingest-security-plan_08-11-26.md` is Part 3 (the data lifecycle) and
-`app-sandboxing-plan_08-16-26.md` is Part 4 (what an application may touch once it is
+`2026-08-11_ingest-security-plan.md` is Part 3 (the data lifecycle) and
+`2026-08-16_app-sandboxing-plan.md` is Part 4 (what an application may touch once it is
 running). Part 1's threat model motivates everything here: the documented attacks arrive
 as package updates. Part 4 covers the case this door cannot: third-party code that
 arrives inside an application rather than as a package, which is how all 67 Obsidian
@@ -144,7 +144,7 @@ stays in the back pocket unless expedites become frequent.
 
 ## The tool: Airlock (working name)
 
-_Decided 08-08-26, same day: the interface does not stay a pull request. We build
+_Decided 2026-08-08, same day: the interface does not stay a pull request. We build
 the updater._ The chore is permanent, because on a declarative system the update
 IS a declaration, and declarations get reviewed; a permanent weekly chore
 deserves first-class tooling, not raw git plumbing. Nix has no such tool to
@@ -314,7 +314,7 @@ and, at the first apply, the merge-gate rescan and switch. The vulnxscan
 false-positive whitelist (`security/outputs/airlock/whitelist.csv`) starts absent and
 gets created the first time the scanners over-report.
 
-**Verified 08-09-26:** the weekly timer fired and the first real pull ran end to end,
+**Verified 2026-08-09:** the weekly timer fired and the first real pull ran end to end,
 including the failure path: candidate 2026-08-09 initially FAILED to build (an
 eyedropper buildEnv collision from a half-committed module move on main, not
 upstream), the agent triage correctly refused to call unvetted churn routine
@@ -323,7 +323,7 @@ clock), and discard + re-pull produced a green candidate: build=ok, agent=routin
 7d quarantine, apply opens 08-16. Still unexercised: the first apply's merge-gate
 rescan and switch.
 
-**08-09-26, the suite console (user decision): Airlock now names the WHOLE security
+**2026-08-09, the suite console (user decision): Airlock now names the WHOLE security
 suite**, not just the update pipeline. Part 1's surfaces (network, USB, audit,
 persistence, integrity, privacy) and the adjacent vault (sops, restic-when-enabled)
 present through one console window and one CLI. The network surface covers BOTH
@@ -357,7 +357,7 @@ up as the disagreement it is. What landed:
   audit surface works without sudo. Within the accepted user≈root posture from the
   endpoint plan.
 
-**08-09-26, fresh-eyes review of the console. Six findings, all fixed:**
+**2026-08-09, fresh-eyes review of the console. Six findings, all fixed:**
 
 1. **The observability tool was poisoning its own evidence.** Collecting one snapshot
    cost 258 execve syscalls (strace-measured), auditd logs every exec *including
@@ -403,7 +403,7 @@ quits — deliberately quits rather than hides, since a windowless instance woul
 stuck-collector watchdog, and partial-snapshot merging so a fast tick never blanks a
 slow page.
 
-**08-09-26, quality pass. The console became an application rather than a readout:**
+**2026-08-09, quality pass. The console became an application rather than a readout:**
 
 - **Reports open in the console.** The candidate report is ~2,000 lines and 200 KB,
   and the section that actually has to be read (the recipe diff) sits a thousand
@@ -446,7 +446,7 @@ one report per cycle, which is the entire point.
 
 ## Sources
 
-- Part 1 threat record (`endpoint-security-plan_08-08-26.md` sources): the npm
+- Part 1 threat record (`2026-08-08_endpoint-security-plan.md` sources): the npm
   worm timeline, PyPI/AUR incidents, and yank-latency evidence behind the
   quarantine window.
 - [sbomnix / vulnxscan](https://github.com/tiiuae/sbomnix); [vulnix](https://github.com/nix-community/vulnix); [grype](https://github.com/anchore/grype); [osv-scanner](https://github.com/google/osv-scanner); worked example of scanning a running NixOS system: [neal.codes, Oct 2025](https://neal.codes/blog/2025-10-13-vulnerability-scan-current-nixos-system/).

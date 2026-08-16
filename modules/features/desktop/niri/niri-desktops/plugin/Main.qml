@@ -1621,7 +1621,7 @@ Item {
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
   // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
-  // niri's overview); anchored top-LEFT (moved from compositor-centered 08-09-26 to sit
+  // niri's overview); anchored top-LEFT (moved from compositor-centered 2026-08-09 to sit
   // under the bar's left-side desktops cluster after the bar rearrangement),
   // exclusiveZone 0 so it sits below the bar's reserved band without reserving space
   // itself. Skipped on the parking output. Left-click switches; right-click renames

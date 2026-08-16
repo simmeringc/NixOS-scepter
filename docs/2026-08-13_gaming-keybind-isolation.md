@@ -1,4 +1,4 @@
-# gaming-keybind-isolation_08-13-26.md: scoping keybinds and audio to a focused game
+# 2026-08-13_gaming-keybind-isolation.md: scoping keybinds and audio to a focused game
 
 _Snapshot: 2026-08-13. Status: SHIPPED AND VERIFIED, gamescope ABANDONED. The feature ended
 up generic and is named for what it does: **fullscreen-focus**, living at

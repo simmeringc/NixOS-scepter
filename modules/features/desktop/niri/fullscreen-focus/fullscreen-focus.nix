@@ -26,7 +26,7 @@
 # window is focused, is it fullscreen, is the overview open) IS the state, so any number of
 # fullscreen windows needs no special casing.
 #
-# See fullscreen-focus.py for the mechanism and docs/gaming-keybind-isolation_08-13-26.md for
+# See fullscreen-focus.py for the mechanism and docs/2026-08-13_gaming-keybind-isolation.md for
 # the evidence behind the design.
 #
 # Cross-layer (README.md §5.3): the options are nixos-class so the host sets them in one

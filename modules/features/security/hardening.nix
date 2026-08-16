@@ -3,7 +3,7 @@
 # that cost ~nothing at runtime. Deliberately NOT the (now-removed) hardened profile
 # or linux_hardened kernel: those turned off SMT, swapped the allocator, and disabled
 # browser sandboxing for real performance loss. See
-# security/plans/endpoint-security-plan_08-08-26.md Layer 2 for the full rationale and
+# security/plans/2026-08-08_endpoint-security-plan.md Layer 2 for the full rationale and
 # for what is deliberately kept ON (SMT, mitigations=auto, unprivileged userns, the
 # default kernel and allocator).
 {

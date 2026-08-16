@@ -1,4 +1,4 @@
-# niri-layout-experiments_06-22-26.md: tabbed columns and layout tuning
+# 2026-06-22_niri-layout-experiments.md: tabbed columns and layout tuning
 
 _Snapshot: 2026-06-22._
 

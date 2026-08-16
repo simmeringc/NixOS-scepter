@@ -13,7 +13,7 @@
 #   - CHEAP, because this is the observability tool for an execve flight recorder and
 #     every process it spawns is a record that pushes real evidence out of the log
 #     (auditd records failed execs too, so even a PATH miss costs a line). Measured
-#     with strace 08-09-26: the first cut cost 258 execve syscalls per `overview` and
+#     with strace 2026-08-09: the first cut cost 258 execve syscalls per `overview` and
 #     was itself a top continuous noise source in /var/log/laurel. Now ~180 for the
 #     full snapshot and ~35 for the fast tier the console actually polls. Hence: the
 #     whole systemd surface in two batched `systemctl show` calls, config parsed in
@@ -551,7 +551,7 @@ cmd_events() {
   # LAUREL: audit-flagged writes to persistence surfaces and module loads (the exec
   # firehose is deliberately excluded; that is forensics, not a feed). GREP-prefiltered
   # across EVERY surviving generation, not a byte tail of the newest file: execve
-  # records outnumber these ~13000:1 (measured 08-09-26), so a tail large enough to
+  # records outnumber these ~13000:1 (measured 2026-08-09), so a tail large enough to
   # contain one would have to parse the whole log. grep picks the needles first and jq
   # only ever sees them.
   if [ -r /var/log/laurel/audit.log ]; then

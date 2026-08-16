@@ -1,9 +1,9 @@
-# app-sandboxing-plan_08-16-26.md: application confinement plan (part 4)
+# 2026-08-16_app-sandboxing-plan.md: application confinement plan (part 4)
 
 _Snapshot: 2026-08-16. Status: PLANNED, no code yet. Part 4 of the security plan:
-`endpoint-security-plan_08-08-26.md` is Part 1 (posture),
-`os-update-security-plan_08-08-26.md` is Part 2 (the update lifecycle),
-`ingest-security-plan_08-11-26.md` is Part 3 (the data lifecycle). This is the runtime
+`2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
+`2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
+`2026-08-11_ingest-security-plan.md` is Part 3 (the data lifecycle). This is the runtime
 lifecycle: what an application is allowed to touch once it is running._
 
 _The occasion is Part 3's first real scan, which found 67 Obsidian community plugins,
@@ -204,9 +204,9 @@ nothing new.
 
 ## Sources
 
-- Part 1 (`endpoint-security-plan_08-08-26.md`): the `user ≈ root` posture this plan
+- Part 1 (`2026-08-08_endpoint-security-plan.md`): the `user ≈ root` posture this plan
   revisits, Layer 5's `ignore-scripts`, and OpenSnitch's `log-only` state.
-- Part 3 (`ingest-security-plan_08-11-26.md`): the Obsidian plugin finding, and the
+- Part 3 (`2026-08-11_ingest-security-plan.md`): the Obsidian plugin finding, and the
   working bubblewrap sandbox (plus its three implementation traps) that S4 builds on.
 - `systemd-analyze security`: the 29 UNSAFE baseline, measured 2026-08-16. Re-measure at
   the end of S1 and record both numbers here.

@@ -4,7 +4,7 @@
 // terminal user would run, with every gate (quarantine, confirmations, sudo) enforced
 // by the CLI in the terminal it opens.
 //
-// Refresh model, rebuilt 08-09-26 after the first cut only polled every 30s and the
+// Refresh model, rebuilt 2026-08-09 after the first cut only polled every 30s and the
 // mic/camera state visibly lagged reality. Three tiers, because a security console
 // that polls hard is not free: every collector process is an execve record in the
 // LAUREL flight recorder this same console displays, and the naive version was one of

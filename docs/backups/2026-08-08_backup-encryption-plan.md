@@ -1,4 +1,4 @@
-# backup-encryption-plan_08-08-26.md: backup, sync, and encryption plan
+# 2026-08-08_backup-encryption-plan.md: backup, sync, and encryption plan
 
 _Snapshot: 2026-08-08. Status: Phase 1 LANDED 2026-08-08 (sops backbone live; restic +
 rclone modules scaffolded-disabled in the host pending the Phase 0 B2 credentials).

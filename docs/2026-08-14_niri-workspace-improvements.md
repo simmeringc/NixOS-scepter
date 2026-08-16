@@ -1,4 +1,4 @@
-# niri-workspace-improvements_08-14-26.md: making lanes deliberate
+# 2026-08-14_niri-workspace-improvements.md: making lanes deliberate
 
 _Snapshot: 2026-08-14. Status: PLANNED, no code. Both items follow hide-spare-lane
 (`2e0823a`), which stopped every surface drawing niri's trailing spare workspace. That
@@ -115,7 +115,7 @@ the lanes you made are visible, the one you did not is not.
 ## Risks
 
 - **Mashing the key.** Each press is a separate `noctalia-shell ipc call` spawn, measured
-  at 22-27ms plus ~30ms in the plugin (`niri-desktop-performance_08-10-26.md`). Two presses
+  at 22-27ms plus ~30ms in the plugin (`2026-08-10_niri-desktop-performance.md`). Two presses
   inside that window both read the same model and both target the same spare index, so the
   second renames the lane the first just made instead of making another. `pendingNames`
   guards the name from colliding but not the target. Needs the same settle or serial guard

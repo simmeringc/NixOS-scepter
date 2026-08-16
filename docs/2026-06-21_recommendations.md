@@ -1,4 +1,4 @@
-# recommendations_06-21-26.md: apps and features to consider
+# 2026-06-21_recommendations.md: apps and features to consider
 
 _Snapshot: 2026-06-21._
 
@@ -192,7 +192,7 @@ option** (Forge extension vs niri session), and **git-hooks pre-commit**.
 
 ---
 
-## 8. Architecture and process (added 08-07-26, from the repo audit)
+## 8. Architecture and process (added 2026-08-07, from the repo audit)
 
 _Appended 2026-08-07 after a full audit of the module tree against `README.md`. The
 audit's verdict was healthy: all 71 module files carry the required header comments,
@@ -205,7 +205,7 @@ repo is maintained, not what to install._
 
 | Item | Priority | What / why |
 |---|---|---|
-| ~~Add `mac-keys.nix` to README §4~~ **DONE 08-08-26** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and README §4 documents it. |
+| ~~Add `mac-keys.nix` to README §4~~ **DONE 2026-08-08** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and README §4 documents it. |
 | Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
 | Workflow-file headers | ⭐ | The open follow-up from `future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
 
@@ -225,13 +225,13 @@ shrinks the §6.1 sync burden that produced the drift in the first place.
 | Item | Priority | What / why |
 |---|---|---|
 | CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. README §6 mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
-| ~~Secret-scan pre-commit hook~~ **DONE 08-08-26** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
+| ~~Secret-scan pre-commit hook~~ **DONE 2026-08-08** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
 | Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
-| ~~Land or annotate §7 step 2 (`mcp-nixos`)~~ **DONE 08-08-26** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; README §7 step 2 reads "LANDED 2026-08-08". |
+| ~~Land or annotate §7 step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; README §7 step 2 reads "LANDED 2026-08-08". |
 
 ### Consider (low priority)
 
 | Item | What / why |
 |---|---|
 | Parametrize the `mkHost` user | `mkHost` hardcodes `users.simmeringc.imports`. Fine while every machine belongs to the same user; a `user ? "simmeringc"` argument costs two lines now versus a refactor later. Deliberate simplicity is defensible; this records the trade-off. |
-| ISO dates in `docs/` filenames | The `MM-DD-YY` suffixes (for example `architecture_06-21-26.html`) do not sort chronologically; `YYYY-MM-DD` would. Renaming means touching README §11 links, so only worth doing if the sorting ever bothers anyone. |
+| ~~ISO dates in `docs/` filenames~~ **DONE 2026-08-16** | Landed, and wider than this entry proposed: ISO is now the repo-wide rule for every date, in filenames, in prose, and in the generation labels `base/generations.nix` emits. All 20 dated docs renamed with their cross-references. The rule lives in the global `CLAUDE.md`, not just here. |

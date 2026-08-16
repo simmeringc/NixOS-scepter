@@ -5,7 +5,7 @@
 > **not** committed work and **not** the apps menu.
 >
 > - Committed roadmap: `README.md` §7 (sops, disko, LUKS, lanzaboote, impermanence).
-> - Apps/features/hardening to consider installing: `docs/recommendations_06-21-26.md`.
+> - Apps/features/hardening to consider installing: `docs/2026-06-21_recommendations.md`.
 > - This file: cross-cutting *structure/convention* questions (how the config is shaped),
 >   not "what to add."
 >
@@ -78,7 +78,7 @@ follow-up above is not yet done.
 
 ---
 
-## 3. `hosts/home.nix` hand-mirrors feature nixpkgs policy (noted 08-08-26)
+## 3. `hosts/home.nix` hand-mirrors feature nixpkgs policy (noted 2026-08-08)
 
 The standalone Home Manager output imports its own nixpkgs, so `hosts/home.nix` must
 repeat nixpkgs *policy* that features rely on: `allowUnfree` (mirrors `base/nix.nix`) and

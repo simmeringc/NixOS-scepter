@@ -34,10 +34,10 @@
         my.office.enable = true; # office suite: documents, spreadsheets, presentations (modules/features/office/)
 
         # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
-        # The backup layer's credentials ride on it. See docs/backups/backup-encryption-plan_08-08-26.md.
+        # The backup layer's credentials ride on it. See docs/backups/2026-08-08_backup-encryption-plan.md.
         my.security.sops.enable = true;
 
-        # Endpoint security, Part 1 (security/plans/endpoint-security-plan_08-08-26.md).
+        # Endpoint security, Part 1 (security/plans/2026-08-08_endpoint-security-plan.md).
         # All land in SAFE starting states: opensnitch fail-open (visibility), usbguard
         # observe (blocks nothing). Kernel-param hardening applies on the next reboot.
         # Live-VERIFY items (need a running/rebooted session, none block the switch):
@@ -68,14 +68,14 @@
         # They hold data, never anything this machine should run in place.
         my.security.udisksMounts.noexec = true;
 
-        # Update security, Part 2 (security/plans/os-update-security-plan_08-08-26.md):
+        # Update security, Part 2 (security/plans/2026-08-08_os-update-security-plan.md):
         # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
         # (build-not-switch), scans and triages it; apply is always a deliberate
         # `airlock apply` after the per-input quarantine (7d trusted / 30d unknown).
         # Also enables fwupd as the separate firmware door (airlock firmware-apply).
         my.security.airlock.enable = true;
 
-        # Ingest security, Part 3 (security/plans/ingest-security-plan_08-11-26.md):
+        # Ingest security, Part 3 (security/plans/2026-08-11_ingest-security-plan.md):
         # the scanner toolchain and its sandbox (phases I0 + I2). The `airlock ingest`
         # pipeline itself (I1) is not built yet, so these are hand-callable building
         # blocks. canaryPaths is deliberately empty: a wrong entry hides a real leak,
@@ -209,7 +209,7 @@
         # drop to a fullscreen set (so Mod+W cannot close a game), an unfocused fullscreen
         # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since
         # that key is crouch. See desktop/niri/fullscreen-focus/ and
-        # docs/gaming-keybind-isolation_08-13-26.md.
+        # docs/2026-08-13_gaming-keybind-isolation.md.
         my.desktop.niri.fullscreenFocus.enable = true;
 
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
