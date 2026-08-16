@@ -45,14 +45,22 @@
         };
         laurel.generations = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 16;
+          default = 96;
           description = ''
-            Rotated LAUREL generations to keep. Default 16 x 64 MB = ~1 GB, raised from
-            10 x 5 MB on 2026-08-09: measured on this machine, the original 50 MB held
-            SIX MINUTES of history, because execve logging dominates the stream
-            (27,000 exec records per 2 persistence records). A recorder whose window is
-            shorter than the time it takes to notice a problem answers no question, and
-            a gigabyte is nothing against the risk of having no evidence.
+            Rotated LAUREL generations to keep. 96 x 64 MB = ~6 GB, and with rotateSize
+            this is the entire retention window of the flight recorder.
+
+            Size this by MEASUREMENT, not by feel. The window is not a duration, it is a
+            process budget: execve dominates the stream, so it collapses the moment
+            anything on this box spawns processes in a loop, and a desktop widget on a
+            short timer is enough to do it. For calibration, 50 MB has measured as
+            little as six minutes here. Re-measure after any change to a polling
+            component, with:
+
+              journalctl --since -1h | grep -c 'audit: EXECVE'
+
+            A recorder whose window is shorter than the time it takes to notice a
+            problem answers no question. Six gigabytes on a 900 GB root is not a cost.
           '';
         };
       };
