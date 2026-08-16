@@ -86,7 +86,7 @@ Item {
     detailModel = rows;
   }
 
-  // Poll the backend. Process resets running=false on exit; the timer restarts it.
+  // Poll the backend. Process resets running=false on exit; the timers restart it.
   Process {
     id: poller
     command: ["sh", "-c", "privacy-status"]
@@ -95,15 +95,23 @@ Item {
     }
   }
 
+  // Every backend run starts here, so the rate floor on the fast path below cannot be
+  // sidestepped depending on which timer happened to fire.
+  property double lastPollMs: 0
+
+  function runPoll() {
+    if (poller.running)
+      return;
+    root.lastPollMs = Date.now();
+    poller.running = true;
+  }
+
   Timer {
     interval: 2000
     repeat: true
     running: true
     triggeredOnStart: true
-    onTriggered: {
-      if (!poller.running)
-        poller.running = true;
-    }
+    onTriggered: root.runPoll()
   }
 
   // Event fast path (added 08-09-26: the bare 2s poll made the dot trail the actual
@@ -123,13 +131,24 @@ Item {
     }
   }
 
+  // Rate floor on the fast path. The debounce is trailing-edge, so it collapses a BURST
+  // of events but does nothing about a STREAM, and pw-mon emits continuously for as long
+  // as anything is running. Without this floor the fast path settles into one backend
+  // run every 150ms; each run is seven processes, so it sustains ~45 execs a second and
+  // buries the audit flight recorder, whose retention window is a process budget rather
+  // than a duration (security/auditd.nix). Reacting quickly to the FIRST event after a
+  // quiet period is the whole point of this path and still happens: it is only a
+  // sustained stream that falls back to the 2s timer, and during one of those the
+  // capture state is not changing anyway.
+  readonly property int minPollGapMs: 1000
+
   Timer {
     id: pokeTimer
     interval: 150
     repeat: false
     onTriggered: {
-      if (!poller.running)
-        poller.running = true;
+      if (Date.now() - root.lastPollMs >= root.minPollGapMs)
+        root.runPoll();
     }
   }
 
