@@ -777,7 +777,9 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    *before* the step 3 disk wipe, and the key guarding the backups must survive that
    reinstall (a host-key-derived key would not).
 5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
-   between each*. Keep a USB rescue stick handy.
+   between each*. Keep a USB rescue stick handy. This is the *root* disk only; the media
+   vault's LUKS is a separate, non-boot concern with its own order
+   (`subsystems/backups/2026-08-16_media-vault-plan.md`) and does not wait on this step.
 6. **Impermanence, last.** Only once we actually know what needs persisting, learned
    the easy way rather than by losing data.
 
@@ -967,8 +969,12 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-14_niri-workspace-improvements.md`: making lanes deliberate: walk limits and Hyper+N (planned).
   - `2026-08-15_niri-session-restore.md`: the session across a reboot and reopening a closed
     window; what Wayland cannot restore, and the sizing and matching traps.
-- `subsystems/backups/2026-08-08_backup-encryption-plan.md`: the backup/encryption design
-  (restic + rclone-crypt to B2). Staged; see §7.
+- `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
+  - `2026-08-08_backup-encryption-plan.md`: the two-tier design (restic + rclone-crypt to
+    B2) and the phase order. Staged; see §7. Amended 2026-08-16 where Tier 2 changed.
+  - `2026-08-16_media-vault-plan.md`: the media vault, a LUKS + btrfs disk at `/vault` that
+    makes Tier 2 local-first. Planned, no code. Carries the SMR rule (never a restic repo
+    on that disk) and why `fileSystems.<name>.encrypted` is the wrong option for it.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what

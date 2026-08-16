@@ -5,6 +5,10 @@ rclone modules scaffolded-disabled in the host pending the Phase 0 B2 credential
 README §7.4 carries the amended order. Next action: Phase 0, then flip the two
 `my.services.*` toggles in `modules/hosts/nixos.nix`._
 
+_**Amended 2026-08-16:** Tier 2 inverts to local-first, on an encrypted disk that did not
+exist when this was written. Everything about Tier 1 stands. The Tier 2 rows below are
+updated in place and the reasoning lives in `2026-08-16_media-vault-plan.md`._
+
 ## Goal
 
 The machine becomes disposable. Everything that matters lives in two things we control:
@@ -19,16 +23,21 @@ Every file falls on one side of a line, and the line is a folder move we control
 | | Tier 1: precious | Tier 2: bulk |
 |---|---|---|
 | What | notes, documents, code, photos | video library |
-| Primary copy | laptop disk | B2 bucket (cloud-first) |
-| Cloud role | backup (restic snapshots) | primary storage (rclone crypt) |
-| Local access | normal files | `~/media` rclone mount, streams on demand |
+| Primary copy | laptop disk | the media vault disk (local, LUKS + btrfs) |
+| Cloud role | backup (restic snapshots) | backup (rclone crypt sync) |
+| Local access | normal files | `~/media`, a symlink into `/vault/media` |
 | Version history | months of snapshots, pruned by policy | 30-day B2 undelete (lifecycle rule) |
-| Second copy | the B2 restic repo | offline SSD (ciphertext sync) |
+| Second copy | the B2 restic repo | the B2 media bucket |
 
-The direction is opposite on purpose: Tier 1 is laptop-first with a cloud backup;
-Tier 2 is cloud-first with the laptop as a window into it. restic never touches Tier 2
-(the files are not on disk; backing up a mount would round-trip terabytes inside the
-same datacenter), and its paths exclude `~/media` explicitly as a guard.
+Both tiers are now local-first with a cloud backup, differing in tool rather than in
+direction: restic for Tier 1 because it needs a time machine, rclone crypt for Tier 2
+because a mirror is enough for write-once media. restic never touches Tier 2, and its
+paths exclude `~/media` explicitly as a guard.
+
+The Tier 2 direction was originally the opposite (B2 primary, `~/media` an rclone window
+onto it, streaming on demand). It changed on 2026-08-16 when a 4 TB disk arrived in the
+machine: see `2026-08-16_media-vault-plan.md` for the disk, the SMR constraint it carries,
+and why the exclusion above must stay a symlink rather than become a bind mount.
 
 ## Tools
 
@@ -64,12 +73,14 @@ speak to any S3-compatible backend, so B2 is interchangeable, not a lock-in.
 Uniform trust boundary: keys exist only on this machine and in Bitwarden. Backblaze
 stores ciphertext in both tiers; a subpoena or breach on their side yields nothing.
 
-- Disk at rest: LUKS full-disk (Phase 3), TPM auto-unlock, lanzaboote secure boot.
+- NVMe at rest: LUKS full-disk (Phase 3), TPM auto-unlock, lanzaboote secure boot.
+- Media vault at rest: LUKS2, keyfile from sops here and a Bitwarden passphrase for any
+  other machine. This is also what keeps the dual-booted Windows out of the library.
 - Tier 1 in cloud: restic AES-256 + Poly1305-AES, key from repo password via scrypt.
   Encrypts contents, names, paths, tree structure.
-- Tier 2 in cloud and on the cold SSD: rclone crypt (NaCl secretbox), contents and
-  filenames. The SSD syncs the **raw ciphertext bucket**, so the drawer drive is as
-  unreadable as the cloud.
+- Tier 2 in cloud, and on a cold disk once one exists: rclone crypt (NaCl secretbox),
+  contents and filenames. The cold disk would sync the **raw ciphertext bucket**, so the
+  drawer drive is as unreadable as the cloud.
 
 Three absolute passwords, no recovery path for any of them: restic repo, rclone crypt,
 age key. All three live in Bitwarden plus one printed sheet somewhere physical. Losing
@@ -77,11 +88,14 @@ them loses the data; this is the design, not a flaw.
 
 ## Disks
 
-- Laptop NVMe: Tier 1 primary + rclone VFS cache. LUKS-encrypted in Phase 3.
-- One large external SSD (~4TB, purchase pending): offline cold copy of the media
-  bucket via `rclone sync` of the ciphertext, refreshed when plugged in, stored
-  unplugged. Optionally also a second restic repo target later; same tool, second
-  destination. No NAS; mobility rules it out.
+- Laptop NVMe: Tier 1 primary. LUKS-encrypted in Phase 3.
+- 4 TB WD Blue on SATA: the Tier 2 primary, LUKS + btrfs at `/vault`. Details, phases
+  and hardware constraints in `2026-08-16_media-vault-plan.md`. It is SMR, so it must
+  never hold a restic repository.
+- A second large disk, unowned: the offline cold copy of the media bucket, `rclone sync`
+  of the ciphertext, refreshed when plugged in and stored unplugged. This role was
+  written for the disk above and is now vacant, because that disk became the primary.
+  No NAS; mobility rules it out.
 
 ## What protects what (and the accepted risk)
 
@@ -91,7 +105,7 @@ them loses the data; this is the design, not a flaw.
 | Fat-fingered delete or overwrite | restic snapshots (months) / B2 undelete (30 days) |
 | Ransomware, bad sync | restic append-only history; today cannot destroy last Tuesday |
 | Malicious deletion with a stolen B2 key | per-bucket scoped keys + lifecycle-retained hidden versions |
-| B2 account compromise or Backblaze failure | offline SSD (Tier 2); restic `copy` to a new backend (Tier 1) |
+| B2 account compromise or Backblaze failure | the local vault disk (Tier 2); restic `copy` to a new backend (Tier 1) |
 | Backup silently rotting | monthly `restic check --read-data-subset` timer |
 
 **Accepted residual risk, on the record:** Tier 2 damage unnoticed for more than 30
@@ -116,9 +130,11 @@ succeeded.** This pulls §7 step 4 ahead of step 3; README §7 gets amended acco
 in the same commit that lands this phase.
 
 **Phase 2 (migrate, kill Dropbox):** drain the Mac (rsync over Tailscale or USB once)
-and Dropbox (rclone) into a deliberate tree; bulk video goes into the media bucket, not
-the home dir. Verify the next snapshot contains the migrated set, test-restore from it,
-then cancel Dropbox. Syncthing carries live sync from here.
+and Dropbox (rclone) into a deliberate tree; bulk video goes onto the media vault, not
+the home dir, and arrives through `airlock ingest`. Verify the next snapshot contains the
+migrated set, test-restore from it, then cancel Dropbox. Syncthing carries live sync from
+here. Ordering: this needs the vault's M1 and M2 done first, or the video lands somewhere
+it has to be moved from later.
 
 **Phase 3 (the encryption endgame, README §7 steps 3+5+6):** disko with LUKS declared
 in the layout, one `nixos-anywhere` reinstall (this is the disk wipe the earlier phases
