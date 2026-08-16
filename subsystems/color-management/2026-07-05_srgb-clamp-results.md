@@ -818,6 +818,15 @@ cannot deliver, and it is independent of whether the clamp ever comes back.
 
 ### §14.5 Where the numbers go
 
+The executable form of everything below — the return-window meter test, the
+preconditions, the exact `spotread` invocations, and the patch-display tool that shows
+the targets on both machines — is [`capture-runbook.md`](./capture-runbook.md), which is
+undated because it gets edited to match reality. This section stays the *record* of what
+was decided; the runbook is what you follow with the meter in your hand. Its §5 also
+records a gap in §14.3's capture list: "primaries R/G/B" measures native panel gamut on
+the unmanaged LG but sRGB-red-on-this-panel on the color-managed Mac, which are not the
+same quantity and must not be compared as if they were.
+
 Raw instrument output goes in `subsystems/color-management/measurements/<YYYY-MM-DD>/<display>/`
 (committed — it outlives the Mac), summarised here as §14.6 with the comparison and the
 ΔE table. See that directory's README for the per-session conventions, in particular the
