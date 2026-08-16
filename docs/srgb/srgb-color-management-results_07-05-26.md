@@ -1,6 +1,16 @@
 # sRGB color management on niri: results, retrospective, and handoff
 
-> **Status: WORKING + MITIGATED (2026-08-08 night) — the §11.3 regression is explained
+> **Status: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
+> The clamp is **disabled** (`srgbClamp.enable = false`, commit 22bd15e, 2026-08-12):
+> stock nixpkgs niri, no patch, no revive oneshot, no login blink. It was not turned off
+> because it failed — it works, verified at scanout — but one fixed CTM flattens
+> wide-gamut-tagged content to sRGB along with the oversaturated UI, while macOS
+> color-manages per surface and keeps both (§13). A Calibrite Display Pro HL has since
+> been bought, **and the MacBook that has been the reference for this entire effort is
+> being sold**, which makes capturing it the time-critical job and clamp validation the
+> follow-on (§14). Nothing in this document is a measurement until §14.6 exists.
+>
+> **Status earlier: WORKING + MITIGATED (2026-08-08 night) — the §11.3 regression is explained
 > and fenced, see §11.4.** Some boots come up "born dead": every color prop stored
 > correctly but inert at scanout (clamp, night light, probes all invisible). No runtime
 > event kills a live pipeline; the 15:00 boot was born dead too and only noticed hours
@@ -8,8 +18,9 @@
 > (`niri msg output DP-3 off` then `on`). Both §11.3 suspects were cleared live. Fix
 > shipped: a login oneshot in the srgb-clamp module cycles each physical output once
 > niri's IPC answers, so no boot can stay born-dead. Steady state remains `clamp`.
-> **The effort is wrapped (§12).** The one open follow-up is ground-truth validation
-> with a Calibrite colorimeter, planned in §12; everything else is maintenance.
+> ~~**The effort is wrapped (§12).** The one open follow-up is ground-truth validation
+> with a Calibrite colorimeter, planned in §12; everything else is maintenance.~~
+> (Superseded: §13 turned the clamp off, §14 restarts with the meter bought.)
 >
 > **Status earlier (2026-08-08 evening): REGRESSED — scanout-dead boot, pickup procedure
 > in §11.3.** The 15:00 boot stores every color prop correctly (contents verified
@@ -567,6 +578,10 @@ stay open but nothing depends on them.
 
 ## 12. Wrap-up (2026-08-08): effort concluded; next step = Calibrite colorimeter
 
+> **Plan superseded by §14.3 (2026-08-15).** The meter exists now, but the objective
+> changed: the MacBook is being sold, so capturing it comes before clamp validation.
+> §12's step order (native → clamp verify) survives as §14.3 Priority 3.
+
 The effort is done for daily use. Final state:
 
 - **Steady state:** `clamp` mode (missing mode file also means clamp). Pipeline:
@@ -587,11 +602,12 @@ the gap every visual A/B leaves). What it settles: whether clamp-on actually lan
 sRGB, and whether the §8 matrix — derived from EDID primaries, which are routinely
 approximate — should be replaced with a measured one (§7.4). The plan:
 
-1. **Hardware:** a Calibrite colorimeter. Before buying, check the exact model against
+1. **Hardware:** a Calibrite colorimeter. ~~Before buying, check the exact model against
    ArgyllCMS's supported-instruments list: the older ColorChecker Display line (i1Display
    Pro heritage) has long-standing support, while the newer Display SL/HL models need a
-   recent ArgyllCMS. DisplayCAL (flatpak or nixpkgs) is the frontend; ArgyllCMS
-   `spotread`/`dispread` work standalone.
+   recent ArgyllCMS.~~ **STALE — see §14.1.** The ColorChecker Display Pro is
+   discontinued; the meter actually bought is a Display Pro HL. DisplayCAL (flatpak or
+   nixpkgs) is the frontend; ArgyllCMS `spotread`/`dispread` work standalone.
 2. **Wayland caveat, why this still works:** we only need patch display + instrument
    reads. No videoLUT loading from the measurement tool is wanted (our correction lives
    in the CTM inside niri, and read-back-lies applies to anything a tool would try to
@@ -642,3 +658,144 @@ still `niri msg output DP-3 off` then `on`.
 
 `~/.config/niri/srgb-clamp-mode` was left at `off` and is now inert (stock niri ignores
 it), so a resume comes back up unclamped rather than surprising you.
+
+> **Superseded in part by §14 (2026-08-15).** The "no colorimeter needed" call above was
+> made when the MacBook was assumed to stay available as a live reference. It is being
+> sold. A meter has been bought and the objective has changed accordingly.
+
+---
+
+## 14. Restart (2026-08-15): meter bought, and the reference is leaving
+
+Two things changed at once, and the second matters more than the first.
+
+1. A colorimeter was purchased (below).
+2. **The MacBook is being sold.** It has been the reference for this entire effort, every
+   visual A/B in §11–§13 was against it, and once it ships the reference is gone
+   permanently.
+
+That converts an open-ended accuracy project into a **deadline-driven capture job**. The
+priority order below is driven by irreversibility, not by importance.
+
+### §14.1 Hardware: Calibrite Display Pro HL (CCDIS3HL), $279
+
+Bought new, not used: colorimeter filters drift measurably over ~5 years, and an
+instrument whose whole job is to be a trusted reference after the Mac is gone should not
+have an unknown service history.
+
+**Why this model, correcting §12.1.** §12 recommended "the older ColorChecker Display
+line (i1Display Pro heritage)". That advice is **dead**: the ColorChecker Display Pro
+(CCDIS3) is discontinued and replaced by this exact unit (CCDIS3HL). §12's framing of
+SL/HL as the risky newer option is still directionally true on the software side, but
+there is no longer a supported-and-current alternative to choose instead.
+
+**Why Pro HL over Plus HL ($339).** The Plus adds 10,000 nits (vs 3,000), projector
+support, Rec.2020 1886, and Apple Pro Display Calibrator integration. None applies: the
+LG does a few hundred nits, the MacBook peaks ~1600 in HDR bursts, SDR patches will be
+read near 120, there is no projector, and every Plus-exclusive feature ships through
+Calibrite PROFILER, which is macOS/Windows only. This machine drives the meter with
+ArgyllCMS. The $60 buys capability the OS cannot reach.
+
+**Why the HL generation is right for the job anyway.** The MacBook Pro is mini-LED. The
+HL sensor was designed for mini-LED and OLED spectra; the pre-HL Pro predates both.
+Colorimeter spectral mismatch on the wrong backlight class is worth ΔE 2–3, which is the
+same magnitude as the difference this whole effort is chasing. For measuring that
+specific Mac, HL is the correct instrument, not merely the current one.
+
+### §14.2 The Linux support risk, and the day-one test
+
+**This is not a documented-supported instrument.** Established this session:
+
+- ArgyllCMS's official changelog through **v3.5.0 (2026-02-04) contains zero mentions of
+  any HL model.** Support is not deliberate; it rides on the HL being an i1d3 internally
+  with the same unlock code, which is forum-grade evidence, not vendor or author
+  confirmation.
+- There is at least one report of a Display **Plus** HL hanging at "Setting up the
+  instrument" under DisplayCAL.
+- nixpkgs ships **argyllcms 3.4.1** (and `displaycal` 3.9.17). Inspected directly at
+  `/nix/store/…-argyllcms-3.4.1/etc/udev/rules.d/55-Argyll.rules`: of 33 rules, the i1d3
+  family is whitelisted by exactly one product ID —
+  `ATTRS{idVendor}=="0765", ATTRS{idProduct}=="5020"`.
+- Best available evidence says the Pro HL also enumerates as `0765:5020`. Unconfirmed.
+
+**Test it inside the Amazon return window, before doing anything else:**
+
+```
+lsusb | grep -i 0765
+nix shell nixpkgs#argyllcms -c spotread -?
+```
+
+| Result | Meaning | Action |
+|---|---|---|
+| `lsusb` shows nothing | dead unit or USB-C adapter fault | return |
+| `0765:` present, PID ≠ `5020` | udev grants no access; cosmetic | **keep** — add `services.udev.packages = [ pkgs.argyllcms ]` plus a one-line rule for the real PID |
+| enumerates, but `spotread` reports "Don't know unlock code" / hangs at instrument setup | protocol-level, not fixable downstream | return; hunt a used CCDIS3 |
+
+The middle row is the most likely failure and is not really a failure. If Argyll 3.4.1
+turns out to be the blocker, upstream is at 3.5.0 and an overlay bump is a small,
+well-understood change.
+
+### §14.3 Revised objective (this replaces §12's plan)
+
+§12's plan assumed the goal was **absolute sRGB accuracy** and that clamp validation was
+step one. Both assumptions are now wrong. §13 established the actual goal is "look like
+the MacBook", and §14 establishes the MacBook is leaving. So:
+
+**Priority 1 — capture the Mac. Irreversible deadline, do this first.**
+Measure **both machines in one sitting**: same meter, same evening, same room lighting.
+Cross-session measurements drift by enough to muddy exactly the small differences at
+issue, and after the sale the pairing can never be redone.
+
+Preconditions on the Mac: **True Tone off, Night Shift off, auto-brightness off** (True
+Tone especially — it tracks ambient light and will silently poison every reading).
+Record the exact brightness slider position and which profile is selected in
+Displays → Color Profile. On the LG: night light off, 30 min warm-up.
+
+No software needs to be installed on the Mac. `spotread` reads whatever the sensor sees;
+run it from this machine, hold the sensor to the MacBook panel, and advance full-screen
+patches on the Mac by hand. That also avoids leaving anything on a machine about to be
+wiped and sold.
+
+Capture, per display:
+
+1. **White**, full-field 100% — xyY. The single least recoverable number.
+2. **Primaries**, full-field R / G / B — xy.
+3. **Black**, for contrast.
+4. **Gray ramp**, 0/10/…/100% — Y and xy (gamma tracking + neutral drift).
+5. **A 24-patch ColorChecker-style set of known sRGB values** — XYZ or Lab. This is the
+   actual target file: "what does this input code look like on the Mac".
+
+Pick the correct spectral correction per panel (mini-LED vs IPS). An uncorrected
+colorimeter can sit ΔE 2–3 off on white, which is the size of the whole effect.
+
+**Priority 2 — the honest deflation, recorded up front so the results are read correctly.**
+If macOS is color-managing correctly then sRGB `#FF0000` lands on sRGB red *by
+definition*, and the "Mac values" are simply the sRGB spec, which is published and free.
+What is genuinely per-unit and unrecoverable is **how the Mac deviates from spec**, plus
+its white point and luminance. Expect the Mac to measure close to spec and the target to
+collapse to "hit sRGB". That is a fine outcome; it just means the meter's lasting value
+is on the LG, not on the Mac.
+
+**Priority 3 — everything §12 wanted, now unblocked and no longer time-critical.**
+Measure the LG's native primaries and compare against the EDID values in §10; recompute
+the §8 matrix if they differ materially; test the §13 over-correction hypothesis with
+numbers instead of eyes; decide whether the clamp comes back at full or partial strength.
+
+### §14.4 Sequencing note
+
+**No rebuild is needed to start.** The current state (clamp module disabled, stock niri,
+`CTM` and `DEGAMMA_LUT` both blob 0) *is* the "measure native panel" state §12 step 3
+asked for. Measure first, decide about resuming the clamp second.
+
+The white-point gap is worth attacking in hardware while the meter is out: the §8 matrix
+has row sums = 1.0, so grays pass through untouched and the neutral axis stays at LG's
+factory default forever. Argyll's interactive `dispcal` adjustment mode plus the LG's
+OSD RGB gains (Picture → Color Adjust → Color Temp → User) fixes that with no bit loss
+and no software correction at all. This is the one improvement the clamp architecturally
+cannot deliver, and it is independent of whether the clamp ever comes back.
+
+### §14.5 Where the numbers go
+
+Raw instrument output goes in `docs/srgb/measurements/` (committed — it outlives the
+Mac), summarised here as §14.6 with the comparison and the ΔE table. Until §14.6 exists,
+nothing in this document is a measurement.
