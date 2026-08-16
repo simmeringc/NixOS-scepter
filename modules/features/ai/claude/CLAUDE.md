@@ -37,8 +37,22 @@ sort, and one format means never having to decide.
 **The date leads, separated from the topic by `_`:** `2026-08-15_niri-session-restore.md`,
 not `niri-session-restore_2026-08-15.md`. A directory listing then reads chronologically,
 which is the axis that matters for documents whose whole point is *when*. Finding one by
-subject is what search is for. A directory that exists per-run is named by date alone:
-`outputs/2026-08-16/`.
+subject is what search is for.
+
+**A directory holding one run of something is named by the date alone** — no topic, because
+the parent directory already says what was run: `security/outputs/2026-08-16/`,
+`color-management/measurements/2026-08-16/`. Same rule as filenames, taken to its end: when
+*when* is the only thing distinguishing two of these, the date is the whole name.
+
+Inside such a directory the date has done its job, so order by what the run actually did:
+
+- **A pipeline's stages take a zero-padded `NN-` prefix** in execution order —
+  `00-scan-log.txt`, `01-types.txt`, `02-type-histogram.txt`. Reading the directory then
+  replays the run. Pad to two digits so the tenth stage does not sort before the second.
+- **The human entry point is `SUMMARY.md`**, ALLCAPS like any other interface name, so it
+  sits at the top of the listing and is obviously the thing to open first.
+- **Subject subdirectories when one run covers several things** —
+  `measurements/2026-08-16/<display>/`. Date first, subject second, never the reverse.
 
 **When a file gets a date at all:** when the date is part of what the file *is*. It
 records a moment — a plan as of a day, a review, a measurement run, a results log. Written
