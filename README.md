@@ -74,6 +74,35 @@ options namespace yields composable, movable, reusable building blocks.
 
 ## 4. Target repository layout
 
+**System, subsystem, module.** Three words with specific meanings here, used
+consistently throughout this README and in the folder names:
+
+- The **system** is the whole machine. One flake, one `nixosConfiguration`, everything
+  this repo builds.
+- A **subsystem** is one coherent piece of it, sitting inside the system alongside its
+  peers: display color, window management, the security posture, backups. It owns a
+  concern end to end. `subsystems/<name>/` holds its record — plans, results, evidence;
+  `modules/features/` holds its code.
+- A **module** is one area of functioning: a single `.nix` file declaring one concern
+  (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
+  enables with an option.
+
+**A subsystem is made of modules, usually more than one.** Window management spans 25
+files under `modules/features/desktop/niri/`; security spans 14 across sops, hardening,
+the Airlock suite, and the privacy indicator; backups spans three services; typography
+and color management span two each.
+
+**But a subsystem may be exactly one module**, when one module is all its
+organizational obligation takes. The split is by concern, not by count: if a single file
+discharges the whole job and nothing about the concern wants to separate further, one
+file is the right size and it is still a subsystem. The inverse also holds — a subsystem
+can have *no* modules yet, which is what `subsystems/adjutant/` is today: a plan with no
+code under it.
+
+The distinction that matters: **a module is a unit of implementation, a subsystem is a
+unit of responsibility.** Modules get moved, split, and merged freely (§4, rules of the
+tree). A subsystem changes name only when what the machine is responsible for changes.
+
 ```
 ~/nixos/
 ├── flake.nix                  # Thin entrypoint: inputs + flake-parts mkFlake + import-tree
@@ -84,10 +113,10 @@ options namespace yields composable, movable, reusable building blocks.
 │   ├── architecture/          #   structure, the dendritic migration, profiling, reviews
 │   ├── backlog/               #   recommendations + future-considerations (living lists)
 │   └── migration/             #   the macOS-to-Linux app and capability gap map
-├── subsystems/                # one folder per long-running subsystem program. NOT under
-│   │                          #   docs/, because these are not commentary: the plans specify
-│   │                          #   what the modules must do and the outputs are evidence about
-│   │                          #   this machine. See §11 for the annotated list.
+├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
+│   │                          #   not its code: the plans specify what the modules must do
+│   │                          #   and the outputs are evidence about this machine, so it is
+│   │                          #   not commentary and not docs/. §11 has the annotated list.
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
@@ -516,13 +545,13 @@ exceptions. What follows is what this repo adds.
 for package derivations and templates. Everything else under `modules/` must be a
 flake-parts module, and getting this wrong fails at eval with an unhelpful error.
 
-The global exceptions all have instances here, so recognise them before "fixing" one:
+The global exceptions all have instances here, so recognize them before "fixing" one:
 the `.qml` files under `niri/` and `security/airlock/` are PascalCase because the QML
 engine resolves a type from its filename; `mkHost.nix` is camelCase because it declares
 `flake.lib.mkHost`; `SUMMARY.md` is written by name by Airlock, and `SKILL.md` is found
 by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
-spec in `skills/report-context/SKILL.md`, which is another organisation's convention.
+spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
 Dated files here are everything under `subsystems/` and the writeups in `docs/`. Everything
 else — every module, this README, the living lists in `docs/backlog/` — is undated because it
@@ -898,16 +927,18 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 ### The subsystem record (`subsystems/`)
 
-One folder per long-running program of work on one part of this machine. Top level
-rather than under `docs/`, because these are not commentary on the config: the plans
-specify what the modules must do, the outputs and measurements are evidence about this
-hardware, and both are read and written by tooling rather than only by people.
+One folder per subsystem, in the sense §4 defines it: one coherent piece of this machine
+owning a concern end to end. This directory is its *record*; the code is in
+`modules/features/`. Top level rather than under `docs/`, because these are not
+commentary on the config: the plans specify what the modules must do, the outputs and
+measurements are evidence about this hardware, and both are read and written by tooling
+rather than only by people.
 
 A topic graduates here when the work outlives a single writeup — when it accumulates a
 plan, then results, then evidence, and a reader needs the whole thread rather than one
 page. Everything still in `docs/` is the other kind: a snapshot that is read once.
 
-- `subsystems/security/` — the security program, in four parts.
+- `subsystems/security/` — the endpoint security posture, in four parts.
   - `plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
   - `plans/2026-08-08_os-update-security-plan.md`: part 2, the OS update lifecycle (Airlock).
   - `plans/2026-08-11_ingest-security-plan.md`: part 3, the data ingest door (I0 + I2 landed).
@@ -917,7 +948,7 @@ page. Everything still in `docs/` is the other kind: a snapshot that is read onc
     is path-free and is the only committed artifact.
   - `outputs/airlock/`: the update pipeline's own committed candidate reviews. Airlock
     reads and writes this path by name (`security/airlock/airlock.nix`).
-- `subsystems/color-management/` — the display color program.
+- `subsystems/color-management/` — display color on the wide-gamut panel.
   - `2026-06-22_srgb-clamp-design.md`: the design doc. Theory, panel primaries, the
     compositor options, and the §8 gamut matrix derivation. Status lives in the results doc.
   - `2026-07-05_srgb-clamp-results.md`: the running log, appended to rather than rewritten.
