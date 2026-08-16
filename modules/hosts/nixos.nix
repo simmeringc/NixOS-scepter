@@ -64,6 +64,10 @@
         # physical disks and stay mountable; do not "simplify" this into an ntfs rule.
         my.security.hiddenDisks = [ "TPBF2503310120100275" ]; # T-FORCE TM8FPZ002T (dual-boot Windows)
 
+        # The drives that stay visible (WD Blue, the T7 Shield) mount non-executable.
+        # They hold data, never anything this machine should run in place.
+        my.security.udisksMounts.noexec = true;
+
         # Update security, Part 2 (docs/security/update-security-plan_08-08-26.md):
         # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
         # (build-not-switch), scans and triages it; apply is always a deliberate
