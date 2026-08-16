@@ -495,7 +495,44 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 The goal: a reader (or agent) can open any single file and understand what it does,
 why it exists, and what they must not break, without reading the whole tree.
 
-### 6.2 File and folder layout
+### 6.2 File and folder conventions
+
+**Lowercase kebab-case for every file and directory.** Words separated by `-`. Never
+`_`, never camelCase. This is the default and it covers almost everything in the tree:
+every module, every patch, every directory, every doc.
+
+Four exceptions, all mechanical rather than stylistic. Each is forced by a tool or a
+language, so none of them is a precedent for inventing a fifth.
+
+- **`.qml` files are PascalCase.** The QML engine resolves a type name from its
+  filename, so `BarWidget.qml` *is* the type `BarWidget`; a lowercase name is not an
+  instantiable type. Renaming one breaks the Quickshell plugin that imports it.
+- **A file named for a Nix identifier takes that identifier's case.** `mkHost.nix`
+  declares `flake.lib.mkHost`, and Nix attribute names are camelCase everywhere
+  (`mkOption`, `mkIf`, `nixosSystem`). This covers files named after a *symbol* only.
+  A file named after a concern is kebab, always.
+- **ALLCAPS when the name is an interface**, read by a tool or by convention:
+  `README.md`, `CLAUDE.md`, `SOUL.md`, `SKILL.md`, `SUMMARY.md`, `LICENSE`. Two of
+  those are load-bearing: Claude Code's loader finds skills by the exact name
+  `SKILL.md`, and Airlock writes `SUMMARY.md` by name.
+- **A leading `_` marks a non-module living inside `modules/`.** import-tree skips
+  `_`-prefixed paths, which is the only reason `_claude-desktop-package.nix` (a
+  `callPackage` derivation, not a flake-parts module) does not break evaluation. Use it
+  for package derivations and templates. Everything else under `modules/` must be a
+  flake-parts module. Getting this wrong fails at eval with an unhelpful error.
+
+**Dates in names, and there are deliberately two formats:**
+
+- **A doc filename ends `_MM-DD-YY`**, after the kebab topic:
+  `niri-session-restore_08-15-26.md`. The date is authorship metadata — when it was
+  written — not a sort key. Docs are found by topic, so the topic sorts first.
+- **A directory that exists for chronology is ISO `YYYY-MM-DD`**:
+  `security/outputs/2026-08-16/`, `color-management/measurements/<date>/`. Sorting *is*
+  the job there, and `MM-DD-YY` does not sort across years.
+
+Vendored third-party content keeps upstream's naming untouched
+(`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`). Do not normalise it; the
+mismatch is the signal that the directory is not ours to edit.
 
 Folder structure is documentation (import-tree ignores nesting), so make it say what
 the code is.
