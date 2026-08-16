@@ -46,18 +46,25 @@
       # Secret scanning has to know what it is allowed to ignore, or the operator learns
       # to scroll past secret findings, which is worse than not scanning. Planted canary
       # tokens are the known-noise case here (see my.security.airlock.ingest.canaryPaths).
-      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" ''
-        title = "airlock ingest"
+      # The allowlist block is emitted only when there is something to allow: gitleaks
+      # rejects an empty [allowlist] outright ("must contain at least one check"), so an
+      # unconfigured canaryPaths would otherwise make every scan fail to start.
+      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" (
+        ''
+          title = "airlock ingest"
 
-        [extend]
-        useDefault = true
+          [extend]
+          useDefault = true
+        ''
+        + lib.optionalString (icfg.canaryPaths != [ ]) ''
 
-        [allowlist]
-        description = "Deliberately planted canary tokens, not leaks."
-        paths = [
-        ${lib.concatMapStringsSep "\n" (p: "  '''${p}''',") icfg.canaryPaths}
-        ]
-      '';
+          [allowlist]
+          description = "Deliberately planted canary tokens, not leaks."
+          paths = [
+          ${lib.concatMapStringsSep "\n" (p: "  '${p}',") icfg.canaryPaths}
+          ]
+        ''
+      );
 
       # Run one scanner over one batch, contained. Findings come out on stdout: the
       # sandbox has no writable path into the host by design, so a scanner cannot leave
@@ -96,6 +103,21 @@
           fi
           batch=$(realpath "$batch")
 
+          # Resolve the scanner to an absolute path on the HOST, before entering the
+          # sandbox: inside, PATH carries only this wrapper's own runtimeInputs, so a
+          # bare `file` or `clamscan` would not resolve.
+          #
+          # Deliberately NOT realpath'd. Coreutils ships one multi-call binary with a
+          # symlink per applet, so resolving the link collapses `touch` to `coreutils`
+          # and the tool loses its own name from argv[0]. The system profile is bound
+          # read-only below instead, which keeps the symlink chain intact.
+          cmd=$1
+          shift
+          if ! resolved=$(command -v "$cmd" 2>/dev/null); then
+            echo "airlock-ingest-sandbox: command not found: $cmd" >&2
+            exit 127
+          fi
+
           # The signature database is bound only when it exists, so the sandbox is still
           # usable for the non-ClamAV scanners before the first signature fetch.
           clamavBind=()
@@ -115,11 +137,13 @@
               --dev /dev \
               --tmpfs /tmp \
               --tmpfs /run \
+              --ro-bind /run/current-system/sw /run/current-system/sw \
+              --ro-bind ${gitleaksConf} /etc/airlock/gitleaks.toml \
               --unshare-all \
               --die-with-parent \
               --new-session \
               --chdir /batch \
-              -- "$@"
+              -- "$resolved" "$@"
         '';
       };
 
