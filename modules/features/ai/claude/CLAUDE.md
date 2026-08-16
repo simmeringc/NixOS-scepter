@@ -22,6 +22,55 @@ edits to it are live too; commit them like edits to this file.
 - Verify claims before stating them as done. Report failures with their output.
 - When something is a deliberate trade-off, say so and give a recommendation.
 
+## File and folder naming
+
+**Lowercase kebab-case for every file and directory.** Words separated by `-`. Never
+`_`, never camelCase. This is the default; the exceptions below are the whole list, and
+each is forced by a tool or a language rather than chosen.
+
+### Dates
+
+**Always ISO `YYYY-MM-DD`** — in filenames, in directory names, in prose, and in anything
+the code itself emits. Never `MM-DD-YY`: it is ambiguous to most of the world, it does not
+sort, and one format means never having to decide.
+
+**The date leads, separated from the topic by `_`:** `2026-08-15_niri-session-restore.md`,
+not `niri-session-restore_2026-08-15.md`. A directory listing then reads chronologically,
+which is the axis that matters for documents whose whole point is *when*. Finding one by
+subject is what search is for. A directory that exists per-run is named by date alone:
+`outputs/2026-08-16/`.
+
+**When a file gets a date at all:** when the date is part of what the file *is*. It
+records a moment — a plan as of a day, a review, a measurement run, a results log. Written
+once and then amended in place; the date says when it was written and never changes
+afterward, even years of appendices later.
+
+**When it does not:** when the file is meant to stay true. Code, config, a README, a living
+backlog, a skill. Those are edited to match reality, so a date on them starts lying the
+first time you touch one.
+
+The test: *in six months, when this no longer matches the world, do you rewrite this file
+or write a new one beside it?* Rewrite it → no date. New one beside it → date.
+
+### The exceptions to kebab-case
+
+- **Files whose name the language resolves as an identifier take that language's case.**
+  A `.qml` file *is* the type it declares, so `BarWidget.qml` must be PascalCase or the
+  QML engine cannot resolve it. A file named for a Nix attribute takes the attribute's
+  camelCase (`mkHost.nix` declares `flake.lib.mkHost`). This applies to files named after
+  a *symbol*; a file named after a concern is kebab, always.
+- **ALLCAPS when the name is an interface** read by a tool or by long convention:
+  `README.md`, `CLAUDE.md`, `SKILL.md`, `LICENSE`, `Makefile`. Some of these are
+  load-bearing — Claude Code finds skills by the exact name `SKILL.md`.
+- **A leading `_` or `.` where the ecosystem uses it to mean "skip me"**, e.g. a build
+  system that walks a directory and must not pick a file up. Follow the tool's rule, and
+  say in a comment which tool it is, because these fail confusingly.
+
+**Never renormalise vendored or third-party content**, and never renormalise a naming
+convention that belongs to someone else — an external deliverable spec, another team's
+export format, an upstream project's files. The mismatch is the signal that it is not
+yours to edit. Match the surrounding project when working inside it.
+
 ## Version control
 
 - When you change files inside a git repository, commit that change and push it. Do this
