@@ -24,9 +24,19 @@ edits to it are live too; commit them like edits to this file.
 
 ## File and folder naming
 
-**Lowercase kebab-case for every file and directory.** Words separated by `-`. Never
-`_`, never camelCase. This is the default; the exceptions below are the whole list, and
-each is forced by a tool or a language rather than chosen.
+**Lowercase kebab-case for every file and directory.** Words separated by `-`, never
+camelCase. This is the default; the exceptions below are the whole list, and each is
+forced by a tool or a language rather than chosen.
+
+**`_` is a structural separator, not a word separator, and a name gets at most one.** It
+marks where one *field* of a name ends and the next begins; `-` separates words inside a
+field. In practice the only field boundary is the date, so a dated filename reads
+date → `_` → kebab topic: `2026-08-15_niri-session-restore.md`. Never
+`2026-08-15_niri_session_restore.md`; the underscore does not propagate.
+
+Both halves have to be what they are. All-hyphen hides the seam —
+`2026-08-15-niri-session-restore` gives no clue where the date stops. All-underscore
+stops the date being ISO. One `_` at the join is what keeps both readable.
 
 ### Dates
 
@@ -34,8 +44,9 @@ each is forced by a tool or a language rather than chosen.
 the code itself emits. Never `MM-DD-YY`: it is ambiguous to most of the world, it does not
 sort, and one format means never having to decide.
 
-**The date leads, separated from the topic by `_`:** `2026-08-15_niri-session-restore.md`,
-not `niri-session-restore_2026-08-15.md`. A directory listing then reads chronologically,
+**The date leads, joined to the topic by the one `_`** (above):
+`2026-08-15_niri-session-restore.md`, not `niri-session-restore_2026-08-15.md`. A
+directory listing then reads chronologically,
 which is the axis that matters for documents whose whole point is *when*. Finding one by
 subject is what search is for.
 

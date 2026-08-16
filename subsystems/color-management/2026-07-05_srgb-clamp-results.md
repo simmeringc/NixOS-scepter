@@ -1,4 +1,4 @@
-# sRGB color management on niri: results, retrospective, and handoff
+# 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
 > **Status: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
 > The clamp is **disabled** (`srgbClamp.enable = false`, commit 22bd15e, 2026-08-12):

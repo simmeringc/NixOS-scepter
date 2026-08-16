@@ -1,4 +1,4 @@
-# sRGB color management on niri (wide-gamut LG panel, NVIDIA Blackwell)
+# 2026-06-22_srgb-clamp-design.md: the wide-gamut sRGB clamp on niri
 
 > Design + decision doc, written 2026-06-22. **This document is the theory, not the status.**
 > Track 2 was built through Phase 2 and verified at scanout: the Phase-0 probe (§6) confirmed
