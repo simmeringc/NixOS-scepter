@@ -110,7 +110,6 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 ├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
 ├── docs/                      # commentary on the repo, one folder per topic:
-│   ├── architecture/          #   structure, the dendritic migration, profiling, reviews
 │   ├── backlog/               #   recommendations + future-considerations (living lists)
 │   └── migration/             #   the macOS-to-Linux app and capability gap map
 ├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
@@ -977,11 +976,6 @@ page. Everything still in `docs/` is the other kind: a snapshot that is read onc
 
 Commentary, not load-bearing; this README is the source of truth. One folder per topic.
 
-- `docs/architecture/` — how the repo got its shape, and the evidence for it.
-  - `2026-06-21_architecture.html`: rendered architecture overview.
-  - `2026-06-21_dendritic-migration.html`: the migration writeup (inline `configuration.nix` to dendritic).
-  - `2026-06-21_profiling-before-after.html`: build/eval profiling around the refactor.
-  - `2026-07-05_implementation-review.html`: rendered review of the Jul 4-5 2026 work.
 - `docs/backlog/` — the two living lists, undated because they are maintained, not superseded.
   - `2026-06-21_recommendations.md`: advisory backlog of apps/features/security to consider.
   - `future-considerations.md`: architecture questions to revisit.
