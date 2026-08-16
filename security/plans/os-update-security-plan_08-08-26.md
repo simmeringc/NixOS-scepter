@@ -9,8 +9,12 @@ on day one. Remaining is live verification, not code: the first real `airlock pu
 appearing in the bar after a shell restart, and the timer firing on schedule. Part 2
 of the security plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture); this
 is the update lifecycle (how third-party code is allowed onto the system over time).
-Part 1's threat model motivates everything here: the documented attacks arrive as
-package updates._
+`ingest-security-plan_08-11-26.md` is Part 3 (the data lifecycle) and
+`app-sandboxing-plan_08-16-26.md` is Part 4 (what an application may touch once it is
+running). Part 1's threat model motivates everything here: the documented attacks arrive
+as package updates. Part 4 covers the case this door cannot: third-party code that
+arrives inside an application rather than as a package, which is how all 67 Obsidian
+community plugins got here._
 
 ## The fear, and the two facts that shrink it
 

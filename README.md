@@ -890,6 +890,7 @@ this machine. Both are read and written by the tooling, not just by humans.
 - `security/plans/endpoint-security-plan_08-08-26.md`: part 1, the endpoint posture (threat model, layers 1-6).
 - `security/plans/os-update-security-plan_08-08-26.md`: part 2, the OS update lifecycle (Airlock).
 - `security/plans/ingest-security-plan_08-11-26.md`: part 3, the data ingest door (I0 + I2 landed).
+- `security/plans/app-sandboxing-plan_08-16-26.md`: part 4, application confinement (planned; no sandboxing today).
 - `security/outputs/<YYYY-MM-DD>/`: one directory per scan run. ISO dates, so they sort.
   Contents are gitignored: findings carry corpus paths, and corpus paths are PII in a
   public repo. Each run's `SUMMARY.md` is path-free and is the only committed artifact.

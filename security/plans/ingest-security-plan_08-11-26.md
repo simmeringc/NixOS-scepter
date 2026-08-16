@@ -1,11 +1,151 @@
 # ingest-security-plan_08-11-26.md: data ingest security plan (part 3)
 
-_Snapshot: 2026-08-11. Status: PLANNED, no code yet. Part 3 of the security plan:
-`endpoint-security-plan_08-08-26.md` is Part 1 (posture), `update-security-plan_08-08-26.md`
-is Part 2 (the update lifecycle). This is the data lifecycle: how a few hundred
-gigabytes of personal files from a Mac are allowed onto this system. Part 2 built a
-door for third-party **code**; the same metaphor, tooling, and CLI now get a door for
-**data**. The occasion is the one-time migration off macOS, but the door outlives it._
+_Snapshot: 2026-08-11, revised 2026-08-16 after the first real run. Status: **I0 and I2
+IMPLEMENTED** (staging directory, scanner toolchain, sandbox); I1, I3, I4 unbuilt. Part 3
+of the security plan: `endpoint-security-plan_08-08-26.md` is Part 1 (posture),
+`os-update-security-plan_08-08-26.md` is Part 2 (the update lifecycle),
+`app-sandboxing-plan_08-16-26.md` is Part 4 (application confinement). This is the data
+lifecycle: how a personal file corpus is allowed onto this system. Part 2 built a door
+for third-party **code**; the same metaphor, tooling, and CLI now get a door for
+**data**. The occasion is the one-time migration, but the door outlives it._
+
+_**Read "What the first real run changed" before trusting anything below it.** Several
+of this document's founding assumptions were wrong, and the corrections are load-bearing:
+the corpus is not on a Mac, it is not reached over the network, and promotion cannot use
+`rename(2)`._
+
+## What the first real run changed
+
+Written 2026-08-16, after building I0 and I2 and scanning a real corpus. Everything in
+this section supersedes the sections below it where they disagree.
+
+### Four founding assumptions were wrong
+
+**The source is not a Mac reached over Tailscale.** It is a Samsung T7 Shield, an
+external SSD, plugged into this machine. The corpus transited both a Windows PC and a
+Mac before landing there, which is why it carries `$RECYCLE.BIN` and `.fseventsd` in the
+same directory tree. There is no network transfer stage, and Day 1's `rsync` step in
+"Using it" below never happens.
+
+**Promotion cannot use `rename(2)`.** The whole space budget rested on staging and
+destination sharing one filesystem. The corpus lives on exFAT and the destination is
+ext4, so promotion is a real copy no matter what. The `EXDEV` experiment that justified
+rejecting a `noexec` staging mount is still correct and now also irrelevant.
+
+**Staging is not needed at all for this batch.** The staging directory existed to keep
+files somewhere nothing auto-indexes. A read-only mount of the source achieves that for
+free, with a stronger property: the source is immutable during review and costs zero
+bytes. Scan in place, copy only what is approved. `/var/lib/airlock/ingest` still exists
+and is still correct for the general case; it held 8 KB during this run.
+
+**The corpus is 1.58 TB, not 400 GB**, against 645 GB free. It never fit. That alone
+kills stage 1 of the pipeline as written.
+
+### The lesson that cost the most: bucket by magic, not by name
+
+The plan says this in one line and it turns out to be the whole game. Extension-based
+filtering was wrong three times in a single session, each time in a way that let
+excluded content back in:
+
+| Excluded by | What slipped through |
+|---|---|
+| `*.eml`, `*.mbox` | **23,616 mail files** with no mail extension, 23,606 in one directory |
+| `*.md` | the same notes as `.csv` and `.db` exports sitting beside them |
+| document extensions | Scrivener manuscripts, and `documents/` holding personal records |
+
+Only `file(1)` magic found the mail. The fix is structural, not a longer extension list:
+**cut by tree as well as by format, then re-verify with magic afterwards.** A scope
+decision that has not been checked against magic is a guess.
+
+The corollary bit too: a scan set built one way and a scanner config built another will
+drift. The gitleaks allowlist and the file list were separately constructed, and gitleaks
+was consequently pointed at the whole corpus including the mail that had been excluded
+from everything else. `my.security.airlock.ingest.skipPaths` now feeds both.
+
+### The scanners are the attack surface, and the sandbox is the deliverable
+
+`airlock-ingest-sandbox` is the part of I2 worth keeping. It runs any scanner with the
+batch bound read-only at `/batch`, `--unshare-all` (no network, own PID/mount/user
+namespace), a wall-clock timeout and a `MemoryMax` scope. Verified on this machine, not
+assumed:
+
+- `curl` inside exits 6, cannot resolve DNS. Loopback is the only interface.
+- `/home` does not exist inside. Not denied: absent.
+- Writes to `/batch` fail with `EROFS`; writes anywhere else land on tmpfs and are gone
+  when the process exits.
+- `/nix/store` is bound read-only; the same file has the same inode inside and out, so
+  nothing is copied. A scan consumed 36 KB of disk, all of it log.
+
+Three implementation traps, all found by running it rather than by reading it:
+
+1. **PATH does not survive.** A bare `clamscan` will not resolve inside. Resolve the
+   command on the host first, and do **not** `realpath` it: coreutils is one multi-call
+   binary behind a symlink per applet, so resolving collapses `touch` to `coreutils` and
+   the tool loses its own name from `argv[0]`. Bind the system profile instead.
+2. **`/etc` is not there.** A config referenced as `/etc/airlock/gitleaks.toml` is a
+   symlink into `/etc/static` on NixOS and resolves to nothing inside. Bind the store
+   path directly.
+3. **The memory cap must be a cgroup, not an rlimit.** Go binaries (gitleaks, trufflehog)
+   reserve enormous virtual address space at startup and die instantly under `ulimit -v`.
+
+### Two tiers, because "scanning" means two different things
+
+The plan treats the agent pass as a stage. In practice the useful distinction is what
+reads the *bytes* versus what reads the *findings*, and it is a privacy boundary rather
+than a security one:
+
+- **Local tools read everything in scope.** clamav, gitleaks, yara, `file`. They run on
+  this machine with no network and emit verdicts. Nothing leaves.
+- **The agent reads almost nothing.** Only files a tool flagged, plus the handful of
+  always-read items (git hooks, plugin manifests). For the run below that was ~1.1 GB of
+  code out of 1,580 GB, containing no photos, mail, documents or notes by construction.
+
+Scoping the *scan* by the privacy tier is a mistake, and one this session made: local
+tools reading a file costs nothing, so restricting them buys nothing. Restrict what
+enters an agent's context, and let the tools see what they need to.
+
+### Findings are PII even when redacted
+
+Scan output names paths, and paths carry client names, a legal-evidence directory, and
+personal folder names. This repo is public. `security/outputs/` therefore gitignores run
+contents and commits only a path-free `SUMMARY.md` per run. Note the gitignore shape:
+excluding `*/` stops git descending into the directory at all, so the `!*/SUMMARY.md`
+re-include silently fails. Exclude `*/*`.
+
+### The corpus, measured
+
+1.58 TB, 650,273 files, 19 top-level categories. Three quarters of the file count is not
+real data:
+
+| | Files | Note |
+|---|---|---|
+| macOS AppleDouble `._*` | 336,102 | 52% of all files, 1.4 GB. Delete, do not scan |
+| git object stores | 33,695 | zlib blobs |
+| Build caches (Rails, Cargo, Parcel) | ~6,500 | regenerate on demand |
+| Compiled bytecode | 8,211 | |
+| Inert media | 102,464 | 1,326 GB, 84% of the bytes |
+
+After exclusions the scan set was **93,896 files, roughly 6% of the bytes**. The
+inversion is the point: the big things are inert and the risky things are small.
+
+Findings before the scanners even ran, from typing and the path sweep alone: **17,150
+files that execute by magic** (8,630 Python, 4,826 Ruby, 1,088 PHP, 864 Mach-O, 531
+Windows DLLs, 690 shell), **952 active-content items**, **38 git repositories**, and
+**57 non-sample git hooks, all of them in `business/`** rather than in the dev trees
+where they were expected.
+
+### The gap this run exposed, which is not an ingest problem
+
+The largest single risk in the corpus is **9 Obsidian vaults carrying 67 community
+plugins, 131.5 MB of JavaScript that executes on vault open** with full Node and network
+access, including `obsidian42-brat` (installs plugins from arbitrary GitHub repos,
+bypassing community review), `templater` and `dataview` (both execute JavaScript from
+note content). The plan's active-content list does not mention Obsidian at all.
+
+Excluding `.obsidian/plugins/` and `.obsidian/themes/` from the import is the cheap fix
+and it is the right one. But the general case, a desktop application running unreviewed
+third-party code with unrestricted access to `$HOME`, is not something an ingest door can
+solve. That is Part 4.
 
 ## The question
 
@@ -402,16 +542,22 @@ On the record, so nobody oversells it later.
 Independent of Parts 1 and 2. I1 alone is most of the value, and the migration can
 start on it.
 
-- **I0, the exclude list and the staging directory.** No code: write the rsync exclude
-  file, create `/var/lib/airlock/ingest` via tmpfiles, confirm nothing indexes it.
-  This is enough to begin transferring safely today.
+- **I0, the exclude list and the staging directory. DONE 2026-08-16.**
+  `/var/lib/airlock/ingest` exists via tmpfiles, 0700, operator-owned, outside `$HOME`.
+  The rsync exclude file was never needed: the source is a local drive, so the equivalent
+  control is `my.security.airlock.ingest.skipPaths`, which scopes the scan and the
+  gitleaks allowlist from one declaration.
 - **I1, `ingest start` / `status` / `apply` / `verify`.** Stage, hash, inventory,
-  bucket, promote by rename, verify. No scanners, no agent. This is a complete and
-  useful tool: it delivers the parser-exposure control, the manifest, the dedup
-  report, and safe deletion of the source. Measure the real throughput numbers here
-  and correct this document.
-- **I2, the scanners.** Sandboxed ClamAV, yara, gitleaks, trufflehog, and the
-  active-content sweep, with the bucket-aware scheduling and clustering.
+  bucket, promote, verify. No scanners, no agent. **Revised:** promotion is a copy, not
+  a rename, and `start` should default to scanning a read-only mount in place rather than
+  staging a second copy. `start` must still refuse what will not fit. The first run's
+  inventory was done by hand (`find` + `file -N -f -` + awk); that shell pipeline is the
+  specification for this phase.
+- **I2, the scanners. DONE 2026-08-16.** `airlock-ingest-sandbox` and
+  `airlock-ingest-signatures` ship in `security/airlock/ingest-scan.nix`, with clamav,
+  yara, gitleaks, trufflehog, oletools, `file`, `b3sum` and convmv. Bucket-aware
+  scheduling exists as shell, not as a tool. **Clustering does not exist** and is the
+  main thing standing between this and a usable review surface.
 - **I3, the agent pass.** Headless Claude over clusters, with the rule floor, the
   untrusted-data framing, and the `VERDICT:` first line. Degrades to `agent=skipped`
   without the CLI, exactly like `pull`.

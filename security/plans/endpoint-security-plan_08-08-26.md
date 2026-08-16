@@ -2,8 +2,13 @@
 
 _Snapshot: 2026-08-08. Status: Phases 1-5 IMPLEMENTED and building green in safe
 starting states (not yet `switch`-activated; see Execution phases for the runbook).
-Phase 0 pending B2; privacy dot + soak steps outstanding. Part 1 of the security plan
-(part 2, the update lifecycle, sits beside this file). Companion to
+Phase 0 pending B2; privacy dot + soak steps outstanding. Part 1 of the security plan;
+Part 2 (`os-update-security-plan_08-08-26.md`) is the update lifecycle, Part 3
+(`ingest-security-plan_08-11-26.md`) is the data lifecycle, and Part 4
+(`app-sandboxing-plan_08-16-26.md`) is application confinement. **Part 4 revisits this
+document's `user ≈ root` acceptance:** that reasoning holds for privilege and not for
+applications, since SSH keys, the sops age key and the password database are all
+readable without root. Companion to
 `../backups/backup-encryption-plan_08-08-26.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
