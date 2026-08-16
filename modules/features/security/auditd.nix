@@ -76,9 +76,16 @@
             "--backlog_wait_time 0"
             "-f 1"
 
-            # The forensic core: every program execution, both ABIs.
-            "-a always,exit -F arch=b64 -S execve -k exec"
-            "-a always,exit -F arch=b32 -S execve -k exec"
+            # The forensic core: every program execution, both ABIs. execveat is named
+            # alongside execve because audit matches on syscall NUMBER and these are two
+            # of them (59 and 322): a rule listing only execve does not cover execveat at
+            # all. That gap is the exact shape of fileless execution (memfd_create for an
+            # anonymous in-memory image, then execveat against its descriptor), which is
+            # the technique a recorder like this most needs to catch and the one an
+            # attacker reaches for to avoid it. Free: execveat sees essentially no
+            # legitimate use here, against execve's tens of thousands an hour.
+            "-a always,exit -F arch=b64 -S execve,execveat -k exec"
+            "-a always,exit -F arch=b32 -S execve,execveat -k exec"
 
             # Kernel module load/unload (rootkit-style tampering).
             "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules"
