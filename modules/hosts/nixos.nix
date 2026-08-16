@@ -22,6 +22,7 @@
         my.hardware.nvidia.enable = true; # RTX 50-series (Blackwell)
         my.hardware.bluetooth.enable = true; # BlueZ stack (pair the MX Master mouse, etc.)
         my.hardware.logitech.enable = true; # Solaar + receiver support for the MX Master
+        my.hardware.argyllcms.enable = true; # Calibrite Display Pro HL: udev rules + spotread/dispcal
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone

@@ -722,18 +722,40 @@ specific Mac, HL is the correct instrument, not merely the current one.
 
 ```
 lsusb | grep -i 0765
-nix shell nixpkgs#argyllcms -c spotread -?
+spotread -?
 ```
 
 | Result | Meaning | Action |
 |---|---|---|
 | `lsusb` shows nothing | dead unit or USB-C adapter fault | return |
-| `0765:` present, PID ≠ `5020` | udev grants no access; cosmetic | **keep** — add `services.udev.packages = [ pkgs.argyllcms ]` plus a one-line rule for the real PID |
+| `0765:` present, PID != `5020` | nothing to fix: the module's rule matches the vendor, not one product | **keep**, and record the real pair here |
 | enumerates, but `spotread` reports "Don't know unlock code" / hangs at instrument setup | protocol-level, not fixable downstream | return; hunt a used CCDIS3 |
 
-The middle row is the most likely failure and is not really a failure. If Argyll 3.4.1
+The middle row is the most likely outcome and is not a failure. If Argyll 3.4.1
 turns out to be the blocker, upstream is at 3.5.0 and an overlay bump is a small,
-well-understood change.
+well-understood change. (Rechecked 2026-08-15: nixpkgs unstable still ships 3.4.1.)
+
+#### §14.2a What landed on 2026-08-15, and one correction
+
+ArgyllCMS is now a feature module on this host: `my.hardware.argyllcms.enable` in
+`modules/features/hardware/argyllcms.nix`. The CLI (`spotread`, `dispcal`, `dispread`,
+`colprof`) ships at the Home Manager level and is on `PATH`, so the `nix shell` in the
+test above is no longer needed. Verified live after the rebuild.
+
+**Correction to the middle row's original advice**, which said to add
+`services.udev.packages = [ pkgs.argyllcms ]`. That does not build. nixpkgs' udev rules
+check greps for `IMPORT{program}="<relative path>"` without skipping comments, and
+`55-Argyll.rules` ships a commented-out `IMPORT{program}="usb_id --export %p"`, so the
+check stops with `usb_id is called in udev rules but not installed by udev`. Those rules
+also grant access through `GROUP="colord"`, a group this host does not have. The module
+therefore ships its own `60-argyllcms-colorimeter.rules` granting `uaccess` to **all of
+vendor `0765`**, the same pattern `input/mouse-dpi/` uses for the mice. Matching the
+vendor rather than a product ID is what makes the unconfirmed HL product ID a non-issue:
+access does not depend on which PID the meter turns out to report.
+
+Still untested at the time of writing: the meter has not been plugged in, so `lsusb`
+shows no `0765` device and nothing above the udev layer is proven. The return-window test
+is the next action.
 
 ### §14.3 Revised objective (this replaces §12's plan)
 

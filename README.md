@@ -41,7 +41,7 @@ config into shared modules.
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
 | Desktop | niri + Noctalia shell (greetd/tuigreet); Plasma 6 and GNOME selectable via `my.desktop.environment` |
 | Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: never auto-suspend, blank, or lock |
-| Peripherals | Bluetooth + Logitech/Solaar (`my.hardware.bluetooth.enable`, `my.hardware.logitech.enable`) |
+| Peripherals | Bluetooth + Logitech/Solaar (`my.hardware.bluetooth.enable`, `my.hardware.logitech.enable`); Calibrite Display Pro HL colorimeter driven by ArgyllCMS (`my.hardware.argyllcms.enable`, see `docs/srgb/`) |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -123,7 +123,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   │   ├── network/           # tailscale, mosh, syncthing
 │   │   ├── services/          # self-hosted: immich, restic, rclone-media, backrest
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
-│   │   ├── hardware/          # nvidia, bluetooth, logitech (my.hardware.*.enable)
+│   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
 │   │   ├── security/          # sops + the Airlock suite (see docs/security/ and §11)
 │   │   └── storage/           # (planned) disko profiles, impermanence
