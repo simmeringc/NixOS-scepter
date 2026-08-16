@@ -49,6 +49,7 @@
           pkgs.pipewire # pw-dump
           pkgs.jq
           pkgs.coreutils
+          pkgs.findutils # find, for the camera fd scan
         ];
         text = ''
           # Mic: any Stream/Input/Audio node in state "running" is an active capture.
@@ -70,17 +71,24 @@
 
           # Camera: any process holding a /dev/video* fd open. Same-uid processes are
           # visible without root; comm gives the friendly name.
+          #
+          # ONE find does the whole /proc walk and matches the symlink target itself.
+          # Never fork per descriptor here. The readlink-per-fd shape this replaces
+          # spawned a process for every open fd on the machine (~5,000 on this box) on
+          # every call, and this backend is called on every PipeWire graph change; it
+          # was free only because /dev/video* matched nothing, so the first webcam
+          # plugged in would have turned the privacy dot into a fork bomb. Deliberately
+          # no nullglob: if the pid glob ever failed to match, find would fall back to
+          # walking the working directory, whereas the literal path just errors out.
+          # find also exits non-zero merely for being unable to read another user's fd
+          # directory, which is normal and not a failure of the scan.
           cam_apps=()
-          shopt -s nullglob
-          for dev in /dev/video*; do
-            for fd in /proc/[0-9]*/fd/*; do
-              tgt="$(readlink "$fd" 2>/dev/null || true)"
-              [ "$tgt" = "$dev" ] || continue
-              pid="''${fd#/proc/}"; pid="''${pid%%/*}"
-              comm="$(cat "/proc/$pid/comm" 2>/dev/null || echo "?")"
-              cam_apps+=("$comm")
-            done
-          done
+          while IFS= read -r fd; do
+            [ -n "$fd" ] || continue
+            pid="''${fd#/proc/}"; pid="''${pid%%/*}"
+            comm="$(cat "/proc/$pid/comm" 2>/dev/null || echo "?")"
+            cam_apps+=("$comm")
+          done < <(find /proc/[0-9]*/fd -lname '/dev/video*' 2>/dev/null || true)
           cam_json="$(printf '%s\n' "''${cam_apps[@]:-}" | jq -R . | jq -sc '[.[]|select(length>0)]|unique|{active:(length>0),apps:.}')"
 
           jq -cn --argjson mic "$mic_json" --argjson cam "$cam_json" '{mic:$mic,cam:$cam}'
