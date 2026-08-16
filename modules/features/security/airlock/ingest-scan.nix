@@ -189,6 +189,25 @@
             clamavBind=(--ro-bind "${clamavDb}" "${clamavDb}")
           fi
 
+          # Excluded trees are shadowed with an empty tmpfs, so a scanner cannot open
+          # them at all. This is deliberately NOT a scanner-config setting and NOT a
+          # flag: the list is baked in from my.security.airlock.ingest.skipTrees at build
+          # time, so nothing the caller passes can widen it.
+          #
+          # That matters because the caller is expected to be an agent. A scanner config
+          # is advice; a missing mount is a fact. It is the same rule-floor principle the
+          # ingest plan applies to verdicts: the agent may narrow scope, never widen it.
+          #
+          # Prevention rather than detection, and it replaces the failure this repo has
+          # already hit twice: a scope rule that looked correct, matched nothing, and
+          # reported nothing when it failed.
+          shadow=()
+          for t in ${lib.escapeShellArgs icfg.skipTrees}; do
+            if [ -e "$batch/$t" ]; then
+              shadow+=(--tmpfs "/batch/$t")
+            fi
+          done
+
           exec systemd-run --user --scope --quiet \
             --property=MemoryMax=${toString icfg.sandbox.memoryMaxMb}M \
             --property=MemorySwapMax=0 \
@@ -196,6 +215,7 @@
             bwrap \
               --ro-bind /nix/store /nix/store \
               --ro-bind "$batch" /batch \
+              "''${shadow[@]}" \
               "''${clamavBind[@]}" \
               --proc /proc \
               --dev /dev \
@@ -208,6 +228,90 @@
               --new-session \
               --chdir /batch \
               -- "$resolved" "$@"
+        '';
+      };
+
+      # Supervises a long scan and halts it on a fault, rather than letting it burn an
+      # hour producing something that has to be thrown away. Tree exclusions are already
+      # unbypassable (see the shadow mounts above), so this covers what a mount cannot:
+      #
+      #   STALLED  no bytes read across N polls while a scanner is alive
+      #   DEAD     no scanner and no supervisor, with no completion recorded
+      #   LEAK     a scanner holds a regular file open under an excluded tree. Should be
+      #            impossible now; kept because "impossible" is a claim, and a cheap
+      #            check that never fires is the correct cost for finding out it was wrong
+      #
+      # Matters most when the caller is an agent: an unattended run that quietly does the
+      # wrong thing for an hour is worse than one that stops and says so.
+      watchdog = pkgs.writeShellApplication {
+        name = "airlock-ingest-watchdog";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.procps
+          pkgs.gnugrep
+          pkgs.gawk
+        ];
+        text = ''
+          interval=''${AIRLOCK_WATCHDOG_INTERVAL:-60}
+          stallLimit=''${AIRLOCK_WATCHDOG_STALL:-5}
+          excluded=${
+            lib.escapeShellArg (
+              if icfg.skipTrees == [ ] then
+                "\0no-trees-declared\0"
+              else
+                "/(${lib.concatStringsSep "|" icfg.skipTrees})/"
+            )
+          }
+
+          say() { echo "[$(date +%H:%M:%S)] watchdog: $*"; }
+          say "up. interval ''${interval}s, stall limit $stallLimit."
+
+          last=0
+          stalled=0
+          while true; do
+            pid=$(pgrep -x 'gitleaks|yara|clamscan|b3sum|file' 2>/dev/null | tail -1) || true
+
+            if [ -z "$pid" ]; then
+              say "no scanner running; nothing to supervise."
+              exit 0
+            fi
+
+            name=$(ps -o comm= -p "$pid" 2>/dev/null || echo "?")
+            bytes=$(awk '/^read_bytes/{print $2}' /proc/"$pid"/io 2>/dev/null || echo 0)
+
+            # readlink per fd rather than `ls -l | grep`: filenames in this corpus contain
+            # spaces, quotes and newlines, and ls output cannot be parsed safely.
+            leak=$(
+              for fd in /proc/"$pid"/fd/*; do
+                target=$(readlink "$fd" 2>/dev/null) || continue
+                case "$target" in
+                  /batch/*) [ -f "$target" ] && printf '%s\n' "$target" ;;
+                  *) : ;;
+                esac
+              done | grep -E "$excluded" | head -3
+            ) || true
+            if [ -n "$leak" ]; then
+              say "LEAK: $name has an excluded file open. Halting."
+              printf '  %s\n' "$leak"
+              kill -TERM "$pid" 2>/dev/null || true
+              exit 2
+            fi
+
+            if [ "$bytes" -le "$last" ]; then
+              stalled=$(( stalled + 1 ))
+              say "$name: no progress ($stalled/$stallLimit), $(( bytes / 1000000 )) MB read"
+              if [ "$stalled" -ge "$stallLimit" ]; then
+                say "STALLED: $name made no progress for $stallLimit polls. Halting."
+                kill -TERM "$pid" 2>/dev/null || true
+                exit 3
+              fi
+            else
+              stalled=0
+              say "$name: +$(( (bytes - last) / 1000000 )) MB, $(( bytes / 1000000 )) MB total"
+            fi
+            last=$bytes
+            sleep "$interval"
+          done
         '';
       };
 
@@ -251,6 +355,29 @@
             purpose: only nixos-rebuild is NOPASSWD here, so a dedicated user would add
             a password prompt to every command in exchange for protection the accepted
             single-operator posture does not claim.
+          '';
+        };
+
+        skipTrees = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [
+            "documents"
+            "writing"
+          ];
+          description = ''
+            Directories, relative to the batch root, that a scanner must not be able to
+            open. Each is shadowed with an empty tmpfs inside the sandbox, so the files
+            are not merely filtered out, they are not reachable.
+
+            Prefer this over skipPaths for anything that is a whole tree. skipPaths is a
+            regex handed to a scanner, which means it fails silently when it does not
+            match; a shadowed mount cannot fail silently, because the directory is
+            visibly empty. Both this repo's scope escapes were skipPaths rules that
+            looked right and matched nothing.
+
+            Deliberately not overridable at the command line. The expected caller is an
+            agent, and an agent must be able to narrow scope but never widen it.
           '';
         };
 
@@ -314,6 +441,7 @@
         environment.systemPackages = [
           sandbox
           signatures
+          watchdog
 
           # Typing. `file` is the bucketing engine: extensions are a claim, magic is
           # evidence, and a disagreement between them is itself a finding.

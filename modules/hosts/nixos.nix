@@ -90,6 +90,17 @@
         # obvious one. Excluding *.md left the same notes as .csv and .db beside them,
         # and excluding *.eml left 23.6k extensionless mail that only `file` magic could
         # see. Cut by tree as well as by extension, and verify with magic afterwards.
+        # Whole trees, shadowed with an empty tmpfs inside the sandbox so a scanner
+        # cannot reach them at all. This is the enforced half of the policy: skipPaths
+        # below is a regex a scanner may or may not honour, these are simply not there.
+        # Anything that is a directory rather than a pattern belongs here.
+        my.security.airlock.ingest.skipTrees = [
+          "documents" # personal records
+          "writing" # Scrivener manuscripts
+          "notes/archive" # Evernote imports and backups, all pre-2025
+          "business/client/01_archived" # ~23.6k extensionless mail files
+        ];
+
         my.security.airlock.ingest.skipPaths = [
           # Authored and received content, by format.
           "(?i)\\.(md|markdown|txt|org)$"
