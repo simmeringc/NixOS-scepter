@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color patch display</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden; cursor: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  #patch { position: fixed; inset: 0; z-index: 1; }
+  #label {
+    position: fixed; left: 0; top: 0; z-index: 2;
+    padding: .45em .8em;
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: #000; color: #fff;
+    opacity: 0; transition: opacity .2s linear;
+    pointer-events: none; white-space: pre;
+  }
+  #label.show { opacity: 1; }
+  #help {
+    position: fixed; right: 0; bottom: 0; z-index: 2;
+    padding: .8em 1em;
+    font: 12px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: #000; color: #aaa;
+    opacity: 0; transition: opacity .2s linear;
+    pointer-events: none; white-space: pre;
+  }
+  #help.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="patch"></div>
+<div id="label"></div>
+<div id="help"></div>
+<script>
+"use strict";
+
+// Patch definitions.
+//
+// The sRGB set is untagged CSS rgb(), so a color-managed browser (Safari on the
+// Mac) converts sRGB -> display profile, and an unmanaged one (any browser on
+// stock niri, no ICC loaded) sends the codes straight to the panel. That
+// difference IS the measurement: same input code, two renderings.
+//
+// The P3 set uses CSS color(display-p3 ...), which only a color-managed browser
+// honors. It is a Mac-only probe of what per-surface color management buys —
+// the thing 2026-07-05_srgb-clamp-results.md §13 says one fixed CTM cannot do.
+
+const GRAY_STEPS = [0, 26, 51, 77, 102, 128, 153, 179, 204, 230, 255];
+
+// The 24 ColorChecker patches as sRGB codes (the standard published values).
+const COLORCHECKER = [
+  [115,  82,  68, "dark skin"],
+  [194, 150, 130, "light skin"],
+  [ 98, 122, 157, "blue sky"],
+  [ 87, 108,  67, "foliage"],
+  [133, 128, 177, "blue flower"],
+  [103, 189, 170, "bluish green"],
+  [214, 126,  44, "orange"],
+  [ 80,  91, 166, "purplish blue"],
+  [193,  90,  99, "moderate red"],
+  [ 94,  60, 108, "purple"],
+  [157, 188,  64, "yellow green"],
+  [224, 163,  46, "orange yellow"],
+  [ 56,  61, 150, "blue"],
+  [ 70, 148,  73, "green"],
+  [175,  54,  60, "red"],
+  [231, 199,  31, "yellow"],
+  [187,  86, 149, "magenta"],
+  [  8, 133, 161, "cyan"],
+  [243, 243, 242, "white 9.5"],
+  [200, 200, 200, "neutral 8"],
+  [160, 160, 160, "neutral 6.5"],
+  [122, 122, 121, "neutral 5"],
+  [ 85,  85,  85, "neutral 3.5"],
+  [ 52,  52,  52, "black 2"],
+];
+
+function srgbSet() {
+  const p = [];
+  const add = (r, g, b, name) => p.push({ r, g, b, name, space: "srgb" });
+
+  // 1-3: white, primaries, secondaries, black (14.3 capture items 1-3).
+  add(255, 255, 255, "white 100%");
+  add(255,   0,   0, "primary red");
+  add(  0, 255,   0, "primary green");
+  add(  0,   0, 255, "primary blue");
+  add(  0, 255, 255, "secondary cyan");
+  add(255,   0, 255, "secondary magenta");
+  add(255, 255,   0, "secondary yellow");
+  add(  0,   0,   0, "black");
+
+  // 4: gray ramp, 0..100% in 10% steps of code value.
+  GRAY_STEPS.forEach((v, i) => add(v, v, v, "gray " + (i * 10) + "%"));
+
+  // 5: the ColorChecker set — the actual target file.
+  COLORCHECKER.forEach(([r, g, b, name], i) =>
+    add(r, g, b, "CC" + String(i + 1).padStart(2, "0") + " " + name));
+
+  return p;
+}
+
+function p3Set() {
+  const p = [];
+  const add = (r, g, b, name) => p.push({ r, g, b, name, space: "display-p3" });
+  add(1, 1, 1, "P3 white");
+  add(1, 0, 0, "P3 red");
+  add(0, 1, 0, "P3 green");
+  add(0, 0, 1, "P3 blue");
+  add(0, 1, 1, "P3 cyan");
+  add(1, 0, 1, "P3 magenta");
+  add(1, 1, 0, "P3 yellow");
+  add(0.5, 0.5, 0.5, "P3 gray 50%");
+  add(0, 0, 0, "P3 black");
+  return p;
+}
+
+const SETS = { srgb: srgbSet(), p3: p3Set() };
+const SET_ORDER = ["srgb", "p3"];
+
+let setName = "srgb";
+let idx = 0;
+let labelPinned = false;
+let helpShown = false;
+let labelTimer = null;
+
+const patchEl = document.getElementById("patch");
+const labelEl = document.getElementById("label");
+const helpEl = document.getElementById("help");
+
+helpEl.textContent = [
+  "space / -> / down   next patch",
+  "backspace / <- / up prev patch",
+  "g                   swap patch set (sRGB <-> P3)",
+  "home / end          first / last patch",
+  "l                   pin the label on",
+  "f                   fullscreen",
+  "?                   this help",
+].join("\n");
+
+function current() { return SETS[setName][idx]; }
+
+function cssColor(p) {
+  return p.space === "display-p3"
+    ? "color(display-p3 " + p.r + " " + p.g + " " + p.b + ")"
+    : "rgb(" + p.r + " " + p.g + " " + p.b + ")";
+}
+
+function hex(p) {
+  if (p.space === "display-p3") return "";
+  const h = (v) => v.toString(16).padStart(2, "0").toUpperCase();
+  return "  #" + h(p.r) + h(p.g) + h(p.b);
+}
+
+function render() {
+  const p = current();
+  const set = SETS[setName];
+  const color = cssColor(p);
+
+  patchEl.style.backgroundColor = color;
+  // Also paint the root so an overscroll or a fullscreen letterbox cannot
+  // reveal white at the edges while the meter is on the glass.
+  document.documentElement.style.backgroundColor = color;
+  document.body.style.backgroundColor = color;
+
+  labelEl.textContent =
+    String(idx + 1).padStart(2, "0") + "/" + set.length +
+    "  [" + setName + "]  " + p.name +
+    "  " + p.r + "," + p.g + "," + p.b + hex(p);
+
+  flashLabel();
+}
+
+function flashLabel() {
+  labelEl.classList.add("show");
+  if (labelTimer) clearTimeout(labelTimer);
+  if (labelPinned) return;
+  // Long enough to confirm the patch, short enough that it is gone before the
+  // meter settles. Read the center of the screen regardless.
+  labelTimer = setTimeout(() => labelEl.classList.remove("show"), 1600);
+}
+
+function step(n) {
+  const set = SETS[setName];
+  idx = (idx + n + set.length) % set.length;
+  render();
+}
+
+function swapSet() {
+  setName = SET_ORDER[(SET_ORDER.indexOf(setName) + 1) % SET_ORDER.length];
+  idx = 0;
+  render();
+}
+
+document.addEventListener("keydown", (e) => {
+  switch (e.key) {
+    case " ": case "ArrowRight": case "ArrowDown": case "PageDown": case "Enter":
+      step(1); break;
+    case "Backspace": case "ArrowLeft": case "ArrowUp": case "PageUp":
+      step(-1); break;
+    case "Home": idx = 0; render(); break;
+    case "End": idx = SETS[setName].length - 1; render(); break;
+    case "g": case "G": swapSet(); break;
+    case "l": case "L":
+      labelPinned = !labelPinned;
+      if (labelPinned) { labelEl.classList.add("show"); if (labelTimer) clearTimeout(labelTimer); }
+      else flashLabel();
+      break;
+    case "f": case "F":
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      break;
+    case "?": case "/":
+      helpShown = !helpShown;
+      helpEl.classList.toggle("show", helpShown);
+      break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+// Advancing by click is handy when the keyboard is out of reach behind the meter.
+document.addEventListener("click", (e) => {
+  step(e.shiftKey ? -1 : 1);
+});
+
+render();
+helpEl.classList.add("show");
+helpShown = true;
+setTimeout(() => { if (helpShown) { helpEl.classList.remove("show"); helpShown = false; } }, 6000);
+</script>
+</body>
+</html>
