@@ -46,25 +46,89 @@
       # Secret scanning has to know what it is allowed to ignore, or the operator learns
       # to scroll past secret findings, which is worse than not scanning. Planted canary
       # tokens are the known-noise case here (see my.security.airlock.ingest.canaryPaths).
-      # The allowlist block is emitted only when there is something to allow: gitleaks
-      # rejects an empty [allowlist] outright ("must contain at least one check"), so an
-      # unconfigured canaryPaths would otherwise make every scan fail to start.
-      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" (
-        ''
-          title = "airlock ingest"
+      # Media and archives are skipped by path, not by hoping gitleaks is fast. A secret
+      # cannot hide in an h264 stream in a form a regex would find, and a corpus is
+      # mostly video by weight, so scanning it is hours of disk read for zero findings.
+      # This also keeps the [allowlist] block non-empty, which gitleaks requires: it
+      # rejects an empty allowlist outright and every scan would fail to start.
+      skipExtensions = [
+        "mp4"
+        "mov"
+        "mkv"
+        "avi"
+        "m4v"
+        "wmv"
+        "flv"
+        "mpg"
+        "mpeg"
+        "webm"
+        "mp3"
+        "m4a"
+        "m4b"
+        "wav"
+        "aac"
+        "flac"
+        "aiff"
+        "ogg"
+        "wma"
+        "opus"
+        "jpg"
+        "jpeg"
+        "png"
+        "heic"
+        "gif"
+        "tiff"
+        "tif"
+        "bmp"
+        "webp"
+        "psd"
+        "raw"
+        "cr2"
+        "nef"
+        "dng"
+        "exr"
+        "xmp"
+        "cfa"
+        "ai"
+        "zip"
+        "rar"
+        "7z"
+        "tar"
+        "gz"
+        "bz2"
+        "xz"
+        "iso"
+        "cab"
+        "dmg"
+        "pkg"
+      ];
 
-          [extend]
-          useDefault = true
-        ''
-        + lib.optionalString (icfg.canaryPaths != [ ]) ''
+      # Categories no ingest scan should ever read, regardless of corpus. A secret cannot
+      # hide in these in a form a regex would find, and together they are most of the
+      # bytes and most of the file count.
+      universalSkips = [
+        "(?i)\\.(${lib.concatStringsSep "|" skipExtensions})$" # media and archives
+        "/\\.git/objects/" # git object store: zlib blobs, unreadable and enormous
+        "/\\.(svn|hg)/" # other VCS object stores
+        "\\.pyc$" # compiled bytecode
+        "/__pycache__/"
+        "/node_modules/"
+      ];
 
-          [allowlist]
-          description = "Deliberately planted canary tokens, not leaks."
-          paths = [
-          ${lib.concatMapStringsSep "\n" (p: "  '${p}',") icfg.canaryPaths}
-          ]
-        ''
-      );
+      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" ''
+        title = "airlock ingest"
+
+        [extend]
+        useDefault = true
+
+        [allowlist]
+        description = "Categories with no findable secrets, plus operator-declared skips and canary tokens."
+        paths = [
+        ${lib.concatMapStringsSep "\n" (p: "  '${p}',") (
+          universalSkips ++ icfg.skipPaths ++ icfg.canaryPaths
+        )}
+        ]
+      '';
 
       # Run one scanner over one batch, contained. Findings come out on stdout: the
       # sandbox has no writable path into the host by design, so a scanner cannot leave
@@ -187,6 +251,25 @@
             purpose: only nixos-rebuild is NOPASSWD here, so a dedicated user would add
             a password prompt to every command in exchange for protection the accepted
             single-operator posture does not claim.
+          '';
+        };
+
+        skipPaths = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [
+            "(?i)\\.(md|pdf|docx?)$"
+            "/business/client/01_archived/"
+          ];
+          description = ''
+            Regexes for paths this operator has decided not to scan, on top of the
+            universal media/archive/VCS skips the module already applies. Policy, not
+            safety: markdown cannot execute and a decade of mail is a deliberate choice
+            to leave alone, but both are legitimate things to scan if you want them.
+
+            Set this rather than filtering the file list separately. The scan set and
+            this allowlist have to agree, and the way they drift apart is one of them
+            being edited and the other forgotten.
           '';
         };
 

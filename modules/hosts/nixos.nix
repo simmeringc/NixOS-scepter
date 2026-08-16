@@ -82,6 +82,18 @@
         # so it stays unset until the planted-token paths are actually known.
         my.security.airlock.ingest.enable = true;
 
+        # Corpus policy for the macOS/Windows migration batch. Markdown and documents
+        # are out by decision: markdown cannot execute, and the documents are personal
+        # files whose only real risk (Office macros) is checked separately by olevba.
+        # The 01_archived path holds ~23.6k extensionless mail files that no extension
+        # rule can catch; `file` magic found them, and mail is out of scope for this run.
+        my.security.airlock.ingest.skipPaths = [
+          "(?i)\\.(md|markdown|txt|org)$"
+          "(?i)\\.(pdf|docx?|xlsx?m?|pptx?|rtf|odt|pages|numbers)$"
+          "(?i)\\.(mbox|enex|eml|pst|olm)$"
+          "/business/client/01_archived/"
+        ];
+
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
         # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
         # plan: create the two buckets + scoped keys, then `sops secrets/secrets.yaml`
