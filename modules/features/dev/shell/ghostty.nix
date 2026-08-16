@@ -71,13 +71,13 @@
             ];
 
             # Green CRT-glow background image. The available images live in
-            # shell_background/ (green and amber); swap the filename below to switch. The amber
-            # bakes (amber_terminal-90.png, -100, -110, increasing brightness) are kept for
+            # shell-background/ (green and amber); swap the filename below to switch. The amber
+            # bakes (amber-terminal-90.png, -100, -110, increasing brightness) are kept for
             # when we want them. The relative path copies the chosen one into the store.
             # `cover` scales it to fill the window; background-opacity makes the whole terminal
             # lightly translucent over the desktop (window blur is unavailable on GNOME
             # Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
-            background-image = "${./shell_background/green_terminal.png}";
+            background-image = "${./shell-background/green-terminal.png}";
             background-image-fit = "cover";
             background-image-position = "center";
             background-opacity = 1;

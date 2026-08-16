@@ -2,7 +2,7 @@
 # Bootstrap this NixOS config on a machine.
 #
 # Usage:
-#   bash nix_init.sh
+#   bash nix-init.sh
 #
 # What it does:
 #   1. Ensures $HOME/nixos is owned by the current user (no root-owned files).
@@ -15,7 +15,7 @@
 # Idempotent — safe to re-run any time (e.g. after pulling new commits).
 #
 # First-time use on a NEW machine:
-#   git clone <repo-url> ~/nixos && bash ~/nixos/nix_init.sh
+#   git clone <repo-url> ~/nixos && bash ~/nixos/nix-init.sh
 #
 # Adding a new host: copy modules/hosts/_template.nix.example to
 # modules/hosts/<hostname>.nix, edit it, then run this script on that machine.
