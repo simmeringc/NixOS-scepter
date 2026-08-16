@@ -760,6 +760,14 @@ airlock status    # quarantine clocks and verdicts
 airlock report    # read the committed candidate review
 airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
 
+# Scan data before importing it (Airlock ingest, security plan Part 3, phases I0 + I2).
+# The `airlock ingest` pipeline itself is not built; these are the pieces it will call.
+# Stage batches under /var/lib/airlock/ingest, never in $HOME, so nothing indexes,
+# thumbnails, syncs, or backs up a corpus before it is deliberately promoted:
+airlock-ingest-signatures                      # refresh ClamAV signatures (needs network)
+airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner: batch read-only at
+                                               # /batch, no network, capped time+memory
+
 # Observe and replay the niri workspace layout (desktop/niri/workspace-layout/).
 # A window you open when you want it, not a bar widget; closing it ends the process:
 wslayout show             # the live layout as a tree (--json for the model both GUIs read)
@@ -861,7 +869,7 @@ Supplementary, not load-bearing; this README is the source of truth.
 - `docs/backups/backup-encryption-plan_08-08-26.md`: the backup/encryption design (restic + rclone-crypt to B2).
 - `docs/security/endpoint-security-plan_08-08-26.md`: security plan part 1, the endpoint design.
 - `docs/security/update-security-plan_08-08-26.md`: security plan part 2, the update lifecycle (Airlock).
-- `docs/security/ingest-security-plan_08-11-26.md`: security plan part 3, the data ingest door (planned).
+- `docs/security/ingest-security-plan_08-11-26.md`: security plan part 3, the data ingest door (I0 + I2 landed).
 - `docs/adjutant/adjutant-plan_08-13-26.md`: the Adjutant, a resident system AI (voice, face, mind) (planned).
 - `docs/future-considerations.md`: living list of architecture questions to revisit.
 - `docs/niri-layout-experiments_06-22-26.md`: how-to for niri tabbed columns and `layout {}` tuning.

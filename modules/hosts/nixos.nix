@@ -75,6 +75,13 @@
         # Also enables fwupd as the separate firmware door (airlock firmware-apply).
         my.security.airlock.enable = true;
 
+        # Ingest security, Part 3 (docs/security/ingest-security-plan_08-11-26.md):
+        # the scanner toolchain and its sandbox (phases I0 + I2). The `airlock ingest`
+        # pipeline itself (I1) is not built yet, so these are hand-callable building
+        # blocks. canaryPaths is deliberately empty: a wrong entry hides a real leak,
+        # so it stays unset until the planted-token paths are actually known.
+        my.security.airlock.ingest.enable = true;
+
         # Backup layer, scaffolded DISABLED (§7 convention): both need the real B2
         # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
         # plan: create the two buckets + scoped keys, then `sops secrets/secrets.yaml`

@@ -1,0 +1,251 @@
+# Ingest scanner toolchain (ingest security plan Part 3, phase I2).
+# The scanners the data door runs over a staged batch, plus the containment they run
+# inside. This file owns the TOOLS and their sandbox. It does not own the pipeline:
+# `airlock ingest` (phase I1) is a separate build that does not exist yet, so these are
+# the building blocks it will call, usable by hand until then.
+#
+# Why this is a module and not a package list: every scanner here is a parser eating
+# attacker-controlled bytes, which is the exact shape of the thing being defended
+# against. ClamAV alone shipped 14 parser CVEs between March and August 2026. The
+# sandbox is the point; the packages are incidental to it.
+#
+# ClamAV runs with NO daemon and NO freshclam timer, per the plan's skip table: a
+# resident on-access scanner is net attack surface on a single-operator box. Signatures
+# are fetched on demand into a user-owned database directory instead. That is also
+# fresher than a timer would be, because an ingest scan is a rare deliberate act and the
+# fetch rides along with it.
+#
+# Staging lives outside $HOME (phase I0). That placement is the single highest-value
+# control in the plan and it does not depend on any scanner detecting anything: nothing
+# thumbnails, indexes, syncs, or backs up a batch until it is deliberately promoted.
+{
+  flake.modules.nixos.airlock =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      cfg = config.my.security.airlock;
+      icfg = cfg.ingest;
+
+      # Signature database. Kept beside the staging tree rather than in /var/lib/clamav
+      # so the whole ingest surface is one directory the operator owns, and so nothing
+      # here collides with services.clamav if it is ever enabled for another reason.
+      clamavDb = "${icfg.stateDir}/clamav-db";
+
+      freshclamConf = pkgs.writeText "airlock-freshclam.conf" ''
+        DatabaseDirectory ${clamavDb}
+        DatabaseMirror database.clamav.net
+        # Foreground, single run. There is no daemon to notify and no timer behind this.
+        Foreground yes
+        NotifyClamd no
+      '';
+
+      # Secret scanning has to know what it is allowed to ignore, or the operator learns
+      # to scroll past secret findings, which is worse than not scanning. Planted canary
+      # tokens are the known-noise case here (see my.security.airlock.ingest.canaryPaths).
+      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" ''
+        title = "airlock ingest"
+
+        [extend]
+        useDefault = true
+
+        [allowlist]
+        description = "Deliberately planted canary tokens, not leaks."
+        paths = [
+        ${lib.concatMapStringsSep "\n" (p: "  '''${p}''',") icfg.canaryPaths}
+        ]
+      '';
+
+      # Run one scanner over one batch, contained. Findings come out on stdout: the
+      # sandbox has no writable path into the host by design, so a scanner cannot leave
+      # anything behind and the caller owns where the report lands.
+      #
+      # --unshare-all is what makes this worth having. It removes the network, so a
+      # parser bug in clamscan cannot become an outbound connection. Verified to work
+      # unprivileged on this machine; hardening.nix deliberately keeps unprivileged user
+      # namespaces enabled, and removing them would break this.
+      #
+      # The memory cap is a systemd scope rather than `ulimit -v`, because Go binaries
+      # (gitleaks, trufflehog) reserve enormous virtual address space at startup and die
+      # under an address-space rlimit. MemoryMax caps resident pages, which is the thing
+      # actually worth bounding.
+      sandbox = pkgs.writeShellApplication {
+        name = "airlock-ingest-sandbox";
+        runtimeInputs = [
+          pkgs.bubblewrap
+          pkgs.coreutils
+          pkgs.systemd
+        ];
+        text = ''
+          if [ "$#" -lt 2 ]; then
+            echo "usage: airlock-ingest-sandbox <batch-dir> <command> [args...]" >&2
+            echo "  runs <command> with <batch-dir> mounted read-only at /batch," >&2
+            echo "  no network, a ${icfg.sandbox.timeout} timeout and a ${toString icfg.sandbox.memoryMaxMb}M memory cap." >&2
+            exit 2
+          fi
+
+          batch=$1
+          shift
+
+          if [ ! -d "$batch" ]; then
+            echo "airlock-ingest-sandbox: not a directory: $batch" >&2
+            exit 2
+          fi
+          batch=$(realpath "$batch")
+
+          # The signature database is bound only when it exists, so the sandbox is still
+          # usable for the non-ClamAV scanners before the first signature fetch.
+          clamavBind=()
+          if [ -d "${clamavDb}" ]; then
+            clamavBind=(--ro-bind "${clamavDb}" "${clamavDb}")
+          fi
+
+          exec systemd-run --user --scope --quiet \
+            --property=MemoryMax=${toString icfg.sandbox.memoryMaxMb}M \
+            --property=MemorySwapMax=0 \
+            -- timeout --signal=TERM --kill-after=30s ${icfg.sandbox.timeout} \
+            bwrap \
+              --ro-bind /nix/store /nix/store \
+              --ro-bind "$batch" /batch \
+              "''${clamavBind[@]}" \
+              --proc /proc \
+              --dev /dev \
+              --tmpfs /tmp \
+              --tmpfs /run \
+              --unshare-all \
+              --die-with-parent \
+              --new-session \
+              --chdir /batch \
+              -- "$@"
+        '';
+      };
+
+      # Signature refresh. Deliberately OUTSIDE the sandbox, because it is the one step
+      # that legitimately needs the network. Run it immediately before a scan; there is
+      # no timer keeping it warm.
+      signatures = pkgs.writeShellApplication {
+        name = "airlock-ingest-signatures";
+        runtimeInputs = [
+          pkgs.clamav
+          pkgs.coreutils
+        ];
+        text = ''
+          mkdir -p "${clamavDb}"
+          echo "airlock: refreshing ClamAV signatures into ${clamavDb}"
+          # 1 means "already up to date", which is success for our purposes.
+          freshclam --config-file=${freshclamConf} --datadir="${clamavDb}" || [ "$?" -eq 1 ]
+          echo "airlock: signatures ready"
+        '';
+      };
+    in
+    {
+      options.my.security.airlock.ingest = {
+        enable = lib.mkEnableOption "ingest scanner toolchain and its sandbox (ingest security plan Part 3)";
+
+        stateDir = lib.mkOption {
+          type = lib.types.str;
+          default = "/var/lib/airlock/ingest";
+          description = ''
+            Where batches are staged and the signature database lives. Must stay outside
+            $HOME: the whole point is that no thumbnailer, indexer, sync client, or
+            backup job sees a batch before it is deliberately promoted.
+          '';
+        };
+
+        owner = lib.mkOption {
+          type = lib.types.str;
+          default = "simmeringc";
+          description = ''
+            User owning the staging tree. The plan rejects a separate ingest uid on
+            purpose: only nixos-rebuild is NOPASSWD here, so a dedicated user would add
+            a password prompt to every command in exchange for protection the accepted
+            single-operator posture does not claim.
+          '';
+        };
+
+        canaryPaths = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "crypto/.*" ];
+          description = ''
+            Regexes for paths holding deliberately planted canary tokens, excluded from
+            gitleaks findings. Leave empty until the real list is known: a wrong entry
+            here silently hides a real leak, which is the one failure this whole door
+            exists to prevent.
+          '';
+        };
+
+        sandbox = {
+          timeout = lib.mkOption {
+            type = lib.types.str;
+            default = "6h";
+            description = "Wall-clock cap per scanner invocation, as a timeout(1) duration.";
+          };
+
+          memoryMaxMb = lib.mkOption {
+            type = lib.types.ints.positive;
+            default = 4096;
+            description = ''
+              Resident memory cap per scanner invocation, in MiB, enforced as a systemd
+              scope. A decompression bomb should kill its own scanner, not the desktop.
+            '';
+          };
+        };
+      };
+
+      config = lib.mkIf (cfg.enable && icfg.enable) {
+        # Staging outside $HOME (phase I0). 0700 so a batch is not world-readable while
+        # it sits unreviewed; the corpus is personal data before it is anything else.
+        systemd.tmpfiles.rules = [
+          "d ${icfg.stateDir} 0700 ${icfg.owner} users - -"
+          "d ${clamavDb} 0700 ${icfg.owner} users - -"
+        ];
+
+        environment.systemPackages = [
+          sandbox
+          signatures
+
+          # Typing. `file` is the bucketing engine: extensions are a claim, magic is
+          # evidence, and a disagreement between them is itself a finding.
+          pkgs.file
+
+          # Hashing. BLAKE3 is read-bound on NVMe, so a manifest costs disk speed and
+          # not much else. Feeds dedup, the transfer proof, and post-promotion verify.
+          pkgs.b3sum
+
+          # Carrier malware. Weighted toward Windows signatures, which suits a corpus
+          # coming off a Windows machine. Detection is partial (~60% on commodity
+          # samples), so this is "do not re-share it", never a guarantee.
+          pkgs.clamav
+
+          # Pattern rules for the cases signatures miss, notably web shells in old site
+          # backups and obfuscated loaders.
+          pkgs.yara
+
+          # Secrets, the finding class with the highest real hit rate over a decade of
+          # accumulated notes. Two engines because they disagree usefully: gitleaks is
+          # regex/entropy over paths, trufflehog additionally verifies live credentials.
+          pkgs.gitleaks
+          pkgs.trufflehog
+
+          # Office macros and PDF active content (olevba, oleid). The documents bucket
+          # is scanned by tools only and never read by an agent, so a boolean verdict
+          # per file is exactly the right output shape.
+          pkgs.oletools
+
+          # NFD to NFC filename normalization. macOS stores decomposed filenames and
+          # Linux does not normalize, so accented names arrive looking correct and
+          # failing lookups. Needed here because the corpus transited a Mac.
+          pkgs.convmv
+        ];
+
+        # The gitleaks config is referenced by path rather than installed, so the
+        # pipeline passes `--config` explicitly and an accidental bare `gitleaks` run
+        # does NOT silently inherit the canary allowlist.
+        environment.etc."airlock/gitleaks.toml".source = gitleaksConf;
+      };
+    };
+}
