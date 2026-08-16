@@ -36,6 +36,13 @@ costs and very different right answers around transient events:
      desktop has entirely normal audio. Switching between two fullscreen windows switches
      the audio with them.
 
+     EXEMPT streams are never muted by any of this: --exempt-stream-pattern, matched against
+     the stream's PipeWire application.name. Voice chat is the case that needs it. Discord
+     publishes other people's voices as "WEBRTC VoiceEngine", and silencing the one stream
+     you are in a game specifically to listen to is never what the rule above is reaching
+     for. The exemption is deliberately on the stream and not the window, because Discord's
+     window is not on screen at all while you play and no window-level signal can rescue it.
+
      Streams are attributed to windows by Steam app id, by process ancestry, narrowed by
      stream name where the app provides one, and rescued by application name for X11 (see
      stream_windows). Uncertainty always resolves in favour of the FOCUSED window, and a
@@ -253,8 +260,10 @@ class FullscreenFocus:
         niri_config: str | None = None,
         fullscreen_binds: str | None = None,
         isolate_fullscreen: bool = True,
+        exempt_stream_patterns: list[str] | None = None,
     ) -> None:
         self.patterns = [re.compile(p) for p in app_id_patterns]
+        self.exempt_streams = [re.compile(p) for p in (exempt_stream_patterns or [])]
         self.pause_units = pause_units
         self.resume_units = resume_units or []
         self.isolate_fullscreen = isolate_fullscreen
@@ -597,6 +606,16 @@ class FullscreenFocus:
         }
         return sorted(owners)
 
+    def stream_exempt(self, media_name: str, app_name: str) -> bool:
+        """Whether this stream is never ours to mute, whatever is in front.
+
+        Matched on the stream's own names, not on an owning window, because the streams
+        that need this belong to a window that is BY DEFINITION not the one in front:
+        Discord is not on screen while you are in a game, which is the entire reason its
+        voice stream was being muted. No window-level signal can rescue that case.
+        """
+        return any(p.search(app_name) or p.search(media_name) for p in self.exempt_streams)
+
     def reconcile_audio(self) -> None:
         # Guarded, not merely rate-limited: WindowOpenedOrChanged fires on every title
         # change, so without this a terminal with a live status line would drive a full
@@ -641,7 +660,14 @@ class FullscreenFocus:
             # ordinary window is never muted, because silencing what the user is actually
             # looking at is the worst outcome available here.
             owners = self.stream_windows(pid, media_name, app_name)
-            if not owners:
+            if self.stream_exempt(media_name, app_name):
+                # EXEMPT BEATS ATTRIBUTION, so this is checked before the owner set is
+                # consulted at all: see stream_exempt. A stream that is already muted when
+                # its pattern is added, or left muted by an unclean exit, takes the unmute
+                # branch below on this same pass, so the fix reaches a live session without
+                # restarting anything.
+                mute = False
+            elif not owners:
                 # NO OWNER MEANS NO IDEA, AND NO IDEA NEVER MUTES. This is the whole
                 # "uncertainty resolves in favour of what is in front" rule, and it used to
                 # be applied in only one of the two branches below: with a fullscreen window
@@ -875,6 +901,13 @@ def main() -> int:
         action="store_true",
         help="only seal windows matching --app-id-pattern, not any fullscreen window",
     )
+    parser.add_argument(
+        "--exempt-stream-pattern",
+        action="append",
+        default=[],
+        metavar="REGEX",
+        help="playback stream never muted, matched on PipeWire application.name or media.name (repeatable)",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO, stream=sys.stderr)
@@ -893,6 +926,7 @@ def main() -> int:
         niri_config=args.niri_config,
         fullscreen_binds=args.fullscreen_binds,
         isolate_fullscreen=not args.no_isolate_fullscreen,
+        exempt_stream_patterns=args.exempt_stream_pattern,
     )
     # SIGTERM is how systemd stops us, and the default disposition skips the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

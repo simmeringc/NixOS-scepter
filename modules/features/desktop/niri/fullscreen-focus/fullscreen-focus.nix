@@ -72,6 +72,31 @@
           '';
         };
 
+        exemptStreamPatterns = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            # Discord's playback node, i.e. other people's voices. Its own name, not the
+            # app's: Discord publishes application.name as "WEBRTC VoiceEngine" and nothing
+            # else on this machine uses it. Its capture node shares the name and is never
+            # a candidate anyway, since only Stream/Output/Audio is ever considered.
+            "^WEBRTC VoiceEngine$"
+          ];
+          description = ''
+            Regexes matched against a playback stream's PipeWire application.name (and
+            media.name), never muted no matter what is fullscreen in front of them.
+
+            This is the voice-chat carve-out. The audio rule mutes everything that is not
+            the focused fullscreen window, and it attributes streams to windows, so a voice
+            client loses its audio the moment a game takes the screen: its window is by
+            definition not the one in front. Matching the stream is the only level where
+            that is fixable.
+
+            Scope this as narrowly as the stream allows. A pattern broad enough to catch a
+            second game or a browser tab quietly gives back the isolation the daemon exists
+            to provide.
+          '';
+        };
+
         resumeUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ "voxtype-fullscreen.service" ];
@@ -193,6 +218,7 @@
 
       args = lib.concatStringsSep " " (
         map (p: "--app-id-pattern ${lib.escapeShellArg p}") (cfg.appIdPatterns or [ ])
+        ++ map (p: "--exempt-stream-pattern ${lib.escapeShellArg p}") (cfg.exemptStreamPatterns or [ ])
         ++ map (u: "--pause-unit ${lib.escapeShellArg u}") (cfg.pauseUnits or [ ])
         ++ map (u: "--resume-unit ${lib.escapeShellArg u}") (cfg.resumeUnits or [ ])
         ++ [
