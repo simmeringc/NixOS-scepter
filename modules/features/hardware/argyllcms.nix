@@ -4,7 +4,7 @@
 # The CLI (spotread, dispcal, dispread, colprof) is a user tool, so it lands in
 # Home Manager. There is no programs.argyllcms module; package-only is the
 # starting scaffold (README.md §6.3). Do not load videoLUTs from this tool:
-# colour correction for this host lives in niri when the sRGB clamp is on.
+# color correction for this host lives in niri when the sRGB clamp is on.
 #
 # USB access is a system udev rule, not Argyll's shipped 55-Argyll.rules. Putting
 # that package in services.udev.packages does not build: nixpkgs' udev rules check
@@ -28,7 +28,7 @@
       cfg = config.my.hardware.argyllcms;
 
       # Matched by vendor alone, deliberately. 0765 is X-Rite/Calibrite, and every
-      # device they ship under it is a colour instrument this CLI exists to drive,
+      # device they ship under it is a color instrument this CLI exists to drive,
       # so naming a product buys nothing. Pinning one would be a landmine: the i1d3
       # family is 0765:5020, but whether the Display Pro HL reuses that product ID
       # is UNCONFIRMED, and subsystems/color-management/srgb-clamp-results §14.2 calls a
@@ -45,7 +45,7 @@
         name = "argyllcms-colorimeter-uaccess";
         destination = "/etc/udev/rules.d/60-argyllcms-colorimeter.rules";
         text = ''
-          # X-Rite / Calibrite colour instruments (this host: Display Pro HL, an i1d3)
+          # X-Rite / Calibrite color instruments (this host: Display Pro HL, an i1d3)
           SUBSYSTEM=="usb", ATTR{idVendor}=="${vendor}", TAG+="uaccess"
           KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="${vendor}", TAG+="uaccess"
         '';

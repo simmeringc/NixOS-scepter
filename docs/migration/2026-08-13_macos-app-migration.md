@@ -12,7 +12,7 @@ _Snapshot: 2026-08-13._
 >
 > **What "verified" means here.** Every package attribute and NixOS/Home Manager option
 > path was resolved against the pinned nixpkgs in `flake.lock`. Every "already installed"
-> claim was checked against the running system rather than the module tree. Behavioural
+> claim was checked against the running system rather than the module tree. Behavioral
 > claims about Noctalia were checked by reading the installed shell's QML. Where something
 > is reported broken, the command that proves it is quoted. Claims that could not be
 > verified locally are marked as such.
@@ -595,7 +595,7 @@ running. Build the plugin only if switching turns out not to be enough.
 | **Hardware brightness over DDC/CI** | ➕ **the gap, see below** |
 | HiDPI and scaling | ✅ niri natively, `README.md` §6.4 |
 | Virtual displays | ✅ vkms in `niri-desktops` |
-| Per-display colour | sRGB clamp work, off by choice. Real fix is color-management-v1 in niri |
+| Per-display color | sRGB clamp work, off by choice. Real fix is color-management-v1 in niri |
 | Night shift | ✅ `niri-nightlight.nix` |
 | Monitor input switching | Free with the fix below (`ddcutil setvcp 60`) |
 
@@ -614,7 +614,7 @@ group but adds nobody to it, and does not need to. Its udev rule tags the device
 `TAG+="uaccess"`, which grants access to any locally-seated user. No group membership needed
 on this machine.
 
-`ddcui` ✅ adds a full control panel over the same protocol (contrast, colour temperature,
+`ddcui` ✅ adds a full control panel over the same protocol (contrast, color temperature,
 input source) if the bar widget is not enough. `nwg-displays` ✅ or `wdisplays` ✅ for GUI
 output arrangement, `kanshi` ✅ or `shikane` ✅ for automatic per-dock display profiles, both
 of which matter the moment a laptop enters the fleet.
@@ -1006,7 +1006,7 @@ installed.
 | **`lnav` ✅** | package | Log navigator with format detection. You generate LAUREL audit JSON, OpenSnitch, osquery and Airlock logs; this is purpose-built for exactly that pile |
 | **`atop` ✅** | `programs.atop` ✅ | Historical process accounting. **Nothing on this machine records what happened at 3am.** atop's daily logs answer postmortems that live monitors cannot |
 | `sysstat` ✅ | `services.sysstat` ✅ | The `sar` alternative to atop, if you prefer counters to process snapshots |
-| **`netdata` ✅** | `services.netdata` ✅ | Per-second metrics dashboard with alerting. Given you built the Airlock Quickshell console, this is the monitoring centrepiece you do not have |
+| **`netdata` ✅** | `services.netdata` ✅ | Per-second metrics dashboard with alerting. Given you built the Airlock Quickshell console, this is the monitoring centerpiece you do not have |
 | `iotop-c` ✅ | package | Disk I/O per process. btop shows aggregate only, so this is a genuine blind spot |
 | `smem` ✅ | package | Proportional-set-size memory accounting, the honest answer to "what is eating RAM". Pairs with your `ram-alert` module |
 | **`amdgpu_top` ✅** | package | The AMD iGPU is completely unmonitored; nvtop ✅ covers NVIDIA only |

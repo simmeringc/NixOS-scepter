@@ -84,7 +84,7 @@ developer supply chain is the threat and commodity malware is not.
    margin and it is not malware, it is a feature working as designed.
 2. **npm, pip and cargo lifecycle scripts.** Part 1 Layer 5 set `ignore-scripts` for npm
    and pnpm, which covers install time. It does nothing about a dependency's runtime
-   behaviour once a project is running, and nothing about pip or cargo.
+   behavior once a project is running, and nothing about pip or cargo.
 3. **Electron applications.** Discord and Thunderbird are Chromium plus Node. Their
    internal sandbox protects *them* from web content; nothing protects `$HOME` from
    *them*.

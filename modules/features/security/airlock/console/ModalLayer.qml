@@ -17,7 +17,7 @@ Item {
       body: "This surface has no help attached. Add it in console/Docs.qml."
     }) : null
 
-  // Backdrop. Clicking away closes, which is the expected behaviour everywhere else
+  // Backdrop. Clicking away closes, which is the expected behavior everywhere else
   // in the desktop.
   Rectangle {
     anchors.fill: parent

@@ -80,7 +80,7 @@ or write a new one beside it?* Rewrite it → no date. New one beside it → dat
   system that walks a directory and must not pick a file up. Follow the tool's rule, and
   say in a comment which tool it is, because these fail confusingly.
 
-**Never renormalise vendored or third-party content**, and never renormalise a naming
+**Never renormalize vendored or third-party content**, and never renormalize a naming
 convention that belongs to someone else — an external deliverable spec, another team's
 export format, an upstream project's files. The mismatch is the signal that it is not
 yours to edit. Match the surrounding project when working inside it.

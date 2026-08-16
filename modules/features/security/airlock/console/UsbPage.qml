@@ -1,4 +1,4 @@
-// USB: the graduated allowlist. The mode ladder is the page's centrepiece, because it
+// USB: the graduated allowlist. The mode ladder is the page's centerpiece, because it
 // is the one lifecycle decision here and the one with a real way to lock yourself out.
 import QtQuick
 import qs

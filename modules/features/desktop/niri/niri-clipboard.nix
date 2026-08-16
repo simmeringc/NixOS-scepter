@@ -4,7 +4,7 @@
 # niri-session.nix): a searchable history popup in its launcher, opened over IPC with
 # `noctalia-shell ipc call launcher clipboard` (bound to Mod+Shift+C in config.kdl, the
 # same chord as Maccy's default on macOS). This file ships the three CLI backends that
-# Noctalia's ClipboardService shells out to, and pins the one behaviour switch that makes
+# Noctalia's ClipboardService shells out to, and pins the one behavior switch that makes
 # Enter paste rather than merely copy.
 #
 #   - cliphist:     the history database (the standard wlroots/Wayland clipboard store).
@@ -61,7 +61,7 @@
 
           # This one CONFIRMS the write instead of exiting on it. Noctalia persists its
           # entire in-memory settings object on any change, so a write that lands during
-          # startup is simply overwritten by the first thing that changes — the colour
+          # startup is simply overwritten by the first thing that changes — the color
           # scheme applied over IPC by noctalia-colorscheme.service is exactly such a
           # change, and it clobbered this value on the first login after it was written.
           # Once the shell is up its watcher reloads external edits and a write sticks for

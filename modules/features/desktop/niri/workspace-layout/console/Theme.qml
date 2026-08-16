@@ -1,8 +1,8 @@
-// Console theme. Same contract as the Airlock console's: read Noctalia's live colour
+// Console theme. Same contract as the Airlock console's: read Noctalia's live color
 // scheme (~/.config/noctalia/colors.json, the Material-token file the bar renders
 // from) so this window matches the desktop, including scheme changes, with a Gunmetal
 // fallback for every token so it is never unstyled. Re-read on a slow timer, because
-// schemes change rarely and a 60s lag on a recolour is invisible.
+// schemes change rarely and a 60s lag on a recolor is invisible.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -32,7 +32,7 @@ Singleton {
   readonly property color disabledText: Qt.rgba(subtext.r, subtext.g, subtext.b, 0.55)
 
   // A parked lane lives on the virtual output and is not on any screen right now.
-  // Rendered as a wash rather than a colour of its own: it is the same lane, just
+  // Rendered as a wash rather than a color of its own: it is the same lane, just
   // out of sight, and giving it its own hue would read as a different KIND of thing.
   readonly property color parked: Qt.rgba(subtext.r, subtext.g, subtext.b, 0.10)
 

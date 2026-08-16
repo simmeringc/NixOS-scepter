@@ -1684,7 +1684,7 @@ Item {
               readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
               // One hover state for the pill and its close button. The two MouseAreas
               // stack, so the top one steals containsMouse from the one below and the
-              // pill would drop its hover colour the moment the pointer reached the X.
+              // pill would drop its hover color the moment the pointer reached the X.
               readonly property bool hovered: pillMouse.containsMouse || closeMouse.containsMouse
               // Room for the X, taken only while the button is showing. It used to be
               // reserved permanently to stop the strip shifting as the pointer crossed
@@ -1723,8 +1723,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
                 // Slides left by half the slot as the pill opens, keeping the label
-                // centred in what is left rather than under the X. Closed, the offset is
-                // zero and the label sits centred in the pill as it always did. Rides the
+                // centered in what is left rather than under the X. Closed, the offset is
+                // zero and the label sits centered in the pill as it always did. Rides the
                 // width's easing so the two do not disagree mid-open.
                 // Snaps with the pill for the reason above: easing this while the width
                 // jumps would leave the label sliding after a pill that already arrived.
@@ -1848,11 +1848,11 @@ Item {
                 visible: !pill.editing && pill.hovered
                 color: closeMouse.containsMouse ? Color.mError : "transparent"
 
-                // Drawn, not typed. A text "×" centres its LINE BOX, and the glyph's ink
-                // does not sit centred inside that box: measured a device pixel low and a
+                // Drawn, not typed. A text "×" centers its LINE BOX, and the glyph's ink
+                // does not sit centered inside that box: measured a device pixel low and a
                 // device pixel right of the circle on a 26px button, which is visible at
                 // this size. Two crossed bars have no metrics to disagree with - they
-                // rotate about their own centre, so the cross is exactly concentric with
+                // rotate about their own center, so the cross is exactly concentric with
                 // the circle whatever the font does.
                 readonly property color markColor: closeMouse.containsMouse ? Color.mOnError : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
                 readonly property real markArm: Math.round(width * 0.46)
@@ -2116,7 +2116,7 @@ Item {
   //   zoom  = clamp(overview.zoom, 0.0001, 0.75)   // config.kdl declares none -> 0.5
   //   ws    = view_size * zoom
   //   gap   = view_size.h * 0.1 * zoom
-  //   off   = (view_size - ws) / 2                 // the strip is centred on the output
+  //   off   = (view_size - ws) / 2                 // the strip is centered on the output
   //   x(i)  = off.x
   //   y(i)  = off.y + (i - active_idx) * (ws.h + gap)
   //
@@ -2469,7 +2469,7 @@ Item {
           // wins and the padding never shows; on a named lane it does, ~11px against 18.
           // While editing this must measure the whole edit row, not just the mirror: the
           // row is the "<index> - " prefix PLUS the mirror, and sizing off the mirror
-          // alone left the pill short by the prefix. The row is centred, so it burst out
+          // alone left the pill short by the prefix. The row is centered, so it burst out
           // of both ends - index outside on the left, the name and its selection
           // outside on the right.
           // The close slot is taken only while hovered, and the pill eases into it.
@@ -2532,11 +2532,11 @@ Item {
             }
           }
           // No Behavior on y, deliberately. The lane SLOTS are fixed - the selected lane
-          // always sits centred, the next one always a step below - so what a scroll
+          // always sits centered, the next one always a step below - so what a scroll
           // changes is which lane occupies which slot, not where the slots are. Gliding
           // the pills along with niri's scroll made the labels read as loose furniture
           // sliding around the overview; snapping them leaves a still frame of pills
-          // that simply re-label, which is what the slots actually do. The colour
+          // that simply re-label, which is what the slots actually do. The color
           // crossfade stays: that one carries the selection moving.
           //
           // Blanking the labels for the length of niri's spring was tried too, to hide
@@ -2560,7 +2560,7 @@ Item {
             id: laneLabel
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            // Slides left by half the slot as the pill opens, so the label stays centred
+            // Slides left by half the slot as the pill opens, so the label stays centered
             // in what is left rather than sitting under the X. Rides the same easing as
             // the width, or the two would visibly disagree mid-open.
             anchors.horizontalCenterOffset: (lanePill.hovered && !lanePill.isSpare) ? -lanePill.closeSlot / 2 : 0
@@ -2689,9 +2689,9 @@ Item {
           }
 
           // The pointer path to the middle-click close, mirroring the desktop pill's own
-          // close button down to the drawn cross: a text "x" centres its line box rather
+          // close button down to the drawn cross: a text "x" centers its line box rather
           // than its ink, which is visibly off at this size, and two crossed bars rotate
-          // about their own centre so the mark is concentric with the circle whatever the
+          // about their own center so the mark is concentric with the circle whatever the
           // font does. Declared after laneMouse so it sits above it and takes the click
           // instead of focusing the lane. Never on the spare, which closeLane refuses.
           Rectangle {

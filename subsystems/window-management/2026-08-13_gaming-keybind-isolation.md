@@ -129,7 +129,7 @@ The insight that keeps this small: drive everything off niri's own state (overvi
 window focused) rather than off a "game mode" the user has to toggle and remember. Desktop
 state and game state then cannot disagree, and N games work exactly like one.
 
-**Two new binds, both `allow-inhibiting=false`. Nothing existing changes behaviour.**
+**Two new binds, both `allow-inhibiting=false`. Nothing existing changes behavior.**
 
 ```kdl
 Mod+Ctrl+Alt+Shift+Escape allow-inhibiting=false hotkey-overlay-title="Leave Game [Hyper+Escape]" { toggle-overview; }
@@ -177,7 +177,7 @@ the currently focused window is one.
 this desktop (`Mod+Grave`, the desktop chords, `Mod+arrow`) is itself a niri bind, so a game
 holding the grab suppresses all of them. Hyper+Escape is the only key that pierces it.
 Switching from game A to game B is therefore always Hyper+Escape out to the overview,
-navigate, Enter in. That is the same shape as the Windows behaviour being copied, and it is
+navigate, Enter in. That is the same shape as the Windows behavior being copied, and it is
 the intended cost of the game being genuinely sealed: exactly one door, no exceptions to
 reason about.
 
@@ -315,7 +315,7 @@ own exit (`ExecStopPost`), or a crash mid-game leaves dictation dead.
 
 Run one game through gamescope and answer Open 1-4 in a single pass, then write the findings
 back into this file and flip the status line. Nothing above is trustworthy until that
-happens: the whole design turns on behaviours (device selection, inhibitor re-request timing,
+happens: the whole design turns on behaviors (device selection, inhibitor re-request timing,
 the real app-id) that only appear with a game on screen.
 
 First launch, in Steam under Properties > Launch Options:

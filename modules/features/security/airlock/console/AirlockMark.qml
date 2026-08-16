@@ -7,7 +7,7 @@
 // latch bar keeps the sealed-door idea the name is about.
 //
 // Drawn as a vector path rather than shipped as an asset, so it inherits the live
-// Noctalia accent colour and stays crisp at any size.
+// Noctalia accent color and stays crisp at any size.
 import QtQuick
 import QtQuick.Shapes
 import qs

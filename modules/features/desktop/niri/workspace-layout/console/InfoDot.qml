@@ -1,11 +1,11 @@
 // The information affordance: a circled i that opens the explanation for one topic.
 // Ported from the Airlock console, including the reason it is drawn rather than
-// typeset: a text "i" centred in a small circle lands wherever the font's metrics put
-// it, which is never the optical centre and reads as visibly crooked next to a label.
+// typeset: a text "i" centered in a small circle lands wherever the font's metrics put
+// it, which is never the optical center and reads as visibly crooked next to a label.
 // Two rectangles land exactly where they are told at any size.
 //
-// Callers must still centre the dot itself in its row (anchors.verticalCenter); this
-// only guarantees the glyph is centred inside the ring.
+// Callers must still center the dot itself in its row (anchors.verticalCenter); this
+// only guarantees the glyph is centered inside the ring.
 import QtQuick
 import qs
 

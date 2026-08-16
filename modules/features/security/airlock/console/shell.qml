@@ -118,7 +118,7 @@ ShellRoot {
 
             // Mark, wordmark, then the worst-state dot. The dot sits AFTER the name
             // so it reads as a status on the suite rather than as a bullet in front
-            // of it, and every item is centred on the same line rather than sitting
+            // of it, and every item is centered on the same line rather than sitting
             // on text baselines that do not agree.
             Item {
               width: parent.width
@@ -170,7 +170,7 @@ ShellRoot {
                 color: active ? Theme.selection : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.8) : "transparent")
 
                 // The current page needs to be unmistakable; a flat fill of the card
-                // colour was not.
+                // color was not.
                 Rectangle {
                   visible: navItem.active
                   width: 3

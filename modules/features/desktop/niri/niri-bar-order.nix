@@ -3,7 +3,7 @@
 #   ... | NotificationHistory | Volume | Brightness | ControlCenter | SystemMonitor | Clock
 #
 # Read from the clock backwards, that is the statistics tile beside the date, the control
-# centre beside that, then display, then volume, then notification history. SystemMonitor
+# center beside that, then display, then volume, then notification history. SystemMonitor
 # is the CPU/memory tile; Brightness is the display control.
 #
 # Only the TAIL is declared. Everything to the left of NotificationHistory keeps whatever

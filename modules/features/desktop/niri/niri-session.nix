@@ -10,7 +10,7 @@
 # config.kdl is an out-of-store symlink to the working tree so niri hot-reloads edits with
 # no rebuild (README.md §6.3). Validate with `niri validate`.
 #
-# Noctalia's own wallpaper and colour scheme are app-managed runtime state, so the repo
+# Noctalia's own wallpaper and color scheme are app-managed runtime state, so the repo
 # asserts them over IPC on every login. THE REPO WINS: change them via my.desktop.wallpaper
 # and my.desktop.niri.colorScheme, because a change made in Noctalia's UI is reverted at the
 # next login.
@@ -54,7 +54,7 @@
         '';
       };
 
-      # Pin Noctalia's colour scheme (concern 6). Sets the predefined generation method, the
+      # Pin Noctalia's color scheme (concern 6). Sets the predefined generation method, the
       # scheme name, and the dark variant. Retries because, like the wallpaper push, the shell
       # being "started" does not mean its IPC socket answers yet; each call's exit status is the
       # readiness probe (there is no `get` to verify the scheme). Gives up quietly after 30s.
@@ -123,12 +123,12 @@
           # 4. Graphical polkit authentication agent (see header, concern 4).
           polkit-gnome-authentication-agent-1 = graphicalService "polkit-gnome authentication agent" "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
 
-          # 6. Sync Noctalia's colour scheme to my.desktop.niri.colorScheme (see header, concern 6).
+          # 6. Sync Noctalia's color scheme to my.desktop.niri.colorScheme (see header, concern 6).
           # Oneshot bound to noctalia-shell, same shape as the wallpaper sync below, so it runs once
           # the shell is up and re-runs whenever the shell restarts. Not gated on wallpaper.
           noctalia-colorscheme = {
             Unit = {
-              Description = "Sync Noctalia colour scheme to my.desktop.niri.colorScheme (niri session)";
+              Description = "Sync Noctalia color scheme to my.desktop.niri.colorScheme (niri session)";
               PartOf = [ "noctalia-shell.service" ];
               After = [ "noctalia-shell.service" ];
               Requires = [ "noctalia-shell.service" ];

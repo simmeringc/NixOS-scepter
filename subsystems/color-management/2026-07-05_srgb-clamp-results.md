@@ -638,14 +638,14 @@ content at full panel gamut. One fixed CTM on the whole display cannot tell thos
 So the clamp trades correct sRGB for lost wide gamut, and the goal here was "look like
 macOS", which needs both.
 
-The right fix is per-surface colour management, i.e. the Wayland `color-management-v1`
+The right fix is per-surface color management, i.e. the Wayland `color-management-v1`
 protocol (merged upstream Feb 2025, wayland-protocols 1.41). niri's stated plan is to
 wait for cosmic-comp to implement it and copy from there. That is the thing to watch;
 when it lands, this whole patch becomes deletable rather than resumable.
 
 **Also unresolved, and now moot:** the §8 matrix was never validated against a measured
 panel. The one hypothesis this session did not get to test was over-correction (EDID
-primaries overstating the panel, so the clamp pulls colours *inside* sRGB and reads flat
+primaries overstating the panel, so the clamp pulls colors *inside* sRGB and reads flat
 next to the Mac). If the clamp is ever resumed, that is the first thing to check, and
 the cheap way in is graduated `clamp-25/50/75` modes tuned by eye against the Mac. No
 colorimeter needed for that; the Calibrite plan in §12 is only needed for absolute

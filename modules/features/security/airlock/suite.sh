@@ -492,7 +492,7 @@ cmd_events() {
   trap 'rm -rf "$scratch"' RETURN
 
   # journald exports MESSAGE as a byte ARRAY (not a string) whenever the line carries
-  # ANSI colour codes, which OpenSnitch's logger always does; msg() normalizes both
+  # ANSI color codes, which OpenSnitch's logger always does; msg() normalizes both
   # shapes to a plain string and strips the escapes. Shared by every journal scan here.
   local jq_msg='def msg: (.MESSAGE | if type == "array" then implode else . end) | gsub("\\u001b\\[[0-9;]*m"; "");'
 

@@ -29,7 +29,7 @@ Singleton {
   readonly property color hover: tok("mHover", "#9fb4bd")
   readonly property color error: tok("mError", "#ff4d5e")
 
-  // Derived surfaces. Selection and hover used to be the same flat card colour, which
+  // Derived surfaces. Selection and hover used to be the same flat card color, which
   // made the current sidebar item nearly invisible and disabled buttons unreadable.
   readonly property color cardHi: Qt.lighter(card, 1.18)
   readonly property color selection: Qt.rgba(accent.r, accent.g, accent.b, 0.16)

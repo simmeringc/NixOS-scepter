@@ -1,6 +1,6 @@
 // The information affordance: a circled i that opens the explanation for one topic.
-// The glyph is DRAWN, not typeset. A text "i" centred in a 13 pixel circle lands
-// wherever the font's metrics put it, which is never quite the optical centre and
+// The glyph is DRAWN, not typeset. A text "i" centered in a 13 pixel circle lands
+// wherever the font's metrics put it, which is never quite the optical center and
 // looked visibly off next to the labels; two rectangles land exactly where they are
 // told at any size.
 import QtQuick

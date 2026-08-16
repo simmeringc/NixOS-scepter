@@ -25,7 +25,7 @@ Rectangle {
   implicitWidth: visible ? row.implicitWidth + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
   radius: Style.radiusL
-  // Reads as "recording": a tinted surface with an error-colour ring.
+  // Reads as "recording": a tinted surface with an error-color ring.
   color: hoverArea.containsMouse ? Color.mHover : Style.capsuleColor
   border.color: Color.mError
   border.width: 1

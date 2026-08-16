@@ -84,7 +84,7 @@ options namespace yields composable, movable, reusable building blocks.
 │   ├── architecture/          #   structure, the dendritic migration, profiling, reviews
 │   ├── backlog/               #   recommendations + future-considerations (living lists)
 │   └── migration/             #   the macOS-to-Linux app and capability gap map
-├── subsystems/                # one folder per long-running subsystem programme. NOT under
+├── subsystems/                # one folder per long-running subsystem program. NOT under
 │   │                          #   docs/, because these are not commentary: the plans specify
 │   │                          #   what the modules must do and the outputs are evidence about
 │   │                          #   this machine. See §11 for the annotated list.
@@ -898,7 +898,7 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 ### The subsystem record (`subsystems/`)
 
-One folder per long-running programme of work on one part of this machine. Top level
+One folder per long-running program of work on one part of this machine. Top level
 rather than under `docs/`, because these are not commentary on the config: the plans
 specify what the modules must do, the outputs and measurements are evidence about this
 hardware, and both are read and written by tooling rather than only by people.
@@ -907,7 +907,7 @@ A topic graduates here when the work outlives a single writeup — when it accum
 plan, then results, then evidence, and a reader needs the whole thread rather than one
 page. Everything still in `docs/` is the other kind: a snapshot that is read once.
 
-- `subsystems/security/` — the security programme, in four parts.
+- `subsystems/security/` — the security program, in four parts.
   - `plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
   - `plans/2026-08-08_os-update-security-plan.md`: part 2, the OS update lifecycle (Airlock).
   - `plans/2026-08-11_ingest-security-plan.md`: part 3, the data ingest door (I0 + I2 landed).
@@ -917,7 +917,7 @@ page. Everything still in `docs/` is the other kind: a snapshot that is read onc
     is path-free and is the only committed artifact.
   - `outputs/airlock/`: the update pipeline's own committed candidate reviews. Airlock
     reads and writes this path by name (`security/airlock/airlock.nix`).
-- `subsystems/color-management/` — the display colour programme.
+- `subsystems/color-management/` — the display color program.
   - `2026-06-22_srgb-clamp-design.md`: the design doc. Theory, panel primaries, the
     compositor options, and the §8 gamut matrix derivation. Status lives in the results doc.
   - `2026-07-05_srgb-clamp-results.md`: the running log, appended to rather than rewritten.

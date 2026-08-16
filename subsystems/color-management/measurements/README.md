@@ -20,7 +20,7 @@ Record per session, in the session directory:
 
 - `NOTES.md` — meter model, ArgyllCMS version, spectral correction used, room
   conditions, warm-up time, and the exact display settings in force (brightness
-  slider position, colour profile, night light / True Tone / Night Shift state).
+  slider position, color profile, night light / True Tone / Night Shift state).
   A reading without its conditions is not a measurement.
 - the raw `spotread` / `dispread` / `dispcal` output, unedited.
 

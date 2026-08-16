@@ -50,7 +50,7 @@
     in
     {
       config = lib.mkIf onNiri {
-        # Oneshot bound to noctalia-shell, the same shape as the wallpaper, colour-scheme,
+        # Oneshot bound to noctalia-shell, the same shape as the wallpaper, color-scheme,
         # and night-light syncs: runs once the shell is up, re-runs whenever it restarts.
         systemd.user.services.noctalia-dock = {
           Unit = {

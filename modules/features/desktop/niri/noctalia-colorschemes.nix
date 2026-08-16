@@ -1,4 +1,4 @@
-# Custom Noctalia colour schemes, shipped declaratively. Noctalia scans two scheme directories:
+# Custom Noctalia color schemes, shipped declaratively. Noctalia scans two scheme directories:
 # its read-only bundled set (in the package) and a user "downloaded" dir at
 # ~/.config/noctalia/colorschemes/<Name>/<Name>.json (ColorSchemeService.qml). Dropping files
 # there by hand is app-managed mutable state, the opposite of the rest of this config, so instead
@@ -9,9 +9,9 @@
 # Catppuccin-Blue: Noctalia's bundled Catppuccin is Mocha (dark) with a mauve primary accent and
 # is not accent-configurable. To match the GTK/Thunar theme (Catppuccin Mocha, blue accent, see
 # desktop/gtk.nix) we take Noctalia's OWN Catppuccin JSON at eval time and override only the
-# primary accent to Catppuccin blue, leaving every other colour identical. Reading the bundled
+# primary accent to Catppuccin blue, leaving every other color identical. Reading the bundled
 # file (rather than hardcoding the whole palette) means this tracks any upstream tweak to the base
-# scheme on the next rebuild; we only ever diverge on the one colour we mean to.
+# scheme on the next rebuild; we only ever diverge on the one color we mean to.
 #
 # Gunmetal: a self-contained dark palette (not derived from a bundled scheme) built around three
 # roles the bar reads directly. mSurface is gunmetal (the transparent bar/panel background; the

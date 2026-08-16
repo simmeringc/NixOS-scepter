@@ -146,7 +146,7 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
-        # Noctalia colour scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
+        # Noctalia color scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
         # this repo's custom scheme (noctalia-colorschemes.nix): a transparent-gunmetal surface with
         # a goldenrod active workspace and white inactive workspaces. (Catppuccin-Blue, the
         # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
@@ -158,7 +158,7 @@
         # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         #
         # OFF as of 2026-08-12: the clamp works (verified at scanout), but it flattens
-        # wide-gamut content to sRGB while macOS colour-manages per surface and keeps both.
+        # wide-gamut content to sRGB while macOS color-manages per surface and keeps both.
         # Off = stock nixpkgs niri, no patch, no revive oneshot, no login blink. The whole
         # implementation stays in the tree; flip this back to true to resume. Note the
         # born-dead-boot revive goes away with it, so a cold boot that swallows the night

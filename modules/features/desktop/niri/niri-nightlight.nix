@@ -3,7 +3,7 @@
 #
 # Noctalia (the niri session shell) ships a night light that itself shells out to wlsunset.
 # So this file does two things, the same "repo drives Noctalia" pattern as the wallpaper and
-# colour-scheme pushes in niri-session.nix (concerns 5 and 6):
+# color-scheme pushes in niri-session.nix (concerns 5 and 6):
 #
 #   1. Put wlsunset on PATH. It is Noctalia's night-light BACKEND, not ours to run: Noctalia
 #      checks `command -v wlsunset` and refuses to enable night light without it, and its
@@ -11,7 +11,7 @@
 #      ourselves. (This replaces the previous approach, a standalone wlsunset systemd service;
 #      that fought Noctalia and is gone.)
 #   2. Push a constant-3100K night light into Noctalia's settings on each login. Unlike
-#      wallpaper/colour-scheme there is no IPC verb to SET the temperature (the nightLight IPC
+#      wallpaper/color-scheme there is no IPC verb to SET the temperature (the nightLight IPC
 #      target only exposes `toggle()`), so the reproducible path is to merge the desired keys
 #      into Noctalia's app-managed settings.json (README.md §6.3): a jq MERGE that preserves
 #      every other key, written atomically. Noctalia watches that file (watchChanges=true) and
@@ -80,7 +80,7 @@
         home.packages = [ pkgs.wlsunset ];
 
         # Oneshot bound to noctalia-shell (see header, concern 2), the same shape as the
-        # wallpaper and colour-scheme syncs in niri-session.nix: runs once the shell is up and
+        # wallpaper and color-scheme syncs in niri-session.nix: runs once the shell is up and
         # re-runs whenever it restarts. RemainAfterExit keeps it "active" after success.
         systemd.user.services.noctalia-nightlight = {
           Unit = {

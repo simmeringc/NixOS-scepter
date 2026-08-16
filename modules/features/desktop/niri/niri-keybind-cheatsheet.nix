@@ -1,7 +1,7 @@
 # Keybind cheatsheet: a sectioned, searchable "how do I drive this system" popup for the niri
 # session, shipped as a Noctalia plugin (keybind-cheatsheet by blacku, from the noctalia-dev/
 # noctalia-plugins repo). It auto-detects niri, parses THIS repo's config.kdl (following include
-# directives), and renders the binds grouped into sections, themed with the active colour scheme.
+# directives), and renders the binds grouped into sections, themed with the active color scheme.
 #
 # Why the plugin over niri's built-in hotkey overlay (still bound to Mod+Shift+Slash as a
 # zero-dependency fallback): niri's overlay is a flat list with no real sections and only limited
@@ -23,7 +23,7 @@
 # niri-nightlight.nix drives the night light (README.md §6.3): a jq MERGE into each file, run by a
 # login oneshot bound to noctalia-shell. It (1) sets the plugin enabled in plugins.json and (2) pins
 # the bar widget to the far LEFT, immediately before the Launcher (rocket) icon, and ensures it
-# appears nowhere else. Idempotent (skips when already correct, so it never clobbers plugin colour
+# appears nowhere else. Idempotent (skips when already correct, so it never clobbers plugin color
 # tweaks made in the GUI), atomic (temp file + rename), and merge-only (every other key survives).
 # The repo wins on every login; move the icon here, not in Noctalia's UI. Noctalia watches
 # settings.json (watchChanges=true) so the placement applies live; the enable is read at shell
@@ -60,16 +60,16 @@
       # the workspace pills read right, so white pill met white label and every Hyper chord
       # in the sheet showed a blank gap where Ctrl belongs.
       #
-      # The patch computes the fallback from luminance rather than pinning a colour, and
+      # The patch computes the fallback from luminance rather than pinning a color, and
       # the patch header records why: the per-key setting (keyTextCtrl) would fix whichever
       # scheme it was tuned against and be a guess for the other one this repo ships. It
       # only overrides labels that are genuinely invisible, so Super-on-goldenrod and
-      # Shift-on-steel keep the colours the theme gave them.
+      # Shift-on-steel keep the colors the theme gave them.
       #
       # A SETTINGS-FILE FIX WAS NOT AVAILABLE, which is worth knowing before reaching for
       # one. Noctalia stores per-plugin settings at <pluginDir>/settings.json, INSIDE the
       # plugin directory, and the drop-in below symlinks that directory out of the Nix
-      # store. It is read-only, so the plugin's own writes fail silently and no colour set
+      # store. It is read-only, so the plugin's own writes fail silently and no color set
       # in Noctalia's GUI can ever persist for this plugin. Patching the source is the only
       # lever that actually holds.
       #
@@ -123,7 +123,7 @@
           #    Transform-and-compare instead of a positional check: apply the canonical
           #    transform and write only if it changes anything, so an already-correct
           #    bar is never rewritten. Preserves the existing widget object (with any
-          #    GUI colour tweaks) when repositioning.
+          #    GUI color tweaks) when repositioning.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               tmp="$(mktemp "$settings.XXXXXX")"
@@ -166,7 +166,7 @@
         xdg.configFile."noctalia/plugins/keybind-cheatsheet".source =
           "${noctaliaPlugins}/keybind-cheatsheet";
 
-        # Login oneshot bound to noctalia-shell (same shape as the wallpaper/colour/nightlight syncs
+        # Login oneshot bound to noctalia-shell (same shape as the wallpaper/color/nightlight syncs
         # in niri-session.nix / niri-nightlight.nix): runs once the shell is up, re-runs on restart.
         systemd.user.services.noctalia-cheatsheet = {
           Unit = {
@@ -186,7 +186,7 @@
     };
 
   # The option the Home Manager side above reads. Declared here rather than in its own
-  # feature directory because it toggles one behaviour of this plugin and nothing else.
+  # feature directory because it toggles one behavior of this plugin and nothing else.
   flake.modules.nixos.desktop =
     { lib, ... }:
     {
