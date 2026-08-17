@@ -121,6 +121,11 @@ function p3Set() {
 const SETS = { srgb: srgbSet(), p3: p3Set() };
 const SET_ORDER = ["srgb", "p3"];
 
+// Driven mode: measure-server.py advances the patch and fires the meter, so the
+// page takes orders instead of keypresses. Opt in with ?drive=1. Manual mode is
+// untouched, and is still the fallback if the server is not running.
+const DRIVE = new URLSearchParams(location.search).get("drive") === "1";
+
 let setName = "srgb";
 let idx = 0;
 let labelPinned = false;
@@ -175,6 +180,9 @@ function render() {
 }
 
 function flashLabel() {
+  // In driven mode nothing but the patch is ever on screen. The operator is not
+  // looking at this display, and a lit corner is contamination with no upside.
+  if (DRIVE) return;
   labelEl.classList.add("show");
   if (labelTimer) clearTimeout(labelTimer);
   if (labelPinned) return;
@@ -196,6 +204,9 @@ function swapSet() {
 }
 
 document.addEventListener("keydown", (e) => {
+  // A stray keypress in driven mode would silently desync the patch from the
+  // reading, which is the one failure that ruins a run without looking wrong.
+  if (DRIVE && e.key !== "f" && e.key !== "F") return;
   switch (e.key) {
     case " ": case "ArrowRight": case "ArrowDown": case "PageDown": case "Enter":
       step(1); break;
@@ -224,13 +235,48 @@ document.addEventListener("keydown", (e) => {
 
 // Advancing by click is handy when the keyboard is out of reach behind the meter.
 document.addEventListener("click", (e) => {
+  if (DRIVE) return;
   step(e.shiftKey ? -1 : 1);
 });
 
 render();
-helpEl.classList.add("show");
-helpShown = true;
-setTimeout(() => { if (helpShown) { helpEl.classList.remove("show"); helpShown = false; } }, 6000);
+
+if (!DRIVE) {
+  helpEl.classList.add("show");
+  helpShown = true;
+  setTimeout(() => { if (helpShown) { helpEl.classList.remove("show"); helpShown = false; } }, 6000);
+} else {
+  const post = (path, body) => fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+
+  // Tell the driver how long each set is, so the patch count lives in exactly
+  // one place (here) and the two halves cannot drift apart.
+  post("/hello", { counts: { srgb: SETS.srgb.length, p3: SETS.p3.length } });
+
+  let lastGen = -1;
+  setInterval(async () => {
+    let s;
+    try {
+      s = await (await fetch("/state", { cache: "no-store" })).json();
+    } catch (e) {
+      return; // server not up yet, or gone; keep showing the current patch
+    }
+    if (s.generation === lastGen) return;
+    lastGen = s.generation;
+    setName = s.set;
+    idx = s.index;
+    render();
+    // Two frames, so the ack means "the compositor has actually shown this",
+    // not "the DOM has been told about it". The driver's settle delay starts
+    // from the ack, so this is what keeps the reading honest.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      post("/ack", { generation: s.generation, index: s.index, set: s.set });
+    }));
+  }, 120);
+}
 </script>
 </body>
 </html>

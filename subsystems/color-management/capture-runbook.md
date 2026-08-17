@@ -126,7 +126,32 @@ before starting rather than assuming.
 
 ---
 
-## 2. Serve the page to the Mac
+## 2a. Driven mode (preferred)
+
+`tools/measure-server.py` serves the page *and* drives the meter, so a run costs
+one command and zero keypresses:
+
+```
+cd ~/nixos/subsystems/color-management/tools
+python3 measure-server.py --out <session>/<display>/00-srgb-patches.txt --set srgb
+```
+
+It prints a LAN URL. Open that on the display under test, fullscreen it, and the run
+starts by itself. Per patch it sets the color, waits for the page to confirm the
+compositor has actually shown it, waits `--settle` (default 2s), then fires one reading.
+
+- `--set p3` for the nine wide-gamut patches, `--patches 0,11,13,15` for a subset.
+- `--settle 3` if the panel is slow to stabilize.
+- Ctrl-C quits the instrument cleanly and keeps the readings taken so far.
+- Raw instrument chatter lands in `<out>.spotread-log` if a run misbehaves.
+
+**Why the page is driven rather than the meter watching for a color change.** Patches 8
+and 9 of the sRGB set are both `#000000` (standalone black, then gray 0%). A change
+detector cannot see that boundary, so it would fire once instead of twice and silently
+misalign every reading after it — a failure that produces a complete-looking file full of
+wrong data. The driver knows the index because it chose it.
+
+## 2. Serve the page to the Mac (manual fallback)
 
 Serve it from here rather than copying it over. Nothing is left on a machine about to be
 wiped and sold.
