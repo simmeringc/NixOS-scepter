@@ -20,9 +20,10 @@
 # without reading the plan's alternatives section first.
 #
 # Two policies here that look like mistakes and are not, documented again at each site:
-#   1. The ssd1 job takes EVERYTHING under /home. No exclude list, no --exclude-caches.
-#      What keeps that from swallowing the 4 TB vault is that ~/media is a symlink, not a
-#      mount, because restic stores symlinks rather than following them.
+#   1. The ssd1 job takes EVERYTHING under /home, with no --exclude-caches and an exclude
+#      list that exists ONLY to keep secrets off the wire, never to save space. What keeps
+#      that from swallowing the 4 TB vault is that ~/media is a symlink, not a mount,
+#      because restic stores symlinks rather than following them.
 #   2. The hdd1 repo is NEVER pruned. Empty pruneOpts, so no forget command is emitted at
 #      all. That is what makes it an archive rather than a rolling backup.
 {
@@ -58,19 +59,36 @@
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
           ];
 
-          # Empty on purpose: the whole disk is backed up, with nothing skipped. `/home`
-          # holds this one account, so the path above already means everything under it.
-          # Steam's 36 GB of game installs and the 4.7 GB of speech models are included
-          # knowing they are free to re-download; the operator chose completeness over a
-          # smaller repo, and the difference is roughly $0.25/month. Do not reintroduce
-          # entries here as a tidy-up.
+          # Near-empty on purpose: the whole disk is backed up, with nothing skipped for
+          # SIZE. `/home` holds this one account, so the path above already means
+          # everything under it. Steam's 36 GB of game installs and the 4.7 GB of speech
+          # models are included knowing they are free to re-download; the operator chose
+          # completeness over a smaller repo, and the difference is roughly $0.25/month.
+          #
+          # THE ONLY ADMISSIBLE REASON TO ADD A LINE HERE IS THAT THE DATA MUST NOT LEAVE
+          # THIS MACHINE. Not size, not churn, not tidiness. A path excluded for secrecy
+          # is a deliberate hole in the restore, so each one states what it is and why.
           #
           # The one thing that keeps this from meaning "and the 4 TB media vault too" is
           # that `~/media` is a SYMLINK into the vault, and restic stores a symlink rather
           # than following it. That is the only guard, so converting it to a bind mount
           # would silently push the entire library into this repo and bill it twice. See
           # subsystems/backups/2026-08-16_media-vault-plan.md.
-          exclude = [ ];
+          exclude = [
+            # Clipboard history (desktop/niri/niri-clipboard.nix). cliphist stores the
+            # plaintext of everything ever copied, which on any real desktop means
+            # passwords out of Bitwarden, API tokens, recovery codes and 2FA seeds. It is
+            # an accidental credential store, so it is the one category of file that must
+            # not be uploaded even encrypted: a restic snapshot is kept for 90 days and a
+            # secret pasted once would outlive its own rotation.
+            #
+            # Excluded as a DIRECTORY, not as `db`, so a future cliphist that splits out
+            # an image or index store is covered without anyone noticing it needed to be.
+            #
+            # Losing it in a restore costs nothing. It is regenerable state by design, and
+            # niri-clipboard.nix already treats it as app-managed rather than config.
+            "/home/simmeringc/.cache/cliphist"
+          ];
 
           # :00 every hour. 02:xx still lands after Immich's 02:00 database dump
           # (services/immich.nix), so a snapshot carries a fresh dump beside the photos.
