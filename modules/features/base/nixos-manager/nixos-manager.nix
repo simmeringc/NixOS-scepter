@@ -115,7 +115,7 @@
       onGraphical = osConfig.my.roles.graphical;
       indexed = osConfig.my.nixos-management.index.enable or false;
 
-      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/nixos-management/console";
+      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager/console";
     in
     {
       config = lib.mkIf enabled (

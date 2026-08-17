@@ -5,7 +5,7 @@ file is edited to match reality rather than superseded, per the dating rule in
 `~/.claude/CLAUDE.md`.
 
 There are two consoles. **Airlock** (`modules/features/security/airlock/console/`) owns the
-security posture. **NixOS Manager** (`modules/features/nixos-management/console/`) owns
+security posture. **NixOS Manager** (`modules/features/base/nixos-manager/console/`) owns
 system composition and generations. They are separate applications with separate processes,
 separate CLIs and separate windows. They look like siblings because they follow this
 document, not because they share code.
