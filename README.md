@@ -976,7 +976,11 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-16_media-vault-plan.md`: the media vault, a LUKS + btrfs disk at `/vault` that
     makes Tier 2 local-first. Planned, no code. Carries the SMR rule (never a restic repo
     on that disk), why `fileSystems.<name>.encrypted` is the wrong option for it, and the
-    never-prune rule for the `library` repo.
+    never-prune rule for the `hdd1` repo.
+  - `2026-08-16_storage-health-plan.md`: answering "is my data okay?" in one native place.
+    Planned, no code. Retires Backrest into the Airlock console's Vault page, adds the two
+    sensors that do not exist today (btrfs scrub, smartd), and keeps restore as a
+    `restic mount` browsed in a file manager rather than a UI worth writing.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what

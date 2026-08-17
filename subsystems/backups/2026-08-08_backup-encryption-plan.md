@@ -189,7 +189,7 @@ model was written around a machine that travels; it does not.
 | Ransomware or a bad script | restic history; today cannot destroy last Tuesday, in **either** tier |
 | Malicious deletion with a stolen B2 key | delete-less scoped key + lifecycle-retained hidden versions |
 | B2 account compromise or Backblaze failure | the local originals; `restic copy` to a new backend |
-| Backup silently rotting | monthly `restic check --read-data-subset` per repo |
+| Backup silently rotting | monthly `restic check --read-data-subset` per repo. **Nothing surfaces the result yet: `2026-08-16_storage-health-plan.md`** |
 | A file rotting on local disk | btrfs scrub on the vault; on the NVMe, restic history has the pre-rot version |
 
 **The 2026-08-08 accepted risk is now closed.** This plan used to sign off on: *"Tier 2

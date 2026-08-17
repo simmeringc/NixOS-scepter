@@ -222,7 +222,10 @@ uploads anything under either name. Recommendation: `library`.
 
 ## Health
 
-Two timers this disk needs and the config does not have today:
+Two timers this disk needs and the config does not have today. Both, plus the surface that
+makes their output visible, are planned in `2026-08-16_storage-health-plan.md`; they are
+listed here because they are properties of this disk, and there because nothing currently
+watches any disk at all.
 
 - **`services.btrfs.autoScrub`**, monthly, scoped to `/vault`. This is what turns
   checksums into knowledge. A scrub that finds nothing is the report.

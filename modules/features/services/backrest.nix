@@ -15,6 +15,10 @@
       cfg = config.my.services.backrest;
     in
     {
+      # Slated for retirement: subsystems/backups/2026-08-16_storage-health-plan.md phase
+      # S3 replaces this with a section of the Airlock console plus a `restic mount`
+      # wrapper. Do not invest here. Do not remove it either until that plan's S2 has
+      # restored a real file, because this is the working restore path until then.
       options.my.services.backrest.enable =
         lib.mkEnableOption "Backrest web dashboard for the restic backups (localhost:9898, viewer/restore only; scheduling stays in restic.nix)";
 
