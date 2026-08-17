@@ -1,7 +1,7 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: OFF, AND MEASURED (2026-08-16). Read §14.6 first — it answers the
-> question the rest of this document was built around.**
+> **Status: OFF, AND MEASURED (2026-08-16). Read §14.6 for the finding, then §15
+> for the state and the plan.**
 > Both displays were captured in one sitting on 2026-08-16, before the MacBook
 > ships. The headline: **the LG is 1.10× sRGB, not the ~95% DCI-P3 its EDID
 > claims**, which overstates its excess over sRGB by **3.3×**. The §8 matrix was
@@ -11,7 +11,8 @@
 > measured as a reference display (ColorChecker mean ΔE00 0.73, nothing over
 > 1.24, gamma flat at 2.19), so "look like the Mac" reduces to "be correct".
 > The largest real difference between the two displays is white point: 7237 K
-> against 6331 K, which is an OSD fix, not a software one.
+> against 6331 K — an OSD fix, and a scriptable one now that ddcutil reaches
+> this panel over DDC/CI (§15.3 Priority 1).
 >
 > **Status earlier: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
 > The clamp is **disabled** (`srgbClamp.enable = false`, commit 22bd15e, 2026-08-12):
@@ -1049,3 +1050,97 @@ that by accident.
 5. **Source a spectral correction before any of this is treated as absolute**
    (§14.2b). The relative findings above survive it; the absolute white point does
    not.
+
+---
+
+## 15. Where this stands, and what happens next (2026-08-16)
+
+§14.6 is the finding. This section is the handoff: what is true right now, what to check
+after a reboot, and the order to do the remaining work in.
+
+### §15.1 Current state
+
+- **Clamp: OFF** (`my.desktop.niri.srgbClamp.enable = false`). Stock nixpkgs niri, no
+  patch, no revive oneshot, no login blink. §6 still resumes it, but §14.6.2 is now a
+  reason not to resume it as written.
+- **Meter: working and packaged.** Calibrite Display Pro HL, `0765:5020`, an i1d3.
+  `my.hardware.argyllcms.enable`. No spectral correction available (§14.2b) — this is
+  the one open weakness in every absolute number recorded.
+- **The LG's OSD is scriptable** (`my.hardware.ddcutil.enable`). DDC/CI works over
+  DisplayPort on the NVIDIA proprietary driver here, which is the combination usually
+  reported broken. Starting values are in §14.6.4 item 1.
+- **Night light: back on**, Noctalia's, forced 3100 K. It was disabled for the
+  measurement session and restored.
+- **Both displays measured**, one sitting, in `measurements/2026-08-16/`. Session noise
+  floor 0.08–0.14 ΔE. Committed, because once the MacBook ships those numbers exist
+  nowhere else.
+- **Capture tooling** in `tools/`, plus `capture-runbook.md`. A full LG run is one
+  command; a Mac run is one keypress per patch.
+
+### §15.2 After a reboot, check these three things
+
+Cheap, and each one has bitten before.
+
+1. **`ddcutil detect` still finds the panel.** The I2C bus number is *not* stable —
+   it was `/dev/i2c-9` this session, and the DRM card number drifts too (§11.3 saw
+   card1, card2 and card3 across boots). Never hard-code either.
+2. **The night light is actually warm**, not merely running. A cold-looking screen
+   while `wlsunset -t 3100` is alive means the colour pipeline is dead at scanout, the
+   born-dead-boot failure of §11.4. The clamp's revive oneshot went away with §13, so
+   the panic button is manual: `niri msg output DP-3 off` then `on`. A VT switch will
+   *not* fix it; only a full modeset re-arms the hardware.
+3. **Read-back still lies.** A stored blob proves the driver accepted a value, never
+   that hardware scans it out. Learned four times in this document. Judge by eye or by
+   meter, never by `drm_info`.
+
+### §15.3 The work, in order
+
+**Priority 0 — if the MacBook has not shipped: source a spectral correction and
+re-capture it.** This is the only item with a deadline and it is the last chance at it.
+Every absolute number for the Mac is currently carrying ~ΔE 2–3 of uncorrected
+colorimeter error (§14.2b), and once the machine is gone that error is frozen into the
+record permanently. A CCSS from
+[colorimetercorrections.displaycal.net](https://colorimetercorrections.displaycal.net/)
+costs a browser visit; re-running the capture costs ten minutes with
+`tools/measure-paced.py`. If the Mac is already gone, skip this and accept that its
+numbers are provisional forever — the *relative* findings in §14.6 survive regardless.
+
+**Priority 1 — calibrate the LG's white point over DDC/CI.** The largest visible
+difference between the two displays, and now a software loop rather than a hands-on-the-
+monitor job:
+
+```
+ddcutil setvcp 16 <r>   # / 18 <g> / 1a <b>, from 50/50/50
+spotread -e -x -y l -Y a
+```
+
+Adjust, measure, repeat. Two things to decide before starting:
+
+- **Target the Mac's measured white (0.3149, 0.3383) rather than textbook D65.** The
+  goal is the pairing, and one instrument saw both panels in one sitting, which is the
+  only honest link between them. Chasing D65 instead would be chasing a spec the meter
+  cannot currently locate on either panel.
+- **Do not expect to land it exactly.** Meter error differs by panel spectrum, so
+  matching measured numbers across two different panels leaves a residual nobody can
+  remove without Priority 0. That residual is small next to what is being fixed: the LG
+  is ~900 K from the Mac and ~730 K from its own 6500 K preset, both far outside the
+  instrument's uncertainty. Closing most of that gap is unambiguously correct; the last
+  few hundred Kelvin are not worth chasing without a CCSS.
+
+**Priority 2 — brightness.** `ddcutil setvcp 10 <v>` from 32/100, targeting the Mac's
+69.8 cd/m² (currently 103.2). One write and a confirming reading. Worth doing in the
+same sitting as Priority 1, since white luminance and white point are judged together.
+
+**Priority 3 — re-measure and record.** A full LG capture is one command
+(`tools/run-lg-session.py`). Append the result as §14.7 with the before/after. The
+point of the tooling is that verification is now cheap enough to actually do.
+
+**Priority 4 — the clamp, and whether it ever comes back.** §14.6.2 says the §8 matrix
+over-corrects by ~3.3× because it was derived from EDID primaries that overstate this
+panel. So: never resurrect it with those constants. If it is ever revived, re-derive
+from the measured primaries in §14.6.2 — and note that at 1.10× sRGB there is little
+oversaturation left to correct, which makes the case for reviving it weak. §13's
+objection is untouched by any of this: one fixed CTM still cannot keep wide-gamut
+content while fixing sRGB content. **Waiting for `color-management-v1` in niri remains
+the right call, and §14.6 strengthens rather than weakens that.** Watch for
+cosmic-comp's implementation, which is what niri has said it will follow.
