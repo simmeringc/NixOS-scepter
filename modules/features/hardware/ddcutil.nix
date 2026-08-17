@@ -10,10 +10,17 @@
 # access to seated local users (plus an "i2c" group). Without it ddcutil finds no displays
 # and says so unhelpfully.
 #
-# LANDMINE: DDC/CI over DisplayPort on the NVIDIA proprietary driver is unreliable and may
-# simply not work here — the driver does not always expose a usable I2C bus per output.
-# `ddcutil detect` is the test. If it finds nothing, this module is not misconfigured;
-# the path is not available, and monitor settings stay a physical-buttons job.
+# Works here over DisplayPort on the NVIDIA proprietary driver, which is not a given:
+# that combination is widely reported broken because the driver does not always expose a
+# usable I2C bus per output. `ddcutil detect` is the test, and a driver update is the
+# thing that could take it away. If it ever finds nothing, this module is not
+# misconfigured — the path is gone and monitor settings go back to being a
+# physical-buttons job.
+#
+# The controls that matter here are brightness (VCP 0x10) and the RGB gains
+# (0x16/0x18/0x1a), because subsystems/color-management measured this panel 730K off the
+# 6500K preset it claims. Those gains are the only place that is fixable without
+# spending bits, which is why this module exists.
 {
   flake.modules.nixos.ddcutil =
     { config, lib, ... }:

@@ -1012,12 +1012,29 @@ that by accident.
 1. **Fix the white point in the LG's OSD, not in software.** 7237 K against D65's
    6504 K and the Mac's 6331 K, Δu'v' 0.0109, is the largest single visible
    difference between the two displays and the one thing the CTM architecturally
-   cannot touch (row sums = 1.0 ⇒ grays pass through). Picture → Color Adjust →
-   Color Temp → User, with `dispcal`'s interactive adjustment mode as the guide.
-   §14.4 called this out before there were numbers; there are numbers now.
+   cannot touch (row sums = 1.0 ⇒ grays pass through). §14.4 called this out before
+   there were numbers; there are numbers now.
+
+   **And it is scriptable**, which §14.4 assumed it would not be. `ddcutil` reaches
+   this panel over DDC/CI (`my.hardware.ddcutil.enable`), despite DisplayPort on the
+   NVIDIA proprietary driver being the combination usually reported broken. The
+   starting state it reports:
+
+   | VCP | control | value |
+   |---|---|---|
+   | `0x10` | brightness | 32 / 100 → the 103.2 cd/m² measured above |
+   | `0x12` | contrast | 70 / 100 |
+   | `0x14` | colour preset | **6500 K** |
+   | `0x16` / `0x18` / `0x1a` | R / G / B gain | **50 / 50 / 50**, i.e. neutral |
+
+   **The panel is set to 6500 K and measures 7237 K.** That is a ~730 K factory
+   error, not a misconfiguration, and the gains sitting at neutral mean the full
+   correction range is still available. `ddcutil setvcp 16|18|1a <v>` plus a
+   `spotread` after each step is a closed loop that needs no hands on the monitor,
+   so the calibration can be scripted the same way the capture was.
 2. **Bring the brightness down** to somewhere near the Mac's 69.8 cd/m² if matching
-   is the goal. It is currently 103.2. `ddcutil` is not installed, so this is an OSD
-   knob or a new module.
+   is the goal. It is currently 103.2 at `0x10` = 32/100, and that VCP code is
+   writable, so this is one `ddcutil setvcp 10 <v>` and a confirming reading.
 3. **Do not resurrect the clamp with the §8 matrix.** It is built on primaries that
    overstate this panel by 3.3× and will over-correct by roughly that much. If the
    clamp is ever revived, re-derive the matrix from the measured primaries in
