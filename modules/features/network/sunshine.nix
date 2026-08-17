@@ -53,12 +53,17 @@
         # read-only config file and locks the web UI out of the encoder, bitrate and display
         # pick. App-managed state per README.md §6.3.
         #
-        # LANDMINE. Sunshine captures whichever wl_output enumerates first, which on this
-        # host is Virtual-1, the 1024x768 vkms parking output of the niri desktops plugin
-        # (desktop/niri/niri-desktops/), not the real panel. A client then connects to a
-        # blank rectangle. Fixing it is a manual first-run step, and the field is mislabelled;
-        # the runbook has the exact control and value. Anything on this machine that
-        # enumerates outputs and takes the first one hits this. voxtype hit it too.
+        # LANDMINE, twice over, and both fixes are manual first-run steps in the runbook.
+        # Sunshine auto-picks BOTH the captured output and the render GPU by enumerating and
+        # taking the first hit, and on this host both land on the vkms parking output of the
+        # niri desktops plugin (desktop/niri/niri-desktops/): Virtual-1 as the output, and
+        # its card as the render device, which resolves to the idle AMD iGPU and then fails
+        # GBM against the session's nvidia backend. Symptom of the second one is a connected
+        # client with working input and a black screen.
+        #
+        # Virtual-1 is enumerated early and always reports connected, so anything here that
+        # walks outputs, cards or connectors and takes the first one hits it. voxtype did
+        # too. Treat it as a property of this machine.
         #
         # capSysAdmin stays off. It exists for the DRM/KMS capture path, which this host does
         # not take: niri implements wlr-screencopy and linux-dmabuf, so capture runs

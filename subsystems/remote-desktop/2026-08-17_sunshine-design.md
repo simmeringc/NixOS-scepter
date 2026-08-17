@@ -106,9 +106,8 @@ Ten-bit and full range is better than expected for a re-encoded stream, but this
 compressed 4:2:0 video. **Do not judge color through it.** The MacBook is the measured
 reference display for `subsystems/color-management/`, and a Moonlight window is not.
 
-Render nodes, which matter only if the Adapter Name field is ever touched: `renderD128` is
-the idle AMD iGPU, `renderD129` is the RTX 5080. Setting that field by hand to the obvious
-first entry would point capture at the wrong GPU. NVENC does not read it.
+Render nodes: `renderD128` is the idle AMD iGPU, `renderD129` is the RTX 5080. This is not
+trivia, it is the second required first-run setting. See §4.
 
 ## 4. Landmines
 
@@ -118,9 +117,26 @@ plugin parks windows on. DP-3, the actual LG panel, enumerates second. Left alon
 connects and gets a blank 1024x768 rectangle. This is the single likeliest reason the
 stream appears broken. The fix is a first-run step in the runbook.
 
-This is the same trap that bit the voxtype OSD, which picked Virtual-1 as its monitor for
-the same reason. Anything on this machine that enumerates outputs and takes the first one
-will land on the parking output. Treat that as a standing rule, not two coincidences.
+**The default GPU pick is also wrong, for a related reason.** Leaving Adapter Name empty
+means auto-detect, not "use the obvious GPU". Sunshine walks `/dev/dri/card*` and takes the
+first card with a connected connector (`misc.cpp`, `find_render_node_with_display`). On this
+host `readdir` order is `card0, card2, card1`, and `card0` is vkms, whose `Virtual-1`
+connector always reports connected. Detection stops on the virtual card and resolves its
+render node to `renderD128`, the AMD iGPU. Because the session sets
+`GBM_BACKEND=nvidia-drm`, GBM then tries to drive an AMD fd with the NVIDIA backend and
+returns null.
+
+The symptom is worth memorising because it looks like a network fault and is not: the client
+connects, **input works**, and the screen is black. Input works because it goes through
+uinput and never touches the capture path. The log fills with `Failed to create GBM device`.
+Setting `adapter_name = /dev/dri/renderD129` short-circuits the detection, because
+`resolve_render_device()` returns the configured value before probing anything.
+
+**Virtual-1 has now caused three separate bugs on this machine**: the voxtype OSD picked it
+as its monitor, Sunshine picked it as its capture output, and Sunshine picked its card as
+the render device. Anything that enumerates outputs, cards or connectors and takes the first
+one lands on the parking output, because it is enumerated early and always reports
+connected. Treat that as a standing property of this host, not as three coincidences.
 
 **The field that fixes it is mislabelled.** The web UI calls it "Display Id" and its help
 text asks for a numeric index, which is stale X11-era boilerplate. The wayland grabber

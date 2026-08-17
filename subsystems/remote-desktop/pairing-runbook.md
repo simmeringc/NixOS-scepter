@@ -60,8 +60,28 @@ Skipping this is the single likeliest reason a client connects and sees a blank 
 rectangle: the default pick is `Virtual-1`, the 1024x768 vkms parking output, because it
 enumerates before the real panel.
 
-Leave **Adapter Name** empty. It is for the VAAPI path and NVENC ignores it. If it is ever
-genuinely needed, `renderD129` is the RTX 5080 and `renderD128` is the idle AMD iGPU.
+## 3a. Pick the GPU — also required, and for a subtler reason
+
+**Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/renderD129`.**
+
+That is the RTX 5080. `renderD128` is the idle AMD iGPU.
+
+Leaving this empty does not mean "use the obvious GPU", it means "auto-detect", and the
+auto-detection is wrong on this host. Sunshine walks `/dev/dri/card*` and takes the first
+card with a connected connector. Here `readdir` order is `card0, card2, card1`, and `card0`
+is vkms, whose `Virtual-1` connector always reports connected. Detection stops there and
+resolves that card's render node to `renderD128`, the AMD iGPU. The session sets
+`GBM_BACKEND=nvidia-drm`, so GBM then tries to drive an AMD fd with the NVIDIA backend and
+refuses.
+
+The symptom is specific and worth recognising: the client connects, **input works**, and the
+screen is black. Input works because it goes through uinput and never touches the capture
+path. The log fills with:
+
+```
+Error: [wayland] Failed to create GBM device
+Error: Failed to initialize GBM
+```
 
 Save, then restart so the new config is read:
 
@@ -75,8 +95,20 @@ Confirm it took:
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 ```
 
-Expected: `Selected monitor [LG Electronics - LG HDR 4K - DP-3]`. If it still says
-`Virtual-1`, the setting did not save.
+Expected: `Selected monitor [LG Electronics - LG HDR 4K - DP-3]`, three `nvenc` encoders, and
+**no `GBM` lines at all**. If it still says `Virtual-1`, §3 did not save. If GBM errors are
+present, §3a did not save.
+
+Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
+
+```
+output_name = DP-3
+adapter_name = /dev/dri/renderD129
+```
+
+They are app-managed rather than declared in Nix, so a config reset loses them and the host
+goes back to a black screen. If that happens twice, declare them via
+`services.sunshine.settings` and accept losing web UI configuration (design doc §2).
 
 ## 4. Pair the client
 
