@@ -7,6 +7,19 @@
 #     nothing but the time the applications take to start
 #   - the reopen stack, so Mod+Shift+T brings back the window just closed
 #
+# THE LAST TWO ARE OFF as of 2026-08-16 (my.desktop.niri.sessionRecovery.enable, default
+# false). The first real reboot restored a session that was not worth having: terminals
+# came back as empty shells because a ghostty serving several windows cannot describe any
+# one of them, and a hidden desktop's grid came back squeezed because its lane was measured
+# while parked on the 682x512 virtual output. Neither is a bug in the units; both come from
+# inferring a desktop's intended shape by observing it at an arbitrary moment. Off means
+# every restart starts fresh while the redesign is decided:
+# subsystems/recovery/2026-08-16_session-recovery-plan.md.
+#
+# The manual half stays on and is what the redesign builds from: the wslayout CLI, the
+# console, the desktop entry, and the preset directory. Capture and restore by hand work
+# exactly as before; nothing runs on its own.
+#
 # All three share one capture format and one restore path; the last two are the same
 # machinery pointed at state instead of at the repo. What comes back is every window on
 # the right lane of the right desktop, in the right column, at the right size, started
@@ -42,11 +55,26 @@
 # per-file links would buy nothing; README.md §6.3). QML and shell edits go live
 # without a rebuild.
 #
-# Gated to niri, merged into flake.modules.homeManager.niri with no option of its own,
-# the same call backup-status makes: it is part of the niri desktop rather than a
-# feature to turn on. The osConfig read uses an `or` default for the standalone Home
-# Manager path (README.md §5.4).
+# Gated to niri and merged into flake.modules.homeManager.niri, the same call
+# backup-status makes: the tool itself is part of the niri desktop rather than a feature
+# to turn on, so the CLI, console, desktop entry and presets carry no option and follow
+# the environment. Only the three units that run on their own take one, because a thing
+# that acts while nobody is watching needs a switch a host can find. The osConfig reads
+# use an `or` default for the standalone Home Manager path (README.md §5.4).
 {
+  # Declared in the NixOS class and set by the host, the same shape srgbClamp uses, so the
+  # off state is one readable line in modules/hosts/nixos.nix rather than a deletion nobody
+  # can find later. Home Manager reads it through osConfig below (README.md §5.4).
+  flake.modules.nixos.desktop =
+    { lib, ... }:
+    {
+      options.my.desktop.niri.sessionRecovery.enable = lib.mkEnableOption ''
+        the automatic half of the workspace layout tool: the two-minute session snapshot,
+        the login restore, and the closed-window tracker behind Mod+Shift+T. Off leaves the
+        wslayout CLI, console and presets entirely alone
+      '';
+    };
+
   flake.modules.homeManager.niri =
     {
       osConfig,
@@ -57,6 +85,10 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+
+      # `or false` for the standalone Home Manager path, where there is no osConfig to read
+      # and the automatic half should never come up on its own (README.md §5.4).
+      recoveryOn = osConfig.my.desktop.niri.sessionRecovery.enable or false;
 
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
       consoleSrc = "${featureSrc}/console";
@@ -105,8 +137,7 @@
         # captured it, so it travels as a FILE but only means something on a machine
         # with comparable displays and applications. `wslayout restore` warns when the
         # preset's host is not this one rather than pretending.
-        home.file.".local/state/wslayout/presets".source =
-          config.lib.file.mkOutOfStoreSymlink presetsSrc;
+        home.file.".local/state/wslayout/presets".source = config.lib.file.mkOutOfStoreSymlink presetsSrc;
 
         xdg.desktopEntries.wslayout = {
           name = "Workspace Layout";
@@ -123,7 +154,11 @@
         # The three units that make the layout survive a reboot and a misclick. Services
         # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
         # spawn that dies leaves no logs and no way back.
-        systemd.user.services = {
+        #
+        # Gated as one block rather than per unit: the tracker is what feeds argv into the
+        # snapshot and the snapshot is what the restore reads, so any two of the three
+        # running without the third is a state none of this was designed for.
+        systemd.user.services = lib.mkIf recoveryOn {
           # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
           # running BEFORE anything closes, which is why it is a service and not
           # something the keybind starts on demand: by then the window is gone and so is
@@ -178,7 +213,7 @@
           };
         };
 
-        systemd.user.timers.wslayout-session-save = {
+        systemd.user.timers.wslayout-session-save = lib.mkIf recoveryOn {
           Unit = {
             Description = "Snapshot the niri session layout every two minutes";
             PartOf = [ "graphical-session.target" ];

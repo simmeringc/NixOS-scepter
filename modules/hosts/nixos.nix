@@ -185,6 +185,15 @@
         # See desktop/niri/hide-spare-lane/.
         my.desktop.niri.hideSpareLane.enable = true;
 
+        # OFF as of 2026-08-16: the two-minute session snapshot, the login restore, and the
+        # closed-window tracker. The first real reboot restored a session that was not worth
+        # having (empty terminals, a squeezed monitoring grid, one lane lost outright), for
+        # reasons that are design rather than bugs. Off means every restart starts fresh.
+        # The wslayout CLI, console and presets are untouched and still work by hand.
+        # Flip back to true to resume; Mod+Shift+T also has to go back into config.kdl.
+        # See subsystems/recovery/2026-08-16_session-recovery-plan.md.
+        my.desktop.niri.sessionRecovery.enable = false;
+
         # Pad the tray capsule so the programs showing a tray icon read as one group,
         # matching the padding every other bar capsule already has.
         # See desktop/niri/noctalia-tray-group/.
