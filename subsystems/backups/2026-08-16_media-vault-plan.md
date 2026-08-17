@@ -13,7 +13,7 @@ which is destructive and wants the operator present._
 ## What it holds
 
 The whole drive is one library of **finished files of any type**, not a video library.
-Anything still being edited stays on the NVMe, where restic backs it up nightly and random
+Anything still being edited stays on the NVMe, where restic backs it up hourly and random
 IO is free. The tier rule is "does it still change?", not "is it video?" — see the amended
 table in `2026-08-08_backup-encryption-plan.md`.
 
@@ -130,7 +130,7 @@ mainline kernel.
 
 Two keyslots, each there for a different reason:
 
-- **Slot 0, a passphrase**, stored in Bitwarden beside the other three absolutes. This is
+- **Slot 0, a passphrase**, stored in Bitwarden beside the other two absolutes. This is
   what makes the disk openable on any **Linux** machine over a cable or a dock. It is never
   typed on this machine in normal use.
 - **Slot 1, a keyfile**, delivered by sops-nix under `/run/secrets/`. This is what makes
@@ -203,13 +203,13 @@ must not reach the desktop; this one is meant to be used from it.
 `/vault`, with the library under it and a symlink from the home directory pointing at it.
 
 **A symlink, never a bind mount.** restic stores a symlink rather than following it, so
-the library stays out of the Tier 1 repo. This was belt-and-braces when `restic.nix` also
-excluded `~/media` by path. It is not any more: on 2026-08-16 the home job's exclude list
+the library stays out of the `ssd1` repo. This was belt-and-braces when `restic.nix` also
+excluded `~/media` by path. It is not any more: on 2026-08-16 the `ssd1` job's exclude list
 was emptied by decision, so every path under `/home` is backed up with nothing skipped.
 The symlink is now the **only** thing standing between this design and 4 TB of library
 being uploaded into the restic repo and billed a second time.
 
-Convert it to a bind mount and that happens silently, on the next nightly run, with no
+Convert it to a bind mount and that happens silently, on the next hourly run, with no
 error. Anyone touching this: the guard is the symlink. `restic.nix` carries the same
 warning at both the exclude list and the header.
 
@@ -232,7 +232,7 @@ Two timers this disk needs and the config does not have today:
 
 ## What backs it up
 
-**restic, to a third repository named `library`, daily.** Set `my.services.restic.libraryPath`
+**restic, to its own repository named `hdd1`, daily.** Set `my.services.restic.hdd1Path`
 to this mount and the job appears; leave it null and it does not exist, because restic
 fails a job whose path is absent.
 
@@ -243,7 +243,7 @@ task left is copying files to B2, and the plan was still carrying a second tool,
 bucket, a second credential and a third absolute password to do what restic already did for
 everything else. The full argument is in the 08-08 plan's alternatives.
 
-**The library repo is never pruned.** Empty `pruneOpts`, which makes the nixpkgs module emit
+**The `hdd1` repo is never pruned.** Empty `pruneOpts`, which makes the nixpkgs module emit
 no `forget` command at all (verified against the generated unit, not just the option). That
 is what makes it an archive: a file that was ever backed up stays recoverable, even if the
 local original is deleted and years pass. It is also the single most dangerous line in the
@@ -283,7 +283,7 @@ Two consequences worth stating once. The repo is browsable through `restic mount
 Backrest, not by looking at the bucket; the B2 console shows opaque pack files. And the
 repo password has no recovery path, so losing it makes the offsite copy permanently
 unreadable. That is the design working, not a flaw, but it makes the password exactly as
-valuable as the library. It is now shared with the Tier 1 repos, so there is one such
+valuable as the library. It is shared with the `ssd1` repo, so there is one such
 password rather than two.
 
 Files arriving from outside go through `airlock ingest` before they land here. That door is
@@ -294,7 +294,7 @@ already built.
 | Failure | Covered by |
 |---|---|
 | Windows reading, indexing, or encrypting the library | LUKS; no driver exists on that side |
-| Disk death, theft, fire | the `library` restic repo in B2 (M4) |
+| Disk death, theft, fire | the `hdd1` restic repo in B2 (M4) |
 | Silent bitrot | btrfs checksums + monthly scrub, then per-file restore from the repo |
 | Mechanical failure with warning | smartd self-tests |
 | Fat-fingered delete, noticed at any time | restic snapshots, kept forever, never pruned |
@@ -308,7 +308,7 @@ restore-tested.
 
 The 30-day-window risk this document originally carried is **gone**, not accepted. It was a
 property of mirroring, and there is no mirror any more: a file that was ever snapshotted
-stays recoverable indefinitely, because the library repo is never pruned.
+stays recoverable indefinitely, because the `hdd1` repo is never pruned.
 
 ## Cost
 
@@ -341,13 +341,13 @@ with it detached; the detached boot is what catches a missing `nofail`.
 instead of being uploaded to a bucket, and arrive through `airlock ingest`.
 
 **M4 (copy it offsite):** needs the 08-08 Phase 0 B2 credentials. Set
-`my.services.restic.libraryPath` to the mount, which is the entire wiring — the job, its
+`my.services.restic.hdd1Path` to the mount, which is the entire wiring — the job, its
 timer and its verify timer all follow from that one option. Run the first upload, then
 **restore-test one file out of the repo**. Same rule as Tier 1: it is not a backup until a
 restore has succeeded.
 
 Check one thing explicitly at M4, because it is the failure that would not announce itself:
-confirm `systemctl cat restic-backups-library.service` contains **no `forget`**. An empty
+confirm `systemctl cat restic-backups-hdd1.service` contains **no `forget`**. An empty
 `pruneOpts` is what guarantees that, and this is the moment to see it with your own eyes
 rather than trust the option.
 

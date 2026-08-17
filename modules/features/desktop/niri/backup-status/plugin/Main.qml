@@ -1,18 +1,18 @@
 // backup-status: ambient health for the backup layer (subsystems/backups/2026-08-08_backup-encryption-plan.md).
 // A 60s systemd poll asks the same two questions of each restic job (system units
-// home/documents/library): when did it last finish, and did it succeed. Everything is read
+// ssd1/hdd1, one per disk): when did it last finish, and did it succeed. Everything is read
 // via `systemctl show`, so the plugin needs no privileges and no state; while the backup
 // feature is still scaffolded-disabled it reports the jobs as "absent" rather than as
 // errors. The bar capsule (BarWidget.qml) is a single cloud icon whose glyph and color
 // carry the worst state; the tooltip spells out each job, and clicking opens Backrest, the
 // restic dashboard, which is where the real detail lives.
 //
-// Three homogeneous jobs, no special cases: the media tier is a restic repo like the
-// others, so nothing here needs to understand mounts.
+// Two homogeneous jobs, one per disk, no special cases: the media tier is a restic repo
+// like the other, so nothing here needs to understand mounts.
 //
-// `library` is absent until the vault exists (M2 of the vault plan sets libraryPath), and
+// `hdd1` is absent until the vault exists (M2 of the vault plan sets hdd1Path), and
 // absent-alongside-configured is a NORMAL reading, not a half-broken one. That is why
-// severity keys off "every job that exists is ok" rather than "all three are ok".
+// severity keys off "every job that exists is ok" rather than "both are ok".
 //
 // Deliberately NO trigger-a-backup-now click action: the restic jobs are SYSTEM units, and
 // starting one from an unprivileged user session goes through polkit (a prompt at best, a
@@ -29,14 +29,12 @@ Item {
   // Parsed probe results. Job states are absent (unit not on the system, i.e. feature
   // disabled or repo not configured), never (loaded, no run yet), running, ok, failed.
   // Ages are seconds since the job's last exit, -1 when unknown.
-  property string homeState: "absent"
-  property int homeAge: -1
-  property string docsState: "absent"
-  property int docsAge: -1
-  property string libState: "absent"
-  property int libAge: -1
+  property string ssdState: "absent"
+  property int ssdAge: -1
+  property string hddState: "absent"
+  property int hddAge: -1
 
-  readonly property var states: [homeState, docsState, libState]
+  readonly property var states: [ssdState, hddState]
 
   readonly property bool configured: states.some(s => s !== "absent")
   readonly property bool anyFailed: states.some(s => s === "failed")
@@ -74,9 +72,8 @@ Item {
   }
 
   // Tooltip line: every job spelled out.
-  readonly property string detail: "home " + jobText(homeState, homeAge)
-                                   + " · docs " + jobText(docsState, docsAge)
-                                   + " · library " + jobText(libState, libAge)
+  readonly property string detail: "ssd1 " + jobText(ssdState, ssdAge)
+                                   + " · hdd1 " + jobText(hddState, hddAge)
                                    + "\nclick for Backrest (localhost:9898)"
 
   function jobText(state, age) {
@@ -104,7 +101,7 @@ Item {
   // the off-not-error reading wanted while the feature is disabled.
   readonly property string probeScript: `
 out=""
-for j in home documents library; do
+for j in ssd1 hdd1; do
   u="restic-backups-$j.service"
   load=$(systemctl show "$u" -p LoadState --value 2>/dev/null)
   if [ "$load" != "loaded" ]; then out="$out|absent|-1"; continue; fi
@@ -132,14 +129,12 @@ printf '%s' "\${out#|}"
     stdout: StdioCollector {
       onStreamFinished: {
         var parts = this.text.trim().split("|");
-        if (parts.length !== 6)
+        if (parts.length !== 4)
           return;
-        root.homeState = parts[0];
-        root.homeAge = parseInt(parts[1]);
-        root.docsState = parts[2];
-        root.docsAge = parseInt(parts[3]);
-        root.libState = parts[4];
-        root.libAge = parseInt(parts[5]);
+        root.ssdState = parts[0];
+        root.ssdAge = parseInt(parts[1]);
+        root.hddState = parts[2];
+        root.hddAge = parseInt(parts[3]);
       }
     }
   }

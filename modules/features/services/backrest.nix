@@ -23,8 +23,14 @@
         # daemon can read them. Root's backup units are unaffected (root reads
         # regardless of owner); declared here too so Backrest works even if the
         # restic feature is toggled off.
+        #
+        # The ssd1 B2 key ONLY, deliberately. Each bucket has its own scoped key and
+        # systemd cannot carry two sets of B2_ACCOUNT_* in one process anyway, so this
+        # picks the one worth having: the archive's key stays root-only rather than
+        # sitting in a user-readable file for a dashboard's convenience. To browse the
+        # hdd1 repo here, paste its key into that repo's env in the Backrest UI.
         sops.secrets."restic/password".owner = "simmeringc";
-        sops.secrets."restic/b2-env".owner = "simmeringc";
+        sops.secrets."restic/b2-env-ssd1".owner = "simmeringc";
       };
     };
 
@@ -52,9 +58,10 @@
         };
         Service = {
           # B2 credentials for any restic process Backrest spawns; the repo password
-          # is referenced by path. In the UI, add each repo (b2:<bucket>:documents,
-          # b2:<bucket>:home) and leave credentials to the environment.
-          EnvironmentFile = "/run/secrets/restic/b2-env";
+          # is referenced by path. In the UI, add b2:simmeringc-ssd1 and leave its
+          # credentials to the environment. b2:simmeringc-hdd1 needs its own key
+          # entered per-repo in the UI, for the reason in the nixos half above.
+          EnvironmentFile = "/run/secrets/restic/b2-env-ssd1";
           Environment = [
             "RESTIC_PASSWORD_FILE=/run/secrets/restic/password"
             # Internal port, loopback only; the socket below is the real front door

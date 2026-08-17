@@ -1,19 +1,30 @@
-# The whole backup layer: restic snapshots to Backblaze B2, client-side encrypted,
-# plus a monthly deep verify that re-downloads a sample so the backup proves it
-# restores. Three repositories in one bucket: documents hourly, home nightly, and the
-# media library daily once the vault exists. Credentials come from security/sops.nix.
-# Design and phasing: subsystems/backups/2026-08-08_backup-encryption-plan.md.
+# The whole backup layer: restic snapshots to Backblaze B2, client-side encrypted, plus a
+# monthly deep verify that re-downloads a sample so the backup proves it restores.
+# Credentials come from security/sops.nix. Design and phasing:
+# subsystems/backups/2026-08-08_backup-encryption-plan.md.
+#
+# ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
+#
+#   ssd1  to  b2:simmeringc-ssd1  to  everything on the NVMe (all of /home, plus /srv)
+#   hdd1  to  b2:simmeringc-hdd1  to  the media vault, once it exists
+#
+# The naming is the point. "Which bucket holds my stuff?" should be answerable by asking
+# which drive it was on, without consulting this file. Numbered from 1 so a second disk of
+# either kind is ssd2/hdd2 and nothing has to be renamed to make room for it.
+#
+# Resist splitting one disk across repos again: the previous shape had a separate hourly
+# Documents repo, which meant two answers to that question and stored the same files twice.
 #
 # This is the ONLY backup tool, deliberately. Both single-tool alternatives and the
-# two-tool split were weighed on measurements from this machine; do not add a second
-# tool without reading the plan's alternatives section first.
+# two-tool split were weighed on measurements from this machine; do not add a second tool
+# without reading the plan's alternatives section first.
 #
 # Two policies here that look like mistakes and are not, documented again at each site:
-#   1. The home job takes EVERYTHING under /home. No exclude list, no --exclude-caches.
-#      What keeps that from swallowing the 4 TB library is that ~/media is a symlink,
-#      not a mount, because restic stores symlinks rather than following them.
-#   2. The library repo is NEVER pruned. Empty pruneOpts, so no forget command is
-#      emitted at all. That is what makes it an archive.
+#   1. The ssd1 job takes EVERYTHING under /home. No exclude list, no --exclude-caches.
+#      What keeps that from swallowing the 4 TB vault is that ~/media is a symlink, not a
+#      mount, because restic stores symlinks rather than following them.
+#   2. The hdd1 repo is NEVER pruned. Empty pruneOpts, so no forget command is emitted at
+#      all. That is what makes it an archive rather than a rolling backup.
 {
   flake.modules.nixos.restic =
     {
@@ -25,102 +36,86 @@
     let
       cfg = config.my.services.restic;
 
-      # A separate repository per job, so the hourly documents run can never fight the
-      # nightly home run (or its exclusive prune lock) for a shared repo. Cost:
-      # Documents data is stored twice. Accepted: it is the smallest data here, and the
-      # second copy is redundancy, not waste.
-      #
-      # Two BUCKETS, split by retention rather than by tier or by disk. The Tier 1
-      # bucket must permit deletion, because prune hides objects and a lifecycle rule
-      # has to reap them. The library bucket must not, ever. Keeping them apart means
-      # "nothing is deleted from the archive" is enforced by the bucket having no
-      # lifecycle rule and its key having no delete capability, rather than by a
-      # prefix-scoped rule whose typo would eat the archive silently.
-      # Each bucket therefore has its own scoped key, hence its own sops env file.
+      # TWO BUCKETS, one per disk, and they also happen to divide by retention, which is
+      # what makes the split safe rather than merely tidy. The ssd1 bucket must permit
+      # deletion, because prune hides objects and a lifecycle rule has to reap them. The
+      # hdd1 bucket must not, ever. Keeping them apart means "nothing is deleted from the
+      # archive" is enforced by that bucket having no lifecycle rule and its key having no
+      # delete capability, rather than by a prefix-scoped rule whose typo would eat the
+      # archive silently. Each bucket has its own scoped key, hence its own sops env file.
       jobs = {
-        # The high-churn, high-value slice: deep hourly history, kept for months.
-        documents = {
-          bucket = cfg.bucket;
-          envSecret = "restic/b2-env";
-          paths = [
-            "/home/simmeringc/Documents"
-            "/home/simmeringc/Desktop"
-          ];
-          exclude = [ ];
-          timer = "hourly";
-          prune = [
-            "--keep-hourly 48"
-            "--keep-daily 90"
-            "--keep-monthly 24"
-          ];
-          # Monthly deep verify on the 15th (home checks on the 1st; staggered so the
-          # two verify downloads never run the same night).
-          verifyOnCalendar = "*-*-15 04:00:00";
-          verifySubset = "10%";
-        };
-
-        # The whole home directory, nightly, with nothing skipped. 02:30 is deliberate:
-        # Immich dumps its database at 02:00 (services/immich.nix), so each snapshot
-        # carries a fresh dump next to the photo originals. A VM image or database
-        # written to during the run is captured torn, which is the normal cost of a
-        # live filesystem backup and is why the Immich dump is scheduled rather than
-        # relied upon from the running database.
-        home = {
-          bucket = cfg.bucket;
-          envSecret = "restic/b2-env";
+        # The NVMe: all of it, hourly.
+        #
+        # Hourly rather than nightly because restic skips unchanged files from its local
+        # cache, so a run with nothing new is a stat pass rather than a re-read of 88 GB.
+        # It costs almost nothing and it is what preserves same-day recovery for work in
+        # progress, which is the reason the old Documents-only job ran hourly.
+        ssd1 = {
+          bucket = cfg.ssd1Bucket;
+          envSecret = "restic/b2-env-ssd1";
           paths = [
             "/home/simmeringc"
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
           ];
-          # Empty on purpose: the whole home directory is backed up, with nothing
-          # skipped. `/home` holds this one account, so the path above already means
-          # everything under it. Steam's 36 GB of game installs and the 4.7 GB of
-          # speech models are included knowing they are free to re-download; the
-          # operator chose completeness over a smaller repo, and the difference is
-          # roughly $0.25/month. Do not reintroduce entries here as a tidy-up.
+
+          # Empty on purpose: the whole disk is backed up, with nothing skipped. `/home`
+          # holds this one account, so the path above already means everything under it.
+          # Steam's 36 GB of game installs and the 4.7 GB of speech models are included
+          # knowing they are free to re-download; the operator chose completeness over a
+          # smaller repo, and the difference is roughly $0.25/month. Do not reintroduce
+          # entries here as a tidy-up.
           #
-          # The one thing that keeps this from meaning "and the 4 TB media vault too"
-          # is that `~/media` is a SYMLINK into /vault, and restic stores a symlink
-          # rather than following it. That is now the only guard, so converting it to
-          # a bind mount would silently push the entire library into this repo and
-          # bill it twice. See subsystems/backups/2026-08-16_media-vault-plan.md.
+          # The one thing that keeps this from meaning "and the 4 TB media vault too" is
+          # that `~/media` is a SYMLINK into the vault, and restic stores a symlink rather
+          # than following it. That is the only guard, so converting it to a bind mount
+          # would silently push the entire library into this repo and bill it twice. See
+          # subsystems/backups/2026-08-16_media-vault-plan.md.
           exclude = [ ];
-          timer = "02:30";
+
+          # :00 every hour. 02:xx still lands after Immich's 02:00 database dump
+          # (services/immich.nix), so a snapshot carries a fresh dump beside the photos.
+          timer = "hourly";
+
+          # 90 days of history, with the last week kept hour by hour.
+          #
+          # TIME-BASED, not count-based, and that is a security property rather than a
+          # preference: a compromised client can spam snapshots to rotate real history out
+          # of a `--keep-last N` policy, and cannot do that to a window measured in days.
+          # Required by subsystems/security/plans/2026-08-08_endpoint-security-plan.md.
           prune = [
-            "--keep-daily 7"
-            "--keep-weekly 4"
-            "--keep-monthly 12"
+            "--keep-within-hourly 7d"
+            "--keep-within-daily 90d"
           ];
+
           verifyOnCalendar = "*-*-01 04:00:00";
           verifySubset = "10%";
         };
       }
-      # The media vault, once it exists (M2 of the vault plan sets libraryPath).
-      # Inert until then, because restic errors on a path that is not there and the
-      # vault is not built yet.
-      // lib.optionalAttrs (cfg.libraryPath != null) {
-        library = {
+      # The HDD, once the vault exists (M2 of the vault plan sets hdd1Path). Inert until
+      # then, because restic errors on a path that is not there.
+      // lib.optionalAttrs (cfg.hdd1Path != null) {
+        hdd1 = {
           # Its own bucket and its own key: see the two-buckets note above.
-          bucket = cfg.libraryBucket;
-          envSecret = "restic/b2-env-library";
-          paths = [ cfg.libraryPath ];
+          bucket = cfg.hdd1Bucket;
+          envSecret = "restic/b2-env-hdd1";
+          paths = [ cfg.hdd1Path ];
           exclude = [ ];
-          # Daily, not weekly. The library is write-once, so a run with nothing new
-          # is a cheap stat pass over restic's cache; the cost of weekly would be a
-          # seven-day window in which a newly added file exists in exactly one place.
+
+          # Daily. The library is write-once, so a run with nothing new is a cheap stat
+          # pass; the cost of weekly would be a seven-day window in which a newly added
+          # file exists in exactly one place.
           timer = "03:30";
 
-          # EMPTY, AND IT MUST STAY EMPTY. An empty pruneOpts makes the nixpkgs
-          # module emit no `forget` command at all (it guards on the list length),
-          # which is what makes this repo an append-only archive rather than a
-          # rolling backup. Adding "sensible retention" here would start deleting
-          # the only versioned copy of files whose local original may be long gone,
-          # and the damage would not surface for years. This is the single most
-          # dangerous line in the file to tidy up.
+          # EMPTY, AND IT MUST STAY EMPTY. An empty pruneOpts makes the nixpkgs module
+          # emit no `forget` command at all (it guards on the list length), which is what
+          # makes this repo an append-only archive. Adding "sensible retention" here, or
+          # copying the ssd1 job's 90-day policy down for consistency, would start deleting
+          # the only versioned copy of files whose local original may be long gone, and the
+          # damage would not surface for years. The single most dangerous line here.
           prune = [ ];
 
-          # 1/12 rather than a percentage: a rotating twelfth each month covers the
-          # whole repo across a year without pulling ~300 GB in one night.
+          # 1/12 rather than a percentage: a rotating twelfth each month covers the whole
+          # repo across a year without pulling hundreds of gigabytes in one night.
           verifyOnCalendar = "*-*-22 04:00:00";
           verifySubset = "1/12";
         };
@@ -128,97 +123,100 @@
     in
     {
       options.my.services.restic = {
-        enable = lib.mkEnableOption "restic backups to Backblaze B2 (documents hourly, home nightly, media library daily, monthly verify)";
+        enable = lib.mkEnableOption "restic backups to Backblaze B2 (one repository per disk, hourly SSD, daily HDD, monthly verify)";
 
-        bucket = lib.mkOption {
+        ssd1Bucket = lib.mkOption {
           type = lib.types.str;
-          default = "simmeringc-restic";
+          default = "simmeringc-ssd1";
           description = ''
-            B2 bucket holding the Tier 1 repositories (`documents` and `home`, one repo
-            path each). Must match the bucket the sops `restic/b2-env` key is scoped to.
+            B2 bucket holding the NVMe's repository, scoped to the sops
+            `restic/b2-env-ssd1` key.
 
-            This bucket carries a `daysFromHidingToDeleting` lifecycle rule, because
-            prune hides objects and something has to reap them. That is exactly why the
-            library does not live here.
+            Carries a `daysFromHidingToDeleting` lifecycle rule, because prune hides
+            objects and something has to reap them. That is exactly why the HDD archive
+            does not live here.
           '';
         };
 
-        libraryBucket = lib.mkOption {
+        hdd1Bucket = lib.mkOption {
           type = lib.types.str;
-          default = "simmeringc-library";
+          default = "simmeringc-hdd1";
           description = ''
-            B2 bucket holding the `library` repository, scoped to the sops
-            `restic/b2-env-library` key. Separate from `bucket` on purpose: this one has
+            B2 bucket holding the media vault's repository, scoped to the sops
+            `restic/b2-env-hdd1` key. Separate from `ssd1Bucket` on purpose: this one has
             NO lifecycle deletion rule and a delete-less key, so nothing can ever be
-            removed from the archive. Splitting by bucket rather than by name prefix
-            makes that a property of the storage instead of a config field a typo could
-            turn against the archive.
+            removed from the archive. Splitting by bucket rather than by name prefix makes
+            that a property of the storage instead of a config field a typo could turn
+            against the archive.
           '';
         };
 
-        libraryPath = lib.mkOption {
+        hdd1Path = lib.mkOption {
           type = lib.types.nullOr lib.types.path;
           default = null;
           example = "/vault";
           description = ''
-            Mount point of the media vault, which adds a third repository holding the
-            finished-file library. Null until the vault exists (M2 of
-            subsystems/backups/2026-08-16_media-vault-plan.md); restic fails a job whose
-            path is absent, so this stays unset rather than pointing at nothing.
+            Mount point of the media vault, which adds the second repository. Null until
+            the vault exists (M2 of subsystems/backups/2026-08-16_media-vault-plan.md);
+            restic fails a job whose path is absent, so this stays unset rather than
+            pointing at nothing. Setting it also starts requiring the
+            `restic/b2-env-hdd1` secret.
 
-            That repository is never pruned. It is the archive, so every snapshot is
-            kept forever and a file deleted locally stays recoverable indefinitely.
+            That repository is never pruned. It is the archive, so every snapshot is kept
+            forever and a file deleted locally stays recoverable indefinitely.
           '';
         };
       };
 
       config = lib.mkIf cfg.enable {
-        # Decrypted by security/sops.nix at activation. Owner defaults to root (what
-        # the backup units run as); backrest.nix chowns them to the user when enabled,
-        # which root units read regardless.
-        # One repo password across all three repos; separate B2 credentials per bucket,
-        # because each bucket has its own scoped key. Declared from the job set so the
-        # library env file is only required when the library job actually exists.
+        # Decrypted by security/sops.nix at activation. Owner defaults to root (what the
+        # backup units run as); backrest.nix chowns them to the user when enabled, which
+        # root units read regardless.
+        #
+        # One repo password across both repos; separate B2 credentials per bucket, because
+        # each bucket has its own scoped key. Declared from the job set so the hdd1 env
+        # file is only required once the hdd1 job actually exists.
         sops.secrets = {
           "restic/password" = { };
         }
         // lib.genAttrs (lib.unique (lib.mapAttrsToList (_: job: job.envSecret) jobs)) (_: { });
 
         services.restic.backups = lib.mapAttrs (name: job: {
-          repository = "b2:${job.bucket}:${name}";
+          # One repo per bucket, so it sits at the bucket root and the URL stays readable.
+          repository = "b2:${job.bucket}";
           passwordFile = config.sops.secrets."restic/password".path;
           environmentFile = config.sops.secrets.${job.envSecret}.path;
           # Creates the repo on first run, so first enable needs no manual `restic init`.
           initialize = true;
 
           inherit (job) paths exclude;
-          # No extraBackupArgs, and specifically no `--exclude-caches`: it silently
-          # drops any directory a tool has marked with CACHEDIR.TAG, which is an
-          # exclusion mechanism by another name and contradicts the empty exclude
-          # lists above. Completeness is the policy here; leave this off.
+          # No extraBackupArgs, and specifically no `--exclude-caches`: it silently drops
+          # any directory a tool has marked with CACHEDIR.TAG, which is an exclusion
+          # mechanism by another name and contradicts the empty exclude lists above.
+          # Completeness is the policy here; leave this off.
 
           timerConfig = {
             OnCalendar = job.timer;
-            # Persistent catches up a run missed while powered off; the delay keeps
-            # the two jobs from starting the same second at boot.
+            # Persistent catches up a run missed while powered off; the delay keeps the
+            # two jobs from starting the same second at boot.
             Persistent = true;
             RandomizedDelaySec = "10m";
           };
 
-          # Retention enforced after each run; prune actually deletes unreferenced
-          # data. This is the policy that ages snapshots out, so changing it changes
-          # what is recoverable.
+          # Retention enforced after each run; prune actually deletes unreferenced data.
+          # This is the policy that ages snapshots out, so changing it changes what is
+          # recoverable.
           pruneOpts = job.prune;
         }) jobs;
 
-        # Monthly deep verify per job: restic check re-downloads a slice of the repo and
+        # Monthly deep verify per repo: restic check re-downloads a slice and
         # cryptographically verifies it. This is what turns "we have backups" into "we
         # have restores". Separate from the nixpkgs module's runCheck, which would run
-        # after every backup (too much egress for a nightly).
+        # after every backup (too much egress for an hourly).
         #
-        # Bucket and credentials come from the job, not from cfg: the library lives in a
-        # different bucket behind a different key, and a hardcoded one here would point
-        # its verify at a repo that does not exist.
+        # Bucket and credentials come from the job, not from cfg: the two repos live in
+        # different buckets behind different keys, and a hardcoded one here would point a
+        # verify at a repo that does not exist.
         systemd.services = lib.mapAttrs' (
           name: job:
           lib.nameValuePair "restic-verify-${name}" {
@@ -226,12 +224,12 @@
             serviceConfig = {
               Type = "oneshot";
               EnvironmentFile = config.sops.secrets.${job.envSecret}.path;
-              # restic keeps a local metadata cache; give the unit a managed one so
-              # verify runs do not re-download indexes every month.
+              # restic keeps a local metadata cache; give the unit a managed one so verify
+              # runs do not re-download indexes every month.
               CacheDirectory = "restic-verify-${name}";
             };
             environment = {
-              RESTIC_REPOSITORY = "b2:${job.bucket}:${name}";
+              RESTIC_REPOSITORY = "b2:${job.bucket}";
               RESTIC_PASSWORD_FILE = config.sops.secrets."restic/password".path;
               RESTIC_CACHE_DIR = "/var/cache/restic-verify-${name}";
             };

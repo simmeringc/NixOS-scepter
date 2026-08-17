@@ -128,14 +128,14 @@
         # delete-less scoped key for each, then `sops secrets/secrets.yaml` and replace
         # the REPLACE_WITH_* values). Flip to true in a commit of its own; the first run
         # initializes the repos, then test-restore.
-        my.services.restic.enable = false; # documents hourly + all of /home nightly
+        my.services.restic.enable = false; # ssd1: all of /home, hourly, 90-day history
 
-        # The media library repo, added when the vault exists (M2 of
+        # The HDD repo, added when the vault exists (M2 of
         # subsystems/backups/2026-08-16_media-vault-plan.md). Null until then: restic
         # fails a job whose path is missing, and /vault is not built yet. Setting it is
-        # the only wiring the library needs, and it also starts requiring the
-        # restic/b2-env-library secret, so land it with the vault module.
-        my.services.restic.libraryPath = null;
+        # the only wiring the vault needs, and it also starts requiring the
+        # restic/b2-env-hdd1 secret, so land it with the vault module.
+        my.services.restic.hdd1Path = null;
 
         # Restic dashboard at http://localhost:9898 (snapshot browser + restore).
         # On-demand: only a socket listens until the URL is visited, and the daemon

@@ -37,7 +37,7 @@ SUITE_SECTIONS="pipeline services timers usb network firewall audit persistence 
 # the sort of capability the Services surface exists to keep visible. It is load-bearing
 # for voxtype dictation, so it is expected to be active; the point is that a change in
 # that state should be seen rather than discovered.
-SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service ydotoold.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-documents.timer restic-backups-documents.service restic-backups-home.timer restic-backups-home.service restic-backups-library.timer restic-backups-library.service"
+SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service ydotoold.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-ssd1.timer restic-backups-ssd1.service restic-backups-hdd1.timer restic-backups-hdd1.service"
 # backrest-proxy.socket, not backrest.socket, and USER scope not system: backrest.nix
 # runs it as a socket-activated user service. The old name existed in neither manager,
 # so the Backups surface reported the dashboard permanently "not-found / inactive"
@@ -341,9 +341,8 @@ sec_backups() {
     def t($u; $svc): { unit: $u, load: ($s[$u].load // "unknown"),
                        active: ($s[$u].active // "unknown"),
                        last: ($s[$u].last // ""), result: ($s[$svc].result // "") };
-    { restic: [ t("restic-backups-documents.timer"; "restic-backups-documents.service"),
-                t("restic-backups-home.timer"; "restic-backups-home.service"),
-                t("restic-backups-library.timer"; "restic-backups-library.service") ],
+    { restic: [ t("restic-backups-ssd1.timer"; "restic-backups-ssd1.service"),
+                t("restic-backups-hdd1.timer"; "restic-backups-hdd1.service") ],
       backrest: ($s["backrest-proxy.socket"] // {}) }'
 }
 

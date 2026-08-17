@@ -36,32 +36,56 @@ large finished thing was not video.
 | Primary copy | NVMe (SSD) | the media vault disk (LUKS + btrfs) |
 | Cloud role | backup, restic snapshots | backup, restic snapshots |
 | Local access | normal files | `~/media`, a symlink into `/vault/media` |
-| Version history | months of snapshots, pruned by policy | **every snapshot, forever, never pruned** |
-| Repository | `b2:…:documents`, `b2:…:home` | `b2:…:library` |
+| Version history | 90 days, last week hour by hour | **every snapshot, forever, never pruned** |
+| Repository | `b2:simmeringc-ssd1` | `b2:simmeringc-hdd1` |
 
 **The tiers now differ only in retention.** Same tool, same encryption, same verification.
 Tier 1 ages snapshots out on a policy because a working file's history stops being
 interesting; Tier 2 keeps every snapshot forever because an archive's whole job is that
 nothing leaves it. That is the entire distinction, and it is one `pruneOpts` list.
 
-That difference is also the reason there are still **two buckets**, and it is worth being
-precise about why, because the obvious wrong answer is "one per drive". Buckets have
-nothing to do with drives. They used to be one per *tool*, so that a leaked rclone
-credential could not reach the restic repo; with one tool that reason is gone. The reason
-that replaces it is stronger:
+**One repository per physical disk, and the bucket is named after the disk.** `ssd1` backs
+up the NVMe, `hdd1` backs up the vault drive. The naming is the whole point: "which bucket
+holds my stuff?" is answerable by asking which drive it was on, without opening a config
+file. Numbered from 1 so a second disk of either kind is `ssd2`/`hdd2` and nothing needs
+renaming to make room.
 
-| | `simmeringc-restic` | `simmeringc-library` |
+This replaced a shape that split the NVMe across two repos, an hourly `documents` and a
+nightly `home`. That gave two answers to the same question and stored Documents twice. The
+redundancy was real but marginal against B2's durability, and it cost more confusion than
+it bought safety. One disk, one repo.
+
+Buckets were previously one per *tool*, so a leaked rclone credential could not reach the
+restic repo. With one tool that reason is gone, and the reason that replaces it is
+stronger. It is retention, and the per-disk split happens to land on the same line:
+
+| | `simmeringc-ssd1` | `simmeringc-hdd1` |
 |---|---|---|
-| Repos | `documents`, `home` | `library` |
-| Prune | yes, deliberate and quarterly | **never** |
-| Lifecycle rule | `daysFromHidingToDeleting` ≥ 30, because prune hides objects and something must eventually remove them | **none. Nothing is ever deleted from this bucket** |
+| Holds | everything on the NVMe | everything on the vault HDD |
+| Prune | yes: 90 days, last week hour by hour | **never** |
+| Lifecycle rule | `daysFromHidingToDeleting` ≥ 30, to reap what prune hides | **none, ever** |
 | Key capability | delete-less (see the endpoint plan) | delete-less |
 
 Tier 1 *requires* a bucket where deletion can eventually happen, because that is what makes
 prune work. The archive requires the opposite. Putting them in one bucket means one
 lifecycle rule governing both, and the only way to split it is a prefix-scoped rule, where
 a typo in the prefix silently starts deleting the archive. Two buckets makes "nothing is
-ever removed from the library" a property of the storage rather than of a config field.
+ever removed from the archive" a property of the storage rather than of a config field.
+
+### Retention on `ssd1`
+
+`--keep-within-hourly 7d` and `--keep-within-daily 90d`: **90 days of history, with the
+last week kept hour by hour.** The job runs hourly, which is cheap because restic skips
+unchanged files from its local cache, so a run with nothing new is a stat pass rather than
+a re-read of 88 GB.
+
+Time-based, never count-based, and that is a security property rather than a preference.
+A compromised client can spam snapshots to rotate real history out of a `--keep-last N`
+policy; it cannot do that to a window measured in days. Required by the endpoint plan.
+
+The hourly window is what preserves same-day recovery for work in progress, which was the
+reason the old `documents` job existed. Folding it into the disk-wide job keeps the
+capability and drops the second repo.
 
 This is simpler than what preceded it, and the simplification came from the vault. When
 the media tier lived in the cloud, rclone was doing something restic structurally cannot:
@@ -78,15 +102,15 @@ is just a move.
 
 Neither is enforced by anything but a comment, so both are stated here and at their code:
 
-1. **`~/media` is a symlink, never a bind mount.** The home job takes everything under
+1. **`~/media` is a symlink, never a bind mount.** The `ssd1` job takes everything under
    `/home` with an empty `exclude` and no `--exclude-caches` (decided 2026-08-16:
    completeness beat a smaller repo, for about $0.25/month). Nothing excludes the library
-   by path any more. What keeps 4 TB out of the `home` repo is that restic stores a
+   by path any more. What keeps 4 TB out of the `ssd1` repo is that restic stores a
    symlink rather than following it. A bind mount there would upload the library into the
    wrong repo, and bill it twice, silently.
-2. **The `library` repo is never pruned.** Its `pruneOpts` is empty, which makes the
-   nixpkgs module emit no `forget` command at all. Adding "sensible retention" to all
-   three repos, as a tidy-up, would start deleting the only remaining copy of files whose
+2. **The `hdd1` repo is never pruned.** Its `pruneOpts` is empty, which makes the nixpkgs
+   module emit no `forget` command at all. Copying `ssd1`'s 90-day policy down for
+   consistency, as a tidy-up, would start deleting the only remaining copy of files whose
    local original is long gone, and would not surface for years.
 
 ## Tools
@@ -96,11 +120,11 @@ S3-compatible backend, so B2 is interchangeable, not a lock-in.
 
 - **restic** (the whole backup layer): client-side AES-256, content-addressed snapshots,
   chunk dedup across versions, cryptographic self-verification. First-class NixOS module
-  `services.restic.backups`. Three repositories across two buckets: hourly documents with deep
-  retention, nightly full-home with normal retention, and the daily media library with
-  **no retention at all**. Each gets a monthly `check --read-data-subset` timer so the
-  backup proves it restores; the library uses a rotating `1/12` rather than a percentage,
-  so a year of runs covers a multi-terabyte repo without one huge night of egress.
+  `services.restic.backups`. One repository per disk, in a bucket named after it: `ssd1`
+  hourly with 90-day retention, `hdd1` daily with **no retention at all**. Each gets a
+  monthly `check --read-data-subset` timer so the backup proves it restores; `hdd1` uses a
+  rotating `1/12` rather than a percentage, so a year of runs covers a multi-terabyte repo
+  without one huge night of egress.
 - **rclone**: removed 2026-08-16. It is still the right tool for a one-off cloud-to-cloud
   drain (the Phase 2 Dropbox migration below), and `nix shell nixpkgs#rclone` covers that
   without it living in the config.
@@ -185,15 +209,16 @@ in the design and it closes at Phase 3.
 Ordering is the whole trick: backup first, migration second, destructive steps last.
 Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
 
-**Phase 0 (user, ~10 min):** create the B2 account: two buckets (`simmeringc-restic`,
-`simmeringc-library`), a delete-less scoped key for each (the capability set the endpoint
-plan requires), the 30-day hidden-version lifecycle rule on the Tier 1 bucket **and no
-deletion rule at all on the library bucket**, spending caps. Generate the **two** passwords
-into Bitwarden.
+**Phase 0 (user, ~10 min):** create the B2 account: two buckets (`simmeringc-ssd1`,
+`simmeringc-hdd1`), a delete-less scoped key for each (the capability set the endpoint
+plan requires), the 30-day hidden-version lifecycle rule on `simmeringc-ssd1` **and no
+deletion rule at all on `simmeringc-hdd1`**, spending caps. Generate the **two** passwords
+into Bitwarden. The `hdd1` bucket and key can wait for vault M2 if you would rather do one
+thing at a time; nothing needs them until `hdd1Path` is set.
 
 **Phase 1 (secrets, then backup):** sops-nix with the standalone age key; restic feature
-module (`features/services/restic.nix`, `my.services.restic.*`) with the documents and
-home jobs plus their check timers. Rebuild, first backup, then **test-restore a file. A
+module (`features/services/restic.nix`, `my.services.restic.*`) with the `ssd1` job and its
+check timer. Rebuild, first backup, then **test-restore a file. A
 backup is not done until a restore has succeeded.** This pulls §7 step 4 ahead of step 3;
 README §7 gets amended accordingly in the same commit that lands this phase.
 
@@ -204,7 +229,7 @@ and arrives through `airlock ingest`. Use rclone for the Dropbox pull, from
 still clearly best at, and a one-off does not need to be declared. Verify the next
 snapshot contains the migrated set, test-restore from it, then cancel Dropbox. Syncthing
 carries live sync from here. Ordering: this needs the vault's M1 and M2 done first, and
-`libraryPath` set, or the files land somewhere they have to be moved from later.
+`hdd1Path` set, or the files land somewhere they have to be moved from later.
 
 **Phase 3 (the encryption endgame, README §7 steps 3+5+6):** disko with LUKS declared
 in the layout, one `nixos-anywhere` reinstall (this is the disk wipe the earlier phases
