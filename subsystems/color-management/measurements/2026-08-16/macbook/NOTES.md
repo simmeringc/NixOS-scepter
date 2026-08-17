@@ -37,8 +37,23 @@
 
 ## Files
 
-- `00-srgb-patches.txt` — 43 readings, the sRGB set in page order: white,
-  R/G/B, C/M/Y, black, gray ramp 0–100% in 10s, ColorChecker CC01–CC24.
+All runs are the same 43-patch sRGB set in page order: white, R/G/B, C/M/Y,
+black, gray ramp 0–100% in 10s, ColorChecker CC01–CC24.
+
+| File | Conditions |
+|---|---|
+| `00-srgb-patches.txt` | **The reference.** True Tone off, working brightness, dark room. Hand-driven. |
+| `04-srgb-repeat.txt` | Same conditions, sensor re-seated, driven by `measure-paced.py`. The noise-floor check. |
+| `05-truetone.txt` | **True Tone ON**, normal working room lighting, same brightness. |
+
+`00` was taken one Enter at a time; `04` onward used `../../tools/measure-paced.py`,
+which fires the meter itself and is why the later runs exist at all.
+
+**The room light differs between `00`/`04` and `05`, deliberately.** True Tone
+adapts to ambient, so measuring it in the dark would describe a condition that
+never happens in use. `05` was taken under the user's normal working light. That
+makes `05` a record of the *lived* condition rather than a controlled one, which
+is the point of it.
 
 ## Validity checks
 
