@@ -11,15 +11,6 @@
     -webkit-user-select: none; user-select: none;
   }
   #patch { position: fixed; inset: 0; z-index: 1; }
-  #label {
-    position: fixed; left: 0; top: 0; z-index: 2;
-    padding: .45em .8em;
-    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    background: #000; color: #fff;
-    opacity: 0; transition: opacity .2s linear;
-    pointer-events: none; white-space: pre;
-  }
-  #label.show { opacity: 1; }
   #help {
     position: fixed; right: 0; bottom: 0; z-index: 2;
     padding: .8em 1em;
@@ -33,7 +24,6 @@
 </head>
 <body>
 <div id="patch"></div>
-<div id="label"></div>
 <div id="help"></div>
 <script>
 "use strict";
@@ -128,12 +118,9 @@ const DRIVE = new URLSearchParams(location.search).get("drive") === "1";
 
 let setName = "srgb";
 let idx = 0;
-let labelPinned = false;
 let helpShown = false;
-let labelTimer = null;
 
 const patchEl = document.getElementById("patch");
-const labelEl = document.getElementById("label");
 const helpEl = document.getElementById("help");
 
 helpEl.textContent = [
@@ -141,7 +128,6 @@ helpEl.textContent = [
   "backspace / <- / up prev patch",
   "g                   swap patch set (sRGB <-> P3)",
   "home / end          first / last patch",
-  "l                   pin the label on",
   "f                   fullscreen",
   "?                   this help",
 ].join("\n");
@@ -152,12 +138,6 @@ function cssColor(p) {
   return p.space === "display-p3"
     ? "color(display-p3 " + p.r + " " + p.g + " " + p.b + ")"
     : "rgb(" + p.r + " " + p.g + " " + p.b + ")";
-}
-
-function hex(p) {
-  if (p.space === "display-p3") return "";
-  const h = (v) => v.toString(16).padStart(2, "0").toUpperCase();
-  return "  #" + h(p.r) + h(p.g) + h(p.b);
 }
 
 function render() {
@@ -171,24 +151,6 @@ function render() {
   document.documentElement.style.backgroundColor = color;
   document.body.style.backgroundColor = color;
 
-  labelEl.textContent =
-    String(idx + 1).padStart(2, "0") + "/" + set.length +
-    "  [" + setName + "]  " + p.name +
-    "  " + p.r + "," + p.g + "," + p.b + hex(p);
-
-  flashLabel();
-}
-
-function flashLabel() {
-  // In driven mode nothing but the patch is ever on screen. The operator is not
-  // looking at this display, and a lit corner is contamination with no upside.
-  if (DRIVE) return;
-  labelEl.classList.add("show");
-  if (labelTimer) clearTimeout(labelTimer);
-  if (labelPinned) return;
-  // Long enough to confirm the patch, short enough that it is gone before the
-  // meter settles. Read the center of the screen regardless.
-  labelTimer = setTimeout(() => labelEl.classList.remove("show"), 1600);
 }
 
 function step(n) {
@@ -215,11 +177,6 @@ document.addEventListener("keydown", (e) => {
     case "Home": idx = 0; render(); break;
     case "End": idx = SETS[setName].length - 1; render(); break;
     case "g": case "G": swapSet(); break;
-    case "l": case "L":
-      labelPinned = !labelPinned;
-      if (labelPinned) { labelEl.classList.add("show"); if (labelTimer) clearTimeout(labelTimer); }
-      else flashLabel();
-      break;
     case "f": case "F":
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
@@ -241,11 +198,10 @@ document.addEventListener("click", (e) => {
 
 render();
 
-if (!DRIVE) {
-  helpEl.classList.add("show");
-  helpShown = true;
-  setTimeout(() => { if (helpShown) { helpEl.classList.remove("show"); helpShown = false; } }, 6000);
-} else {
+// Nothing is ever shown unprompted: any lit pixel outside the patch is
+// contamination on the reading. Press ? if you need the key list.
+
+if (DRIVE) {
   const post = (path, body) => fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
