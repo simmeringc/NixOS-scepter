@@ -1008,6 +1008,19 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     to end**: nothing has paired yet.
   - `pairing-runbook.md`: the first-run procedure and troubleshooting. Undated, like the
     capture runbook, because Sunshine's web UI has already renamed one field under it.
+- `subsystems/nixos-management/` — what this system is made of, and where it has been.
+  - `2026-08-17_nixos-manager-plan.md`: NixOS Manager, the second homegrown console.
+    Generations (all 333, cross-referenced against git so each row shows its commit
+    subject), store and pruning, flake pins, and package lookup. **Built and verified
+    2026-08-17**; no rollback or prune has been driven through it yet. Carries the Airlock
+    boundary that defines it: Airlock owns change that has not happened, this owns state
+    that already exists.
+- `subsystems/console-design/` — the house style for the desktop applications written here.
+  - `style-guide.md`: undated, because it is maintained rather than superseded. Derived from
+    the Airlock console and now binding on both it and NixOS Manager: the CLI-is-the-brain
+    rule, the token scale, the component vocabulary, health semantics, the collector cost
+    budget, and the traps that produce no error message. The two consoles share this
+    document and deliberately share no code.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what
