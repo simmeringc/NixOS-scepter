@@ -60,28 +60,57 @@ Skipping this is the single likeliest reason a client connects and sees a blank 
 rectangle: the default pick is `Virtual-1`, the 1024x768 vkms parking output, because it
 enumerates before the real panel.
 
-## 3a. Pick the GPU — also required, and for a subtler reason
+## 3a. Pick the GPU — also required, and it is not the GPU you would guess
 
-**Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/renderD129`.**
+**Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/by-path/pci-0000:10:00.0-render`.**
 
-That is the RTX 5080. `renderD128` is the idle AMD iGPU.
+That is the **AMD iGPU**, not the RTX 5080. This looks wrong and is not. Use the by-path
+symlink rather than `renderD128`: node numbers are assignment-order dependent and swap
+between boots, and this is the same identifier `config.kdl` uses to pin niri's renderer, so
+the two move together.
 
-Leaving this empty does not mean "use the obvious GPU", it means "auto-detect", and the
-auto-detection is wrong on this host. Sunshine walks `/dev/dri/card*` and takes the first
-card with a connected connector. Here `readdir` order is `card0, card2, card1`, and `card0`
-is vkms, whose `Virtual-1` connector always reports connected. Detection stops there and
-resolves that card's render node to `renderD128`, the AMD iGPU. The session sets
-`GBM_BACKEND=nvidia-drm`, so GBM then tries to drive an AMD fd with the NVIDIA backend and
-refuses.
+Capture buffers have to be importable by the compositor, and niri renders on the iGPU:
+`desktop/niri/config.kdl` pins `render-drm-device` to PCI `10:00.0` so that the vkms
+parking output keeps working, because NVIDIA's EGL shares no buffer format with vkms's
+linear-only planes. DP-3 still scans out on the NVIDIA card. So the compositor's EGL context
+is an AMD one, and a dmabuf allocated on the NVIDIA card cannot be imported into it.
 
-The symptom is specific and worth recognising: the client connects, **input works**, and the
-screen is black. Input works because it goes through uinput and never touches the capture
-path. The log fills with:
+The NVENC encoders stay available regardless. Capture happens on the iGPU, encoding on the
+RTX 5080.
+
+Leaving the field empty is not "use the sensible GPU", it is "auto-detect", and the
+auto-detection is also wrong here: Sunshine walks `/dev/dri/card*` and takes the first card
+with a connected connector, `readdir` order is `card0, card2, card1`, and `card0` is vkms
+whose `Virtual-1` connector always reports connected.
+
+### The two failure modes, and how to tell them apart
+
+Both present identically to the user — **client connects, audio plays, input works, screen is
+black** — because audio and input never touch the capture path. The logs distinguish them.
+
+**Wrong GPU relative to niri.** Sunshine says `[wayland] Frame capture failed`, and niri
+says the real cause:
+
+```
+journalctl --user -u niri -n 50 | grep -i screencopy
+  WARN niri::handlers: error rendering for screencopy: error rendering to screencopy dmabuf
+    1: Failed to convert between dmabuf and EGLImage
+```
+
+That is the compositor refusing a buffer from the other card. Fix: point `adapter_name` at
+the iGPU.
+
+**NVIDIA environment leaking into an AMD allocation.** Sunshine says:
 
 ```
 Error: [wayland] Failed to create GBM device
 Error: Failed to initialize GBM
 ```
+
+`hardware/nvidia.nix` exports `GBM_BACKEND=nvidia-drm`, `__GLX_VENDOR_LIBRARY_NAME` and
+`LIBVA_DRIVER_NAME` session-wide, which makes GBM refuse an AMD fd. The module unsets all
+three for this service only via `UnsetEnvironment`, so this should not recur; if it does,
+that line was lost.
 
 Save, then restart so the new config is read:
 
@@ -103,7 +132,7 @@ Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
 
 ```
 output_name = DP-3
-adapter_name = /dev/dri/renderD129
+adapter_name = /dev/dri/by-path/pci-0000:10:00.0-render
 ```
 
 They are app-managed rather than declared in Nix, so a config reset loses them and the host

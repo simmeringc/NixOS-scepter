@@ -42,6 +42,19 @@
           openFirewall = false;
         };
 
+        # Capture has to allocate on the SAME GPU niri renders on, and that is the AMD iGPU,
+        # not the NVIDIA card (desktop/niri/config.kdl pins render-drm-device to PCI 10:00.0
+        # so the vkms parking output keeps working). hardware/nvidia.nix exports these three
+        # session-wide, which makes GBM refuse an AMD fd and kills capture with "Failed to
+        # create GBM device". Unset them for this service only; the session keeps them.
+        #
+        # The other half of this fix is adapter_name in the web UI, pinned to the iGPU by the
+        # same by-path symlink config.kdl uses, which is app-managed state. Get either half
+        # wrong and the client connects to a black screen with working audio and input, since
+        # neither audio nor input touches capture. See the runbook.
+        systemd.user.services.sunshine.serviceConfig.UnsetEnvironment =
+          "GBM_BACKEND __GLX_VENDOR_LIBRARY_NAME LIBVA_DRIVER_NAME";
+
         # The upstream module enables avahi with mkDefault for mDNS discovery. Turned off:
         # over the tailnet the host is added by its 100.x address, and enabling it opens UDP
         # 5353 to the LAN, runs a responder daemon, and pulls in cups-browsed beside the

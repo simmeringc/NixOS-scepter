@@ -106,8 +106,15 @@ Ten-bit and full range is better than expected for a re-encoded stream, but this
 compressed 4:2:0 video. **Do not judge color through it.** The MacBook is the measured
 reference display for `subsystems/color-management/`, and a Moonlight window is not.
 
-Render nodes: `renderD128` is the idle AMD iGPU, `renderD129` is the RTX 5080. This is not
-trivia, it is the second required first-run setting. See §4.
+Render nodes: `renderD128` is the AMD iGPU, `renderD129` is the RTX 5080. Not trivia. Which
+one capture allocates on is the second required first-run setting, and the answer is the
+counter-intuitive one. See §4.
+
+The node *numbers* are assignment-order dependent and can swap between boots, which is why
+`config.kdl` pins niri's render device by PCI path. `adapter_name` is a path handed straight
+to `open()`, so it takes the same by-path symlink and is pinned the same way:
+`/dev/dri/by-path/pci-0000:10:00.0-render`. Use that form, not `renderD128`. Both pins then
+name the same card by the same stable identifier, and a renumbering moves them together.
 
 ## 4. Landmines
 
@@ -117,26 +124,45 @@ plugin parks windows on. DP-3, the actual LG panel, enumerates second. Left alon
 connects and gets a blank 1024x768 rectangle. This is the single likeliest reason the
 stream appears broken. The fix is a first-run step in the runbook.
 
-**The default GPU pick is also wrong, for a related reason.** Leaving Adapter Name empty
-means auto-detect, not "use the obvious GPU". Sunshine walks `/dev/dri/card*` and takes the
-first card with a connected connector (`misc.cpp`, `find_render_node_with_display`). On this
-host `readdir` order is `card0, card2, card1`, and `card0` is vkms, whose `Virtual-1`
-connector always reports connected. Detection stops on the virtual card and resolves its
-render node to `renderD128`, the AMD iGPU. Because the session sets
-`GBM_BACKEND=nvidia-drm`, GBM then tries to drive an AMD fd with the NVIDIA backend and
-returns null.
+**The capture GPU must be the iGPU, which is the opposite of the obvious answer.** This one
+took two wrong attempts to land, so the reasoning is worth stating in full.
 
-The symptom is worth memorising because it looks like a network fault and is not: the client
-connects, **input works**, and the screen is black. Input works because it goes through
-uinput and never touches the capture path. The log fills with `Failed to create GBM device`.
-Setting `adapter_name = /dev/dri/renderD129` short-circuits the detection, because
-`resolve_render_device()` returns the configured value before probing anything.
+Capture allocates a dmabuf and hands it to the compositor to render into. niri renders on
+the **AMD iGPU**, not the NVIDIA card: `desktop/niri/config.kdl` pins `render-drm-device`
+to PCI `10:00.0` because NVIDIA's EGL shares no buffer format with vkms's linear-only
+planes, so without the pin the Virtual-1 parking output fails to connect and the desktops
+plugin degrades. DP-3 still scans out on the NVIDIA card. A buffer allocated on the RTX 5080
+therefore cannot be imported into the compositor's AMD EGL context, and niri answers the
+screencopy request with `failed`:
 
-**Virtual-1 has now caused three separate bugs on this machine**: the voxtype OSD picked it
-as its monitor, Sunshine picked it as its capture output, and Sunshine picked its card as
-the render device. Anything that enumerates outputs, cards or connectors and takes the first
-one lands on the parking output, because it is enumerated early and always reports
-connected. Treat that as a standing property of this host, not as three coincidences.
+```
+WARN niri::handlers: error rendering for screencopy: error rendering to screencopy dmabuf
+  1: Failed to convert between dmabuf and EGLImage
+```
+
+So `adapter_name = /dev/dri/renderD128`. NVENC stays available for encoding; only the
+capture allocation moves. Capture on the iGPU, encode on the RTX 5080.
+
+That alone is not sufficient, because `hardware/nvidia.nix` exports `GBM_BACKEND=nvidia-drm`,
+`__GLX_VENDOR_LIBRARY_NAME` and `LIBVA_DRIVER_NAME` session-wide, and the NVIDIA GBM backend
+refuses an AMD fd with `Failed to create GBM device`. The module unsets all three for the
+Sunshine service only, via `serviceConfig.UnsetEnvironment`, leaving the session untouched.
+
+Both halves are required. With only the env fix, auto-detection still picks wrong: Sunshine
+walks `/dev/dri/card*` taking the first card with a connected connector
+(`misc.cpp`, `find_render_node_with_display`), `readdir` order here is `card0, card2, card1`,
+and `card0` is vkms whose `Virtual-1` connector always reports connected.
+
+**The symptom of every one of these is identical and misleading**: the client connects,
+audio plays, input works, and the screen is black. Audio and input never touch the capture
+path, so their working tells you nothing. Read the logs on both sides, not one.
+
+**Virtual-1 has now caused four distinct bugs on this machine**: the voxtype OSD picked it as
+its monitor, Sunshine picked it as its capture output, Sunshine's GPU auto-detection picked
+its card, and its linear-only planes are the reason niri renders on the iGPU at all, which is
+what made the capture GPU counter-intuitive. Anything that enumerates outputs, cards or
+connectors and takes the first one lands on it, because it is enumerated early and always
+reports connected. Standing property of this host, not four coincidences.
 
 **The field that fixes it is mislabelled.** The web UI calls it "Display Id" and its help
 text asks for a numeric index, which is stale X11-era boilerplate. The wayland grabber
