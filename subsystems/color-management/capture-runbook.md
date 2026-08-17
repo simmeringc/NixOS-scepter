@@ -51,25 +51,48 @@ chased. Worse here than that sounds: the two panels are different classes (wide-
 vs mini-LED), so the errors do not cancel and the LG-vs-Mac comparison carries the
 *difference of two different* errors. That comparison is the whole deliverable.
 
-Install the vendor spectral sets first. `oeminst` ships in the same package and is on
-`PATH`; it translates X-Rite's `.edr` files into `.ccss` where Argyll finds them, taking
-either loose `.edr` files or the manufacturer's `setup.exe`/`.dll` directly. The set
-lives inside the i1Profiler / Calibrite PROFILER installer.
+**Get a `.ccss` per panel.** Best source first:
+
+1. **[colorimetercorrections.displaycal.net](https://colorimetercorrections.displaycal.net/)**
+   — community CCSS/CCMX by display model. Search for the LG (27" wide-gamut IPS,
+   `LG HDR 4K 0x0006359D`, 27UP850 / 27UN880 class) and for the MacBook Pro mini-LED.
+   A CCSS is display-side spectral data and the i1d3 supplies its own sensitivity curves
+   from firmware, so one contributed from a *different* i1d3 unit works on ours. The site
+   blocks scripted fetches, so use a browser.
+2. **The vendor `.edr` set** via `oeminst`, if the database comes up empty. Needs a
+   `my.xrite.com` account; no direct download link exists. Take it from X-Rite or
+   Calibrite only, never a third-party mirror: a tampered EDR silently corrupts the
+   measurements, which is worse than malware because it looks like data.
 
 ```
 oeminst -n <installer>                      # dry run: show what it finds, install nothing
-oeminst    <installer>                      # install
+oeminst    <installer>                      # install to ~/.local/share/ArgyllCMS
 spotread -\? 2>&1 | grep -A20 -- ' -y '     # confirm the new types appear
 ```
 
-Then pick the closest type per panel and **record which one** in each `NOTES.md`.
+**Know what the vendor set does and does not give you.** It adds CRT, LCD CCFL IPS, LCD
+CCFL Wide Gamut IPS, LCD RGB LED IPS, LCD White LED IPS, and Projector. **No mini-LED and
+no WLED PFS/KSF.** Neither panel here has a real match in that list, so it is a better
+baseline than generic, not a solution. The community database is the only route to an
+actual match.
 
-**Why before and not after:** a `.ccmx` is a 3×3 on XYZ, so it could be applied to logged
-readings retroactively. A `.ccss` changes how sensor counts become XYZ in the first place
-and cannot. The Mac ships once and the readings are unrepeatable, so an uncorrected
-capture risks being permanently uncorrectable.
+**Applying a correction does not need `oeminst`.** `spotread -X file.ccss` takes a file
+directly; `oeminst` only promotes it into the `-y` menu. So a downloaded CCSS is usable
+immediately:
 
-If the vendor sets cannot be obtained in time, measure with `-y l` on both panels, say so
+```
+spotread -e -x -X ~/path/to/lg-panel.ccss  <logfile>
+```
+
+Record the exact correction filename, or `-y l` if none, in each `NOTES.md`.
+
+**Why before and not after:** Argyll applies corrections at measurement time and offers
+no supported way to re-correct a finished log. On an i1d3 both CCSS and CCMX resolve to a
+3×3 on the same raw sensor data, so re-correcting is not mathematically impossible, but
+reconstructing the generic matrix to undo it is error-prone work you do not want to be
+doing after the Mac has shipped.
+
+If nothing suitable can be found in time, measure with `-y l` on both panels, say so
 loudly in `NOTES.md`, and treat the absolute numbers as provisional.
 
 ---

@@ -791,17 +791,38 @@ errors do **not** cancel in the LG-vs-Mac comparison, because the two panels hav
 different emission spectra (wide-gamut IPS vs mini-LED), so the comparison carries the
 *difference of two different errors*. The comparison is the entire deliverable.
 
-**The fix is `oeminst`, which ships in the same package and is on `PATH`.** It translates
-X-Rite's `.edr` spectral sample files into `.ccss` and installs them where Argyll finds
-them, taking either the loose `.edr` files or the manufacturer's `setup.exe`/`.dll`
-directly. The `.edr` set lives inside the i1Profiler / Calibrite PROFILER installer.
-`ccxxmake` is also present for rolling our own from a spectrometer, which we do not have.
+**Where corrections come from, in descending order of fit.** Established 2026-08-16:
 
-**Sequencing consequence: get the corrections before the session, not after.** A `.ccmx`
-is a 3×3 applied to XYZ, so it could be applied to logged readings retroactively. A
-`.ccss` changes how sensor counts become XYZ in the first place and **cannot**. Since the
-Mac ships once and the readings are unrepeatable, an uncorrected capture risks being
-permanently uncorrectable. Corrections first.
+1. **A panel-specific `.ccss` from the community database**
+   ([colorimetercorrections.displaycal.net](https://colorimetercorrections.displaycal.net/)).
+   Best fit, and portable: a CCSS is *display-side* spectral data, and the i1d3 supplies
+   its own sensitivity curves from firmware, so a CCSS contributed from someone else's
+   i1d3 for the same panel or panel family works on ours. It blocks scripted fetches;
+   use a browser. This is the only route with a plausible WLED-PFS or mini-LED match.
+2. **The vendor `.edr` set**, via `oeminst` on the i1Profiler installer. Adds six types:
+   CRT, LCD CCFL IPS, LCD CCFL Wide Gamut IPS, LCD RGB LED IPS, LCD White LED IPS,
+   Projector. **None of them is mini-LED and none is WLED PFS/KSF**, so this is a better
+   baseline than generic but not a match for either panel here. The download needs a
+   `my.xrite.com` account; there is no direct link. Do not take it from a third-party
+   mirror: a tampered EDR silently corrupts the measurements, which is a worse failure
+   than malware because it looks like data.
+3. **A `.ccmx`** for the specific display model, same database. Weaker than a CCSS
+   (a fixed 3×3 rather than a spectral fit) but usable.
+
+**Applying one does not need `oeminst` at all.** `spotread -X file.ccss` and
+`spotread -X file.ccmx` take a file directly. `oeminst` is only needed to promote them
+into the `-y` menu. `ccxxmake` can roll our own, but that needs a spectrophotometer we do
+not have.
+
+**Sequencing: still corrections before the session, but for a weaker reason than first
+recorded here.** The original claim in this section was that a `.ccmx` can be applied to
+logged readings retroactively while a `.ccss` cannot. That overstates it. On an i1d3 both
+resolve to a 3×3 on the same raw sensor data, so re-correcting logged XYZ is
+mathematically possible either way. The real obstacle is practical: Argyll applies
+corrections at measurement time and offers no supported path to re-correct a finished
+log, and reconstructing the generic matrix to undo it is error-prone work nobody wants to
+be doing after the Mac has shipped. Measure with the correction you intend to keep, and
+record its filename in `NOTES.md` so the option survives at all.
 
 ### §14.3 Revised objective (this replaces §12's plan)
 
