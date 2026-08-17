@@ -1,6 +1,19 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
+> **Status: OFF, AND MEASURED (2026-08-16). Read §14.6 first — it answers the
+> question the rest of this document was built around.**
+> Both displays were captured in one sitting on 2026-08-16, before the MacBook
+> ships. The headline: **the LG is 1.10× sRGB, not the ~95% DCI-P3 its EDID
+> claims**, which overstates its excess over sRGB by **3.3×**. The §8 matrix was
+> derived from those EDID primaries, so it over-corrects by about that much, and
+> that is why the clamp "read flat next to the Mac" in §13. The hypothesis §13
+> left untested is confirmed, and §7 items 4 and 5 close with it. The MacBook
+> measured as a reference display (ColorChecker mean ΔE00 0.73, nothing over
+> 1.24, gamma flat at 2.19), so "look like the Mac" reduces to "be correct".
+> The largest real difference between the two displays is white point: 7237 K
+> against 6331 K, which is an OSD fix, not a software one.
+>
+> **Status earlier: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
 > The clamp is **disabled** (`srgbClamp.enable = false`, commit 22bd15e, 2026-08-12):
 > stock nixpkgs niri, no patch, no revive oneshot, no login blink. It was not turned off
 > because it failed — it works, verified at scanout — but one fixed CTM flattens
@@ -8,7 +21,7 @@
 > color-manages per surface and keeps both (§13). A Calibrite Display Pro HL has since
 > been bought, **and the MacBook that has been the reference for this entire effort is
 > being sold**, which makes capturing it the time-critical job and clamp validation the
-> follow-on (§14). Nothing in this document is a measurement until §14.6 exists.
+> follow-on (§14). That capture happened on 2026-08-16; §14.6 has the numbers.
 >
 > **Status earlier: WORKING + MITIGATED (2026-08-08 night) — the §11.3 regression is explained
 > and fenced, see §11.4.** Some boots come up "born dead": every color prop stored
@@ -898,5 +911,124 @@ Raw instrument output goes in `subsystems/color-management/measurements/<YYYY-MM
 (committed — it outlives the Mac), summarised here as §14.6 with the comparison and the
 ΔE table. See that directory's README for the per-session conventions, in particular the
 `NOTES.md` recording meter, correction, and display settings: a reading without its
-conditions is not a measurement. Until §14.6 exists, nothing in this document is a
-measurement.
+conditions is not a measurement. §14.6 now exists.
+
+### §14.6 The measurements (2026-08-16)
+
+Both displays, one sitting, one meter, one room. This is the section the rest of the
+document has been waiting for; everything above this line was theory, plumbing, or
+eyeballing. Raw output in
+[`measurements/2026-08-16/`](./measurements/2026-08-16/), conditions in each
+`NOTES.md`, produced by [`tools/`](./tools/) and analysed by `tools/analyze.py`.
+
+**Instrument caveat, applying to every absolute number here.** The meter ran on its
+generic `-y l` type with no spectral correction, because none matching either panel
+exists (§14.2b). Expect ~ΔE 2–3 of absolute error, worst on white and on fully
+saturated primaries. Every *relative* comparison below is far more trustworthy than
+that, because the session noise floor measured **0.08–0.14 ΔE** — repeat runs, and
+white versus gray 100% which are the same patch taken 18 readings apart.
+
+#### §14.6.1 The two displays
+
+| | MacBook Pro | LG "HDR 4K" (DP-3) |
+|---|---|---|
+| White luminance | 69.8 cd/m² (working brightness) | **103.2 cd/m²** |
+| White xy | 0.3149, 0.3383 | **0.3037, 0.3117** |
+| CCT | 6331 K | **7237 K** |
+| Δu'v' from D65 | 0.0056 | **0.0109** |
+| Black | below meter noise | 0.1410 cd/m², contrast 732:1 |
+| Gamma across the ramp | **2.19–2.20** | 2.05–2.21 |
+| ColorChecker mean ΔE00 | **0.73** | **2.06** |
+| ColorChecker max ΔE00 | 1.24 | 5.35 (orange) |
+| Patches over ΔE 2.0 | **0 of 24** | **10 of 24** |
+
+**The MacBook is a reference display.** Mean ΔE 0.73 against sRGB with nothing over
+1.24, gamma flat to a hundredth across the whole ramp, neutral drift ≤0.0006 Δu'v'.
+macOS colour-manages correctly and the panel tracks it. §14.3's Priority 2 deflation
+is confirmed with numbers: "what the Mac looks like" *is* the sRGB spec, which is
+published and free. Its per-unit, unrecoverable numbers are the ones in the table.
+
+**The LG is roughly three times worse and runs cold and bright.** 906 K above the
+Mac, 48% brighter, and its gray ramp sags to 2.05 at the bottom where the Mac holds
+2.19.
+
+#### §14.6.2 The finding: this panel is not wide gamut, and §13's hypothesis is confirmed
+
+The LG's measured primaries sit far inside what its EDID claims:
+
+| | measured | EDID claims | sRGB spec |
+|---|---|---|---|
+| Red | 0.6494, 0.3409 | 0.680, 0.315 | 0.640, 0.330 |
+| Green | 0.3027, 0.6364 | 0.280, 0.674 | 0.300, 0.600 |
+| Blue | 0.1492, 0.0592 | 0.152, 0.050 | 0.150, 0.060 |
+
+As xy triangle area, against sRGB = 1.00:
+
+- **measured panel — 1.10×**
+- EDID claim — 1.32× (what the §8 matrix assumed)
+- DCI-P3 — 1.36×
+- MacBook, P3-tagged — 1.35×
+
+**This panel is 10% wider than sRGB, not the ~95% DCI-P3 its EDID advertises.**
+§10's "~95% DCI-P3" and every conclusion resting on it were wrong, and the error was
+not small: **EDID overstates the panel's excess over sRGB by 3.3×.** Per primary the
+matrix would over-correct by 3.0× on red, 2.1× on green, and 9.1× on blue.
+
+**That confirms §13's untested over-correction hypothesis, and it explains the whole
+effort.** The §8 matrix was derived from EDID primaries. Feeding it a gamut 3.3×
+wider than the real one makes it pull saturated colours *well inside* sRGB. That is
+exactly what "the clamp read flat next to the Mac" was. The clamp was not
+marginal because gamut mapping is a marginal idea; it was wrong because its input
+was wrong. §7 item 4 ("verify the §8 matrix itself") and §7 item 5 ("re-derive
+whether barely-visible is expected or a bug") both close here: it was a bug, in the
+constants.
+
+It also explains §1's Phase 1 result. Real oversaturation on this panel is small, so
+even a correct correction has little to remove — the payoff was always going to be
+modest, and the version that shipped overshot it in the opposite direction.
+
+**Chrome was not colour-managing, and that was tested rather than assumed.** The
+first read of these numbers looked like a colour-management artifact, since LG red
+landed 0.0026 from Mac red. `measurements/2026-08-16/lg-dp3/01-p3-patches.txt`
+settles it: P3-tagged primaries rendered within **0.0002** of the sRGB-tagged ones,
+an order of magnitude below the noise floor. Under stock niri Chrome clamps
+`color(display-p3)` to sRGB and sends raw codes, so the sRGB run is the native panel
+gamut.
+
+#### §14.6.3 What per-surface colour management is actually worth
+
+The MacBook renders Display P3 to spec (red within 0.0068, green 0.0025, blue
+0.0020) and reaches **1.35× the sRGB area** for tagged content while rendering
+untagged sRGB at ΔE 0.73. Both at once, which is the thing §13 says one fixed CTM
+cannot do.
+
+The blue row of that comparison is the best evidence in the session that the whole
+chain is sound: sRGB and Display P3 share an *identical* blue primary, and the Mac's
+sRGB-tagged and P3-tagged blues differ by 0.0002. A broken pipeline cannot produce
+that by accident.
+
+#### §14.6.4 What to do, in priority order
+
+1. **Fix the white point in the LG's OSD, not in software.** 7237 K against D65's
+   6504 K and the Mac's 6331 K, Δu'v' 0.0109, is the largest single visible
+   difference between the two displays and the one thing the CTM architecturally
+   cannot touch (row sums = 1.0 ⇒ grays pass through). Picture → Color Adjust →
+   Color Temp → User, with `dispcal`'s interactive adjustment mode as the guide.
+   §14.4 called this out before there were numbers; there are numbers now.
+2. **Bring the brightness down** to somewhere near the Mac's 69.8 cd/m² if matching
+   is the goal. It is currently 103.2. `ddcutil` is not installed, so this is an OSD
+   knob or a new module.
+3. **Do not resurrect the clamp with the §8 matrix.** It is built on primaries that
+   overstate this panel by 3.3× and will over-correct by roughly that much. If the
+   clamp is ever revived, re-derive the matrix from the measured primaries in
+   §14.6.2. The graduated `clamp-25/50/75` idea from §13 is now unnecessary: the
+   right strength is computable rather than eyeballed, and it is roughly a third of
+   what shipped.
+4. **Reconsider whether the clamp is worth reviving at all.** At 1.10× sRGB the
+   oversaturation being corrected is small, and §13's objection stands unchanged:
+   one fixed CTM still cannot keep wide-gamut content while fixing sRGB content.
+   Waiting for `color-management-v1` in niri remains the right call, and the
+   argument for waiting is now stronger, not weaker.
+5. **Source a spectral correction before any of this is treated as absolute**
+   (§14.2b). The relative findings above survive it; the absolute white point does
+   not.
