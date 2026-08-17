@@ -1,0 +1,7 @@
+# Raw terminal dialogue from spotread, written beside each log by the capture
+# scripts. Kept on disk because it is the first thing to read when a run
+# misbehaves, untracked because it is ~21k of repeated instrument menu per run
+# and carries no number the .txt does not already have.
+*.spotread-log
+
+__pycache__/
