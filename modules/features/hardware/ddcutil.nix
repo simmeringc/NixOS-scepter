@@ -21,8 +21,7 @@
       cfg = config.my.hardware.ddcutil;
     in
     {
-      options.my.hardware.ddcutil.enable =
-        lib.mkEnableOption "ddcutil (DDC/CI monitor control over I2C)";
+      options.my.hardware.ddcutil.enable = lib.mkEnableOption "ddcutil (DDC/CI monitor control over I2C)";
 
       config = lib.mkIf cfg.enable {
         hardware.i2c.enable = true;

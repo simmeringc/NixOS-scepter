@@ -65,6 +65,7 @@
       ...
     }:
     lib.mkIf ((osConfig.my.desktop.environment or "gnome") == "niri") {
-      xdg.configFile."noctalia/tray".source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-tray-order/state";
+      xdg.configFile."noctalia/tray".source =
+        config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-tray-order/state";
     };
 }
