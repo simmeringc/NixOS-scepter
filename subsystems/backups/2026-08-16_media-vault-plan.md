@@ -3,7 +3,9 @@
 _Snapshot: 2026-08-16. Status: PLANNED. No code, and nothing written to the disk. Amends
 the Tier 2 direction in `2026-08-08_backup-encryption-plan.md`: the media library becomes
 local-first on an encrypted disk, with B2 as its copy rather than its home. Tier 1 is
-untouched. Next action: M1, which is destructive and wants the operator present._
+untouched. The stack is settled: LUKS2 + btrfs, with VeraCrypt over exFAT considered and
+rejected (see the alternatives). The one open item is the `media` vs `library` naming, due
+at M2. Next action: M1, which is destructive and wants the operator present._
 
 ## What it holds
 
@@ -92,6 +94,13 @@ answers to that row are the offsite copy (M4) and the header backup, not encrypt
 
 GPT → one partition → LUKS2 → btrfs → `/vault`.
 
+Two independent layers rather than one encrypting filesystem, which is the normal Linux
+arrangement and is load-bearing here. LUKS operates on blocks and does not know files
+exist, so it scrambles directory names, the extent tree and the free-space map without
+having to be told they are sensitive. btrfs sits above it and never sees ciphertext. The
+practical consequence for this plan: the choice of filesystem and the choice of encryption
+are separable, so swapping one later does not disturb the other.
+
 ### Why btrfs and not ext4
 
 For a *long-term* archive the failure that actually happens is not a dead disk. It is one
@@ -119,10 +128,34 @@ mainline kernel.
 Two keyslots, each there for a different reason:
 
 - **Slot 0, a passphrase**, stored in Bitwarden beside the other three absolutes. This is
-  what makes the disk openable on any Linux machine over a cable or a dock. It is never
+  what makes the disk openable on any **Linux** machine over a cable or a dock. It is never
   typed on this machine in normal use.
 - **Slot 1, a keyfile**, delivered by sops-nix under `/run/secrets/`. This is what makes
   the mount silent here.
+
+### Reading this disk without this machine
+
+State the limit exactly, because "portable" oversells it. **LUKS + btrfs is a Linux-only
+format in practice.** Neither Windows nor macOS can open it by typing a password:
+
+| | Plug in and unlock? |
+|---|---|
+| Linux | yes, `cryptsetup open` then mount. Any distro, any live USB |
+| Windows | no. WSL2 with the physical disk passed through, cryptsetup inside it |
+| macOS | no LUKS and no working btrfs driver. A Linux VM under QEMU, disk passed in |
+
+Both workarounds are real and documented, but they are "run a Linux VM", not "enter
+password". Decided 2026-08-16 to accept this, on two grounds:
+
+1. **The cross-platform copy is B2, not the disk.** `rclone` has native macOS and Windows
+   builds, so recovery onto foreign hardware is a download with the crypt password, no
+   Linux involved. In most scenarios where this machine is gone (fire, theft, travel) the
+   disk is gone with it, and B2 is the only copy that matters anyway.
+2. **A Linux live USB in a drawer** covers the remaining case on any x86 machine. Keep one
+   made. This is the whole mitigation, and it costs ten minutes once.
+
+The case this genuinely fails is handing the physical disk to a Mac user. Copy the files
+onto something else first; do not redesign the archive around it.
 
 Everything references the LUKS **UUID**, never `/dev/sda`. Kernel names are enumeration
 order, and the whole point of this disk is that it moves.
@@ -276,7 +309,9 @@ for doing it before the migration rather than after.
 **M1 (format, destructive, operator present):** wipe the GPT, one partition, `luksFormat`
 (LUKS2, argon2id), passphrase into Bitwarden, `mkfs.btrfs`, create the subvolume. Then
 immediately `luksHeaderBackup`, stored beside the age key. Nothing proceeds until that
-backup exists.
+backup exists. Also write a Linux live USB and put it in a drawer: it is the entire
+mitigation for the Linux-only limit above, and the moment to make one is before it is
+needed rather than after.
 
 **M2 (declare):** `modules/features/services/media-vault.nix` exposing
 `my.services.mediaVault.*`: the sops keyfile secret, the crypttab entry, the `fileSystems`
@@ -302,6 +337,17 @@ accepted risk above is the actual posture rather than a hypothetical.
 - **ext4 inside LUKS.** Simpler, one less thing to know, and fine for everything except
   the failure this disk will actually see. Silent bitrot on a decade-old archive is the
   case being designed for, and ext4 cannot detect it.
+- **VeraCrypt over exFAT.** The only arrangement that is both encrypted and openable by
+  typing a password on Windows and macOS, which is a real advantage and the reason this
+  was seriously considered on 2026-08-16 rather than dismissed. Rejected because keeping
+  that property forces exFAT inside, and exFAT gives up the three things this disk is being
+  built for: no checksums (so bitrot stays silent, which is the whole point of the
+  filesystem choice above), no journaling (a yanked cable can corrupt the filesystem), and
+  no real permissions. Secondary: VeraCrypt is an independent project rather than kernel
+  code, which is a worse bet for something intended to stay readable for a decade, and it
+  integrates poorly with crypttab and sops. Encryption speed is *not* a factor either way;
+  the platters are the bottleneck on an SMR disk. The trade was rare inconvenience against
+  rare silent data loss, and the inconvenience won.
 - **Use this disk as the offline ciphertext copy** (what 08-08 specified). Still coherent,
   and strictly the safer arrangement, because the copy then lives on a disk that is
   normally unplugged. Rejected because a ciphertext mirror is not browsable: it is a safety
