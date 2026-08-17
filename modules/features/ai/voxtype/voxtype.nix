@@ -203,8 +203,9 @@
       # exists only so niri swallows the keystroke, otherwise the app would ALSO receive a
       # bare Space and dictating in a game would make the character jump.
       #
-      # Scoped edits only: [audio.feedback] and [osd] also say `enabled = true` and must
-      # stay on. Generated from config.toml at BUILD time, so unlike the live out-of-store
+      # Scoped edits only: [audio.feedback] and [osd] carry `enabled` lines of their own
+      # that must pass through untouched (feedback is deliberately off, osd on).
+      # Generated from config.toml at BUILD time, so unlike the live out-of-store
       # config it needs a rebuild to pick up edits; the daemon reads its config once at
       # startup anyway.
       fullscreenConfig = pkgs.runCommand "voxtype-fullscreen.toml" { } ''
