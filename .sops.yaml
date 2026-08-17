@@ -4,7 +4,8 @@
 # ~simmeringc/.config/sops/age/keys.txt and in Bitwarden, never in this repo.
 # The key is standalone (not derived from the SSH host key) so the Phase 3
 # disko/LUKS reinstall cannot invalidate the secrets that guard the backups.
-# See modules/features/security/sops.nix and docs/backups/backup-encryption-plan_08-08-26.md.
+# See modules/features/security/sops.nix and
+# subsystems/backups/2026-08-08_backup-encryption-plan.md.
 #
 # To add a machine later: append its age public key here, then run
 # `sops updatekeys secrets/secrets.yaml` so existing files re-encrypt to both.
