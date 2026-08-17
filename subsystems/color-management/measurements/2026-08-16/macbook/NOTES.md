@@ -48,6 +48,18 @@ black, gray ramp 0–100% in 10s, ColorChecker CC01–CC24.
 | `04-srgb-repeat.txt` | off | ~45% | dark | Same conditions, sensor re-seated. The noise-floor check. |
 | `05-truetone.txt` | **on** | ~45% | **normal working light** | The lived condition. |
 | `06-truetone-bright.txt` | **on** | **~75%** | normal working light | Brightness sweep. |
+| `01-p3-patches.txt` | off | **~60%, see below** | dark | **The P3 set**, 9 patches, `patch-display-p3.html`. |
+
+**`01` was taken at a higher brightness than intended.** It was meant to match
+`00` at ~45%, and its white measured 143.2 cd/m² against `00`'s 69.8, so the
+slider was left somewhere near 60%. **This costs nothing and no redo is needed**,
+for two reasons established earlier in the session: brightness on this panel is
+chromatically neutral (`05`→`06` moved luminance 328% and the white point
+Δu'v' 0.0002), so every chromaticity in `01` is valid; and P3 white and sRGB
+white are both simply display white, so `01`'s white luminance was never going to
+carry information `00`'s did not. The P3 set's entire value is in the
+chromaticities of its primaries and secondaries, and those are unaffected.
+True Tone was confirmed off: `01`'s white sits Δu'v' 0.0005 from `00`'s.
 
 `00` was taken one Enter at a time; `04` onward used `../../tools/measure-paced.py`,
 which fires the meter itself and is why the later runs exist at all.
