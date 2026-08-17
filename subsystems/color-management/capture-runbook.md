@@ -12,41 +12,65 @@ hand. Nothing gets installed on the Mac.
 
 ---
 
-## 0. The meter test — do this first, inside the return window
+## 0. The meter test — **PASSED 2026-08-16**
 
-Blocking, and it has never been run: as of writing the meter has not been plugged in.
-Everything below assumes it passes.
+Kept for re-running after a driver or nixpkgs bump. The verdict and what it settled are
+in `2026-07-05_srgb-clamp-results.md` §14.2b.
 
 ```
 for d in /sys/bus/usb/devices/*/idVendor; do
   printf '%s:%s\n' "$(cat "$d")" "$(cat "${d%idVendor}idProduct")"
 done | grep 0765
-spotread -e
+spotread -\? 2>&1 | grep -A6 -- '-c listno'
 ```
 
 `lsusb` is not installed on this host; the sysfs loop above is the substitute.
 
-| Result | Meaning | Action |
-|---|---|---|
-| no `0765:` line | dead unit or USB-C adapter fault | try another port/cable, then return |
-| `0765:` present, any product ID | udev rule matches the **vendor**, so the PID does not matter | **pass** — record the real pair in §14.2 |
-| enumerates, `spotread` says "Don't know unlock code" or hangs at instrument setup | protocol-level, not fixable downstream | return; hunt a used CCDIS3 |
+Expected: `0765:5020`, and Argyll listing port 1 as
+`X-Rite i1 DisplayPro, ColorMunki Display`. The Display Pro HL is an i1d3 down to the
+product ID, so the unlock code works and no overlay bump to Argyll 3.5.0 is needed. If it
+instead says "Don't know unlock code" or hangs at instrument setup, that is
+protocol-level and not fixable downstream.
 
-The middle row is the expected outcome. Record the actual product ID in
-`2026-07-05_srgb-clamp-results.md` §14.2, which currently carries `5020` as an
-unconfirmed guess.
+## 0a. Spectral corrections — do this before the session
 
-**Then check the display types**, which only exist once the instrument is attached:
+**The display types are generic-only**, confirmed with the meter attached:
 
 ```
-spotread -\? 2>&1 | grep -A20 ' -y '
+$ spotread -\? 2>&1 | grep -A20 -- ' -y '
+ -y n|l    i1D3: Non-Refresh display [Default,CB1]
+    r|c    i1D3: Refresh display [CB2]
 ```
 
-ArgyllCMS 3.4.1 ships **no** `.ccss`/`.ccmx` correction files, so the only spectral
-corrections available are the ones stored in the meter's own firmware and enumerated
-here. Pick the closest class per panel — mini-LED/OLED-ish for the MacBook, white-LED
-IPS for the LG. If the list comes back generic-only, note it: an uncorrected colorimeter
-sits ΔE 2–3 off on white, the same size as the effect being chased.
+`-Y y` (read even the slow serial-specific types off the instrument) adds nothing, and
+nixpkgs' argyllcms ships **zero** `.ccss`/`.ccmx` files. So there is no mini-LED type, no
+OLED type, no wide-gamut-LCD type. Nothing that matches either panel being measured.
+
+An uncorrected colorimeter sits ΔE 2–3 off on white, the same size as the effect being
+chased. Worse here than that sounds: the two panels are different classes (wide-gamut IPS
+vs mini-LED), so the errors do not cancel and the LG-vs-Mac comparison carries the
+*difference of two different* errors. That comparison is the whole deliverable.
+
+Install the vendor spectral sets first. `oeminst` ships in the same package and is on
+`PATH`; it translates X-Rite's `.edr` files into `.ccss` where Argyll finds them, taking
+either loose `.edr` files or the manufacturer's `setup.exe`/`.dll` directly. The set
+lives inside the i1Profiler / Calibrite PROFILER installer.
+
+```
+oeminst -n <installer>                      # dry run: show what it finds, install nothing
+oeminst    <installer>                      # install
+spotread -\? 2>&1 | grep -A20 -- ' -y '     # confirm the new types appear
+```
+
+Then pick the closest type per panel and **record which one** in each `NOTES.md`.
+
+**Why before and not after:** a `.ccmx` is a 3×3 on XYZ, so it could be applied to logged
+readings retroactively. A `.ccss` changes how sensor counts become XYZ in the first place
+and cannot. The Mac ships once and the readings are unrepeatable, so an uncorrected
+capture risks being permanently uncorrectable.
+
+If the vendor sets cannot be obtained in time, measure with `-y l` on both panels, say so
+loudly in `NOTES.md`, and treat the absolute numbers as provisional.
 
 ---
 
@@ -108,7 +132,7 @@ mkdir -p ~/nixos/subsystems/color-management/measurements/$(date +%F)/{lg-dp3,ma
 spotread -e -x -y <type> <session-dir>/<display>/00-srgb-patches.txt
 ```
 
-`-e` emissive absolute, `-x` Yxy output, `-y` the display type from §0. Press Enter per
+`-e` emissive absolute, `-x` Yxy output, `-y` the display type from §0a. Press Enter per
 reading; advance the patch on the display first.
 
 Patch order is the page's own order, which follows §14.3: white → primaries → secondaries

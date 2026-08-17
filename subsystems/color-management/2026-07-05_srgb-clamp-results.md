@@ -757,6 +757,52 @@ Still untested at the time of writing: the meter has not been plugged in, so `ls
 shows no `0765` device and nothing above the udev layer is proven. The return-window test
 is the next action.
 
+#### §14.2b The meter test, run 2026-08-16: PASSED, keep the unit
+
+Plugged in for the first time. All three of §14.2's uncertainties are now settled.
+
+**It enumerates as `0765:5020`** — `X-Rite, Inc. / i1Display3`. That is the *exact* pair
+Argyll's own `55-Argyll.rules` whitelists, so the Display Pro HL is an i1d3 down to the
+product ID and the §14.2 guess was right. The vendor-wide rule in
+`60-argyllcms-colorimeter.rules` was belt-and-braces, not a rescue. It stays anyway: it
+costs nothing and it is why a future meter needs no code change.
+
+**The unlock code works.** ArgyllCMS 3.4.1 opens the instrument, identifies it, and lists
+it as port 1, `X-Rite i1 DisplayPro, ColorMunki Display`. The §14.2 failure row ("Don't
+know unlock code" / hangs at instrument setup) did not fire, which is the outcome the
+whole forum-grade-evidence worry was about. No overlay bump to 3.5.0 is needed.
+
+**But the spectral corrections are missing, and this is a real problem.** `-y` offers
+exactly two types:
+
+```
+-y n|l    i1D3: Non-Refresh display [Default,CB1]
+   r|c    i1D3: Refresh display [CB2]
+```
+
+That is the bare generic fallback list. `-Y y` (read even the slow serial-specific types
+off the instrument) adds nothing, and nixpkgs' argyllcms ships **zero** `.ccss`/`.ccmx`
+files. So there is no mini-LED type, no OLED type, no wide-gamut-LCD type — nothing that
+matches either panel actually being measured.
+
+This is precisely the ΔE 2–3 that §14.3 warns is "the same magnitude as the difference
+this whole effort is chasing", and it lands worse here than the warning implies. The
+errors do **not** cancel in the LG-vs-Mac comparison, because the two panels have
+different emission spectra (wide-gamut IPS vs mini-LED), so the comparison carries the
+*difference of two different errors*. The comparison is the entire deliverable.
+
+**The fix is `oeminst`, which ships in the same package and is on `PATH`.** It translates
+X-Rite's `.edr` spectral sample files into `.ccss` and installs them where Argyll finds
+them, taking either the loose `.edr` files or the manufacturer's `setup.exe`/`.dll`
+directly. The `.edr` set lives inside the i1Profiler / Calibrite PROFILER installer.
+`ccxxmake` is also present for rolling our own from a spectrometer, which we do not have.
+
+**Sequencing consequence: get the corrections before the session, not after.** A `.ccmx`
+is a 3×3 applied to XYZ, so it could be applied to logged readings retroactively. A
+`.ccss` changes how sensor counts become XYZ in the first place and **cannot**. Since the
+Mac ships once and the readings are unrepeatable, an uncorrected capture risks being
+permanently uncorrectable. Corrections first.
+
 ### §14.3 Revised objective (this replaces §12's plan)
 
 §12's plan assumed the goal was **absolute sRGB accuracy** and that clamp validation was
