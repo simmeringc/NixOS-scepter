@@ -11,11 +11,12 @@ rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 
 ## Writing style
 
-Voice and personality are defined in `SOUL.md`, which sits beside this file in the
-nixos repo. It is imported below by absolute path (no symlink or rebuild involved), so
-edits to it are live too; commit them like edits to this file.
-
-@~/nixos/modules/features/ai/claude/SOUL.md
+Voice, communication patterns and operational boundaries are defined in
+`sr-opus-5-system-prompt.md`,
+which sits beside this file in the nixos repo. It is not imported here: the `clauded` alias
+passes it to `--append-system-prompt-file`, so it lands in the system prompt rather than in
+context (`modules/features/dev/shell/zsh.nix`). Edits to it are live, and apply to the next
+`clauded` session. Commit them like edits to this file. Plain `claude` does not load it.
 
 ## Working style
 
@@ -171,15 +172,10 @@ consistent across projects.
 
 ## Slash commands
 
-My own shorthand commands live at `~/.claude/commands/<name>.md`, the basename being what I
-type. Each is a canned follow-up instruction, aimed at the response you just gave:
-
-| Command | Means |
-| --- | --- |
-| `/scr` | Simplify, compress, and repeat your response. |
-| `/eli` | Explain this like I'm 18. Simplify. Shorten. |
-| `/foc` | Focus on what matters most. Boil it down to the one thing. |
-| `/ref` | Rewrite your response with reference points. |
+`/scr`, `/eli`, `/foc` and `/ref` are the typed form of the four aliases in
+`sr-opus-5-system-prompt.md` §4, which holds their canonical wording. Each is one file at
+`~/.claude/commands/<name>.md`: the basename is what I type, the body is that expansion.
+Change one and change the other, so the two never drift apart.
 
 They are managed by Home Manager from `modules/features/ai/claude/commands/` as a single
 out-of-store symlink of the whole directory, so editing a command *and adding a new one* are
