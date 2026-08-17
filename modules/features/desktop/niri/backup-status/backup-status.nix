@@ -1,6 +1,6 @@
 # Backup-status bar widget: a first-party Noctalia plugin (plugin/ beside this file)
-# putting ambient backup health in the bar: restic last-run age + rclone media mount
-# state, polled from systemd every 60s, click opens the Backrest dashboard
+# putting ambient backup health in the bar: last-run age and result for each restic
+# job (documents, home, library), polled from systemd every 60s, click opens Backrest
 # (services/backrest.nix, localhost:9898). Degrades gracefully while the backup layer
 # is scaffolded-disabled (shows a dim "off", never an error), so it ships enabled with
 # the niri desktop rather than waiting on Phase 0. See

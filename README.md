@@ -119,13 +119,13 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
-│   ├── backups/               #   restic + rclone-crypt design (staged, see §7)
+│   ├── backups/               #   restic design: three repos, one bucket (staged, §7)
 │   ├── adjutant/              #   the resident system AI (planned)
 │   └── typography/            #   font substitution (partly done)
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
-│   └── secrets.yaml           # backup-layer credentials (restic/rclone/B2); edit with `sops secrets/secrets.yaml`
+│   └── secrets.yaml           # backup-layer credentials (restic repo password + B2 key); edit with `sops secrets/secrets.yaml`
 │
 ├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
 │   └── nixos.nix              # this machine's scan; do not edit by hand
@@ -161,7 +161,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── ai/                # buzz, grok-bot, grok-build, claude/, voxtype/
 │   │   ├── network/           # tailscale, mosh, syncthing
-│   │   ├── services/          # self-hosted: immich, restic, rclone-media, backrest
+│   │   ├── services/          # self-hosted: immich, restic, backrest
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
@@ -772,7 +772,7 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    declarative partitioning and *proves* the config is truly reproducible.
 4. **Secrets (`sops-nix`). LANDED 2026-08-08, deliberately ahead of step 3**, with a
    standalone age key instead of one derived from the SSH host key: the backup layer
-   (restic + rclone, `subsystems/backups/2026-08-08_backup-encryption-plan.md`) needs credentials
+   (restic, `subsystems/backups/2026-08-08_backup-encryption-plan.md`) needs credentials
    *before* the step 3 disk wipe, and the key guarding the backups must survive that
    reinstall (a host-key-derived key would not).
 5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
@@ -969,11 +969,14 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-15_niri-session-restore.md`: the session across a reboot and reopening a closed
     window; what Wayland cannot restore, and the sizing and matching traps.
 - `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
-  - `2026-08-08_backup-encryption-plan.md`: the two-tier design (restic + rclone-crypt to
-    B2) and the phase order. Staged; see §7. Amended 2026-08-16 where Tier 2 changed.
+  - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
+    Staged; see §7. Amended twice on 2026-08-16: Tier 2 went local-first, and then restic
+    became the only tool. Carries the measurements that decided it (an 11.1 GB mbox, an
+    88 GB home) and the two unenforced properties the design rests on.
   - `2026-08-16_media-vault-plan.md`: the media vault, a LUKS + btrfs disk at `/vault` that
     makes Tier 2 local-first. Planned, no code. Carries the SMR rule (never a restic repo
-    on that disk) and why `fileSystems.<name>.encrypted` is the wrong option for it.
+    on that disk), why `fileSystems.<name>.encrypted` is the wrong option for it, and the
+    never-prune rule for the `library` repo.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what

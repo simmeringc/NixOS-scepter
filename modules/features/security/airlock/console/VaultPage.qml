@@ -57,13 +57,8 @@ Flickable {
         k: "Dashboard"
         v: (bak.backrest || {}).load === "not-found" ? "not installed" : ((bak.backrest || {}).active || "unknown")
       }
-      KVRow {
-        k: "Cloud media"
-        v: (bak.rclone_media || {}).load === "not-found" ? "not mounted yet" : ((bak.rclone_media || {}).active || "unknown")
-      }
-
       Text {
-        text: "This layer is written and wired but switched off, waiting on cloud credentials. Create the storage buckets, add the credentials to the encrypted secrets file, then turn the two toggles on."
+        text: "This layer is written and wired but switched off, waiting on cloud credentials. Create the storage bucket, add the credentials to the encrypted secrets file, then turn the toggle on. The media library row stays unscheduled until the vault drive is set up."
         color: Theme.warn
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap

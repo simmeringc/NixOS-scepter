@@ -6,7 +6,7 @@
   "author": "simmeringc",
   "license": "MIT",
   "repository": "https://github.com/simmeringc/NixOS-scepter",
-  "description": "Bar-level health for the backup layer: restic last-run age, rclone media mount state. Click opens the Backrest dashboard (localhost:9898).",
+  "description": "Bar-level health for the backup layer: last-run age and result for each restic job. Click opens the Backrest dashboard (localhost:9898).",
   "tags": [
     "System"
   ],

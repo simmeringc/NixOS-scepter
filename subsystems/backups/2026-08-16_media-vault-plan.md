@@ -4,8 +4,11 @@ _Snapshot: 2026-08-16. Status: PLANNED. No code, and nothing written to the disk
 the Tier 2 direction in `2026-08-08_backup-encryption-plan.md`: the media library becomes
 local-first on an encrypted disk, with B2 as its copy rather than its home. Tier 1 is
 untouched. The stack is settled: LUKS2 + btrfs, with VeraCrypt over exFAT considered and
-rejected (see the alternatives). The one open item is the `media` vs `library` naming, due
-at M2. Next action: M1, which is destructive and wants the operator present._
+rejected (see the alternatives). Backed up by **restic**, not rclone: this document
+specified `rclone sync` in its first draft and reversed the same day, once it was clear the
+vault had removed the only job rclone did that restic cannot. rclone is gone from the config
+entirely. The one open item is the `media` vs `library` naming, due at M2. Next action: M1,
+which is destructive and wants the operator present._
 
 ## What it holds
 
@@ -210,14 +213,12 @@ Convert it to a bind mount and that happens silently, on the next nightly run, w
 error. Anyone touching this: the guard is the symlink. `restic.nix` carries the same
 warning at both the exclude list and the header.
 
-**Open decision, settle at M2: `media` or `library`.** `~/media` is the name the 08-08
-plan reserved, that `restic.nix` excludes by literal path, and that `rclone-media.nix`
-bookmarks in Thunar. It is also now wrong, because the drive holds any finished file type
-rather than video. Renaming to `~/library` costs three edits (the restic exclude, the
-Thunar bookmark, the module filename) and is free today, because both modules are
-scaffolded-disabled and neither has ever run. It stops being free the moment the first
-backup uploads under the old name. Recommendation: rename at M2, before M4 uploads
-anything.
+**Open decision, settle at M2: `media` or `library`.** `~/media` is the name the 08-08 plan
+reserved. It is now wrong, because the drive holds any finished file type rather than
+video. The rename got cheaper on 2026-08-16, not more expensive: `rclone-media.nix` was
+deleted and the restic exclude list was emptied, so nothing references the path by name any
+more. It is now a choice of what to call the symlink and the mount, made once, before M4
+uploads anything under either name. Recommendation: `library`.
 
 ## Health
 
@@ -231,72 +232,83 @@ Two timers this disk needs and the config does not have today:
 
 ## What backs it up
 
-`rclone sync` through the existing `crypt` remote into the B2 media bucket, which is the
-tool `rclone-media.nix` is already built around. What changes is direction: that module
-mounts the bucket today, and would instead push to it.
+**restic, to a third repository named `library`, daily.** Set `my.services.restic.libraryPath`
+to this mount and the job appears; leave it null and it does not exist, because restic
+fails a job whose path is absent.
 
-Not restic, for the reason the 08-08 plan already records under "restic for everything":
-dedup buys nothing on already-compressed files, snapshots of a write-once library are
-noise, and **prune is designed to delete old snapshots**, which on an archive means the
-backup expires on a schedule. Delete a file locally, fail to notice for a year, and prune
-eventually ages out the last snapshot holding it. A local primary does not change that
-argument.
+This reversed on 2026-08-16, after the first draft of this document specified `rclone sync`.
+The reasoning that changed: rclone earned the media tier by *mounting* the bucket, which
+restic cannot do. The vault deleted that job. Once the library is a local disk, the only
+task left is copying files to B2, and the plan was still carrying a second tool, a second
+bucket, a second credential and a third absolute password to do what restic already did for
+everything else. The full argument is in the 08-08 plan's alternatives.
 
-To be exact about the scope of the SMR rule, because it is easy to over-read: it forbids a
-restic *repository living on this disk*, where prune's random rewrites would crawl. It says
-nothing about restic reading *from* this disk to a remote repo, which is sequential and
-fine. The reasons against that are the ones above, not the hardware.
+**The library repo is never pruned.** Empty `pruneOpts`, which makes the nixpkgs module emit
+no `forget` command at all (verified against the generated unit, not just the option). That
+is what makes it an archive: a file that was ever backed up stays recoverable, even if the
+local original is deleted and years pass. It is also the single most dangerous line in the
+module to tidy up, so it is commented at the site.
 
-The trade-off this accepts, plainly: **a mirror propagates damage.** Corrupt or delete a
-file here and the next sync pushes that to B2, where restic would have kept last month's
-copy. Three things cover it, and all three must actually be in place: the 30-day
-keep-hidden-versions lifecycle rule on the bucket, the btrfs scrub that catches corruption
-*before* a sync carries it, and the rule that anything irreplaceable belongs in Tier 1
-instead.
+Verification uses `--read-data-subset=1/12` monthly rather than a percentage, so a rotating
+twelfth covers the whole repo across a year without one night pulling hundreds of gigabytes.
+
+To be exact about the SMR rule, because it is easy to over-read: it forbids a restic
+*repository living on this disk*, where prune's random rewrites would crawl. It says nothing
+about restic reading *from* this disk to a remote repo, which is sequential and fine. The
+repo lives in B2, so the rule is satisfied.
+
+**What this closed.** The `rclone sync` design accepted a real risk: a mirror propagates
+damage, so corrupting or deleting a file here would push that to B2 within a day, leaving
+only B2's 30-day hidden-version window to catch it. Snapshots remove the window entirely.
+That, not tool-count tidiness, is why the change was worth making.
 
 ### The encryption chain, end to end
 
-Three independent layers, three different keys, and no plaintext ever leaves the machine:
+Three independent layers, and no plaintext ever leaves the machine:
 
 | Where | By what | Key held by |
 |---|---|---|
 | At rest on the disk | LUKS2 | sops keyfile here, passphrase in Bitwarden |
 | In transit to B2 | TLS | n/a |
-| At rest in B2 | rclone crypt (NaCl secretbox) | the crypt password, Bitwarden only |
+| At rest in B2 | restic AES-256 + Poly1305 | the repo password, Bitwarden only |
 
-`rclone crypt` encrypts **client-side**, before upload, and covers filenames and directory
-names as well as contents. Backblaze stores ciphertext it cannot read, which is the same
-guarantee restic gives Tier 1 with a different cipher.
+restic encrypts **client-side**, before upload, and covers file contents, names, paths and
+tree structure. Backblaze stores ciphertext it cannot read.
 
-What it does not conceal: approximate file sizes, file counts, and the shape of the
-directory tree. Names and contents are hidden, structure is not. Irrelevant for a library,
-worth knowing rather than assuming.
+What it does not conceal: the approximate total size and the shape of the upload over time.
+Names, contents and directory structure are all hidden, which is slightly stronger than the
+`rclone crypt` arrangement this replaced, since restic hides the tree as well.
 
-Consequence worth stating once: the bucket is browsable only through `rclone` with the
-config. The B2 web console shows encrypted names. And the crypt password has no recovery
-path, so losing it makes the offsite copy permanently unreadable. That is the design
-working, not a flaw, but it makes the password exactly as valuable as the library.
+Two consequences worth stating once. The repo is browsable through `restic mount` or
+Backrest, not by looking at the bucket; the B2 console shows opaque pack files. And the
+repo password has no recovery path, so losing it makes the offsite copy permanently
+unreadable. That is the design working, not a flaw, but it makes the password exactly as
+valuable as the library. It is now shared with the Tier 1 repos, so there is one such
+password rather than two.
 
-Media arriving from outside goes through `airlock ingest` before it lands here. That door
-is already built.
+Files arriving from outside go through `airlock ingest` before they land here. That door is
+already built.
 
 ## What protects what (and the accepted risk)
 
 | Failure | Covered by |
 |---|---|
 | Windows reading, indexing, or encrypting the library | LUKS; no driver exists on that side |
-| Disk death, theft, fire | the B2 media bucket (M4) |
-| Silent bitrot | btrfs checksums + monthly scrub, then per-file restore from B2 |
+| Disk death, theft, fire | the `library` restic repo in B2 (M4) |
+| Silent bitrot | btrfs checksums + monthly scrub, then per-file restore from the repo |
 | Mechanical failure with warning | smartd self-tests |
-| Fat-fingered delete | B2 30-day keep-hidden-versions lifecycle rule |
-| Windows wiping the partition table | the B2 copy. LUKS does not help here |
+| Fat-fingered delete, noticed at any time | restic snapshots, kept forever, never pruned |
+| Windows wiping the partition table | the B2 repo. LUKS does not help here |
 | LUKS header corruption | the header backup, and nothing else |
 
-**Accepted residual risk, on the record:** between M1 and M4 the library is a single copy
-on a single SMR disk with nothing offsite. That window must stay short, and nothing
+**Accepted residual risk, on the record:** between M1 and M4 the library is a single copy on
+a single SMR disk with nothing offsite. That window must stay short, and nothing
 irreplaceable should leave the Mac or Dropbox until M4 has completed *and* been
-restore-tested. Tier 2 damage unnoticed past the 30-day lifecycle window remains
-unrecoverable, unchanged from 08-08.
+restore-tested.
+
+The 30-day-window risk this document originally carried is **gone**, not accepted. It was a
+property of mirroring, and there is no mirror any more: a file that was ever snapshotted
+stays recoverable indefinitely, because the library repo is never pruned.
 
 ## Cost
 
@@ -325,12 +337,19 @@ entry, and the scrub timer, with `smartd` alongside. Host toggle in
 `modules/hosts/nixos.nix`. Verify by rebooting twice, once with the disk attached and once
 with it detached; the detached boot is what catches a missing `nofail`.
 
-**M3 (fill):** the 08-08 Phase 2 migration, redirected. Bulk video lands on `/vault/media`
-instead of being uploaded to the bucket, and arrives through `airlock ingest`.
+**M3 (fill):** the 08-08 Phase 2 migration, redirected. Finished files land on the vault
+instead of being uploaded to a bucket, and arrive through `airlock ingest`.
 
-**M4 (copy it offsite):** needs the 08-08 Phase 0 B2 credentials. Rewire `rclone-media.nix`
-from mount to sync, run the first full upload, then **restore-test one file out of the
-bucket**. Same rule as Tier 1: it is not a backup until a restore has succeeded.
+**M4 (copy it offsite):** needs the 08-08 Phase 0 B2 credentials. Set
+`my.services.restic.libraryPath` to the mount, which is the entire wiring — the job, its
+timer and its verify timer all follow from that one option. Run the first upload, then
+**restore-test one file out of the repo**. Same rule as Tier 1: it is not a backup until a
+restore has succeeded.
+
+Check one thing explicitly at M4, because it is the failure that would not announce itself:
+confirm `systemctl cat restic-backups-library.service` contains **no `forget`**. An empty
+`pruneOpts` is what guarantees that, and this is the moment to see it with your own eyes
+rather than trust the option.
 
 M4 is the phase where the library stops being one disk away from gone. Until it lands, the
 accepted risk above is the actual posture rather than a hypothetical.
