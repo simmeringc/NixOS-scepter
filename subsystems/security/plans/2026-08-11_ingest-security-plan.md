@@ -186,9 +186,12 @@ delivers the supply chain in one truckload.
    because agents range over `$HOME` in this workflow and this repo is public. The
    tool is already in the repo: gitleaks, armed as a pre-commit hook by `dev/git.nix`.
    It just needs pointing at the corpus instead of the diff.
-3. **Automatic parsers.** Land files where tumbler thumbnails them, Immich ingests
-   them, or Syncthing replicates them, and untrusted media hits image and video
-   parsers with no decision from me. This is the one scenario where an ordinary
+3. **Automatic parsers.** Land files where Dolphin's thumbnailers render them, Baloo
+   indexes them, Immich ingests them, or Syncthing replicates them, and untrusted media
+   hits image and video parsers with no decision from me. The thumbnailer named here was
+   tumbler until the Thunar -> Dolphin swap; the KIO equivalents (`kio-extras`,
+   `ffmpegthumbs`, `kdegraphics-thumbnailers`) took the job over unchanged, and Baloo
+   added a second parser that walks `$HOME` on its own schedule rather than on a click. This is the one scenario where an ordinary
    photo is genuinely a risk, and it is entirely a function of *where the file lands*,
    which makes it the cheapest thing on this list to eliminate.
 4. **Carrier malware.** Windows and macOS payloads, inert here, that I would later
@@ -289,8 +292,8 @@ nicety, when a stage can run for an hour.
    removes most of the useless bytes and a large share of the risk before a single
    file exists on this machine, and it is the one control with a negative cost.
 1. **Land cold.** `rsync -a --no-xattrs --no-perms --chmod=D755,F644` over Tailscale
-   into `/var/lib/airlock/ingest/<batch>/`. Outside `$HOME`, so tumbler, Immich,
-   Syncthing, restic, and any agent's default working set never see it. Resumable and
+   into `/var/lib/airlock/ingest/<batch>/`. Outside `$HOME`, so Dolphin's thumbnailers,
+   Baloo, Immich, Syncthing, restic, and any agent's default working set never see it. Resumable and
    checksummable, so an interrupted transfer costs minutes. Wired ethernet, not wifi:
    at gigabit a 400 GB batch is roughly an hour, and wifi turns that into a day.
 2. **Inventory.** Walk the batch and record per entry: BLAKE3 hash, size, mtime,
