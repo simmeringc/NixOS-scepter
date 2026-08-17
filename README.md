@@ -979,6 +979,9 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-10_niri-desktop-performance.md`: desktop-switch latency and idle CPU, with the deferred items.
   - `2026-08-13_gaming-keybind-isolation.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
   - `2026-08-14_niri-workspace-improvements.md`: making lanes deliberate: walk limits and Hyper+N (planned).
+  - `2026-08-17_nvidia-primary-render-plan.md`: moving niri's rendering to the RTX 5080 without
+    losing hard isolation; the measured PCIe copy tax, the vkms constraint, and the
+    parking-output migration that unlocks NVENC. Planned, no code.
 - `subsystems/recovery/` — carrying a desktop session across a reboot. Split out of
   `window-management/` on 2026-08-16 when the first real reboot showed it is its own
   concern. **Turned off**: `my.desktop.niri.sessionRecovery.enable = false`, so every
