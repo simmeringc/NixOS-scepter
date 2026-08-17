@@ -163,7 +163,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── network/           # tailscale, mosh, syncthing
 │   │   ├── services/          # self-hosted: immich, restic, backrest
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
-│   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms (my.hardware.*.enable)
+│   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
 │   │   ├── security/          # sops + the Airlock suite (plans and outputs live in /security)
 │   │   └── storage/           # (planned) disko profiles, impermanence
