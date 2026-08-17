@@ -58,11 +58,15 @@
         # UI, which is where the encoder, bitrate, and output are actually tuned. That is
         # app-managed state per README.md §6.3, so it stays in ~/.config/sunshine.
         #
-        # LANDMINE, and the reason Output Name is a required first-run step: sunshine picks a
-        # capture target by enumerating wl_output and taking the first one. On this host that
-        # is Virtual-1, the 1024x768 vkms output the niri desktops plugin parks windows on
+        # LANDMINE, and the reason a display pick is a required first-run step: sunshine
+        # captures whichever wl_output enumerates first. On this host that is Virtual-1, the
+        # 1024x768 vkms output the niri desktops plugin parks windows on
         # (desktop/niri/niri-desktops/), not the real monitor. Left alone, a client connects
-        # and gets a blank 1024x768 screen. Set Output Name to DP-3 in the web UI.
+        # and gets a blank 1024x768 screen. Fix it in the web UI: Audio/Video, the field
+        # labelled "Display Id" (the output_name key), set to the string DP-3. That field's
+        # help text asks for a number, which is stale X11 boilerplate. The wayland grabber
+        # matches the xdg_output name first and only falls back to an index (wlgrab.cpp), and
+        # a name survives hotplug reordering where an index does not.
         #
         # capSysAdmin is also left off. It exists for sunshine's DRM/KMS capture path, which
         # this host does not take: niri implements wlr-screencopy and linux-dmabuf, so

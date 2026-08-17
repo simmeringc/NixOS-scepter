@@ -832,9 +832,11 @@ tailscale status                  # peers and their 100.x addresses
 # Remote desktop (network/sunshine.nix). Sunshine runs as a user service in the graphical
 # session, so this host must be awake and logged in. Three one-time steps, in this order:
 #   1. Here, in a local browser: https://localhost:47990  (set the web UI login)
-#   2. Same UI, Audio/Video: set Output Name to DP-3. Sunshine otherwise streams the first
-#      wl_output it enumerates, which is the vkms parking output Virtual-1 (a blank 1024x768
-#      screen). This is the single most likely reason a client connects and sees nothing.
+#   2. Same UI, Audio/Video: set "Display Id" (the output_name key) to the string DP-3, not
+#      a number. That field's numeric help text is stale X11 boilerplate; the wayland
+#      grabber matches the xdg_output name first and only falls back to an index. Sunshine
+#      otherwise streams the first wl_output it enumerates, which is the vkms parking output
+#      Virtual-1 (a blank 1024x768 screen), the likeliest reason a client sees nothing.
 #   3. In Moonlight on the client: add this host by its 100.x address, then type the PIN
 #      it shows into the web UI's PIN page.
 # Both machines must be on the tailnet; the ports are closed to the LAN on purpose.
