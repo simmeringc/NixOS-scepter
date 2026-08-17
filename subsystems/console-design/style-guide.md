@@ -1,0 +1,342 @@
+# The console style guide
+
+How the homegrown desktop applications in this repo are built. Undated on purpose: this
+file is edited to match reality rather than superseded, per the dating rule in
+`~/.claude/CLAUDE.md`.
+
+There are two consoles. **Airlock** (`modules/features/security/airlock/console/`) owns the
+security posture. **NixOS Manager** (`modules/features/nixos-management/console/`) owns
+system composition and generations. They are separate applications with separate processes,
+separate CLIs and separate windows. They look like siblings because they follow this
+document, not because they share code.
+
+## 1. The one rule everything else follows
+
+**The CLI is the brain. The GUI is a face.**
+
+Every fact a console displays is a read of `<tool> <subcommand> --json`. Every action a
+console takes spawns the same command a terminal user would type. The QML never computes
+policy, never shells out to a pipeline of its own invention, and never enforces a gate.
+Gates live in the CLI, which asks again in its own terminal.
+
+This is not architectural purity. It buys three specific things:
+
+- The tool works over SSH with no display, which is when you most need it.
+- The GUI cannot develop behavior the CLI lacks, so there is one thing to test.
+- A console that dies loses nothing. State lives in the system, not in the window.
+
+The corollary is that **a new surface starts as a CLI subcommand emitting JSON**, and the
+page is written against that JSON afterward. Never the other way around.
+
+## 2. Application shape
+
+One `FloatingWindow`. Sidebar of pages on the left, content on the right, modal layer above
+both.
+
+```
+ShellRoot
+└── FloatingWindow                      title, implicitWidth/Height, minimumSize
+    ├── Item (focus: true)              keyboard owner, fills the window
+    │   └── Row
+    │       ├── Rectangle  sidebar      brand, page list, liveness footer
+    │       └── Rectangle  content      error bar + Loader for the current page
+    └── ModalLayer                      anchored over everything
+```
+
+The sidebar is `Theme.bgDeep`, the content area is `Theme.bg` with `topLeftRadius:
+Theme.radius`. That single rounded corner is the whole visual join between the two panes.
+Sidebar width 210.
+
+Pages are declared as a list of `{key, label}` on the window and loaded by filename
+convention: key `overview` loads `OverviewPage.qml`. A `Loader` whose `source` is derived
+from `Nav.current`, with an `onStatusChanged` that surfaces a load failure into the error
+bar rather than showing an empty pane.
+
+**Every page is a `Flickable`** with `clip: true`, `boundsBehavior: Flickable.StopAtBounds`
+and `contentHeight: col.implicitHeight + Theme.pad`. Content that fits does not scroll;
+content that does not fit never gets clipped invisibly.
+
+**The one exception: a page whose content is a single long list is a `ListView`.** A
+`Repeater` instantiates every delegate, so a few hundred rows means a few hundred live QML
+objects with their own bindings before the window can paint. `ListView` keeps only what is
+visible. NixOS Manager's generations page has 333 rows and is the reason this rule exists.
+Lay such a page out with anchors, header on top and the `ListView` filling the rest, rather
+than nesting a scrolling view inside a scrolling view.
+
+**Per-row actions appear on hover, not on every row.** Three buttons times three hundred
+rows is not a table, it is a wall.
+
+## 3. Singletons
+
+Four, always the same four, one file each with `pragma Singleton`:
+
+| Singleton | Owns |
+| --- | --- |
+| `Theme` | Design tokens. Nothing else. |
+| `Nav` | Which page is current. One string property. |
+| `Store` | All data and all actions. The only thing that spawns a process. |
+| `Modals` | The modal stack. |
+| `Docs` | Every explanation string in the app. |
+
+That is five, and the count is not the point. The point is that **pages hold layout and
+nothing else**. A page that computes a value inline is fine; a page that spawns a process is
+a bug.
+
+Quickshell registers singletons in the config directory automatically. Import them with
+`import qs`. There is no `qmldir`.
+
+## 4. Tokens
+
+`Theme.qml` reads Noctalia's live scheme from `~/.config/noctalia/colors.json`, the same
+Material token file the bar renders from, so a console matches the desktop including scheme
+changes. Every token has a Gunmetal fallback so the window is never unstyled. Re-read on a
+60 second timer, because schemes change rarely and a minute of lag on a recolor is
+invisible.
+
+```
+bg       mSurface          content pane
+bgDeep   mShadow           sidebar, window background
+card     mSurfaceVariant   every Card
+text     mOnSurface        primary type
+subtext  mOnSurfaceVariant labels, secondary type
+outline  mOutline          every border
+accent   mPrimary          selection, primary action
+onAccent mOnPrimary        type on an accent fill
+error    mError            failures, danger actions
+```
+
+Derived, not from Noctalia:
+
+- `cardHi` = `Qt.lighter(card, 1.18)`. Hover.
+- `selection` = accent at 0.16 alpha. The current sidebar item.
+- `disabledText` / `disabledFill`. **A disabled control keeps a legible label and a visible
+  fill.** Dimming by opacity alone made buttons read as rendering artefacts rather than as
+  controls that are currently unavailable.
+
+Health colors are chosen, not tokens: `good #6fbf73`, `warn #e0a63c`, `off #6a777d`. Red
+comes from `Theme.error` so it tracks the scheme.
+
+Scale, and there is no other scale:
+
+```
+pad 14   padS 8   radius 10
+fontS 11   fontM 13   fontL 16   fontXL 20
+measure 760        cards stop growing here
+labelWidth 172     the label column in a key/value row
+```
+
+`measure` is load-bearing. A key/value row stretched across a 1900px window puts the label
+and its value a hand's width apart, which reads as broken tab spacing rather than as a pair.
+Cards constrain their content to `measure` by default and opt out with `constrain: false`
+for tables and event lists that genuinely want the width.
+
+## 5. The component vocabulary
+
+Both consoles implement these. **Each owns its own copy.** See §11.
+
+- **`Card`** — a titled group. Optional health dot, optional info dot. `default property
+  alias` so children nest naturally. Constrains to `measure` unless told not to.
+- **`KVRow`** — one fact. Label left in `subtext` at `labelWidth`, value beside it in
+  `text`. Options for `mono` and `wrap`. The value sits *next to* its label, not pushed to
+  the far edge.
+- **`AButton`** — an action. Variants `accent` (primary), `danger` (destructive), plain.
+  `enabled_` and `disabledReason`: clicking a disabled button opens a modal explaining why
+  rather than doing nothing silently.
+- **`StatusDot`** — 9px, `ok`/`warn`/`bad`/`off`.
+- **`InfoDot`** — a circled i that opens `Docs.topics[topic]`. The glyph is **drawn from two
+  rectangles, not typeset**. A text "i" centered in a 13px circle lands wherever the font's
+  metrics put it, which is never the optical center. It is invisible when the topic does not
+  exist, so a page can name a topic before the copy is written.
+
+Naming: property `state_` and `enabled_` carry trailing underscores because `state` and
+`enabled` are taken by `QtQuick.Item`. Keep the underscore rather than inventing a synonym.
+
+## 6. Health
+
+Four states, and the grading is deliberately conservative.
+
+- **ok** — the surface is doing its job.
+- **warn** — the posture is not final, or a signal is degraded. Wants a decision eventually.
+- **bad** — something is failing right now.
+- **off** — no data yet, or the feature is scaffolded off.
+
+**Never a false green.** A surface with no data is `off`, not `ok`. This is the rule that
+makes the dots worth looking at: green has to mean something was actually checked.
+
+`Store.health(key)` grades one surface. `Store.worst()` rolls the whole app up into the dot
+beside the wordmark. A console with a green wordmark dot is a console you can close.
+
+## 7. Copy
+
+Meaning lives in `Docs.qml`, one map of `topic -> {title, body}`. Pages carry a topic key,
+never a sentence. This keeps wording consistent across pages and puts the reasoning from the
+plan documents inside the tool instead of only in `subsystems/`.
+
+Bodies are **plain prose, not markdown**. Blank lines separate paragraphs. Write them the
+way you would explain it out loud, including the trade-off and the reason. An explanation
+that only restates the label is worse than no explanation.
+
+**A parenthetical in a title names the program or unit doing the work.** "Firmware (fwupd)"
+yes. "Firmware (separate door)" no, because that is an editorial aside and belongs in the
+info modal. Knowing which piece of the stack you are looking at is situational awareness
+worth carrying in the label.
+
+Empty states say what the expected state is. "None recorded this boot. Quiet is the expected
+state." beats "No results."
+
+## 8. The data plane
+
+`Store` is a singleton holding one snapshot object, plus a `Process` per collector.
+
+**Partial refreshes merge, they never replace.** The CLI supports `--only <sections>` and
+omits everything else, so a fast tick that replaced the snapshot would blank every slow page
+for a frame. Merge into a **new** object and reassign: mutating in place does not
+re-evaluate bindings.
+
+Tier the refresh by what the data costs and how fast it actually changes:
+
+- **Event-driven** wherever something already announces itself. A `journalctl -f -n0` follow
+  or a `pw-mon` is a change notification you do not have to pay for. Debounce hard so a
+  burst costs one refresh, not twenty.
+- **Fast poll** only for state that changes without logging.
+- **Slow poll** for everything expensive.
+- **On demand** for anything that costs seconds. Render the cheap list first, fire the
+  expensive collector after, merge when it lands.
+
+**Every process a console spawns is an execve record in the LAUREL flight recorder Airlock
+displays.** A naive collector was measured at 258 execve syscalls per snapshot and was one
+of the top continuous noise sources on this machine. Batch aggressively: one `systemctl
+show` for every unit, one `jq` assembling the snapshot, shell builtins instead of forks.
+Measure with `strace -f -e trace=execve -c` before assuming.
+
+Add a watchdog. Every refresh path guards on `running`, so a collector wedged on a hung
+daemon freezes the console silently. Compare `Date.now()` against the last full refresh and
+put a sentence in the error bar.
+
+### Failing honestly
+
+Each JSON section is independently failsafe: it can never emit invalid JSON, because one
+empty collector would take the whole snapshot down with it. Each section **degrades into a
+field that says exactly what is missing**, never into a dead pane and never into a plausible
+default. A missing section means "not collected yet" and must never render as "this host has
+no firewall".
+
+## 9. Actions
+
+Three shapes, in order of preference:
+
+1. **`detach(argv)`** — fire and forget for something that needs no tty.
+2. **`term(cmd)`** — open the house terminal (ghostty) for anything needing sudo, a typed
+   confirmation, or scrolling output. Append `; ec=$?; echo; printf '... exited %s, press
+   enter to close' "$ec"; read -r _` so the outcome survives the command.
+3. **`systemctl --user start <unit>.service`** for long work. It gets `Nice=19` and idle IO,
+   and it survives the console closing. A raw child does not.
+
+Every action restarts a 4 second `postAction` timer that refreshes. The effect lands when
+the terminal finishes, not when it launches, and this catches the quick ones without the
+user reaching for Refresh.
+
+**Anything that changes the machine gets a `Modals.confirm` first.** The console is not
+enforcing, the CLI will ask again. The modal exists so you know what is about to happen
+before a terminal appears, which bare buttons did not tell you.
+
+## 10. Keyboard
+
+A console is a window, not a bar popup. It takes focus and must be drivable without a mouse.
+
+```
+1-9        jump to page N
+j / k      next / previous page (also Down / Up)
+Ctrl+R     refresh
+Esc        peel one modal, or quit when nothing is open
+q          quit
+```
+
+While a modal is open, navigation belongs to the page underneath and the handler returns
+early. Escape **quits** rather than hides, for the reason in §12.
+
+## 11. Borrowing
+
+The two consoles share a vocabulary, not a library.
+
+**Copy the components. Do not import across applications.** Airlock's console must keep
+working if NixOS Manager is deleted, and vice versa. A shared QML library would make one
+app's redesign a breaking change to the other, which is exactly the coupling worth avoiding
+between two tools with different release rhythms and different reasons to change.
+
+What is shared is *this document*. When a component's behavior improves in one console,
+update the guide, then port the change deliberately to the other. Drift that the guide
+records is a decision. Drift the guide does not record is a bug.
+
+Copy is cheap here: the entire shared vocabulary is about 300 lines of QML. The coupling
+would not be.
+
+**What must not diverge:** the token names and scale (§4), the health semantics (§6), and
+the CLI-is-the-brain rule (§1). Those three are what make the two windows read as one
+system. Everything else is free.
+
+## 12. Traps found the hard way
+
+Each of these cost real time. They are listed because none of them produce an error message.
+
+**`pragma Singleton` and braces in the header comment.** Never put an opening brace in a
+comment above `pragma Singleton`. Quickshell finds the pragma with a naive scan and stops at
+the first brace it sees, so a brace in a leading comment makes it read the pragma as being
+inside the object and register the file as an ordinary component. There is no error. The
+type resolves to something with none of its properties and every binding against it fails at
+runtime. Cost: one hour, 2026-08-09.
+
+**Closing the window does not end the process.** Quickshell leaves the instance running with
+no window when you click the titlebar X. Because `<tool> gui` asks Quickshell's instance
+registry whether a console is open, the next launch reports "already running" and raises
+nothing. The console then appears to stop opening, permanently, until the stray process is
+killed. Found as a live zombie that had run six hours with zero windows, eating every
+launch. **Always `onClosed: Qt.quit()`.** The signal is `closed`; closing does not clear
+`visible`, so a visibility handler never fires.
+
+**`gc` is a reserved name, as a method *and* as a property.** QML's JS engine owns `gc()`
+for its garbage collector. `function gc(n)` in a singleton fails the whole file with
+"Illegal method name", and because every other singleton imports that one, the error
+presents as five unrelated types being unavailable with the real cause on the last line.
+`readonly property var gc:` on a page fails the same way with "Illegal property name", and
+that one only surfaces as a `Loader.Error` at the moment you navigate to the page, not at
+startup. Both were hit building NixOS Manager, an hour apart. Name them `prune` and
+`prunePlan`.
+
+The general form: read the error from the BOTTOM up. QML reports the import chain first and
+the actual fault last.
+
+**`font.family: undefined`.** QML rejects it and warns once per instance. Use
+`Qt.application.font.family` for the non-mono branch of a conditional.
+
+**A `Loader` that fails is silent unless you make it loud.** `onStatusChanged` with a check
+for `Loader.Error` writing into the error bar is the difference between "that page is blank,
+odd" and a red banner naming the file. Both consoles do this and both have been saved by it.
+
+**`pgrep -f` for the running check.** It matches any shell that merely *mentions* the
+command line, including the one running the check, so the console looks permanently open.
+Use Quickshell's own registry: `qs -c <name> list | grep -q 'Process ID:'`.
+
+**Reassign, do not mutate.** Mutating a `var` object in place does not re-evaluate bindings.
+Build a new object and assign it.
+
+## 13. Packaging
+
+The pattern, from `airlock.nix`:
+
+- **The CLI is a `pkgs.writeShellApplication` installed system-wide**, not a Home Manager
+  package. Noctalia bar widgets are systemd user services that resolve
+  `/run/current-system/sw/bin`, and anything the bar might call has to live there.
+- **The CLI script is split by concern and concatenated** in `text = builtins.readFile ./a.sh
+  + ...`. Dispatch comes last, so every `cmd_*` is defined by the time the `case` runs.
+- **The QML directory is a whole-directory out-of-store symlink**
+  (`config.lib.file.mkOutOfStoreSymlink`) into `~/nixos`, so **QML edits go live on the next
+  launch with no rebuild**. Use per-file links only when something else writes into the same
+  directory, which is true for Noctalia plugin dirs and not for a console.
+- **`<tool> gui` is idempotent**: if an instance is registered, ask niri for the window by
+  `app_id` and `title` and focus it rather than starting a second one.
+- **A desktop entry**, so the app is launchable from the desktop and not only from a shell.
+
+Runtime dependencies go in `runtimeInputs`. Things resolved from the ambient PATH on purpose
+(sudo, `nixos-rebuild`, the user's `claude`) are documented as such in the module header,
+with the degradation named.
