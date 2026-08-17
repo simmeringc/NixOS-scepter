@@ -161,7 +161,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── ai/                # buzz, grok-bot, grok-build, claude/, voxtype/
 │   │   ├── network/           # tailscale, mosh, syncthing, sunshine (remote desktop)
-│   │   ├── services/          # self-hosted: immich, restic, backrest
+│   │   ├── services/          # self-hosted: immich, restic
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
@@ -961,7 +961,8 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
   - `plans/2026-08-08_os-update-security-plan.md`: part 2, the OS update lifecycle (Airlock).
   - `plans/2026-08-11_ingest-security-plan.md`: part 3, the data ingest door (I0 + I2 landed).
-  - `plans/2026-08-16_app-sandboxing-plan.md`: part 4, application confinement (planned; no sandboxing today).
+  - `plans/2026-08-16_app-sandboxing-plan.md`: part 4, application confinement, including the
+    clipboard (planned; only S0's restic exclude has landed).
   - `outputs/<YYYY-MM-DD>/`: one directory per scan run. Contents are gitignored: findings
     carry corpus paths, and corpus paths are PII in a public repo. Each run's `SUMMARY.md`
     is path-free and is the only committed artifact.
