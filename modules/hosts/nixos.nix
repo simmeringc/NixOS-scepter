@@ -165,13 +165,13 @@
         # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
         # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         #
-        # OFF as of 2026-08-12: the clamp works (verified at scanout), but it flattens
-        # wide-gamut content to sRGB while macOS color-manages per surface and keeps both.
-        # Off = stock nixpkgs niri, no patch, no revive oneshot, no login blink. The whole
-        # implementation stays in the tree; flip this back to true to resume. Note the
-        # born-dead-boot revive goes away with it, so a cold boot that swallows the night
-        # light needs a manual `niri msg output DP-3 off` / `on`.
-        my.desktop.niri.srgbClamp.enable = false;
+        # ON as of 2026-08-16. It was off since 2026-08-12 because it read flat, and §14.6
+        # found why: the matrix was derived from EDID primaries that overstate this panel's
+        # gamut by 3.3x, so it over-corrected. Re-derived from the measured primaries it is
+        # 35% as strong, and it lands green on the sRGB spec (dE 15.9 -> ~0), which is the
+        # difference actually visible against the Mac. Row sums are exactly 2^32, so grays
+        # and white pass through untouched and this cannot fight the DDC white-point fix.
+        my.desktop.niri.srgbClamp.enable = true;
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
