@@ -36,7 +36,7 @@ config into shared modules.
 | Primary user | `simmeringc` (Conner Simmering) |
 | CPU | AMD (`kvm-amd`, redistributable microcode) |
 | GPU | NVIDIA RTX 5080 (Blackwell, drives display) + AMD iGPU (idle). `my.hardware.nvidia.enable` |
-| Disk | single NVMe, `ext4` root and `vfat` `/boot` |
+| Disks | 4. NixOS NVMe: `ext4` root, `vfat` `/boot`, **unencrypted**. Windows NVMe hidden. WD Blue → vault. T7 Shield |
 | Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
 | Desktop | niri + Noctalia shell (greetd/tuigreet); Plasma 6 and GNOME selectable via `my.desktop.environment` |
@@ -89,7 +89,7 @@ consistently throughout this README and in the folder names:
 
 **A subsystem is made of modules, usually more than one.** Window management spans 25
 files under `modules/features/desktop/niri/`; security spans 14 across sops, hardening,
-the Airlock suite, and the privacy indicator; backups spans three services; typography
+the Airlock suite, and the privacy indicator; backups spans two services; typography
 and color management span two each.
 
 **But a subsystem may be exactly one module**, when one module is all its
@@ -119,13 +119,13 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
-│   ├── backups/               #   restic design: three repos, one bucket (staged, §7)
+│   ├── backups/               #   restic design (one repo per disk), the vault, storage health
 │   ├── adjutant/              #   the resident system AI (planned)
 │   └── typography/            #   font substitution (partly done)
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
-│   └── secrets.yaml           # backup-layer credentials (restic repo password + B2 key); edit with `sops secrets/secrets.yaml`
+│   └── secrets.yaml           # restic repo password + the two B2 keys; edit with `sops secrets/secrets.yaml`
 │
 ├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
 │   └── nixos.nix              # this machine's scan; do not edit by hand

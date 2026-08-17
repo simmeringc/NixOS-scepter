@@ -145,7 +145,8 @@ faster NVMe**, and the OS is running from the smaller one. Three decisions follo
    media vault, planned in `subsystems/backups/2026-08-16_media-vault-plan.md`. Setting it
    up (LUKS + btrfs, then `my.services.restic.hdd1Path`) is a prerequisite for landing
    the migrated bulk anywhere permanent, and Immich's library will grow into it too.
-3. **`README.md` §2 says "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.
+3. ~~**`README.md` §2 says "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.~~
+   Fixed 2026-08-16: §2 now lists all four disks and marks the root NVMe unencrypted.
 
 Worth raising at the §7 step 3 disko reinstall: ext4 cannot snapshot. btrfs or ZFS would give
 local point-in-time rollback, which is the one recovery mode restic cannot provide (instant,
