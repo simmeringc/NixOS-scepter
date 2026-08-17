@@ -187,9 +187,13 @@
       };
 
       config = lib.mkIf cfg.enable {
-        # Decrypted by security/sops.nix at activation. Owner defaults to root (what the
-        # backup units run as); backrest.nix chowns them to the user when enabled, which
-        # root units read regardless.
+        # Decrypted by security/sops.nix at activation, and ROOT-OWNED, which is the
+        # default and must stay the default. These three files are the repo password and
+        # the two B2 keys: between them they decrypt every backup this machine has. Until
+        # 2026-08-17 backrest.nix chowned two of them to the user so its dashboard could
+        # read them, which put them in reach of anything running as the user. Backrest is
+        # gone and so is the exception. Nothing should reintroduce an `owner` here without
+        # arguing why a non-root process needs to read the backups' keys.
         #
         # One repo password across both repos; separate B2 credentials per bucket, because
         # each bucket has its own scoped key. Declared from the job set so the hdd1 env

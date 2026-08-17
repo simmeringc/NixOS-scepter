@@ -53,23 +53,18 @@ Flickable {
           vColor: modelData.load === "not-found" ? Theme.warn : Theme.text
         }
       }
-      KVRow {
-        k: "Dashboard"
-        v: (bak.backrest || {}).load === "not-found" ? "not installed" : ((bak.backrest || {}).active || "unknown")
-      }
+      // No dashboard row and no dashboard button. Backrest was removed 2026-08-17: it
+      // was the only reason the restic repo password had to be readable by the user
+      // account, and it could not report on the disks anyway (btrfs checksums, SMART and
+      // dm-crypt are outside restic's model). Restoring is `restic restore` or
+      // `restic mount`, and this page is the monitoring half. See
+      // subsystems/backups/2026-08-16_storage-health-plan.md.
       Text {
-        text: "This layer is written and wired but switched off, waiting on cloud credentials. Create the storage bucket, add the credentials to the encrypted secrets file, then turn the toggle on. The media library row stays unscheduled until the vault drive is set up."
-        color: Theme.warn
+        text: "The cloud copy is live: everything on the SSD is snapshotted hourly and kept for 90 days. The media library row stays unscheduled until the vault drive is set up. To browse or restore a snapshot, use 'restic mount' from a terminal."
+        color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap
         width: parent.width
-      }
-
-      AButton {
-        label: "Open the dashboard (Backrest)"
-        enabled_: (bak.backrest || {}).load !== "not-found"
-        disabledReason: "The backup dashboard is not installed yet. It arrives with the rest of the backup layer once credentials exist."
-        onClicked: Store.detach(["xdg-open", "http://localhost:9898"])
       }
     }
   }

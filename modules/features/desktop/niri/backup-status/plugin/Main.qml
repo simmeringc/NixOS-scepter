@@ -74,7 +74,7 @@ Item {
   // Tooltip line: every job spelled out.
   readonly property string detail: "ssd1 " + jobText(ssdState, ssdAge)
                                    + " · hdd1 " + jobText(hddState, hddAge)
-                                   + "\nclick for Backrest (localhost:9898)"
+                                   + "\nclick for the Airlock console"
 
   function jobText(state, age) {
     if (state === "absent")
@@ -148,12 +148,17 @@ printf '%s' "\${out#|}"
 
   Component.onCompleted: probe.running = true
 
-  // Click-through to the dashboard. A plain detached process keeps this inside the
+  // Click-through to the console. A plain detached process keeps this inside the
   // Process API already proven by the other plugins.
+  //
+  // Was `xdg-open http://localhost:9898` (Backrest) until 2026-08-17. Backrest was
+  // removed because it was the only reason the repo password had to be user-readable,
+  // so this points at the Airlock console's Vault page instead: a native window, no
+  // HTTP listener, and it already reads the same systemd state this widget does.
   Process {
     id: opener
     running: false
-    command: ["xdg-open", "http://localhost:9898"]
+    command: ["airlock", "gui"]
   }
 
   function openDashboard() {

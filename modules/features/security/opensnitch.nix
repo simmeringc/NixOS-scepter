@@ -69,7 +69,7 @@
           };
           rules = {
             # Allow all loopback traffic silently, so internal services (immich talking to
-            # itself on ::1, dev servers on 127.0.0.1, backrest on localhost, ...) never
+            # itself on ::1, dev servers on 127.0.0.1, ...) never
             # trigger a prompt. This is what makes it behave like LuLu did on macOS, which
             # prompts on outbound INTERNET, not on localhost. precedence so it wins before
             # any prompt fires. Matches IPv4 loopback (127/8), ::1, and v4-mapped loopback.

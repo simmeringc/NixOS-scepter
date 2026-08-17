@@ -139,12 +139,13 @@
         # restic/b2-env-hdd1 secret, so land it with the vault module.
         my.services.restic.hdd1Path = null;
 
-        # Restic dashboard at http://localhost:9898 (snapshot browser + restore).
-        # On-demand: only a socket listens until the URL is visited, and the daemon
-        # exits after 10 idle minutes. Shows no repos until Phase 0 creds land and
-        # the repos are added in its UI. Viewer only; scheduling stays in restic.nix
-        # (see backrest.nix header for why plans must not be created there).
-        my.services.backrest.enable = true;
+        # No Backrest. It was removed 2026-08-17 (module deleted, not toggled off), on
+        # the retirement already decided in
+        # subsystems/backups/2026-08-16_storage-health-plan.md. It bought a snapshot
+        # browser and cost the only reason a B2 credential and the repo password had to
+        # be user-readable, which put them in reach of anything running as the user.
+        # Monitoring goes to the Airlock console's Vault page; restoring is `restic
+        # restore` and `restic mount`, which is what Backrest was driving anyway.
 
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
         # lightweight container tier. See modules/features/virtualization/.
