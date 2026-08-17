@@ -162,6 +162,16 @@ all three user units:
 The `Mod+Shift+T` bind is removed from `config.kdl` with them, because without the tracker
 it reopens whatever was closed before the last reboot, which is worse than doing nothing.
 
+> **Amended 2026-08-17: do not put `Mod+Shift+T` back as written.** That chord is now taken
+> upstream of the compositor. `input/mac-keys.nix` maps Super+Shift+T to Ctrl+Shift+T
+> (reopen the last closed browser tab), and xremap grabs the keyboards at evdev level, so
+> niri never sees the original chord and the bind would silently never fire. The one
+> exception is ghostty, which that file excludes from the remap by app-id, so the bind would
+> work in a terminal and nowhere else. If this subsystem comes back, give it a different
+> chord. See [2026-08-17_application-session-recovery.md](2026-08-17_application-session-recovery.md),
+> which also explains why turning this subsystem off never affected browser tab recovery in
+> the first place.
+
 Everything else stays: the `wslayout` CLI, the console (`wslayout gui`), the desktop entry,
 and the preset directory. Nothing runs on its own; capture and restore by hand still work,
 which is what R1 needs anyway.

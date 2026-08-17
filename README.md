@@ -982,15 +982,23 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-17_nvidia-primary-render-plan.md`: moving niri's rendering to the RTX 5080 without
     losing hard isolation; the measured PCIe copy tax, the vkms constraint, and the
     parking-output migration that unlocks NVENC. Planned, no code.
-- `subsystems/recovery/` — carrying a desktop session across a reboot. Split out of
-  `window-management/` on 2026-08-16 when the first real reboot showed it is its own
-  concern. **Turned off**: `my.desktop.niri.sessionRecovery.enable = false`, so every
-  restart starts fresh while the redesign is decided.
+- `subsystems/recovery/` — carrying a session across a reboot. Three layers, and this
+  subsystem builds only the first: the **compositor** layer (which window on which lane),
+  the **application** layer (tabs and buffers, which every app keeps itself), and the
+  **work** layer (`claude --resume`, git, files). Split out of `window-management/` on
+  2026-08-16 when the first real reboot showed it is its own concern. **The compositor
+  layer is turned off**: `my.desktop.niri.sessionRecovery.enable = false`, so every restart
+  starts fresh while the redesign is decided. The other two layers are unaffected by that
+  and always were.
   - `2026-08-15_niri-session-restore.md`: what was built and why, and the four traps found
     landing it. Superseded as a status page, still the reference for the traps.
   - `2026-08-16_session-recovery-plan.md`: what the first reboot proved, five verified
     defects, and the seven candidate improvements to pick from. Planned, no code. Read this
-    one first.
+    one first for the compositor layer.
+  - `2026-08-17_application-session-recovery.md`: the application layer, written after an
+    incident that blamed the wrong one. Where Firefox keeps its session store and how to
+    read it, the tab-versus-window undo stacks, and the `Mod+Shift+T` collision that now
+    makes the plan's turn-it-back-on instructions wrong.
 - `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
   - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
     Staged; see §7. Amended twice on 2026-08-16: Tier 2 went local-first, and then restic
