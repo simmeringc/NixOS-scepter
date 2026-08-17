@@ -372,10 +372,18 @@ Item {
     // its home desktop when it reappears), so reading the map itself as proof made a
     // removed desktop immortal: unset the anchor and the next pass re-adopted the label
     // from a mapping whose workspace had been gone for days, then rebuilt the anchor.
+    //
+    // Indexed through hasOwnProperty because the key is a workspace NAME and names are
+    // whatever the user typed: plain `fm["toString"]` walks the prototype and hands back
+    // a function, which would then be pushed as a desktop label and persisted. The
+    // for-in loop this replaced never saw inherited keys, so the hazard is new here.
     const fm = cfg().foreignMembers || ({});
     for (var j = 0; j < scanAll.length; j++) {
-      const fl = fm[scanAll[j].name];
-      if (fl !== undefined && inferred.indexOf(fl) === -1)
+      const fn = scanAll[j].name;
+      if (!Object.prototype.hasOwnProperty.call(fm, fn))
+        continue;
+      const fl = fm[fn];
+      if (inferred.indexOf(fl) === -1)
         inferred.push(fl);
     }
     const ad = cfg().activeDesktop;
@@ -431,10 +439,16 @@ Item {
   // output, so a shell restart always finds desk:* names already in the compositor and a
   // fresh niri never does.
   //
-  // Only the lane bookkeeping is dropped, because lanes die with the session. Names and
-  // foreign membership are memory and stay: neither conjures a desktop into being any
-  // more (see inferredLabels), so they sit idle until something real brings that desktop
-  // back, and then it comes back named and its mail row still knows where it lives.
+  // Lane bookkeeping is dropped outright, because lanes die with the session. Names are
+  // dropped except for the one desktop that survives: labels are recycled by position
+  // (addDesktop takes the lowest free number), so a kept name does not follow the desktop
+  // it was typed for - it ambushes whoever is born into that slot next, three sessions
+  // later. Desktop "1" is the exception because it is the one seeded every login, so it
+  // is the same desktop each time and its name is the one worth keeping.
+  //
+  // Foreign membership stays. It is keyed by lane NAME rather than by label, so it does
+  // not conjure a desktop into being any more (see inferredLabels) and cannot ambush
+  // anyone; it just sits idle until that lane comes back.
   property bool sessionChecked: false
 
   function resetForFreshSession(m) {
@@ -443,7 +457,11 @@ Item {
     // Same guard the reconciler's write side uses. A half-built model has no focused
     // workspace, and mistaking one for a fresh session would drop a live session's
     // desktops while their lanes sat parked on an invisible output with no way back.
-    if (!startupGraceOver || m.focused === null || m.real.length === 0)
+    //
+    // pluginApi is in the guard rather than left to persist()'s own null check: this runs
+    // exactly once, so latching the check while persist() was still a no-op would skip
+    // the reset for the whole session and hand the settings file straight back.
+    if (!pluginApi || !startupGraceOver || m.focused === null || m.real.length === 0)
       return;
     sessionChecked = true;
     const scan = m.real.concat(m.park);
@@ -451,13 +469,19 @@ Item {
       if (anchorLabel(scan[i].name) !== null || laneLabel(scan[i].name) !== null)
         return;
     }
-    persist("dynamicDesktops", []);
-    persist("laneOrder", ({}));
-    persist("lastFocused", ({}));
     // Pinned back to "1" rather than carried over. The bootstrap below seeds the one
     // surviving desktop from this value, and a session that ended on desktop 3 would
     // otherwise open with a lone first pill reading "3".
-    persist("activeDesktop", "1");
+    const survivor = "1";
+    persist("dynamicDesktops", []);
+    persist("laneOrder", ({}));
+    persist("lastFocused", ({}));
+    persist("activeDesktop", survivor);
+    const names = cfg().displayNames || ({});
+    var kept = ({});
+    if (Object.prototype.hasOwnProperty.call(names, survivor))
+      kept[survivor] = names[survivor];
+    persist("displayNames", kept);
   }
 
   function reconcile() {

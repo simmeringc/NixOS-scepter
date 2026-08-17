@@ -1197,7 +1197,17 @@ cmd_session_restore() {
       [ "${have:-0}" -lt 1 ] || break
       sleep 1
     done
-    [ "${have:-0}" -lt 1 ] && printf 'session: no desktop anchor came up in 30s, restoring without desktops\n' >&2
+    if [ "${have:-0}" -lt 1 ]; then
+      printf 'session: no desktop anchor came up in 30s, restoring without desktops\n' >&2
+    else
+      # The first anchor appearing is the plugin at its BUSIEST, not at rest: it has just
+      # named the trailing workspace and still has to park it, after which niri spawns a
+      # fresh trailing workspace. Recreating lanes below names trailing workspaces too, so
+      # starting here means both sides reaching for the same one and a lane or an anchor
+      # losing its name. Waiting for the snapshot's full count used to supply this settle
+      # for free; now that one anchor is the gate, it has to be asked for.
+      sleep 2
+    fi
   fi
 
   mkdir -p "$STATE"
