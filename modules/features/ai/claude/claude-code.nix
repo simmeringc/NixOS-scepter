@@ -1,7 +1,8 @@
 # Claude Code (Anthropic's CLI). Declares only the authored layer of ~/.claude: the
-# package, CLAUDE.md (beside this file), and the MCP server entries (URLs only, tokens
-# stay per machine). settings.json, session state, history, and credentials are left
-# app-managed or out of Nix entirely (README.md §6.3).
+# package, CLAUDE.md, the slash commands, the skills and the statusline script (all beside
+# this file), and the MCP server entries (URLs only, tokens stay per machine).
+# settings.json, session state, history, and credentials are left app-managed or out of Nix
+# entirely (README.md §6.3).
 #
 # Policy bits ride the system managed-settings file instead
 # (/etc/claude-code/managed-settings.json, nixos block below): it MERGES over the user's
@@ -82,6 +83,22 @@
           # which points Claude Code's statusLine at $HOME/.claude/scripts/statusline.sh.
           ".claude/scripts".source =
             config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/scripts";
+
+          # Custom slash commands (/scr, /eli, /foc, /ref): one markdown file per command in
+          # commands/ beside this file, the basename being the command name. Same out-of-store
+          # treatment as CLAUDE.md, and a WHOLE-DIRECTORY symlink like scripts above, so both
+          # editing a command and ADDING one are rebuild-free (nothing here is read at eval
+          # time, unlike the per-skill listing below). Nothing else installs into
+          # ~/.claude/commands, so the symlinked-parent restriction described below does not
+          # bite; the whole-directory form is also the safe one because Claude Code's command
+          # scanner takes only regular files, so per-command symlinks risk being skipped.
+          #
+          # Deliberately NOT the HM module's own `commands`/`commandsDir` options: both copy
+          # into the store, so every wording tweak would need a rebuild, which is exactly what
+          # the CLAUDE.md note above rejects (README.md §6.3). `commandsDir` would also claim
+          # this same path, so the two cannot coexist.
+          ".claude/commands".source =
+            config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/commands";
         }
 
         # Skills, same out-of-store treatment as CLAUDE.md (authored config we iterate on,

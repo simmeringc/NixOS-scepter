@@ -169,6 +169,24 @@ consistent across projects.
 - Stage immediately before committing, never earlier. A file left staged while you keep
   working is a file the other session will commit for you.
 
+## Slash commands
+
+My own shorthand commands live at `~/.claude/commands/<name>.md`, the basename being what I
+type. Each is a canned follow-up instruction, aimed at the response you just gave:
+
+| Command | Means |
+| --- | --- |
+| `/scr` | Simplify, compress, and repeat your response. |
+| `/eli` | Explain this like I'm 18. Simplify. Shorten. |
+| `/foc` | Focus on what matters most. Boil it down to the one thing. |
+| `/ref` | Rewrite your response with reference points. |
+
+They are managed by Home Manager from `modules/features/ai/claude/commands/` as a single
+out-of-store symlink of the whole directory, so editing a command *and adding a new one* are
+both live with no rebuild (unlike skills, whose listing is read at build time). Commit so the
+backup stays current. Each file carries `disable-model-invocation: true`: these are mine to
+type, never yours to call.
+
 ## Skills
 
 All skills live flat at `~/.claude/skills/<name>/SKILL.md`. The Claude Code loader requires

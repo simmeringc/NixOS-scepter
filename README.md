@@ -623,7 +623,7 @@ For a config file the app rewrites live (theme, model, window state):
   parts the app does not rewrite (package, `CLAUDE.md`).
 
 Worked example, `~/.claude`: declare the `claude-code` package and the global
-`CLAUDE.md`, plus the `skills/` and `scripts/` dirs as out-of-store symlinks
+`CLAUDE.md`, plus the `commands/`, `skills/` and `scripts/` dirs as out-of-store symlinks
 (`modules/features/ai/claude/`); leave the user's `settings.json`, session state, history,
 caches, and `.credentials.json` alone. What we fix declaratively (the statusline, plus the
 policy bits `includeCoAuthoredBy = false` and `skipDangerousModePermissionPrompt = true`) goes
