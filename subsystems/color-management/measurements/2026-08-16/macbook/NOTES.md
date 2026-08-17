@@ -22,11 +22,13 @@
   The question this session answers is what the Mac *looks like* in normal use,
   not what it can do in a reference mode.
 - **Resolution:** default scaled. ProMotion on. Neither affects a solid patch.
-- **Brightness:** the user's normal working level, reported as slightly under 50%
-  on the slider. Measured white came out at 69.8 cd/m². **The luminance is the
-  authoritative record here, not the slider position** — sliders are not
-  reproducible across machines or OS versions.
-- **True Tone: OFF.** Auto-brightness: OFF. Night Shift: OFF.
+- **Brightness:** **~45%** on the slider is the user's normal working level and is
+  what every run here uses except `06`, which is **~75%**. Measured white at 45%
+  is 69.8 cd/m². **The luminance is the authoritative record, not the slider
+  position** — sliders are neither linear nor reproducible across machines and OS
+  versions, so ~45% means nothing on its own and 69.8 cd/m² means everything.
+- **Auto-brightness: OFF** for all runs, so the slider stayed where it was put.
+  Night Shift: OFF throughout. True Tone varies by run, see the table below.
 - Nothing installed on the Mac. Patches served over LAN from the NixOS host
   (`tools/patch-display.html`) and advanced by hand in Safari, fullscreen.
 
@@ -40,20 +42,32 @@
 All runs are the same 43-patch sRGB set in page order: white, R/G/B, C/M/Y,
 black, gray ramp 0–100% in 10s, ColorChecker CC01–CC24.
 
-| File | Conditions |
-|---|---|
-| `00-srgb-patches.txt` | **The reference.** True Tone off, working brightness, dark room. Hand-driven. |
-| `04-srgb-repeat.txt` | Same conditions, sensor re-seated, driven by `measure-paced.py`. The noise-floor check. |
-| `05-truetone.txt` | **True Tone ON**, normal working room lighting, same brightness. |
+| File | True Tone | Brightness | Room | Notes |
+|---|---|---|---|---|
+| `00-srgb-patches.txt` | off | ~45% | dark | **The reference.** Hand-driven, one Enter per patch. |
+| `04-srgb-repeat.txt` | off | ~45% | dark | Same conditions, sensor re-seated. The noise-floor check. |
+| `05-truetone.txt` | **on** | ~45% | **normal working light** | The lived condition. |
+| `06-truetone-bright.txt` | **on** | **~75%** | normal working light | Brightness sweep. |
 
 `00` was taken one Enter at a time; `04` onward used `../../tools/measure-paced.py`,
 which fires the meter itself and is why the later runs exist at all.
 
-**The room light differs between `00`/`04` and `05`, deliberately.** True Tone
-adapts to ambient, so measuring it in the dark would describe a condition that
-never happens in use. `05` was taken under the user's normal working light. That
-makes `05` a record of the *lived* condition rather than a controlled one, which
-is the point of it.
+**Two deliberate departures from a controlled design, both worth understanding
+before these are compared:**
+
+**The room light differs between `00`/`04` and `05`/`06`.** True Tone adapts to
+ambient, so measuring it in the dark would characterize a state that never occurs
+in use. `05` and `06` were taken under the user's normal working light, making
+them records of the *lived* condition rather than controlled ones. That is the
+point of them, but it means `00` → `05` is not a single-variable comparison: room
+light and True Tone changed together.
+
+**`06` moves brightness while True Tone is still on**, so it cannot by itself
+separate "brightness changed the rendering" from "True Tone re-adapted". True
+Tone tracks ambient rather than the slider, so the expectation is that white
+chromaticity holds near `05` and only luminance rises. **If the CCT moves
+materially between `05` and `06`, that expectation is wrong and the missing run
+is True Tone off at ~75%**, which would pin the cause. It was not taken.
 
 ## Validity checks
 
