@@ -1,10 +1,11 @@
 # Desktops for niri: macOS-Spaces-style isolated groups of workspace lanes, shipped as a
 # first-party Noctalia plugin (plugin/ beside this file).
 #
-# Desktops are RUNTIME state, held in the plugin's settings and marked by "desk:<label>"
-# anchor workspaces it recreates at login. Never declare an anchor in config.kdl: a
-# declared workspace resurrects on every config reload, which makes removing a desktop
-# impossible.
+# Desktops are RUNTIME state, marked by "desk:<label>" anchor workspaces and held in the
+# plugin's settings so a Noctalia restart loses nothing. They last one niri session, like
+# the workspaces they group: a session opens with one desktop. Never declare an anchor in
+# config.kdl: a declared workspace resurrects on every config reload, which makes removing
+# a desktop impossible.
 #
 # Hard isolation needs a second output, because niri's overview and workspace binds are
 # strictly per-output. The vkms module supplies a virtual connector (Virtual-1) that

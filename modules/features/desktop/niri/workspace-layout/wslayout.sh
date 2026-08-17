@@ -1178,20 +1178,26 @@ cmd_session_restore() {
     return 0
   fi
 
-  # Wait for the desktops plugin to put its anchors back. Restoring first would recreate
-  # the lanes by naming trailing workspaces, and the plugin would then create ITS anchors
-  # beside them: two sets of workspaces claiming one desktop. With the plugin off or slow
-  # the restore still goes ahead, because a desktop-less restore is the soft-mode case
-  # and works (wslayout.sh header).
+  # Wait for the desktops plugin to bootstrap, which means ONE anchor, not the snapshot's
+  # count. Desktops last a single niri session and a session opens with one of them
+  # (niri-desktops/plugin/Main.qml, resetForFreshSession), so waiting for the full count
+  # would sit here until the timeout at every login and then restore anyway.
+  #
+  # One anchor is the gate that matters: it says the plugin is up and has taken the
+  # trailing workspace it wanted, and restoring before that races it for the same
+  # workspace. The snapshot's other desktops come back on their own, because their lanes
+  # are recreated below under their "desk:<label>·<n>" names and the plugin reads a lane
+  # name as proof the desktop exists. With the plugin off the restore still goes ahead: a
+  # desktop-less restore is the soft-mode case and works (wslayout.sh header).
   local want have i
   want=$(jq -r '[.desktops[].label] | length' "$SESSION" 2>/dev/null || echo 0)
   if [ "${want:-0}" -gt 0 ]; then
-    for i in $(seq 1 60); do
+    for i in $(seq 1 30); do
       have=$(niri msg --json workspaces | jq '[.[] | select((.name // "") | startswith("desk:") and (contains("·") | not))] | length')
-      [ "${have:-0}" -lt "$want" ] || break
+      [ "${have:-0}" -lt 1 ] || break
       sleep 1
     done
-    [ "${have:-0}" -lt "$want" ] && printf 'session: %s of %s desktop anchors are up, restoring anyway\n' "${have:-0}" "$want" >&2
+    [ "${have:-0}" -lt 1 ] && printf 'session: no desktop anchor came up in 30s, restoring without desktops\n' >&2
   fi
 
   mkdir -p "$STATE"

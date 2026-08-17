@@ -5,10 +5,15 @@
 // loaded by niri-desktops.nix, positioned out of pointer reach in config.kdl).
 //
 // Model:
-// - An anchor is a workspace named "desk:<label>" declared in config.kdl (single source
-//   of truth for which desktops exist). Anchors are pure markers: they live permanently
-//   on the parking output and are never renamed (niri does not recreate a renamed
-//   declared workspace until a config reload, verified).
+// - An anchor is a workspace named "desk:<label>", created at runtime and never declared
+//   in config.kdl (a declared one resurrects on every config reload, which makes removing
+//   a desktop impossible). Anchors are pure markers and the single source of truth for
+//   which desktops exist: they live permanently on the parking output and are never
+//   renamed.
+// - Desktops last exactly one niri session, the same as the workspaces they group. A
+//   session opens with one desktop; the persisted list is there so a Noctalia restart
+//   loses nothing, and it is cleared when the compositor comes up with no anchors at all
+//   (resetForFreshSession).
 // - A lane is a content workspace. Lanes of the active desktop sit on the real output
 //   unnamed-or-named as the user left them; when parked they are named "desk:<label>·k"
 //   so they can be referenced across outputs by name (index references only resolve on
@@ -351,9 +356,9 @@ Item {
   }
 
   // Every desktop that must exist, whether or not its anchor currently does: recorded
-  // desktops, plus labels inferred from lane names on either output, foreign-lane
-  // membership, and the persisted active desktop. This is what anchor recreation and
-  // the no-anchor bootstrap work from.
+  // desktops, plus labels inferred from lane names on either output, the membership of
+  // foreign-named lanes that ARE STILL PRESENT, and the persisted active desktop. This
+  // is what anchor recreation and the no-anchor bootstrap work from.
   function inferredLabels(m) {
     var inferred = (cfg().dynamicDesktops || []).slice();
     const scanAll = m.real.concat(m.park);
@@ -362,10 +367,16 @@ Item {
       if (l !== null && inferred.indexOf(l) === -1)
         inferred.push(l);
     }
+    // Foreign membership counts as evidence only while the lane it names is still there.
+    // The mapping deliberately outlives the lane (it is what routes the mail row back to
+    // its home desktop when it reappears), so reading the map itself as proof made a
+    // removed desktop immortal: unset the anchor and the next pass re-adopted the label
+    // from a mapping whose workspace had been gone for days, then rebuilt the anchor.
     const fm = cfg().foreignMembers || ({});
-    for (var k in fm) {
-      if (inferred.indexOf(fm[k]) === -1)
-        inferred.push(fm[k]);
+    for (var j = 0; j < scanAll.length; j++) {
+      const fl = fm[scanAll[j].name];
+      if (fl !== undefined && inferred.indexOf(fl) === -1)
+        inferred.push(fl);
     }
     const ad = cfg().activeDesktop;
     if (ad !== undefined && ad !== "" && inferred.indexOf(ad) === -1)
@@ -409,10 +420,51 @@ Item {
 
   // ---------- reconciler ----------
 
+  // A niri restart starts over. niri hands every new session exactly one workspace, and a
+  // desktop is a group of workspaces, so desktops follow the same rule: you log in with
+  // one, not with however many the last session happened to end holding. Before this, an
+  // empty desktop made on a Tuesday was still there on Friday and there was no session
+  // boundary that ever cleared one.
+  //
+  // The persisted list exists so a NOCTALIA restart loses nothing, and that case is
+  // distinguishable without a marker file: anchors live permanently on the parking
+  // output, so a shell restart always finds desk:* names already in the compositor and a
+  // fresh niri never does.
+  //
+  // Only the lane bookkeeping is dropped, because lanes die with the session. Names and
+  // foreign membership are memory and stay: neither conjures a desktop into being any
+  // more (see inferredLabels), so they sit idle until something real brings that desktop
+  // back, and then it comes back named and its mail row still knows where it lives.
+  property bool sessionChecked: false
+
+  function resetForFreshSession(m) {
+    if (sessionChecked)
+      return;
+    // Same guard the reconciler's write side uses. A half-built model has no focused
+    // workspace, and mistaking one for a fresh session would drop a live session's
+    // desktops while their lanes sat parked on an invisible output with no way back.
+    if (!startupGraceOver || m.focused === null || m.real.length === 0)
+      return;
+    sessionChecked = true;
+    const scan = m.real.concat(m.park);
+    for (var i = 0; i < scan.length; i++) {
+      if (anchorLabel(scan[i].name) !== null || laneLabel(scan[i].name) !== null)
+        return;
+    }
+    persist("dynamicDesktops", []);
+    persist("laneOrder", ({}));
+    persist("lastFocused", ({}));
+    // Pinned back to "1" rather than carried over. The bootstrap below seeds the one
+    // surviving desktop from this value, and a session that ended on desktop 3 would
+    // otherwise open with a lone first pill reading "3".
+    persist("activeDesktop", "1");
+  }
+
   function reconcile() {
     if (switching)
       return;
     const m = readModel();
+    resetForFreshSession(m);
     // Latch for the soft-mode notice: parking is up, hard isolation is live. Raises
     // a toast (ToastService, the shell's own OSD) so the boot's verdict is explicit
     // either way; the failure half lives in the grace timer below. Gated on
@@ -1616,6 +1668,20 @@ Item {
       var lo = cfg().laneOrder || ({});
       delete lo[label];
       persist("laneOrder", lo);
+      // Foreign-named lanes that called this desktop home. Removal only runs on an empty
+      // desktop so none of them are present, and inferredLabels no longer reads an absent
+      // one as proof the desktop exists — but leaving them would still hand the label
+      // back its old tenants the next time it is reused, which is not what "remove" means.
+      var fm = cfg().foreignMembers || ({});
+      var fmDirty = false;
+      for (var k in fm) {
+        if (fm[k] === label) {
+          delete fm[k];
+          fmDirty = true;
+        }
+      }
+      if (fmDirty)
+        persist("foreignMembers", fm);
     }
   }
 
