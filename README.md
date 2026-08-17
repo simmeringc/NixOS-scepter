@@ -160,7 +160,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
 │   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── ai/                # buzz, grok-bot, grok-build, claude/, voxtype/
-│   │   ├── network/           # tailscale, mosh, syncthing
+│   │   ├── network/           # tailscale, mosh, syncthing, sunshine (remote desktop)
 │   │   ├── services/          # self-hosted: immich, restic, backrest
 │   │   ├── virtualization/    # libvirt.nix, podman.nix
 │   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*.enable)
@@ -823,6 +823,23 @@ sudo nixos-rebuild switch --flake ~/nixos#nixos
 
 # Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix-init.sh
+
+# Join the tailnet (network/tailscale.nix). One interactive browser login per machine;
+# the node identity then persists in /var/lib/tailscale across reboots and rebuilds:
+sudo tailscale up
+tailscale status                  # peers and their 100.x addresses
+
+# Remote desktop (network/sunshine.nix). Sunshine runs as a user service in the graphical
+# session, so this host must be awake and logged in. Three one-time steps, in this order:
+#   1. Here, in a local browser: https://localhost:47990  (set the web UI login)
+#   2. Same UI, Audio/Video: set Output Name to DP-3. Sunshine otherwise streams the first
+#      wl_output it enumerates, which is the vkms parking output Virtual-1 (a blank 1024x768
+#      screen). This is the single most likely reason a client connects and sees nothing.
+#   3. In Moonlight on the client: add this host by its 100.x address, then type the PIN
+#      it shows into the web UI's PIN page.
+# Both machines must be on the tailnet; the ports are closed to the LAN on purpose.
+systemctl --user status sunshine  # is the host up
+journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 
 # Update inputs, the reviewed way (Airlock, security plan Part 2; a weekly user timer
 # runs `pull` unattended, so normally only status/report/apply are manual):

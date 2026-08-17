@@ -27,6 +27,7 @@
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
         my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
+        my.network.sunshine.enable = true; # remote desktop over the tailnet; pair Moonlight once at https://localhost:47990
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283
         my.gaming.steam.enable = true; # Steam + Proton-GE; client runs via xwayland-satellite on niri
         my.gamedev.enable = true; # game-making toolchain: Godot, Aseprite, Tiled, Blender (modules/features/gamedev/)
