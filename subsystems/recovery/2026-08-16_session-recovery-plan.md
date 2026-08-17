@@ -1,0 +1,170 @@
+# 2026-08-16_session-recovery-plan.md: what the first real reboot proved, and what to build instead
+
+_Snapshot: 2026-08-16. Status: **the whole subsystem is OFF**. Every restart now starts
+fresh. Nothing here is built; this is the planning record for what replaces it. Subject:
+`modules/features/desktop/niri/workspace-layout/`. The implementation it critiques is
+described in [2026-08-15_niri-session-restore.md](2026-08-15_niri-session-restore.md),
+which stays accurate about what was built and why._
+
+## The reboot happened
+
+That doc closed with one unproven step: the login restore had never run after an actual
+reboot. It ran on 2026-08-15 at 20:26, nine seconds after niri came up.
+
+```
+wslayout[3129]: spawning 12 missing window(s)
+wslayout[3129]: recreating lane Monitoring on Virtual-1
+wslayout[3129]: recreating lane Recovery State on DP-3
+wslayout[3129]: recreating lane SRGB on DP-3
+wslayout[3129]: restored "session": placed 9 of 12 window(s), 3 unmatched
+```
+
+Exit 0, 2.9 seconds, outputs already settled. The mechanism works. What came back was
+not worth having, and that is a design problem rather than a bug list.
+
+Windows returned as empty shells sitting in `$HOME`. The Monitoring desktop came back
+with two of its four tools running. One whole lane, `Recovery State`, took none of its
+three windows, and an empty dynamic workspace evaporates, so that desktop is simply gone.
+A second named lane, `Adjutant`, is in the reopen stack and is likewise not on the
+machine any more.
+
+## What was actually verified, on the live session
+
+Five defects. Each was confirmed against running state on 2026-08-15/16, not inferred.
+
+**1. A shared terminal process erases its own windows' commands.** `launch_hint` scans for
+pids serving more than one window and correctly refuses to attribute argv to any of them,
+because one process cannot describe four windows. The consequence is that everything the
+window was is discarded:
+
+```
+pid 5680  ghostty --gtk-single-instance=false -e nvtop      -> restored perfectly
+pid 5355  ghostty --gtk-single-instance=false -e sh -c '…'  -> restored perfectly
+pid 4426  ghostty                                            -> serves FOUR windows
+```
+
+btop and sensors were two of the four on 4426. Their `-e` commands were gone from the
+snapshot long before the reboot. The two panes that survived are exactly the two that
+owned their own process. The refusal is right; having nothing better to fall back on is
+the defect.
+
+**2. The loss is one-way and permanent per window.** In the track service argv is resolved
+once, at window open, behind `if [ -z "${W_ARGV[$a]:-}" ]`. A window that opens into a
+shared process is recorded bare forever, even after its siblings close and it becomes the
+sole owner. The cwd flag is re-resolved on every event; argv never is.
+
+**3. Nothing normalizes the spawn, so a restore recreates the condition that poisoned it.**
+`Mod+Return` passes `--gtk-single-instance=false`. The restore path does not, and neither
+does the desktop entry, which reads `Exec=ghostty --gtk-single-instance=true`. So a
+snapshot holding bare `ghostty` respawns a single-instance server, every plain terminal
+joins it, the next capture cannot read them either, and the next snapshot is worse. It is
+a ratchet with no floor: each reboot loses a little more than the last, and it never
+recovers on its own.
+
+**4. A parked lane is measured in the wrong place, and the number is garbage.** A hidden
+desktop's lane lives parked on `Virtual-1`, 682x512. The two-minute autosave measures it
+there, where a ghostty column is squeezed to its ~651px minimum and therefore reads as
+`wpct=100`. Restore applies that 100% as a proportion on the 2560-wide monitor, so the
+Monitoring 2x2 grid returns as two full-width columns you scroll between. Heights are not
+restored at all for a parked lane — `reset-window-height`, which is the deliberate and
+correct fix from `1fc9911`, because writing pixels there is what pinned windows to 450px
+on a 1440px monitor. Correct, and it means a hidden desktop's row proportions are never
+saved. Most desktops are hidden most of the time.
+
+**5. The autosave destroys the evidence needed to debug it.** `session.json` and
+`session.json.prev` are one generation apart, which is two minutes. By the time a bad
+restore is noticed, the good snapshot is gone. Both files had been rewritten 77 times
+before anyone looked at them the morning after.
+
+A sixth, smaller: the reopen stack's geometry is corrupt for floating windows. Entries
+read `col=706 row=830 w=? h=?` and `col=1 row=2560 w=1440`, which is pixel values landing
+in column and row fields when `pos_in_scrolling_layout` is null.
+
+## The thing underneath all of it
+
+`workspace-layout/presets/` contains one file, `.gitkeep`.
+
+There is no authored definition of any desktop anywhere in this repo. The Monitoring
+desktop was built once by hand from the `niri-control` skill's recipes and never written
+down. It existed only as whatever the two-minute timer happened to catch, and the timer
+was catching it squeezed onto a 682px screen with half its commands already unreadable.
+
+That is the actual failure. Not the ratchet, not the parked measurement. Those are
+consequences of trying to infer a desktop's intended shape from an observation of it,
+taken at an arbitrary moment, in whatever state it happened to be in.
+
+## The question to answer before building anything
+
+**Is the goal to restore the arrangement, or to restore the work?** They are different
+problems and the current design tries to serve both from one live snapshot, which is why
+it does neither reliably.
+
+- *Arrangement* is "Monitoring is btop, nvtop, sensors and bandwhich in a 2x2". It is
+  known in advance, it never varies, and it should be declared and version controlled.
+  Nothing about it needs observing.
+- *Work* is "I had nine Claude sessions and a half-finished rebase". It cannot be
+  declared, and Wayland cannot serialise it. What actually recovers it is already true
+  without this subsystem: `claude --resume` has every session on disk, and a terminal
+  reopening in its own directory covers most of the rest.
+
+A terminal multiplexer was rejected in the prior doc for the wrong reason (that niri is
+already the multiplexer). The right reason: **tmux does not survive a reboot either.** The
+server is a process and dies with the machine. It buys nothing for the case in hand.
+
+## Candidate improvements
+
+Pick from these; nothing is committed. Roughly in dependency order, not priority order.
+
+**R1. Declare the desktops that have a known shape.** Authored presets, in the repo, for
+Monitoring and anything else whose contents never vary. Restore by name at login. This
+alone makes the Monitoring failure impossible, because nothing is inferred.
+*Recommended, and the only one that fixes the real problem.*
+
+**R2. Normalize every terminal spawn.** Force `--gtk-single-instance=false` on every
+ghostty the tool spawns, and override the desktop entry so a launcher-opened terminal does
+not create a server either. Stops the ratchet at the source. Cheap. *Recommended
+regardless of what else is chosen, because it also fixes hand-opened terminals.*
+
+**R3. Stop freezing argv at window open.** Either re-resolve when the shared-pid condition
+clears, or capture argv at spawn time from whatever did the spawning rather than reading it
+back off `/proc`. R2 makes this mostly moot; worth it only if terminals stay shareable.
+
+**R4. Distrust parked geometry.** Refuse to overwrite a lane's stored width percentages
+while it sits on a `Virtual-*` output, and carry forward the last unparked measurement
+instead. Without this any snapshot-based approach keeps rotting hidden desktops.
+
+**R5. Keep more than one generation, and stop the timer during a restore.** Two minutes of
+history is not history. Also worth a hard rule: never autosave over a snapshot that a
+restore has not yet been judged against.
+
+**R6. Fix the undo-stack field shift for floating windows.** Small, self-contained, and
+currently writes nonsense into the stack.
+
+**R7. Split the subsystem in two.** Presets (declared, authored, restorable by name) and
+the reopen stack (live, within-session, no persistence across a reboot) are the two pieces
+worth keeping. The session snapshot is the piece that does not work, and deleting it is a
+legitimate outcome of this plan.
+
+The honest minimum is R1 + R2. The honest maximum is R7, where the session snapshot goes
+away entirely and this subsystem becomes "declared layouts plus an undo key".
+
+## What is off right now, and how to turn it back on
+
+`my.desktop.niri.sessionRecovery.enable = false` in `modules/hosts/nixos.nix`, which gates
+all three user units:
+
+| unit | what stops |
+| --- | --- |
+| `wslayout-session-save.timer` + `.service` | the two-minute snapshot |
+| `wslayout-session-restore.service` | the login restore |
+| `wslayout-track.service` | the closed-window record behind `Mod+Shift+T` |
+
+The `Mod+Shift+T` bind is removed from `config.kdl` with them, because without the tracker
+it reopens whatever was closed before the last reboot, which is worse than doing nothing.
+
+Everything else stays: the `wslayout` CLI, the console (`wslayout gui`), the desktop entry,
+and the preset directory. Nothing runs on its own; capture and restore by hand still work,
+which is what R1 needs anyway.
+
+Existing state at `~/.local/state/wslayout/` is left in place rather than deleted. It is
+the evidence this plan is written from.

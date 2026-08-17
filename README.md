@@ -966,8 +966,15 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `2026-08-10_niri-desktop-performance.md`: desktop-switch latency and idle CPU, with the deferred items.
   - `2026-08-13_gaming-keybind-isolation.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
   - `2026-08-14_niri-workspace-improvements.md`: making lanes deliberate: walk limits and Hyper+N (planned).
-  - `2026-08-15_niri-session-restore.md`: the session across a reboot and reopening a closed
-    window; what Wayland cannot restore, and the sizing and matching traps.
+- `subsystems/recovery/` — carrying a desktop session across a reboot. Split out of
+  `window-management/` on 2026-08-16 when the first real reboot showed it is its own
+  concern. **Turned off**: `my.desktop.niri.sessionRecovery.enable = false`, so every
+  restart starts fresh while the redesign is decided.
+  - `2026-08-15_niri-session-restore.md`: what was built and why, and the four traps found
+    landing it. Superseded as a status page, still the reference for the traps.
+  - `2026-08-16_session-recovery-plan.md`: what the first reboot proved, five verified
+    defects, and the seven candidate improvements to pick from. Planned, no code. Read this
+    one first.
 - `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
   - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
     Staged; see §7. Amended twice on 2026-08-16: Tier 2 went local-first, and then restic

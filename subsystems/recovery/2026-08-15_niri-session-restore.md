@@ -1,6 +1,12 @@
 # 2026-08-15_niri-session-restore.md: carrying the session across a reboot
 
-_Snapshot: 2026-08-15. Status: LANDED and running, ONE THING UNVERIFIED. Seven commits
+_Snapshot: 2026-08-15. Status: **SUPERSEDED and turned OFF on 2026-08-16.** The reboot in
+the last paragraph happened; the restore ran and what came back was not worth having. This
+page stays accurate about what was built and why, and is still the reference for the four
+traps at the bottom. For what the reboot proved and what replaces this, read
+[2026-08-16_session-recovery-plan.md](2026-08-16_session-recovery-plan.md) first._
+
+_Original status line, kept as written: LANDED and running, ONE THING UNVERIFIED. Seven commits
 (`d991e74`, `cd437b1`, `b0acd01`, then the fixes `384a2eb`, `87e64d0`, `735ac21`,
 `1fc9911`) turned the existing preset tool into three jobs: hand-saved presets, a session
 that snapshots itself and comes back at login, and a reopen-the-last-closed-window stack
