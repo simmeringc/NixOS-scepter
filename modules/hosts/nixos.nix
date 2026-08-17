@@ -125,12 +125,12 @@
         ];
 
         # Backup layer, and the whole of it: restic is the only backup tool here.
-        # Scaffolded DISABLED (§7 convention) until the real B2 credentials are pasted
-        # into secrets/secrets.yaml (Phase 0 of the backup plan: two buckets, a
-        # delete-less scoped key for each, then `sops secrets/secrets.yaml` and replace
-        # the REPLACE_WITH_* values). Flip to true in a commit of its own; the first run
-        # initializes the repos, then test-restore.
-        my.services.restic.enable = false; # ssd1: all of /home, hourly, 90-day history
+        # LIVE since 2026-08-17, when Phase 0 landed: both buckets exist, and each carries
+        # its own application key scoped to that bucket with capabilities exactly
+        # listBuckets,listFiles,readFiles,writeFiles. Verified against the API rather than
+        # the console, by authorizing as each key and confirming it is refused when it
+        # tries to list the other bucket.
+        my.services.restic.enable = true; # ssd1: all of /home, hourly, 90-day history
 
         # The HDD repo, added when the vault exists (M2 of
         # subsystems/backups/2026-08-16_media-vault-plan.md). Null until then: restic
