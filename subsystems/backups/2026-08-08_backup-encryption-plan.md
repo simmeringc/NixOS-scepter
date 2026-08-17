@@ -18,21 +18,32 @@ restore. No Dropbox, no third party that can read a byte.
 
 ## The two-tier data model
 
-Every file falls on one side of a line, and the line is a folder move we control:
+Every file falls on one side of a line, and the line is a folder move we control.
 
-| | Tier 1: precious | Tier 2: bulk |
+**The line is "does it still change?", not "is it video?"** Anything being edited is Tier 1
+and wants a time machine. Anything finished is Tier 2 and wants a mirror. File type does
+not enter into it: a finished 40 GB render is Tier 2, and a 200 KB script being worked on
+is Tier 1. The old wording drew the line at media-vs-documents, which broke the moment a
+large finished thing was not video.
+
+| | Tier 1: working | Tier 2: finished |
 |---|---|---|
-| What | notes, documents, code, photos | video library |
-| Primary copy | laptop disk | the media vault disk (local, LUKS + btrfs) |
+| What | still changing: notes, docs, code, photos, live projects | finished: media, archives, any file type |
+| Primary copy | NVMe (SSD) | the media vault disk (local, LUKS + btrfs) |
 | Cloud role | backup (restic snapshots) | backup (rclone crypt sync) |
 | Local access | normal files | `~/media`, a symlink into `/vault/media` |
 | Version history | months of snapshots, pruned by policy | 30-day B2 undelete (lifecycle rule) |
 | Second copy | the B2 restic repo | the B2 media bucket |
 
 Both tiers are now local-first with a cloud backup, differing in tool rather than in
-direction: restic for Tier 1 because it needs a time machine, rclone crypt for Tier 2
-because a mirror is enough for write-once media. restic never touches Tier 2, and its
-paths exclude `~/media` explicitly as a guard.
+direction: restic for Tier 1 because a file being edited needs a time machine, rclone
+crypt for Tier 2 because a mirror is enough for a file that will never change again.
+restic never touches Tier 2, and its paths exclude `~/media` explicitly as a guard.
+
+The split also falls along the hardware: working files live on the SSD, where random IO
+is free, and finished files live on the HDD, which is SMR and only good at sequential
+writes. The tier rule and the disk that suits it happen to agree, which is why moving a
+file between tiers is just a move.
 
 The Tier 2 direction was originally the opposite (B2 primary, `~/media` an rclone window
 onto it, streaming on demand). It changed on 2026-08-16 when a 4 TB disk arrived in the

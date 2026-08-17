@@ -5,6 +5,19 @@ the Tier 2 direction in `2026-08-08_backup-encryption-plan.md`: the media librar
 local-first on an encrypted disk, with B2 as its copy rather than its home. Tier 1 is
 untouched. Next action: M1, which is destructive and wants the operator present._
 
+## What it holds
+
+The whole drive is one library of **finished files of any type**, not a video library.
+Anything still being edited stays on the NVMe, where restic backs it up nightly and random
+IO is free. The tier rule is "does it still change?", not "is it video?" — see the amended
+table in `2026-08-08_backup-encryption-plan.md`.
+
+That matters here for one reason: every argument below rests on the files being
+write-once, not on them being video. A finished render, a photo archive, a completed
+project tree and a film all behave identically for these purposes. The day something on
+this disk starts being edited again, it belongs back on the SSD, and that is a move rather
+than a redesign.
+
 ## Why this exists
 
 The 08-08 plan wrote Tier 2 cloud-first: B2 holds the library, `~/media` is an rclone
@@ -151,13 +164,21 @@ must not reach the desktop; this one is meant to be used from it.
 
 ## Where it mounts
 
-`/vault`, with the library at `/vault/media` and `~/media` a symlink to it.
+`/vault`, with the library under it and a symlink from the home directory pointing at it.
 
-`~/media` is the path the 08-08 plan already reserved and that `rclone-media.nix` already
-bookmarks in Thunar, so keeping it means the desktop UX does not change. A symlink rather
-than a bind mount because restic does not follow symlinks: the existing
-`/home/simmeringc/media` exclusion in `restic.nix` keeps working unchanged and cannot
-quietly start pulling terabytes into Tier 1.
+A symlink rather than a bind mount, because restic does not follow symlinks: the existing
+exclusion in `restic.nix` keeps working unchanged and cannot quietly start pulling
+terabytes into Tier 1. That property is the reason for the choice, so do not "simplify" it
+into a bind mount later.
+
+**Open decision, settle at M2: `media` or `library`.** `~/media` is the name the 08-08
+plan reserved, that `restic.nix` excludes by literal path, and that `rclone-media.nix`
+bookmarks in Thunar. It is also now wrong, because the drive holds any finished file type
+rather than video. Renaming to `~/library` costs three edits (the restic exclude, the
+Thunar bookmark, the module filename) and is free today, because both modules are
+scaffolded-disabled and neither has ever run. It stops being free the moment the first
+backup uploads under the old name. Recommendation: rename at M2, before M4 uploads
+anything.
 
 ## Health
 
@@ -176,10 +197,46 @@ tool `rclone-media.nix` is already built around. What changes is direction: that
 mounts the bucket today, and would instead push to it.
 
 Not restic, for the reason the 08-08 plan already records under "restic for everything":
-dedup buys nothing on already-compressed video, snapshots of a write-once library are
-noise, and prune is designed to delete exactly the old data an archive exists to keep.
-A local primary does not change that argument. The SMR rule above is a second, independent
-reason never to point a repo at this disk.
+dedup buys nothing on already-compressed files, snapshots of a write-once library are
+noise, and **prune is designed to delete old snapshots**, which on an archive means the
+backup expires on a schedule. Delete a file locally, fail to notice for a year, and prune
+eventually ages out the last snapshot holding it. A local primary does not change that
+argument.
+
+To be exact about the scope of the SMR rule, because it is easy to over-read: it forbids a
+restic *repository living on this disk*, where prune's random rewrites would crawl. It says
+nothing about restic reading *from* this disk to a remote repo, which is sequential and
+fine. The reasons against that are the ones above, not the hardware.
+
+The trade-off this accepts, plainly: **a mirror propagates damage.** Corrupt or delete a
+file here and the next sync pushes that to B2, where restic would have kept last month's
+copy. Three things cover it, and all three must actually be in place: the 30-day
+keep-hidden-versions lifecycle rule on the bucket, the btrfs scrub that catches corruption
+*before* a sync carries it, and the rule that anything irreplaceable belongs in Tier 1
+instead.
+
+### The encryption chain, end to end
+
+Three independent layers, three different keys, and no plaintext ever leaves the machine:
+
+| Where | By what | Key held by |
+|---|---|---|
+| At rest on the disk | LUKS2 | sops keyfile here, passphrase in Bitwarden |
+| In transit to B2 | TLS | n/a |
+| At rest in B2 | rclone crypt (NaCl secretbox) | the crypt password, Bitwarden only |
+
+`rclone crypt` encrypts **client-side**, before upload, and covers filenames and directory
+names as well as contents. Backblaze stores ciphertext it cannot read, which is the same
+guarantee restic gives Tier 1 with a different cipher.
+
+What it does not conceal: approximate file sizes, file counts, and the shape of the
+directory tree. Names and contents are hidden, structure is not. Irrelevant for a library,
+worth knowing rather than assuming.
+
+Consequence worth stating once: the bucket is browsable only through `rclone` with the
+config. The B2 web console shows encrypted names. And the crypt password has no recovery
+path, so losing it makes the offsite copy permanently unreadable. That is the design
+working, not a flaw, but it makes the password exactly as valuable as the library.
 
 Media arriving from outside goes through `airlock ingest` before it lands here. That door
 is already built.
