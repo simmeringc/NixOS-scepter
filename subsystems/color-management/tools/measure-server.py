@@ -106,7 +106,8 @@ def main():
     srv = http.server.ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-    url = f"http://{lan_ip()}:{args.port}/patch-display.html?drive=1"
+    page = "patch-display-p3.html" if args.set == "p3" else "patch-display.html"
+    url = f"http://{lan_ip()}:{args.port}/{page}?drive=1"
     print(f"\n  Open this on the display under test, then fullscreen it:\n\n    {url}\n")
     print("  Waiting for the page to connect... (Ctrl-C to give up)")
 

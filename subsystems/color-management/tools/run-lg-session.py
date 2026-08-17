@@ -27,8 +27,8 @@ import datetime
 import json
 import os
 import shutil
-import signal
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -191,13 +191,68 @@ def launch_browser(url):
     exe = shutil.which("google-chrome-stable") or shutil.which("chromium")
     if not exe:
         fail("no Chrome/Chromium found to display the patches")
-    proc = subprocess.Popen(
-        [exe, f"--app={url}", "--new-window", "--start-maximized"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(4)  # let the window map and take focus
+
+    # The dedicated profile directory is what makes this an INDEPENDENT process,
+    # and it is load-bearing rather than tidiness. Chrome is normally already
+    # running on this host; without it the new --app window is opened by the
+    # EXISTING Chrome, Popen returns a stub that exits immediately, terminate()
+    # kills nothing, and the run ends with a fullscreen patch window stranded
+    # over the desktop. The fresh profile also guarantees no extension and no
+    # per-profile colour setting sits in the measurement path.
+    profile = tempfile.mkdtemp(prefix="patch-chrome-")
+
+    # Put it on the LG rather than wherever focus happens to be — Virtual-1, the
+    # parked vkms output, is a real possibility and would measure nothing.
+    niri("action", "focus-monitor", "DP-3")
+    time.sleep(0.5)
+
+    proc = subprocess.Popen([
+        exe,
+        f"--user-data-dir={profile}",
+        f"--app={url}",
+        "--new-window",
+        # Explicit rather than assumed: sRGB in, sRGB out, no transform. The
+        # results doc §11.2 found --force-color-profile ignored under ozone, in
+        # which case the default is also passthrough. Either way, no transform.
+        "--force-color-profile=srgb",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    # Fullscreen the browser, not whatever else had focus. fullscreen-window
+    # acts on the focused window and is a TOGGLE, so firing it blind can
+    # fullscreen the terminal or un-fullscreen something already full.
+    for _ in range(40):
+        time.sleep(0.5)
+        r = niri("-j", "focused-window")
+        try:
+            w = json.loads(r.stdout) if r.stdout.strip() else None
+        except ValueError:
+            w = None
+        if w and "chrom" in (w.get("app_id") or "").lower():
+            break
+    else:
+        proc.terminate()
+        shutil.rmtree(profile, ignore_errors=True)
+        fail("the Chrome window never took focus. Refusing to fullscreen a "
+             "random window and measure it.")
+
     niri("action", "fullscreen-window")
     time.sleep(1.5)
-    return proc
+    return proc, profile
+
+
+def close_browser(handle):
+    if not handle:
+        return
+    proc, profile = handle
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    shutil.rmtree(profile, ignore_errors=True)
 
 
 def main():
@@ -240,16 +295,17 @@ def main():
                  "--port", str(args.port), "-y", args.dtype])
             time.sleep(2)  # let it bind before the browser asks for the page
             browser = launch_browser(url)
-            server.wait()
-            if browser:
-                browser.terminate()
-                browser = None
+            rc = server.wait()
+            close_browser(browser)
+            if rc != 0:
+                say(f"capture for '{name}' exited {rc} — the log may be "
+                    "short. Check it before trusting it.", "!!")
+            browser = None
             time.sleep(1)
     except KeyboardInterrupt:
         say("interrupted", "!!")
     finally:
-        if browser:
-            browser.terminate()
+        close_browser(browser)
         nightlight_restore(was)
 
     print(f"""

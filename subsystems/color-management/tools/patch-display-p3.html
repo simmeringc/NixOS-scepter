@@ -100,6 +100,38 @@ if (!window.CSS || !CSS.supports("color", "color(display-p3 1 0 0)")) {
   document.addEventListener("click", (e) => step(e.shiftKey ? -1 : 1));
 
   render();
+
+  // Driven mode, matching patch-display.html. Without it `--set p3` on
+  // measure-server.py waits forever for a page that never says hello, which
+  // looks like a hang rather than a missing feature.
+  if (new URLSearchParams(location.search).get("drive") === "1") {
+    const post = (path, body) => fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+
+    post("/hello", { counts: { p3: PATCHES.length } });
+
+    let lastGen = -1;
+    setInterval(async () => {
+      let s;
+      try {
+        s = await (await fetch("/state", { cache: "no-store" })).json();
+      } catch (e) {
+        return;
+      }
+      if (s.generation === lastGen) return;
+      lastGen = s.generation;
+      idx = s.index;
+      render();
+      // Two frames, so the ack means the compositor has shown it, not that the
+      // DOM has been told. The driver's settle starts from this.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        post("/ack", { generation: s.generation, index: s.index, set: s.set });
+      }));
+    }, 120);
+  }
 }
 </script>
 </body>
