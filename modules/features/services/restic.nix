@@ -4,10 +4,9 @@
 # media library daily once the vault exists. Credentials come from security/sops.nix.
 # Design and phasing: subsystems/backups/2026-08-08_backup-encryption-plan.md.
 #
-# This is the ONLY backup tool. rclone used to own the media tier because that tier
-# was a cloud mount; the vault made the library local, which left rclone doing nothing
-# restic does not, so it was removed entirely. Do not reintroduce a second tool without
-# reading the alternatives section of the plan first.
+# This is the ONLY backup tool, deliberately. Both single-tool alternatives and the
+# two-tool split were weighed on measurements from this machine; do not add a second
+# tool without reading the plan's alternatives section first.
 #
 # Two policies here that look like mistakes and are not, documented again at each site:
 #   1. The home job takes EVERYTHING under /home. No exclude list, no --exclude-caches.
@@ -26,13 +25,23 @@
     let
       cfg = config.my.services.restic;
 
-      # One bucket, but a separate repository path per job, so the hourly documents
-      # run can never fight the nightly home run (or its exclusive prune lock) for a
-      # shared repo. Cost: Documents data is stored twice. Accepted: it is the
-      # smallest data here, and the second copy is redundancy, not waste.
+      # A separate repository per job, so the hourly documents run can never fight the
+      # nightly home run (or its exclusive prune lock) for a shared repo. Cost:
+      # Documents data is stored twice. Accepted: it is the smallest data here, and the
+      # second copy is redundancy, not waste.
+      #
+      # Two BUCKETS, split by retention rather than by tier or by disk. The Tier 1
+      # bucket must permit deletion, because prune hides objects and a lifecycle rule
+      # has to reap them. The library bucket must not, ever. Keeping them apart means
+      # "nothing is deleted from the archive" is enforced by the bucket having no
+      # lifecycle rule and its key having no delete capability, rather than by a
+      # prefix-scoped rule whose typo would eat the archive silently.
+      # Each bucket therefore has its own scoped key, hence its own sops env file.
       jobs = {
         # The high-churn, high-value slice: deep hourly history, kept for months.
         documents = {
+          bucket = cfg.bucket;
+          envSecret = "restic/b2-env";
           paths = [
             "/home/simmeringc/Documents"
             "/home/simmeringc/Desktop"
@@ -57,6 +66,8 @@
         # live filesystem backup and is why the Immich dump is scheduled rather than
         # relied upon from the running database.
         home = {
+          bucket = cfg.bucket;
+          envSecret = "restic/b2-env";
           paths = [
             "/home/simmeringc"
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
@@ -89,6 +100,9 @@
       # vault is not built yet.
       // lib.optionalAttrs (cfg.libraryPath != null) {
         library = {
+          # Its own bucket and its own key: see the two-buckets note above.
+          bucket = cfg.libraryBucket;
+          envSecret = "restic/b2-env-library";
           paths = [ cfg.libraryPath ];
           exclude = [ ];
           # Daily, not weekly. The library is write-once, so a run with nothing new
@@ -119,7 +133,27 @@
         bucket = lib.mkOption {
           type = lib.types.str;
           default = "simmeringc-restic";
-          description = "B2 bucket holding the restic repositories (one repo path per job inside it). Must match the bucket the sops b2-env key is scoped to.";
+          description = ''
+            B2 bucket holding the Tier 1 repositories (`documents` and `home`, one repo
+            path each). Must match the bucket the sops `restic/b2-env` key is scoped to.
+
+            This bucket carries a `daysFromHidingToDeleting` lifecycle rule, because
+            prune hides objects and something has to reap them. That is exactly why the
+            library does not live here.
+          '';
+        };
+
+        libraryBucket = lib.mkOption {
+          type = lib.types.str;
+          default = "simmeringc-library";
+          description = ''
+            B2 bucket holding the `library` repository, scoped to the sops
+            `restic/b2-env-library` key. Separate from `bucket` on purpose: this one has
+            NO lifecycle deletion rule and a delete-less key, so nothing can ever be
+            removed from the archive. Splitting by bucket rather than by name prefix
+            makes that a property of the storage instead of a config field a typo could
+            turn against the archive.
+          '';
         };
 
         libraryPath = lib.mkOption {
@@ -142,13 +176,18 @@
         # Decrypted by security/sops.nix at activation. Owner defaults to root (what
         # the backup units run as); backrest.nix chowns them to the user when enabled,
         # which root units read regardless.
-        sops.secrets."restic/password" = { };
-        sops.secrets."restic/b2-env" = { };
+        # One repo password across all three repos; separate B2 credentials per bucket,
+        # because each bucket has its own scoped key. Declared from the job set so the
+        # library env file is only required when the library job actually exists.
+        sops.secrets = {
+          "restic/password" = { };
+        }
+        // lib.genAttrs (lib.unique (lib.mapAttrsToList (_: job: job.envSecret) jobs)) (_: { });
 
         services.restic.backups = lib.mapAttrs (name: job: {
-          repository = "b2:${cfg.bucket}:${name}";
+          repository = "b2:${job.bucket}:${name}";
           passwordFile = config.sops.secrets."restic/password".path;
-          environmentFile = config.sops.secrets."restic/b2-env".path;
+          environmentFile = config.sops.secrets.${job.envSecret}.path;
           # Creates the repo on first run, so first enable needs no manual `restic init`.
           initialize = true;
 
@@ -172,23 +211,27 @@
           pruneOpts = job.prune;
         }) jobs;
 
-        # Monthly deep verify per job: restic check re-downloads a rotating 10% slice
-        # and cryptographically verifies it. This is what turns "we have backups"
-        # into "we have restores". Separate from the nixpkgs module's runCheck, which
-        # would run after every backup (too much egress for a nightly).
+        # Monthly deep verify per job: restic check re-downloads a slice of the repo and
+        # cryptographically verifies it. This is what turns "we have backups" into "we
+        # have restores". Separate from the nixpkgs module's runCheck, which would run
+        # after every backup (too much egress for a nightly).
+        #
+        # Bucket and credentials come from the job, not from cfg: the library lives in a
+        # different bucket behind a different key, and a hardcoded one here would point
+        # its verify at a repo that does not exist.
         systemd.services = lib.mapAttrs' (
           name: job:
           lib.nameValuePair "restic-verify-${name}" {
             description = "restic deep verify (read-data subset) of the ${name} repo";
             serviceConfig = {
               Type = "oneshot";
-              EnvironmentFile = config.sops.secrets."restic/b2-env".path;
+              EnvironmentFile = config.sops.secrets.${job.envSecret}.path;
               # restic keeps a local metadata cache; give the unit a managed one so
               # verify runs do not re-download indexes every month.
               CacheDirectory = "restic-verify-${name}";
             };
             environment = {
-              RESTIC_REPOSITORY = "b2:${cfg.bucket}:${name}";
+              RESTIC_REPOSITORY = "b2:${job.bucket}:${name}";
               RESTIC_PASSWORD_FILE = config.sops.secrets."restic/password".path;
               RESTIC_CACHE_DIR = "/var/cache/restic-verify-${name}";
             };

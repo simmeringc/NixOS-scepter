@@ -122,20 +122,19 @@
           "/business/client/01_archived/" # ~23.6k extensionless mail files
         ];
 
-        # Backup layer, scaffolded DISABLED (§7 convention): needs the real B2
-        # credentials pasted into secrets/secrets.yaml first (Phase 0 of the backup
-        # plan: create the bucket + scoped key, then `sops secrets/secrets.yaml` and
-        # replace the REPLACE_WITH_* values). Flip to true in a commit of its own;
-        # the first run initializes the repos, then test-restore.
-        #
-        # restic is the whole layer now. rclone was removed once the media vault made
-        # the library local, because a mount was the only thing restic could not do.
+        # Backup layer, and the whole of it: restic is the only backup tool here.
+        # Scaffolded DISABLED (§7 convention) until the real B2 credentials are pasted
+        # into secrets/secrets.yaml (Phase 0 of the backup plan: two buckets, a
+        # delete-less scoped key for each, then `sops secrets/secrets.yaml` and replace
+        # the REPLACE_WITH_* values). Flip to true in a commit of its own; the first run
+        # initializes the repos, then test-restore.
         my.services.restic.enable = false; # documents hourly + all of /home nightly
 
         # The media library repo, added when the vault exists (M2 of
         # subsystems/backups/2026-08-16_media-vault-plan.md). Null until then: restic
-        # fails a job whose path is missing, and /vault is not built yet. Set this to
-        # "/vault" in the same commit that lands the vault module.
+        # fails a job whose path is missing, and /vault is not built yet. Setting it is
+        # the only wiring the library needs, and it also starts requiring the
+        # restic/b2-env-library secret, so land it with the vault module.
         my.services.restic.libraryPath = null;
 
         # Restic dashboard at http://localhost:9898 (snapshot browser + restore).

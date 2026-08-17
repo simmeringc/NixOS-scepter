@@ -39,10 +39,29 @@ large finished thing was not video.
 | Version history | months of snapshots, pruned by policy | **every snapshot, forever, never pruned** |
 | Repository | `b2:…:documents`, `b2:…:home` | `b2:…:library` |
 
-**The tiers now differ only in retention.** Same tool, same bucket, same encryption, same
-verification. Tier 1 ages snapshots out on a policy because a working file's history stops
-being interesting; Tier 2 keeps every snapshot forever because an archive's whole job is
-that nothing leaves it. That is the entire distinction, and it is one `pruneOpts` list.
+**The tiers now differ only in retention.** Same tool, same encryption, same verification.
+Tier 1 ages snapshots out on a policy because a working file's history stops being
+interesting; Tier 2 keeps every snapshot forever because an archive's whole job is that
+nothing leaves it. That is the entire distinction, and it is one `pruneOpts` list.
+
+That difference is also the reason there are still **two buckets**, and it is worth being
+precise about why, because the obvious wrong answer is "one per drive". Buckets have
+nothing to do with drives. They used to be one per *tool*, so that a leaked rclone
+credential could not reach the restic repo; with one tool that reason is gone. The reason
+that replaces it is stronger:
+
+| | `simmeringc-restic` | `simmeringc-library` |
+|---|---|---|
+| Repos | `documents`, `home` | `library` |
+| Prune | yes, deliberate and quarterly | **never** |
+| Lifecycle rule | `daysFromHidingToDeleting` ≥ 30, because prune hides objects and something must eventually remove them | **none. Nothing is ever deleted from this bucket** |
+| Key capability | delete-less (see the endpoint plan) | delete-less |
+
+Tier 1 *requires* a bucket where deletion can eventually happen, because that is what makes
+prune work. The archive requires the opposite. Putting them in one bucket means one
+lifecycle rule governing both, and the only way to split it is a prefix-scoped rule, where
+a typo in the prefix silently starts deleting the archive. Two buckets makes "nothing is
+ever removed from the library" a property of the storage rather than of a config field.
 
 This is simpler than what preceded it, and the simplification came from the vault. When
 the media tier lived in the cloud, rclone was doing something restic structurally cannot:
@@ -77,7 +96,7 @@ S3-compatible backend, so B2 is interchangeable, not a lock-in.
 
 - **restic** (the whole backup layer): client-side AES-256, content-addressed snapshots,
   chunk dedup across versions, cryptographic self-verification. First-class NixOS module
-  `services.restic.backups`. Three repositories in one bucket: hourly documents with deep
+  `services.restic.backups`. Three repositories across two buckets: hourly documents with deep
   retention, nightly full-home with normal retention, and the daily media library with
   **no retention at all**. Each gets a monthly `check --read-data-subset` timer so the
   backup proves it restores; the library uses a rotating `1/12` rather than a percentage,
@@ -86,9 +105,11 @@ S3-compatible backend, so B2 is interchangeable, not a lock-in.
   drain (the Phase 2 Dropbox migration below), and `nix shell nixpkgs#rclone` covers that
   without it living in the config.
 - **Backblaze B2** (the warehouse): $6/TB/month, free egress up to 3x stored, eleven
-  nines durability via 17+3 erasure coding. One bucket, one scoped application key, with a
-  30-day keep-hidden-versions lifecycle rule; account gets spending caps/alerts. Was two
-  buckets when two tools needed separate credentials; one tool needs one.
+  nines durability via 17+3 erasure coding. Two buckets split by retention, not by tool and
+  not by drive (see the table above): the Tier 1 bucket carries a 30-day
+  keep-hidden-versions lifecycle rule because prune depends on it, the library bucket
+  carries no deletion rule at all. Each gets its own delete-less scoped key. Account gets
+  spending caps and alerts.
 - **sops-nix** (secrets plumbing): B2 keys and repo passwords encrypted inside the git
   repo. Deviation from README §7 step 4: a **standalone age key** (backed up in
   Bitwarden), not one derived from the SSH host key, because the Phase 3 reinstall
@@ -164,9 +185,11 @@ in the design and it closes at Phase 3.
 Ordering is the whole trick: backup first, migration second, destructive steps last.
 Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
 
-**Phase 0 (user, ~10 min):** create the B2 account: **one** bucket, one scoped key (the
-delete-less capability set the endpoint plan requires), lifecycle rule, spending caps.
-Generate the **two** passwords into Bitwarden.
+**Phase 0 (user, ~10 min):** create the B2 account: two buckets (`simmeringc-restic`,
+`simmeringc-library`), a delete-less scoped key for each (the capability set the endpoint
+plan requires), the 30-day hidden-version lifecycle rule on the Tier 1 bucket **and no
+deletion rule at all on the library bucket**, spending caps. Generate the **two** passwords
+into Bitwarden.
 
 **Phase 1 (secrets, then backup):** sops-nix with the standalone age key; restic feature
 module (`features/services/restic.nix`, `my.services.restic.*`) with the documents and

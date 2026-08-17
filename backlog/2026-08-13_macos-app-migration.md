@@ -141,8 +141,10 @@ faster NVMe**, and the OS is running from the smaller one. Three decisions follo
 1. **The Windows install is an asset.** It is either a dual boot to preserve, a guest to
    convert (`virt-v2v`, or point a libvirt guest at the partition), or 1.8 TB to reclaim.
    It changes the answers in §7, §8 and §18: you may not need to build a Windows VM at all.
-2. **The 4TB HDD is the obvious media tier.** `services.rcloneMedia` is scaffolded against
-   `~/media` and Immich's library will grow. Mounting it is a prerequisite for both.
+2. **The 4TB HDD is the obvious media tier**, and this is no longer speculative: it is the
+   media vault, planned in `subsystems/backups/2026-08-16_media-vault-plan.md`. Setting it
+   up (LUKS + btrfs, then `my.services.restic.libraryPath`) is a prerequisite for landing
+   the migrated bulk anywhere permanent, and Immich's library will grow into it too.
 3. **`README.md` §2 says "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.
 
 Worth raising at the §7 step 3 disko reinstall: ext4 cannot snapshot. btrfs or ZFS would give

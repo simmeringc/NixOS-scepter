@@ -101,8 +101,12 @@ keys (backup plan Phase 0) do not exist yet:
   since 2019). The hide-plus-lifecycle pattern above is the supported equivalent.
   If hard WORM is ever genuinely needed, rustic (restic-compatible, lock-free) is
   the escape hatch.
-- **rclone media bucket:** keep the default soft delete; never set
-  `--b2-hard-delete`. The existing 30-day undelete rule already covers Tier 2.
+- **The library bucket is a stronger case, not a weaker one.** It holds the `library`
+  repo, which is never pruned, so nothing is ever hidden and nothing ever needs
+  reaping. Give it **no lifecycle deletion rule at all** and a delete-less key, and
+  deletion becomes impossible by construction rather than by policy. This is why it is
+  a separate bucket from the Tier 1 repos, which *must* permit lifecycle deletion for
+  prune to work. rclone is no longer part of this layer; see the backups plan.
 - **Local snapshots, deferred:** root is ext4 today, so there is no local snapshot
   tier. When Phase 3 (disko reinstall) arrives, choosing btrfs would add free
   read-only snapshots as a same-second rollback convenience. Decide then; the B2

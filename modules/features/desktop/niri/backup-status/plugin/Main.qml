@@ -7,9 +7,8 @@
 // carry the worst state; the tooltip spells out each job, and clicking opens Backrest, the
 // restic dashboard, which is where the real detail lives.
 //
-// Three homogeneous jobs, no special cases. This used to poll an rclone media mount as a
-// fourth, differently-shaped signal; rclone was removed when the media vault made the
-// library local, so the media tier is now just another restic repo.
+// Three homogeneous jobs, no special cases: the media tier is a restic repo like the
+// others, so nothing here needs to understand mounts.
 //
 // `library` is absent until the vault exists (M2 of the vault plan sets libraryPath), and
 // absent-alongside-configured is a NORMAL reading, not a half-broken one. That is why
