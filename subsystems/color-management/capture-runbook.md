@@ -126,67 +126,91 @@ before starting rather than assuming.
 
 ---
 
-## 2a. Driven mode (preferred)
+## 2. Getting the page onto the display, and running the capture
 
-`tools/measure-server.py` serves the page *and* drives the meter, so a run costs
-one command and zero keypresses:
+**This host ships no python interpreter and no `lsusb`.** Every script below therefore
+runs as `nix run nixpkgs#python3 -- <script>`. `pkgs.python3` is now in the argyllcms
+module's Home Manager half, so after the next rebuild plain `python3` works and the
+`nix run` prefix can be dropped.
+
+### 2a. Paced capture — the default
+
+One keypress per patch, on the display under test, and nothing between the machines:
 
 ```
 cd ~/nixos/subsystems/color-management/tools
-python3 measure-server.py --out <session>/<display>/00-srgb-patches.txt --set srgb
+nix run nixpkgs#python3 -- measure-paced.py \
+    --out ../measurements/<YYYY-MM-DD>/<display>/00-srgb-patches.txt --set srgb
 ```
 
-It prints a LAN URL. Open that on the display under test, fullscreen it, and the run
-starts by itself. Per patch it sets the color, waits for the page to confirm the
-compositor has actually shown it, waits `--settle` (default 2s), then fires one reading.
+Open `patch-display.html` on the display under test (copy it over, or serve it — see
+2c), fullscreen it, leave it on patch 1, and press Enter in the terminal to start. The
+script then names each patch, tells you when to advance, counts down while the panel
+settles, fires the reading, and prints it.
 
-- `--set p3` for the nine wide-gamut patches, `--patches 0,11,13,15` for a subset.
-- `--settle 3` if the panel is slow to stabilize.
+- `--set p3` for the nine wide-gamut patches; `--patches 0,11,13,15` for a subset.
+- `--settle 5` if three seconds feels rushed.
 - Ctrl-C quits the instrument cleanly and keeps the readings taken so far.
-- Raw instrument chatter lands in `<out>.spotread-log` if a run misbehaves.
+- Raw instrument chatter lands in `<out>.spotread-log` when a run misbehaves.
+
+**The countdown is the only safety mechanism.** The script cannot see the screen, so it
+trusts that you advanced when told. Advance on the prompt, not after it.
+
+### 2b. Driven capture — zero keypresses, needs a port open
+
+`measure-server.py` serves the page and drives the meter together, so the run is fully
+automatic. It needs the display machine to reach an HTTP server on this host, and
+**this host's firewall opens only 22000**, with `tailscale0` trusted but Tailscale
+logged out. So it works over Tailscale, or after opening a port, and not otherwise.
+
+```
+nix run nixpkgs#python3 -- measure-server.py --out <...>/00-srgb-patches.txt --set srgb
+```
+
+Open the URL it prints with `?drive=1` on the end and fullscreen it. Per patch it sets
+the color, waits for the page to confirm the compositor has actually shown it, waits
+`--settle`, then reads.
 
 **Why the page is driven rather than the meter watching for a color change.** Patches 8
 and 9 of the sRGB set are both `#000000` (standalone black, then gray 0%). A change
 detector cannot see that boundary, so it would fire once instead of twice and silently
-misalign every reading after it — a failure that produces a complete-looking file full of
-wrong data. The driver knows the index because it chose it.
+misalign every reading after it — a failure that produces a complete-looking file full
+of wrong data. The driver knows the index because it chose it.
 
-## 2. Serve the page to the Mac (manual fallback)
-
-Serve it from here rather than copying it over. Nothing is left on a machine about to be
-wiped and sold.
+### 2c. Serving the page
 
 ```
-cd ~/nixos/subsystems/color-management/tools && python3 -m http.server 8000
+cd ~/nixos/subsystems/color-management/tools && nix run nixpkgs#python3 -- -m http.server 8000
 ```
 
-Open `http://<this-host-lan-ip>:8000/patch-display.html` in Safari on the Mac, and the
-same file locally on the LG. Fullscreen both (`f`, or Ctrl+Cmd+F on the Mac) and hide the
-Mac's menu bar.
+Same firewall caveat as 2b. Copying the file to the Mac works too and needs nothing
+open, at the cost of leaving a file on a machine about to be wiped.
 
-Keys: space advances, backspace goes back, `g` swaps the sRGB set for the P3 set, `l`
-pins the label, `?` shows help. The label auto-hides after ~1.6s and sits top-left — read
-the center of the screen.
+Keys, when advancing by hand: space forward, backspace back, `g` swaps sRGB for P3,
+`f` fullscreen, `?` help. Nothing is drawn on screen but the patch itself.
 
 ---
 
 ## 3. Read
 
 The meter plugs into **this** machine and reads whatever it is held against, so one
-`spotread` session covers both displays.
+instrument covers both displays without moving anything but the sensor.
 
 ```
 mkdir -p ~/nixos/subsystems/color-management/measurements/$(date +%F)/{lg-dp3,macbook}
-spotread -e -x -y <type> <session-dir>/<display>/00-srgb-patches.txt
 ```
 
-`-e` emissive absolute, `-x` Yxy output, `-y` the display type from §0a. Press Enter per
-reading; advance the patch on the display first.
+The capture scripts in §2 invoke `spotread -e -x -y <type> -Y a <logfile>` for you:
+`-e` emissive absolute, `-x` Yxy, `-y` the display type from §0a, `-Y a` averaging.
+By hand it is the same command, one Enter per reading, advancing the patch first.
+
+**spotread only writes its log on a clean exit.** Quit with `q`, never Ctrl-C, or a
+finished run is lost. The scripts handle this on your behalf, including on Ctrl-C.
 
 Patch order is the page's own order, which follows §14.3: white → primaries → secondaries
 → black → gray ramp 0–100% → the 24 ColorChecker patches. 43 readings per display.
 
-Then, **Mac only**, `g` to the P3 set and log it separately as `01-p3-patches.txt`. Nine
+Then, **Mac only**, the P3 set logged separately as `01-p3-patches.txt`. Nine
 readings. This is the one capture that records what per-surface color management actually
 buys — the thing §13 says one fixed CTM cannot deliver — and it is unrecoverable once the
 machine ships.

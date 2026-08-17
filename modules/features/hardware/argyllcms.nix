@@ -29,12 +29,14 @@
 
       # Matched by vendor alone, deliberately. 0765 is X-Rite/Calibrite, and every
       # device they ship under it is a color instrument this CLI exists to drive,
-      # so naming a product buys nothing. Pinning one would be a landmine: the i1d3
-      # family is 0765:5020, but whether the Display Pro HL reuses that product ID
-      # is UNCONFIRMED, and subsystems/color-management/srgb-clamp-results §14.2 calls a
-      # different ID the most likely outcome. A wrong ID here fails silently, as a
-      # permission error on the first spotread rather than at build time. Record the
-      # real pair in §14.2 once the meter is plugged in and lsusb reports it.
+      # so naming a product buys nothing. A wrong product ID would fail silently,
+      # as a permission error on the first spotread rather than at build time.
+      #
+      # Resolved 2026-08-16 (results doc §14.2b): the Display Pro HL enumerates as
+      # 0765:5020, "X-Rite, Inc. / i1Display3" — the same pair as the pre-HL i1d3,
+      # which §14.2 had guessed would differ. So the vendor match turned out to be
+      # belt-and-braces rather than the rescue it was written as. Keeping it: it
+      # costs nothing and it is why the next instrument needs no code change.
       #
       # ATTR on the usb line, ATTRS on the hidraw one: idVendor lives on the USB
       # device itself, so the hidraw node several levels below needs the form that
@@ -71,7 +73,14 @@
       # `or false` keeps the standalone homeConfigurations output evaluating
       # (README.md §5.4: that stub osConfig only defines my.roles).
       config = lib.mkIf (osConfig.my.hardware.argyllcms.enable or false) {
-        home.packages = [ pkgs.argyllcms ];
+        # python3 rides along because the capture and analysis scripts in
+        # subsystems/color-management/tools/ are the only way this meter gets
+        # driven, and this host ships no interpreter at all otherwise. Found
+        # that out mid-session with the sensor already on the panel.
+        home.packages = [
+          pkgs.argyllcms
+          pkgs.python3
+        ];
       };
     };
 }
