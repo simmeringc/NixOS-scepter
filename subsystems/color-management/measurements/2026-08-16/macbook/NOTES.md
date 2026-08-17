@@ -62,12 +62,22 @@ them records of the *lived* condition rather than controlled ones. That is the
 point of them, but it means `00` → `05` is not a single-variable comparison: room
 light and True Tone changed together.
 
-**`06` moves brightness while True Tone is still on**, so it cannot by itself
-separate "brightness changed the rendering" from "True Tone re-adapted". True
-Tone tracks ambient rather than the slider, so the expectation is that white
-chromaticity holds near `05` and only luminance rises. **If the CCT moves
-materially between `05` and `06`, that expectation is wrong and the missing run
-is True Tone off at ~75%**, which would pin the cause. It was not taken.
+**`06` moves brightness while True Tone is still on**, so it could not by itself
+separate "brightness changed the rendering" from "True Tone re-adapted".
+
+**Resolved by the data: neither. Brightness on this panel is a pure luminance
+control.** From `05` to `06` the white point moved Δu'v' 0.0002 and the CCT moved
+4 K, both of which are the session noise floor, while luminance went up 328%.
+Judged against each run's own white the mean ΔE00 is 0.16, also the noise floor,
+and gamma held at 2.18–2.20. So the run that would have disambiguated (True Tone
+off at ~75%) is not needed: brightness has no chromatic effect to disambiguate,
+and True Tone did not re-adapt, because it tracks ambient light and the room did
+not change.
+
+**The luminance range this establishes:** ~45% slider = 69.8 cd/m² (True Tone off)
+or 63.9 (on); ~75% slider = 273.2 cd/m². Roughly 4.3× for thirty slider points,
+so the control is heavily perceptual rather than linear. Another reason the
+slider position is not the record.
 
 ## Validity checks
 
