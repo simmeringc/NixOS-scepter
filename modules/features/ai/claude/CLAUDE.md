@@ -158,6 +158,16 @@ consistent across projects.
   (on a feature branch, never main/staging).
 - Never run branch- or history-changing git without asking first: switching branches,
   `reset --hard`, `stash`, `clean`, `rebase`, force-push. Reading git state is always fine.
+- **Never `git add -A`, `git add .`, or `git commit -a`.** Stage the exact paths you
+  changed, by name. I run parallel Claude sessions against one working tree and one index,
+  so a blanket add sweeps another session's in-progress work into your commit, under a
+  message that does not describe it. This has actually happened; it is not a hypothetical.
+- **Diff the staged set before every commit** (`git diff --cached --stat`) and check it
+  against the list of files you touched. Anything you do not recognize is another session's
+  work: unstage it with `git restore --staged <path>` and leave it alone. If you cannot
+  account for a staged file, stop and ask rather than committing it.
+- Stage immediately before committing, never earlier. A file left staged while you keep
+  working is a file the other session will commit for you.
 
 ## Skills
 
