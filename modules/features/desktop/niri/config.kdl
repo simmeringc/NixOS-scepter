@@ -120,8 +120,8 @@ binds {
     // blank window). google-chrome-stable is also installed, so the choice is deliberate.
     Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "firefox"; }
 
-    // GUI file manager (desktop/thunar.nix).
-    Mod+E hotkey-overlay-title="Open File Manager" { spawn "thunar"; }
+    // GUI file manager (desktop/dolphin.nix).
+    Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
 
     // App launcher (program/command palette) and lock via Noctalia IPC. Every verb here is
     // checked against `noctalia-shell ipc show` on the running 4.7.7. That check matters:

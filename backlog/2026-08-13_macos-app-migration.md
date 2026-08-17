@@ -74,10 +74,13 @@ To be precise about the scope: Firefox and Chrome are installed and both render 
 perfectly well, so you are not without a viewer. What you lack is a sane default handler
 and any annotation, form-filling or page-manipulation tooling. Fix both in §9.
 
-### 1.2 ⚠️ Thunar's archive plugin has no backend, and no archive tooling exists
+### 1.2 ⚠️ ~~Thunar's archive plugin has no backend, and no archive tooling exists~~
 
-`desktop/thunar.nix` installs `thunar-archive-plugin`, which is a front end only. Nothing
-implements it, and the system has no archive tooling at all:
+**Superseded:** Dolphin is the GUI file manager (`desktop/dolphin.nix`). Ark is the archive
+manager. Thunar is gone.
+
+~~`desktop/thunar.nix` installs `thunar-archive-plugin`, which is a front end only. Nothing
+implements it, and the system has no archive tooling at all:~~
 
 ```
 xarchiver MISSING   file-roller MISSING   ark MISSING
@@ -85,9 +88,9 @@ unzip MISSING       zip MISSING          7z MISSING     unrar MISSING
 bsdtar MISSING      python3 MISSING      gio MISSING
 ```
 
-Right-click "Extract Here" silently does nothing, and a downloaded `.zip` cannot be opened
+~~Right-click "Extract Here" silently does nothing, and a downloaded `.zip` cannot be opened
 from the GUI or the shell by any means. `tar` and `zstd` are the only archive tools present.
-Fix in §19.
+Fix in §19.~~
 
 ---
 
@@ -201,7 +204,7 @@ phone from the desktop), `universal-android-debloater` ✅.
 
 If the iPhone stays for a while: `libimobiledevice` ✅ + `ifuse` ✅ +
 `services.usbmuxd.enable` ✅ lets it mount so photos and files are reachable through gvfs ✅
-in Thunar. iCloud exposes CalDAV and CardDAV, so Thunderbird can subscribe with an
+in Dolphin. iCloud exposes CalDAV and CardDAV, so Thunderbird can subscribe with an
 app-specific password even before the switch.
 
 ---
@@ -399,7 +402,7 @@ download that behaves like the real client. Google Drive: `rclone` ✅,
 
 | Option | Nix | Best for |
 |---|---|---|
-| **Papers + PDF Arranger** | `papers` ✅ + `pdfarranger` ✅ | **Recommended default.** Papers is GNOME's Evince successor: GTK4, Wayland-native, matches Loupe and Thunar. Views, highlights, annotates, fills forms. PDF Arranger does the merge, split, rotate and reorder Preview did by dragging thumbnails |
+| **Papers + PDF Arranger** | `papers` ✅ + `pdfarranger` ✅ | **Recommended default.** Papers is GNOME's Evince successor: GTK4, Wayland-native, matches Loupe (Thunar is no longer the FM). Views, highlights, annotates, fills forms. PDF Arranger does the merge, split, rotate and reorder Preview did by dragging thumbnails |
 | Okular | `kdePackages.okular` ✅ | Most complete Preview replacement: full annotation, forms, digital signing, stamps. Costs KDE Frameworks in the closure and looks foreign beside the GTK apps |
 | Zathura | `zathura` ✅ | Keyboard-driven, vim keys, no annotation. Reading papers, not working on documents |
 | Xournal++ | `xournalpp` ✅ | Handwriting and freehand markup, best with a tablet |
@@ -846,7 +849,7 @@ Also worth adding: `just` ✅, flagged in the 2026-06-21 doc and still unwired.
 
 ### 18.1 Transmit
 
-You already have the best answer installed. gvfs ✅ means Thunar opens `sftp://host/path` and
+You already have the best answer installed. gvfs/KIO ✅ means Dolphin opens `sftp://host/path` and
 browses it like a local folder with the same drag and drop. That is Transmit's core loop.
 
 Persistent mounts: `sshfs` ✅ or `rclone mount` ✅, and rclone also covers S3, B2, Drive,
@@ -913,18 +916,18 @@ with better tooling.
 
 | Package | Why |
 |---|---|
-| `xarchiver` ✅ | The XFCE-native backend `thunar-archive-plugin` expects. Restores right-click Extract and Create |
+| ~~`xarchiver`~~ | ~~The XFCE-native backend `thunar-archive-plugin` expects.~~ **Superseded:** Dolphin + Ark; Thunar is gone. |
 | `p7zip` ✅ | 7z, and the widest format coverage of any single CLI tool |
 | `unzip` ✅, `zip` ✅ | The baseline that is currently absent entirely |
 | `unrar` ✅ | RAR, unfree |
 | **`unar` ✅** | The Unarchiver's engine. Handles Mac-created archives, non-UTF8 filename encodings, RAR5, and formats the others choke on. Coming from macOS this is the one you want, and it is free |
 
-`file-roller` ✅ or `kdePackages.ark` ✅ if you prefer a GNOME or KDE archive manager. Either
-works with the Thunar plugin.
+~~`file-roller` or `kdePackages.ark` if you prefer a GNOME or KDE archive manager. Either
+works with the Thunar plugin.~~ **Now:** Ark from `desktop/dolphin.nix` is the archive manager.
 
 ### 19.2 Filesystem tools
 
-Current ✅: Thunar (volman, archive plugin, tumbler, gvfs), Filelight, gdu.
+~~Current: Thunar (volman, archive plugin, tumbler, gvfs), Filelight, gdu.~~ **Now:** Dolphin is the GUI file manager (`desktop/dolphin.nix`), with Filelight and gdu still present.
 
 - ➕ **Duplicate finder: `czkawka` ✅.** GUI and CLI. Duplicate files, *similar* images,
   similar videos, similar music, broken files, empty directories. Nothing on macOS or Windows
@@ -932,12 +935,12 @@ Current ✅: Thunar (volman, archive plugin, tumbler, gvfs), Filelight, gdu.
 - ➕ **Instant filename search: `fsearch` ✅**, an explicit clone of the Windows "Everything"
   tool, and the honest answer to "Spotlight for filenames". `plocate` ✅ via
   `services.locate.enable` (plocate is already the module default) for the CLI version.
-- ✅ **Bulk rename: already present.** Thunar ships `thunar-bulk-rename`: select, press F2.
+- ~~✅ **Bulk rename: already present.** Thunar ships `thunar-bulk-rename`: select, press F2.~~ **Now:** Dolphin is the FM (inline rename; Thunar is gone).
   `krename` ✅ for more.
 - ➕ `meld` ✅ for directory and file diffs, `trash-cli` ✅ so CLI deletes are recoverable into
-  the same trash Thunar uses.
-- Alternative file managers: `kdePackages.dolphin` ✅ is the most capable on any platform
-  (split panes, tabs, embedded terminal, real search). `nautilus` ✅ GNOME-native. TUI:
+  the same trash Dolphin uses.
+**Now:** Dolphin is the GUI file manager. ~~Alternative file managers: `kdePackages.dolphin` was listed as the most capable on any platform
+  (split panes, tabs, embedded terminal, real search).~~ `nautilus` ✅ GNOME-native. TUI:
   `yazi` ✅ (removed here in the August 2026 pass), `superfile` ✅. `spacedrive` ✅ is early.
 - On ext4, `duperemove` ✅ and `compsize` ✅ do not apply; they are btrfs tools. See §2.2.
 

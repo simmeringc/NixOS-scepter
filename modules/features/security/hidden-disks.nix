@@ -8,9 +8,10 @@
 # control is not exposing the volume in the first place.
 #
 # The block belongs at udisks2 because that is the door these volumes come through:
-# they are not in fstab, they appear because gvfs/Thunar offers them and one click
-# mounts them over polkit. UDISKS_IGNORE=1 makes udisks2 stop exposing the device
-# entirely, so it is absent from file managers AND from udisksctl.
+# they are not in fstab, they appear because file managers offer them via
+# udisks/gvfs/KIO (Dolphin included) and one click mounts them over polkit.
+# UDISKS_IGNORE=1 makes udisks2 stop exposing the device entirely, so it is
+# absent from file managers AND from udisksctl.
 #
 # Matched on ID_SERIAL_SHORT, and matched per DISK rather than per filesystem, for two
 # reasons: kernel names (nvme1n1) are enumeration order and can move between boots, and

@@ -141,7 +141,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── profiles/          # my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # nix, boot, locale, networking, users, earlyoom, zram, fstrim
 │   │   ├── home-manager/      # HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options, fonts, font-viewer, gtk, mime, thunar, dolphin, wallpaper/; per-DE:
+│   │   ├── desktop/           # options, fonts, font-viewer, gtk, mime, dolphin, wallpaper/; per-DE:
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)

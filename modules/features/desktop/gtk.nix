@@ -1,5 +1,5 @@
-# GTK theming for the niri session. niri pulls in no desktop environment, so GTK apps (Thunar,
-# etc.) fall back to an unstyled default with the brown Tango folder icons. Set a Catppuccin
+# GTK theming for the niri session. niri pulls in no desktop environment, so GTK apps (Firefox,
+# Ghostty, etc.) fall back to an unstyled default with the brown Tango folder icons. Set a Catppuccin
 # Mocha GTK theme (the darkest flavour) and a dark Papirus icon set as a fixed dark base for
 # GTK apps. Deliberately does NOT track my.desktop.niri.colorScheme: the host runs Gunmetal
 # there today (Catppuccin-Blue before it), and repainting GTK per scheme would need a packaged
@@ -39,7 +39,7 @@
             name = "Papirus-Dark";
             package = pkgs.papirus-icon-theme;
           };
-          # Nudge apps that read the hint to their dark variant (Thunar is GTK3).
+          # Nudge apps that read the hint to their dark variant (GTK3 apps generally).
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
         };

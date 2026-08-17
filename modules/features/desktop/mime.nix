@@ -57,16 +57,16 @@
 # closer to something you run than something you edit.
 #
 # Font types are handled but absent below: desktop/font-viewer.nix is their only claimant, so
-# there is nothing to outrank. Archives are the same once desktop/thunar.nix installs
-# file-roller. A pin only earns its line where something would otherwise win by sorting first.
+# there is nothing to outrank. Archives: Ark from desktop/dolphin.nix is the archive manager;
+# with file-roller gone, Ark is likely the only claimant, so no pin unless a rival appears.
+# A pin only earns its line where something would otherwise win by sorting first.
 #
-# inode/directory specifically: Thunar and Filelight both claim it, but Thunar is a NixOS
-# module (system profile) while Filelight is a Home Manager package (user profile), and the
-# user profile sorts first in XDG_DATA_DIRS. With no default pinned, the first claimant wins,
-# so an app handing a folder to the desktop got Filelight's disk-usage sunburst. Filelight is
-# still reachable from its own launcher; it just no longer answers for "open this folder".
+# inode/directory specifically: Filelight (HM) still sorts in the user profile and would steal
+# folders without a pin; Dolphin is also HM so the pin is what makes "open this folder" Dolphin
+# rather than Filelight. Same landmine as before, new winner. Filelight is still reachable from
+# its own launcher; it just no longer answers for "open this folder".
 #
-# Gated on the graphical role; reads it via config.my.roles (NixOS class, like thunar.nix).
+# Gated on the graphical role; reads it via config.my.roles (NixOS class, like dolphin.nix).
 # See modules/features/profiles/profiles.nix.
 {
   flake.modules.nixos.mime =
@@ -81,7 +81,7 @@
       # "whatever this app supports". The header explains each group. The generated
       # playback block below is the only part not chosen line by line.
       handPinned = pkgs.writeText "mimeapps-hand-pinned" ''
-        inode/directory=thunar.desktop
+        inode/directory=org.kde.dolphin.desktop
 
         application/pdf=org.gnome.Papers.desktop
         image/vnd.djvu=org.gnome.Papers.desktop
