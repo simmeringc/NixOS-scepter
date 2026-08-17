@@ -1,13 +1,14 @@
 # Sunshine: remote desktop as a game stream. The GPU encodes this machine's screen and a
-# Moonlight client (the Mac) decodes it in hardware, so a remote session behaves like a
-# local one instead of like VNC. Pairs with network/tailscale.nix the same way mosh does:
-# Tailscale is the private path, Sunshine is what travels over it.
+# Moonlight client decodes it in hardware, so a remote session behaves like a local one
+# instead of like VNC. Pairs with network/tailscale.nix the same way mosh does: Tailscale
+# is the private path, Sunshine is what travels over it.
 #
 # Enabled per host with my.network.sunshine.enable (mirrors the tailscale toggle).
-# First run needs three manual steps, none of which Nix can do: open
-# https://localhost:47990 on THIS machine to set the web UI login, set Output Name to the
-# real monitor (see the landmine below), then enter Moonlight's pairing PIN.
-# See README.md §9.
+#
+# Why each setting below is what it is, and what was rejected on the way, is
+# subsystems/remote-desktop/2026-08-17_sunshine-design.md. First-run pairing is
+# subsystems/remote-desktop/pairing-runbook.md. Only the whys that stop someone breaking
+# this are repeated here.
 {
   flake.modules.nixos.sunshine =
     {
@@ -29,50 +30,41 @@
 
           # NVENC. nixpkgs builds sunshine with SUNSHINE_ENABLE_CUDA=false unless the global
           # config.cudaSupport is set, which it is not here (base/nix.nix). Without this
-          # override an NVIDIA-only box has no hardware encoder at all: NVIDIA's VAAPI driver
-          # is decode-only, so sunshine would fall back to software x264 and cannot keep up
-          # with a 4K screen. Costs a local build (~1 GiB of CUDA to fetch, then sunshine
-          # compiles), which is why the first rebuild after enabling this is slow.
+          # override an NVIDIA-only box has no hardware encoder at all, because NVIDIA's
+          # VAAPI driver is decode-only, and falls back to software x264 that cannot keep up
+          # with a 4K screen. Costs a local build, which is why enabling this rebuilds slowly.
           package = pkgs.sunshine.override { cudaSupport = true; };
 
-          # Reachable over the tailnet ONLY. tailscale.nix already puts tailscale0 in
-          # networking.firewall.trustedInterfaces, so the stream works from any tailnet peer
-          # while the LAN and the internet see nothing. Sunshine itself binds 0.0.0.0, so the
-          # firewall is the whole of the protection. Do NOT set this true: these ports carry
-          # the web UI and a handshake that is unauthenticated until a client pairs.
+          # Reachable over the tailnet ONLY. Sunshine binds 0.0.0.0, and tailscale.nix puts
+          # tailscale0 in networking.firewall.trustedInterfaces, so the firewall is the whole
+          # of the protection. Do NOT set this true: these ports carry the web UI and a
+          # handshake that is unauthenticated until a client pairs.
           openFirewall = false;
         };
 
-        # The upstream module enables avahi with mkDefault so Moonlight can find this host by
-        # mDNS on the local network. Turned off here for two reasons: over the tailnet you add
-        # the host by its 100.x address anyway, and switching it on is not free. It opens UDP
-        # 5353 to the LAN, runs a responder daemon, and pulls in cups-browsed alongside the
-        # already-enabled CUPS. Nothing else in this config wants avahi. Flip to true if you
-        # decide same-LAN autodiscovery is worth those three. Sunshine logs a harmless
-        # "Failed to create client: Daemon not running" at startup as a result: that is its
-        # avahi client finding no daemon to publish to, not a fault in the stream.
+        # The upstream module enables avahi with mkDefault for mDNS discovery. Turned off:
+        # over the tailnet the host is added by its 100.x address, and enabling it opens UDP
+        # 5353 to the LAN, runs a responder daemon, and pulls in cups-browsed beside the
+        # existing CUPS. Nothing else in this config wants avahi. The resulting startup line
+        # "Failed to create client: Daemon not running" is that absence, not a stream fault.
         services.avahi.enable = false;
 
-        # Left deliberately unset: services.sunshine.settings and .applications. Setting
-        # either one renders a read-only config file and disables configuration from the web
-        # UI, which is where the encoder, bitrate, and output are actually tuned. That is
-        # app-managed state per README.md §6.3, so it stays in ~/.config/sunshine.
+        # services.sunshine.settings and .applications stay unset: setting either renders a
+        # read-only config file and locks the web UI out of the encoder, bitrate and display
+        # pick. App-managed state per README.md §6.3.
         #
-        # LANDMINE, and the reason a display pick is a required first-run step: sunshine
-        # captures whichever wl_output enumerates first. On this host that is Virtual-1, the
-        # 1024x768 vkms output the niri desktops plugin parks windows on
-        # (desktop/niri/niri-desktops/), not the real monitor. Left alone, a client connects
-        # and gets a blank 1024x768 screen. Fix it in the web UI: Audio/Video, the field
-        # labelled "Display Id" (the output_name key), set to the string DP-3. That field's
-        # help text asks for a number, which is stale X11 boilerplate. The wayland grabber
-        # matches the xdg_output name first and only falls back to an index (wlgrab.cpp), and
-        # a name survives hotplug reordering where an index does not.
+        # LANDMINE. Sunshine captures whichever wl_output enumerates first, which on this
+        # host is Virtual-1, the 1024x768 vkms parking output of the niri desktops plugin
+        # (desktop/niri/niri-desktops/), not the real panel. A client then connects to a
+        # blank rectangle. Fixing it is a manual first-run step, and the field is mislabelled;
+        # the runbook has the exact control and value. Anything on this machine that
+        # enumerates outputs and takes the first one hits this. voxtype hit it too.
         #
-        # capSysAdmin is also left off. It exists for sunshine's DRM/KMS capture path, which
-        # this host does not take: niri implements wlr-screencopy and linux-dmabuf, so
-        # sunshine's wayland grabber handles capture unprivileged. Confirm after any niri or
-        # sunshine update that the log still says "Screencasting with Wayland's protocol"; if
-        # it falls back to KMS, capture breaks until capSysAdmin is set true.
+        # capSysAdmin stays off. It exists for the DRM/KMS capture path, which this host does
+        # not take: niri implements wlr-screencopy and linux-dmabuf, so capture runs
+        # unprivileged. After a niri or sunshine update, confirm the log still says
+        # "Screencasting with Wayland's protocol". If it falls back to KMS, capture breaks
+        # until capSysAdmin is set true.
       };
     };
 }

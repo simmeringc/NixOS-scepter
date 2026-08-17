@@ -120,6 +120,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
 │   ├── backups/               #   restic design (one repo per disk), the vault, storage health
+│   ├── remote-desktop/       #   Sunshine over the tailnet: design + pairing runbook
 │   ├── adjutant/              #   the resident system AI (planned)
 │   └── typography/            #   font substitution (partly done)
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
@@ -829,17 +830,9 @@ bash ~/nixos/nix-init.sh
 sudo tailscale up
 tailscale status                  # peers and their 100.x addresses
 
-# Remote desktop (network/sunshine.nix). Sunshine runs as a user service in the graphical
-# session, so this host must be awake and logged in. Three one-time steps, in this order:
-#   1. Here, in a local browser: https://localhost:47990  (set the web UI login)
-#   2. Same UI, Audio/Video: set "Display Id" (the output_name key) to the string DP-3, not
-#      a number. That field's numeric help text is stale X11 boilerplate; the wayland
-#      grabber matches the xdg_output name first and only falls back to an index. Sunshine
-#      otherwise streams the first wl_output it enumerates, which is the vkms parking output
-#      Virtual-1 (a blank 1024x768 screen), the likeliest reason a client sees nothing.
-#   3. In Moonlight on the client: add this host by its 100.x address, then type the PIN
-#      it shows into the web UI's PIN page.
-# Both machines must be on the tailnet; the ports are closed to the LAN on purpose.
+# Remote desktop (network/sunshine.nix). A user service in the graphical session, so this
+# host must be awake and logged in. First-run pairing has three manual steps and one field
+# that is mislabelled: subsystems/remote-desktop/pairing-runbook.md.
 systemctl --user status sunshine  # is the host up
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 
@@ -1008,6 +1001,13 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     Planned, no code. Retires Backrest into the Airlock console's Vault page, adds the two
     sensors that do not exist today (btrfs scrub, smartd), and keeps restore as a
     `restic mount` browsed in a file manager rather than a UI worth writing.
+- `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
+  - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
+    the four module settings that each look trimmable and are not, and the evidence from
+    this machine (encoders, capture path, render nodes). **Built and running, unproven end
+    to end**: nothing has paired yet.
+  - `pairing-runbook.md`: the first-run procedure and troubleshooting. Undated, like the
+    capture runbook, because Sunshine's web UI has already renamed one field under it.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what
