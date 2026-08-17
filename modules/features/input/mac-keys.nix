@@ -3,7 +3,7 @@
 # input/input-remapper.nix and input/caps-hyper.nix point to. Enable per host with
 # my.input.macKeys.enable.
 #
-# One daemon, four jobs:
+# One daemon, five jobs:
 #   1. Caps Lock -> Hyper (Ctrl+Alt+Shift+Super): the same Karabiner "Hyper key" caps-hyper.nix
 #      builds with keyd. Global (no app filter), so the Hyper+1..5 screenshot binds in
 #      desktop/niri/config.kdl keep firing from every app. modmap remaps CapsLock to the four
@@ -27,6 +27,16 @@
 #      this shadows niri's Mod+BracketLeft/Right consume-or-expel while a browser is focused;
 #      to consume/expel a browser window, focus its neighbor and use the opposite direction.
 #      Everywhere else the brackets still reach niri untouched.
+#   5. Mac reopen-closed: Super+Shift+T -> Ctrl+Shift+T (reopen the last closed TAB) and
+#      Super+Shift+N -> Ctrl+Shift+N (reopen the last closed WINDOW). Two chords because a
+#      browser keeps two separate undo stacks, and the tab chord will never bring a closed
+#      window back. That distinction is the whole reason this job exists: on 2026-08-17 a
+#      19-tab window was closed and Super+Shift+T did nothing, because nothing mapped it and
+#      it would have been the wrong chord even if something had. Same ghostty exemption as
+#      job 2, since a terminal's Ctrl+Shift+T opens a new tab rather than reopening one.
+#      NOT the old niri Mod+Shift+T, which restored a saved WORKSPACE layout and went away
+#      with my.desktop.niri.sessionRecovery (hosts/nixos.nix). Different chord, different
+#      subsystem, same letter; do not merge them.
 #
 # SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. voxtype's hold-to-talk listens for KEY_LEFTCTRL
 # (ai/voxtype/config.toml) on the same event stream this daemon emits into: xremap grabs the
@@ -125,6 +135,21 @@
             remap = {
               "Super-leftbrace" = "Alt-Left"; # back    (macOS Cmd+[)
               "Super-rightbrace" = "Alt-Right"; # forward (macOS Cmd+])
+            };
+          }
+          # Job 5: Mac reopen-closed (see header). No application.only, because Ctrl+Shift+T
+          # means the same thing in every app that has it (Firefox and Chrome reopen a tab,
+          # Dolphin reopens a tab, Zed reopens a closed item); ghostty is the one place it
+          # means something else, and job 2's exemption already names it. exact_match is what
+          # keeps Super-Shift-n off Hyper+N, the new-lane bind in config.kdl, which is
+          # Mod+Ctrl+Alt+Shift+N and shares this letter.
+          {
+            name = "mac-reopen-closed";
+            exact_match = true;
+            application.not = [ "com.mitchellh.ghostty" ];
+            remap = {
+              "Super-Shift-t" = "Ctrl_R-Shift-t"; # reopen last closed tab
+              "Super-Shift-n" = "Ctrl_R-Shift-n"; # reopen last closed window
             };
           }
         ];
