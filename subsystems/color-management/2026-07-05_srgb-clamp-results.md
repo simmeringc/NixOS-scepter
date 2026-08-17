@@ -1,6 +1,26 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: OFF, AND MEASURED (2026-08-16). Read §14.6 for the finding, then §15
+> **Status: ON, RE-DERIVED FROM MEASUREMENT (2026-08-17). Read §16.**
+> The clamp is back on with a matrix rebuilt from the measured primaries instead of
+> the EDID ones. It is **35% the strength of what shipped**, and by construction it
+> lands every primary on the sRGB spec, taking the LG's green from **ΔE 15.9 to ~0**.
+> Green and yellow are the whole visible gap: measured against sRGB the LG is 15.9
+> off on green and 18.8 on yellow while the MacBook sits at 2.1 and 3.2, and the
+> neutrals agree between the two displays to under ΔE 1.4.
+>
+> **The panel is the fault, and this is now proven rather than argued (§16.1).** The
+> NixOS desktop streamed over Sunshine/Moonlight to the MacBook looks correct while
+> the same desktop on the LG does not. One source, two panels, opposite verdicts, so
+> the content and the compositor are exonerated and the panel is not.
+>
+> Two corrections to earlier sections, both live: **the LG's gamma is fine** (§14.6.1's
+> "2.05 sag" is a black-floor artifact of the analysis, §16.3), and **the LG-to-Mac
+> white gap is Δu'v' 0.0163, not the 0.0109 quoted in §15.3**, which is the distance to
+> D65. White is still an OSD fix and is still outstanding: `tools/calibrate-white.py`,
+> gains R 48 / G 50 / B 45. Contrast, 733:1 against mini-LED, is the one gap that is
+> not fixable and should stop being investigated.
+>
+> **Status earlier: OFF, AND MEASURED (2026-08-16). Read §14.6 for the finding, then §15
 > for the state and the plan.**
 > Both displays were captured in one sitting on 2026-08-16, before the MacBook
 > ships. The headline: **the LG is 1.10× sRGB, not the ~95% DCI-P3 its EDID
@@ -304,21 +324,32 @@ In rough priority order:
 
 | File | Role |
 |------|------|
-| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **Now gated off.** (Foldered into `srgb-clamp/` beside its patch per README §6.2.) |
-| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. |
-| `modules/hosts/nixos.nix` | Host flip. **Set to `false`** as of parking. |
-| `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow.** |
-| `subsystems/color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. |
-| `subsystems/color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions. |
+| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **ON as of 2026-08-17 (§16.4).** (Foldered into `srgb-clamp/` beside its patch per README §6.2.) |
+| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. **Carries the measured-primary matrix since 2026-08-17; the §10 constants are superseded (§16.4).** |
+| `modules/hosts/nixos.nix` | Host flip. **Set to `true`** as of 2026-08-17. |
+| `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow** and not revisited: the compositor-level clamp covers every surface, so the app-level copy has no reason to come back. |
+| `subsystems/color-management/2026-06-22_srgb-clamp-design.md` | Original design/decision doc: theory, panel measurements, the three tracks, §8 matrix derivation. **Its primaries are EDID-derived and wrong by 3.3× (§14.6.2); read it as history, not as constants.** |
+| `subsystems/color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions, and the 2026-08-16 measurements + 2026-08-17 fix (§14–§16). |
+| `subsystems/color-management/measurements/` | Raw instrument output, one directory per session, with the conditions in each `NOTES.md`. Committed: once the MacBook ships its numbers exist nowhere else. |
+| `subsystems/color-management/tools/` | Capture and calibration tooling. `run-lg-session.py` (full LG capture, one command), `measure-paced.py` (hand-driven, for the Mac), `calibrate-white.py` (closed-loop DDC white point, §16.5), `analyze.py`, `meter.py`, the patch pages. |
+| `subsystems/color-management/capture-runbook.md` | How to run a measurement session end to end. |
 
 ---
 
 ## 10. Appendix — key constants
 
-- **Panel EDID primaries (measured/reported):** R 0.680/0.315, G 0.280/0.674, B 0.152/0.050,
-  white D65. ~95% DCI-P3 ("LG HDR 4K", 27UP850 / 32UN880 class).
-- **§8 sRGB→panel gamut matrix (CTM)**, row-major S31.32 sign-magnitude, 9 u64 hex words as
-  shipped in the patch (entry [2] has sign bit 63 set; row sums = 1.0 ⇒ grays unchanged):
+> **Superseded 2026-08-17. The primaries and the matrix below are wrong and are kept only
+> as the record of what shipped.** EDID overstates this panel's gamut by 3.3× (§14.6.2);
+> the matrix built on it over-corrects by roughly that much, which is why the clamp read
+> flat. **Use §16.4 for the live constants and §14.6.2 for the measured primaries.**
+
+- **Panel EDID primaries (as reported, NOT measured):** R 0.680/0.315, G 0.280/0.674,
+  B 0.152/0.050, white D65. Claimed ~95% DCI-P3 ("LG HDR 4K", 27UP850 / 32UN880 class).
+  **Measured 2026-08-16: R 0.6494/0.3409, G 0.3027/0.6364, B 0.1492/0.0592 — 1.10× sRGB,
+  not 1.32×.**
+- **§8 sRGB→panel gamut matrix (CTM), SUPERSEDED**, row-major S31.32 sign-magnitude, 9 u64
+  hex words as shipped 2026-07-05 through 2026-08-12 (entry [2] has sign bit 63 set; row
+  sums = 1.0 ⇒ grays unchanged):
   ```
   0xe1d5c98a, 0x2221fc6f, 0x8000000003f7c5f9,
   0x0998e8e9, 0xf0c7d810, 0x059f3f07,
@@ -1144,3 +1175,290 @@ objection is untouched by any of this: one fixed CTM still cannot keep wide-gamu
 content while fixing sRGB content. **Waiting for `color-management-v1` in niri remains
 the right call, and §14.6 strengthens rather than weakens that.** Watch for
 cosmic-comp's implementation, which is what niri has said it will follow.
+
+---
+
+## 16. The fix, derived and shipped (2026-08-17)
+
+§14.6 measured the panel and §15 planned the work. This section is the work: what the
+data says the gap actually is, a correction to one of §14.6's own numbers, the matrix
+re-derived from the measurements, and the piece of evidence that finally isolates the
+problem to the panel rather than the pipeline.
+
+### §16.1 The Moonlight experiment: the panel is the problem, proven
+
+The cleanest evidence in this document arrived by accident, at no cost, from the remote
+desktop subsystem built for unrelated reasons.
+
+With Sunshine running on this host, the operator connected from the MacBook over
+Moonlight across the tailnet and reported the streamed NixOS desktop looking **correct on
+the Mac's panel** while the same desktop on the LG, two feet away, looked wrong.
+
+```
+Nix framebuffer -> Sunshine -> Moonlight -> macOS -> Mac panel   = correct
+Nix framebuffer -> niri scanout -> DP -> LG panel                = wrong
+```
+
+**One source, one set of pixels, two panels, opposite verdicts.** That isolates the fault
+completely:
+
+- **The NixOS desktop's colours are correct.** Wrong content would look wrong on both. It
+  does not. niri's rendering, the compositor's output, the applications' colours: all
+  fine as authored.
+- **The fault is the LG displaying correct sRGB content on primaries and a white point
+  that are not sRGB.** Which is precisely what §14.6.2 measured.
+
+This closes a question §14.6 could not answer and that consumed a chunk of this session.
+Asked whether the reference was the Mac's own screen or the Mac driving the LG, the
+operator answered "both, they look alike to me", which reads as *the panel is innocent
+and the source is guilty* and sent the investigation toward signal encoding, output
+colour range, and per-surface colour management. All of it was wrong. The Moonlight
+observation is far stronger evidence than that recollection, because it is a live A/B of
+identical content rather than a remembered impression, and it points the other way.
+
+**The methodological lesson, and it is the same one §11 and §14 both learned:** an
+impression of two displays seen at different times is not data. Chromatic adaptation is
+powerful enough to make a 900 K white-point difference nearly invisible when only one
+panel is in view. Every conclusion in this document that came from eyeballing one display
+at a time has been wrong; every conclusion from an instrument, or from a simultaneous A/B
+of identical content, has held.
+
+**Caveat, so this is not oversold.** Sunshine encodes to limited-range YCbCr and macOS
+colour-manages the decoded result to the Mac's panel, so "correct on the Mac" includes
+work the LG never receives. That does not weaken the conclusion. The point is not that
+the stream is colorimetrically pristine; it is that the *same* content reads correct on
+one panel and wrong on the other, which no property of the source can explain.
+
+### §16.2 What the gap actually is: green and yellow
+
+Per-patch ΔE00 between the two displays, each adapted to its **own** white, which is what
+the eye does when looking at one screen at a time. Computed from
+`measurements/2026-08-16/*/00-srgb-patches.txt`:
+
+| patch | ΔE00 | | patch | ΔE00 |
+|---|---|---|---|---|
+| CC07 orange | 4.26 | | CC14 green | 2.46 |
+| RED primary | 4.10 | | MAGENTA | 2.21 |
+| CC12 orange yellow | 4.03 | | CC20 neutral 8 | 1.41 |
+| CC16 yellow | 3.88 | | CC19 white | 0.58 |
+| BLUE primary | 3.86 | | CC22 neutral 5 | 0.65 |
+| YELLOW | 3.77 | | CC23 neutral 3.5 | 0.43 |
+| GREEN primary | 3.36 | | WHITE | 0.00 |
+
+Mean 2.08. **The neutrals agree and the saturated colours do not**, which is the
+signature of a gamut difference rather than a tone-response or white-balance one, and it
+matches the operator's own description of the problem as "greens and white".
+
+Measured against the sRGB spec directly, the divergence is unambiguous (ΔE76, each under
+its own white):
+
+| | LG | MacBook |
+|---|---|---|
+| Red | 17.02 | 14.33 |
+| **Green** | **15.91** | **2.08** |
+| Blue | 4.02 | 2.03 |
+| Cyan | 2.39 | 0.90 |
+| Magenta | 2.18 | 2.04 |
+| **Yellow** | **18.75** | **3.20** |
+
+Primary chromaticities behind those numbers:
+
+| | LG measured | MacBook measured | sRGB spec |
+|---|---|---|---|
+| Red | 0.6494, 0.3409 | 0.6489, 0.3383 | 0.6400, 0.3300 |
+| **Green** | **0.3027, 0.6364** | **0.3005, 0.6056** | **0.3000, 0.6000** |
+| Blue | 0.1492, 0.0592 | 0.1489, 0.0615 | 0.1500, 0.0600 |
+
+**The Mac's green sits on spec. The LG's is oversaturated by Δy 0.036.** Yellow is worse
+than either because yellow is red plus green and inherits the error. Blue is fine on both
+and was never the problem.
+
+**Read the red row with suspicion, and this matters.** Both displays are ΔE 14–17 from
+spec on red. The MacBook is otherwise a reference display at ΔE 0.73 mean across the
+ColorChecker (§14.6.1), and a reference display does not miss its own red primary by 14.
+That is the missing spectral correction (§14.2b) landing exactly where §14.2b predicted
+it would: on the fully saturated primaries. **Red is therefore instrument error common to
+both and carries no signal.** Green is the opposite case: the two displays *diverge*
+there, 15.91 against 2.08, and a common-mode instrument error cannot produce divergence.
+Green is real. This is why the fix targets green and why the red number is not evidence
+of anything.
+
+### §16.3 Correction to §14.6.1: the LG's gamma is fine
+
+§14.6.1 records the LG's gamma as "2.05–2.21" against the MacBook's "2.19–2.20" and §14.6
+calls the low end a sag. **That is an artifact of the analysis, not a property of the
+panel.** The figure was computed without subtracting the panel's black floor.
+
+The LG has a real black at 0.1410 cd/m²; the MacBook's measured below the meter's noise
+floor at its working brightness. Normalising the LG's ramp against white *without*
+removing that offset inflates every low-end reading and drags the implied exponent down.
+Black-subtracted, from the same raw files:
+
+| gray | LG | MacBook |
+|---|---|---|
+| 10% | 2.097 | 2.178 |
+| 30% | 2.192 | 2.179 |
+| 50% | 2.233 | 2.178 |
+| 70% | 2.237 | 2.176 |
+| 90% | 2.196 | 2.126 |
+
+**The LG tracks 2.10–2.24 and runs slightly *above* 2.2 through the midtones.** There is
+no transfer-curve fault and nothing to fix. Un-subtracted, the LG's 10% point yields
+2.029, which is where the "2.05" came from.
+
+This also kills a hypothesis worth recording as dead: the sag looked like the fingerprint
+of a limited-range signal being expanded as full range, which is the classic NVIDIA-on-
+Linux failure and would have explained lifted blacks, low contrast, and a soft bottom end
+all at once. It is not happening. The ramp is a clean power law once the black floor is
+accounted for, and the Moonlight result in §16.1 independently confirms the signal
+leaving this machine is correct.
+
+The LG's genuinely poor number is **contrast, 733:1**, against a MacBook whose black the
+meter could not measure. That is IPS against mini-LED with local dimming, it is panel
+hardware, and no source, setting, or matrix will change it. It is the one gap on this list
+that is not fixable and it should stop being investigated.
+
+### §16.4 The matrix, re-derived from measurement
+
+§14.6.4 item 3 said never to resurrect the clamp with the §8 constants, and to re-derive
+from the measured primaries if it were ever revived. Done.
+
+Derivation, in linear light, both matrices normalised to the panel's **measured** white
+rather than textbook D65:
+
+```
+CTM = M_panel⁻¹ · M_sRGB
+```
+
+Normalising to the measured white is deliberate. It makes the CTM a pure chromaticity
+correction that leaves the panel's own white exactly where it is, which is required
+because white is fixed separately in the panel's gains (§16.5) and the two must not fight.
+Row sums are 1.0 either way; using D65 would additionally assume a white this panel
+demonstrably does not have.
+
+| | correct (measured primaries) | shipped (EDID primaries) |
+|---|---|---|
+| row 0 | `+0.968115  +0.029046  +0.002839` | `+0.887  +0.131  −0.018` |
+| row 1 | `−0.006819  +1.005887  +0.000931` | `+0.038  +0.936  +0.026` |
+| row 2 | `+0.011806  +0.043628  +0.944565` | `+0.012  +0.060  +0.928` |
+
+Summed off-diagonal magnitude: **0.1883 correct against 0.5345 shipped. The correct clamp
+is 35% the strength of what shipped**, quantifying §14.6.2's 3.3× over-correction from the
+other direction and confirming §13's hypothesis a second way.
+
+By construction the matrix lands every primary exactly on the sRGB spec, so the LG's
+green goes from ΔE 15.91 to ~0 against the ideal, matching what the MacBook already does.
+
+Constants as shipped, row-major S31.32 sign-magnitude, entry [3] negative:
+
+```
+0xf7d6680f,          0x076f8d19,  0x00ba0ad8,
+0x8000000001bee132,  0x10181d568, 0x003d0bca,
+0x0305bbd9,          0x0b2b3cd5,  0xf1cf0752,
+```
+
+**Row sums are forced to exactly 2^32 in integer fixed point**, not left to rounding. A
+row summing to 0.999999 would tint and darken every gray by a hair; forcing the integers
+guarantees grays and white pass through bit-exact and the clamp cannot disturb the white
+point fix.
+
+**Known and accepted:** entry [4] is 1.005887, above unity, so fully saturated sRGB green
+requires 0.6% more green than the panel emits at full drive and clips by that much. This
+is inherent, not a derivation error: the panel's green primary carries 69.3% of white
+luminance where sRGB's carries 71.5%, so sRGB green cannot be reached at any drive level.
+The loss is below ΔE 0.5 and affects only fully saturated green. Scaling the matrix to
+avoid it would darken everything and break the row sums, which is a worse trade.
+
+**Verification, because a wrong matrix is invisible until it ships.** Three independent
+checks ran before the build:
+
+1. **Encoder and convention.** Decoding the *shipped* constants reproduces an independent
+   EDID-derived rebuild to within 0.011 across all nine entries, with matching signs and
+   row sums of exactly 1.0. That confirms the S31.32 sign-magnitude format, the row-major
+   order, and the derivation method all at once, using the one matrix whose provenance was
+   already known.
+2. **Fixed-point row sums.** All three rows sum to exactly 2^32 as integers.
+3. **The built binary.** All nine new constants present as little-endian u64, all nine old
+   constants absent, and the patch's own string literals present. Read from the binary
+   rather than inferred from the build succeeding.
+
+Check 3 caught nothing but did expose a process trap worth recording: the first search
+reported one constant missing, which was a transposed byte pair in the *search pattern*,
+not a fault in the data. **A negative result from a hand-written byte search is not
+evidence until the search itself is verified**, which is the byte-level cousin of §15.2's
+"read-back still lies".
+
+### §16.5 White: the target, and a number §15.3 got wrong
+
+The CTM leaves white untouched by construction, so white is a separate fix, and it is a
+panel fault rather than a software one. The LG is set to its **6500 K preset and measures
+7237 K** with R/G/B gains at neutral 50/50/50: a ~730 K factory error with the entire
+correction range still unused.
+
+**Correction to a figure quoted in §15.3.** The Δu'v' of 0.0109 in §14.6.1 is the LG's
+distance from **D65**, not from the MacBook. The gap that actually matters here, LG to the
+Mac's measured white, is **Δu'v' 0.0163**. Larger than advertised, and the reason is that
+the MacBook's own white sits 0.0056 from D65 on the opposite side.
+
+Solved against the session data, the gains that land the LG on the MacBook's measured
+white:
+
+| | value |
+|---|---|
+| from | 0.3037, 0.3117 (7237 K) |
+| to | 0.3149, 0.3383 (6330 K) |
+| gains | **R 48, G 50, B 45** (from 50/50/50) |
+| predicted residual | Δu'v' 0.000000 |
+
+Green stays at neutral and red and blue come down, because the LG's white is both colder
+*and* slightly magenta (y 0.3117 against 0.3383). Gains attenuate only on this class of
+panel, so the solution is normalised to leave the strongest channel alone.
+
+The predicted zero is arithmetic, not a promise. It says the model is self-consistent; the
+meter decides. `tools/calibrate-white.py` closes the loop: measure, solve, write gains,
+measure again. It iterates rather than computing once because nothing published says how
+this panel maps a gain value onto emitted light, so the first step assumes the gain acts
+before the ~2.2 transfer curve and each pass corrects what the last got wrong. A bad
+exponent costs an iteration, not accuracy.
+
+**Brightness stands unresolved by choice.** The LG runs 103.2 cd/m² against the MacBook's
+69.8, a 48% difference, and the operator has twice declined to change it on the grounds
+that brightness is not colour. That is correct in isolation. It stops being correct in the
+Moonlight configuration of §16.1, where both panels are in view simultaneously and the
+luminance difference is part of what reads as "off". One `ddcutil setvcp 10 22` and one
+confirming reading whenever it is wanted.
+
+### §16.6 State, and what is left
+
+**Live now:**
+
+- Clamp **ON**. `my.desktop.niri.srgbClamp.enable = true`, matrix re-derived, host
+  switched, `niri.service` pointing at the patched binary. **Not yet running** at the time
+  of writing: niri's store path is baked into `ExecStart` and the unit `BindsTo`
+  `graphical-session.target`, so restarting it would kill the session. The clamp goes live
+  on the next login or reboot, not on switch.
+- The born-dead-boot revive oneshot returns with the clamp
+  (`niri-srgb-scanout-revive.service`, enabled), so §11.4's failure is covered again.
+- `tools/calibrate-white.py`, new.
+
+**Left, in order:**
+
+1. **Log out or reboot, then judge green and yellow by eye.** The Moonlight session is now
+   the reference and it is a good one: the same desktop, live, on a display measured to be
+   accurate. Three outcomes and their meanings: better, and the derivation is right;
+   still flat, and the magnitude is off; *more* saturated than before, and the matrix is
+   inverted. The third would be visible immediately and should stop any measurement until
+   fixed.
+2. **White point.** `tools/calibrate-white.py`, meter on the glass, ~10 minutes.
+3. **Re-measure and record** as §14.7 / §16.7 with the before/after.
+4. **Brightness**, if wanted (above).
+5. **Spectral correction** (§14.2b) still ungathered, and §15.3's Priority 0 window is
+   still open only while the MacBook is here. Every absolute number in this document, and
+   the red row of §16.2 most visibly, carries that error.
+
+**§13's objection is untouched and still correct.** A single fixed CTM cannot keep
+wide-gamut content wide while fixing sRGB content, and this matrix does not pretend
+otherwise. What changed is the size of what it gives up: at 1.10× sRGB there is little
+wide-gamut range to lose, and the clamp now removes a real ΔE 15.9 green error instead of
+a fictional 3.3×-inflated one. `color-management-v1` in niri remains the correct
+destination; this is a good intermediate, not a substitute.
