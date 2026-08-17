@@ -4,6 +4,11 @@
 # security/sops.nix. Design and phasing: subsystems/backups/2026-08-08_backup-encryption-plan.md.
 # The bulk-media tier is deliberately NOT here (rclone-media.nix); restic only ever
 # sees what is really on local disk.
+#
+# Policy for the home job: EVERYTHING under /home, no exclude list and no
+# --exclude-caches. Deliberate, and the reasoning is at both sites below so a future
+# tidy-up does not undo it. What keeps "everything" from swallowing the 4 TB media
+# vault is that ~/media is a symlink, not a mount.
 {
   flake.modules.nixos.restic =
     {
@@ -38,30 +43,30 @@
           verifyOnCalendar = "*-*-15 04:00:00";
         };
 
-        # Everything else worth keeping, nightly. 02:30 is deliberate: Immich dumps
-        # its database at 02:00 (services/immich.nix), so each snapshot carries a
-        # fresh dump next to the photo originals.
+        # The whole home directory, nightly, with nothing skipped. 02:30 is deliberate:
+        # Immich dumps its database at 02:00 (services/immich.nix), so each snapshot
+        # carries a fresh dump next to the photo originals. A VM image or database
+        # written to during the run is captured torn, which is the normal cost of a
+        # live filesystem backup and is why the Immich dump is scheduled rather than
+        # relied upon from the running database.
         home = {
           paths = [
             "/home/simmeringc"
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
           ];
-          exclude = [
-            # The rclone cloud mount. Load-bearing: backing it up would download the
-            # entire media bucket just to re-upload it to the same datacenter. Never
-            # remove this line while rclone-media.nix exists.
-            "/home/simmeringc/media"
-            # Rebuildable or transient local state; excluding it keeps snapshots
-            # small and restores clean.
-            "/home/simmeringc/.cache" # includes the rclone VFS cache
-            "/home/simmeringc/Downloads"
-            "/home/simmeringc/.local/share/Trash"
-            "/home/simmeringc/.local/share/containers" # podman image/layer store
-            "/home/simmeringc/.local/share/libvirt" # VM disk images
-            "/home/simmeringc/.npm"
-            "**/node_modules"
-            "**/.direnv"
-          ];
+          # Empty on purpose: the whole home directory is backed up, with nothing
+          # skipped. `/home` holds this one account, so the path above already means
+          # everything under it. Steam's 36 GB of game installs and the 4.7 GB of
+          # speech models are included knowing they are free to re-download; the
+          # operator chose completeness over a smaller repo, and the difference is
+          # roughly $0.25/month. Do not reintroduce entries here as a tidy-up.
+          #
+          # The one thing that keeps this from meaning "and the 4 TB media vault too"
+          # is that `~/media` is a SYMLINK into /vault, and restic stores a symlink
+          # rather than following it. That is now the only guard, so converting it to
+          # a bind mount would silently push the entire library into this repo and
+          # bill it twice. See subsystems/backups/2026-08-16_media-vault-plan.md.
+          exclude = [ ];
           timer = "02:30";
           prune = [
             "--keep-daily 7"
@@ -98,8 +103,10 @@
           initialize = true;
 
           inherit (job) paths exclude;
-          # --exclude-caches honors CACHEDIR.TAG markers tools drop in build/cache dirs.
-          extraBackupArgs = [ "--exclude-caches" ];
+          # No extraBackupArgs, and specifically no `--exclude-caches`: it silently
+          # drops any directory a tool has marked with CACHEDIR.TAG, which is an
+          # exclusion mechanism by another name and contradicts the empty exclude
+          # lists above. Completeness is the policy here; leave this off.
 
           timerConfig = {
             OnCalendar = job.timer;

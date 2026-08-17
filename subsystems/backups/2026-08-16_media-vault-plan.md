@@ -199,10 +199,16 @@ must not reach the desktop; this one is meant to be used from it.
 
 `/vault`, with the library under it and a symlink from the home directory pointing at it.
 
-A symlink rather than a bind mount, because restic does not follow symlinks: the existing
-exclusion in `restic.nix` keeps working unchanged and cannot quietly start pulling
-terabytes into Tier 1. That property is the reason for the choice, so do not "simplify" it
-into a bind mount later.
+**A symlink, never a bind mount.** restic stores a symlink rather than following it, so
+the library stays out of the Tier 1 repo. This was belt-and-braces when `restic.nix` also
+excluded `~/media` by path. It is not any more: on 2026-08-16 the home job's exclude list
+was emptied by decision, so every path under `/home` is backed up with nothing skipped.
+The symlink is now the **only** thing standing between this design and 4 TB of library
+being uploaded into the restic repo and billed a second time.
+
+Convert it to a bind mount and that happens silently, on the next nightly run, with no
+error. Anyone touching this: the guard is the symlink. `restic.nix` carries the same
+warning at both the exclude list and the header.
 
 **Open decision, settle at M2: `media` or `library`.** `~/media` is the name the 08-08
 plan reserved, that `restic.nix` excludes by literal path, and that `rclone-media.nix`

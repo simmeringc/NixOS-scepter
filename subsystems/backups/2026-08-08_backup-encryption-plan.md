@@ -38,7 +38,13 @@ large finished thing was not video.
 Both tiers are now local-first with a cloud backup, differing in tool rather than in
 direction: restic for Tier 1 because a file being edited needs a time machine, rclone
 crypt for Tier 2 because a mirror is enough for a file that will never change again.
-restic never touches Tier 2, and its paths exclude `~/media` explicitly as a guard.
+
+restic never touches Tier 2, but as of 2026-08-16 that is **no longer enforced by an
+exclude list**. The home job takes everything under `/home` with an empty `exclude` and no
+`--exclude-caches`, by decision: completeness beat a smaller repo, and the difference is
+about $0.25/month. The only thing keeping the 4 TB library out of the restic repo is that
+`~/media` is a symlink, which restic stores rather than follows. That single property is
+now load-bearing.
 
 The split also falls along the hardware: working files live on the SSD, where random IO
 is free, and finished files live on the HDD, which is SMR and only good at sequential
