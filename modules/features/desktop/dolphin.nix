@@ -3,8 +3,10 @@
 # programs.thunar, no thunar package, no tumbler, no file-roller. gvfs stays because GTK
 # file pickers and USB still go through it; Dolphin itself uses KIO. Baloo is constrained
 # to tags-only indexing with worktrees and caches excluded, so Settings cannot silently
-# crawl all of $HOME. Dolphin claims the folder handler and Mod+E in mime.nix and
-# niri/config.kdl, not here, and it takes its palette and icon theme from desktop/qt.nix.
+# crawl all of $HOME. dolphinrc is Nix-owned too, so the handful of settings that had only
+# ever been clicked into the GUI now survive a reinstall. Dolphin claims the folder handler
+# and Mod+E in mime.nix and niri/config.kdl, not here, and it takes its palette, font and
+# icon theme from desktop/qt.nix.
 #
 # The packages are graphical-role wide, like thunar.nix was, so mime.nix's folder pin always
 # has something to point at. Baloo is niri-only: Plasma ships its own kde-baloo.service and
@@ -39,6 +41,32 @@
           }
 
           (lib.mkIf onNiri {
+            # Nix-owned for the same reason as kdeglobals in desktop/qt.nix: these were set
+            # by hand in the GUI months ago and existed nowhere in the repo, so a reinstall
+            # would have lost them silently. The trade is that Dolphin's Settings dialog can
+            # no longer persist anything. It costs less than it sounds: per-folder view
+            # properties (view mode, sort order, hidden files) live in
+            # ~/.local/share/dolphin/view_properties and stay mutable, so what changes day to
+            # day still works. Dolphin does not rewrite this file on exit either.
+            #
+            # Version is Dolphin's own migration marker, kept so kconf_update does not re-run
+            # migrations over an already-migrated config. ViewPropsTimestamp is deliberately
+            # absent: it is runtime bookkeeping, not a setting. [UiSettings] ColorScheme is
+            # absent too. It named BreezeDark.colors, which nothing on this host installs, so
+            # it had been resolving to nothing; verified by capture that dropping it changes
+            # no pixels. The palette comes from kdeglobals.
+            xdg.configFile."dolphinrc".text = ''
+              [General]
+              Version=202
+
+              [KFileDialog Settings]
+              Places Icons Auto-resize=false
+              Places Icons Static Size=22
+
+              [MainWindow]
+              MenuBar=Disabled
+            '';
+
             # Nix-owned so Dolphin Settings cannot silently index all of $HOME.
             # Content indexing off (filenames + tags only). Excludes: worktrees (nixos,
             # game_dev/godot, trading), the obsidian vault, and caches (.cache, .local,
