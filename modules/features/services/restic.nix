@@ -5,8 +5,24 @@
 #
 # ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
 #
-#   ssd1  to  b2:simmeringc-ssd1  to  everything on the NVMe (all of /home, plus /srv)
-#   hdd1  to  b2:simmeringc-hdd1  to  the media vault, once it exists
+#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home plus /srv)
+#   hdd1:  s3:<endpoint>/simmeringc-hdd1, holding the media vault, once it exists
+#
+# REACHED OVER B2'S S3-COMPATIBLE API, NOT restic's native `b2:` BACKEND. That is a
+# forced move, not a preference, and it is worth knowing why before anyone "simplifies"
+# the URLs back:
+#
+# Backblaze's Multi-Bucket Application Keys can only authorize against v4 of the native
+# API. `b2 key create --bucket X` mints one of those now, restic's b2 backend still calls
+# b2_authorize_account at v3, and the pairing fails outright with
+# "400: This request is not currently supported on API version number 3". Seen here on
+# 2026-08-17 on the very first scheduled run; restic/restic#5741, open since March 2026.
+#
+# The S3 path never calls b2_authorize_account, so the whole version question disappears.
+# It is also restic's most exercised backend, and it makes the plan's claim that B2 is
+# interchangeable rather than a lock-in literally true: point the endpoint elsewhere and
+# the repo moves. The alternative fix, re-minting v3-shaped single-bucket keys, would have
+# kept us on a backend with a five-month-old open auth bug.
 #
 # The naming is the point. "Which bucket holds my stuff?" should be answerable by asking
 # which drive it was on, without consulting this file. Numbered from 1 so a second disk of
@@ -138,10 +154,30 @@
           verifySubset = "1/12";
         };
       };
+
+      # The repository URL for a bucket. Centralized so the endpoint appears once: the
+      # backup units and the verify units must agree, and a mismatch would send a verify
+      # at a repository that does not exist while reporting nothing wrong.
+      repoUrl = bucket: "s3:${cfg.s3Endpoint}/${bucket}";
     in
     {
       options.my.services.restic = {
-        enable = lib.mkEnableOption "restic backups to Backblaze B2 (one repository per disk, hourly SSD, daily HDD, monthly verify)";
+        enable = lib.mkEnableOption "restic backups to Backblaze B2 over its S3-compatible API (one repository per disk, hourly SSD, daily HDD, monthly verify)";
+
+        s3Endpoint = lib.mkOption {
+          type = lib.types.str;
+          default = "s3.us-west-001.backblazeb2.com";
+          description = ''
+            Host of the S3-compatible endpoint the repositories live behind. Shown on each
+            bucket's page in the B2 console, and REGION-SPECIFIC: the number in
+            `us-west-001` is part of the address, not decoration, so a bucket created in
+            another region needs its own value here.
+
+            B2's S3 API rather than restic's native `b2:` backend, because a Multi-Bucket
+            Application Key (what `b2 key create --bucket` now produces) can only authorize
+            against native API v4, and restic's b2 backend still calls v3. See the header.
+          '';
+        };
 
         ssd1Bucket = lib.mkOption {
           type = lib.types.str;
@@ -161,11 +197,15 @@
           default = "simmeringc-hdd1";
           description = ''
             B2 bucket holding the media vault's repository, scoped to the sops
-            `restic/b2-env-hdd1` key. Separate from `ssd1Bucket` on purpose: this one has
-            NO lifecycle deletion rule and a delete-less key, so nothing can ever be
-            removed from the archive. Splitting by bucket rather than by name prefix makes
-            that a property of the storage instead of a config field a typo could turn
-            against the archive.
+            `restic/b2-env-hdd1` key. Separate from `ssd1Bucket` so a leaked credential
+            reaches one repository rather than both.
+
+            The plan documents describe this bucket as carrying no lifecycle deletion rule
+            at all, as a second lock on the archive. It does not: on 2026-08-17 both
+            buckets were set to the same 30-day `daysFromHidingToDeleting`, normalizing
+            the two drives on one rule. So what keeps the archive intact is entirely
+            `prune = [ ]` below plus this key having no delete capability. Both of those
+            are load-bearing now, with nothing behind them.
           '';
         };
 
@@ -198,6 +238,12 @@
         # One repo password across both repos; separate B2 credentials per bucket, because
         # each bucket has its own scoped key. Declared from the job set so the hdd1 env
         # file is only required once the hdd1 job actually exists.
+        #
+        # Each env file holds AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, not
+        # B2_ACCOUNT_ID/B2_ACCOUNT_KEY, because these repositories are reached over B2's
+        # S3-compatible API (see the header). The values are still a B2 application key ID
+        # and key; only the variable names change, since restic reads S3 credentials under
+        # the AWS names whatever the provider is.
         sops.secrets = {
           "restic/password" = { };
         }
@@ -205,7 +251,7 @@
 
         services.restic.backups = lib.mapAttrs (name: job: {
           # One repo per bucket, so it sits at the bucket root and the URL stays readable.
-          repository = "b2:${job.bucket}";
+          repository = repoUrl job.bucket;
           passwordFile = config.sops.secrets."restic/password".path;
           environmentFile = config.sops.secrets.${job.envSecret}.path;
           # Creates the repo on first run, so first enable needs no manual `restic init`.
@@ -251,7 +297,7 @@
               CacheDirectory = "restic-verify-${name}";
             };
             environment = {
-              RESTIC_REPOSITORY = "b2:${job.bucket}";
+              RESTIC_REPOSITORY = repoUrl job.bucket;
               RESTIC_PASSWORD_FILE = config.sops.secrets."restic/password".path;
               RESTIC_CACHE_DIR = "/var/cache/restic-verify-${name}";
             };
