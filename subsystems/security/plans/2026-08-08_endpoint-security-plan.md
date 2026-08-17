@@ -57,6 +57,29 @@ the system. Accepted trade-off, restated here so nobody mistakes any layer below
 containment of a root attacker. The posture is prevention and recovery, not
 containment.
 
+_Amended 2026-08-16: that trade-off is reopened, on new grounds rather than a change of
+mind._ The reasoning above still holds against the threat this plan names. A password
+prompt does not contain that attacker: `~/nixos` is user-writable, so malware could
+edit a module and wait for the next rebuild. NOPASSWD is not what makes user ≈ root
+here; wheel membership plus a user-writable config is.
+
+What is new is that this box now runs coding agents with broad tool access, daily, as
+`simmeringc`. Prompt injection makes untrusted input a code path: an agent reads a web
+page, a repository, or a corpus document, and the text it read becomes instructions.
+That is a different shape from a malicious postinstall. An injected agent does not
+wait, keylog, or phish. It runs the command, and either succeeds or fails. Against that
+one attacker the password is a real boundary, because it forces a plant-and-wait
+through a git-tracked file that a human reviews before pushing.
+
+**DECISION PENDING, no code change yet.** Removing the rule costs a password a few
+times per session (sudo caches for five minutes) and ends unattended agent rebuilds:
+system changes become something the operator approves by typing rather than reads about
+afterward. It touches `base/users.nix`, README §2 (whose ground-truth table currently
+says the rule "must stay"), §6 conventions, §9 commands, and the Part 3 reasoning in
+`2026-08-11_ingest-security-plan.md` that assumes only `nixos-rebuild` is NOPASSWD.
+Airlock is unaffected, checked: its weekly timer runs `pull`, which builds without
+switching, and `apply` and `rollback` are already interactive.
+
 ## Principles
 
 1. **Recovery beats detection.** An undeletable offsite backup defeats ransomware
@@ -183,6 +206,30 @@ fallback if OpenSnitch proves too janky in practice.
 
 ## Layer 4: lightweight detection and forensics
 
+_Amended 2026-08-16: the recorder had two holes. Both are closed; the second is the
+more general lesson._
+
+**`execveat` was not logged.** The rules named `-S execve` only. audit matches on
+syscall *number*, and `execve` is 59 while `execveat` is 322, so a rule listing the
+first does not cover the second at all. That gap is the exact shape of fileless
+execution: `memfd_create` for an anonymous in-memory image, then `execveat` against its
+descriptor. The recorder was blind to the technique an attacker reaches for precisely
+to avoid it. Both ABI rules now name `execve,execveat`, verified with a probe that
+makes a real `execveat` call: before the change it produced no record, after it lands
+with `key=exec`, full exe path and argv. Free, since `execveat` sees essentially no
+legitimate use here.
+
+**Retention is a process budget, not a duration.** LAUREL was sized at 16 x 64 MB and
+measured under three hours of history, which is shorter than the time it takes to
+notice a problem and ask a question about it. The budget was not the cause. `execve`
+dominates the stream, and one Noctalia widget polling PipeWire was sustaining ~45 execs
+a second: 90% of 187,618 records an hour, from a privacy dot. The widget is fixed and
+the budget is now 96 generations (~6 GB), but the durable part is the method, recorded
+in the option description: re-measure after any change to a polling component, with
+`journalctl --since -1h | grep -c 'audit: EXECVE'`. Any busy loop on this box can
+silently shorten the window, and a recorder whose window is shorter than the
+notice-to-question delay answers nothing.
+
 The fleet tools (Wazuh, Falco, Tracee) are all skipped, see the table below. What
 one machine actually needs is an answer to "did anything persist itself?" and a
 flight recorder for the day something does. On macOS this was BlockBlock; no Linux
@@ -283,6 +330,40 @@ accepted) is now its own companion plan: `2026-08-08_os-update-security-plan.md`
 supersedes the bare "monthly cadence" line above with a full pipeline.
 
 ## Layer 6: physical access: boot chain and USB
+
+_Amended 2026-08-16: attached storage was the unguarded half of this layer._ Layer 6
+was written about the boot chain and about USB devices, and said nothing about the
+filesystems already bolted into the machine. Two gaps, both closed.
+
+**The dual-boot Windows volume was mounted read-write at `/run/media`.** `ntfs3` does
+not read NTFS security descriptors, so every file on it, registry hives included,
+reported as owned by `simmeringc` with permissive bits. It reached the desktop through
+udisks/gvfs rather than fstab: one click in a file manager, no prompt.
+`my.security.hiddenDisks` now sets `UDISKS_IGNORE=1` matched on `ID_SERIAL_SHORT`,
+which covers that disk's ESP and recovery partitions too and cannot catch the WD Blue
+or the T7 (separate physical disks). Root can still mount it deliberately, which is the
+intended escape hatch. Booting Windows is untouched: firmware and systemd-boot never
+consult udev.
+
+**udisks mounts were executable.** udisks applies `nosuid,nodev` but not `noexec`, so a
+binary on any drive attached to this machine could be run in place.
+`my.security.udisksMounts.noexec` adds it globally through
+`/etc/udisks2/mount_options.conf`, merging with the per-filesystem defaults so uid/gid
+handling survives. Verified by remount rather than assumed, because losing the merge
+would silently produce root-owned mounts. Cost: nothing on those drives runs in place;
+copy to the SSD first, or mount that one volume with `-o exec`.
+
+A forensic review of the exposure window found nothing: no execution from the mount
+anywhere in the boot, no Wine or Proton process overlapping it, no thumbnailer or
+indexer touching it, no persistence changes, and clean `ntfs3` kernel logs. The window
+was bounded at 13m42s by the `ntfs3` module load timestamp, which is the useful trick
+here: a filesystem driver that is a module cannot have mounted anything before it
+loaded.
+
+_Pending at the time of writing:_ `nvme1n1p3` still reads `HintIgnore: false` because
+it was never re-probed after the rule landed, so it is unmounted but still
+click-mountable until a reboot or `sudo udevadm trigger --subsystem-match=block
+--action=change`. WD Blue picks up `noexec` on its next mount.
 
 _Amended 2026-08-08, same day: this setup is intended to travel._ That changes two
 things. The boot chain (LUKS, TPM, lanzaboote) stops being an endgame nicety and
