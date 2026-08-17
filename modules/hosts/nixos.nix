@@ -147,6 +147,18 @@
         # Monitoring goes to the Airlock console's Vault page; restoring is `restic
         # restore` and `restic mount`, which is what Backrest was driving anyway.
 
+        # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
+        # the other console. Generations, store, flake pins and package lookup, in a window
+        # and on the CLI. It is the counterpart to Airlock and not an extension of it:
+        # Airlock owns change that has not happened yet, this owns state that already
+        # exists. Nothing here can update anything, on purpose.
+        #
+        # It exists because 333 generations had accumulated with no way to look at them,
+        # and because pruning is deliberately manual here (base/nix.nix keeps
+        # nix.gc.options empty so no timer ever deletes a generation). A manual policy is
+        # only followed if the manual act is easy and shows its consequence first.
+        my.nixos-management.enable = true;
+
         # Virtualization stack: full VMs (any OS, kernel-level isolation) and the
         # lightweight container tier. See modules/features/virtualization/.
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
