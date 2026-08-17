@@ -109,9 +109,9 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 ├── flake.lock
 ├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── backlog/                   # candidate work, captured but deliberately not scheduled.
-│                              #   Apps to consider, architecture questions, the macOS gap
-│                              #   map. Nothing here is committed work; see §11.
+├── backlog/                   # candidate work: captured, deliberately not scheduled. Apps
+│                              #   to consider, architecture questions, the macOS gap map.
+│                              #   Nothing here is committed work; see §11.
 ├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
 │   │                          #   not its code: the plans specify what the modules must do
 │   │                          #   and the outputs are evidence about this machine.
@@ -553,10 +553,9 @@ by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
-Dated files here are everything under `subsystems/`, plus the two dated lists in
-`backlog/`. Everything
-else — every module, this README, `backlog/future-considerations.md` — is undated because it
-is maintained rather than superseded. The two dated run directories are
+Dated files here are everything under `subsystems/`, plus the two dated lists in `backlog/`.
+Everything else — every module, this README, `backlog/future-considerations.md` — is undated
+because it is maintained rather than superseded. The two dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the
 entry point). `base/generations.nix` emits the same ISO format into boot-menu labels.
@@ -983,9 +982,9 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
 ### The backlog (`backlog/`)
 
 Candidate work: captured so it is not lost, deliberately **not** scheduled. Nothing here
-is committed, and an item sitting untouched for months is the expected outcome rather
-than a missed deadline — which is why this is a backlog and not a to-do list. When an
-item is picked up and grows a plan, it leaves for `subsystems/`.
+is committed work, and an item sitting untouched for months is the expected outcome
+rather than a missed deadline — which is why this is a backlog and not a to-do list. When
+an item is picked up and grows a plan, it leaves for `subsystems/`.
 
 - `2026-06-21_recommendations.md`: apps, tooling, and hardening to consider. Dated,
   because it is a snapshot of what looked worth doing that day; done items are struck
