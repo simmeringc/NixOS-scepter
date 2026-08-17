@@ -44,12 +44,11 @@ question than the one asked.
 
 Four settings that each look like they could be trimmed and cannot.
 
-**`cudaSupport = true` on the package.** nixpkgs builds Sunshine with
-`SUNSHINE_ENABLE_CUDA=false` unless the global `config.cudaSupport` is set, and it is not
-set here (`base/nix.nix`). NVIDIA's VAAPI driver is decode-only, so the stock build leaves
-this host with no hardware encoder at all and falls back to software x264, which cannot
-keep up with a 4K screen. The override costs a local build: about 1 GiB of CUDA to fetch
-plus a Sunshine compile, which is why the first rebuild after enabling is slow.
+**`cudaSupport = true` on the package — and this turned out to be pointless here.** It was
+added to get NVENC, on the reasoning that NVIDIA's VAAPI driver is decode-only so the stock
+build would fall back to software x264. Both halves of that are true and the conclusion was
+still wrong: **NVENC cannot be used on this machine at all.** See §2a. The override survives
+only because removing it is a rebuild nobody has needed yet; it should go.
 
 **`capSysAdmin` deliberately left off.** The upstream option exists for the DRM/KMS capture
 path, and the initial expectation was that this host would need it, because niri does not
@@ -82,6 +81,53 @@ configuration from the web UI, which is where the encoder, the bitrate and the d
 actually live. That is app-managed state under README §6.3, so it stays in
 `~/.config/sunshine`. The consequence is that the display pick is a manual first-run step
 rather than a declared one. See the landmine below.
+
+## 2a. The encoder has to be VAAPI on the iGPU, and that is forced
+
+This is the constraint the whole configuration bends around, so it is worth stating on its
+own.
+
+Sunshine's pipeline is: allocate a dmabuf, have the compositor render into it, import it into
+a GL context, colour-convert, hand it to the encoder. The buffer, the GL context and the
+encoder all have to agree on a GPU.
+
+- The buffer must be on the **iGPU**, because that is where niri renders (§4). Anything else
+  and niri refuses the screencopy.
+- NVENC needs CUDA/GL interop, which puts Sunshine's GL context on the **NVIDIA** card.
+
+Those cannot both hold. With NVENC selected, every frame died at
+`glEGLImageTargetTexture2DOES` with `GL_INVALID_OPERATION` (`graphics.cpp:620`): the
+EGLImage was created and could not be bound as a texture, because image and context were on
+different cards. The stream connected, carried audio, accepted input, and showed black.
+
+So `encoder = vaapi`. Capture, GL and encode all land on the iGPU and the NVIDIA card is not
+in the video path at all. The Ryzen 7 9800X3D's Raphael iGPU advertises
+`VAProfileH264High`, `VAProfileHEVCMain` and `VAProfileHEVCMain10` with
+`VAEntrypointEncSlice`, so HEVC including 10-bit is available. No AV1 encode: sunshine logs
+`No usable encoding entrypoint found for profile VAProfileAV1Profile0` and moves on.
+
+The trade is real and worth naming: a small iGPU encoder instead of a 5080's NVENC. The only
+way to get NVENC back is to move niri's rendering to the NVIDIA card, which breaks the vkms
+parking output that the desktops plugin depends on. Not worth it. If the iGPU encoder proves
+too weak at 4K, software x264 on eight fast cores is the next thing to try, not NVENC.
+
+## 2b. Scale, not resolution, is what makes the remote desktop usable
+
+Stream at the panel's full 3840x2160. Asking Moonlight for a smaller stream does not make
+anything bigger, because Sunshine captures the **physical** framebuffer with the 1.5x scale
+already baked into those pixels. A smaller request just downscales that capture and smears
+the text, which is measurably worse to read.
+
+Size comes from the host's scale factor instead. DP-3 at 1.5x is a 2560x1440 logical
+desktop; a MacBook's own is roughly 1512x982, so Linux UI arrives at about 59% of native Mac
+size. Scaling DP-3 to 2.5 makes it 1536x864 logical, which lands close to parity.
+
+That is wired as a `global_prep_cmd` in Sunshine so it applies per session and reverts on
+disconnect, rather than as a config change that would leave the physical monitor unusable.
+**Virtual-1 must be scaled in lockstep**: xwayland-satellite publishes one global Xft/DPI
+taken from the smallest scale across all outputs, so leaving the parking output behind pins
+every X11 app in the session to the wrong size. `config.kdl:44-54` documents that and ends
+"Re-check this if DP-3's scale ever changes". This is that.
 
 ## 3. Evidence from this machine
 

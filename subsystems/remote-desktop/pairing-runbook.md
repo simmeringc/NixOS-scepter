@@ -139,6 +139,50 @@ They are app-managed rather than declared in Nix, so a config reset loses them a
 goes back to a black screen. If that happens twice, declare them via
 `services.sunshine.settings` and accept losing web UI configuration (design doc §2).
 
+## 3b. Client-side settings, and the one that is counter-intuitive
+
+In Moonlight on the Mac:
+
+- **Resolution: 3840x2160.** Do not ask for less. Sunshine captures the physical framebuffer
+  with DP-3's scale already baked in, so a smaller request does not enlarge anything, it
+  downscales the capture and smears text. 2560x1440 was tried and was materially harder to
+  read than 4K.
+- **Bitrate: 80-100 Mbps.** The default negotiated 7.3 Mbps, which is what "the resolution is
+  bad" actually looks like. Sunshine's own `Maximum Bitrate` is 0, so the client is the only
+  limiter.
+- **FPS: 60. Codec: HEVC.** AV1 is unavailable: the iGPU has no AV1 encode entrypoint.
+
+## 3c. Scale — why the desktop looks small, and the local trade-off
+
+Streaming a 2560x1440-logical desktop onto a MacBook whose own desktop is about 1512x982
+makes everything arrive at roughly 59% of native size. The fix is host-side scale, not a
+client setting.
+
+This is wired as a `global_prep_cmd` in `sunshine.conf`, so it applies when a session starts
+and reverts when it ends:
+
+```
+DP-3      1.5 -> 2.5   (2560x1440 logical -> 1536x864, near parity with the Mac)
+Virtual-1 1.5 -> 2.5   (must move in lockstep, see below)
+```
+
+**Virtual-1 is not optional.** xwayland-satellite publishes one global Xft/DPI derived from
+the smallest scale across all outputs, so leaving the parking output at 1.5 while DP-3 goes
+to 2.5 pins every X11 app in the session to the wrong size. `config.kdl:44-54` documents this
+and ends "Re-check this if DP-3's scale ever changes."
+
+**The trade-off: the stream mirrors DP-3, so this resizes the physical LG too, for the
+duration of the session.** That is normally invisible, because streaming implies nobody is
+sitting at the LG. It is only wrong if someone is using the monitor while a session runs, or
+if you want the two to look right simultaneously. Having both at once needs a *separate*
+output to stream rather than a mirror, which this host cannot do cheaply: vkms exposes
+exactly one connector and the desktops plugin already owns it, and configfs multi-display
+vkms is not available on this kernel build. See design doc §1 for the shape that would take.
+
+To change the number, edit the `global_prep_cmd` line in `~/.config/sunshine/sunshine.conf`.
+`niri msg output` changes are temporary and never written to niri's config, so a bad value
+cannot outlive a restart.
+
 ## 4. Pair the client
 
 1. In Moonlight on the Mac, add this host by its `100.x` Tailscale address. mDNS discovery
