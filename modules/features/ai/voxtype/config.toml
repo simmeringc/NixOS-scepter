@@ -18,13 +18,22 @@ model_type = "tdt"
 
 [hotkey]
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
-# "input" group (granted in voxtype.nix). LEFTCTRL keeps the hold-Left-Ctrl muscle memory
-# from the OpenWhispr era. The cost of a shortcut modifier as PTT: every Ctrl+C/Ctrl+T is
-# also a split-second recording (and an audio-cue beep, accepted); the RNNoise source
-# below suppresses non-speech, so those micro-takes transcribe to nothing and type
-# nothing. Pick another evdev key name via `evtest` if this ever grates.
+# "input" group (granted in voxtype.nix).
+#
+# F13 is not a key on this keyboard. It is what xremap's modmap turns the physical ESCAPE
+# into (input/mac-keys.nix job 6), and the indirection is the point: this listener only
+# READS /dev/input, it never grabs, so whatever key triggers dictation would otherwise keep
+# doing its old job too. Escape has to STOP being Escape for this to work, which is why a
+# real one now lives on Hyper+Escape.
+#
+# This replaced LEFTCTRL on 2026-08-18, where the trigger was silent but every Ctrl shortcut
+# was a micro-recording - harmless (the RNNoise source below gates out non-speech and the
+# model returns empty) but constant once Ctrl became the browser-shortcut hand.
+#
+# Change the key here and the modmap target in mac-keys.nix TOGETHER, or dictation goes dead
+# with no error: a listener waiting on a key nothing emits simply never fires.
 enabled = true
-key = "LEFTCTRL"
+key = "F13"
 mode = "push_to_talk"
 
 [audio]

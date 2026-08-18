@@ -274,8 +274,8 @@
 
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds
         # drop to a fullscreen set (so Mod+Q cannot close a game), an unfocused fullscreen
-        # app goes silent, and voxtype swaps to a daemon whose Left Ctrl hold is off, since
-        # that key is crouch. See desktop/niri/fullscreen-focus/ and
+        # app goes silent, and voxtype swaps to a daemon whose Escape hold is off, since
+        # that key is the menu. See desktop/niri/fullscreen-focus/ and
         # subsystems/window-management/2026-08-13_gaming-keybind-isolation.md.
         my.desktop.niri.fullscreenFocus.enable = true;
 
