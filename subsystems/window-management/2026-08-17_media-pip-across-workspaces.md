@@ -1,6 +1,8 @@
 # Media PiP across workspaces: a floating window that follows you
 
-_Snapshot: 2026-08-17. Status: PLANNED, no code. The want, in one line: the macOS
+_Snapshot: 2026-08-17. Status: **M0 measured, M1 and M2 built and verified the same day**,
+not yet activated (the system builds; `nixos-rebuild switch` is the one step left, and the
+daemon is running by hand until then). Findings are folded in below and marked so. The want, in one line: the macOS
 picture-in-picture behaviour, where a YouTube video floats above the desktop and is on
 every Space rather than on the one you opened it from. Subject:
 `modules/features/desktop/niri/config.kdl` (the window rule),
@@ -93,6 +95,37 @@ dodge it, but this session names lanes `desk:1·5` at runtime and unnamed spare 
 name at all. **The daemon must speak the socket directly** (`$NIRI_SOCKET`, one JSON line,
 `{"Action":{"MoveWindowToWorkspace":{...}}}`) rather than shelling out to `niri msg`, which is
 the one way this differs from `fullscreen-focus.py`.
+
+## M0, measured 2026-08-17
+
+Every number here comes from this machine, with a real Firefox PiP player, before any Nix
+was written. Two of the plan's own worries were wrong and are struck out below.
+
+- **The move is imperceptible, not a pop.** 0.2–0.9 ms from the `WorkspaceActivated` event
+  arriving to niri acknowledging the move, across a dozen switches. R1 as written assumed a
+  visible late arrival; at this latency the window is in place within the same frame the
+  switch animates.
+- **Floating position survives a round trip through the parking output, exactly.** Pushed
+  to a Virtual-1 workspace the player was clamped to that output's smaller logical size
+  (379,73 → 101,44.5); pulled back to DP-3 it returned to 379,73 to the pixel. niri keeps
+  floating positions per output, so R3 does not happen.
+- **One call really does cross outputs.** `MoveWindowToWorkspace` with `{"Id": …}` moved the
+  player DP-3 → Virtual-1 → DP-3 with no `move-window-to-monitor` step, confirming the
+  by-id handler's `move_to_output` path and the whole reason the daemon speaks the socket.
+- **Without a rule the player is not a PiP at all.** Opened bare, it joined the scrolling
+  layout and was handed a 936×1018 tile for a 480×270 video. With `open-floating` it opens
+  at Firefox's own remembered geometry, which settles the "no size rule" decision as
+  correct rather than merely intended.
+- **`open-focused false` did not stop it taking focus** when the player was opened by hand
+  with Ctrl+Shift+], which Firefox presumably follows with an activation request. Left in
+  the rule: the path that matters is the pref-driven one (the player opening by itself on a
+  tab switch), and that could not be tested until the pref is activated. Re-check then.
+- **The event stream's opening burst is a free startup sync.** `WorkspacesChanged` carries
+  `is_focused`, so a daemon started or restarted mid-session collects the player onto the
+  lane you are standing on without a switch. Verified twice.
+- **`WindowOpenedOrChanged` can carry `workspace_id: null`** while a window is mid-move.
+  Recording that as a location makes the next comparison decide the window is already home.
+  The shipped daemon ignores nulls; the spike did not, and that is the one bug M0 found.
 
 ## Options
 
@@ -208,16 +241,21 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
 
 ## Phases
 
-- **M0 — spike, no code.** With a PiP open: confirm `niri msg -j windows` reports title
+- **M0 — spike, no code. DONE 2026-08-17**, results above. With a PiP open: confirm `niri msg -j windows` reports title
   `Picture-in-Picture`; `niri msg action move-window-to-floating --id <w>`; then drive the
   socket by hand with the JSON above while switching lanes. What M0 is really measuring is
   whether the window *pops* into place after the switch animation and whether its floating
   position survives the move. If it looks bad here, it will look bad forever, and O3 becomes
   the honest answer.
-- **M1 — window rule + Firefox prefs.** Both declarative, both immediately useful on their
-  own: PiP opens floating, bottom-right, unfocused, and opens itself on tab switch. Still
-  per-workspace.
-- **M2 — the daemon.** The follow behaviour.
+- **M1 — window rule + Firefox prefs. DONE 2026-08-17.** The rule is in `config.kdl` and
+  verified live (floating, 480×270, bottom-right). Only ONE pref turned out to be needed:
+  Firefox 153 already defaults `keyboard-controls`, `display-text-tracks`, `auto-close` and
+  the urlbar button to true, and only `enable-when-switching-tabs.enabled` ships false, so
+  `browsers/firefox.nix` sets that one and nothing else. It needs the switch to take effect.
+- **M2 — the daemon. DONE 2026-08-17.** `desktop/niri/sticky-windows/`, enabled on the host,
+  builds (so flake8 passed) and was verified by running the built binary: it follows every
+  focused activation, syncs on start, and refuses to follow onto a declared parking output
+  (tested by declaring DP-3 as one and watching it correctly do nothing).
 - **M3 — optional bind.** `Mod+Shift+P` to add or drop the focused window from the sticky set
   at runtime, i.e. make any window follow you, not only the PiP.
 - **M4 — deletion.** When niri ships `open-sticky`: delete the module, add the rule line,
@@ -225,16 +263,13 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
 
 ## Risks
 
-- **R1 — the pop.** The move happens one IPC round trip after the workspace becomes active,
-  so the PiP arrives a frame or two late and animated. Cannot be pre-empted: there is no
-  "workspace is about to activate" event. M0 exists to find out whether this reads as
-  broken.
+- ~~**R1 — the pop.**~~ RESOLVED by M0: 0.2–0.9 ms, event to acknowledgement. There is
+  still no "workspace is about to activate" event, but at this latency it does not matter.
 - **R2 — the overview.** Walking lanes with the overview open fires an activation per lane;
   the PiP would then chase the cursor around the overview. `OverviewOpenedOrClosed` is
   available to suppress moves while it is open and settle once on close. Decide in M2.
-- **R3 — floating position after a cross-output move.** Virtual-1 and DP-3 differ in logical
-  size, so a PiP pulled back from the parking output may land clamped somewhere other than
-  where you left it. Only a desktop switch can trigger it.
+- ~~**R3 — floating position after a cross-output move.**~~ RESOLVED by M0: niri keeps
+  floating positions per output and restored the player to the exact pixel on return.
 - **R4 — the title match breaks on a Firefox update.** It is one string in `omni.ja`. The
   failure is silent and total: PiP opens tiled and never follows. Note the check
   (`niri msg -j windows`) in the module header, exactly as the steam_app rule does.
@@ -247,8 +282,14 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
   a Zoom control strip, a webcam preview, a timer) or PiP-only until a second case turns up?
   The mechanism is identical either way; only the default of `matchPatterns` differs.
 - **Q3** — `auto-close.enabled`: should the PiP vanish when the video ends, or stay as a
-  window you dismiss? macOS keeps it.
+  window you dismiss? macOS keeps it; Firefox 153 defaults to closing it and this repo now
+  inherits that default rather than overriding it. One line in `browsers/firefox.nix` to
+  flip if the macOS behaviour is wanted.
 
 ## Next action
 
-M0, with the Firefox PiP that is already open, before writing any Nix.
+`nixos-rebuild switch`, which starts the user service and applies the Firefox pref. Until
+then the behaviour is live only because the built daemon is running by hand
+(`pkill -f sticky-windows-daemon` to stop it). After the switch, restart Firefox once so it
+picks up the new policy, then check that the player opening itself on a tab switch does not
+steal focus (the M0 caveat above).

@@ -992,7 +992,8 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     parking-output migration that unlocks NVENC. Planned, no code.
   - `2026-08-17_media-pip-across-workspaces.md`: the macOS PiP behaviour on niri: Firefox's
     own picture-in-picture window, opened floating by a window rule and kept on the focused
-    lane by a small IPC daemon, because niri 26.04 has no sticky window. Planned, no code.
+    lane by `desktop/niri/sticky-windows/`, because niri 26.04 has no sticky window. Built
+    2026-08-17 with the measurements folded in; needs a switch to activate.
 - `subsystems/recovery/` — carrying a session across a reboot. Three layers, and this
   subsystem builds only the first: the **compositor** layer (which window on which lane),
   the **application** layer (tabs and buffers, which every app keeps itself), and the

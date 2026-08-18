@@ -374,3 +374,25 @@ window-rule {
     match app-id="^steam_app_"
     open-fullscreen true
 }
+
+// Firefox's picture-in-picture player. The TITLE is the match, not the app-id: every
+// Firefox window is app-id "firefox", while the player's title is a fixed string from
+// player.xhtml (pictureinpicture-player-title), never the video's name, so it is stable
+// across videos and sites. Verified against 153.0.3 on 2026-08-17.
+//
+// Without open-floating the player joins the scrolling layout and is handed a full tile
+// (measured: 936x1018 for a 480x270 video), which is not a PiP at all. No size is set
+// here on purpose: floating leaves Firefox its own remembered geometry, and a rule would
+// fight the resize handles every time you drag one.
+//
+// open-focused false matters because of the media.videocontrols...enable-when-switching-tabs
+// pref in browsers/firefox.nix: the player opens by itself when you leave a video's tab,
+// and a window that opens focused while you are typing somewhere else is a keystroke thief.
+//
+// desktop/niri/sticky-windows/ is what then keeps it on the lane you are looking at.
+window-rule {
+    match app-id="^firefox$" title="^Picture-in-Picture$"
+    open-floating true
+    open-focused false
+    default-floating-position x=32 y=32 relative-to="bottom-right"
+}

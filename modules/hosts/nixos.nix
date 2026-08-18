@@ -132,11 +132,19 @@
         # tries to list the other bucket.
         my.services.restic.enable = true; # ssd1: all of /home, hourly, 90-day history
 
-        # The HDD repo, added when the vault exists (M2 of
-        # subsystems/backups/2026-08-16_media-vault-plan.md). Null until then: restic
-        # fails a job whose path is missing, and /vault is not built yet. Setting it is
-        # the only wiring the vault needs, and it also starts requiring the
-        # restic/b2-env-hdd1 secret, so land it with the vault module.
+        # The media vault: 4 TB WD Blue, LUKS2 + btrfs, mounted at /vault on first access.
+        # M2 of subsystems/backups/2026-08-16_media-vault-plan.md; the disk was formatted
+        # by hand at M1 on 2026-08-17. UUIDs are of the LUKS CONTAINER and of the btrfs
+        # INSIDE it, which are different things that lsblk prints next to each other.
+        my.services.mediaVault.enable = true;
+        my.services.mediaVault.luksUuid = "9ff8a400-a1ad-46c2-b363-5150138cb870";
+        my.services.mediaVault.fsUuid = "da33c43d-0dfe-427f-9a67-21be85f7a972";
+
+        # The HDD repo, which is M4 and deliberately NOT set yet. The vault exists but is
+        # empty; pointing restic at it now would upload nothing and then, once the T7
+        # migration starts, upload the library while it is still half-copied. Set this
+        # after M3, and know that it also starts requiring the restic/b2-env-hdd1 secret
+        # (which already exists, since Phase 0 landed 2026-08-17).
         my.services.restic.hdd1Path = null;
 
         # No Backrest. It was removed 2026-08-17 (module deleted, not toggled off), on
@@ -242,6 +250,14 @@
         # that key is crouch. See desktop/niri/fullscreen-focus/ and
         # subsystems/window-management/2026-08-13_gaming-keybind-isolation.md.
         my.desktop.niri.fullscreenFocus.enable = true;
+
+        # A picture-in-picture player follows you between lanes instead of staying on the
+        # one that spawned it, which is the macOS behaviour and the one thing niri 26.04
+        # cannot do on its own. Firefox's PiP window is the default match; config.kdl
+        # floats it and browsers/firefox.nix makes it open itself on a tab switch. See
+        # desktop/niri/sticky-windows/ and
+        # subsystems/window-management/2026-08-17_media-pip-across-workspaces.md.
+        my.desktop.niri.stickyWindows.enable = true;
 
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
         # macKeys supersedes the keyd-based capsHyper and turns it off (two evdev grabbers would
