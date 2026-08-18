@@ -96,6 +96,11 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
+            # Claude Code with no permission prompts. Removed in 162cf61 on the theory that
+            # auto mode covered it; it does not. Auto mode still gates the irreversible work
+            # (history rewrites, nixos-rebuild switch), which is the work this alias exists
+            # for. Reach for `claude` by default and this when a session needs the whole rope.
+            clauded = "claude --dangerously-skip-permissions";
           };
 
           # initContent ordering matters for Powerlevel10k:
