@@ -63,12 +63,12 @@ costs and very different right answers around transient events:
      has settled is acted on. Restored on exit, including a crash, so nothing it stops can
      stay dead.
 
-     BOTH LISTS ARE EMPTY as of 2026-08-18, so this job is currently inert. It existed for
-     dictation: voxtype's push-to-talk reads evdev directly, below every compositor
-     mechanism, and its key used to be Left Ctrl, which is crouch in most games - so the
-     daemon was swapped for a copy triggered by Hyper+Space instead. The key is now Right
-     Ctrl, which no game binds, so voxtype simply keeps running. The mechanism stays because
-     it is generic; see the resumeUnits/pauseUnits options.
+     What it stops is the MIDDLE-MOUSE dictation trigger, which watches the pointer with a
+     0.25s hold and no movement-cancel: a melee bind or a drag would otherwise dictate into
+     the game. Keyboard dictation is deliberately NOT stopped as of 2026-08-18 - its key is
+     Right Ctrl, which no game binds - so resumeUnits is now empty, and with it went the
+     second voxtype daemon this used to swap in (its trigger was Hyper+Space, needed back
+     when PTT was Left Ctrl, i.e. crouch).
 
 THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
 fullscreen while the app's own UI does not, so an exit that depends on the app cooperating is

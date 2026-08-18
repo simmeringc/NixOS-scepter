@@ -205,8 +205,11 @@
       # machine emits it (input/mac-keys.nix keeps every synthetic Ctrl on the left), so one
       # daemon with one key is correct everywhere and dictation is genuinely always on. Gone
       # with it: the awk-generated fullscreen config, the voxtype-fullscreen service, the
-      # Hyper+Space no-op bind in the fullscreen bind set, and the non-empty
-      # pauseUnits/resumeUnits defaults.
+      # Hyper+Space no-op bind in the fullscreen bind set, and the resumeUnits default.
+      #
+      # The MIDDLE-MOUSE trigger is a different case and is still stopped in a fullscreen app
+      # (fullscreen-focus's pauseUnits): a mouse button has no left and right side to
+      # separate the way Ctrl does, and its hold threshold has no movement-cancel.
 
       # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.25s to dictate.
       # A python-evdev watcher because voxtype's listener is keyboards-only and nothing

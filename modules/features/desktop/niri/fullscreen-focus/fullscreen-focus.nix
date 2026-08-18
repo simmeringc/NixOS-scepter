@@ -14,13 +14,15 @@
 #     (which runs every Proton game here) never requests it, so an X11 app can never take
 #     the grab on its own. Swapping the config needs no cooperation from the app at all.
 #   - voxtype's push-to-talk and its middle-mouse trigger (ai/voxtype/). These read evdev
-#     directly, BELOW the Wayland session, so nothing in the compositor touches them - and
-#     as of 2026-08-18 they are LEFT RUNNING, which is why pauseUnits and resumeUnits both
-#     default to empty. PTT is RIGHT Ctrl, a key no game binds and nothing else on the
-#     machine emits (input/mac-keys.nix keeps every synthetic Ctrl on the left), so it is
-#     simply safe inside a game. It cost two moving parts to get there: this daemon used to
-#     swap voxtype for a second copy whose trigger was Hyper+Space, because the old PTT key
-#     was Left Ctrl, i.e. crouch. Both that copy and the Hyper+Space bind are gone.
+#     directly, BELOW the Wayland session, so nothing in the compositor touches them, and
+#     since 2026-08-18 the two are treated DIFFERENTLY. Keyboard PTT keeps running: it is
+#     RIGHT Ctrl, a key no game binds and nothing else on the machine emits
+#     (input/mac-keys.nix keeps every synthetic Ctrl on the left), so dictation inside a
+#     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
+#     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The
+#     MIDDLE-MOUSE trigger is still stopped (pauseUnits): a button has no left and right
+#     side to separate, and its 0.25s hold has no movement-cancel, so a melee bind or a
+#     drag would dictate into the game.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
 #     alone deliberately: Caps stays Hyper everywhere, so the Hyper screenshot chords keep
 #     working inside a sealed app.
@@ -109,26 +111,32 @@
             otherwise. The mirror of pauseUnits, swapped in the same step so the two never
             overlap.
 
-            EMPTY since 2026-08-18, and the mechanism is kept only because it is generic.
-            The single user was voxtype-fullscreen.service, a second copy of the dictation
-            daemon whose trigger was Hyper+Space; it existed because the push-to-talk key
-            was Left Ctrl, which is crouch in most games. PTT is now Right Ctrl, which no
-            game binds, so there is nothing to swap and that service is deleted (ai/voxtype/).
+            EMPTY since 2026-08-18. Its single user was voxtype-fullscreen.service, a second
+            copy of the dictation daemon whose trigger was Hyper+Space; it existed because
+            the push-to-talk key was Left Ctrl, which is crouch in most games. PTT is now
+            Right Ctrl, which no game binds, so there is nothing to resume in its place and
+            that service is deleted (ai/voxtype/). pauseUnits is still non-empty, so the
+            swap step itself is very much alive.
           '';
         };
 
         pauseUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ ];
+          default = [ "voxtype-middle-ptt.service" ];
           description = ''
             systemd user units stopped while a fullscreen window is focused: the evdev-level
             grabbers no compositor mechanism can suppress. Restored on daemon exit, including
             a crash, so nothing they provide can stay dead.
 
-            EMPTY since 2026-08-18, for the reason in resumeUnits. This held
-            voxtype.service and voxtype-middle-ptt.service, which now deliberately keep
-            running inside a fullscreen app: always-on dictation is the point of the Right
-            Ctrl trigger.
+            voxtype.service LEFT this list on 2026-08-18: its trigger is Right Ctrl, which no
+            game binds, so keyboard dictation deliberately keeps working inside a game.
+
+            The middle-mouse trigger did NOT leave, and the difference is the whole reason
+            this option still has a default. It watches the pointer read-only, with a 0.25s
+            hold threshold and no movement-cancel (ai/voxtype/middle-mouse-ptt.py), so a
+            melee bind held a beat too long, or any middle-drag, would start dictation, duck
+            the game's audio and type the transcript into it. A mouse button cannot be given
+            a side the way Ctrl can.
           '';
         };
       };
