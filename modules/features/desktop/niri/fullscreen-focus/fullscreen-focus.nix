@@ -13,15 +13,17 @@
 #     shortcut inhibitor cannot do this job: it is client-initiated, and xwayland-satellite
 #     (which runs every Proton game here) never requests it, so an X11 app can never take
 #     the grab on its own. Swapping the config needs no cooperation from the app at all.
-#   - voxtype's Escape push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
-#     evdev directly, BELOW the Wayland session, so nothing in the compositor touches them.
-#     Escape is the menu key in effectively every game (it was Left Ctrl, i.e. crouch, until
-#     2026-08-18): it would otherwise start dictation, duck the game's audio to listen, and
-#     type the transcript into the game. Swapping to a daemon with the hotkey disabled is the
-#     only fix that covers every fullscreen app, Steam or not.
+#   - voxtype's push-to-talk and its middle-mouse trigger (ai/voxtype/). These read evdev
+#     directly, BELOW the Wayland session, so nothing in the compositor touches them - and
+#     as of 2026-08-18 they are LEFT RUNNING, which is why pauseUnits and resumeUnits both
+#     default to empty. PTT is RIGHT Ctrl, a key no game binds and nothing else on the
+#     machine emits (input/mac-keys.nix keeps every synthetic Ctrl on the left), so it is
+#     simply safe inside a game. It cost two moving parts to get there: this daemon used to
+#     swap voxtype for a second copy whose trigger was Hyper+Space, because the old PTT key
+#     was Left Ctrl, i.e. crouch. Both that copy and the Hyper+Space bind are gone.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
-#     alone deliberately: Caps stays Hyper everywhere, which is what keeps Hyper+Space
-#     available as the dictation trigger inside a sealed app.
+#     alone deliberately: Caps stays Hyper everywhere, so the Hyper screenshot chords keep
+#     working inside a sealed app.
 #
 # There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
 # window is focused, is it fullscreen, is the overview open) IS the state, so any number of
@@ -54,8 +56,9 @@
             desktops plugin parks workspaces on DP-1 at a different logical size.
 
             The trade-off worth knowing: a fullscreen video counts too, so its audio mutes
-            when you tab away and dictation moves to Hyper+Space while it is focused. Set
-            false to match app-ids only.
+            when you tab away and its binds drop to the fullscreen set while it is focused.
+            Set false to match app-ids only. (Dictation used to change key here as well;
+            it no longer does, see resumeUnits.)
           '';
         };
 
@@ -100,28 +103,32 @@
 
         resumeUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ "voxtype-fullscreen.service" ];
+          default = [ ];
           description = ''
             systemd user units run ONLY while a fullscreen window is focused, stopped
             otherwise. The mirror of pauseUnits, swapped in the same step so the two never
             overlap.
 
-            The default is voxtype with its evdev hotkey disabled (ai/voxtype/): dictation
-            stays available while sealed in, driven by Hyper+Space instead of the Escape
-            hold that a game needs for its menu.
+            EMPTY since 2026-08-18, and the mechanism is kept only because it is generic.
+            The single user was voxtype-fullscreen.service, a second copy of the dictation
+            daemon whose trigger was Hyper+Space; it existed because the push-to-talk key
+            was Left Ctrl, which is crouch in most games. PTT is now Right Ctrl, which no
+            game binds, so there is nothing to swap and that service is deleted (ai/voxtype/).
           '';
         };
 
         pauseUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [
-            "voxtype.service"
-            "voxtype-middle-ptt.service"
-          ];
+          default = [ ];
           description = ''
-            systemd user units stopped while a fullscreen window is focused. These are the
-            evdev-level grabbers no compositor mechanism can suppress. Restored on daemon
-            exit, including a crash, so dictation cannot stay dead.
+            systemd user units stopped while a fullscreen window is focused: the evdev-level
+            grabbers no compositor mechanism can suppress. Restored on daemon exit, including
+            a crash, so nothing they provide can stay dead.
+
+            EMPTY since 2026-08-18, for the reason in resumeUnits. This held
+            voxtype.service and voxtype-middle-ptt.service, which now deliberately keep
+            running inside a fullscreen app: always-on dictation is the point of the Right
+            Ctrl trigger.
           '';
         };
       };
@@ -171,15 +178,12 @@
             Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
             Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
 
-            // Dictation while sealed in is HOLD-to-talk, exactly as it is on the desktop,
-            // and this bind is deliberately a no-op that does not perform it.
-            //
-            // niri fires binds on key press and never reports the release, so a bind can
-            // only ever toggle. The hold comes from voxtype's own evdev listener instead,
-            // which the fullscreen config points at this same chord (ai/voxtype/). This
-            // bind exists purely so NIRI SWALLOWS THE KEYSTROKE: without it the focused app
-            // would also receive a bare Space, and dictating in a game would jump.
-            Mod+Ctrl+Alt+Shift+Space allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Hyper+Space]" { spawn "true"; }
+            // Dictation needs NO BIND HERE, and that is the point. It is hold-to-talk on
+            // RIGHT Ctrl, read straight off evdev by voxtype's own listener, which is below
+            // every compositor mechanism and therefore works identically sealed in or out.
+            // A Hyper+Space no-op bind lived here until 2026-08-18 purely to stop niri
+            // passing a bare Space through to the game; the trigger no longer involves
+            // Space, so there is nothing to swallow. See ai/voxtype/.
 
             XF86AudioRaiseVolume allow-inhibiting=false hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
             XF86AudioLowerVolume allow-inhibiting=false hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
@@ -257,15 +261,20 @@
             # Every entry is `-` prefixed so one failure cannot block the rest, and the
             # systemctl calls are --no-block because this also runs at logout, when the
             # units named are themselves stopping and waiting would deadlock teardown.
+            # The two systemctl lines are emitted only when their lists are non-empty:
+            # `systemctl stop` with no unit names is a usage error, and both lists default
+            # to empty now that dictation runs unswapped.
             ExecStopPost = [
               "-${pkgs.niri}/bin/niri msg action load-config-file --path ${niriConfig}"
+            ]
+            ++ lib.optional (cfg.resumeUnits or [ ] != [ ])
               "-${pkgs.systemd}/bin/systemctl --user --no-block stop ${
-                lib.concatStringsSep " " (cfg.resumeUnits or [ ])
+                lib.concatStringsSep " " cfg.resumeUnits
               }"
+            ++ lib.optional (cfg.pauseUnits or [ ] != [ ])
               "-${pkgs.systemd}/bin/systemctl --user --no-block start ${
-                lib.concatStringsSep " " (cfg.pauseUnits or [ ])
-              }"
-            ];
+                lib.concatStringsSep " " cfg.pauseUnits
+              }";
           };
         };
       };

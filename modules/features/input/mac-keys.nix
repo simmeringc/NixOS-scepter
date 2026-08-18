@@ -33,42 +33,28 @@
 #      niri again - it now carries the desktop-level reopen (config.kdl Mod+Shift+T,
 #      wslayout undo), which this rewrite would otherwise swallow in every app but ghostty.
 #      The number stays so job 6's name keeps meaning job 6.
-#   6. Escape -> F13, the dictation key, with a real Escape back on Hyper+Escape
-#      (2026-08-18). voxtype's push-to-talk is a HOLD read straight off evdev, and its
-#      listener only READS /dev/input: it never grabs, so whatever key starts dictation
-#      ALSO still does its normal job. That is the constraint the whole design turns on.
-#      On LEFTCTRL (where it lived until now) it was invisible, at the price of every Ctrl
-#      shortcut being a micro-recording. Escape is a better host because it types no
-#      character, so the worst case is an action that did not fire rather than garbage in a
-#      document - but only if Escape stops being Escape, which is what this modmap does:
-#      the physical key becomes F13, which nothing else claims, and voxtype waits on F13
-#      (ai/voxtype/config.toml).
+#   6. (built and removed 2026-08-18, the same day) Escape -> F13 as voxtype's push-to-talk
+#      key, with a real Escape on Hyper+Escape. It worked, but it taxed every bare Escape -
+#      each Noctalia popup, leaving fullscreen video, niri's overview, every TUI - to buy a
+#      trigger key. Right Ctrl needs no modmap at all and costs nothing, so this went and
+#      nothing replaced it. A backtick version (Grave -> F13) was tried and reverted just
+#      before it, for the same reason plus the game console key. The number stays so the
+#      remaining job names keep their meaning.
 #
-#      modmap and NOT keymap: a keymap remap fires press+release on the press edge, which
-#      cannot express a hold, while modmap passes both edges through untouched. A plain 1:1
-#      remap and NOT xremap's held/alone form either: `alone` waits out a timeout before
-#      emitting the tap, and dictation has to start the instant the key goes down.
+# SYNTHETIC CTRL IS ALWAYS LEFT CTRL, AND THAT IS WHAT KEEPS RIGHT CTRL FREE FOR DICTATION.
+# voxtype's hold-to-talk listens for KEY_RIGHTCTRL (ai/voxtype/config.toml) on the very event
+# stream this daemon emits into: xremap grabs the physical keyboards exclusively, so voxtype
+# can only hear xremap's virtual output and cannot filter synthetic Ctrl out by device. So
+# every rule here that synthesizes Ctrl emits Ctrl_L, and the Caps->Hyper modmap asserts
+# LeftCtrl, leaving a physical RIGHT Ctrl press as the only thing on the machine that can
+# start dictation. Apps and niri cannot tell the sides apart (xkb maps both to the Control
+# modifier), so no shortcut behaviour changes from the choice.
 #
-#      Escape itself moves to HYPER+ESCAPE, which the keymap below turns back into a real
-#      Esc. That rule also keeps dictation out of it: the F13 press is consumed by the
-#      keymap and never reaches the virtual device, so escaping never records. Everything
-#      that used a bare Escape now needs the chord - Claude Code's interrupt, every Noctalia
-#      popup, a browser leaving fullscreen video, niri's overview.
-#
-#      Games (^steam_app_) are exempt and keep a real Escape, because it is the menu key in
-#      effectively every game and a chord is not an acceptable substitute mid-fight.
-#      Dictation is not lost there: fullscreen-focus swaps in a voxtype whose trigger is
-#      Hyper+Space (ai/voxtype/, desktop/niri/fullscreen-focus/).
-#
-# SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. This mattered most while voxtype's hold-to-talk sat on
-# KEY_LEFTCTRL and shared the event stream this daemon emits into: xremap grabs the physical
-# keyboards exclusively, so voxtype can only hear xremap's virtual output and cannot filter
-# synthetic Ctrl out by device. Every rule here that synthesizes Ctrl therefore emits Ctrl_R,
-# and the Caps->Hyper modmap asserts RightCtrl, leaving a physical Left Ctrl press as the only
-# thing that could start dictation. Apps and niri cannot tell the sides apart (xkb maps both
-# to the Control modifier), so no shortcut behavior changes. Dictation moved to F13 in job 6,
-# but keep the rule: it is what would let PTT move back onto a Ctrl without re-deriving any
-# of this, and it is why RIGHTCTRL can never be the PTT key (it fires on every Cmd+C).
+# THE SIDES ARE LOAD-BEARING. Flip either one and dictation fires on every Cmd+C (or on every
+# Hyper chord, which is worse: Hyper is held). This ran the other way round - synthetic
+# Ctrl_R, PTT on LEFTCTRL - until 2026-08-18, and the reason for the swap is that Ctrl became
+# the hand that presses browser shortcuts, so the old arrangement recorded constantly. A
+# physical Left Ctrl is now an ordinary Ctrl that records nothing.
 #
 # Why it REPLACES keyd rather than running beside it: app-awareness needs the focused window's
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
@@ -102,25 +88,16 @@
       # xremap config (YAML). Generated from this attrset so the mapping lives here, in git.
       configFile = (pkgs.formats.yaml { }).generate "xremap-mac-keys.yml" {
         # Job 1: Caps -> Hyper. Held CapsLock asserts all four modifiers at once.
-        # RightCtrl, not LeftCtrl, so holding Hyper never reads as voxtype's PTT (see header).
+        # LeftCtrl, not RightCtrl, so holding Hyper never reads as voxtype's PTT (see header).
         modmap = [
           {
             name = "caps-lock-to-hyper";
             remap.CapsLock = [
-              "RightCtrl"
+              "LeftCtrl"
               "LeftAlt"
               "LeftShift"
               "LeftMeta"
             ];
-          }
-          # Job 6: Escape becomes voxtype's push-to-talk key (see header). F13 is chosen
-          # because this keyboard has no such key and nothing else binds it, so holding it
-          # does nothing but record. The game exemption keeps the menu key; /.../ is
-          # xremap's regex form, unlike the exact strings the keymaps use.
-          {
-            name = "escape-to-dictation";
-            application.not = [ "/^steam_app_/" ];
-            remap.Esc = "F13";
           }
         ];
         # Job 2: Super copy/paste/cut/select-all/undo, everywhere EXCEPT ghostty. exact_match keeps
@@ -130,15 +107,15 @@
             name = "mac-cmd-edit-keys";
             exact_match = true;
             application.not = [ "com.mitchellh.ghostty" ];
-            # Ctrl_R throughout: synthetic Ctrl must be Right Ctrl (see header).
+            # Ctrl_L throughout: synthetic Ctrl must be LEFT Ctrl (see header).
             remap = {
-              "Super-c" = "Ctrl_R-c"; # copy
-              "Super-v" = "Ctrl_R-v"; # paste
-              "Super-Shift-v" = "Ctrl_R-Shift-v"; # paste-special / paste-and-match-style
-              "Super-x" = "Ctrl_R-x"; # cut
-              "Super-a" = "Ctrl_R-a"; # select all
-              "Super-z" = "Ctrl_R-z"; # undo
-              "Super-Shift-z" = "Ctrl_R-Shift-z"; # redo
+              "Super-c" = "Ctrl_L-c"; # copy
+              "Super-v" = "Ctrl_L-v"; # paste
+              "Super-Shift-v" = "Ctrl_L-Shift-v"; # paste-special / paste-and-match-style
+              "Super-x" = "Ctrl_L-x"; # cut
+              "Super-a" = "Ctrl_L-a"; # select all
+              "Super-z" = "Ctrl_L-z"; # undo
+              "Super-Shift-z" = "Ctrl_L-Shift-z"; # redo
             };
           }
           # Job 3: Mac-style arrow navigation (see header). No app filter: the targets are
@@ -148,8 +125,8 @@
             name = "mac-nav-keys";
             exact_match = true;
             remap = {
-              "Alt-Left" = "Ctrl_R-Left"; # word left  (macOS Option+Left)
-              "Alt-Right" = "Ctrl_R-Right"; # word right (macOS Option+Right)
+              "Alt-Left" = "Ctrl_L-Left"; # word left  (macOS Option+Left)
+              "Alt-Right" = "Ctrl_L-Right"; # word right (macOS Option+Right)
               "Alt-Shift-Left" = "Home"; # start of line
               "Alt-Shift-Right" = "End"; # end of line
             };
@@ -171,23 +148,9 @@
             };
           }
           # Job 5 (mac-reopen-closed) lived here until 2026-08-18: see the header for why
-          # it went and where its chords ended up.
-          # Job 6b: a real Escape, on Hyper+Escape (see header). Job 6's modmap runs FIRST
-          # and rewrites the physical key before any modifier is considered, so the chord
-          # arrives here as Hyper+F13 - Hyper being Caps expanded by job 1 into all four
-          # modifiers. The emitted Esc goes straight to uinput without re-entering the
-          # modmap, and consuming the F13 press here is what keeps escaping from also
-          # starting a recording.
-          #
-          # If this chord ever feels wrong under the fingers, Super-F13 (Mod+Escape) is
-          # unbound in niri and is a one-line addition beside it.
-          {
-            name = "real-escape";
-            exact_match = true;
-            remap = {
-              "Super-Ctrl-Alt-Shift-F13" = "Esc";
-            };
-          }
+          # it went and where its chords ended up. Job 6 (escape-to-dictation, and the
+          # real-escape chord that went with it) lived here for part of the same day; the
+          # header says why it is gone and why nothing replaced it.
         ];
       };
     in

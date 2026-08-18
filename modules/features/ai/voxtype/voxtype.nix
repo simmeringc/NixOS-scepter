@@ -7,21 +7,21 @@
 # manual localStorage edits).
 #
 # The dictation loop under niri:
-#   1. Hotkey: voxtype's own evdev listener (hold ESCAPE to record, release to transcribe
-#      and type). Same mechanism OpenWhispr used, same reason: niri fires binds on press
-#      only and cannot bind a bare modifier, so hold-to-talk cannot be a compositor bind.
-#      The listener reads /dev/input directly, which needs the "input" group. NOTE:
+#   1. Hotkey: voxtype's own evdev listener (hold RIGHT CTRL to record, release to
+#      transcribe and type). Same mechanism OpenWhispr used, same reason: niri fires binds
+#      on press only and cannot bind a bare modifier, so hold-to-talk cannot be a compositor
+#      bind. The listener reads /dev/input directly, which needs the "input" group. NOTE:
 #      input-group membership lets any user process read all key events (a keylogging
 #      surface); that is the accepted price of global hold-to-talk.
 #
-#      The config says F13, not ESC, and the indirection is what makes the key usable: the
-#      listener only reads and never GRABS, so a trigger key would otherwise keep its old
-#      job as well. xremap's modmap rewrites the physical Escape to F13 first
-#      (input/mac-keys.nix job 6), so Escape is no longer Escape and a real one lives on
-#      Hyper+Escape. This replaced LEFTCTRL on 2026-08-18, where the trigger was silent but
-#      every Ctrl shortcut was a micro-recording (harmless - the RNNoise source in
-#      audio/mic-denoise.nix gates out non-speech and the model returns empty - but constant
-#      once Ctrl became the browser-shortcut hand).
+#      The SIDE is the design. This listener only reads and never GRABS, so the trigger key
+#      keeps doing its old job too: a key that types would autorepeat its character through
+#      a hold, and LEFTCTRL (where this sat until 2026-08-18) made every Ctrl shortcut a
+#      micro-recording once Ctrl became the browser-shortcut hand. Right Ctrl is a bare
+#      modifier that nothing else on the machine produces, because input/mac-keys.nix emits
+#      Ctrl_L for every synthesized Cmd+C/V/X/A/Z and asserts LeftCtrl for Hyper. Flip
+#      either side and dictation fires on every paste. Two remaps were built and removed
+#      before landing here (Grave -> F13, then Esc -> F13); this one needs no remap at all.
 #      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.25s (middle-mouse-ptt.py,
 #      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
 #      no hold-threshold concept). Short middle clicks are untouched.
@@ -195,40 +195,18 @@
         '';
       };
 
-      # Fullscreen variant of the config: identical, except the push-to-talk key moves off
-      # Escape (the menu key in effectively every game) and onto Hyper+Space. The modmap
-      # that produces F13 already exempts ^steam_app_, so a Proton game gets a real Escape
-      # and cannot trigger dictation at all; this swap is what covers every OTHER fullscreen
-      # app, and what keeps dictation available inside one.
+      # A SECOND DAEMON FOR FULLSCREEN APPS USED TO LIVE HERE, deleted 2026-08-18. It ran the
+      # same voxtype against a generated config whose trigger was Hyper+Space, and
+      # fullscreen-focus swapped the two whenever a game took the screen. All of it existed
+      # for one reason: the push-to-talk key was Left Ctrl, which is crouch in most games, so
+      # dictation had to be moved out of the way rather than left running.
       #
-      # The listener stays ENABLED, and that is the whole point. A niri bind cannot express
-      # hold-to-talk: niri fires binds on key press and never reports the release, so a
-      # compositor-driven trigger can only ever be press-to-start / press-again-to-stop.
-      # voxtype's own listener reads evdev, which has both edges, so keeping it on with a
-      # different key gives the SAME hold gesture inside a fullscreen app as outside it.
-      #
-      # Hyper is Caps (input/mac-keys.nix), which the modmap expands to exactly
-      # RightCtrl+LeftAlt+LeftShift+LeftMeta, so those four are what voxtype must match.
-      # No game binds that chord, and holding it never reads as a crouch.
-      #
-      # The matching niri bind (desktop/niri/fullscreen-focus/) is a deliberate no-op: it
-      # exists only so niri swallows the keystroke, otherwise the app would ALSO receive a
-      # bare Space and dictating in a game would make the character jump.
-      #
-      # Scoped edits only: [audio.feedback] and [osd] carry `enabled` lines of their own
-      # that must pass through untouched (feedback is deliberately off, osd on).
-      # Generated from config.toml at BUILD time, so unlike the live out-of-store
-      # config it needs a rebuild to pick up edits; the daemon reads its config once at
-      # startup anyway.
-      fullscreenConfig = pkgs.runCommand "voxtype-fullscreen.toml" { } ''
-        awk '/^\[/ { section = $0 }
-             section == "[hotkey]" && /^key = / {
-               print "key = \"SPACE\"";
-               print "modifiers = [\"RIGHTCTRL\", \"LEFTALT\", \"LEFTSHIFT\", \"LEFTMETA\"]";
-               next
-             }
-             { print }' ${./config.toml} > $out
-      '';
+      # Right Ctrl retires the whole arrangement. No game binds it, nothing else on the
+      # machine emits it (input/mac-keys.nix keeps every synthetic Ctrl on the left), so one
+      # daemon with one key is correct everywhere and dictation is genuinely always on. Gone
+      # with it: the awk-generated fullscreen config, the voxtype-fullscreen service, the
+      # Hyper+Space no-op bind in the fullscreen bind set, and the non-empty
+      # pauseUnits/resumeUnits defaults.
 
       # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.25s to dictate.
       # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
@@ -294,37 +272,11 @@
           };
         };
 
-        # Started only while a fullscreen app is focused, by the fullscreen-focus daemon
-        # (desktop/niri/fullscreen-focus/), which stops voxtype.service first. Deliberately
-        # NOT wantedBy graphical-session.target: exactly one of the two must ever run, since
-        # both grab the same microphone and typing path.
-        #
-        # Two daemons rather than one reconfigured daemon because the hotkey listener can
-        # only be turned off in the config, which voxtype reads once at startup: there is no
-        # runtime toggle, so a swap is the only way to silence the Escape trigger. What makes the
-        # swap cheap is --on-demand-loading: this instance starts in milliseconds and loads
-        # the model on the first Hyper+Space press instead of at service start, so flicking
-        # in and out of fullscreen costs nothing. The first dictation after entering
-        # fullscreen pays the model load once; every one after that is instant.
-        systemd.user.services.voxtype-fullscreen = {
-          Unit = {
-            Description = "Voxtype without the evdev hotkey (fullscreen apps; Hyper+Space triggers)";
-            PartOf = [ "graphical-session.target" ];
-            After = [ "graphical-session.target" ];
-            Conflicts = [ "voxtype.service" ];
-          };
-          Service = {
-            # -c and --on-demand-loading are GLOBAL options and must precede the
-            # subcommand: `voxtype daemon -c X` is rejected with "unexpected argument".
-            ExecStart = "${voxtype}/bin/voxtype -c ${fullscreenConfig} --on-demand-loading daemon";
-            Restart = "on-failure";
-            RestartSec = 3;
-          };
-        };
-
+        # ONE dictation daemon, running everywhere. The voxtype-fullscreen counterpart that
+        # stood here until 2026-08-18 is gone; see the note where its config was generated.
         systemd.user.services.voxtype = {
           Unit = {
-            Description = "Voxtype voice dictation daemon (hold Escape to talk)";
+            Description = "Voxtype voice dictation daemon (hold Right Ctrl to talk)";
             PartOf = [ "graphical-session.target" ];
             After = [ "graphical-session.target" ];
           };

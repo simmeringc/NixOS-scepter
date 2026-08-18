@@ -181,19 +181,19 @@ binds {
     Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
-    // Voice dictation is push-to-talk on ESCAPE, handled by Voxtype's own evdev key listener
-    // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri
-    // keybind: niri fires binds on press only and never reports the release, so hold-to-talk
-    // cannot be a compositor bind. It therefore does not appear in the cheatsheet either,
-    // which parses this binds{} block; this comment is where it is written down.
+    // Voice dictation is push-to-talk on RIGHT CTRL, handled by Voxtype's own evdev key
+    // listener (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT
+    // a niri keybind: niri fires binds on press only and never reports the release, so
+    // hold-to-talk cannot be a compositor bind. It therefore does not appear in the
+    // cheatsheet either, which parses this binds{} block; this comment is where it is
+    // written down.
     //
-    // The key voxtype actually waits on is F13, because xremap rewrites the physical Escape
-    // to F13 first (input/mac-keys.nix job 6) so that holding it does nothing but record.
-    // A REAL ESCAPE IS HYPER+ESCAPE, and that is the only one, so niri's overview and every
-    // Noctalia popup now close on the chord. Games keep a bare Escape (the modmap exempts
-    // ^steam_app_), and inside a fullscreen app the trigger is Hyper+Space instead
-    // (desktop/niri/fullscreen-focus/). Set the key in ai/voxtype/config.toml AND the modmap
-    // together.
+    // The SIDE matters and is not a detail: input/mac-keys.nix emits Ctrl_L for every
+    // synthesized Cmd chord and asserts LeftCtrl for Hyper, so a physical Right Ctrl is the
+    // only thing on the machine that starts dictation, and a physical Left Ctrl is an
+    // ordinary Ctrl. It works identically inside games and fullscreen apps, which is why
+    // there is no longer a separate fullscreen dictation key. Set it in
+    // ai/voxtype/config.toml.
 
     // #"Screenshots & Capture"
 

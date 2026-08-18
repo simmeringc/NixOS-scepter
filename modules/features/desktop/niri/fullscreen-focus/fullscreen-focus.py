@@ -58,13 +58,17 @@ costs and very different right answers around transient events:
      which these transient mutes would be written down per application and reapplied to
      future streams.
 
-  3. Dictation, keyed off `sealed_window` and DEBOUNCED. voxtype's push-to-talk is a hold on
-     Escape read straight off evdev, which is the menu key in most games and is below every
-     compositor mechanism, so the daemon is swapped for one with the hotkey disabled (it was
-     Left Ctrl, i.e. crouch, until 2026-08-18). That
-     swap restarts a process, so it is debounced: flicking in and out of fullscreen costs
-     nothing, and only a state that has settled is acted on. Restored on exit, including a
-     crash, so dictation can never stay dead.
+  3. Unit swapping, keyed off `sealed_window` and DEBOUNCED. A swap restarts a process, so
+     it is debounced: flicking in and out of fullscreen costs nothing, and only a state that
+     has settled is acted on. Restored on exit, including a crash, so nothing it stops can
+     stay dead.
+
+     BOTH LISTS ARE EMPTY as of 2026-08-18, so this job is currently inert. It existed for
+     dictation: voxtype's push-to-talk reads evdev directly, below every compositor
+     mechanism, and its key used to be Left Ctrl, which is crouch in most games - so the
+     daemon was swapped for a copy triggered by Hyper+Space instead. The key is now Right
+     Ctrl, which no game binds, so voxtype simply keeps running. The mechanism stays because
+     it is generic; see the resumeUnits/pauseUnits options.
 
 THE BIND SET MUST ALWAYS CONTAIN A WAY OUT OF FULLSCREEN. niri can consider a window
 fullscreen while the app's own UI does not, so an exit that depends on the app cooperating is
