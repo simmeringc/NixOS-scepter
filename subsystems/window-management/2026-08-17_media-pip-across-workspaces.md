@@ -28,7 +28,19 @@ Firefox's PiP is a real window, not a canvas trick, and it is already matchable 
 Chrome would give one thing Firefox does not: the Document PiP API, i.e. a PiP window that
 can hold arbitrary page content rather than a bare video. Nothing in this want needs it, and
 paying for it means running the video in the browser that is here for WebHID and nothing
-else (`browsers/chrome.nix`). **Use Firefox.**
+else (`browsers/chrome.nix`). **Use Firefox** — but Chrome's player is supported too, and
+measuring it on 2026-08-17 turned up the one thing that would have broken a copy-paste rule:
+
+| | Firefox 153 | Chrome 151 |
+| --- | --- | --- |
+| app-id | `firefox` | **empty string** |
+| title | `Picture-in-Picture` | `Picture in picture` |
+
+Chrome's player carries no app-id at all. It arrives through Xwayland (nothing in this
+config sets an ozone flag, so Chrome is an X11 client here) and that X11 window has no
+WM_CLASS, so **only the title can match it**. The titles are also not the same string in
+either punctuation or case, so neither rule covers the other and both are needed. If Chrome
+ever moves to native Wayland, re-measure both fields before trusting this.
 
 What macOS actually gives that neither browser can: the window is on every Space. That is a
 compositor property, not a browser one, and it is the entire gap.
@@ -150,6 +162,14 @@ was written. Two of the plan's own worries were wrong and are struck out below.
   `config.kdl` the day niri ships it. Write that expectation into the module header so the
   removal is obvious later.
 - **D2 — Firefox, not Chrome** (above).
+- **D4 — keep niri's workspace slide, decided 2026-08-17.** The player is on the
+  destination lane 0.2–0.9 ms after the activation event, which is before niri renders the
+  first frame of the switch, so it never arrives late. What is visible is the workspace
+  itself sliding in and carrying the player with it, because a window that belongs to a
+  workspace cannot sit still while that workspace moves. The only ways to stop it are to
+  drop the workspace-switch animation desktop-wide, or to stop using a window at all (O3).
+  Both were offered and declined: the slide is wanted. **This closes the transition as a
+  question, not as an open item.**
 - **D3 — no O3 in v1.** Revisit only if "over a fullscreen game" turns out to be the real
   want; it is a different subsystem's worth of work (a player, not a window rule).
 
@@ -176,6 +196,35 @@ size proves wrong.
 
 `open-focused false` matters more than it looks: without it, PiP-on-tab-switch (below) steals
 focus mid-typing.
+
+### Size
+
+`Hyper+P` steps the player up a 16:9 ladder — 480×270, 640×360, 854×480, 1280×720 — and
+wraps from the largest back to the smallest, so one key covers both directions and nothing
+can get stuck at an end. It resizes the player *wherever it is and without focusing it*,
+which an ordinary resize bind cannot do, because the player is deliberately never the
+focused window.
+
+The next rung is chosen from the window's current width rather than from a counter. That
+keeps the ladder working after you have dragged the player to some size of your own, and it
+means no state has to survive a restart.
+
+Verified 2026-08-17 on Chrome's player, which is the harder case: an X11 client with its own
+size hints took every rung, both directions, plus an explicit `720x405`. Firefox's player is
+a Wayland window and takes what the compositor gives it, so it is the easier one.
+
+**Free-form resizing is `Super` + right-drag, and the ladder does not replace it.** Dragging
+a corner with a bare pointer does nothing here and never will: a niri floating window has no
+draggable border to grab, so the compositor's resize gesture is the mod key plus the right
+button, and niri picks the edge from where the pointer already is (`resize_edges_under`), so
+holding it near a corner resizes from that corner exactly like dragging one. `Super` is the
+mod key because nothing in `config.kdl` sets `mod-key`, and no bind shadows the right button
+(`Mod+MouseMiddle` for the overview is the only mouse bind here).
+
+Firefox's player also draws its own corner handles, and niri implements the client-initiated
+resize request they use (`resize_request`, `src/handlers/xdg_shell.rs`), so those should work
+too — untested, because Firefox restarted mid-session before it could be tried. Chrome's
+player draws no handles, so there it is the gesture or the ladder.
 
 ### The Firefox side
 
@@ -277,7 +326,9 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
 ## Open questions
 
 - **Q1** — Is "PiP over a fullscreen game" part of the want, or was this only ever about
-  ordinary workspaces? It is the one answer that changes the design (O1 → O3).
+  ordinary workspaces? It is the one answer that changes the design (O1 → O3), and after D4
+  it is the ONLY thing that would reopen O3: a stationary player during the slide is no
+  longer a reason, since the slide is wanted.
 - **Q2** — Should the daemon be generic from day one (any matched window follows you:
   a Zoom control strip, a webcam preview, a timer) or PiP-only until a second case turns up?
   The mechanism is identical either way; only the default of `matchPatterns` differs.

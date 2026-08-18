@@ -177,6 +177,13 @@ binds {
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screen recording: start/stop [Hyper+5]" { spawn "screenrec-toggle"; }
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
 
+    // Picture-in-picture size, one key that steps up the ladder and wraps back to the
+    // smallest, so there is nothing to remember and no way to get stuck at one end. It
+    // resizes the PLAYER wherever it is, without focusing it, which a plain resize bind
+    // could not do: the player is deliberately never the focused window. The ladder and
+    // the match rules live in desktop/niri/sticky-windows/, not here.
+    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: cycle size [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
+
     // #"Windows"
 
     Mod+W       { close-window; }
@@ -380,6 +387,12 @@ window-rule {
 // player.xhtml (pictureinpicture-player-title), never the video's name, so it is stable
 // across videos and sites. Verified against 153.0.3 on 2026-08-17.
 //
+// The second match is Chrome's player, and it CANNOT name an app-id: measured on Chrome
+// 151, that window reports an empty one (it arrives through Xwayland carrying no
+// WM_CLASS), while the main browser window is "google-chrome". The two titles are also
+// different strings, "Picture-in-Picture" against "Picture in picture", so neither rule
+// covers the other. Two match nodes in one rule are or-ed.
+//
 // Without open-floating the player joins the scrolling layout and is handed a full tile
 // (measured: 936x1018 for a 480x270 video), which is not a PiP at all. No size is set
 // here on purpose: floating leaves Firefox its own remembered geometry, and a rule would
@@ -392,6 +405,7 @@ window-rule {
 // desktop/niri/sticky-windows/ is what then keeps it on the lane you are looking at.
 window-rule {
     match app-id="^firefox$" title="^Picture-in-Picture$"
+    match title="^Picture in picture$"
     open-floating true
     open-focused false
     default-floating-position x=32 y=32 relative-to="bottom-right"

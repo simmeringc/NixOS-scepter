@@ -1,9 +1,10 @@
 # Sticky windows for niri: a matched window stays on the workspace you are looking at.
 #
 # The want is the macOS picture-in-picture behaviour, where the video floats above the
-# desktop on every Space instead of on the one that spawned it. Firefox already gives the
-# window (config.kdl floats it by title); niri 26.04 gives no way to keep it with you,
-# because it has no sticky/pinned window at all. Upstream is designing one
+# desktop on every Space instead of on the one that spawned it. Both browsers here already
+# give the window (config.kdl floats it by title, and the title is the ONLY thing Chrome's
+# player can be matched on: measured, it has no app-id at all); niri 26.04 gives no way to
+# keep it with you, because it has no sticky/pinned window at all. Upstream is designing one
 # (niri-wm/niri#932, where picture-in-picture is the maintainer's own second use case),
 # and the open PR for it is conflicted and unreviewed, so it is not worth carrying as a
 # patch next to the three niri patches this repo already maintains.
@@ -39,6 +40,14 @@
               app_id = "^firefox$";
               title = "^Picture-in-Picture$";
             }
+            {
+              # Chrome's player, and it is title-only because it has to be: measured
+              # 2026-08-17, Chrome 151's picture-in-picture window reports an EMPTY app-id
+              # (it comes through Xwayland and the X11 window carries no WM_CLASS), so
+              # there is nothing else to match on. Note the spelling differs from Firefox's
+              # in both punctuation and case; they are two different strings, not one.
+              title = "^Picture in picture$";
+            }
           ];
           description = ''
             Windows to keep with you. Each entry takes `app_id`, `title`, or both, as
@@ -51,6 +60,28 @@
 
             A wrong pattern fails silently, with the daemon running and nothing ever
             becoming sticky. Check a new case against `niri msg --json windows`.
+          '';
+        };
+
+        sizes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "480x270"
+            "640x360"
+            "854x480"
+            "1280x720"
+          ];
+          description = ''
+            The size ladder `sticky-windows-resize` steps through, smallest first, as
+            WIDTHxHEIGHT in logical pixels. The default is four 16:9 rungs.
+
+            The next rung is chosen from the window's CURRENT width rather than a counter,
+            so the ladder still behaves after you have dragged the player to some size of
+            your own, and it wraps from the largest back to the smallest.
+
+            A player may refuse. Firefox's is a Wayland window and takes the size the
+            compositor hands it; Chrome's arrives through Xwayland with its own size hints
+            and holds a minimum, so on that one the ladder is a request.
           '';
         };
 
@@ -91,17 +122,32 @@
       # crash-loops after activation, and it stamps the shebang with this flake's locked
       # interpreter. E501 is ignored because flake8 wants 79 columns and this repo formats
       # to nixfmt's 100.
-      daemon = pkgs.writers.writePython3Bin "sticky-windows-daemon" {
+      daemon = pkgs.writers.writePython3Bin "sticky-windows" {
         flakeIgnore = [ "E501" ];
       } (builtins.readFile ./sticky-windows.py);
 
-      args = lib.concatStringsSep " " (
+      matchArgs = lib.concatStringsSep " " (
         map (m: "--match ${lib.escapeShellArg (builtins.toJSON m)}") (cfg.matches or [ ])
-        ++ map (o: "--park-output ${lib.escapeShellArg o}") (cfg.parkOutputs or [ ])
       );
+
+      daemonArgs = lib.concatStringsSep " " (
+        [ matchArgs ] ++ map (o: "--park-output ${lib.escapeShellArg o}") (cfg.parkOutputs or [ ])
+      );
+
+      # The keybind's end of the same program. config.kdl can only spawn a name on PATH and
+      # must not carry the match rules a second time (they would drift), so the patterns and
+      # the ladder are baked in here and the bind passes only a direction.
+      resize = pkgs.writeShellScriptBin "sticky-windows-resize" ''
+        exec ${daemon}/bin/sticky-windows resize --step "''${1:-next}" ${matchArgs} ${
+          lib.concatStringsSep " " (map (z: "--size ${lib.escapeShellArg z}") (cfg.sizes or [ ]))
+        }
+      '';
     in
     {
       config = lib.mkIf (onNiri && (cfg.enable or false)) {
+        # On PATH so the niri bind in config.kdl can spawn it by name.
+        home.packages = [ resize ];
+
         systemd.user.services.sticky-windows = {
           Unit = {
             Description = "Keep matched windows on the focused niri workspace";
@@ -113,7 +159,7 @@
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
-            ExecStart = "${daemon}/bin/sticky-windows-daemon ${args}";
+            ExecStart = "${daemon}/bin/sticky-windows daemon ${daemonArgs}";
             Restart = "on-failure";
             RestartSec = 3;
             # No ExecStopPost, deliberately. The daemon owns no state to restore: stopping

@@ -13,6 +13,18 @@ no sticky-state flag to drift out of sync: the session's own state (which worksp
 exist, which is focused, which windows match) IS the state, so a restart of this daemon
 re-derives everything from the stream's opening burst.
 
+WHAT A PLAYER LOOKS LIKE, measured 2026-08-17 rather than assumed, because the two
+browsers identify their players differently and only one of them can be matched by app-id:
+
+  - Firefox 153: app-id `firefox`, title `Picture-in-Picture` (hyphens, capital P twice).
+  - Chrome 151:  app-id EMPTY STRING, title `Picture in picture` (spaces, one capital).
+
+Chrome's player carries no app-id at all, so an app-id match can never catch it and the
+title has to do the whole job. That is why a match rule here may omit either half. Chrome
+runs through Xwayland on this host (no ozone flags anywhere in the config), and the empty
+app-id is the X11 window having no WM_CLASS; if Chrome is ever moved to native Wayland,
+re-measure both fields before trusting this.
+
 WHY THE RAW SOCKET AND NOT `niri msg`. The workspace has to be named by ID. The CLI
 cannot do it: `impl FromStr for WorkspaceReferenceArg` parses any numeric argument as an
 INDEX, and an index resolves against the window's own output, so with duplicate indices
@@ -83,6 +95,21 @@ class Niri:
             return json.loads(sock.makefile("r").readline())
         finally:
             sock.close()
+
+    def windows(self) -> list:
+        sock = self._connect()
+        try:
+            sock.sendall(b'"Windows"\n')
+            reply = json.loads(sock.makefile("r").readline())
+        finally:
+            sock.close()
+        return reply["Ok"]["Windows"]
+
+    def set_window_size(self, window_id: int, width: int, height: int) -> None:
+        # Two actions because niri has no single set-size; width first so a window that
+        # keeps an aspect ratio settles on the height we then ask for rather than fighting.
+        self.action({"SetWindowWidth": {"id": window_id, "change": {"SetFixed": width}}})
+        self.action({"SetWindowHeight": {"id": window_id, "change": {"SetFixed": height}}})
 
     def move_window_to_workspace(self, window_id: int, workspace_id: int) -> dict:
         return self.action(
@@ -217,8 +244,61 @@ class Sticky:
                 self.windows.pop(body["id"], None)
 
 
+def resize(niri: Niri, patterns: list[Pattern], sizes: list[tuple[int, int]], step: str) -> int:
+    """Step every matched window through a ladder of sizes.
+
+    Stateless on purpose: the next size is chosen from the window's CURRENT width rather
+    than from a counter this process would have to keep, so the ladder cannot drift out of
+    sync with a window you resized by hand with the mouse.
+
+    A player is free to refuse. Firefox's is a Wayland window and takes what the compositor
+    gives it; Chrome's comes through Xwayland with its own size hints and will hold a
+    minimum, so treat the ladder as a request rather than a guarantee.
+    """
+    windows = [w for w in niri.windows() if any(p.matches(w) for p in patterns)]
+    if not windows:
+        log.info("nothing matched; no player to resize")
+        return 0
+
+    # An explicit size has to be matched as a whole, not sniffed for an "x": "next"
+    # contains one, which silently sent every keypress down this branch.
+    explicit = re.fullmatch(r"(\d+)x(\d+)", step.lower())
+
+    for window in windows:
+        width = window["layout"]["window_size"][0]
+        if explicit:
+            target = (int(explicit[1]), int(explicit[2]))
+        else:
+            ladder = sizes if step == "next" else list(reversed(sizes))
+            # The first rung past the current width, wrapping at the end of the ladder.
+            after = [s for s in ladder if (s[0] > width if step == "next" else s[0] < width)]
+            target = after[0] if after else ladder[0]
+        niri.set_window_size(window["id"], *target)
+        log.info("window %d: %dpx wide -> %dx%d", window["id"], width, *target)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="daemon",
+        choices=["daemon", "resize"],
+        help="daemon: follow the focused workspace. resize: step matched windows through --size",
+    )
+    parser.add_argument(
+        "--step",
+        default="next",
+        help="for resize: next, prev, or an explicit WIDTHxHEIGHT",
+    )
+    parser.add_argument(
+        "--size",
+        action="append",
+        default=[],
+        metavar="WxH",
+        help="a rung of the resize ladder, smallest first",
+    )
     parser.add_argument(
         "--match",
         action="append",
@@ -254,10 +334,19 @@ def main() -> int:
         log.info("no --match rules; nothing would ever be sticky")
         return 0
 
+    niri = Niri(socket_path)
+
+    if args.command == "resize":
+        sizes = sorted(tuple(int(n) for n in z.lower().split("x", 1)) for z in args.size)
+        if not sizes and not re.fullmatch(r"\d+x\d+", args.step.lower()):
+            log.error("resize needs --size rungs, or an explicit WIDTHxHEIGHT step")
+            return 2
+        return resize(niri, patterns, sizes, args.step)
+
     for pattern in patterns:
         log.info("sticky: %s", pattern)
 
-    sticky = Sticky(Niri(socket_path), patterns, set(args.park_output))
+    sticky = Sticky(niri, patterns, set(args.park_output))
     sticky.run()
     # The stream only ends when niri does. Exit non-zero so systemd restarts us with the
     # next compositor rather than leaving the session without the daemon.
