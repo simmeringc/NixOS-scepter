@@ -420,3 +420,42 @@ window-rule {
     open-focused false
     default-floating-position x=32 y=32 relative-to="bottom-right"
 }
+
+// Steam's desktop notification toasts. These can never reach Noctalia's notification
+// stack: Steam does not speak the freedesktop notification protocol on Linux, it draws
+// each toast as its own X11 window and hands it over through xwayland-satellite. So the
+// only lever is where the compositor puts that window.
+//
+// The TITLE is the match. steamui generates it as
+// `notificationtoasts_${notificationID}_desktop`, so the numeric middle is the
+// notification id and differs on every toast. Confirmed against the names steamui emits
+// in ~/.local/share/Steam/logs/webhelper.txt on 2026-08-17. The app-id is NOT part of the
+// match and was never measured (Steam was not running when this was written); the title
+// is already unique to a toast, so nothing is gained by pinning a second field that might
+// arrive empty the way Chrome's PiP window does above. `[0-9]+` rather than `\d+` because
+// a backslash inside a KDL string is an escape sequence, and `\d` is not a valid one.
+//
+// Without a rule the toast arrives with no position and niri centers it, which is the
+// whole complaint: a friend coming online plants a card in the middle of whatever you are
+// doing.
+//
+// top-right is where Noctalia already puts its own notifications (settings.json
+// notifications/location = top_right) and is directly under the Steam tray icon in the
+// bar, so notifications come from one corner no matter who drew them. The offset is
+// measured from the working area, which already excludes the bar's exclusion zone
+// (layer-shell namespace noctalia-bar-exclusion-top-*), so y=32 is clearance below the
+// bar, not below the top of the screen.
+//
+// The trade-off: a Noctalia notification firing at the same moment is a layer-shell
+// overlay surface, so it draws OVER the Steam toast instead of stacking with it. Both are
+// transient and simultaneous ones are rare. bottom-right avoids that entirely, but it is
+// where the PiP player parks, and a toast landing on the video you are watching is worse.
+//
+// open-focused false for the same reason as the PiP rule: Steam fires these unprompted,
+// and a window that opens focused while you are typing is a keystroke thief.
+window-rule {
+    match title="^notificationtoasts_[0-9]+_desktop$"
+    open-floating true
+    open-focused false
+    default-floating-position x=32 y=32 relative-to="top-right"
+}
