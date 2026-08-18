@@ -1,3 +1,20 @@
+# Lives in file-management/ rather than desktop/ because the file BROWSER is swappable and
+# the concern is not. Dolphin has already replaced Thunar here once; the next swap should be
+# one file in this folder, not an edit that reaches across the desktop tree. What travels
+# with it is everything below that exists only to serve it - KIO, the thumbnailers, ark,
+# Baloo and its systemd unit - which is why they are inline in this file rather than
+# scattered.
+#
+# What deliberately did NOT come: desktop/qt.nix (it themes every Qt app on the machine,
+# not this one) and desktop/mime.nix (the folder-handler pin is a desktop-wide association
+# table that outlives whichever browser currently claims it). Both are named in the comment
+# below and neither is a dependency of Dolphin in the direction that matters.
+#
+# Its sibling in this folder is disk-manager/, and the pairing is not filing convenience:
+# the Disk Manager's whole restore path is `restic mount` handed to this file manager, per
+# the storage-health plan's "a file manager the operator already knows beats any restore UI
+# that would get written here".
+#
 # Dolphin is the GUI file manager on niri. There is no programs.dolphin module, so this is
 # packages plus supporting daemons (the scaffold thunar.nix used). Thunar is gone: no
 # programs.thunar, no thunar package, no tumbler, no file-roller. gvfs stays because GTK
