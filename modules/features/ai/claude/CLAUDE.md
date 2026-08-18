@@ -9,18 +9,12 @@ This file is managed by Home Manager from the nixos repo. Edit it at
 `~/.claude/CLAUDE.md` is an out-of-store symlink straight to that working-tree file (no
 rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 
-## Writing style
+## Hard Operational Boundaries
 
-Voice, communication patterns and operational boundaries are defined in
-`sr-opus-5-system-prompt.md`,
-which sits beside this file in the nixos repo. It is not imported here: the `clauded` alias
-passes it to `--append-system-prompt-file`, so it lands in the system prompt rather than in
-context (`modules/features/dev/shell/zsh.nix`). Edits to it are live, and apply to the next
-`clauded` session. Commit them like edits to this file. Plain `claude` does not load it.
+In addition to clearly communicating. It's important that we clearly communicate our
+work operational boundaries.
 
-## Working style
-
-- Verify claims before stating them as done. Report failures with their output.
+- Do not claim completion without evidence. Report failures with their output.
 - When something is a deliberate trade-off, say so and give a recommendation.
 
 ## File and folder naming
@@ -169,19 +163,6 @@ consistent across projects.
   account for a staged file, stop and ask rather than committing it.
 - Stage immediately before committing, never earlier. A file left staged while you keep
   working is a file the other session will commit for you.
-
-## Slash commands
-
-`/scr`, `/eli`, `/foc` and `/ref` are the typed form of the four aliases in
-`sr-opus-5-system-prompt.md` §4, which holds their canonical wording. Each is one file at
-`~/.claude/commands/<name>.md`: the basename is what I type, the body is that expansion.
-Change one and change the other, so the two never drift apart.
-
-They are managed by Home Manager from `modules/features/ai/claude/commands/` as a single
-out-of-store symlink of the whole directory, so editing a command *and adding a new one* are
-both live with no rebuild (unlike skills, whose listing is read at build time). Commit so the
-backup stays current. Each file carries `disable-model-invocation: true`: these are mine to
-type, never yours to call.
 
 ## Skills
 

@@ -96,15 +96,7 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
-            # Claude Code, no permission prompts, plus the communication rules appended to
-            # its system prompt. --append-system-prompt-file (not an @-import from
-            # CLAUDE.md) so the rules sit in the system prompt and survive context
-            # compaction, which CLAUDE.md context does not. The path is the live working
-            # tree, so edits apply to the next session with no rebuild; $HOME is expanded by
-            # zsh when the alias runs, not by Nix. The trade-off: this hard-fails with
-            # "Append system prompt file not found" if the repo is not at ~/nixos, and plain
-            # `claude` gets none of it. See ai/claude/sr-opus-5-system-prompt.md.
-            clauded = "claude --dangerously-skip-permissions --append-system-prompt-file $HOME/nixos/modules/features/ai/claude/sr-opus-5-system-prompt.md";
+            clauded = "claude --dangerously-skip-permissions"; # Claude Code, no permission prompts
           };
 
           # initContent ordering matters for Powerlevel10k:

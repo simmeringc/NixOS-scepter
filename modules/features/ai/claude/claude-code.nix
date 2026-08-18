@@ -71,11 +71,6 @@
         # both define home.file in one literal, so the static entries and the generated
         # per-skill entries merge into a single definition.)
         home.file = {
-          # sr-opus-5-system-prompt.md (beside this file) is deliberately NOT linked here. It is not
-          # context at all: the `clauded` alias feeds it to Claude Code's
-          # --append-system-prompt-file, so it lands in the system prompt, where it survives
-          # context compaction. That wiring lives in dev/shell/zsh.nix, which reads the repo
-          # path directly. Documented here so the file is not read as "missing".
           ".claude/CLAUDE.md".source =
             config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/CLAUDE.md";
 
