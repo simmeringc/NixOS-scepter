@@ -172,7 +172,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
 │   │   ├── security/          # sops + the Airlock suite (plans and outputs live in /security)
 │   │   └── storage/           # the disks and what is on them; disko + impermanence planned
-│   │       ├── file-manager/  #   the swappable slot: dolphin.nix today, more beside it
+│   │       ├── file-manager/  #   the swappable slot: dolphin/ today, more beside it
 │   │       └── disk-manager/  #   health, encryption, backups, restore (app + plugin + CLI)
 │   │
 │   └── hosts/                 # thin composers: one file per machine
