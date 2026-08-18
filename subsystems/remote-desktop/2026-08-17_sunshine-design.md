@@ -49,6 +49,8 @@ added to get NVENC, on the reasoning that NVIDIA's VAAPI driver is decode-only s
 build would fall back to software x264. Both halves of that are true and the conclusion was
 still wrong: **NVENC cannot be used on this machine at all.** See §2a. The override survives
 only because removing it is a rebuild nobody has needed yet; it should go.
+*(2026-08-18: it stays after all — see the §2a amendment. NVENC is now the encoder in use,
+so the override is load-bearing.)*
 
 **`capSysAdmin` deliberately left off.** The upstream option exists for the DRM/KMS capture
 path, and the initial expectation was that this host would need it, because niri does not
@@ -110,6 +112,15 @@ The trade is real and worth naming: a small iGPU encoder instead of a 5080's NVE
 way to get NVENC back is to move niri's rendering to the NVIDIA card, which breaks the vkms
 parking output that the desktops plugin depends on. Not worth it. If the iGPU encoder proves
 too weak at 4K, software x264 on eight fast cores is the next thing to try, not NVENC.
+
+**Amendment 2026-08-18: the constraint above is dated truth.** Rendering DID move to the
+NVIDIA card, and the parking output moved with it — vkms was replaced by a cmdline-forced
+unused connector (DP-1) on the 5080 itself, which dissolves the "breaks the parking output"
+half of the trade (window-management/2026-08-17_nvidia-primary-render-plan.md). Capture, GL
+and NVENC now all sit on the 5080: `adapter_name = pci-0000:01:00.0-render`,
+`encoder = nvenc`, the `UnsetEnvironment` line is removed from sunshine.nix, and AV1 encode
+is available for the first time. The VAAPI analysis above remains correct for the
+configuration it described.
 
 ## 2b. Scale, not resolution, is what makes the remote desktop usable
 

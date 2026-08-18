@@ -33,6 +33,8 @@
           # override an NVIDIA-only box has no hardware encoder at all, because NVIDIA's
           # VAAPI driver is decode-only, and falls back to software x264 that cannot keep up
           # with a 4K screen. Costs a local build, which is why enabling this rebuilds slowly.
+          # Load-bearing since rendering moved to the 5080 (2026-08-18): capture is on the
+          # NVIDIA card now, so NVENC is the encoder actually in use, not a maybe.
           package = pkgs.sunshine.override { cudaSupport = true; };
 
           # Reachable over the tailnet ONLY. Sunshine binds 0.0.0.0, and tailscale.nix puts
@@ -42,18 +44,18 @@
           openFirewall = false;
         };
 
-        # Capture has to allocate on the SAME GPU niri renders on, and that is the AMD iGPU,
-        # not the NVIDIA card (desktop/niri/config.kdl pins render-drm-device to PCI 10:00.0
-        # so the vkms parking output keeps working). hardware/nvidia.nix exports these three
-        # session-wide, which makes GBM refuse an AMD fd and kills capture with "Failed to
-        # create GBM device". Unset them for this service only; the session keeps them.
+        # Capture has to allocate on the SAME GPU niri renders on. Since 2026-08-18 that is
+        # the RTX 5080 (config.kdl pins render-drm-device to PCI 01:00.0), so the NVIDIA GBM
+        # environment hardware/nvidia.nix exports session-wide is exactly right and no
+        # UnsetEnvironment is needed anymore. Before the flip, rendering was on the AMD iGPU
+        # and those env vars made GBM refuse the AMD fd ("Failed to create GBM device"); if
+        # rendering ever moves off the NVIDIA card again, that unset comes back.
         #
-        # The other half of this fix is adapter_name in the web UI, pinned to the iGPU by the
-        # same by-path symlink config.kdl uses, which is app-managed state. Get either half
-        # wrong and the client connects to a black screen with working audio and input, since
-        # neither audio nor input touches capture. See the runbook.
-        systemd.user.services.sunshine.serviceConfig.UnsetEnvironment =
-          "GBM_BACKEND __GLX_VENDOR_LIBRARY_NAME LIBVA_DRIVER_NAME";
+        # The other half is adapter_name in the web UI, pinned to the 5080 by the same
+        # by-path symlink config.kdl uses (/dev/dri/by-path/pci-0000:01:00.0-render), which
+        # is app-managed state. A wrong adapter_name is a client connected to a black screen
+        # with working audio and input, since neither audio nor input touches capture. See
+        # the runbook.
 
         # The upstream module enables avahi with mkDefault for mDNS discovery. Turned off:
         # over the tailnet the host is added by its 100.x address, and enabling it opens UDP
@@ -68,15 +70,16 @@
         #
         # LANDMINE, twice over, and both fixes are manual first-run steps in the runbook.
         # Sunshine auto-picks BOTH the captured output and the render GPU by enumerating and
-        # taking the first hit, and on this host both land on the vkms parking output of the
-        # niri desktops plugin (desktop/niri/niri-desktops/): Virtual-1 as the output, and
-        # its card as the render device, which resolves to the idle AMD iGPU and then fails
-        # GBM against the session's nvidia backend. Symptom of the second one is a connected
-        # client with working input and a black screen.
+        # taking the first hit. The parking output of the niri desktops plugin (DP-1 since
+        # 2026-08-18, my.desktop.niri.parkingOutput) is forced always-connected, so a first-
+        # hit walk can land on it instead of DP-3: output_name must stay pinned to DP-3.
+        # The render-device half is less hostile than in the vkms days (DP-1 lives on the
+        # same card that renders), but adapter_name stays pinned anyway; auto-detect walking
+        # /dev/dri/card* in readdir order is how the original black screen happened.
         #
-        # Virtual-1 is enumerated early and always reports connected, so anything here that
-        # walks outputs, cards or connectors and takes the first one hits it. voxtype did
-        # too. Treat it as a property of this machine.
+        # An always-connected invisible connector is a standing property of this machine:
+        # anything that walks outputs, cards or connectors and takes the first hit can land
+        # on it. voxtype did too.
         #
         # capSysAdmin stays off. It exists for the DRM/KMS capture path, which this host does
         # not take: niri implements wlr-screencopy and linux-dmabuf, so capture runs

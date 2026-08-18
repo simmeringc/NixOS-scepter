@@ -57,31 +57,31 @@ Not a number, despite what the field's help text says. The reasoning is in the d
 grabber matches by output name first.
 
 Skipping this is the single likeliest reason a client connects and sees a blank grey
-rectangle: the default pick is `Virtual-1`, the 1024x768 vkms parking output, because it
-enumerates before the real panel.
+rectangle: the default pick is the desktops parking output, the invisible 1024x768
+connector (`DP-1` since 2026-08-18, vkms `Virtual-1` before), because it can enumerate
+before the real panel.
 
-## 3a. Pick the GPU — also required, and it is not the GPU you would guess
+## 3a. Pick the GPU
 
-**Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/by-path/pci-0000:10:00.0-render`.**
+**Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/by-path/pci-0000:01:00.0-render`.**
 
-That is the **AMD iGPU**, not the RTX 5080. This looks wrong and is not. Use the by-path
-symlink rather than `renderD128`: node numbers are assignment-order dependent and swap
-between boots, and this is the same identifier `config.kdl` uses to pin niri's renderer, so
-the two move together.
+That is the **RTX 5080**, the card niri renders on since 2026-08-18
+(window-management/2026-08-17_nvidia-primary-render-plan.md). Use the by-path symlink
+rather than `renderD129`: node numbers are assignment-order dependent and swap between
+boots, and this is the same identifier `config.kdl` uses to pin niri's renderer, so the
+two move together.
 
-Capture buffers have to be importable by the compositor, and niri renders on the iGPU:
-`desktop/niri/config.kdl` pins `render-drm-device` to PCI `10:00.0` so that the vkms
-parking output keeps working, because NVIDIA's EGL shares no buffer format with vkms's
-linear-only planes. DP-3 still scans out on the NVIDIA card. So the compositor's EGL context
-is an AMD one, and a dmabuf allocated on the NVIDIA card cannot be imported into it.
-
-The NVENC encoders stay available regardless. Capture happens on the iGPU, encoding on the
-RTX 5080.
+Capture buffers have to be importable by the compositor, so this field must always name
+the GPU `config.kdl` pins `render-drm-device` to. Before 2026-08-18 that was the AMD iGPU
+(`pci-0000:10:00.0-render`) so the vkms parking output could connect, and capture ran on
+the iGPU's VCN with NVENC unreachable. With rendering on the 5080, capture and NVENC
+encoding sit on the same card.
 
 Leaving the field empty is not "use the sensible GPU", it is "auto-detect", and the
-auto-detection is also wrong here: Sunshine walks `/dev/dri/card*` and takes the first card
-with a connected connector, `readdir` order is `card0, card2, card1`, and `card0` is vkms
-whose `Virtual-1` connector always reports connected.
+auto-detection walks `/dev/dri/card*` taking the first card with a connected connector.
+The parking output always reports connected, so the walk can resolve to the wrong card;
+in the vkms days that meant GBM failing against the session's NVIDIA backend and a black
+screen. Keep it pinned.
 
 ### The two failure modes, and how to tell them apart
 
@@ -98,9 +98,9 @@ journalctl --user -u niri -n 50 | grep -i screencopy
 ```
 
 That is the compositor refusing a buffer from the other card. Fix: point `adapter_name` at
-the iGPU.
+the GPU config.kdl pins (the 5080 since 2026-08-18).
 
-**NVIDIA environment leaking into an AMD allocation.** Sunshine says:
+**GBM environment mismatched to the allocation card.** Sunshine says:
 
 ```
 Error: [wayland] Failed to create GBM device
@@ -108,9 +108,10 @@ Error: Failed to initialize GBM
 ```
 
 `hardware/nvidia.nix` exports `GBM_BACKEND=nvidia-drm`, `__GLX_VENDOR_LIBRARY_NAME` and
-`LIBVA_DRIVER_NAME` session-wide, which makes GBM refuse an AMD fd. The module unsets all
-three for this service only via `UnsetEnvironment`, so this should not recur; if it does,
-that line was lost.
+`LIBVA_DRIVER_NAME` session-wide. With capture on the NVIDIA card those are correct and
+the module no longer unsets them. This error appearing again means adapter_name points at
+the AMD card while the NVIDIA env is set: either fix adapter_name (§3a) or, if rendering
+deliberately moved back to the iGPU, restore the `UnsetEnvironment` line in sunshine.nix.
 
 Save, then restart so the new config is read:
 
@@ -124,15 +125,15 @@ Confirm it took:
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 ```
 
-Expected: `Selected monitor [LG Electronics - LG HDR 4K - DP-3]`, three `nvenc` encoders, and
-**no `GBM` lines at all**. If it still says `Virtual-1`, §3 did not save. If GBM errors are
-present, §3a did not save.
+Expected: `Selected monitor [LG Electronics - LG HDR 4K - DP-3]`, three `nvenc` encoders,
+and **no GBM errors**. If it says `DP-1` (or `Virtual-1` historically), §3 did not save.
 
 Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
 
 ```
 output_name = DP-3
-adapter_name = /dev/dri/by-path/pci-0000:10:00.0-render
+adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
+encoder = nvenc
 ```
 
 They are app-managed rather than declared in Nix, so a config reset loses them and the host
@@ -150,7 +151,9 @@ In Moonlight on the Mac:
 - **Bitrate: 80-100 Mbps.** The default negotiated 7.3 Mbps, which is what "the resolution is
   bad" actually looks like. Sunshine's own `Maximum Bitrate` is 0, so the client is the only
   limiter.
-- **FPS: 60. Codec: HEVC.** AV1 is unavailable: the iGPU has no AV1 encode entrypoint.
+- **FPS: 60. Codec: HEVC.** AV1 became available when encoding moved to the 5080's NVENC
+  (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
+  default.
 
 ## 3c. Scale — why the desktop looks small, and the local trade-off
 
@@ -162,22 +165,24 @@ This is wired as a `global_prep_cmd` in `sunshine.conf`, so it applies when a se
 and reverts when it ends:
 
 ```
-DP-3      1.5 -> 2.5   (2560x1440 logical -> 1536x864, near parity with the Mac)
-Virtual-1 1.5 -> 2.5   (must move in lockstep, see below)
+DP-3  1.5 -> 2.0   (2560x1440 logical -> 1920x1080, near parity with the Mac)
+DP-1  1.5 -> 2.0   (the parking output; must move in lockstep, see below)
 ```
 
-**Virtual-1 is not optional.** xwayland-satellite publishes one global Xft/DPI derived from
-the smallest scale across all outputs, so leaving the parking output at 1.5 while DP-3 goes
-to 2.5 pins every X11 app in the session to the wrong size. `config.kdl:44-54` documents this
-and ends "Re-check this if DP-3's scale ever changes."
+**The parking output is not optional** (DP-1 since 2026-08-18, Virtual-1 before).
+xwayland-satellite publishes one global Xft/DPI derived from the smallest scale across all
+outputs, so leaving the parking output at 1.5 while DP-3 goes to 2.5 pins every X11 app in
+the session to the wrong size. config.kdl's parking-output comment documents this and ends
+"Re-check this if DP-3's scale ever changes."
 
 **The trade-off: the stream mirrors DP-3, so this resizes the physical LG too, for the
 duration of the session.** That is normally invisible, because streaming implies nobody is
 sitting at the LG. It is only wrong if someone is using the monitor while a session runs, or
 if you want the two to look right simultaneously. Having both at once needs a *separate*
-output to stream rather than a mirror, which this host cannot do cheaply: vkms exposes
-exactly one connector and the desktops plugin already owns it, and configfs multi-display
-vkms is not available on this kernel build. See design doc §1 for the shape that would take.
+output to stream rather than a mirror. Since 2026-08-18 that is no longer expensive in
+principle: the parking output is a cmdline-forced connector on the 5080, and the card has
+two more unused connectors (DP-2, HDMI-A-2) that could be forced the same way and streamed
+instead of mirroring DP-3. Unbuilt; see design doc §1 for the original analysis.
 
 To change the number, edit the `global_prep_cmd` line in `~/.config/sunshine/sunshine.conf`.
 `niri msg output` changes are temporary and never written to niri's config, so a bad value
