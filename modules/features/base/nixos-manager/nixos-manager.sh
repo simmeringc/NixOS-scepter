@@ -59,7 +59,7 @@ flake_path() { cfg flake "$HOME/nixos"; }
 # boot is precisely the row you want to see.
 gens_json() {
   local want_sizes="${1:-false}"
-  local cur curnum booted links labels kernels revs subjects sizes flake
+  local cur curnum booted links labels kernels revs subjects_file sizes flake
 
   cur="$(readlink "$SYSTEM_PROFILE" 2>/dev/null || true)"   # system-<N>-link
   curnum="${cur#system-}"
@@ -82,9 +82,18 @@ gens_json() {
     sed -E "s|^$PROFILES/system-([0-9]+)-link/sw/bin/nixos-version:configurationRevision\":\"([^\"]*)\"\$|\1\t\2|" || true)"
 
   # The whole repo history in one call, --all so a generation built on an Airlock candidate
-  # branch still resolves. 660 commits cost 7ms; the per-generation shape costs 338 forks.
+  # branch, or on a history since rewritten and kept alive under an archive/* tag, still
+  # resolves. 660 commits cost 7ms; the per-generation shape costs 338 forks.
+  #
+  # Written to a file and read back with --rawfile, NOT passed as --arg. Linux caps a single
+  # argv entry at MAX_ARG_STRLEN (128 KiB) no matter how high ARG_MAX is, and this string is
+  # the one input here that grows without bound: it scales with total history, and --all
+  # multiplies it by every ref. Two archive tags took it from ~40 KiB to over the cap and
+  # every generations call died with "Argument list too long": the whole page, not one row.
   flake="$(flake_path)"
-  subjects="$(git -C "$flake" log --all --format='%H%x09%s' 2>/dev/null || true)"
+  subjects_file="$(mktemp)"
+  trap 'rm -f "$subjects_file"' RETURN
+  git -C "$flake" log --all --format='%H%x09%s' >"$subjects_file" 2>/dev/null || true
 
   sizes=""
   if [ "$want_sizes" = true ]; then
@@ -96,7 +105,7 @@ gens_json() {
     --arg labels "$labels" \
     --arg kernels "$kernels" \
     --arg revs "$revs" \
-    --arg subjects "$subjects" \
+    --rawfile subjects "$subjects_file" \
     --arg sizes "$sizes" \
     --arg curnum "$curnum" \
     --arg booted "$booted" '
