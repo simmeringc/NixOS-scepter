@@ -7,10 +7,10 @@ file is edited to match reality rather than superseded, per the dating rule in
 **Named for Quickshell rather than for QML or Qt, deliberately.** Roughly half of what
 follows is Quickshell's behavior and not the language's: `ShellRoot` and `FloatingWindow`
 (§2), singletons registering without a `qmldir` (§3), `Process` and `StdioCollector` (§8),
-`execDetached` (§9), the packaging in §13, and three of the five traps in §12. Someone who
-reads those as QML problems will search Qt's documentation and find nothing, because Qt does
-not have them. What would survive a rewrite in another toolkit is §1, §6, §7 and §11, and
-nothing else here.
+`execDetached` (§9), the packaging in §13, and three of the seven traps in §12. Someone
+who reads those as QML problems will search Qt's documentation and find nothing, because
+Qt does not have them. What would survive a rewrite in another toolkit is the architecture
+— §1, §6, §7, §11, and the scale in §4. Everything else here is this stack's.
 
 There are three applications. **Airlock**
 (`modules/features/security/airlock/app/`) owns the security posture. **NixOS Manager**
@@ -97,13 +97,17 @@ That is five, and the count is not the point. The point is that **pages hold lay
 nothing else**. A page that computes a value inline is fine; a page that spawns a process is
 a bug.
 
+A single-surface application drops `Nav`, because there is nothing to navigate between.
+Workspace Layout has the other four and no more.
+
 Quickshell registers singletons in the config directory automatically. Import them with
 `import qs`. There is no `qmldir`.
 
 ## 4. Tokens
 
 `Theme.qml` reads Noctalia's live scheme from `~/.config/noctalia/colors.json`, the same
-Material token file the bar renders from, so an application matches the desktop including scheme
+Material token file the bar renders from, so an application matches the desktop including
+scheme
 changes. Every token has a Gunmetal fallback so the window is never unstyled. Re-read on a
 60 second timer, because schemes change rarely and a minute of lag on a recolor is
 invisible.
@@ -223,10 +227,11 @@ Tier the refresh by what the data costs and how fast it actually changes:
 - **On demand** for anything that costs seconds. Render the cheap list first, fire the
   expensive collector after, merge when it lands.
 
-**Every process one of these spawns is an execve record in the LAUREL flight recorder Airlock
-displays.** A naive collector was measured at 258 execve syscalls per snapshot and was one
-of the top continuous noise sources on this machine. Batch aggressively: one `systemctl
-show` for every unit, one `jq` assembling the snapshot, shell builtins instead of forks.
+**Every process one of these spawns is an execve record in the LAUREL flight recorder
+Airlock displays.** A naive collector was measured at 258 execve syscalls per snapshot
+and was one of the top continuous noise sources on this machine. Batch aggressively: one
+`systemctl show` for every unit, one `jq` assembling the snapshot, shell builtins instead
+of forks.
 Measure with `strace -f -e trace=execve -c` before assuming.
 
 Add a watchdog. Every refresh path guards on `running`, so a collector wedged on a hung
@@ -279,13 +284,13 @@ early. Escape **quits** rather than hides, for the reason in §12.
 
 The three applications share a vocabulary, not a library.
 
-**Copy the components. Do not import across applications.** Airlock must keep working if
-NixOS Manager is deleted, and either must survive the other two going. A shared QML library would make one
-app's redesign a breaking change to the other, which is exactly the coupling worth avoiding
-between two tools with different release rhythms and different reasons to change.
+**Copy the components. Do not import across applications.** Any one of the three must
+keep working if the other two are deleted. A shared QML library would make one app's
+redesign a breaking change to the rest, which is exactly the coupling worth avoiding
+between tools with different release rhythms and different reasons to change.
 
 What is shared is *this document*. When a component's behavior improves in one application,
-update the guide, then port the change deliberately to the other. Drift that the guide
+update the guide, then port the change deliberately to the others. Drift that the guide
 records is a decision. Drift the guide does not record is a bug.
 
 Copy is cheap here: the entire shared vocabulary is about 300 lines of QML. The coupling
@@ -309,10 +314,10 @@ runtime. Cost: one hour, 2026-08-09.
 **Closing the window does not end the process.** Quickshell leaves the instance running with
 no window when you click the titlebar X. Because `<tool> gui` asks Quickshell's instance
 registry whether a window is open, the next launch reports "already running" and raises
-nothing. The application then appears to stop opening, permanently, until the stray process is
-killed. Found as a live zombie that had run six hours with zero windows, eating every
-launch. **Always `onClosed: Qt.quit()`.** The signal is `closed`; closing does not clear
-`visible`, so a visibility handler never fires.
+nothing. The application then appears to stop opening, permanently, until the stray
+process is killed. Found as a live zombie that had run six hours with zero windows,
+eating every launch. **Always `onClosed: Qt.quit()`.** The signal is `closed`; closing
+does not clear `visible`, so a visibility handler never fires.
 
 **`gc` is a reserved name, as a method *and* as a property.** QML's JS engine owns `gc()`
 for its garbage collector. `function gc(n)` in a singleton fails the whole file with
@@ -335,7 +340,8 @@ odd" and a red banner naming the file. Both multi-page applications do this and 
 been saved by it.
 
 **`pgrep -f` for the running check.** It matches any shell that merely *mentions* the
-command line, including the one running the check, so the application looks permanently open.
+command line, including the one running the check, so the application looks permanently
+open.
 Use Quickshell's own registry: `qs -c <name> list | grep -q 'Process ID:'`.
 
 **Reassign, do not mutate.** Mutating a `var` object in place does not re-evaluate bindings.

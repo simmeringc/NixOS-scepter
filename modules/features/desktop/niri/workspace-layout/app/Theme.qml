@@ -1,4 +1,4 @@
-// App theme. Same contract as Airlock's: read Noctalia's live color
+// Workspace Layout theme. Same contract as Airlock's: read Noctalia's live color
 // scheme (~/.config/noctalia/colors.json, the Material-token file the bar renders
 // from) so this window matches the desktop, including scheme changes, with a Gunmetal
 // fallback for every token so it is never unstyled. Re-read on a slow timer, because

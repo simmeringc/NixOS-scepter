@@ -1,4 +1,4 @@
-// The Airlock: one window over the whole security suite (both plans; the
+// Airlock: one window over the whole security suite (both plans; the
 // suite carries the Airlock name). Layout: sidebar of surfaces with live health dots,
 // content area loading one page per surface, and a modal layer above both for
 // explanations, the candidate report, and confirmations. All data arrives through

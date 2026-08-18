@@ -319,7 +319,7 @@
           }
 
           (lib.mkIf onGraphical {
-            # The Airlock: a standalone Quickshell window over the suite's data
+            # Airlock: a standalone Quickshell window over the suite's data
             # plane (`airlock overview/events --json`), launched by `airlock gui` or the
             # desktop entry. Whole-dir out-of-store symlink (README.md §6.3): unlike the
             # Noctalia plugin dir below, nothing writes into a quickshell config dir, so

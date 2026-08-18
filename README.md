@@ -1052,7 +1052,7 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     NixOS Manager, Workspace Layout): the CLI-is-the-brain rule, the token scale, the
     component vocabulary, health semantics, the collector cost budget, and the traps that
     produce no error message. Named for Quickshell and not for QML or Qt because about half
-    of it — including three of the five traps — is Quickshell's behavior rather than the
+    of it — including three of the seven traps — is Quickshell's behavior rather than the
     language's, and looking those up in Qt's documentation finds nothing. The three
     applications share this document and deliberately share no code.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
