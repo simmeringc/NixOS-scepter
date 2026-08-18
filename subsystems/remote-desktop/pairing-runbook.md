@@ -143,7 +143,14 @@ Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
 output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
+capture = wlr
 ```
+
+`capture = wlr` pins the wlr-screencopy grabber. Without it Sunshine probes every capture
+backend at each startup, and the xdg-desktop-portal probe pops a "Share Screen" consent
+dialog on the desktop at every restart, login, and reboot; cancelling it is what the
+`[portalgrab] ... response code: 2` startup error was. The portal path loses to
+screencopy here anyway, so nothing is given up by pinning.
 
 They are app-managed rather than declared in Nix, so a config reset loses them and the host
 goes back to a black screen. If that happens twice, declare them via
