@@ -1568,8 +1568,56 @@ stops mattering; with (a), nothing rebuilds. Undecided at time of writing.
 
 - Clamp **live and verified on glass**, mode file `clamp`, measured at mean ΔE00 1.26.
 - Night light restored to 3100 K forced.
-- White point: unfixed, route decision above pending.
+- White point: **route (b) chosen and shipped the same night — §17.8.**
 - Spectral correction (§14.2b): still ungathered, still the cap on every absolute
   number here.
 - `calibrate-white.py` as shipped is unusable on this panel (§17.6); do not re-run it
   expecting a calibration.
+
+### §17.8 White folded into the CTM (route b, shipped 2026-08-18)
+
+The operator's call, and the reasoning is §16.1's own: the MacBook drives this same LG
+and looks right because macOS corrects for the display in software — so the panel does
+not need its buttons pressed for the desktop to do the same. With the DDC route closed
+(§17.6) and the Mac leaving (killing the applies-to-other-inputs argument for panel
+gains), the CTM is where the white point lives now.
+
+**Derivation.** `solve_scales` from `calibrate-white.py` (same code, same measured
+primaries), fed tonight's clean-state white (0.3036, 0.3113) and targeting the Mac's
+measured white (0.3149, 0.3383): per-channel linear scales **R 0.930843 / G 1.0 /
+B 0.788525**, G untouched as the strongest channel. New CTM = diag(scales) · M_§16.4;
+predicted white lands exactly on target, luminance −3.4 % (101.9 → ~98.4 cd/m², toward
+the Mac's 69.8, the right direction). Grays now track the *target* white at every level
+instead of passing through: that is the point, not a side effect. The exact-2^32 row
+sums are gone by design; row i is forced to exactly round(scale_i · 2^32) in integer
+fixed point, so the neutral axis stays exactly proportional.
+
+Constants as shipped (row-major S31.32 sign-magnitude, entry [3] negative, G row
+unchanged from §16.4):
+
+```
+0xe6b2a4b3,          0x06ebe843,  0x00ad2d1d,
+0x8000000001bee132,  0x10181d568, 0x003d0bca,
+0x02621bc2,          0x08ce9492,  0xbeac15eb,
+```
+
+**Verification before shipping** (§16.4's protocol): every new entry is exactly
+scale_i × the old integer (ratio-checked), integer row sums forced and asserted; in the
+built binary all 9 new constants present as little-endian u64 and the 6 old-only ones
+absent, with the search method itself validated against a constant known to exist (the
+SWAP matrix's 2^32) — the §16.4 trap, avoided by generating patterns with `struct.pack`
+rather than by hand.
+
+**Known and accepted:**
+
+- The OETF mismatch (§17.5) bites the white scales too, but at mid-scale values the
+  sRGB-vs-2.2 divergence is ~1 %, predicted residual Δu'v' ≲ 0.002 — inside
+  `calibrate-white.py`'s own tolerance. Measure after relogin; iterate the scales once
+  if the meter disagrees.
+- Wide-gamut headroom above the scaled rows is spent; at 1.10× sRGB there was little
+  to spend (§16.6's argument, unchanged).
+- **Not yet measured on glass at the time of writing**: the switch landed, but niri's
+  store path is baked into `ExecStart` (§16.6), so the white-corrected matrix goes
+  live at the next login/reboot. First post-relogin check: white should read
+  (0.3149, 0.3383) ± the OETF residual at ~98 cd/m², and grays should hold that
+  chromaticity down the ramp.

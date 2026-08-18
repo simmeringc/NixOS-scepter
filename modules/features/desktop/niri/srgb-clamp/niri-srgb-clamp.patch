@@ -482,18 +482,18 @@ index 5368c7e..6ad56cc 100644
 +    fn apply(&mut self, device: &DrmDevice) {
 +        let mode = ClampMode::read();
 +
-+        // Row-major S31.32 sign-magnitude sRGB->panel gamut matrix, re-derived from the
-+        // MEASURED primaries (docs §14.6; entry [3] negative). Row sums = 2^32 => grays pass.
++        // Row-major S31.32 sign-magnitude sRGB->panel matrix (§16.4), rows x0.9308/1.0/
++        // 0.7885 => white lands on the Mac's; row i sums to round(scale_i*2^32) (§17.8).
 +        const GAMUT: [u64; 9] = [
-+            0xf7d6680f,
-+            0x076f8d19,
-+            0x00ba0ad8,
++            0xe6b2a4b3,
++            0x06ebe843,
++            0x00ad2d1d,
 +            0x8000000001bee132,
 +            0x10181d568,
 +            0x003d0bca,
-+            0x0305bbd9,
-+            0x0b2b3cd5,
-+            0xf1cf0752,
++            0x02621bc2,
++            0x08ce9492,
++            0xbeac15eb,
 +        ];
 +        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
 +        const SWAP: [u64; 9] = [
