@@ -14,7 +14,8 @@ That is not an exaggeration of an inconvenience, it is the literal state. Before
 
 - The **boot menu** listed every one of them in a 4K text console rendered with an 8x16 bitmap font.
   Unreadable and unusable, and it is the emergency path anyway. Fixed separately in
-  `base/boot.nix` (`consoleMode = "0"`, `configurationLimit = 10`).
+  `base/boot.nix` (`consoleMode = "2"`, `configurationLimit = 40`; the first attempt used
+  `consoleMode = "0"`, which overshot into enormous soft glyphs on 25 rows).
 - **`nvd` and `nix-diff` were installed but unreachable.** Both are vendored into Airlock's
   `runtimeInputs` and into the devShell, so they exist in the store and resolve inside those
   contexts, and neither is on an interactive PATH. They looked installed and were not.
