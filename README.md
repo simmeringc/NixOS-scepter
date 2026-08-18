@@ -1007,8 +1007,10 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   2026-08-16 when the first real reboot showed it is its own concern. **The compositor
   layer restores the shape and not the contents**: the wslayout session snapshot is off
   (`my.desktop.niri.sessionRecovery.enable = false`), so no window comes back, but since
-  2026-08-18 niri-desktops rebuilds the desktops and their lanes empty at every niri start.
-  The other two layers are unaffected by any of that and always were.
+  2026-08-18 niri-desktops rebuilds the desktops and their lanes empty at every niri start,
+  and Hyper+T reopens the last closed window again (`my.desktop.niri.reopenClosed.enable`,
+  the tracker split out of the snapshot gate). The other two layers are unaffected by any
+  of that and always were.
   - `2026-08-15_niri-session-restore.md`: what was built and why, and the four traps found
     landing it. Superseded as a status page, still the reference for the traps.
   - `2026-08-16_session-recovery-plan.md`: what the first reboot proved, five verified

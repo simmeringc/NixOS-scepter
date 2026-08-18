@@ -34,8 +34,9 @@
 #      19-tab window was closed and Super+Shift+T did nothing, because nothing mapped it and
 #      it would have been the wrong chord even if something had. Same ghostty exemption as
 #      job 2, since a terminal's Ctrl+Shift+T opens a new tab rather than reopening one.
-#      NOT the old niri Mod+Shift+T, which restored a saved WORKSPACE layout and went away
-#      with my.desktop.niri.sessionRecovery (hosts/nixos.nix). Different chord, different
+#      NOT the desktop-level reopen (a whole closed window, any app), which lives on
+#      Hyper+T in niri as of 2026-08-18: exact_match on this job is what lets that chord
+#      through, since Hyper adds Ctrl+Alt to Super+Shift. Different chord, different
 #      subsystem, same letter; do not merge them.
 #
 # SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. voxtype's hold-to-talk listens for KEY_LEFTCTRL

@@ -235,9 +235,14 @@
         # The SHAPE does, as of 2026-08-18: niri-desktops rebuilds the desktops and their
         # lanes empty at every niri start, from its own settings rather than a snapshot.
         # The wslayout CLI, app and presets are untouched and still work by hand.
-        # Flip back to true to resume; Mod+Shift+T also has to go back into config.kdl.
+        # Flip back to true to resume the snapshot; its bind and tracker are separate now.
         # See subsystems/recovery/2026-08-16_session-recovery-plan.md.
         my.desktop.niri.sessionRecovery.enable = false;
+
+        # The reopen half is back on its own switch (2026-08-18): wslayout-track feeds
+        # the undo stack behind Hyper+T (config.kdl), needing nothing from the snapshot
+        # above. Plan R7 kept exactly this piece.
+        my.desktop.niri.reopenClosed.enable = true;
 
         # Pad the tray capsule so the programs showing a tray icon read as one group,
         # matching the padding every other bar capsule already has.

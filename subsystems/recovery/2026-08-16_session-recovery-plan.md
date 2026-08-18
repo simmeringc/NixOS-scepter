@@ -160,7 +160,8 @@ away entirely and this subsystem becomes "declared layouts plus an undo key".
 ## What is off right now, and how to turn it back on
 
 `my.desktop.niri.sessionRecovery.enable = false` in `modules/hosts/nixos.nix`, which gates
-all three user units:
+all three user units (*since 2026-08-18 only the first two; the tracker moved to its own
+gate — see the amendment below*):
 
 | unit | what stops |
 | --- | --- |
@@ -180,6 +181,18 @@ it reopens whatever was closed before the last reboot, which is worse than doing
 > chord. See [2026-08-17_application-session-recovery.md](2026-08-17_application-session-recovery.md),
 > which also explains why turning this subsystem off never affected browser tab recovery in
 > the first place.
+
+> **Amended 2026-08-18: R6 and half of R7 are done.** The reopen stack is back, on
+> **Hyper+T** (the different chord the note above asked for; xremap's `exact_match` lets it
+> through), fed by `wslayout-track` under its own gate
+> (`my.desktop.niri.reopenClosed.enable`) so it no longer rides `sessionRecovery`. R6 — the
+> undo-stack field shift for floating windows — turned out to be bash collapsing empty
+> tab-separated fields, and the tracker's records are unit-separator delimited now. The
+> session snapshot and its restore remain off, and R7's other half arrived from outside
+> this module: the niri-desktops plugin rebuilds the desktops and lanes empty at every niri
+> start ([2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md)),
+> which answers the question this document posed with "the arrangement, declared by its own
+> bookkeeping — and only the arrangement."
 
 Everything else stays: the `wslayout` CLI, the window (`wslayout gui`), the desktop entry,
 and the preset directory. Nothing runs on its own; capture and restore by hand still work,

@@ -5,16 +5,24 @@
 #   - named presets, saved and restored by hand (`wslayout capture`/`restore`)
 #   - the session, snapshotted on a timer and put back at login, so a reboot costs
 #     nothing but the time the applications take to start
-#   - the reopen stack, so Mod+Shift+T brings back the window just closed
+#   - the reopen stack, so Hyper+T brings back the window just closed
 #
-# THE LAST TWO ARE OFF as of 2026-08-16 (my.desktop.niri.sessionRecovery.enable, default
-# false). The first real reboot restored a session that was not worth having: terminals
-# came back as empty shells because a ghostty serving several windows cannot describe any
-# one of them, and a hidden desktop's grid came back squeezed because its lane was measured
-# while parked on the 682x512 virtual output. Neither is a bug in the units; both come from
-# inferring a desktop's intended shape by observing it at an arbitrary moment. Off means
-# every restart starts fresh while the redesign is decided:
-# subsystems/recovery/2026-08-16_session-recovery-plan.md.
+# THE SNAPSHOT AND ITS RESTORE ARE OFF as of 2026-08-16 (my.desktop.niri.sessionRecovery.enable,
+# default false). The first real reboot restored a session that was not worth having:
+# terminals came back as empty shells because a ghostty serving several windows cannot
+# describe any one of them, and a hidden desktop's grid came back squeezed because its lane
+# was measured while parked on the 682x512 virtual output. Neither is a bug in the units;
+# both come from inferring a desktop's intended shape by observing it at an arbitrary
+# moment. subsystems/recovery/2026-08-16_session-recovery-plan.md.
+#
+# THE REOPEN STACK IS BACK as of 2026-08-18, on its own gate
+# (my.desktop.niri.reopenClosed.enable): its plan's R7 called the presets and the reopen
+# stack the two pieces worth keeping, and none of the snapshot's defects touch it — the
+# tracker records a window the moment it closes, from a live /proc, never from a parked
+# measurement. The chord moved from Mod+Shift+T to Hyper+T because xremap now owns
+# Super+Shift+T (input/mac-keys.nix job 5, browser reopen-tab). Session-shape recovery
+# is the niri-desktops plugin's scaffold restore, not this module:
+# subsystems/recovery/2026-08-18_desktop-scaffold-restore.md.
 #
 # The manual half stays on and is what the redesign builds from: the wslayout CLI, the
 # app, the desktop entry, and the preset directory. Capture and restore by hand work
@@ -79,9 +87,14 @@
     { lib, ... }:
     {
       options.my.desktop.niri.sessionRecovery.enable = lib.mkEnableOption ''
-        the automatic half of the workspace layout tool: the two-minute session snapshot,
-        the login restore, and the closed-window tracker behind Mod+Shift+T. Off leaves the
-        wslayout CLI, app and presets entirely alone
+        the snapshot half of the workspace layout tool: the two-minute session snapshot and
+        the login restore. Off leaves the wslayout CLI, app and presets entirely alone
+      '';
+
+      options.my.desktop.niri.reopenClosed.enable = lib.mkEnableOption ''
+        the closed-window tracker behind Hyper+T (wslayout undo). Independent of
+        sessionRecovery, which also runs the tracker; reopening the last closed window
+        needs nothing from the snapshot
       '';
     };
 
@@ -99,6 +112,7 @@
       # `or false` for the standalone Home Manager path, where there is no osConfig to read
       # and the automatic half should never come up on its own (README.md §5.4).
       recoveryOn = osConfig.my.desktop.niri.sessionRecovery.enable or false;
+      reopenOn = osConfig.my.desktop.niri.reopenClosed.enable or false;
 
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
       appSrc = "${featureSrc}/app";
@@ -264,15 +278,17 @@
             };
           }
 
-          # The three units that make the layout survive a reboot and a misclick. Services
+          # The units that make the layout survive a reboot and a misclick. Services
           # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
           # spawn that dies leaves no logs and no way back.
           #
-          # Gated as one block rather than per unit: the tracker is what feeds argv into the
-          # snapshot and the snapshot is what the restore reads, so any two of the three
-          # running without the third is a state none of this was designed for.
-          (lib.mkIf recoveryOn {
-            # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
+          # The tracker takes either gate. reopenClosed is its own feature and only
+          # needs the tracker; sessionRecovery keeps implying it so that option still
+          # means what it always did (all three units). The snapshot itself owes the
+          # tracker nothing — capture reads /proc live — which is what makes this split
+          # safe where the old "all three or none" comment said it was not.
+          (lib.mkIf (recoveryOn || reopenOn) {
+            # Watches for closing windows so Hyper+T has something to reopen. Must be
             # running BEFORE anything closes, which is why it is a service and not
             # something the keybind starts on demand: by then the window is gone and so is
             # everything that described it.
@@ -289,7 +305,9 @@
                 RestartSec = 2;
               };
             };
+          })
 
+          (lib.mkIf recoveryOn {
             # Snapshots every desktop. Driven by the timer below rather than by logout: a
             # user service at logout races niri going away, and a snapshot taken after the
             # compositor stops answering IPC is worth nothing. Polling is the reliable
