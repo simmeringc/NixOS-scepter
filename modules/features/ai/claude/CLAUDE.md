@@ -18,6 +18,15 @@ work operational boundaries.
   output.
 - When something is a deliberate trade-off, say so and give a recommendation.
 
+## Environment
+
+The interactive shell is zsh with aliases that swap core tools: `grep` is ugrep, `cat` is
+bat, `ls` is eza. ugrep can return silently empty where GNU grep would match, and prints
+no "binary file matches". For scripted searches or byte-level work, bypass the alias with
+`command grep`, use the GNU binaries from /nix/store, or use perl. zsh has no `mapfile`.
+When a search surprisingly returns nothing, suspect the alias before concluding the thing
+is absent.
+
 ## File and folder naming
 
 **Lowercase kebab-case for every file and directory.** Words separated by `-`, never
