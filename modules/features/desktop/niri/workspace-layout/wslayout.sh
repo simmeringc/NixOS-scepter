@@ -1247,11 +1247,15 @@ cmd_track() {
   # flattened to fields. The alternative, a jq per event, spawns a process every time a
   # terminal changes its title.
   #
-  # Every line is one tab-separated record and nothing is joined into a delimited blob,
-  # because workspace names are user-entered and a comma in one would silently split a
-  # record.
+  # Records are unit-separator (0x1f) delimited, NOT tab. Tab is IFS whitespace, so bash
+  # `read` collapses runs of it and a record with EMPTY fields shifted everything after
+  # them left: a floating window (null pos_in_scrolling_layout) recorded its pixel size
+  # in its column fields, which is defect 6 of
+  # subsystems/recovery/2026-08-16_session-recovery-plan.md. A non-whitespace delimiter
+  # preserves empty fields, and the free-text fields (title, workspace name) have control
+  # characters scrubbed in jq so neither can smuggle a separator or a newline.
   local kind a b c d e f g h i
-  while IFS=$'\t' read -r kind a b c d e f g h i; do
+  while IFS=$'\x1f' read -r kind a b c d e f g h i; do
     case "$kind" in
       open)
         W_APP[$a]="$b"; W_TITLE[$a]="$c"; W_WS[$a]="$e"
@@ -1300,23 +1304,25 @@ cmd_track() {
       layout) W_LAYOUT[$a]="$b:$c:$d:$e" ;;
     esac
   done < <(niri msg --json event-stream | jq --unbuffered -r '
-    def wrow: ["open", (.id | tostring), (.app_id // "?"), (.title // ""),
+    def clean: tostring | gsub("[[:cntrl:]]"; " ");
+    def rec: join("\u001f");
+    def wrow: ["open", (.id | tostring), (.app_id // "?"), (.title // "" | clean),
                (.pid // "" | tostring), (.workspace_id // "" | tostring),
                (.layout.pos_in_scrolling_layout[0] // "" | tostring),
                (.layout.pos_in_scrolling_layout[1] // "" | tostring),
                (.layout.window_size[0] // "" | tostring),
-               (.layout.window_size[1] // "" | tostring)] | @tsv;
+               (.layout.window_size[1] // "" | tostring)] | rec;
 
     # WindowsChanged is the whole window list, sent once when the stream opens. Without
     # it the tracker only ever learns about windows that open or change AFTER it starts,
     # so closing anything that was already on screen at login would record nothing.
     if has("WindowsChanged") then .WindowsChanged.windows[] | wrow
     elif has("WindowOpenedOrChanged") then .WindowOpenedOrChanged.window | wrow
-    elif has("WindowClosed") then ["close", (.WindowClosed.id | tostring)] | @tsv
+    elif has("WindowClosed") then ["close", (.WindowClosed.id | tostring)] | rec
     elif has("WorkspacesChanged") then
-      (["wsclear"] | @tsv),
+      (["wsclear"] | rec),
       (.WorkspacesChanged.workspaces[]
-       | ["ws", (.id | tostring), (.name // (.idx | tostring))] | @tsv)
+       | ["ws", (.id | tostring), (.name // (.idx | tostring) | clean)] | rec)
     # Carries only the windows that moved or resized, not the whole layout, so these
     # accumulate into a per-window map rather than replacing one.
     elif has("WindowLayoutsChanged") then
@@ -1325,7 +1331,7 @@ cmd_track() {
          (.[1].pos_in_scrolling_layout[0] // "" | tostring),
          (.[1].pos_in_scrolling_layout[1] // "" | tostring),
          (.[1].window_size[0] // "" | tostring),
-         (.[1].window_size[1] // "" | tostring)] | @tsv
+         (.[1].window_size[1] // "" | tostring)] | rec
     else empty end')
 }
 
