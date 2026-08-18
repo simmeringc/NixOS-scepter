@@ -96,7 +96,6 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
-            clauded = "claude --dangerously-skip-permissions"; # Claude Code, no permission prompts
           };
 
           # initContent ordering matters for Powerlevel10k:
