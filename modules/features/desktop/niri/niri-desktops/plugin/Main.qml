@@ -79,6 +79,8 @@ Item {
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
   // Suppressed while the overview is open: the switcher strip already shows the move.
+  // The same pill carries the quit-chord confirmation, which keeps it up for
+  // confirmCloseTimer's window instead of this timer's.
   property string toastName: ""
 
   Timer {
@@ -1000,6 +1002,9 @@ Item {
   // ---------- switching ----------
 
   function switchToIndex(i) {
+    // A switch retires a pending quit confirmation: the pill named what was active,
+    // and it should not outlive the hop it was shown before.
+    confirmCloseTimer.stop();
     if (i < 0 || i >= desktops.length)
       return;
     if (switching) {
@@ -1193,6 +1198,45 @@ Item {
     reconcileSoon();
   }
 
+  // The quit CHORDS (Mod+Alt+Q, Hyper+Q) confirm before they sweep; the pointer paths
+  // stay direct, because middle-click already aims at exactly one pill. The first press
+  // arms this gate and shows the toast pill naming what a second press will close; the
+  // same chord again while armed executes, and letting the timer lapse cancels — there
+  // is no dismiss key to learn. Kind+target keep the two chords from confirming each
+  // other, and the second press re-resolves what it is standing on, so an armed pill
+  // can never authorize a close on anything it did not name.
+  property string confirmCloseKind: ""
+  property string confirmCloseTarget: ""
+
+  Timer {
+    id: confirmCloseTimer
+    interval: 2500
+    repeat: false
+  }
+
+  function confirmedClose(kind, target) {
+    if (confirmCloseTimer.running && confirmCloseKind === kind && confirmCloseTarget === target) {
+      confirmCloseTimer.stop();
+      return true;
+    }
+    confirmCloseKind = kind;
+    confirmCloseTarget = target;
+    confirmCloseTimer.restart();
+    return false;
+  }
+
+  // Keybind entry (Mod+Alt+Q): closeDesktop aimed at the desktop you are on, behind
+  // the double-press gate.
+  function closeCurrent() {
+    if (activeIndex < 0 || activeIndex >= desktops.length)
+      return;
+    const label = desktops[activeIndex].label;
+    if (confirmedClose("desktop", label))
+      closeDesktop(label);
+    else
+      toastName = "Press again to quit " + displayName(label);
+  }
+
   // The same gesture one level down: middle-click a lane and every window on it is
   // asked to close, then the lane evaporates on its own through the sweep. Takes an
   // index at the boundary and resolves it to a stable workspace id immediately, the
@@ -1216,17 +1260,26 @@ Item {
     }
   }
 
-  // Keybind entry (Hyper+Q): closeLane aimed at the lane you are standing on. Keyed
-  // on isActive rather than isFocused for the reason startCurrentLaneRename is. No
-  // allowSpare here, unlike the rename twin: closeLane's own isSpare check refuses
-  // the spare, and closing a lane that holds nothing could not mean anything.
+  // Keybind entry (Hyper+Q): closeLane aimed at the lane you are standing on, behind
+  // the same double-press gate as closeCurrent. Keyed on isActive rather than
+  // isFocused for the reason startCurrentLaneRename is. The spare is refused before
+  // the gate, not just inside closeLane: it holds nothing, so quitting it could not
+  // mean anything, and arming a confirmation for a no-op would show a pill a second
+  // press does nothing with.
   function closeCurrentLane() {
     const m = readModel();
     for (var i = 0; i < m.real.length; i++) {
-      if (m.real[i].isActive) {
-        closeLane(String(m.real[i].idx));
+      if (!m.real[i].isActive)
+        continue;
+      if (isSpare(m.real, m.real[i]))
         return;
+      if (confirmedClose("lane", String(m.real[i].id))) {
+        closeLane(String(m.real[i].idx));
+      } else {
+        const nm = laneDisplayName(m.real[i].name);
+        toastName = "Press again to quit " + (nm !== "" ? nm : "lane " + m.real[i].idx);
       }
+      return;
     }
   }
 
@@ -1430,12 +1483,12 @@ Item {
     }
 
     // Mod+Alt+Q, the opposite of Mod+Alt+N: closeDesktop aimed at the desktop you are
-    // on, the same way renameCurrent aims renameDesktop. The close sweep already
-    // handles the active case (switches to the neighbour first, keeps the last
-    // desktop standing, just emptied).
+    // on, behind the double-press confirmation (first press arms and toasts, the same
+    // chord again within the window sweeps). The close sweep already handles the
+    // active case (switches to the neighbour first, keeps the last desktop standing,
+    // just emptied).
     function closeCurrent(): void {
-      if (root.activeIndex >= 0 && root.activeIndex < root.desktops.length)
-        root.closeDesktop(root.desktops[root.activeIndex].label);
+      root.closeCurrent();
     }
 
     // Mod+Alt+R. renameAt is the same thing aimed at a desktop you are not on.
@@ -1477,7 +1530,8 @@ Item {
     }
 
     // Hyper+Q. closeLane aimed at the lane you are standing on, the way
-    // renameCurrentLane aims renameLane.
+    // renameCurrentLane aims renameLane, behind the same double-press confirmation
+    // as closeCurrent.
     function closeCurrentLane(): void {
       root.closeCurrentLane();
     }
@@ -2237,7 +2291,8 @@ Item {
 
   // Desktop-switch toast: a small OSD-style pill with the target desktop's name,
   // top-center under the bar, shown briefly after each switch outside the overview
-  // (inside it, the switcher strip already tells the story).
+  // (inside it, the switcher strip already tells the story). Also the quit-chord
+  // confirmation pill, held up by confirmCloseTimer instead.
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -2270,11 +2325,11 @@ Item {
         color: Color.mSurface
         border.color: Color.mOutline
         border.width: 1
-        opacity: toastTimer.running ? 1.0 : 0.0
+        opacity: (toastTimer.running || confirmCloseTimer.running) ? 1.0 : 0.0
 
         Behavior on opacity {
           NumberAnimation {
-            duration: toastTimer.running ? 120 : 300
+            duration: (toastTimer.running || confirmCloseTimer.running) ? 120 : 300
             easing.type: Easing.InOutQuad
           }
         }

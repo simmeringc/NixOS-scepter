@@ -305,7 +305,10 @@ binds {
     // every window on it is asked to close gracefully (unsaved state gets to prompt)
     // and the emptied lane evaporates through niri's own sweep. The trailing spare is
     // refused, unlike Hyper+R: it holds nothing, so quitting it could not mean anything.
-    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Lane [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
+    // Unlike the pill, the chord asks first: one press shows a confirmation naming the
+    // lane, the same chord again within its window closes, letting it lapse cancels
+    // (the plugin owns the gate; middle-click stays direct).
+    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Lane, press twice [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
@@ -396,8 +399,10 @@ binds {
     // middle-clicking its pill — every window is asked to close gracefully (unsaved
     // state gets to prompt), the view switches to the left neighbour, and the desktop
     // is removed once its last window is gone. The last desktop is never removed,
-    // only emptied.
-    Mod+Alt+Q repeat=false hotkey-overlay-title="Quit Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrent"; }
+    // only emptied. Unlike the pill, the chord asks first: one press shows a
+    // confirmation naming the desktop, the same chord again within its window closes,
+    // letting it lapse cancels (the plugin owns the gate; middle-click stays direct).
+    Mod+Alt+Q repeat=false hotkey-overlay-title="Quit Desktop, press twice" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrent"; }
 
     // Name the desktop you are on, in place: the same editor Hyper+R gives a lane, one
     // level up, and on this section's Mod+Alt layer beside Mod+Alt+N. It edits whichever
