@@ -783,6 +783,11 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    between each*. Keep a USB rescue stick handy. This is the *root* disk only; the media
    vault's LUKS is a separate, non-boot concern with its own order
    (`subsystems/backups/2026-08-16_media-vault-plan.md`) and does not wait on this step.
+
+   Since 2026-08-17 this step carries more than it did. The cloud backups are live, and the
+   age key that unlocks their credentials sits in plaintext on this unencrypted root disk.
+   Client-side AES-256 and delete-less keys are all real, and all of them rest on a drive
+   that anyone holding can read. This is the largest remaining hole in the design.
 6. **Impermanence, last.** Only once we actually know what needs persisting, learned
    the easy way rather than by losing data.
 
@@ -1004,17 +1009,24 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     makes the plan's turn-it-back-on instructions wrong.
 - `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
   - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
-    Staged; see §7. Amended twice on 2026-08-16: Tier 2 went local-first, and then restic
-    became the only tool. Carries the measurements that decided it (an 11.1 GB mbox, an
-    88 GB home) and the two unenforced properties the design rests on.
+    **Phases 0 and 1 landed 2026-08-17**; see §7. Amended twice on 2026-08-16 (Tier 2 went
+    local-first, then restic became the only tool) and four times on 2026-08-17, all
+    corrections rather than changes. Carries the measurements that decided it (an 11.1 GB
+    mbox, an 88 GB home) and the properties the design rests on.
+  - `2026-08-17_first-backup-log.md`: the day the backups started, and the four things that
+    went wrong doing it. Read this before the next repository is created: it is where the
+    B2 native-API incompatibility, the dollars-per-day cap that stops uploads dead, and the
+    "never filter secrets with a regex" lesson are written down.
   - `2026-08-16_media-vault-plan.md`: the media vault, a LUKS + btrfs disk at `/vault` that
-    makes Tier 2 local-first. Planned, no code. Carries the SMR rule (never a restic repo
-    on that disk), why `fileSystems.<name>.encrypted` is the wrong option for it, and the
-    never-prune rule for the `hdd1` repo.
+    makes Tier 2 local-first. Planned, no code, but no longer blocked on anything external.
+    Carries the SMR rule (never a restic repo on that disk), why
+    `fileSystems.<name>.encrypted` is the wrong option for it, and the never-prune rule for
+    the `hdd1` repo.
   - `2026-08-16_storage-health-plan.md`: answering "is my data okay?" in one native place.
-    Planned, no code. Retires Backrest into the Airlock console's Vault page, adds the two
-    sensors that do not exist today (btrfs scrub, smartd), and keeps restore as a
-    `restic mount` browsed in a file manager rather than a UI worth writing.
+    **S3 landed 2026-08-17 out of order** (Backrest deleted, with the reasoning recorded);
+    S0 to S2 still planned, so the two sensors that would answer the question — btrfs scrub,
+    smartd — still do not exist, and neither does the `restic mount` restore path that was
+    supposed to precede the retirement.
 - `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
   - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
     the four module settings that each look trimmable and are not, and the evidence from

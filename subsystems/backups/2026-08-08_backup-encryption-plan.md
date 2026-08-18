@@ -1,9 +1,18 @@
 # 2026-08-08_backup-encryption-plan.md: backup, sync, and encryption plan
 
-_Snapshot: 2026-08-08. Status: Phase 1 LANDED 2026-08-08 (sops backbone live; restic
-scaffolded-disabled in the host pending the Phase 0 B2 credentials). README §7.4 carries
-the amended order. Next action: Phase 0, then flip `my.services.restic.enable` in
-`modules/hosts/nixos.nix`._
+_Snapshot: 2026-08-08. Status: **Phases 0 and 1 LANDED 2026-08-17.** Both buckets exist
+with delete-less bucket-scoped keys, `my.services.restic.enable` is true, and the `ssd1`
+repository was created at 15:55 that day. Next action: finish the first upload, then
+**test-restore a file**, which is the only thing that turns this from an upload into a
+backup. Then vault M1. README §7.4 carries the amended order._
+
+_**Amended 2026-08-17, on four counts, all of them things the plan got wrong rather than
+things that changed.** The repositories are reached over B2's **S3-compatible API**, not
+restic's native `b2:` backend; both buckets carry the **same** lifecycle rule rather than
+the split described below; the exclude list is **no longer empty**; and Backrest has been
+**deleted**. Each is argued at its section. The day is written up end to end in
+`2026-08-17_first-backup-log.md`, including two failures this document would otherwise
+have led the next reader into._
 
 _**Amended 2026-08-16, twice, and the second amendment is structural.** First: Tier 2
 inverted to local-first, on an encrypted disk that did not exist when this was written
@@ -37,7 +46,7 @@ large finished thing was not video.
 | Cloud role | backup, restic snapshots | backup, restic snapshots |
 | Local access | normal files | `~/media`, a symlink into `/vault/media` |
 | Version history | 90 days, last week hour by hour | **every snapshot, forever, never pruned** |
-| Repository | `b2:simmeringc-ssd1` | `b2:simmeringc-hdd1` |
+| Repository | `s3:<endpoint>/simmeringc-ssd1` | `s3:<endpoint>/simmeringc-hdd1` |
 
 **The tiers now differ only in retention.** Same tool, same encryption, same verification.
 Tier 1 ages snapshots out on a policy because a working file's history stops being
@@ -63,14 +72,31 @@ stronger. It is retention, and the per-disk split happens to land on the same li
 |---|---|---|
 | Holds | everything on the NVMe | everything on the vault HDD |
 | Prune | yes: 90 days, last week hour by hour | **never** |
-| Lifecycle rule | `daysFromHidingToDeleting` ≥ 30, to reap what prune hides | **none, ever** |
+| Lifecycle rule | `daysFromHidingToDeleting` = 30, to reap what prune hides | 30, same **(see below)** |
 | Key capability | delete-less (see the endpoint plan) | delete-less |
 
 Tier 1 *requires* a bucket where deletion can eventually happen, because that is what makes
 prune work. The archive requires the opposite. Putting them in one bucket means one
 lifecycle rule governing both, and the only way to split it is a prefix-scoped rule, where
-a typo in the prefix silently starts deleting the archive. Two buckets makes "nothing is
-ever removed from the archive" a property of the storage rather than of a config field.
+a typo in the prefix silently starts deleting the archive. Two buckets keeps that a
+property of the storage, and it also means a leaked credential reaches one repository
+rather than both.
+
+**Amended 2026-08-17: the lifecycle rules were normalized, and the archive lost a lock.**
+This document specified no deletion rule at all on `simmeringc-hdd1`, so that "nothing is
+ever removed from the archive" would hold even if the config were broken. Both buckets were
+instead set to the same 30-day rule, on the operator's decision to normalize across drives
+rather than reason about two.
+
+State the cost plainly, because the table above no longer carries it. The archive is now
+held open by exactly two things, `pruneOpts = [ ]` in `restic.nix` and the `hdd1` key having
+no delete capability, and there is nothing behind them. If someone adds "sensible retention"
+to that empty list as a tidy-up, restic will hide archive packs, and Backblaze will really
+delete them thirty days later. Under the original design it would not have.
+
+Both remaining guards are real and are commented at their sites. This is a thinner defence
+than designed, not an absent one, and it was a deliberate trade of depth for one rule
+instead of two.
 
 ### Retention on `ssd1`
 
@@ -103,20 +129,40 @@ is just a move.
 Neither is enforced by anything but a comment, so both are stated here and at their code:
 
 1. **`~/media` is a symlink, never a bind mount.** The `ssd1` job takes everything under
-   `/home` with an empty `exclude` and no `--exclude-caches` (decided 2026-08-16:
-   completeness beat a smaller repo, for about $0.25/month). Nothing excludes the library
-   by path any more. What keeps 4 TB out of the `ssd1` repo is that restic stores a
-   symlink rather than following it. A bind mount there would upload the library into the
-   wrong repo, and bill it twice, silently.
+   `/home` with no `--exclude-caches` (decided 2026-08-16: completeness beat a smaller
+   repo, for about $0.25/month). Nothing excludes the library by path. What keeps 4 TB out
+   of the `ssd1` repo is that restic stores a symlink rather than following it. A bind
+   mount there would upload the library into the wrong repo, and bill it twice, silently.
 2. **The `hdd1` repo is never pruned.** Its `pruneOpts` is empty, which makes the nixpkgs
    module emit no `forget` command at all. Copying `ssd1`'s 90-day policy down for
    consistency, as a tidy-up, would start deleting the only remaining copy of files whose
-   local original is long gone, and would not surface for years.
+   local original is long gone, and would not surface for years. Since the lifecycle rules
+   were normalized on 2026-08-17 this is one of only two things holding the archive open,
+   rather than one of three.
+
+### A third property, added 2026-08-17
+
+**The `ssd1` exclude list is not empty, and what may go in it is bounded.** This document
+said "empty `exclude`" throughout, and the module's own comment said not to add to it.
+Both were arguing about *size*: excluding Steam's 36 GB to save $0.25/month was considered
+and rejected, correctly.
+
+Secrecy is a different question with a different answer. `~/.cache/cliphist` is now
+excluded, because cliphist stores the plaintext of everything ever copied and is therefore
+an accidental credential store. A snapshot kept 90 days would outlive the rotation of
+anything pasted once. Caught before the first run, so no snapshot ever contained it.
+
+The rule this establishes, stated once so the list cannot grow by drift: **the only
+admissible reason to exclude a path is that the data must not leave this machine.** Never
+size, never churn, never tidiness. Each entry says what it is and why, because an excluded
+path is a deliberate hole in the restore.
 
 ## Tools
 
 All FOSS (BSD/MIT), all in nixpkgs, all declared in this flake. restic speaks to any
-S3-compatible backend, so B2 is interchangeable, not a lock-in.
+S3-compatible backend, so B2 is interchangeable, not a lock-in. As of 2026-08-17 that is
+literal rather than aspirational: the repositories are addressed through B2's
+S3-compatible endpoint, so moving providers is a change of one option.
 
 - **restic** (the whole backup layer): client-side AES-256, content-addressed snapshots,
   chunk dedup across versions, cryptographic self-verification. First-class NixOS module
@@ -128,12 +174,24 @@ S3-compatible backend, so B2 is interchangeable, not a lock-in.
 - **rclone**: removed 2026-08-16. It is still the right tool for a one-off cloud-to-cloud
   drain (the Phase 2 Dropbox migration below), and `nix shell nixpkgs#rclone` covers that
   without it living in the config.
-- **Backblaze B2** (the warehouse): $6/TB/month, free egress up to 3x stored, eleven
-  nines durability via 17+3 erasure coding. Two buckets split by retention, not by tool and
-  not by drive (see the table above): the Tier 1 bucket carries a 30-day
-  keep-hidden-versions lifecycle rule because prune depends on it, the library bucket
-  carries no deletion rule at all. Each gets its own delete-less scoped key. Account gets
-  spending caps and alerts.
+- **Backblaze B2** (the warehouse): **$6.95/TB/month** (measured on the pricing page
+  2026-08-17; this document said $6, which was the pre-2023 price), free egress up to 3x
+  stored, eleven nines durability via 17+3 erasure coding. Two buckets, one per disk, each
+  with its own delete-less scoped key; both carry the same 30-day keep-hidden-versions rule
+  since the normalization above. Account gets spending caps and alerts.
+
+  **Reached over the S3-compatible API, not restic's native `b2:` backend, and that is
+  forced rather than preferred.** Backblaze's Multi-Bucket Application Keys (which is what
+  `b2 key create --bucket` now mints) can only authorize against v4 of the native API, and
+  restic's b2 backend still calls `b2_authorize_account` at v3. The pairing fails outright
+  (`400: This request is not currently supported on API version number 3`); restic/restic#5741,
+  open since March 2026. The S3 path never makes that call, so the version question cannot
+  recur, and it is restic's most exercised backend besides. The endpoint is **region-specific**
+  (`s3.us-west-001.backblazeb2.com`), so a bucket created elsewhere needs its own.
+
+  **Buy nothing.** B2 Cloud Storage is metered pay-as-you-go with no licence and the first
+  10 GB free. Backblaze's other product, Computer Backup, is $9/month per machine and has
+  no Linux client at all; the signup flow pushes it, and it is not this.
 - **sops-nix** (secrets plumbing): B2 keys and repo passwords encrypted inside the git
   repo. Deviation from README §7 step 4: a **standalone age key** (backed up in
   Bitwarden), not one derived from the SSH host key, because the Phase 3 reinstall
@@ -209,18 +267,28 @@ in the design and it closes at Phase 3.
 Ordering is the whole trick: backup first, migration second, destructive steps last.
 Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
 
-**Phase 0 (user, ~10 min):** create the B2 account: two buckets (`simmeringc-ssd1`,
-`simmeringc-hdd1`), a delete-less scoped key for each (the capability set the endpoint
-plan requires), the 30-day hidden-version lifecycle rule on `simmeringc-ssd1` **and no
-deletion rule at all on `simmeringc-hdd1`**, spending caps. Generate the **two** passwords
-into Bitwarden. The `hdd1` bucket and key can wait for vault M2 if you would rather do one
-thing at a time; nothing needs them until `hdd1Path` is set.
+**Phase 0: LANDED 2026-08-17 (commit 7e9527b).** Two buckets (`simmeringc-ssd1`,
+`simmeringc-hdd1`), private, no object lock, a delete-less scoped key for each. Both ended
+up on the same 30-day lifecycle rule rather than the split specified here; see the bucket
+table. Caps set in dollars per day. Full account of the day, including the two things that
+went wrong, in `2026-08-17_first-backup-log.md`.
 
-**Phase 1 (secrets, then backup):** sops-nix with the standalone age key; restic feature
-module (`features/services/restic.nix`, `my.services.restic.*`) with the `ssd1` job and its
-check timer. Rebuild, first backup, then **test-restore a file. A
-backup is not done until a restore has succeeded.** This pulls §7 step 4 ahead of step 3;
-README §7 gets amended accordingly in the same commit that lands this phase.
+Two traps worth carrying forward, both of which cost time:
+
+- **Do not mint the keys in the web console.** Its "Read and Write" preset includes
+  `deleteFiles`, which voids the whole delete-less premise. The exact capability set needs
+  the CLI, and that needs the master key, which therefore has to be handled once. In nixpkgs
+  the binary is `b2v4`, not `b2`.
+- **B2's Object Lock must stay off.** It looks like exactly the immutability this design
+  wants, and restic cannot operate inside it: normal operation rewrites the index and pack
+  files, and the lock blocks that (restic/restic#2202). The delete-less key plus the 30-day
+  window is the ransomware answer instead.
+
+**Phase 1: LANDED 2026-08-17 (7e9527b, 1f98d31, a3b5748).** sops-nix with the standalone
+age key; restic feature module with the `ssd1` job and its check timer; repository created
+15:55. **The test-restore is still outstanding, and until it passes this is an upload, not
+a backup.** That rule has not moved. This pulls §7 step 4 ahead of step 3; README §7 is
+amended accordingly.
 
 **Phase 2 (migrate, kill Dropbox):** drain the Mac (rsync over Tailscale or USB once) and
 Dropbox into a deliberate tree; finished bulk goes onto the media vault, not the home dir,
@@ -242,13 +310,31 @@ Phase 1 since it reduces option-name hallucination for everything above.
 
 ## Cost
 
-Measured 2026-08-16, not estimated. Home is **88 GB** (36 GB of it Steam installs and
-4.7 GB downloadable speech models, both kept deliberately), so Tier 1 is ~$0.53/month. The
-library at $6/TB: 1 TB is $6/month, 3 TB is $18. Full disaster-restore egress is free at
-these ratios. Compare: Dropbox Plus is $120/year for 2 TB, readable by Dropbox.
+Measured, not estimated, and repriced 2026-08-17 at B2's actual **$6.95/TB/month**. Home is
+**88 GB** (36 GB of it Steam installs and 4.7 GB downloadable speech models, both kept
+deliberately). The T7's 1.5 TB was measured the same day and splits roughly 1.1 TB finished
+to the vault, the rest into home.
 
-The 08-08 figure said "~23 GB, ~$0.15/month". That predated measuring, and predated the
-decision to stop excluding anything from home.
+| | Size | Monthly |
+|---|---|---|
+| `ssd1` today | 88 GB | $0.61 |
+| `ssd1` after the T7 migration | ~480 GB | $3.34 |
+| `hdd1` library | ~1.1 TB | $7.65 |
+| **Total, fully migrated** | ~1.6 TB | **~$11** |
+
+Full disaster-restore egress is free at these ratios. Compare: Dropbox Plus is $120/year
+for 2 TB, readable by Dropbox.
+
+Two earlier figures in this document were wrong and are superseded. "~23 GB, ~$0.15/month"
+predated measuring home at all. "$6/TB" was Backblaze's pre-2023 price, carried forward
+without checking.
+
+**Set the account caps to match, and know that they bite.** B2's Caps & Alerts page takes
+**dollars per day**, and a new account defaults to a cap that permits only the free 10 GB.
+The first real upload ran 36 minutes, pushed exactly 10.1 GB, and died on it. Storage and
+download caps are set to $1/day each (~4.3 TB stored, ~101 GB egress), with alerts to phone
+and email at 75%. This account offers only those two caps; there is no transaction cap to
+set.
 
 ## Alternatives considered and rejected
 

@@ -10,6 +10,15 @@ vault had removed the only job rclone did that restic cannot. rclone is gone fro
 entirely. The one open item is the `media` vs `library` naming, due at M2. Next action: M1,
 which is destructive and wants the operator present._
 
+_**Amended 2026-08-17: M4's external dependency is gone.** The 08-08 Phase 0 landed, so the
+`simmeringc-hdd1` bucket and its delete-less scoped key already exist and are already in
+sops at `restic/b2-env-hdd1`. Nothing outside this document blocks the vault any more; M1
+through M4 are now purely local work. Two corrections that follow from that day: the
+repositories are addressed over B2's **S3-compatible API** rather than restic's native `b2:`
+backend (the native one refuses the current key format — see the 08-08 plan's Tools), and
+the `hdd1` bucket did **not** end up without a lifecycle rule, which matters at "What backs
+it up" below._
+
 ## What it holds
 
 The whole drive is one library of **finished files of any type**, not a video library.
@@ -252,6 +261,16 @@ is what makes it an archive: a file that was ever backed up stays recoverable, e
 local original is deleted and years pass. It is also the single most dangerous line in the
 module to tidy up, so it is commented at the site.
 
+**Amended 2026-08-17: that line now carries more weight than it was designed to.** The
+08-08 plan paired it with a second, independent guard — no lifecycle deletion rule at all on
+the `simmeringc-hdd1` bucket — so that a broken config still could not remove anything. Both
+buckets were instead normalized to the same 30-day `daysFromHidingToDeleting`, by decision.
+
+So the archive now rests on exactly two things: this empty list, and the `hdd1` key having
+no delete capability. Nothing sits behind them. Add "sensible retention" here and restic
+will hide archive packs, and Backblaze will delete them for real a month later. Under the
+original design that mistake was survivable. It is not any more.
+
 Verification uses `--read-data-subset=1/12` monthly rather than a percentage, so a rotating
 twelfth covers the whole repo across a year without one night pulling hundreds of gigabytes.
 
@@ -282,8 +301,9 @@ What it does not conceal: the approximate total size and the shape of the upload
 Names, contents and directory structure are all hidden, which is slightly stronger than the
 `rclone crypt` arrangement this replaced, since restic hides the tree as well.
 
-Two consequences worth stating once. The repo is browsable through `restic mount` or
-Backrest, not by looking at the bucket; the B2 console shows opaque pack files. And the
+Two consequences worth stating once. The repo is browsable through `restic mount`, not by
+looking at the bucket; the B2 console shows opaque pack files. (Backrest was the other
+answer here until it was deleted on 2026-08-17; see the storage-health plan's S3.) And the
 repo password has no recovery path, so losing it makes the offsite copy permanently
 unreadable. That is the design working, not a flaw, but it makes the password exactly as
 valuable as the library. It is shared with the `ssd1` repo, so there is one such
@@ -343,7 +363,8 @@ with it detached; the detached boot is what catches a missing `nofail`.
 **M3 (fill):** the 08-08 Phase 2 migration, redirected. Finished files land on the vault
 instead of being uploaded to a bucket, and arrive through `airlock ingest`.
 
-**M4 (copy it offsite):** needs the 08-08 Phase 0 B2 credentials. Set
+**M4 (copy it offsite):** the 08-08 Phase 0 credentials landed 2026-08-17, so the bucket and
+its key already exist and this phase now waits on nothing but the disk. Set
 `my.services.restic.hdd1Path` to the mount, which is the entire wiring — the job, its
 timer and its verify timer all follow from that one option. Run the first upload, then
 **restore-test one file out of the repo**. Same rule as Tier 1: it is not a backup until a
@@ -352,7 +373,14 @@ restore has succeeded.
 Check one thing explicitly at M4, because it is the failure that would not announce itself:
 confirm `systemctl cat restic-backups-hdd1.service` contains **no `forget`**. An empty
 `pruneOpts` is what guarantees that, and this is the moment to see it with your own eyes
-rather than trust the option.
+rather than trust the option. That check got more important on 2026-08-17, not less: with
+both buckets on the same 30-day lifecycle rule, this is one of only two things keeping the
+archive append-only, rather than one of three.
+
+Budget the first upload properly. `ssd1` moved 88 GB at a steady 5.2 MB/s, so roughly
+1.1 TB of library is on the order of **two and a half days** of continuous upload. Raise the
+B2 daily storage cap before starting rather than discovering it partway; the cap is in
+dollars per day and it stops uploads dead when hit.
 
 M4 is the phase where the library stops being one disk away from gone. Until it lands, the
 accepted risk above is the actual posture rather than a hypothetical.

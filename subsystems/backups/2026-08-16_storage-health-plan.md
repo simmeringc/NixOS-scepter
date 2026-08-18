@@ -1,10 +1,12 @@
 # 2026-08-16_storage-health-plan.md: knowing the data is okay
 
-_Snapshot: 2026-08-16. Status: PLANNED, no code. Retires Backrest in favour of a native
-surface in the Airlock console, and adds the two sensors that do not exist today. Depends
-on the vault (`2026-08-16_media-vault-plan.md`) for the scrub half, but the SMART half and
-the Backrest retirement stand alone. Next action: S0, which is independent of everything
-else and worth doing first._
+_Snapshot: 2026-08-16. Status: **S3 LANDED 2026-08-17, out of order; S0 to S2 still
+PLANNED.** Backrest is gone (commit 44b9824) and the reasoning for taking it early is at S3
+below. The two sensors this plan exists to add — btrfs scrub and smartd — still do not
+exist, and neither does the restore path that was supposed to precede the retirement.
+Depends on the vault (`2026-08-16_media-vault-plan.md`) for the scrub half, but the SMART
+half stands alone. Next action: S0, still independent of everything else, then S2, which is
+now the last unbuilt piece of the restore story._
 
 ## The question
 
@@ -155,13 +157,31 @@ polkit question here.
 it**. Same rule as the rest of this subsystem: it is not a restore path until a restore has
 succeeded.
 
-**S3 (retire Backrest):** drop `services/backrest.nix`, its host toggle, and the
-`restic/b2-env-ssd1` owner override that exists only for it. Remove
-`backrest-proxy.socket` from `SUITE_USER_UNITS` and the dashboard row from the Vault page.
+**S3 (retire Backrest) — LANDED 2026-08-17 (commit 44b9824), OUT OF ORDER.** The module is
+deleted rather than toggled off, along with its host toggle and the `restic/password` and
+`restic/b2-env-ssd1` owner overrides that existed only for it. `backrest-proxy.socket` came
+off `SUITE_USER_UNITS` and out of the `sec_backups` payload; the Vault page lost its
+dashboard row and button; the bar widget's click now opens `airlock gui`.
+
+**On the ordering, which this violated deliberately.** The rule below said S3 comes last and
+only after S2 has restored a real file. S3 ran first, before S2 exists at all. The
+justification is narrow and does not generalize: **there was no backup yet.** Backrest was
+removed at 14:23 and the first repository was not created until 15:55, so there were no
+snapshots to browse and no restore path to preserve. Nothing was given up because nothing
+existed. `restic restore` and `restic mount` were always the underlying mechanism; Backrest
+was a face on them.
+
+What brought it forward was finding that Backrest's chown had made the repo password and a
+B2 key readable by the user account — for a daemon whose service and socket were both
+inactive. That was a live exposure with a one-line fix, weighed against a rule protecting a
+capability that did not yet exist.
+
+**S2 is therefore still owed, and is now the last unbuilt piece of the restore story.**
 
 **Ordering is load-bearing: S3 comes last, and only after S2 has been proven.** Removing
 the working restore tool before the replacement has restored something is exactly the kind
-of gap this whole subsystem exists to avoid.
+of gap this whole subsystem exists to avoid. Read the exception above as what it is: it
+held only because the window was empty, and it will not hold again.
 
 ## What this closes
 
