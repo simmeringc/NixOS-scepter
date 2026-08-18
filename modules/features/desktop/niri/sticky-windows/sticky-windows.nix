@@ -28,13 +28,32 @@
 {
   # ---- Options: host-facing, read by the Home Manager layer below via osConfig ----
   flake.modules.nixos.sticky-windows =
-    { lib, ... }:
+    { config, lib, ... }:
     {
       options.my.desktop.niri.stickyWindows = {
         enable = lib.mkEnableOption "keeping matched windows on the focused workspace";
 
         matches = lib.mkOption {
-          type = lib.types.listOf (lib.types.attrsOf lib.types.str);
+          # A submodule and not attrsOf, so that a misspelled key (`appId` for `app_id`)
+          # fails the build. As a free-form attrset it evaluated fine, matched nothing, and
+          # the daemon rejected it at startup once every RestartSec until systemd's start
+          # limit gave up on the unit: a silent feature with a noisy journal.
+          type = lib.types.listOf (
+            lib.types.submodule {
+              options = {
+                app_id = lib.mkOption {
+                  type = lib.types.nullOr lib.types.str;
+                  default = null;
+                  description = "Regex matched against the window's app-id, or null for any.";
+                };
+                title = lib.mkOption {
+                  type = lib.types.nullOr lib.types.str;
+                  default = null;
+                  description = "Regex matched against the window's title, or null for any.";
+                };
+              };
+            }
+          );
           default = [
             {
               app_id = "^firefox$";
@@ -58,8 +77,12 @@
             is a fixed string from the player's own markup rather than the video's name,
             so it does not change between videos or sites.
 
-            A wrong pattern fails silently, with the daemon running and nothing ever
-            becoming sticky. Check a new case against `niri msg --json windows`.
+            THE DEFAULTS ARE ENGLISH STRINGS. Both browsers title the player in the UI
+            language, so running either in another locale ends the match, and the symptom
+            is not an error: the player simply opens tiled and stops following.
+
+            A wrong pattern fails the same silent way, with the daemon running and nothing
+            ever becoming sticky. Check a new case against `niri msg --json windows`.
           '';
         };
 
@@ -85,6 +108,20 @@
           '';
         };
 
+        followTiled = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            Follow a matched window even when it is not floating.
+
+            Leave this false: with it false, taking the player out of the floating layout
+            (Mod+Shift+Space) parks it where it is, and floating it again resumes the
+            following. That is the only way to say "leave this one here", and it is held in
+            the session's own state rather than in a flag the daemon would have to own,
+            expose over some IPC of its own, and keep in sync.
+          '';
+        };
+
         parkOutputs = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ "Virtual-1" ];
@@ -99,6 +136,15 @@
           '';
         };
       };
+
+      # The submodule accepts an entry with neither half set, which would match every
+      # window on the desktop and drag the lot around. Caught here rather than at runtime.
+      config.assertions = lib.mkIf config.my.desktop.niri.stickyWindows.enable (
+        map (m: {
+          assertion = m.app_id != null || m.title != null;
+          message = "my.desktop.niri.stickyWindows.matches has an entry with neither app_id nor title; that would match every window.";
+        }) config.my.desktop.niri.stickyWindows.matches
+      );
     };
 
   # ---- The daemon: one user service for the niri session ----
@@ -126,12 +172,18 @@
         flakeIgnore = [ "E501" ];
       } (builtins.readFile ./sticky-windows.py);
 
+      # Only the halves that are set: a null would serialise as JSON null and the daemon
+      # would compile it as a regex.
       matchArgs = lib.concatStringsSep " " (
-        map (m: "--match ${lib.escapeShellArg (builtins.toJSON m)}") (cfg.matches or [ ])
+        map (
+          m: "--match ${lib.escapeShellArg (builtins.toJSON (lib.filterAttrs (_: v: v != null) m))}"
+        ) (cfg.matches or [ ])
       );
 
       daemonArgs = lib.concatStringsSep " " (
-        [ matchArgs ] ++ map (o: "--park-output ${lib.escapeShellArg o}") (cfg.parkOutputs or [ ])
+        [ matchArgs ]
+        ++ map (o: "--park-output ${lib.escapeShellArg o}") (cfg.parkOutputs or [ ])
+        ++ lib.optional (cfg.followTiled or false) "--follow-tiled"
       );
 
       # The keybind's end of the same program. config.kdl can only spawn a name on PATH and
@@ -144,28 +196,34 @@
       '';
     in
     {
-      config = lib.mkIf (onNiri && (cfg.enable or false)) {
-        # On PATH so the niri bind in config.kdl can spawn it by name.
-        home.packages = [ resize ];
+      config = lib.mkMerge [
+        # The size bind is NOT gated on the follow feature, only on the session. Resizing a
+        # player is one IPC call and needs no daemon, while config.kdl's Hyper+P is
+        # unconditional; gating the binary too would leave that bind spawning a name that
+        # does not exist the moment stickyWindows.enable goes false, and niri would only
+        # say so in its log.
+        (lib.mkIf onNiri { home.packages = [ resize ]; })
 
-        systemd.user.services.sticky-windows = {
-          Unit = {
-            Description = "Keep matched windows on the focused niri workspace";
-            PartOf = [ "graphical-session.target" ];
-            # Listed explicitly for the same reason as fullscreen-focus.service: without
-            # it systemd infers the reverse ordering and creates a cycle that drops the
-            # start job at login.
-            After = [ "graphical-session.target" ];
+        (lib.mkIf (onNiri && (cfg.enable or false)) {
+          systemd.user.services.sticky-windows = {
+            Unit = {
+              Description = "Keep matched windows on the focused niri workspace";
+              PartOf = [ "graphical-session.target" ];
+              # Listed explicitly for the same reason as fullscreen-focus.service: without
+              # it systemd infers the reverse ordering and creates a cycle that drops the
+              # start job at login.
+              After = [ "graphical-session.target" ];
+            };
+            Install.WantedBy = [ "graphical-session.target" ];
+            Service = {
+              ExecStart = "${daemon}/bin/sticky-windows daemon ${daemonArgs}";
+              Restart = "on-failure";
+              RestartSec = 3;
+              # No ExecStopPost, deliberately. The daemon owns no state to restore: stopping
+              # it leaves every window exactly where it stands.
+            };
           };
-          Install.WantedBy = [ "graphical-session.target" ];
-          Service = {
-            ExecStart = "${daemon}/bin/sticky-windows daemon ${daemonArgs}";
-            Restart = "on-failure";
-            RestartSec = 3;
-            # No ExecStopPost, deliberately. The daemon owns no state to restore: stopping
-            # it leaves every window exactly where it stands.
-          };
-        };
-      };
+        })
+      ];
     };
 }

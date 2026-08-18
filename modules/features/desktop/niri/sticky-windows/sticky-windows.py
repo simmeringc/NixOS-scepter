@@ -35,6 +35,16 @@ outputs in the same call, which is exactly what recovers a player parked on Virt
 a desktop switch. Measured 2026-08-17: 0.2-0.9ms from event to acknowledgement, and a
 floating window's position is restored exactly when it returns to its original output.
 
+THE TITLES ARE ENGLISH AND THAT IS A DEPENDENCY. Both players name their window in the
+UI language, so switching either browser to another locale silently ends the match and the
+player goes back to opening tiled and staying put. Nothing warns; check `niri msg --json
+windows` if the behaviour ever just stops.
+
+TO PARK A PLAYER WHERE IT IS, take it out of the floating layout (Mod+Shift+Space). Only
+floating windows are followed, so tiling one is the escape hatch and floating it again resumes the
+following. This deliberately uses the session's own state rather than a sticky flag held in
+here, which would then need an IPC to toggle, a place to live, and a way to stay in sync.
+
 TWO GUARDS, both needed, both cheap:
 
   - Only `focused: true` activations count. Parking a desktop's lanes on Virtual-1
@@ -88,10 +98,10 @@ class Niri:
         for line in stream:
             yield json.loads(line)
 
-    def action(self, action: dict) -> dict:
+    def action(self, payload: dict) -> dict:
         sock = self._connect()
         try:
-            sock.sendall(json.dumps({"Action": action}).encode() + b"\n")
+            sock.sendall(json.dumps({"Action": payload}).encode() + b"\n")
             return json.loads(sock.makefile("r").readline())
         finally:
             sock.close()
@@ -103,6 +113,8 @@ class Niri:
             reply = json.loads(sock.makefile("r").readline())
         finally:
             sock.close()
+        if "Ok" not in reply:
+            raise RuntimeError(f"niri would not list windows: {reply}")
         return reply["Ok"]["Windows"]
 
     def set_window_size(self, window_id: int, width: int, height: int) -> None:
@@ -155,10 +167,21 @@ class Pattern:
 
 
 class Sticky:
-    def __init__(self, niri: Niri, patterns: list[Pattern], park_outputs: set[str]) -> None:
+    def __init__(
+        self,
+        niri: Niri,
+        patterns: list[Pattern],
+        park_outputs: set[str],
+        require_floating: bool = True,
+    ) -> None:
         self.niri = niri
         self.patterns = patterns
         self.park_outputs = park_outputs
+        # THE ESCAPE HATCH. A window that is not floating is not followed, so tiling the
+        # player (Mod+Shift+Space) parks it where it is, and floating it again resumes the
+        # following. That keeps "leave this one here" in the session's own state instead of
+        # in a flag this daemon would have to hold, publish and keep in sync.
+        self.require_floating = require_floating
         self.workspace_output: dict[int, str] = {}
         self.focused_workspace: int | None = None
         # Window id -> the workspace we last saw it on. Kept only to skip no-op moves;
@@ -168,6 +191,8 @@ class Sticky:
     # ---- matching ----
 
     def _matches(self, window: dict) -> bool:
+        if self.require_floating and not window.get("is_floating"):
+            return False
         return any(p.matches(window) for p in self.patterns)
 
     def _track(self, window: dict) -> None:
@@ -225,9 +250,12 @@ class Sticky:
                 self._follow(body["id"])
 
             elif kind == "WindowsChanged":
-                self.windows.clear()
                 for window in body["windows"]:
                     self._track(window)
+                # Drop anything the new list no longer has, WITHOUT clearing first: a clear
+                # would re-announce every player on every burst.
+                for gone in set(self.windows) - {w["id"] for w in body["windows"]}:
+                    self.windows.pop(gone, None)
                 if self.focused_workspace is not None and self.windows:
                     self._follow(self.focused_workspace)
 
@@ -237,7 +265,8 @@ class Sticky:
                 self._track(window)
                 # A window that has only just started matching (a PiP player opening) is
                 # brought here now rather than at the next workspace switch.
-                if not known and window["id"] in self.windows and self.focused_workspace:
+                new_match = not known and window["id"] in self.windows
+                if new_match and self.focused_workspace is not None:
                     self._follow(self.focused_workspace)
 
             elif kind == "WindowClosed":
@@ -255,26 +284,34 @@ def resize(niri: Niri, patterns: list[Pattern], sizes: list[tuple[int, int]], st
     gives it; Chrome's comes through Xwayland with its own size hints and will hold a
     minimum, so treat the ladder as a request rather than a guarantee.
     """
+    # An explicit size has to be matched as a whole, not sniffed for an "x": "next"
+    # contains one, which silently sent every keypress down this branch. Anything that is
+    # neither a direction nor a size is rejected rather than quietly treated as "prev".
+    explicit = re.fullmatch(r"(\d+)x(\d+)", step.lower())
+    if not explicit and step not in ("next", "prev"):
+        log.error("--step takes next, prev, or WIDTHxHEIGHT, not %r", step)
+        return 2
+
     windows = [w for w in niri.windows() if any(p.matches(w) for p in patterns)]
     if not windows:
         log.info("nothing matched; no player to resize")
         return 0
 
-    # An explicit size has to be matched as a whole, not sniffed for an "x": "next"
-    # contains one, which silently sent every keypress down this branch.
-    explicit = re.fullmatch(r"(\d+)x(\d+)", step.lower())
+    # ONE target for every player. Deriving it per window would let two open players drift
+    # apart on a single keypress, since each would step from its own current width.
+    width = windows[0]["layout"]["window_size"][0]
+    if explicit:
+        target = (int(explicit[1]), int(explicit[2]))
+    else:
+        ladder = sizes if step == "next" else list(reversed(sizes))
+        # The first rung past the current width, wrapping at the end of the ladder.
+        after = [z for z in ladder if (z[0] > width if step == "next" else z[0] < width)]
+        target = after[0] if after else ladder[0]
 
     for window in windows:
-        width = window["layout"]["window_size"][0]
-        if explicit:
-            target = (int(explicit[1]), int(explicit[2]))
-        else:
-            ladder = sizes if step == "next" else list(reversed(sizes))
-            # The first rung past the current width, wrapping at the end of the ladder.
-            after = [s for s in ladder if (s[0] > width if step == "next" else s[0] < width)]
-            target = after[0] if after else ladder[0]
         niri.set_window_size(window["id"], *target)
-        log.info("window %d: %dpx wide -> %dx%d", window["id"], width, *target)
+        log.info("window %d: %dpx wide -> %dx%d", window["id"],
+                 window["layout"]["window_size"][0], *target)
     return 0
 
 
@@ -313,6 +350,12 @@ def main() -> int:
         metavar="NAME",
         help="an output whose workspaces are never followed (the desktops plugin's parking display)",
     )
+    parser.add_argument(
+        "--follow-tiled",
+        action="store_true",
+        help="follow a matched window even when it is not floating, i.e. give up the "
+             "tile-it-to-park-it escape hatch",
+    )
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
 
@@ -327,7 +370,7 @@ def main() -> int:
 
     try:
         patterns = [Pattern(json.loads(m)) for m in args.match]
-    except (ValueError, json.JSONDecodeError) as exc:
+    except ValueError as exc:
         log.error("bad --match: %s", exc)
         return 2
     if not patterns:
@@ -337,7 +380,13 @@ def main() -> int:
     niri = Niri(socket_path)
 
     if args.command == "resize":
-        sizes = sorted(tuple(int(n) for n in z.lower().split("x", 1)) for z in args.size)
+        sizes = []
+        for rung in args.size:
+            if not re.fullmatch(r"\d+x\d+", rung.lower()):
+                log.error("bad --size %r: rungs are WIDTHxHEIGHT, e.g. 640x360", rung)
+                return 2
+            sizes.append(tuple(int(n) for n in rung.lower().split("x", 1)))
+        sizes.sort()
         if not sizes and not re.fullmatch(r"\d+x\d+", args.step.lower()):
             log.error("resize needs --size rungs, or an explicit WIDTHxHEIGHT step")
             return 2
@@ -346,7 +395,7 @@ def main() -> int:
     for pattern in patterns:
         log.info("sticky: %s", pattern)
 
-    sticky = Sticky(niri, patterns, set(args.park_output))
+    sticky = Sticky(niri, patterns, set(args.park_output), not args.follow_tiled)
     sticky.run()
     # The stream only ends when niri does. Exit non-zero so systemd restarts us with the
     # next compositor rather than leaving the session without the daemon.

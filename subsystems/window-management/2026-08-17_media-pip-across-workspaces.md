@@ -267,8 +267,16 @@ Mechanism, which is deliberately stateless — the session's own state is the st
 5. On open, move a newly matched window to the currently focused workspace, so the first
    PiP of a session behaves like every later one.
 
-Options to expose: `enable`, `matchPatterns` (app-id + title pairs, defaulting to the Firefox
-PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
+Options to expose: `enable`, `matches` (app-id + title pairs, defaulting to both players),
+`sizes` (the resize ladder), `followTiled`, and `parkOutputs` (defaulting to `Virtual-1`,
+mirroring `niri-desktops`).
+
+**The escape hatch is the floating state itself.** Only floating windows are followed, so
+`Mod+Shift+Space` tiles the player and parks it on the lane it is on; floating it again
+resumes the following. That deliberately avoids a stickiness flag of our own, which would
+need somewhere to live, an IPC to toggle, and a way to stay in sync with a session that can
+close the window underneath it. `followTiled = true` gives up the hatch and follows a
+matched window whatever layout it is in.
 
 ## What it collides with on this machine
 
@@ -279,14 +287,33 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
   fixable with an `exemptStreamPatterns` entry, but Firefox publishes one stream name for
   the whole browser, so the exemption would hand back audio for every tab and quietly undo
   the isolation that module exists to provide. Leave both alone; note it as Q1.
-- **niri-desktops.** Switching desktops parks the whole lane set on Virtual-1, including
-  whichever lane holds the PiP. The daemon repairs that on the next `focused: true`
-  activation, in one call, because `Id` references cross outputs (point 4). What is unknown
-  is how the repair *looks* mid-switch; measure it against
-  `2026-08-10_niri-desktop-performance.md`'s switch numbers before calling this done.
+- **niri-desktops. UNTESTED, and this is the weakest claim in this document.** Switching
+  desktops parks the whole lane set on Virtual-1, including whichever lane holds the PiP.
+  The daemon *should* repair that on the next `focused: true` activation in one call,
+  because `Id` references cross outputs — but what was actually tested on 2026-08-17 was a
+  hand-driven cross-output move by id, not a real desktop switch. Nothing has yet watched
+  the plugin park a lane holding a player and pull it back. Do that first after the switch,
+  and measure how the repair looks mid-switch against
+  `2026-08-10_niri-desktop-performance.md`'s numbers.
 - **hide-spare-lane** and **workspace-layout**: nothing. Every move is by id, so neither the
   spare-lane filter nor a preset's reshuffle can misdirect it.
 - **Session recovery** is off, so no PiP is restored across a reboot. Correct for a video.
+
+## What is built but not yet proven
+
+Everything measured on 2026-08-17 was measured against a **hand-started binary with
+hand-passed arguments**. Two things therefore remain unproven and both resolve on the first
+`nixos-rebuild switch`:
+
+1. **The systemd unit has never run.** The rendered `ExecStart`, the
+   `PartOf`/`After=graphical-session.target` ordering and `Restart=on-failure` are all
+   unexercised. A user service that fails at login fails quietly, so check
+   `systemctl --user status sticky-windows` before assuming it works.
+2. **The desktop-switch recovery is inference** (see the niri-desktops note above).
+
+The Firefox pref is in the same position: `policies.Preferences` is written but no Firefox
+has read it yet, and the one behaviour it turns on (the player opening itself on a tab
+switch) is also the path where `open-focused false` has never been tested.
 
 ## Phases
 
@@ -319,9 +346,12 @@ PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
   available to suppress moves while it is open and settle once on close. Decide in M2.
 - ~~**R3 — floating position after a cross-output move.**~~ RESOLVED by M0: niri keeps
   floating positions per output and restored the player to the exact pixel on return.
-- **R4 — the title match breaks on a Firefox update.** It is one string in `omni.ja`. The
-  failure is silent and total: PiP opens tiled and never follows. Note the check
-  (`niri msg -j windows`) in the module header, exactly as the steam_app rule does.
+- **R4 — the title match breaks on a browser update, OR on a language change.** Both rules
+  are English strings the browsers take from their UI locale, and Firefox's comes from one
+  entry in `omni.ja`. Changing either browser's language breaks the match exactly as an
+  upstream rename would, and is likelier. The failure is silent and total: the player opens
+  tiled and never follows. The check (`niri msg -j windows`) is noted in the module header
+  and the option description, exactly as the steam_app rule does it.
 
 ## Open questions
 
