@@ -174,7 +174,7 @@
         # file manager rather than inside a security suite. Airlock keeps the security
         # posture and still shows its backup rows; the overlap is known and is the cheaper
         # half of the trade. Reasoning at the head of the module.
-        my.fileManagement.diskManager.enable = true;
+        my.storage.diskManager.enable = true;
 
         # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window

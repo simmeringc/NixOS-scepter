@@ -146,7 +146,6 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
-│   │   ├── file-management/   # dolphin.nix (the swappable browser) + disk-manager/ (the app)
 │   │   ├── input/             # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── power/             # my.power.* policy (performance, idle)
 │   │   ├── audio/             # pipewire + RNNoise denoised mic source
@@ -168,7 +167,9 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*.enable)
 │   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
 │   │   ├── security/          # sops + the Airlock suite (plans and outputs live in /security)
-│   │   └── storage/           # (planned) disko profiles, impermanence
+│   │   └── storage/           # the disks and what is on them; disko + impermanence planned
+│   │       ├── file-manager/  #   the swappable slot: dolphin.nix today, more beside it
+│   │       └── disk-manager/  #   health, encryption, backups, restore (app + plugin + CLI)
 │   │
 │   └── hosts/                 # thin composers: one file per machine
 │       ├── mkHost.nix         # flake.lib.mkHost: shared host wiring (HM, module imports)
@@ -1029,7 +1030,7 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     the `hdd1` repo.
   - `2026-08-16_storage-health-plan.md`: answering "is my data okay?" in one native place.
     **S0 to S3 all landed 2026-08-17, as the Disk Manager
-    (`modules/features/file-management/disk-manager/`), and not in the shape this plan
+    (`modules/features/storage/disk-manager/`), and not in the shape this plan
     specified.** Both sensors now exist (smartd here, btrfs scrub already in the vault
     module), and the surface is a fourth Quickshell application rather than an Airlock page
     — an override the plan records against its own argument, along with the answer to the

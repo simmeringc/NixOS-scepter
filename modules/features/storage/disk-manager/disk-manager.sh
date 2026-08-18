@@ -987,7 +987,7 @@ cmd_barstate() {
 
 cmd_gui() {
   command -v qs >/dev/null 2>&1 ||
-    die "quickshell (qs) not on PATH; is my.fileManagement.diskManager.enable wired and switched?"
+    die "quickshell (qs) not on PATH; is my.storage.diskManager.enable wired and switched?"
   if qs -c disk-manager list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if command -v niri >/dev/null 2>&1; then

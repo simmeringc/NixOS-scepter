@@ -1,19 +1,29 @@
-# Lives in file-management/ rather than desktop/ because the file BROWSER is swappable and
-# the concern is not. Dolphin has already replaced Thunar here once; the next swap should be
-# one file in this folder, not an edit that reaches across the desktop tree. What travels
-# with it is everything below that exists only to serve it - KIO, the thumbnailers, ark,
-# Baloo and its systemd unit - which is why they are inline in this file rather than
-# scattered.
+# Lives in storage/file-manager/ rather than desktop/ because the file BROWSER is swappable
+# and the concern is not. Dolphin has already replaced Thunar here once.
+#
+# THE FOLDER IS THE SLOT AND THIS FILE IS ONE CANDIDATE FOR IT. That is the browsers/ shape
+# (firefox.nix beside chrome.nix), not a folder wrapping a single file: more than one file
+# manager is expected to live here, and when a second arrives it is a new file beside this
+# one rather than an edit to it. Everything below that exists only to serve Dolphin - KIO,
+# the thumbnailers, ark, Baloo and its systemd unit - is inline in THIS file for that exact
+# reason. Nothing about the slot leaks into the folder, so removing this file removes
+# Dolphin completely and leaves the next candidate untouched.
+#
+# The corollary, for whoever adds the second one: anything genuinely shared between file
+# managers (the folder MIME pin, the Qt palette) does NOT belong in this folder. Both of
+# those already live in desktop/ and are named below.
 #
 # What deliberately did NOT come: desktop/qt.nix (it themes every Qt app on the machine,
 # not this one) and desktop/mime.nix (the folder-handler pin is a desktop-wide association
 # table that outlives whichever browser currently claims it). Both are named in the comment
-# below and neither is a dependency of Dolphin in the direction that matters.
+# below, neither is a dependency of Dolphin in the direction that matters, and both are
+# exactly the shared-between-candidates case described above.
 #
-# Its sibling in this folder is disk-manager/, and the pairing is not filing convenience:
+# Its sibling under storage/ is disk-manager/, and the pairing is not filing convenience:
 # the Disk Manager's whole restore path is `restic mount` handed to this file manager, per
 # the storage-health plan's "a file manager the operator already knows beats any restore UI
-# that would get written here".
+# that would get written here". A browsable disk and the thing that browses it are one
+# concern; `storage/` is where both of them live.
 #
 # Dolphin is the GUI file manager on niri. There is no programs.dolphin module, so this is
 # packages plus supporting daemons (the scaffold thunar.nix used). Thunar is gone: no

@@ -33,8 +33,15 @@
 #   - this module: options, /etc/disk-manager/config.json, smartd, and the two timers.
 #   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
 #   - plugin/, the Noctalia bar capsule.
-#   - dolphin.nix beside this folder: the file manager the Snapshots page hands its mount
-#     to, which is why the two live in one concern.
+#   - ../file-manager/, the swappable slot holding whichever file manager the Snapshots page
+#     hands its mount to (dolphin.nix today), which is why the two sit under one `storage/`
+#     rather than in two folders that would each have to explain the other.
+#
+# WHY `storage/` AND NOT `file-management/`, WHICH THIS WAS FOR ABOUT AN HOUR ON 2026-08-17:
+# file management describes half of what is here. SMART counters, LUKS state and a restic
+# repository are not file management, and the README had already reserved `storage/` for
+# disko and impermanence. Two disk-shaped folders at the same level was the actual mistake;
+# this is the one folder both of them, and those two when they land, belong in.
 #
 # WHY THE COLLECTOR IS A ROOT TIMER AND NOT A SHELL-OUT. smartctl, `btrfs scrub status` and
 # every restic repo need root; the app runs as the user. Every process the app spawns is an
@@ -56,7 +63,7 @@
       ...
     }:
     let
-      cfg = config.my.fileManagement.diskManager;
+      cfg = config.my.storage.diskManager;
       vault = config.my.services.mediaVault;
       restic = config.my.services.restic;
 
@@ -107,7 +114,7 @@
       };
     in
     {
-      options.my.fileManagement.diskManager = {
+      options.my.storage.diskManager = {
         enable = lib.mkEnableOption ''
           the Disk Manager: SMART, fill levels, the vault's LUKS and scrub state, restic
           job health, and a snapshot browser that hands its mount to the file manager
@@ -325,10 +332,10 @@
     }:
     let
       # Standard `or false` polarity for the standalone HM path (README.md §5.4).
-      enabled = (osConfig.my.fileManagement.diskManager.enable or false) && osConfig.my.roles.graphical;
+      enabled = (osConfig.my.storage.diskManager.enable or false) && osConfig.my.roles.graphical;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/file-management/disk-manager";
+      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/storage/disk-manager";
       appSrc = "${featureSrc}/app";
       pluginSrc = "${featureSrc}/plugin";
 

@@ -15,8 +15,9 @@ that got built. See "What was actually built" immediately after this._
 
 ## What was actually built (2026-08-17)
 
-**The Disk Manager**, `modules/features/file-management/disk-manager/`. Its own CLI, its own
-Quickshell window, its own bar capsule, sitting beside Dolphin in a `file-management/` folder.
+**The Disk Manager**, `modules/features/storage/disk-manager/`. Its own CLI, its own
+Quickshell window, its own bar capsule, sitting under `storage/` beside `file-manager/`,
+which is the swappable slot the restore path hands its mount to.
 Six pages: Overview, Disks, Vault, Backups, Snapshots, Tools.
 
 Three things this plan decided, and what happened to each:
@@ -231,7 +232,7 @@ silently fail; a button that does nothing is worse than no button.
 ## Phases
 
 **S0 (sensors) — LANDED 2026-08-17.** `services.smartd` ships with
-`modules/features/file-management/disk-manager/`, short test nightly and long test weekly,
+`modules/features/storage/disk-manager/`, short test nightly and long test weekly,
 with `wall` notifications. `services.btrfs.autoScrub` was already declared by
 `services/media-vault.nix`, scoped to that mount, and is deliberately NOT restated here: an
 unscoped second copy would start scrubbing the root disk once it becomes btrfs at Phase 3.

@@ -15,7 +15,7 @@ Qt does not have them. What would survive a rewrite in another toolkit is the ar
 There are four applications. **Airlock**
 (`modules/features/security/airlock/app/`) owns the security posture. **NixOS Manager**
 (`modules/features/base/nixos-manager/app/`) owns system composition and generations.
-**Disk Manager** (`modules/features/file-management/disk-manager/app/`) owns the disks and
+**Disk Manager** (`modules/features/storage/disk-manager/app/`) owns the disks and
 the copies of them: drive health, encryption, filesystems, backups, restore.
 **Workspace Layout** (`modules/features/desktop/niri/workspace-layout/app/`) observes
 and restores window layouts. They are separate programs with separate processes, separate
