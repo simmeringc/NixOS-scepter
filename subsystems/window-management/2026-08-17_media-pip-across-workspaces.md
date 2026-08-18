@@ -1,0 +1,254 @@
+# Media PiP across workspaces: a floating window that follows you
+
+_Snapshot: 2026-08-17. Status: PLANNED, no code. The want, in one line: the macOS
+picture-in-picture behaviour, where a YouTube video floats above the desktop and is on
+every Space rather than on the one you opened it from. Subject:
+`modules/features/desktop/niri/config.kdl` (the window rule),
+`modules/features/browsers/firefox.nix` (the PiP prefs), and a new
+`modules/features/desktop/niri/sticky-windows/` (the daemon). Everything below marked
+"verified" was read out of niri 26.04's own source or this machine's running session on
+2026-08-17._
+
+## The browser question, settled: Firefox, and Chrome adds nothing
+
+Firefox's PiP is a real window, not a canvas trick, and it is already matchable here:
+
+- Firefox 153.0.3 runs **native Wayland** on this machine (`MOZ_ENABLE_WAYLAND=1` in the
+  running process env), so the PiP player is an ordinary `xdg_toplevel` that niri sees and
+  can rule on. No Xwayland, no xwayland-satellite indirection.
+- Its app-id is `firefox` and its title is exactly **`Picture-in-Picture`**. That title is
+  static, not the video's: `browser/omni.ja` ships
+  `pictureinpicture-player-title = Picture-in-Picture` and `player.xhtml` carries
+  `<title data-l10n-id="pictureinpicture-player-title">`, with nothing overwriting
+  `document.title` afterwards. A title match is therefore stable across videos, sites and
+  restarts, which is what makes a window rule viable.
+
+Chrome would give one thing Firefox does not: the Document PiP API, i.e. a PiP window that
+can hold arbitrary page content rather than a bare video. Nothing in this want needs it, and
+paying for it means running the video in the browser that is here for WebHID and nothing
+else (`browsers/chrome.nix`). **Use Firefox.**
+
+What macOS actually gives that neither browser can: the window is on every Space. That is a
+compositor property, not a browser one, and it is the entire gap.
+
+## niri 26.04 has no sticky window, and the open PR is not worth carrying
+
+Verified against the running compositor and the v26.04 source:
+
+- No action. `niri msg action --help` has `toggle-window-floating`,
+  `move-window-to-floating`, `focus-floating` — nothing sticky, nothing pinned.
+- No window rule, and no IPC field. `niri msg -j windows` reports `is_floating` and no
+  `is_sticky`. (`is_sticky_obscured_under` in `src/niri.rs` is unrelated: it is the hit-test
+  for layer-shell surfaces sitting above the layout.)
+
+Upstream state, read 2026-08-17:
+
+- **Issue #932** "Pinned/sticky/show on all workspaces floating windows", open, 515
+  reactions. YaLTeR is actively designing it — his use-case collection post is 2026-06-25
+  and he was still working through mouse-transparency semantics on 2026-07-07. PiP is his
+  own use case number two, worded almost exactly as this document's ask.
+- **PR #3302** "Add `open-sticky` window rule for sticky floating windows across
+  workspaces", open since 2026-01-23, +1460/−145 across 28 files. Last touched 2026-04-17,
+  `mergeable_state: dirty` (conflicts with main), zero review comments, and the author's own
+  description says it was written with Codex assistance.
+
+So the feature is coming and its shape is not settled. **Do not carry #3302 as a patch.**
+This repo already carries three niri patches (`hide-spare-lane/`, `niri-desktops/`'s overview
+ring, `srgb-clamp/`), and each is small and surgical; a conflicted 28-file feature branch
+rebased on every nixpkgs bump is a different class of debt, for a feature whose upstream
+design may land differently anyway.
+
+## What niri does give us to build on
+
+All verified in v26.04 source:
+
+1. **Floating renders above tiling.** `Workspace::tiles_with_render_positions` returns
+   `floating.chain(scrolling)`. A floating PiP is above the work on its own workspace for
+   free.
+2. **But floating hides under a focused fullscreen window.**
+   `Workspace::is_floating_visible` — *"If the focus is on a fullscreen scrolling window,
+   hide the floating windows"* — unless the floating space is itself active or raised. Only
+   the layer-shell **overlay** layer survives a fullscreen window (`is_sticky_obscured_under`
+   tests `Layer::Overlay` before it ever consults `render_above_top_layer()`). This bounds
+   what any floating-window design can promise, and it is why option O3 exists below.
+3. **The event to key off:** `WorkspaceActivated { id, focused }`, where `focused: true`
+   documents itself as *"this is now the single focused workspace"*. Activations on a
+   non-focused output — which is what parking lanes on Virtual-1 produces — carry
+   `focused: false` and are exactly what we must ignore.
+4. **The move that works across outputs.** `MoveWindowToWorkspace { window_id, reference,
+   focus }` with `reference = {"Id": <workspace id>}`.
+   `Niri::find_output_and_workspace_index` resolves an `Id` to *that workspace's own output*
+   and index, and the by-id handler then calls `move_to_output(Some(window), output,
+   Some(index))` when the target output is not the active one. One call therefore does both
+   jobs: hop to the next lane, and pull the window back off Virtual-1 after a desktop switch.
+5. **The move keeps the window floating.** `Monitor::move_to_workspace` passes
+   `removed.is_floating` straight into `add_tile`.
+
+**The trap, and it decides the implementation language:** `niri msg` cannot express point 4.
+`impl FromStr for WorkspaceReferenceArg` parses any numeric argument as `Index`, never `Id`,
+and an `Index` resolves against the *window's own* output — the ambiguity already recorded in
+`niri-focus-app.nix` (measured 2026-08-16, DP-3 and Virtual-1 carry duplicate indices, so an
+index move off Virtual-1 lands on Virtual-1's own lane of that index). Named workspaces would
+dodge it, but this session names lanes `desk:1·5` at runtime and unnamed spare lanes have no
+name at all. **The daemon must speak the socket directly** (`$NIRI_SOCKET`, one JSON line,
+`{"Action":{"MoveWindowToWorkspace":{...}}}`) rather than shelling out to `niri msg`, which is
+the one way this differs from `fullscreen-focus.py`.
+
+## Options
+
+- **O1 — sticky-windows daemon.** Firefox's own PiP window, opened floating by a niri window
+  rule, plus a small user service that moves it to each newly focused workspace over the IPC
+  socket. Roughly 150 lines of Python in the shape `fullscreen-focus/` already established.
+- **O2 — wait for upstream `open-sticky`.** Zero code, unknown date, and nothing to watch in
+  the meantime.
+- **O3 — layer-shell overlay player.** `mpvpaper -l overlay` (nixpkgs has 1.8) or a Quickshell
+  overlay surface, fed a yt-dlp URL. This is the only design that is genuinely always visible,
+  including over a fullscreen game, because layer surfaces are per-output and not per-workspace
+  (point 2 above). It also stops being the browser: no account, no queue, no captions UI, no
+  SponsorBlock, and it needs its own control surface (mpv IPC socket plus binds) because a
+  wallpaper-shaped client takes no input.
+- **O4 — scratch lane plus a peek bind.** No code. Not the ask: it is checking in on a video,
+  not watching one while you work. YaLTeR's own framing in #932 draws the same line.
+
+## Decisions
+
+- **D1 — build O1 now, and delete it when upstream lands.** It keeps the browser as the
+  player, needs no patch, and the whole module becomes one `open-sticky true` line in
+  `config.kdl` the day niri ships it. Write that expectation into the module header so the
+  removal is obvious later.
+- **D2 — Firefox, not Chrome** (above).
+- **D3 — no O3 in v1.** Revisit only if "over a fullscreen game" turns out to be the real
+  want; it is a different subsystem's worth of work (a player, not a window rule).
+
+## The design
+
+### The window rule
+
+```kdl
+// Firefox's PiP player. Title is the match, not the app-id: every Firefox window shares
+// app-id "firefox", and the PiP player's title is a fixed string from player.xhtml
+// (pictureinpicture-player-title), never the video's name. Floating so it sits above the
+// lane's work; sticky-windows/ is what keeps it on the lane you are looking at.
+window-rule {
+    match app-id="^firefox$" title="^Picture-in-Picture$"
+    open-floating true
+    open-focused false
+    default-floating-position x=32 y=32 relative-to="bottom-right"
+}
+```
+
+No size rule on purpose: Firefox remembers its own PiP geometry per user and restores it,
+and a `default-window-height` here would fight that every time. Add one only if the restored
+size proves wrong.
+
+`open-focused false` matters more than it looks: without it, PiP-on-tab-switch (below) steals
+focus mid-typing.
+
+### The Firefox side
+
+`browsers/firefox.nix` is policy-only today (no declared HM profile), and it can stay that
+way: Firefox 153's `Policies` module allows the `Preferences` policy for any pref under a
+fixed prefix list, and `"media."` is in that list (`allowedPrefixes` in `browser/omni.ja`).
+So the prefs go in as `policies.Preferences` with no profile declaration and no `user.js`.
+
+The one that produces the macOS feel:
+
+- `media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled = true` — the
+  video pops itself into PiP when you switch away from its tab, rather than waiting for you
+  to click the toggle. This is the behaviour, not the window rule; without it you are still
+  reaching for a button.
+
+Worth setting at the same time, each a one-liner: `keyboard-controls.enabled` (space/arrows
+in the PiP window), `display-text-tracks.enabled` (captions survive the move), and a decision
+on `auto-close.enabled` (whether the PiP closes when the video ends).
+
+### The daemon: `modules/features/desktop/niri/sticky-windows/`
+
+Same two-file shape and packaging as `fullscreen-focus/`: `sticky-windows.nix` +
+`sticky-windows.py`, `pkgs.writers.writePython3Bin` so flake8 runs at build time,
+`writeShellApplication` to pin `niri` on PATH, nixos-class options read by a homeManager-class
+user service, gated on `my.desktop.environment == "niri"` and `NIRI_SOCKET`.
+
+Mechanism, which is deliberately stateless — the session's own state is the state:
+
+1. Open `$NIRI_SOCKET`, request the event stream, and keep a second short-lived connection
+   for actions.
+2. Maintain the sticky set from `WindowsChanged` / `WindowOpenedOrChanged` / `WindowClosed`:
+   every window whose app-id and title match the configured regexes. A set, not a single id,
+   because Firefox happily opens several PiP windows at once.
+3. On `WorkspaceActivated { id, focused: true }`, for each sticky window whose `workspace_id`
+   is not already `id`, send
+   `{"Action":{"MoveWindowToWorkspace":{"window_id":<w>,"reference":{"Id":<id>},"focus":false}}}`.
+   `focus: false` is what keeps the keyboard where you left it.
+4. Ignore `focused: false` entirely, and additionally skip any target workspace on the parking
+   output. Two independent guards against yanking the PiP onto the invisible Virtual-1.
+5. On open, move a newly matched window to the currently focused workspace, so the first
+   PiP of a session behaves like every later one.
+
+Options to expose: `enable`, `matchPatterns` (app-id + title pairs, defaulting to the Firefox
+PiP), and `parkOutput` (defaulting to `Virtual-1`, mirroring `niri-desktops`).
+
+## What it collides with on this machine
+
+- **fullscreen-focus.** Two independent mechanisms make a sticky PiP over a fullscreen game
+  a non-goal for v1: niri hides floating windows under a focused fullscreen window
+  (`is_floating_visible`), and the daemon mutes every stream that is not the focused
+  fullscreen window's, which is precisely what a background PiP is. The audio half is
+  fixable with an `exemptStreamPatterns` entry, but Firefox publishes one stream name for
+  the whole browser, so the exemption would hand back audio for every tab and quietly undo
+  the isolation that module exists to provide. Leave both alone; note it as Q1.
+- **niri-desktops.** Switching desktops parks the whole lane set on Virtual-1, including
+  whichever lane holds the PiP. The daemon repairs that on the next `focused: true`
+  activation, in one call, because `Id` references cross outputs (point 4). What is unknown
+  is how the repair *looks* mid-switch; measure it against
+  `2026-08-10_niri-desktop-performance.md`'s switch numbers before calling this done.
+- **hide-spare-lane** and **workspace-layout**: nothing. Every move is by id, so neither the
+  spare-lane filter nor a preset's reshuffle can misdirect it.
+- **Session recovery** is off, so no PiP is restored across a reboot. Correct for a video.
+
+## Phases
+
+- **M0 — spike, no code.** With a PiP open: confirm `niri msg -j windows` reports title
+  `Picture-in-Picture`; `niri msg action move-window-to-floating --id <w>`; then drive the
+  socket by hand with the JSON above while switching lanes. What M0 is really measuring is
+  whether the window *pops* into place after the switch animation and whether its floating
+  position survives the move. If it looks bad here, it will look bad forever, and O3 becomes
+  the honest answer.
+- **M1 — window rule + Firefox prefs.** Both declarative, both immediately useful on their
+  own: PiP opens floating, bottom-right, unfocused, and opens itself on tab switch. Still
+  per-workspace.
+- **M2 — the daemon.** The follow behaviour.
+- **M3 — optional bind.** `Mod+Shift+P` to add or drop the focused window from the sticky set
+  at runtime, i.e. make any window follow you, not only the PiP.
+- **M4 — deletion.** When niri ships `open-sticky`: delete the module, add the rule line,
+  keep this document as the record of why the daemon existed.
+
+## Risks
+
+- **R1 — the pop.** The move happens one IPC round trip after the workspace becomes active,
+  so the PiP arrives a frame or two late and animated. Cannot be pre-empted: there is no
+  "workspace is about to activate" event. M0 exists to find out whether this reads as
+  broken.
+- **R2 — the overview.** Walking lanes with the overview open fires an activation per lane;
+  the PiP would then chase the cursor around the overview. `OverviewOpenedOrClosed` is
+  available to suppress moves while it is open and settle once on close. Decide in M2.
+- **R3 — floating position after a cross-output move.** Virtual-1 and DP-3 differ in logical
+  size, so a PiP pulled back from the parking output may land clamped somewhere other than
+  where you left it. Only a desktop switch can trigger it.
+- **R4 — the title match breaks on a Firefox update.** It is one string in `omni.ja`. The
+  failure is silent and total: PiP opens tiled and never follows. Note the check
+  (`niri msg -j windows`) in the module header, exactly as the steam_app rule does.
+
+## Open questions
+
+- **Q1** — Is "PiP over a fullscreen game" part of the want, or was this only ever about
+  ordinary workspaces? It is the one answer that changes the design (O1 → O3).
+- **Q2** — Should the daemon be generic from day one (any matched window follows you:
+  a Zoom control strip, a webcam preview, a timer) or PiP-only until a second case turns up?
+  The mechanism is identical either way; only the default of `matchPatterns` differs.
+- **Q3** — `auto-close.enabled`: should the PiP vanish when the video ends, or stay as a
+  window you dismiss? macOS keeps it.
+
+## Next action
+
+M0, with the Firefox PiP that is already open, before writing any Nix.
