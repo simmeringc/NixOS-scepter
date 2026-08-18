@@ -14,7 +14,7 @@
 //
 // Inside binds{}, each section-header comment (a quoted category name marked with #, on its own
 // comment line) is read by the Noctalia keybind cheatsheet plugin
-// (desktop/niri/niri-keybind-cheatsheet.nix), which parses this file into a sectioned, searchable
+// (desktop/niri/noctalia-keybind-cheatsheet.nix), which parses this file into a sectioned, searchable
 // shortcut guide. They are plain comments to niri and group the binds that follow until the next
 // header. Each bind's label there is its hotkey-overlay-title, or its action name auto-formatted.
 
@@ -356,7 +356,7 @@ binds {
     Mod+D           allow-inhibiting=false { toggle-overview; }
     Mod+MouseMiddle { toggle-overview; }
 
-    // Keybind cheatsheet: the Noctalia plugin (desktop/niri/niri-keybind-cheatsheet.nix) parses
+    // Keybind cheatsheet: the Noctalia plugin (desktop/niri/noctalia-keybind-cheatsheet.nix) parses
     // this config into a sectioned, searchable guide. Fires the plugin's IPC handler (target
     // plugin:keybind-cheatsheet, function toggle); only works once the plugin is enabled in
     // Noctalia Settings -> Plugins.
