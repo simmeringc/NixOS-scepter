@@ -510,6 +510,7 @@ Item {
 
     var cmds = [];
     var idx = spare.idx;
+    var laneCount = 0;
     var toPark = []; // anchors, plus every lane of a desktop that is not the active one
     var activeLanes = []; // lanes that stay on the real output, in their recorded order
     var marks = ({}); // the scaffold set this restore creates
@@ -533,6 +534,7 @@ Item {
           continue;
         taken[nm] = true;
         cmds.push(["set-workspace-name", nm, "--workspace", String(idx++)]);
+        laneCount++;
         // Only lanes WE name are ever culled for being empty, so only those need the
         // exemption. A lane the user named ("thunderbird") already survives empty.
         if (laneLabel(nm) !== null)
@@ -569,8 +571,18 @@ Item {
     persist("activeDesktop", active);
     persist("scaffold", marks);
     switching = true;
-    if (!runSerial(cmds))
+    if (!runSerial(cmds)) {
       switching = false;
+      return;
+    }
+    // Say what came back, in the same voice as the parking-output verdicts above. Only
+    // when there was a shape worth rebuilding: the everyday single empty desktop would
+    // make this a login chime.
+    if (labels.length > 1 || laneCount > 0)
+      ToastService.showNotice("Desktops restored",
+                              "The shape is back, empty: "
+                              + labels.length + (labels.length === 1 ? " desktop, " : " desktops, ")
+                              + laneCount + (laneCount === 1 ? " lane." : " lanes."));
   }
 
   // A lane rebuilt empty by the restore above, still never used. The four places that

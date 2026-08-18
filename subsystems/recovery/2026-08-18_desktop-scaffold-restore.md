@@ -115,6 +115,9 @@ Expected: one `desk:<label>` per recorded desktop on the parking output, the act
 desktop's lanes on the real output in their recorded order, every one of them empty, and a
 single `batch:` log line containing the whole restore. The batch is logged in full
 (`Logger.i("NiriDesktops", "batch: ...")`), so a partial restore is readable after the fact.
+A toast ("Desktops restored — the shape is back, empty: N desktops, M lanes") is the
+on-screen half of the verdict, in the same voice as the parking-output toasts; it is
+suppressed for the trivial single-desktop-no-lanes case so it never becomes a login chime.
 
 Before that reboot, the settings file is the prediction: whatever `laneOrder` holds is
 exactly what will come back.
