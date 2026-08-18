@@ -255,3 +255,20 @@ DP-3 per session by the one remaining prep command. `output_name = DP-2`. The LG
 longer touched by streaming at all. The desktops plugin ignores the output (Main.qml
 `streamOutput`), and the end-to-end test is owed after the next reboot, which the forced
 connector rides.
+
+**Same day, later: a forced connector alone cannot carry the mode — a dummy plug is
+required.** Tested live before the reboot by runtime-forcing both free connectors via
+sysfs and pushing modes with `niri msg output ... custom-mode`. nvidia-drm rejected every
+mode above the no-EDID default 1024x768 with `DrmError(TestFailed(crtc))` — on DP-2 (crtc
+100) even 1280x800, and on HDMI-A-2 (crtc 119) the same at 3456x2234. The driver validates
+atomic commits against the sink: DP wants link training, HDMI above 340 MHz wants an SCDC
+handshake, and a bare connector answers neither. DP-1's 1024x768 parking mode only works
+because it *is* the no-EDID default, not because forced modes are honored — which means
+the `video=DP-2` cmdline mode is expected to fall back to 1024x768 at boot too, through
+the same validation. Software EDID injection (`drm.edid_firmware`) was considered and
+rejected: it caps near 1440p for the same SCDC reason. The decision is a **4K DP dummy
+plug seated in DP-2** (real EDID + link-training endpoints, the standard headless
+game-streaming fix, ~$10). Everything built stands unchanged; if the plug's EDID lacks
+3456x2234 exactly, a `custom-mode` will succeed once a live link makes the bandwidth
+check pass. Until the plug is seated, streaming means flipping `output_name` back to the
+DP-3 mirror.

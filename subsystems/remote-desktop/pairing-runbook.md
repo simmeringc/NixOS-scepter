@@ -60,7 +60,17 @@ grabber matches by output name first.
 the 5080, shaped 3456x2234 — the 16" MacBook Pro's full panel, notch rows included, so a
 session is 1:1 pixels with no letterboxing and never touches the LG. The physical notch
 occludes the streamed desktop's top-center strip (Noctalia's center bar widgets);
-accepted for the extra space. It is a separate
+accepted for the extra space.
+
+**DP-2 must have a 4K DP dummy plug seated in the physical port.** The forced connector
+alone comes up at 1024x768: nvidia-drm refuses any mode above the no-EDID default on a
+sinkless connector (DP has no link training to run, HDMI above 340 MHz has no SCDC sink
+to handshake — both verified refused live, design doc). The plug provides the EDID and
+link endpoints and the mode question evaporates. If the plug's own EDID tops out below
+3456x2234, add it at runtime: `niri msg output DP-2 custom-mode 3456x2234@60` — with a
+live link the bandwidth check passes. If DP-2 reads 1024x768 in `niri msg outputs`, the
+plug is missing or unseated; interim fallback is `output_name = DP-3` (mirror, with the
+bars and the scale dance). It is a separate
 desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
 right edge during a session. To mirror the LG instead (the pre-2026-08-18 behavior), set
