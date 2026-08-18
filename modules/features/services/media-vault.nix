@@ -118,6 +118,30 @@
           ${cfg.mapperName} UUID=${cfg.luksUuid} ${config.sops.secrets."vault/keyfile".path} luks,noauto,nofail
         '';
 
+        # Hide the LOCKED container from file managers, so the sidebar offers exactly one
+        # entry for this disk instead of two identically-named ones.
+        #
+        # Both layers carry the label `hdd-1`: the LUKS container got it from luksFormat
+        # and the btrfs filesystem from mkfs. Dolphin therefore listed `hdd-1` twice, which
+        # is not merely untidy. Clicking the locked one makes udisks prompt for the
+        # passphrase and mount the SAME disk a second time under /run/media, beside the
+        # systemd mount at ${cfg.mountPoint} — two doors into one room, with different
+        # mount options, and no way to tell them apart in the UI.
+        #
+        # Matched on the LUKS container's own filesystem UUID, which is a different value
+        # from the btrfs UUID inside it, so the unlocked volume stays visible and clickable.
+        # Never widen this to ID_FS_TYPE=="crypto_LUKS" alone: that would hide every
+        # encrypted volume ever attached to this machine, including ones we want offered.
+        #
+        # UDISKS_IGNORE is a udisks2 presentation flag ONLY. systemd-cryptsetup opens the
+        # device by UUID and never consults udisks, so the automatic unlock is untouched.
+        # Companion to security/hidden-disks.nix, which does the same thing per whole disk
+        # by serial; this is per partition, and lives here because the UUID it needs is
+        # already declared above.
+        services.udev.extraRules = ''
+          SUBSYSTEM=="block", ENV{ID_FS_UUID}=="${cfg.luksUuid}", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{UDISKS_IGNORE}="1"
+        '';
+
         fileSystems.${cfg.mountPoint} = {
           device = "/dev/mapper/${cfg.mapperName}";
           fsType = "btrfs";
