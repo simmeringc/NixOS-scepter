@@ -13,6 +13,7 @@ read (no root; these read the collector's file):
   disk-manager repos [--json]                   restic jobs: last run, result, next run
   disk-manager snapshots [--json]               the cached snapshot list
   disk-manager tools [--json]                   which disk utilities this machine has
+  disk-manager smart <device>                   the drive's full record (root; smartctl -x)
 
 collect (root; these are what the timers run):
   disk-manager collect [--quiet]                write /run/disk-manager/health.json
@@ -50,6 +51,7 @@ case "${1:-}" in
   repos) shift; cmd_repos "$@" ;;
   snapshots | snaps) shift; cmd_snapshots "$@" ;;
   tools) shift; cmd_tools "$@" ;;
+  smart) shift; cmd_smart "$@" ;;
   collect) shift; cmd_collect "$@" ;;
   browse) shift; cmd_browse "$@" ;;
   ls) shift; cmd_ls "$@" ;;

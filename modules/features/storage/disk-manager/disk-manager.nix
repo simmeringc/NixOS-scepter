@@ -180,7 +180,23 @@
       };
 
       config = lib.mkIf cfg.enable {
-        environment.systemPackages = [ disk-manager ];
+        # smartmontools and restic are here so the Tools page is not lying. Both are already
+        # in this system's closure (smartd runs one, services.restic the other) and both were
+        # reachable only from INSIDE the disk-manager wrapper, via runtimeInputs - so the
+        # page showed them present with a live button while `smartctl` in a terminal was
+        # command-not-found. Two fixes were needed and this is the second: the presence check
+        # now asks what the USER can run (user_has in disk-manager.sh), and these two are
+        # installed so the answer is yes.
+        #
+        # Same precedent as services/media-vault.nix, which installs cryptsetup and
+        # btrfs-progs system-wide because they are "wanted by hand" rather than because
+        # anything in the module needs them on PATH. A disk tool that tells you to open a
+        # terminal owes you the tool.
+        environment.systemPackages = [
+          disk-manager
+          pkgs.smartmontools
+          pkgs.restic
+        ];
 
         # Declared truth for the CLI, rendered from the options above so the tool and the
         # configuration cannot disagree. Same shape as /etc/airlock/config.json.

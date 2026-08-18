@@ -89,11 +89,23 @@ Item {
   // A cold bar starts before the collector's first run, so the first probe legitimately
   // finds nothing. Retry once a minute until something answers, rather than showing "not
   // checked" for five minutes on every login.
+  //
+  // BOUNDED, because the unbounded version was a slow leak. `running: generated === 0` with
+  // no cap means a machine whose collector never writes - a failed unit, a masked timer,
+  // smart.enable off - retries every sixty seconds for as long as the session lives, and
+  // every one of those is an execve record. The collector fires two minutes after boot and
+  // then quarter-hourly, so fifteen tries is already generous; past that it is not late, it
+  // is broken, and the five-minute poll will pick it up whenever it starts working.
+  property int coldTries: 0
+
   Timer {
     interval: 60 * 1000
     repeat: true
-    running: root.generated === 0
-    onTriggered: root.refresh()
+    running: root.generated === 0 && root.coldTries < 15
+    onTriggered: {
+      root.coldTries++;
+      root.refresh();
+    }
   }
 
   Component.onCompleted: refresh()

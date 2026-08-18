@@ -353,13 +353,18 @@ Singleton {
     });
   }
 
+  // The privileged tools open their MANUAL, not themselves. Running one of these blind
+  // needs a device argument and a decision, so the useful thing to hand someone is the page
+  // that says how. It also fixes what this used to do: `sudo <tool> --help | less`, which
+  // asked for a root password to print a help text - useless on its own terms, and worse
+  // than useless as a habit, because it teaches that the password prompt means nothing.
   function runTool(t) {
     if (t.kind === "gui")
       detach([t.bin]);
     else if (t.kind === "term")
       term(t.bin);
     else
-      term("sudo " + t.bin + " --help 2>&1 | less");
+      term("man " + t.bin + " 2>/dev/null || " + t.bin + " --help 2>&1 | less");
   }
 
   // ---- health -------------------------------------------------------------------------
@@ -374,9 +379,14 @@ Singleton {
     case "disks": {
       if (!disks || disks.length === 0)
         return "off";
-      var checked = disks.filter(d => d.smart && d.smart.available);
+      // A REAL VERDICT IS WHAT COUNTS AS CHECKED. Not merely `available`: a drive whose
+      // smart_status came back absent used to satisfy that flag with every attribute null,
+      // match no warning, and score green on the strength of having been asked and not
+      // answered. The CLI now reports that case as unavailable, and this is the second
+      // guard, because "asked and got nothing" must never be worth a green dot (§6).
+      var checked = disks.filter(d => d.smart && d.smart.available && (d.smart.verdict === "PASSED" || d.smart.verdict === "FAILED"));
       if (checked.length === 0)
-        return "off"; // the collector has not run as root yet
+        return "off"; // nothing has been read yet, or nothing would answer
       var worstD = "ok";
       for (var i = 0; i < checked.length; i++) {
         var s = checked[i].smart;

@@ -85,7 +85,7 @@ Flickable {
 
         KVRow {
           k: "Health verdict"
-          v: !diskCard.s.available ? (diskCard.s.reason || "not collected") : diskCard.s.verdict
+          v: diskCard.s.asleep ? "asleep — not woken to check it" : !diskCard.s.available ? (diskCard.s.reason || "not collected") : diskCard.s.verdict
           info: "disks.smart"
           vColor: !diskCard.s.available ? Theme.subtext : diskCard.s.verdict === "PASSED" ? Theme.good : diskCard.s.verdict === "FAILED" ? Theme.error : Theme.warn
           wrap: true
@@ -220,9 +220,13 @@ Flickable {
             disabledReason: "This drive has not reported SMART data, so there is nothing to ask it to test."
             onClicked: Store.selftest(diskCard.modelData.path, "long")
           }
+          // Through the CLI and through a terminal, not an output modal wrapped around a
+          // hand-built shell string. The record needs root, and a modal has nowhere to type
+          // a password; the string version also misreported a missing smartctl as a
+          // permissions problem.
           AButton {
             label: "Full report"
-            onClicked: Store.runOutput(["sh", "-c", "smartctl -x " + diskCard.modelData.path + " 2>&1 || echo 'smartctl needs root for the full report; run: sudo smartctl -x " + diskCard.modelData.path + "'"], "Everything " + diskCard.modelData.name + " will say about itself", "smartctl -x, the unabridged record this page summarises")
+            onClicked: Store.term("sudo disk-manager smart " + diskCard.modelData.path + " | less")
           }
         }
       }

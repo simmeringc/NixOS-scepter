@@ -35,7 +35,7 @@ Flickable {
     {
       key: "root",
       title: "Privileged",
-      blurb: "These need root. Every number this app shows about drive health, encryption and backups came from one of them, collected once every fifteen minutes so the window itself never needs privilege."
+      blurb: "These need root, so the button opens the manual rather than the tool: running one usefully takes a device argument and a decision. Every number this app shows about drive health, encryption and backups came from one of them, collected once every fifteen minutes so the window itself never needs privilege."
     }
   ]
 
@@ -136,7 +136,7 @@ Flickable {
               }
 
               AButton {
-                label: toolRow.modelData.kind === "gui" ? "Open" : "Terminal"
+                label: toolRow.modelData.kind === "gui" ? "Open" : toolRow.modelData.kind === "root" ? "Manual" : "Terminal"
                 compact: true
                 enabled_: toolRow.modelData.present
                 disabledReason: toolRow.modelData.name + " is not installed. This machine installs what it needs and nothing else, so that is usually a decision rather than an oversight. If you want it, it belongs in the configuration rather than installed by hand."

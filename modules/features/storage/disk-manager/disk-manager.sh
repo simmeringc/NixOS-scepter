@@ -59,6 +59,26 @@ die() {
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# Presence AS THE USER SEES IT, which is not what `have` answers. writeShellApplication
+# prepends runtimeInputs to PATH, so inside this script `have smartctl` is true while the
+# same command in the terminal this tool points people at is "command not found". The Tools
+# page asked the wrong question and confidently answered it: it showed smartctl and restic
+# with a green dot and a live button, neither of which the operator could run.
+#
+# Checking the profile directories directly is what makes the answer match the question.
+# These three are where a NixOS user's commands actually come from; a tool in none of them
+# is not runnable by hand no matter what this process can see.
+user_has() {
+  local t="$1" d who
+  who="${SUDO_USER:-${USER:-$(id -un 2>/dev/null || echo "")}}"
+  for d in /run/current-system/sw/bin \
+           "/etc/profiles/per-user/$who/bin" \
+           "${HOME:-/home/$who}/.nix-profile/bin"; do
+    [ -n "$d" ] && [ -x "$d/$t" ] && return 0
+  done
+  return 1
+}
+
 # Declared config, rendered from the nix options by disk-manager.nix so the tool and the
 # configuration cannot disagree. Same shape as /etc/airlock/config.json. Absent config is
 # not fatal: every reader below falls back to something correct for this machine, so the
@@ -92,9 +112,9 @@ is_root() { [ "$(id -u)" -eq 0 ]; }
 # fine".
 
 # Every physical block device with its geometry, plus SMART where the kernel and the drive
-# will give it. One lsblk for the tree and one smartctl per disk; there are three disks in
-# this machine, so this is four processes rather than the per-attribute shape that would be
-# twenty.
+# will give it. One lsblk for the tree and one smartctl per REAL disk (five on this machine
+# after the pseudo-device filter below), so this is six processes rather than the
+# per-attribute shape that would be twenty.
 #
 # ATA and NVMe report SMART completely differently and both are handled: an ATA drive has
 # the numbered attribute table (5/187/197/198, the four the plan names), an NVMe drive has
@@ -110,8 +130,10 @@ collect_disks() {
     return 0
   fi
 
-  # Loop devices, zram and the device-mapper nodes are not disks anyone can ask about the
-  # health of. `-d` already drops partitions; this drops the rest.
+  # `-d` drops partitions. It does NOT drop the pseudo-devices, and this loop's filter is
+  # what does: lsblk reports zram0 with TYPE=disk like any other, so without the name test
+  # below a RAM compression device appears on the Disks page as a 15 GB drive of unknown
+  # model that will never have health. Same for loop, md, dm- and optical.
   while IFS= read -r dev; do
     [ -n "$dev" ] || continue
     json='{"available":false,"reason":"smartctl not installed"}'
@@ -119,7 +141,13 @@ collect_disks() {
       # The exit status is a BITMASK, not a success flag: bit 0 is a parse error but bits
       # 3-7 are "the drive is failing", which is exactly the case we want reported rather
       # than swallowed. So never gate on it; read the JSON and let the verdict speak.
-      json="$(smartctl --json=c -i -H -A -l selftest "$dev" 2>/dev/null || true)"
+      # -n standby is why this does not spin a sleeping disk up. The vault's whole mount
+      # design (noauto + x-systemd.automount + noatime) exists to let the archive drive
+      # sleep until something reads it, and a SMART poll every fifteen minutes would have
+      # woken it 96 times a day and quietly cancelled that. With this flag smartctl reports
+      # the power mode and exits instead, which the parser below turns into an honest
+      # "asleep, not checked" rather than into data or into an error.
+      json="$(smartctl --json=c -n standby -i -H -A -l selftest "$dev" 2>/dev/null || true)"
       [ -n "$json" ] || json='{"available":false,"reason":"smartctl produced no output"}'
     elif have smartctl; then
       json='{"available":false,"reason":"needs root; run disk-manager collect as root"}'
@@ -139,6 +167,23 @@ collect_disks() {
               if ($s.available == false) then $s
               elif ($s.smart_support?.available == false) then
                 {available: false, reason: "the drive does not report SMART"}
+              # A drive asleep behind -n standby. Deliberately NOT an error and NOT data:
+              # the honest answer is that nothing was checked, because checking would have
+              # cost the spin-up the flag exists to avoid.
+              elif ($s.power_mode? // "" | ascii_downcase | test("standby|sleep")) then
+                {available: false, asleep: true,
+                 reason: "the drive is asleep; it was not woken to check it"}
+              # NO smart_status AT ALL is the case that used to grade green. It happens on a
+              # USB bridge without SAT, on a permission failure, and on anything smartctl
+              # cannot identify: every attribute comes back null, nothing matches a warning,
+              # and the disk scored "ok" on the strength of having been asked and not
+              # answered. That is the false green §6 exists to forbid, so it is now "off"
+              # and it says which of those went wrong.
+              elif ($s.smart_status == null) then
+                {available: false,
+                 reason: (("smartctl could not read this device: "
+                           + (($s.smartctl?.messages? // []) | map(.string) | join("; ")))
+                          | if endswith(": ") then . + "no reason given" else . end)}
               else {
                 available: true,
                 enabled: ($s.smart_support?.enabled // true),
@@ -183,7 +228,10 @@ collect_disks() {
             )
           }]' 2>/dev/null || printf '%s' "$disks")"
   done <<EOF
-$(printf '%s' "$tree" | jq -r '.blockdevices // [] | .[] | select(.type == "disk") | .path' 2>/dev/null || true)
+$(printf '%s' "$tree" | jq -r '.blockdevices // [] | .[]
+     | select(.type == "disk")
+     | select(.name | test("^(zram|loop|ram|md|dm-|sr|fd)[0-9]*$") | not)
+     | .path' 2>/dev/null || true)
 EOF
 
   printf '{"available":true,"list":%s}' "$disks"
@@ -191,14 +239,37 @@ EOF
 
 # Every mounted filesystem worth showing, with its fill level. No root needed, so this is
 # the one section that is also correct when the collector has never run.
+#
+# findmnt EMITS JSON, WHICH IS THE ENTIRE REASON IT IS USED HERE INSTEAD OF df. The first
+# version of this parsed `df --output=` positionally in awk, which works right up until a
+# mount point contains a space - and then the fields shift, the hand-built JSON is
+# malformed, and jq drops not that one row but the WHOLE list. A removable drive labelled
+# "My Passport" mounts at /run/media/simmeringc/My Passport and does exactly that. Asking a
+# tool that already speaks JSON removes the failure mode rather than guarding it.
+#
+# -l is list mode: the default is a tree, which nests every mount under its parent and would
+# hide /boot and the vault inside "/" instead of listing them. --real drops the pseudo
+# filesystems, and the source test drops bind mounts of the store and anything not backed by
+# a block device.
 collect_usage() {
   local out
-  out="$(df -B1 --output=source,target,fstype,size,used,avail 2>/dev/null |
-    tail -n +2 |
-    awk '$3 !~ /^(tmpfs|devtmpfs|efivarfs|squashfs|overlay|ramfs|fuse.portal|autofs)$/ && $1 ~ /^\/dev\// {
-           printf "{\"source\":\"%s\",\"mount\":\"%s\",\"fstype\":\"%s\",\"size\":%s,\"used\":%s,\"avail\":%s}\n",
-                  $1, $2, $3, $4, $5, $6 }' |
-    jq -s -c '.' 2>/dev/null || true)"
+  out="$(findmnt -J -l -b --real -o SOURCE,TARGET,FSTYPE,SIZE,USED,AVAIL 2>/dev/null |
+    jq -c '[(.filesystems // [])[]
+            | select(.source // "" | startswith("/dev/"))
+            | select(.size != null)
+            # findmnt marks a subtree mount by suffixing the device with the path inside it:
+            # /dev/nvme0n1p2[/nix/store]. Stripping that gives the DEVICE, which is what the
+            # dedupe below needs and what the Disks page joins against.
+            | {source: (.source | sub("\\[.*\\]$"; "")), mount: .target, fstype: .fstype,
+               size: .size, used: .used, avail: .avail}]
+           # ONE ROW PER DEVICE, keeping the shortest mount point. /nix/store is a bind of a
+           # directory on the root filesystem, so it reports the same device with the same
+           # size, used and free as "/" - two rows, identical numbers, one disk. Listing both
+           # makes the machine look like it has more filesystems than it does and double
+           # counts the space. The vault survives this because its subvolume is the only
+           # mount of /dev/mapper/hdd1, which is exactly the distinction: a second mount of
+           # an already-listed device is a view, a sole mount is a filesystem.
+           | group_by(.source) | map(min_by(.mount | length)) | sort_by(.mount)' 2>/dev/null || true)"
   [ -n "$out" ] || out='[]'
   printf '%s' "$out"
 }
@@ -246,7 +317,11 @@ collect_vault() {
   # "no stats available" is what a filesystem that has never been scrubbed says, and it is
   # reported as such rather than as zero errors, because zero errors from a scrub that never
   # ran is exactly the false green §6 forbids.
-  if [ "$mounted" = true ] && have btrfs && is_root; then
+  # NO is_root GATE, deliberately: `btrfs scrub status` answers fine as an ordinary user,
+  # verified on this machine. It was gated anyway in the first version, which cost the Vault
+  # page its scrub history on every read before the first collection and explained the gap
+  # with "needs root", which was simply untrue.
+  if [ "$mounted" = true ] && have btrfs; then
     local raw state started duration corrected uncorrectable unverified
     raw="$(btrfs scrub status -R "$mount" 2>/dev/null || true)"
     if [ -z "$raw" ]; then
@@ -274,8 +349,8 @@ collect_vault() {
     fi
   elif [ "$mounted" != true ]; then
     scrub='{"available":false,"reason":"the vault is not mounted, so there is nothing to scrub"}'
-  elif ! is_root; then
-    scrub='{"available":false,"reason":"needs root; run disk-manager collect as root"}'
+  else
+    scrub='{"available":false,"reason":"btrfs-progs is not available to read the scrub log"}'
   fi
 
   jq -n -c \
@@ -517,7 +592,7 @@ cmd_tools() {
     [ -n "$name" ] || continue
     out="$(printf '%s' "$out" | jq -c \
       --arg name "$name" --arg bin "$bin" --arg kind "$kind" --arg desc "$desc" \
-      --argjson present "$(have "$bin" && echo true || echo false)" \
+      --argjson present "$(user_has "$bin" && echo true || echo false)" \
       '. + [{name:$name, bin:$bin, kind:$kind, desc:$desc, present:$present}]' 2>/dev/null || printf '%s' "$out")"
   done <<'EOF'
 Filelight|filelight|gui|Sunburst map of what is eating a disk. Click a ring to descend, delete from inside.
@@ -911,6 +986,19 @@ cmd_lock() {
   echo "(Reading that path unlocks it automatically; that is the automount doing its job.)"
 }
 
+# The drive's unabridged record. Exists as a subcommand so the Disks page can offer it
+# without assembling a shell string around a device path, which is the rule Store.qml states
+# and the page was quietly breaking.
+cmd_smart() {
+  local dev="${1:-}"
+  [ -n "$dev" ] || die "usage: disk-manager smart <device>"
+  have smartctl || die "smartmontools is not installed"
+  is_root || die "reading the full record needs root. Try: sudo disk-manager smart $dev"
+  # -x is everything the drive will say. No -n here on purpose: this is an explicit request
+  # from a human who is looking at the screen, so waking the disk is what was asked for.
+  smartctl -x "$dev"
+}
+
 # ----------------------------------------------------------------- bar -----------------
 
 # One small object for the Noctalia capsule: the worst state across every disk and job,
@@ -924,7 +1012,17 @@ cmd_lock() {
 # scrubbed reports as unscrubbed rather than as zero errors. Green here has to mean
 # something was actually checked.
 cmd_barstate() {
-  health_json | jq -c '
+  # READS THE FILE DIRECTLY AND STOPS THERE WHEN IT IS ABSENT. It deliberately does NOT go
+  # through health_json, whose fallback runs every collector unprivileged - measured at 43
+  # execve. The bar polls this on a timer and retries while nothing has answered, so routing
+  # the cold case through that fallback meant a machine whose collector was broken paid tens
+  # of thousands of execve a day, forever, into the flight recorder, while showing nothing
+  # but a dim icon. The bar needs one glyph; "off" is the whole answer and costs two forks.
+  if [ ! -r "$HEALTH" ]; then
+    printf '{"state":"off","generated":null,"disks":0,"failing":[],"vault":"","lines":[],"reason":"no drive has been checked yet"}\n'
+    return 0
+  fi
+  cat "$HEALTH" | jq -c '
     def pct(u; s): if (s // 0) > 0 then (u / s * 100) else 0 end;
 
     (.generated) as $gen

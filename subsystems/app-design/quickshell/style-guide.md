@@ -251,6 +251,15 @@ Add a watchdog. Every refresh path guards on `running`, so a collector wedged on
 daemon freezes the window silently. Compare `Date.now()` against the last full refresh and
 put a sentence in the error bar.
 
+**Bound every retry, and make the not-ready path cheap.** A "keep trying until the data
+arrives" timer with no cap is an unbounded execve source the moment the thing it waits for is
+broken rather than slow, and it fails silently — the widget just stays dim. Disk Manager's bar
+capsule retried a cold read every 60s forever, and its cold read was the *expensive* one,
+because it fell through to a fallback that ran every collector unprivileged: 43 execve a
+minute, indefinitely, on a machine whose collector had failed. Both halves were wrong. Cap the
+attempts, and make the answer for "nothing has been collected yet" a constant rather than a
+computation — a bar widget needs one glyph, not a snapshot.
+
 ### Failing honestly
 
 Each JSON section is independently failsafe: it can never emit invalid JSON, because one
@@ -395,3 +404,13 @@ The pattern, from `airlock.nix`:
 Runtime dependencies go in `runtimeInputs`. Things resolved from the ambient PATH on purpose
 (sudo, `nixos-rebuild`, the user's `claude`) are documented as such in the module header,
 with the degradation named.
+
+**`runtimeInputs` makes a tool visible to the CLI and to nobody else, so never answer "is this
+installed?" with `command -v`.** `writeShellApplication` prepends those inputs to PATH, so
+inside the script every one of them resolves; in the terminal the same tool tells the operator
+to open, half of them do not exist. Disk Manager's Tools page listed smartctl and restic with a
+green dot and a live button on exactly that mistake — both were in `runtimeInputs` and neither
+was in `environment.systemPackages`. Check the profile directories the user actually resolves
+from (`/run/current-system/sw/bin`, `/etc/profiles/per-user/$USER/bin`, `~/.nix-profile/bin`),
+and if the application tells someone to run a tool by hand, install it: `media-vault.nix`
+installs cryptsetup and btrfs-progs for that reason alone.
