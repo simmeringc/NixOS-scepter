@@ -1,9 +1,11 @@
 # 2026-08-17_first-backup-log.md: the day the backups started
 
-_Snapshot: 2026-08-17. Status: Phase 0 and Phase 1 of `2026-08-08_backup-encryption-plan.md`
-LANDED; the `ssd1` repository exists and the first upload is running. **The test-restore has
-not happened yet, so this is still an upload rather than a backup.** Written as a record of
-what was done and, more usefully, of the four things that went wrong, three of which the
+_Snapshot: 2026-08-17. Status: **Phase 0 and Phase 1 COMPLETE, and the restore test
+passed.** The `ssd1` repository holds 191,374 files and 89.056 GiB, and two files pulled
+back out of B2 were sha256-identical to the originals. That sentence is the whole point of
+the day: this is a backup, not an upload. Vault M1 and M2 landed the same evening, so the
+4 TB disk is encrypted, mounted and self-unlocking, though still empty. Written as a record
+of what was done and, more usefully, of the four things that went wrong, three of which the
 plan documents would have led the next reader straight into._
 
 ## What landed
@@ -116,11 +118,53 @@ inactive, so the exception was being paid for a dashboard that was not running. 
 S3 of the storage-health plan ahead of its stated ordering; the justification, which does
 not generalize, is recorded there.
 
+## The restore test, which is the only line that matters
+
+Ran 20:0x, against snapshot `bbc02c00`, into a scratch directory:
+
+```
+Restored 6 / 2 files/dirs (139.765 KiB) in 0:00
+IDENTICAL  Screenshot from 2026-07-05 01-11-08.png  (140543 bytes)
+IDENTICAL  .bash_history                            (2576 bytes)
+```
+
+A binary and a text file, both sha256-identical to the originals. Everything else on this
+page was preparation for that.
+
+Two numbers worth keeping beside it. **The first run took 2h51m; the next took 21 seconds**
+for the same 89 GiB, because restic only sends changed chunks. And **compression is 1.44x**,
+saving 30.6%, which is why the repo is smaller than the source.
+
+Also verified against the snapshot rather than the config: `restic ls latest | grep cliphist`
+returns **0 entries**. The clipboard exclusion is real, not just declared.
+
+## What the same evening also landed
+
+**Vault M1 and M2.** The WD 4 TB was wiped, LUKS2-formatted, given a btrfs filesystem
+labelled `hdd-1`, and its header backed up before a single byte of data existed. Then made
+declarative: a crypttab entry, a sops keyfile in slot 1, and an automount, so it unlocks
+without a passphrase and stays asleep until something reads it.
+
+It moved from `/vault` to **`/mnt/hdd-1`** a few hours later, along with the subvolume
+(`@vault` → `@hdd1`) and the mapper (`vault` → `hdd1`). Free only because the disk was still
+empty. `/mnt` is the conventional home for attached drives, and the rename finished the
+naming job: the label, the path and the bucket now all say the same word.
+
+**Absent-disk safety was proven structurally rather than by unplugging**, because it is an
+internal SATA disk. `vault.mount` has an empty `RequiredBy` and `WantedBy`,
+`systemd-cryptsetup@hdd1.service` is not pulled in by `cryptsetup.target`, and
+`local-fs.target` lists only the automount, under `Wants`. Nothing on the boot path touches
+the disk. When it is absent the costs are a ~10s stall then an error on any access, and a
+failed monthly scrub. **This changes at M4:** restic fails a job whose path is missing, so
+setting `hdd1Path` turns an absent disk into a failed nightly unit, which is correct but new.
+
 ## What is still owed
 
-1. **The test-restore.** Nothing else on this page counts until it passes.
-2. **The repo password into Bitwarden.** It currently exists in one place: a sops file whose
+1. **The repo password into Bitwarden.** It currently exists in one place: a sops file whose
    age key sits in plaintext on an unencrypted disk.
+2. **The LUKS header backup off this machine.** 16 MiB at
+   `~/luks-header-hdd-1_2026-08-17.img`, currently living only on the disk it protects
+   against. Useless without the passphrase, so it is safe to store anywhere.
 3. **The B2 master key is compromised** and rotation is deferred by decision, to be done as
    a deliberate rehearsal along with the age key. See the endpoint plan.
 4. **Prune still runs hourly on this machine**, where the endpoint plan says quarterly and by

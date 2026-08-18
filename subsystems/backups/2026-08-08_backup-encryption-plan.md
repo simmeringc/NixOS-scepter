@@ -44,7 +44,7 @@ large finished thing was not video.
 | What | still changing: notes, docs, code, photos, live projects | finished: media, archives, any file type |
 | Primary copy | NVMe (SSD) | the media vault disk (LUKS + btrfs) |
 | Cloud role | backup, restic snapshots | backup, restic snapshots |
-| Local access | normal files | `~/media`, a symlink into `/vault/media` |
+| Local access | normal files | `/mnt/hdd-1` directly. **No home symlink** |
 | Version history | 90 days, last week hour by hour | **every snapshot, forever, never pruned** |
 | Repository | `s3:<endpoint>/simmeringc-ssd1` | `s3:<endpoint>/simmeringc-hdd1` |
 
@@ -230,7 +230,7 @@ model was written around a machine that travels; it does not.
 
 - NVMe (`nvme0n1`): Tier 1 primary. Today **ext4 and unencrypted**: LUKS arrives with the
   Phase 3 reinstall, and until then the age key sits in the clear on this disk.
-- 4 TB WD Blue on SATA: the Tier 2 primary, LUKS + btrfs at `/vault`. Details, phases and
+- 4 TB WD Blue on SATA: the Tier 2 primary, LUKS + btrfs at `/mnt/hdd-1`. Details, phases and
   hardware constraints in `2026-08-16_media-vault-plan.md`. It is SMR, which forbids a
   restic *repository* on the disk; the repo lives in B2, so this is satisfied.
 - T7 Shield, 1.5 TB used: exFAT, unencrypted, and a portable drive is the thing most

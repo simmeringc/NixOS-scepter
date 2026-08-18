@@ -1,23 +1,24 @@
 # 2026-08-16_media-vault-plan.md: the local media vault
 
-_Snapshot: 2026-08-16. Status: PLANNED. No code, and nothing written to the disk. Amends
-the Tier 2 direction in `2026-08-08_backup-encryption-plan.md`: the media library becomes
-local-first on an encrypted disk, with B2 as its copy rather than its home. Tier 1 is
-untouched. The stack is settled: LUKS2 + btrfs, with VeraCrypt over exFAT considered and
-rejected (see the alternatives). Backed up by **restic**, not rclone: this document
-specified `rclone sync` in its first draft and reversed the same day, once it was clear the
-vault had removed the only job rclone did that restic cannot. rclone is gone from the config
-entirely. The one open item is the `media` vs `library` naming, due at M2. Next action: M1,
-which is destructive and wants the operator present._
+_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 is next and is the whole
+remaining job.** The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted at `/mnt/hdd-1`,
+unlocking itself from a sops keyfile, and **empty**. Amends the Tier 2 direction in
+`2026-08-08_backup-encryption-plan.md`: the media library becomes local-first on an
+encrypted disk, with B2 as its copy rather than its home. Tier 1 is untouched. The stack is
+settled: LUKS2 + btrfs, with VeraCrypt over exFAT considered and rejected (see the
+alternatives). Backed up by **restic**, not rclone: this document specified `rclone sync` in
+its first draft and reversed the same day, once it was clear the vault had removed the only
+job rclone did that restic cannot. rclone is gone from the config entirely._
 
-_**Amended 2026-08-17: M4's external dependency is gone.** The 08-08 Phase 0 landed, so the
-`simmeringc-hdd1` bucket and its delete-less scoped key already exist and are already in
-sops at `restic/b2-env-hdd1`. Nothing outside this document blocks the vault any more; M1
-through M4 are now purely local work. Two corrections that follow from that day: the
-repositories are addressed over B2's **S3-compatible API** rather than restic's native `b2:`
-backend (the native one refuses the current key format — see the 08-08 plan's Tools), and
-the `hdd1` bucket did **not** end up without a lifecycle rule, which matters at "What backs
-it up" below._
+_**Amended 2026-08-17, four times, and the disk now exists.** (1) M4's external dependency is
+gone: the 08-08 Phase 0 landed, so the `simmeringc-hdd1` bucket and its delete-less scoped
+key already exist in sops at `restic/b2-env-hdd1`. Nothing outside this document blocks the
+vault. (2) The repositories are addressed over B2's **S3-compatible API** rather than
+restic's native `b2:` backend, which refuses the current key format — see the 08-08 plan's
+Tools. (3) The `hdd1` bucket did **not** end up without a lifecycle rule; both carry 90 days,
+which matters at "What backs it up" below. (4) The `media` vs `library` naming question was
+answered by neither: the mount is named after the disk, and there is no home symlink at all.
+See "Where it mounts". The build itself is written up in `2026-08-17_first-backup-log.md`._
 
 ## What it holds
 
@@ -104,7 +105,7 @@ answers to that row are the offsite copy (M4) and the header backup, not encrypt
 
 ## The stack
 
-GPT → one partition → LUKS2 → btrfs → `/vault`.
+GPT → one partition → LUKS2 → btrfs → `/mnt/hdd-1`.
 
 Two independent layers rather than one encrypting filesystem, which is the normal Linux
 arrangement and is load-bearing here. LUKS operates on blocks and does not know files
@@ -209,25 +210,43 @@ must not reach the desktop; this one is meant to be used from it.
 
 ## Where it mounts
 
-`/vault`, with the library under it and a symlink from the home directory pointing at it.
+**`/mnt/hdd-1`, and no symlink anywhere. Settled 2026-08-17.**
 
-**A symlink, never a bind mount.** restic stores a symlink rather than following it, so
-the library stays out of the `ssd1` repo. This was belt-and-braces when `restic.nix` also
-excluded `~/media` by path. It is not any more: on 2026-08-16 the `ssd1` job's exclude list
-was emptied by decision, so every path under `/home` is backed up with nothing skipped.
-The symlink is now the **only** thing standing between this design and 4 TB of library
-being uploaded into the restic repo and billed a second time.
+The naming question this section used to pose — `media` or `library` — was answered by
+neither. The mount is named after the **disk**, so the filesystem label, the path, and the
+B2 bucket all say `hdd-1` and nothing has to be translated in the operator's head. Under
+`/mnt` because that is where attached drives conventionally live, and because a name at the
+root of the tree reads as "a folder on the SSD" to anyone who has not internalised that `/`
+IS the SSD's mount point.
 
-Convert it to a bind mount and that happens silently, on the next hourly run, with no
-error. Anyone touching this: the guard is the symlink. `restic.nix` carries the same
-warning at both the exclude list and the header.
+It was `/vault` for about four hours after M1, then moved along with the subvolume
+(`@vault` → `@hdd1`) and the device-mapper node (`vault` → `hdd1`). Free only because the
+disk was still empty, which is the same argument this plan makes about M1 itself.
 
-**Open decision, settle at M2: `media` or `library`.** `~/media` is the name the 08-08 plan
-reserved. It is now wrong, because the drive holds any finished file type rather than
-video. The rename got cheaper on 2026-08-16, not more expensive: `rclone-media.nix` was
-deleted and the restic exclude list was emptied, so nothing references the path by name any
-more. It is now a choice of what to call the symlink and the mount, made once, before M4
-uploads anything under either name. Recommendation: `library`.
+**The home symlink is gone from the design, not merely unbuilt.** The paragraphs this
+section used to carry were a long warning about it: `~/media` had to be a symlink and never
+a bind mount, because restic stores a symlink rather than following it, and the `ssd1` job
+takes everything under `/home` with nothing excluded by path. A bind mount there would push
+4 TB into the wrong repo silently, on the next hourly run, with no error, and bill it twice.
+
+That was the only guard, and it guarded a convenience. Dropping the shortcut drops the
+hazard: the drive is reached at `/mnt/hdd-1` or from the file manager's sidebar, both of
+which are outside `/home` and therefore outside the `ssd1` job entirely. Verified against
+the snapshot rather than the config on 2026-08-17: `restic ls latest` reports the repository
+contains `/home` and `/srv`, and **zero paths beginning `/mnt`**.
+
+Anyone reintroducing a shortcut into the home directory is reintroducing the trap. Do not.
+
+**One name deliberately breaks the pattern.** The device-mapper node is `hdd1`, without the
+dash, because systemd escapes dashes in unit instance names: `hdd-1` produces
+`systemd-cryptsetup@hdd\x2d1.service`, and that escape then has to survive being written
+into fstab and parsed back out. It is invisible plumbing, it is commented at its option, and
+it must not be "fixed" to match the others.
+
+A `/mnt/ssd-1.txt` placeholder sits beside the mount so the directory lists one entry per
+drive and the SSD's absence reads as an explanation rather than an omission. It describes
+the drive tree and nothing else on purpose: anything that changes when the backup config
+changes would rot there unnoticed.
 
 ## Health
 
@@ -236,7 +255,7 @@ makes their output visible, are planned in `2026-08-16_storage-health-plan.md`; 
 listed here because they are properties of this disk, and there because nothing currently
 watches any disk at all.
 
-- **`services.btrfs.autoScrub`**, monthly, scoped to `/vault`. This is what turns
+- **`services.btrfs.autoScrub`**, monthly, scoped to `/mnt/hdd-1`. This is what turns
   checksums into knowledge. A scrub that finds nothing is the report.
 - **`services.smartd`**. This is the only spinning disk in the machine and the only one
   with a mechanical failure mode, and nothing currently watches it. It should be running
@@ -347,21 +366,70 @@ for doing it before the migration rather than after.
 **M0 (confirm):** verify nothing on the disk is wanted. Already true as of this snapshot:
 217 MB of NTFS metadata and two empty Windows folders.
 
-**M1 (format, destructive, operator present):** wipe the GPT, one partition, `luksFormat`
-(LUKS2, argon2id), passphrase into Bitwarden, `mkfs.btrfs`, create the subvolume. Then
-immediately `luksHeaderBackup`, stored beside the age key. Nothing proceeds until that
-backup exists. Also write a Linux live USB and put it in a drawer: it is the entire
-mitigation for the Linux-only limit above, and the moment to make one is before it is
-needed rather than after.
+**M1 (format, destructive, operator present) — LANDED 2026-08-17.** GPT wiped, one
+partition, `luksFormat` (LUKS2, argon2id), passphrase into Bitwarden, `mkfs.btrfs -m dup`,
+subvolume created. `luksHeaderBackup` ran immediately, before any data existed: 16 MiB at
+`~/luks-header-hdd-1_2026-08-17.img`, mode 600. The script refused to continue if that file
+were missing or under 1 MB, because it is the one step here that is unrecoverable when
+skipped.
 
-**M2 (declare):** `modules/features/services/media-vault.nix` exposing
-`my.services.mediaVault.*`: the sops keyfile secret, the crypttab entry, the `fileSystems`
-entry, and the scrub timer, with `smartd` alongside. Host toggle in
-`modules/hosts/nixos.nix`. Verify by rebooting twice, once with the disk attached and once
-with it detached; the detached boot is what catches a missing `nofail`.
+Every device reference was by serial (`/dev/disk/by-id/ata-...WD-WX22DB02ZKED`), never
+`/dev/sdX`, with an assertion on the serial, the size, and an explicit refusal if the path
+resolved to the T7 or to an NVMe. Kernel letters are enumeration order and `/dev/sdb` held
+the only copy of 1.5 TB.
 
-**M3 (fill):** the 08-08 Phase 2 migration, redirected. Finished files land on the vault
-instead of being uploaded to a bucket, and arrive through `airlock ingest`.
+**Two items from this phase are still open:** the header backup has no copy off this
+machine, and no Linux live USB has been made. That USB is the entire mitigation for the
+Linux-only limit above, and the moment to make one is before it is needed.
+
+**M2 (declare) — LANDED 2026-08-17** (`c61ade9`, moved to `/mnt` in `ec39958`).
+`modules/features/services/media-vault.nix` exposing `my.services.mediaVault.*`: the sops
+keyfile secret in LUKS slot 1, the crypttab entry, the `fileSystems` entry, the scrub timer,
+and a udev rule hiding the locked container from file managers so the sidebar shows one
+entry rather than two identically-labelled ones.
+
+`smartd` did **not** ship with it. It watches every disk in the machine rather than this
+one, so it belongs to the storage-health plan's S0, and it is still not enabled.
+
+**The two-reboot verification has not happened.** It was replaced by a structural argument,
+because the operator cannot unplug an internal SATA disk without opening the case:
+`vault.mount` has an empty `RequiredBy` and `WantedBy`, `systemd-cryptsetup@hdd1.service` is
+not pulled in by `cryptsetup.target`, and `local-fs.target` lists only the automount, under
+`Wants` rather than `Requires`. Nothing on the boot path touches the disk, so an absent one
+cannot hang or fail boot. That is stronger evidence than one successful reboot, but it is
+evidence about what systemd *will* do; the reboot itself is still owed.
+
+**M3 (fill) — NEXT, and the whole remaining job.** The 08-08 Phase 2 migration, redirected.
+Finished files land on the vault instead of being uploaded to a bucket, and arrive through
+`airlock ingest`.
+
+The source is the T7 Shield, measured 2026-08-17: **1.54 TB across 19 directories**, already
+sorted by subject. The tier rule ("does it still change?") sorts most of them on sight:
+
+| → `/mnt/hdd-1` (finished) | | → `/home` (still changing) | |
+|---|---|---|---|
+| `media_backups` | 560 G | `notes` | 48 G |
+| `photos_videos` | 183 G | `trading` | 37 G |
+| `configs_backups` | 73 G | `AI` | 24 G |
+| `camera-roll` | 43 G | `dev_cloud` | 13 G |
+| `music` | 25 G | `documents` | 6.5 G |
+| `movies` | 10 G | `dev_local` | 3.2 G |
+| | | `writing` | 2.9 G |
+
+`media_backups` is not backups. It is a topical library of courses, podcasts and books, and
+it is the single largest thing on the disk.
+
+**Three need a human call and are the reason this phase is not mechanical:** `production`
+(319 G, splits into finished renders and live edits), `business` (109 G, finished client work
+versus current), and `Organized Desktop` (47 G across 31 subdirectories, which reads as a
+triage pile rather than a tier).
+
+Watch the SSD side while deciding. Home is 88 GB today and the root disk has 632 GB free; if
+`business` and half of `Organized Desktop` land in home, that is ~480 GB used on a 931 GB
+disk that also holds the nix store and 36 GB of Steam.
+
+**Copy, do not move.** The T7 stays intact until M4 has succeeded, because until then it is
+the only second copy of that 1.54 TB.
 
 **M4 (copy it offsite):** the 08-08 Phase 0 credentials landed 2026-08-17, so the bucket and
 its key already exist and this phase now waits on nothing but the disk. Set
