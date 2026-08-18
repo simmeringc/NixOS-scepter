@@ -439,17 +439,32 @@ window-rule {
 // whole complaint: a friend coming online plants a card in the middle of whatever you are
 // doing.
 //
-// top-right is where Noctalia already puts its own notifications (settings.json
-// notifications/location = top_right) and is directly under the Steam tray icon in the
-// bar, so notifications come from one corner no matter who drew them. The offset is
-// measured from the working area, which already excludes the bar's exclusion zone
-// (layer-shell namespace noctalia-bar-exclusion-top-*), so y=32 is clearance below the
-// bar, not below the top of the screen.
+// x=9 y=9 is not a taste offset, it is Noctalia's own notification position solved for
+// niri's coordinate system, so a Steam toast lands exactly where every other notification
+// on this desktop lands. Derived from noctalia-shell 4.7.7:
 //
-// The trade-off: a Noctalia notification firing at the same moment is a layer-shell
-// overlay surface, so it draws OVER the Steam toast instead of stacking with it. Both are
-// transient and simultaneous ones are rare. bottom-right avoids that entirely, but it is
-// where the PiP player parks, and a toast landing on the video you are watching is worse.
+//   Notification.qml sets ExclusionMode.Ignore, so its layer surface anchors to the RAW
+//   output edge, and it re-adds the bar height by hand. Its visible card therefore sits
+//   barHeight + marginM = 31 + 9 = 40 below the top edge, and marginM = 9 in from the
+//   right (barOffsetRight is 0 because the bar is on top, not the right).
+//
+//   niri measures default-floating-position against the WORKING area instead, which
+//   already has the bar's exclusion zone removed. BarExclusionZone.qml reserves
+//   barHeight - bleedInset, and bleedInset is the 1-physical-pixel inset from
+//   bar.enableExclusionZoneInset divided by the output scale, so 31 - 1/2 = 30.5 logical.
+//
+//   y = 40 - 30.5 = 9.5, rounded to 9. x needs no correction: nothing is reserved on the
+//   right, so 9 carries over as-is.
+//
+// Both are right-anchored, so Noctalia's wider card (440 logical) and Steam's narrower
+// toast still line up on the edge that is visible. These numbers are read off the bar
+// being density "default" (barHeight 31), barType "simple" (no floating margin) and
+// general.scaleRatio 1 (marginM = 9 * 1). Change any of those in Noctalia and the card
+// moves while this rule does not: recompute rather than nudging it by eye.
+//
+// The cost of aligning exactly: a Noctalia notification firing at the same moment is an
+// overlay-layer surface at the same spot, so it draws over the Steam toast instead of
+// beside it. That is the trade for having one notification corner instead of two.
 //
 // open-focused false for the same reason as the PiP rule: Steam fires these unprompted,
 // and a window that opens focused while you are typing is a keystroke thief.
@@ -457,5 +472,5 @@ window-rule {
     match title="^notificationtoasts_[0-9]+_desktop$"
     open-floating true
     open-focused false
-    default-floating-position x=32 y=32 relative-to="top-right"
+    default-floating-position x=9 y=9 relative-to="top-right"
 }
