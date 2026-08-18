@@ -38,42 +38,14 @@
 #      Hyper+T in niri as of 2026-08-18: exact_match on this job is what lets that chord
 #      through, since Hyper adds Ctrl+Alt to Super+Shift. Different chord, different
 #      subsystem, same letter; do not merge them.
-#   6. Grave -> F13, the dictation key (2026-08-18). voxtype's push-to-talk is a HOLD read
-#      straight off evdev, and its listener only READS /dev/input: it never grabs, so
-#      whatever key starts dictation also types. That is the whole constraint. On LEFTCTRL
-#      (where it lived until now) it was invisible, at the price of every Ctrl shortcut
-#      being a micro-recording; on a bare backtick a two-second hold would autorepeat
-#      backticks into the focused window before the transcription pasted after them. So the
-#      key gets turned into one that types nothing: a modmap rewrites the physical backtick
-#      to F13, which no app and no niri bind claims, and voxtype listens for F13 instead
-#      (ai/voxtype/config.toml). modmap and NOT keymap: a keymap remap fires press+release
-#      on the press edge, which cannot express a hold, while modmap passes both edges
-#      through untouched.
 #
-#      Deliberately a plain 1:1 remap rather than xremap's held/alone form: `alone` waits
-#      out a timeout before emitting the tap, and dictation has to start the instant the key
-#      goes down. The cost is that backtick stops being a character everywhere, which is
-#      accepted here because it is never typed. TILDE is NOT accepted collateral and is
-#      rescued by the keymap rule below, since Shift+Grave would otherwise arrive as
-#      Shift+F13 and `~/` would quietly stop working.
-#
-#      Two carve-outs. Games (^steam_app_) keep a real backtick, because it is the console
-#      key in most engines, and dictation is not on this key there anyway: fullscreen-focus
-#      swaps in the hotkey-less voxtype whenever a fullscreen app is focused
-#      (desktop/niri/fullscreen-focus/). And niri's two Grave binds MOVED to the Tab family
-#      instead of following the key to F13, because voxtype matches the keycode alone and
-#      ignores modifiers: any chord left on this key would start a recording every time.
-#      See desktop/niri/config.kdl.
-#
-# SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. This mattered more when voxtype's hold-to-talk sat on
-# KEY_LEFTCTRL and shared the event stream this daemon emits into: xremap grabs the physical
-# keyboards exclusively, so voxtype can only hear xremap's virtual output and cannot filter
-# synthetic Ctrl out by device. Dictation moved to F13 in job 6, so that collision is gone,
-# but the rule stays: every rule here that synthesizes Ctrl emits Ctrl_R, and the Caps->Hyper
-# modmap asserts RightCtrl. Apps and niri cannot tell the sides apart (xkb maps both to the
-# Control modifier), so no shortcut behavior changes, and PTT can move back onto a Ctrl
-# without re-deriving any of this. Do not put it on RIGHTCTRL: that one fires on every
-# synthesized Cmd+C.
+# SYNTHETIC CTRL IS ALWAYS RIGHT CTRL. voxtype's hold-to-talk listens for KEY_LEFTCTRL
+# (ai/voxtype/config.toml) on the same event stream this daemon emits into: xremap grabs the
+# physical keyboards exclusively, so voxtype can only hear xremap's virtual output and cannot
+# filter synthetic Ctrl out by device. So every rule here that synthesizes Ctrl emits Ctrl_R,
+# and the Caps->Hyper modmap asserts RightCtrl, leaving a physical Left Ctrl press as the only
+# thing that can ever start dictation. Apps and niri cannot tell the sides apart (xkb maps both
+# to the Control modifier), so no shortcut behavior changes.
 #
 # Why it REPLACES keyd rather than running beside it: app-awareness needs the focused window's
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
@@ -117,15 +89,6 @@
               "LeftShift"
               "LeftMeta"
             ];
-          }
-          # Job 6: the physical backtick becomes voxtype's push-to-talk key (see header).
-          # F13 is chosen because this keyboard has no such key and nothing else binds it,
-          # so a hold is completely silent. The game exemption keeps the in-engine console
-          # key; /.../ is xremap's regex form, unlike the exact strings the keymaps use.
-          {
-            name = "grave-to-dictation";
-            application.not = [ "/^steam_app_/" ];
-            remap.Grave = "F13";
           }
         ];
         # Job 2: Super copy/paste/cut/select-all/undo, everywhere EXCEPT ghostty. exact_match keeps
@@ -188,19 +151,6 @@
             remap = {
               "Super-Shift-t" = "Ctrl_R-Shift-t"; # reopen last closed tab
               "Super-Shift-n" = "Ctrl_R-Shift-n"; # reopen last closed window
-            };
-          }
-          # Job 6b: tilde back (see header). Job 6's modmap runs FIRST and rewrites the
-          # physical key before any modifier is considered, Shift included, so Shift+Grave
-          # would otherwise arrive as Shift+F13 and type nothing at all. This turns it back
-          # into a real Shift+Grave, which goes straight to uinput without re-entering the
-          # modmap. It also keeps dictation out of it: the F13 press is consumed here and
-          # never reaches the virtual device, so typing ~ does not start a recording.
-          {
-            name = "tilde-restore";
-            exact_match = true;
-            remap = {
-              "Shift-F13" = "Shift-Grave";
             };
           }
         ];

@@ -18,20 +18,13 @@ model_type = "tdt"
 
 [hotkey]
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
-# "input" group (granted in voxtype.nix).
-#
-# F13 is not a key on this keyboard. It is what xremap's modmap turns the physical BACKTICK
-# into (input/mac-keys.nix job 6), and the indirection is the point: this listener only
-# READS /dev/input, it never grabs, so whatever key starts dictation also types. On LEFTCTRL
-# (where this sat until 2026-08-18) that was invisible but made every Ctrl+C a micro-
-# recording, which is what drove the move; on a bare backtick a two-second hold would
-# autorepeat backticks into the window before the transcription pasted after them. F13 types
-# nothing anywhere and nothing else binds it, so the hold is silent.
-#
-# Change the key here and the modmap target in mac-keys.nix TOGETHER, or dictation goes dead
-# with no error: a listener waiting on a key nothing emits simply never fires.
+# "input" group (granted in voxtype.nix). LEFTCTRL keeps the hold-Left-Ctrl muscle memory
+# from the OpenWhispr era. The cost of a shortcut modifier as PTT: every Ctrl+C/Ctrl+T is
+# also a split-second recording (and an audio-cue beep, accepted); the RNNoise source
+# below suppresses non-speech, so those micro-takes transcribe to nothing and type
+# nothing. Pick another evdev key name via `evtest` if this ever grates.
 enabled = true
-key = "F13"
+key = "LEFTCTRL"
 mode = "push_to_talk"
 
 [audio]

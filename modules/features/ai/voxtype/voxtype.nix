@@ -7,21 +7,14 @@
 # manual localStorage edits).
 #
 # The dictation loop under niri:
-#   1. Hotkey: voxtype's own evdev listener (hold the BACKTICK key to record, release to
+#   1. Hotkey: voxtype's own evdev listener (hold Left Ctrl to record, release to
 #      transcribe and type). Same mechanism OpenWhispr used, same reason: niri fires
 #      binds on press only and cannot bind a bare modifier, so hold-to-talk cannot be a
 #      compositor bind. The listener reads /dev/input directly, which needs the "input"
 #      group. NOTE: input-group membership lets any user process read all key events (a
-#      keylogging surface); that is the accepted price of global hold-to-talk.
-#
-#      The config says F13, not GRAVE, and the indirection is what makes the key usable:
-#      the listener only reads and never GRABS, so a trigger key still types. xremap's
-#      modmap rewrites the physical backtick to F13 first (input/mac-keys.nix job 6), which
-#      types nothing anywhere, so a long hold inserts nothing; Shift+` still gives ~. This
-#      replaced LEFTCTRL on 2026-08-18, where the trigger was silent but every Ctrl shortcut
-#      was a micro-recording (harmless - the RNNoise source in audio/mic-denoise.nix gates
-#      out non-speech and the model returns empty - but constant once Ctrl became the
-#      browser-shortcut hand).
+#      keylogging surface); that is the accepted price of global hold-to-talk. Ctrl
+#      shortcut presses are also micro-recordings, but they type nothing: the RNNoise
+#      source (audio/mic-denoise.nix) gates out non-speech and the model returns empty.
 #      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.25s (middle-mouse-ptt.py,
 #      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
 #      no hold-threshold concept). Short middle clicks are untouched.
@@ -196,10 +189,7 @@
       };
 
       # Fullscreen variant of the config: identical, except the push-to-talk key moves off
-      # the backtick and onto Hyper+Space. Backtick is the console key in most engines, and
-      # while the modmap that produces F13 already exempts ^steam_app_ (so a game gets a real
-      # backtick and cannot trigger dictation at all), that exemption only covers Steam: this
-      # swap is what covers every other fullscreen app.
+      # Left Ctrl (which is crouch in most games) and onto Hyper+Space.
       #
       # The listener stays ENABLED, and that is the whole point. A niri bind cannot express
       # hold-to-talk: niri fires binds on key press and never reports the release, so a
@@ -301,7 +291,7 @@
         #
         # Two daemons rather than one reconfigured daemon because the hotkey listener can
         # only be turned off in the config, which voxtype reads once at startup: there is no
-        # runtime toggle, so a swap is the only way to silence the backtick. What makes the
+        # runtime toggle, so a swap is the only way to silence Left Ctrl. What makes the
         # swap cheap is --on-demand-loading: this instance starts in milliseconds and loads
         # the model on the first Hyper+Space press instead of at service start, so flicking
         # in and out of fullscreen costs nothing. The first dictation after entering
@@ -324,7 +314,7 @@
 
         systemd.user.services.voxtype = {
           Unit = {
-            Description = "Voxtype voice dictation daemon (hold backtick to talk)";
+            Description = "Voxtype voice dictation daemon (hold Left Ctrl to talk)";
             PartOf = [ "graphical-session.target" ];
             After = [ "graphical-session.target" ];
           };

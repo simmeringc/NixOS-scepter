@@ -13,12 +13,11 @@
 #     shortcut inhibitor cannot do this job: it is client-initiated, and xwayland-satellite
 #     (which runs every Proton game here) never requests it, so an X11 app can never take
 #     the grab on its own. Swapping the config needs no cooperation from the app at all.
-#   - voxtype's backtick push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
+#   - voxtype's Left Ctrl push-to-talk and its middle-mouse trigger (ai/voxtype/). These read
 #     evdev directly, BELOW the Wayland session, so nothing in the compositor touches them.
-#     Backtick is the console key in most engines (it was Left Ctrl until 2026-08-18, which
-#     was worse: crouch): it would otherwise start dictation, duck the game's audio to
-#     listen, and type the transcript into the game. Swapping to a daemon with the hotkey
-#     disabled is the only fix that covers every fullscreen app, Steam or not.
+#     Left Ctrl is crouch in most games: it would otherwise start dictation, duck the game's
+#     audio to listen, and type the transcript into the game. Swapping to a daemon with the
+#     hotkey disabled is the only fix.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
 #     alone deliberately: Caps stays Hyper everywhere, which is what keeps Hyper+Space
 #     available as the dictation trigger inside a sealed app.
@@ -107,8 +106,8 @@
             overlap.
 
             The default is voxtype with its evdev hotkey disabled (ai/voxtype/): dictation
-            stays available while sealed in, driven by Hyper+Space instead of the backtick
-            hold that a game needs for its console.
+            stays available while sealed in, driven by Hyper+Space instead of the Left Ctrl
+            hold that a game needs for crouch.
           '';
         };
 
