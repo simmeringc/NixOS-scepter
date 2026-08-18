@@ -1,9 +1,9 @@
 # NixOS Manager
 
-**Status: built 2026-08-17.** The CLI and console exist and run. Unproven over time: no
+**Status: built 2026-08-17.** The CLI and the window exist and run. Unproven over time: no
 generation has been rolled back through it and no prune has been run through it yet.
 
-The second homegrown console. Airlock owns whether the system should change. This one owns
+The second homegrown application. Airlock owns whether the system should change. This one owns
 what the system currently *is*, and how to move between the states it has already been in.
 
 ## 1. The problem
@@ -52,7 +52,7 @@ the coupling.
 ## 3. Surfaces
 
 Five pages. Every one of them started as a CLI subcommand emitting JSON, per the style guide
-(`subsystems/console-design/style-guide.md` §1).
+(`subsystems/app-design/quickshell/style-guide.md` §1).
 
 ### Overview
 
@@ -162,8 +162,8 @@ is no fact on any of these pages that can change without the user having caused 
 - **`nix-du`.** Answers the same question as `nix-tree`, worse, and drags in graphviz.
 - **`manix`.** Its docs database lags and `nh search` covers options.
 - **`dix`.** A faster `nvd` rewrite. Not worth the churn when Airlock already depends on
-  `nvd` and this console now does too.
-- **Automatic pruning.** `nix.gc.options` stays empty. This console makes the manual act
+  `nvd` and this application now does too.
+- **Automatic pruning.** `nix.gc.options` stays empty. This application makes the manual act
   easy; it does not make it automatic. The policy is not being reversed by a GUI.
 - **A bar widget.** Airlock has one because a security posture has an ambient state worth
   glancing at. Generation count does not. Nothing here is urgent.
@@ -171,7 +171,7 @@ is no fact on any of these pages that can change without the user having caused 
 ## 6. Open questions
 
 - **The boot marker is an inference.** Reading which entry systemd-boot will actually pick
-  means reading `/boot/loader/loader.conf`, and the ESP is root-only. What the console shows
+  means reading `/boot/loader/loader.conf`, and the ESP is root-only. What it shows
   instead is the `system` profile symlink, which is what the last `switch` or `boot` set and
   is therefore right in every case except someone editing the ESP by hand. Pairing it with
   `booted` from `/run/booted-system` covers the case that actually bites, which is having

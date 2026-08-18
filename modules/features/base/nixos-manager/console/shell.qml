@@ -1,5 +1,5 @@
 // The NixOS Manager console: one window over system composition and generations. Layout is
-// the house shape (subsystems/console-design/style-guide.md §2): sidebar of pages with live
+// the house shape (subsystems/app-design/quickshell/style-guide.md §2): sidebar of pages with live
 // health dots, content area loading one page per surface, modal layer above both.
 //
 // All data arrives through Store (`nixos-manager <cmd> --json`); all actions leave through

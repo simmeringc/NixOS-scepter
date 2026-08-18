@@ -5,7 +5,7 @@
 // invisible.
 //
 // This file is a deliberate near-copy of the Airlock console's Theme.qml. Per
-// subsystems/console-design/style-guide.md §11 the two applications share a vocabulary and
+// subsystems/app-design/quickshell/style-guide.md §11 the two applications share a vocabulary and
 // not a library: token names and the scale MUST NOT diverge, because that is what makes the
 // two windows read as one system, but neither app may import from the other.
 //

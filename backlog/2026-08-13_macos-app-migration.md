@@ -1012,7 +1012,7 @@ installed.
 | **`lnav` ✅** | package | Log navigator with format detection. You generate LAUREL audit JSON, OpenSnitch, osquery and Airlock logs; this is purpose-built for exactly that pile |
 | **`atop` ✅** | `programs.atop` ✅ | Historical process accounting. **Nothing on this machine records what happened at 3am.** atop's daily logs answer postmortems that live monitors cannot |
 | `sysstat` ✅ | `services.sysstat` ✅ | The `sar` alternative to atop, if you prefer counters to process snapshots |
-| **`netdata` ✅** | `services.netdata` ✅ | Per-second metrics dashboard with alerting. Given you built the Airlock Quickshell console, this is the monitoring centerpiece you do not have |
+| **`netdata` ✅** | `services.netdata` ✅ | Per-second metrics dashboard with alerting. Given you built Airlock as a Quickshell app, this is the monitoring centerpiece you do not have |
 | `iotop-c` ✅ | package | Disk I/O per process. btop shows aggregate only, so this is a genuine blind spot |
 | `smem` ✅ | package | Proportional-set-size memory accounting, the honest answer to "what is eating RAM". Pairs with your `ram-alert` module |
 | **`amdgpu_top` ✅** | package | The AMD iGPU is completely unmonitored; nvtop ✅ covers NVIDIA only |

@@ -53,7 +53,7 @@ only one of them is worth writing.
 
 ### Monitoring: build it
 
-Extend the **Airlock console's existing Vault page**, rather than starting an application.
+Extend **Airlock's existing Vault page**, rather than starting a new application.
 The plumbing is already there: `suite.sh` has a `sec_backups()` collector, `VaultPage.qml`
 renders it, `Store.qml` polls `airlock overview --json`, and the whole thing is a native
 Quickshell window launched by `airlock gui`. This is an afternoon of collector plus a page,
@@ -92,22 +92,22 @@ itself in advance. Nothing watches it today.
 Two decisions to make at build time rather than now:
 
 - **Notification.** A dying disk should shout rather than wait to be looked at, so smartd's
-  `wall` notification should be on in addition to the console surface. Do **not** reach for
+  `wall` notification should be on in addition to the on-screen surface. Do **not** reach for
   `notifications.systembus-notify`: its own option documentation warns it lets any local
-  user spam the session, and the console covers the same ground without that.
+  user spam the session, and the application covers the same ground without that.
 - **Which attributes matter.** Health status plus 5 (reallocated sectors), 187 (reported
   uncorrectable), 197 (pending sectors) and 198 (offline uncorrectable). A rising pending
   count is the useful early warning; overall health flipping to FAILED is the late one.
 
-## How the data reaches the console, and why it matters
+## How the data reaches the application, and why it matters
 
-`smartctl` needs root. The console runs as the user. The obvious shape — have the page
+`smartctl` needs root. The application runs as the user. The obvious shape — have the page
 shell out to `smartctl` on each poll — is wrong here for a reason `suite.sh` already
 documents at length: this machine runs an execve flight recorder, every spawned process is
-an audit record, and the console's own collectors were once a top continuous noise source
+an audit record, and Airlock's own collectors were once a top continuous noise source
 (measured at 437 execs per snapshot, since cut to ~180).
 
-So: **a root-run collector timer writes a small JSON status file; the console reads the
+So: **a root-run collector timer writes a small JSON status file; the application reads the
 file.** One periodic process instead of one process per poll per signal, no privilege in the
 UI, no polkit, and it composes with the existing `--only` fast-tier polling.
 
@@ -128,7 +128,7 @@ Per repository: last run, result, age, and the last verify outcome. Per disk: mo
 verdict, the four attributes above, and for the vault its scrub date, error count, and
 whether it is currently unlocked and mounted.
 
-The design rule the existing console already follows applies here too: **a feature that is
+The design rule the existing applications already follow applies here too: **a feature that is
 switched off must read as "off", never as an error.** The vault does not exist yet, restic
 is scaffolded-disabled, and both states must render as absent rather than red.
 
@@ -199,8 +199,8 @@ held only because the window was empty, and it will not hold again.
 - **Rebuild Backrest's restore browser natively.** The expensive half, and the half where a
   custom UI loses to Dolphin over a `restic mount`. Snapshot browsing is a filesystem
   problem that already has a good answer.
-- **Shell out to `smartctl` from the console.** Simpler, and it fights the console's stated
+- **Shell out to `smartctl` from the application.** Simpler, and it fights the stated
   and measured cost budget. See the collector shape above.
 - **A separate application beside Airlock.** A second window, a second launcher, a second
-  thing to keep alive. The console already has a Vault page and a data plane; this is a
+  thing to keep alive. Airlock already has a Vault page and a data plane; this is a
   section, not a program.

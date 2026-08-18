@@ -5,7 +5,7 @@
 # lock bump, behind a candidate branch and a quarantine clock). This owns state that already
 # exists. A generation is a fact about the past and belongs here; an update candidate never
 # does. Neither application imports from the other. They share a design language written
-# down in subsystems/console-design/style-guide.md and nothing else.
+# down in subsystems/app-design/quickshell/style-guide.md and nothing else.
 #
 # Three pieces, one concern (folder per README.md §6.2):
 #   - nixos-manager.sh + main.sh, the CLI (beside this file): owns every collector and every

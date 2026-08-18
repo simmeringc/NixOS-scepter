@@ -1,5 +1,5 @@
 # NixOS Manager: collectors and actions. The brain behind the console
-# (subsystems/console-design/style-guide.md §1: the CLI owns everything, the GUI is a
+# (subsystems/app-design/quickshell/style-guide.md §1: the CLI owns everything, the GUI is a
 # face). Composed by nixos-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
 #

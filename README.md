@@ -1039,18 +1039,22 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   - `pairing-runbook.md`: the first-run procedure and troubleshooting. Undated, like the
     capture runbook, because Sunshine's web UI has already renamed one field under it.
 - `subsystems/nixos-management/` — what this system is made of, and where it has been.
-  - `2026-08-17_nixos-manager-plan.md`: NixOS Manager, the second homegrown console.
+  - `2026-08-17_nixos-manager-plan.md`: NixOS Manager, the second homegrown application.
     Generations (all 333, cross-referenced against git so each row shows its commit
     subject), store and pruning, flake pins, and package lookup. **Built and verified
     2026-08-17**; no rollback or prune has been driven through it yet. Carries the Airlock
     boundary that defines it: Airlock owns change that has not happened, this owns state
     that already exists.
-- `subsystems/console-design/` — the house style for the desktop applications written here.
-  - `style-guide.md`: undated, because it is maintained rather than superseded. Derived from
-    the Airlock console and now binding on both it and NixOS Manager: the CLI-is-the-brain
-    rule, the token scale, the component vocabulary, health semantics, the collector cost
-    budget, and the traps that produce no error message. The two consoles share this
-    document and deliberately share no code.
+- `subsystems/app-design/` — the house style for the desktop applications written here,
+  one directory per stack.
+  - `quickshell/style-guide.md`: undated, because it is maintained rather than superseded.
+    Derived from Airlock and now binding on all three Quickshell applications (Airlock,
+    NixOS Manager, Workspace Layout): the CLI-is-the-brain rule, the token scale, the
+    component vocabulary, health semantics, the collector cost budget, and the traps that
+    produce no error message. Named for Quickshell and not for QML or Qt because about half
+    of it — including three of the five traps — is Quickshell's behavior rather than the
+    language's, and looking those up in Qt's documentation finds nothing. The three
+    applications share this document and deliberately share no code.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.
 - `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what

@@ -33,7 +33,7 @@ the GUI is a face, never a brain):
 | Organ | What it is | Owns |
 |---|---|---|
 | **Voice** | `adjutant say` | text to a played WAV, plus a lipsync envelope |
-| **Face** | Quickshell HUD, console, bar capsule | drawing her; holds no state of its own |
+| **Face** | Quickshell HUD, window, bar capsule | drawing her; holds no state of its own |
 | **Mind** | `adjutant ask`, headless `claude -p` | reasoning about this machine |
 | **Nerves** | one socket, many senders | how anything on the box reaches her |
 
@@ -140,12 +140,11 @@ This is the hard part, and the part where a bad decision is expensive later.
   `mask` set to an empty `Region` so every click passes through to the window underneath. She
   lives on the desktop rather than being a window you manage. Quickshell's `activate_linux`
   example is the working reference for exactly this shape.
-- **The console.** A `FloatingWindow` opened by `adjutant gui`, same skeleton as the Airlock
-  console: the large head, the transcript, the event feed, and the system state she is
+- **The window.** A `FloatingWindow` opened by `adjutant gui`, same skeleton as Airlock's: the large head, the transcript, the event feed, and the system state she is
   watching. This is nearly free because the pattern already exists in the repo, down to the
-  `onClosed: Qt.quit()` landmine that the Airlock console header documents.
+  `onClosed: Qt.quit()` landmine that Airlock's header documents.
 - **The bar capsule.** A Noctalia plugin, id `sc-adjutant` (the `sc-` prefix is mandatory,
-  see `privacy-indicator.nix`), showing her state, click to open the console or start
+  see `privacy-indicator.nix`), showing her state, click to open the window or start
   push-to-talk.
 
 ### The five states
@@ -281,7 +280,7 @@ that are easy to get wrong if every caller does them itself:
 2. **Coalescing.** Covered below, and it is the requirement most likely to be discovered the
    hard way.
 3. **Face state.** The daemon is the only writer of what the face displays, so the HUD, the
-   console, and the bar capsule can never disagree.
+   window, and the bar capsule can never disagree.
 
 A new event source anywhere in this config then costs three lines of shell. That is the
 property worth designing for.
@@ -326,7 +325,7 @@ Three rules, all in the daemon:
 - **Name sessions by `basename $cwd`**, so she says "the nixos session" and "the dragonstar
   session" rather than a UUID.
 - **Coalesce within a window.** Two or more completions inside about eight seconds collapse to
-  "Three sessions finished." with the detail available on the console.
+  "Three sessions finished." with the detail available in the window.
 - **Suppress the foreground.** If the finished session's terminal is the focused window (ask
   `niri msg`), stay quiet. I am already looking at it.
 
@@ -375,7 +374,7 @@ modules/features/ai/adjutant/
 ├── main.sh               # usage + dispatch (composed LAST, as in airlock.nix)
 ├── persona.md            # her SOUL.md, out-of-store symlinked
 ├── hud/                  # Quickshell layer-shell HUD
-├── console/              # Quickshell FloatingWindow, Airlock console skeleton
+├── app/                  # Quickshell FloatingWindow, Airlock's skeleton
 ├── plugin/               # Noctalia bar capsule, id sc-adjutant
 └── art/                  # the layered PNGs
 ```
@@ -435,7 +434,7 @@ the layer under it.
 |---|---|---|
 | **0. Voice** | `adjutant say "..."` works. No face, no mind. | She says a line and it sounds right. Tune `voice.character` here, not later. |
 | **1. Nerves** | bus daemon, `adjutant notify`, managed-settings hooks. **The feature actually asked for.** | Finish a Claude session in another terminal and hear about it. Five at once and hear about it once. |
-| **2. Face** | HUD, console, bar capsule, envelope lipsync. | She is on screen, click-through, and her mouth matches. |
+| **2. Face** | HUD, window, bar capsule, envelope lipsync. | She is on screen, click-through, and her mouth matches. |
 | **3. Mind** | `adjutant ask`, both lanes, persona, sessions. | She answers a real question about this repo, correctly, out loud. |
 | **4. Voice in** | `Super+A` push-to-talk into `adjutant ask`. | A spoken question gets a spoken answer. |
 | **5. Proactive** | Airlock, restic, thermals, disk pressure on the bus. | A week passes and she said something useful and nothing annoying. |
@@ -476,7 +475,7 @@ Verified during this research pass on 2026-08-13.
 - [Qt Shader Tools overview](https://doc.qt.io/qt-6/qtshadertools-overview.html): why Qt 6
   needs precompiled `.qsb` and inline GLSL is gone.
 - In-repo prior art that this design copies rather than reinvents:
-  `security/airlock/airlock.nix` (CLI plus console plus plugin, the three-file shell
+  `security/airlock/airlock.nix` (CLI plus app plus plugin, the three-file shell
   composition, the `sc-` plugin prefix), `ai/voxtype/voxtype.nix` (models as app-managed
   cache, state-file watchers, user services under `graphical-session.target`), and
   `ai/claude/claude-code.nix` (the managed-settings policy file).

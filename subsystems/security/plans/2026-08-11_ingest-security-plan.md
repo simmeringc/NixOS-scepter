@@ -422,7 +422,7 @@ Design points that are not obvious from the verb list:
   existing `airlock-pull` user service and is a hard requirement, not polish: the
   first time an eight-hour scan dies with a terminal, the tool is dead too.
 - **Progress that means something**: files and bytes done against total, current
-  bucket, running finding count, and an ETA, written to a state file the console reads
+  bucket, running finding count, and an ETA, written to a state file the application reads
   on its timer. Not a spinner.
 - **Refuse to start what will not fit.** `start` checks free space against the source
   size plus a margin and refuses rather than filling the root volume. With 734 GB free
@@ -431,7 +431,7 @@ Design points that are not obvious from the verb list:
   overkill for a single download, and without a light path the habit reverts to
   dropping files in `~/Downloads`. `quick` runs the same buckets and scanners on one
   path, synchronously, in seconds.
-- **Console page.** An `Ingest` entry in the existing sidebar (`console/shell.qml`
+- **Airlock page.** An `Ingest` entry in the existing sidebar (`console/shell.qml`
   `pages`, between Updates and Events), reading `airlock ingest status --json` on the
   established timer: batches with state and progress, clusters grouped by finding
   class with the agent verdict, and the actions, with promote confirmed in a ghostty
@@ -564,7 +564,7 @@ start on it.
 - **I3, the agent pass.** Headless Claude over clusters, with the rule floor, the
   untrusted-data framing, and the `VERDICT:` first line. Degrades to `agent=skipped`
   without the CLI, exactly like `pull`.
-- **I4, the console page and `quick`.** The Ingest surface in the sidebar, `Docs.qml`
+- **I4, the Airlock page and `quick`.** The Ingest surface in the sidebar, `Docs.qml`
   copy for every term, and the one-off path that makes this a habit rather than a
   migration script.
 - **I5, unscheduled.** Content-addressed dedup across batches; a retention policy for
@@ -584,7 +584,7 @@ peak requirement is one copy of the corpus plus a margin, against 734 GB free to
   ClamAV exception, the `user ≈ root` posture, and Layer 5's `ignore-scripts`.
 - Part 2 (`2026-08-08_os-update-security-plan.md`): the door metaphor, the collectors →
   agent → human-gate architecture, the `VERDICT:` contract, the JSON-sidecar state
-  decision, and the console conventions this plan extends.
+  decision, and the app conventions this plan extends.
 - `rename(2)`: `EXDEV` across mount points, including bind mounts of the same
   filesystem. Verified experimentally on this machine 2026-08-11 (bind-mounted view to
   outside path: `EXDEV`; underlying path to the same destination: success).

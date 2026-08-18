@@ -323,10 +323,10 @@ clock), and discard + re-pull produced a green candidate: build=ok, agent=routin
 7d quarantine, apply opens 2026-08-16. Still unexercised: the first apply's merge-gate
 rescan and switch.
 
-**2026-08-09, the suite console (user decision): Airlock now names the WHOLE security
+**2026-08-09, the suite application (user decision): Airlock now names the WHOLE security
 suite**, not just the update pipeline. Part 1's surfaces (network, USB, audit,
 persistence, integrity, privacy) and the adjacent vault (sops, restic-when-enabled)
-present through one console window and one CLI. The network surface covers BOTH
+present through one window and one CLI. The network surface covers BOTH
 directions: OpenSnitch outbound (visibility, never a boundary) and the system firewall
 inbound (the only part that actually refuses traffic), the latter pairing the declared
 opening list from `networking.firewall` against the live listening sockets so an
@@ -342,8 +342,8 @@ up as the disagreement it is. What landed:
   normalized), `config get/set` (the CURATED toggle set only: opensnitch.mode,
   usbguard.mode, quarantine.trustedDays — each one declarative line in the host
   config, edited with the diff on screen, tty confirm, switch-before-commit so a
-  broken eval never lands, then commit + push), `gui` (launches the console).
-- **The console** (console/ beside the module): a standalone Quickshell window —
+  broken eval never lands, then commit + push), `gui` (launches the window).
+- **The application** (console/ beside the module): a standalone Quickshell window —
   sidebar of surfaces with live health dots, one page per surface, all data from
   `overview`/`events` on a 30s timer, all actions spawning the same CLI (gated ones
   in a ghostty tty; the face-not-brain rule is unchanged). Themed live from
@@ -353,15 +353,15 @@ up as the disagreement it is. What landed:
   rejected (closure weight); Quickshell QML chosen because the desktop already runs
   the engine and QML's logic language is JavaScript.
 - **Audit read access made declarative** (auditd.nix): laurel `read-users` plus
-  tmpfiles ACLs give the operator user read on /var/log/laurel, so the console's
+  tmpfiles ACLs give the operator user read on /var/log/laurel, so the app's
   audit surface works without sudo. Within the accepted user≈root posture from the
   endpoint plan.
 
-**2026-08-09, fresh-eyes review of the console. Six findings, all fixed:**
+**2026-08-09, fresh-eyes review of the application. Six findings, all fixed:**
 
 1. **The observability tool was poisoning its own evidence.** Collecting one snapshot
    cost 258 execve syscalls (strace-measured), auditd logs every exec *including
-   failed PATH lookups*, and the console polled forever while open — making it one of
+   failed PATH lookups*, and it polled forever while open — making it one of
    the largest continuous noise sources in the very LAUREL log its Audit page reads.
    Fixed by batching: the whole systemd surface in two `systemctl show` calls instead
    of ~30, config in one jq instead of one per key, /proc read with shell builtins,
@@ -392,7 +392,7 @@ up as the disagreement it is. What landed:
    way to tell them apart. Now raises the existing one, using Quickshell's own
    instance registry (`qs -c airlock-console list`); a `pgrep -f` also matches any
    shell that merely mentions the command line, including the check itself.
-6. **One malformed collector blanked the whole console**, because every section fed a
+6. **One malformed collector blanked the whole window**, because every section fed a
    single `jq --argjson` and an empty argument aborts the assembly. Sections now fall
    back per-section, with one validity gate that emits a snapshot *saying* it failed
    rather than nothing at all.
@@ -403,9 +403,9 @@ quits — deliberately quits rather than hides, since a windowless instance woul
 stuck-collector watchdog, and partial-snapshot merging so a fast tick never blanks a
 slow page.
 
-**2026-08-09, quality pass. The console became an application rather than a readout:**
+**2026-08-09, quality pass. The window became an application rather than a readout:**
 
-- **Reports open in the console.** The candidate report is ~2,000 lines and 200 KB,
+- **Reports open in the window.** The candidate report is ~2,000 lines and 200 KB,
   and the section that actually has to be read (the recipe diff) sits a thousand
   lines down. It is now split on its own headings into a navigable reader, rendering
   only the selected section, with the terminal still one button away.

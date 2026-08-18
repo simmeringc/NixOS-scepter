@@ -37,7 +37,7 @@ explains the repo rather than the machine, it is the README.
 ## The ten
 
 `security/` · `color-management/` · `window-management/` · `backups/` · `adjutant/` ·
-`typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `console-design/`
+`typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `app-design/`
 
 The annotated list, with what each document covers and its current status, is
 **README.md §11**. It is the single source so this file cannot drift out of date;

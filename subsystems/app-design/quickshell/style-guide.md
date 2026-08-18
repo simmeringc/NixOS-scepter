@@ -1,21 +1,31 @@
-# The console style guide
+# Quickshell app design
 
 How the homegrown desktop applications in this repo are built. Undated on purpose: this
 file is edited to match reality rather than superseded, per the dating rule in
 `~/.claude/CLAUDE.md`.
 
-There are two consoles. **Airlock** (`modules/features/security/airlock/console/`) owns the
-security posture. **NixOS Manager** (`modules/features/base/nixos-manager/console/`) owns
-system composition and generations. They are separate applications with separate processes,
-separate CLIs and separate windows. They look like siblings because they follow this
-document, not because they share code.
+**Named for Quickshell rather than for QML or Qt, deliberately.** Roughly half of what
+follows is Quickshell's behavior and not the language's: `ShellRoot` and `FloatingWindow`
+(§2), singletons registering without a `qmldir` (§3), `Process` and `StdioCollector` (§8),
+`execDetached` (§9), the packaging in §13, and three of the five traps in §12. Someone who
+reads those as QML problems will search Qt's documentation and find nothing, because Qt does
+not have them. What would survive a rewrite in another toolkit is §1, §6, §7 and §11, and
+nothing else here.
+
+There are three applications. **Airlock**
+(`modules/features/security/airlock/console/`) owns the security posture. **NixOS Manager**
+(`modules/features/base/nixos-manager/console/`) owns system composition and generations.
+**Workspace Layout** (`modules/features/desktop/niri/workspace-layout/console/`) observes
+and restores window layouts. They are separate programs with separate processes, separate
+CLIs and separate windows. They look like siblings because they follow this document, not
+because they share code.
 
 ## 1. The one rule everything else follows
 
 **The CLI is the brain. The GUI is a face.**
 
-Every fact a console displays is a read of `<tool> <subcommand> --json`. Every action a
-console takes spawns the same command a terminal user would type. The QML never computes
+Every fact an application displays is a read of `<tool> <subcommand> --json`. Every action
+one takes spawns the same command a terminal user would type. The QML never computes
 policy, never shells out to a pipeline of its own invention, and never enforces a gate.
 Gates live in the CLI, which asks again in its own terminal.
 
@@ -23,7 +33,7 @@ This is not architectural purity. It buys three specific things:
 
 - The tool works over SSH with no display, which is when you most need it.
 - The GUI cannot develop behavior the CLI lacks, so there is one thing to test.
-- A console that dies loses nothing. State lives in the system, not in the window.
+- An application that dies loses nothing. State lives in the system, not in the window.
 
 The corollary is that **a new surface starts as a CLI subcommand emitting JSON**, and the
 page is written against that JSON afterward. Never the other way around.
@@ -32,6 +42,11 @@ page is written against that JSON afterward. Never the other way around.
 
 One `FloatingWindow`. Sidebar of pages on the left, content on the right, modal layer above
 both.
+
+**Unless there is only one surface.** Workspace Layout has no sidebar, no `Loader` and no
+`Nav`, because it shows a single live map and there is nothing to navigate between. A
+sidebar listing one page is furniture. Take the rest of this section as the shape for an
+application with several surfaces, and skip to §3 for one that has a single surface.
 
 ```
 ShellRoot
@@ -88,7 +103,7 @@ Quickshell registers singletons in the config directory automatically. Import th
 ## 4. Tokens
 
 `Theme.qml` reads Noctalia's live scheme from `~/.config/noctalia/colors.json`, the same
-Material token file the bar renders from, so a console matches the desktop including scheme
+Material token file the bar renders from, so an application matches the desktop including scheme
 changes. Every token has a Gunmetal fallback so the window is never unstyled. Re-read on a
 60 second timer, because schemes change rarely and a minute of lag on a recolor is
 invisible.
@@ -132,7 +147,12 @@ for tables and event lists that genuinely want the width.
 
 ## 5. The component vocabulary
 
-Both consoles implement these. **Each owns its own copy.** See §11.
+Airlock and NixOS Manager implement all of these and **each owns its own copy** (see §11).
+Workspace Layout implements only `Theme`, `Store`, `Docs`, `Modals` and `InfoDot`: it draws
+a spatial map, so it has `LaneMap` and `WinTile` where the other two have `Card` and
+`KVRow`. That is the recorded divergence, not drift. **This vocabulary is for an application
+that lists facts.** One that draws a picture takes the tokens, the health semantics and the
+info affordance, and invents its own marks.
 
 - **`Card`** — a titled group. Optional health dot, optional info dot. `default property
   alias` so children nest naturally. Constrains to `measure` unless told not to.
@@ -164,7 +184,7 @@ Four states, and the grading is deliberately conservative.
 makes the dots worth looking at: green has to mean something was actually checked.
 
 `Store.health(key)` grades one surface. `Store.worst()` rolls the whole app up into the dot
-beside the wordmark. A console with a green wordmark dot is a console you can close.
+beside the wordmark. A green wordmark dot means the window can be closed.
 
 ## 7. Copy
 
@@ -203,14 +223,14 @@ Tier the refresh by what the data costs and how fast it actually changes:
 - **On demand** for anything that costs seconds. Render the cheap list first, fire the
   expensive collector after, merge when it lands.
 
-**Every process a console spawns is an execve record in the LAUREL flight recorder Airlock
+**Every process one of these spawns is an execve record in the LAUREL flight recorder Airlock
 displays.** A naive collector was measured at 258 execve syscalls per snapshot and was one
 of the top continuous noise sources on this machine. Batch aggressively: one `systemctl
 show` for every unit, one `jq` assembling the snapshot, shell builtins instead of forks.
 Measure with `strace -f -e trace=execve -c` before assuming.
 
 Add a watchdog. Every refresh path guards on `running`, so a collector wedged on a hung
-daemon freezes the console silently. Compare `Date.now()` against the last full refresh and
+daemon freezes the window silently. Compare `Date.now()` against the last full refresh and
 put a sentence in the error bar.
 
 ### Failing honestly
@@ -230,19 +250,19 @@ Three shapes, in order of preference:
    confirmation, or scrolling output. Append `; ec=$?; echo; printf '... exited %s, press
    enter to close' "$ec"; read -r _` so the outcome survives the command.
 3. **`systemctl --user start <unit>.service`** for long work. It gets `Nice=19` and idle IO,
-   and it survives the console closing. A raw child does not.
+   and it survives the window closing. A raw child does not.
 
 Every action restarts a 4 second `postAction` timer that refreshes. The effect lands when
 the terminal finishes, not when it launches, and this catches the quick ones without the
 user reaching for Refresh.
 
-**Anything that changes the machine gets a `Modals.confirm` first.** The console is not
+**Anything that changes the machine gets a `Modals.confirm` first.** The application is not
 enforcing, the CLI will ask again. The modal exists so you know what is about to happen
 before a terminal appears, which bare buttons did not tell you.
 
 ## 10. Keyboard
 
-A console is a window, not a bar popup. It takes focus and must be drivable without a mouse.
+These are windows, not bar popups. They take focus and must be drivable without a mouse.
 
 ```
 1-9        jump to page N
@@ -257,14 +277,14 @@ early. Escape **quits** rather than hides, for the reason in §12.
 
 ## 11. Borrowing
 
-The two consoles share a vocabulary, not a library.
+The three applications share a vocabulary, not a library.
 
-**Copy the components. Do not import across applications.** Airlock's console must keep
-working if NixOS Manager is deleted, and vice versa. A shared QML library would make one
+**Copy the components. Do not import across applications.** Airlock must keep working if
+NixOS Manager is deleted, and either must survive the other two going. A shared QML library would make one
 app's redesign a breaking change to the other, which is exactly the coupling worth avoiding
 between two tools with different release rhythms and different reasons to change.
 
-What is shared is *this document*. When a component's behavior improves in one console,
+What is shared is *this document*. When a component's behavior improves in one application,
 update the guide, then port the change deliberately to the other. Drift that the guide
 records is a decision. Drift the guide does not record is a bug.
 
@@ -288,8 +308,8 @@ runtime. Cost: one hour, 2026-08-09.
 
 **Closing the window does not end the process.** Quickshell leaves the instance running with
 no window when you click the titlebar X. Because `<tool> gui` asks Quickshell's instance
-registry whether a console is open, the next launch reports "already running" and raises
-nothing. The console then appears to stop opening, permanently, until the stray process is
+registry whether a window is open, the next launch reports "already running" and raises
+nothing. The application then appears to stop opening, permanently, until the stray process is
 killed. Found as a live zombie that had run six hours with zero windows, eating every
 launch. **Always `onClosed: Qt.quit()`.** The signal is `closed`; closing does not clear
 `visible`, so a visibility handler never fires.
@@ -311,10 +331,11 @@ the actual fault last.
 
 **A `Loader` that fails is silent unless you make it loud.** `onStatusChanged` with a check
 for `Loader.Error` writing into the error bar is the difference between "that page is blank,
-odd" and a red banner naming the file. Both consoles do this and both have been saved by it.
+odd" and a red banner naming the file. Both multi-page applications do this and both have
+been saved by it.
 
 **`pgrep -f` for the running check.** It matches any shell that merely *mentions* the
-command line, including the one running the check, so the console looks permanently open.
+command line, including the one running the check, so the application looks permanently open.
 Use Quickshell's own registry: `qs -c <name> list | grep -q 'Process ID:'`.
 
 **Reassign, do not mutate.** Mutating a `var` object in place does not re-evaluate bindings.
@@ -332,7 +353,7 @@ The pattern, from `airlock.nix`:
 - **The QML directory is a whole-directory out-of-store symlink**
   (`config.lib.file.mkOutOfStoreSymlink`) into `~/nixos`, so **QML edits go live on the next
   launch with no rebuild**. Use per-file links only when something else writes into the same
-  directory, which is true for Noctalia plugin dirs and not for a console.
+  directory, which is true for Noctalia plugin dirs and not for one of these.
 - **`<tool> gui` is idempotent**: if an instance is registered, ask niri for the window by
   `app_id` and `title` and focus it rather than starting a second one.
 - **A desktop entry**, so the app is launchable from the desktop and not only from a shell.

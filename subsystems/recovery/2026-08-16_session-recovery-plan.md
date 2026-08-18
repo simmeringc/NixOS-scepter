@@ -172,7 +172,7 @@ it reopens whatever was closed before the last reboot, which is worse than doing
 > which also explains why turning this subsystem off never affected browser tab recovery in
 > the first place.
 
-Everything else stays: the `wslayout` CLI, the console (`wslayout gui`), the desktop entry,
+Everything else stays: the `wslayout` CLI, the window (`wslayout gui`), the desktop entry,
 and the preset directory. Nothing runs on its own; capture and restore by hand still work,
 which is what R1 needs anyway.
 
