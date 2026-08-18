@@ -1231,6 +1231,8 @@ Item {
     pendingClose = label;
     sentCloseIds = ({});
     closeFollowupTimer.restart();
+    closeWatchDeskLast = -1;
+    closeWatchTimer.restart();
     reconcileSoon();
   }
 
@@ -1295,6 +1297,8 @@ Item {
       if (m.real[i].idx === idx && !isSpare(m.real, m.real[i])) {
         pendingCloseLaneId = m.real[i].id;
         sentCloseLaneIds = ({});
+        closeWatchLaneLast = -1;
+        closeWatchTimer.restart();
         reconcileSoon();
         return;
       }
@@ -1354,6 +1358,71 @@ Item {
         if (root.desktops[i].label === root.pendingClose && root.desktops[i].count > 0 && i !== root.activeIndex) {
           root.switchToIndex(i);
           return;
+        }
+      }
+    }
+  }
+
+  // A sweep that stops making progress gives up instead of staying armed. A pending
+  // close outlives every refusal (a Cancel on an app's own dialog, above all), and
+  // while it is armed the reconciler keeps closing anything that later lands on the
+  // target - the "stuck in a closing loop" failure of 2026-08-18. Progress is the
+  // surviving-window count falling: while prompts are being answered it keeps
+  // dropping and patience resets; two quiet checks in a row mean the close was
+  // refused, so retire it and say so. Retiring only stops FUTURE close requests -
+  // windows already asked still close if their prompts are answered; the target just
+  // no longer finishes (auto-switch, removal), and a fresh double-press starts over.
+  property int closeWatchDeskLast: -1
+  property int closeWatchLaneLast: -1
+
+  Timer {
+    id: closeWatchTimer
+    interval: 5000
+    repeat: true
+    onTriggered: {
+      if (root.pendingClose === "" && root.pendingCloseLaneId === -1) {
+        root.closeWatchDeskLast = -1;
+        root.closeWatchLaneLast = -1;
+        closeWatchTimer.stop();
+        return;
+      }
+      const m = root.readModel();
+      if (root.pendingClose !== "") {
+        const active = root.activeLabel(m, root.allLabels(m));
+        const n = root.desktopWindowIds(m, root.pendingClose, root.pendingClose === active).length;
+        if (n > 0 && n === root.closeWatchDeskLast) {
+          const custom = root.customName(root.pendingClose);
+          ToastService.showNotice("Close canceled",
+                                  root.defaultDeskName + " " + root.pendingClose
+                                  + (custom !== "" ? " (" + custom + ")" : "")
+                                  + " kept " + n + (n === 1 ? " window." : " windows."));
+          root.pendingClose = "";
+          root.closeWatchDeskLast = -1;
+        } else {
+          root.closeWatchDeskLast = n;
+        }
+      }
+      if (root.pendingCloseLaneId !== -1) {
+        var lane = null;
+        for (var i = 0; i < m.real.length; i++) {
+          if (m.real[i].id === root.pendingCloseLaneId)
+            lane = m.real[i];
+        }
+        var n2 = 0;
+        const wins = CompositorService.windows;
+        for (var w = 0; w < wins.count; w++) {
+          if (wins.get(w).workspaceId === root.pendingCloseLaneId)
+            n2++;
+        }
+        if (lane !== null && n2 > 0 && n2 === root.closeWatchLaneLast) {
+          const nm = root.laneDisplayName(lane.name);
+          ToastService.showNotice("Close canceled",
+                                  "Workspace " + lane.idx + (nm !== "" ? " (" + nm + ")" : "")
+                                  + " kept " + n2 + (n2 === 1 ? " window." : " windows."));
+          root.pendingCloseLaneId = -1;
+          root.closeWatchLaneLast = -1;
+        } else {
+          root.closeWatchLaneLast = n2;
         }
       }
     }
