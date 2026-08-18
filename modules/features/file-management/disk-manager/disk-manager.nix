@@ -40,8 +40,9 @@
 # every restic repo need root; the app runs as the user. Every process the app spawns is an
 # execve record in the LAUREL flight recorder Airlock displays, and Airlock's own collectors
 # were once measured at 437 execs per snapshot. One periodic root process writing a
-# world-readable JSON file costs nine execs every fifteen minutes and puts no privilege in
-# the UI. See the header of disk-manager.sh.
+# world-readable JSON file keeps the privilege out of the UI and keeps the poll cheap: the
+# app's own read is measured at 15 execve once the file exists. See the header of
+# disk-manager.sh for the full measurement and for what the collector itself spawns.
 #
 # THE PLUGIN ID IS `sc-`-PREFIXED. Ids are a flat global namespace shared with Noctalia's
 # registry, and an unprefixed one lets an upstream plugin of the same id claim it and offer

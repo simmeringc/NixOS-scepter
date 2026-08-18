@@ -19,7 +19,8 @@
 #   disk-manager-collect.timer (root, 15 min)
 #     └─ disk-manager collect          smartctl, btrfs scrub, cryptsetup, systemctl, df
 #          └─ /run/disk-manager/health.json      world-readable, no secrets
-#               └─ disk-manager overview --json  (user, just reads the file)
+#               └─ disk-manager overview --json  (user; reads the file, then overlays the
+#                    │                              live half - see overlay_live)
 #                    └─ Store.qml, then the pages
 #
 # One periodic process instead of one process per poll per signal, no privilege in the UI,
@@ -32,10 +33,16 @@
 # snapshot cache - so they live in one RuntimeDirectory that systemd creates and cleans,
 # instead of two loose names at the root of /run.
 #
-# COST, measured on this machine: one lsblk, one smartctl per physical disk (three), one
-# cryptsetup, one btrfs scrub status, one df, one systemctl show for every restic unit at
-# once. Nine processes per tick, once every fifteen minutes. The naive shape is nine per
-# poll per page.
+# COST. The root collector spawns one lsblk, one smartctl PER PHYSICAL DISK (five on this
+# machine), one cryptsetup, one lsblk for the vault's parent, one btrfs scrub status, one df
+# and ONE systemctl show covering every restic unit at once - plus a jq per assembly step.
+# It runs once every fifteen minutes. That per-unit systemctl call is the one worth guarding:
+# the naive shape is two forks per repo per tick and it is what the plan measured Airlock's
+# collectors at 437 execs per snapshot doing.
+#
+# The read path, which is what actually runs on a poll, is measured at the overlay_live
+# comment below: 15 execve warm, 43 cold. The collect path is not separately measured here
+# because it needs root; its shape is the list above.
 #
 # Read-only except the actions at the bottom, every one of which is a systemd unit start or
 # a cryptsetup call routed through a terminal that asks for a password. See cmd_scrub.
@@ -444,7 +451,12 @@ health_json() {
 #   from the file SMART, cipher and keysize, scrub history
 #                 all root-only, and none of them moves in under a month
 #
-# Four forks per read, against Airlock's measured ~180 per snapshot.
+# MEASURED on this machine 2026-08-17 with strace -f -e trace=execve -c:
+#   overview, collector file present (the steady state)   15 execve
+#   overview, no collector file yet (the cold fallback)   43 execve, because every collector
+#                                                         runs unprivileged instead
+# The cold number lasts until the first timer tick, two minutes after boot. Airlock's
+# collectors were once measured at 437 per snapshot, which is the shape being avoided.
 overlay_live() {
   local json="$1" mapper mount unlocked=false mounted=false
 
@@ -657,7 +669,21 @@ cmd_ls() {
   restic ls --long "$snap"
 }
 
-# Mount a repository read-only and open it in the file manager. This is the whole restore
+# Where a browse mount lands. Defined once and readable without root, because the app has to
+# know the path in order to open it and must not have to guess or duplicate the rule.
+mount_path() { printf '%s/mnt/%s' "$DM_RUN" "${1:?repo name required}"; }
+
+# The app calls this to learn where to point the file manager. Deliberately does not check
+# whether anything is mounted there: it answers "where would it be", and the caller waits
+# for it to appear.
+cmd_mountpath() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: disk-manager mountpath <repo>"
+  mount_path "$name"
+  echo
+}
+
+# Mount a repository read-only, for the file manager to open. This is the whole restore
 # story the plan chose over rebuilding Backrest's browser: "restic mount exposes every
 # snapshot as a read-only filesystem. Browse it in Dolphin, find the file from three weeks
 # ago, copy it out. A file manager the operator already knows beats any restore UI that
@@ -671,18 +697,32 @@ cmd_ls() {
 # Foreground on purpose. restic mount holds the FUSE mount for as long as it runs, so the
 # terminal this opens in IS the mount's lifetime, and closing it is how you unmount. A
 # backgrounded mount that outlives its window is a mount nobody remembers to clean up.
+#
+# THIS DOES NOT LAUNCH THE FILE MANAGER, and that is a correction rather than an omission.
+# The obvious shape is for this process to open Dolphin on the mount once it is ready, and
+# it does not work: this runs under sudo, so Dolphin is not even on PATH (it is a user
+# package at /etc/profiles/per-user/...), and reaching the user's Wayland session from a
+# root process means carrying WAYLAND_DISPLAY and XDG_RUNTIME_DIR across a runuser that
+# sudo has already stripped them from. A root-owned Dolphin would also write its config
+# into /root and come up with the wrong bookmarks.
+#
+# So the window opens the file manager instead, because the app already runs as the user
+# with a working session, and this prints the path in a form a person can copy when there
+# is no window. `mount_path` below is the contract between the two.
 cmd_browse() {
   local name="${1:-}"
   [ -n "$name" ] || die "usage: disk-manager browse <repo>"
   is_root || die "browse needs root: the repo password and the B2 key are root-only by design (restic.nix). Try: sudo disk-manager browse $name"
   have restic || die "restic is not installed"
 
-  local mnt="$DM_RUN/mnt/$name" opener="${SUDO_USER:-}"
+  local mnt
+  mnt="$(mount_path "$name")"
   mkdir -p "$mnt"
 
   cat <<EOF
 
 Mounting the $name repository read-only at:
+
     $mnt
 
 Every snapshot appears as a folder. Find the file, copy it out, and it is restored.
@@ -691,32 +731,21 @@ Nothing here can write back to the repository.
 The FIRST browse into a large snapshot is slow: restic fetches metadata from Backblaze on
 demand. That is restic's cost, not this tool's.
 
+If you started this from the Disk Manager, it opens that folder for you in a moment. From a
+terminal, open the path above in another window.
+
 Press Ctrl+C in THIS WINDOW when you are done. That is what unmounts it.
 
 EOF
 
   repo_env "$name"
 
-  # --allow-other so the desktop session (running as the user) can read a mount the root
+  # --allow-other so the desktop session (running as the user) can read a mount this root
   # process owns. Requires programs.fuse.userAllowOther, which disk-manager.nix sets and
-  # documents as the reason it is on.
+  # documents as the reason it is on. Without it the mount is visible only to root and the
+  # whole point is lost.
   restic mount --allow-other "$mnt" &
   local pid=$!
-
-  # Hand the mount to the file manager once it is actually there, as the user rather than
-  # as root: a root-owned Dolphin would write its config into /root and show the wrong
-  # bookmarks. Give up quietly if it never mounts; the restic process reports its own error.
-  (
-    for _ in $(seq 1 60); do
-      if mountpoint -q "$mnt" 2>/dev/null; then
-        if [ -n "$opener" ] && have dolphin; then
-          runuser -u "$opener" -- dolphin "$mnt" >/dev/null 2>&1 || true
-        fi
-        break
-      fi
-      sleep 1
-    done
-  ) &
 
   # Unmount on the way out however we leave, so a Ctrl+C does not strand a FUSE mount that
   # then blocks the next browse with "transport endpoint is not connected".

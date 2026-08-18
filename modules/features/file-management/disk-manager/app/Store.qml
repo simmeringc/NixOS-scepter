@@ -278,14 +278,78 @@ Singleton {
     });
   }
 
-  // The Backrest replacement, and the reason this app exists in the shape it does.
+  // ---- browse: the Backrest replacement ------------------------------------------------
+  //
+  // THE APP OPENS THE FILE MANAGER, NOT THE CLI, and that split is deliberate. The mount
+  // has to be made by root (the repository password and the bucket key are root-only), but
+  // a root process cannot usefully launch Dolphin: under sudo it is not even on PATH, since
+  // Dolphin is a user package, and reaching the user's Wayland session from root means
+  // carrying WAYLAND_DISPLAY and XDG_RUNTIME_DIR across a runuser that sudo has already
+  // stripped them from. This process is already the user, in their session, with all of it.
+  //
+  // So: the terminal mounts and holds the mount, and this watches for the mount point to
+  // appear and then opens it. The path comes from `disk-manager mountpath` rather than being
+  // assembled here, so there is one definition of where a browse lands.
+
+  property string browsePath: ""
+  property int browseTries: 0
+
+  Process {
+    id: mountPathProc
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.browsePath = String(this.text).trim();
+        root.browseTries = 0;
+        if (root.browsePath !== "")
+          browseWatch.start();
+      }
+    }
+  }
+
+  Process {
+    id: mountCheck
+    onExited: code => {
+      if (code === 0 && root.browsePath !== "") {
+        browseWatch.stop();
+        root.detach(["dolphin", root.browsePath]);
+        root.browsePath = "";
+      }
+    }
+  }
+
+  // Ninety seconds of patience. A first browse into a large repository spends that long
+  // fetching metadata from Backblaze before the mount answers, and giving up early would
+  // look like the button failing when it is only slow. Giving up SILENTLY is fine here: the
+  // terminal is still open and still says where the mount is.
+  Timer {
+    id: browseWatch
+    interval: 2000
+    repeat: true
+    onTriggered: {
+      root.browseTries++;
+      if (root.browseTries > 45) {
+        stop();
+        root.browsePath = "";
+        return;
+      }
+      if (!mountCheck.running) {
+        mountCheck.command = ["mountpoint", "-q", root.browsePath];
+        mountCheck.running = true;
+      }
+    }
+  }
+
   function browse(name) {
     Modals.confirm({
       title: "Browse the " + name + " snapshots",
       body: "Mounts the whole repository read-only and opens it in the file manager. Every snapshot appears as a folder; find the file from three weeks ago and copy it out, and that is the restore.\n\nNothing you do in that window can write back to the repository.\n\nThe first browse into a large snapshot is slow, because restic fetches its metadata from Backblaze on demand. That cost is restic's and every tool that reads this repository pays it.",
-      detail: "Opens a terminal and asks for your password. KEEP THAT TERMINAL OPEN: it is the mount. Press Ctrl+C in it when you are done, which is what unmounts.",
+      detail: "Opens a terminal and asks for your password. KEEP THAT TERMINAL OPEN: it is the mount. Press Ctrl+C in it when you are done, which is what unmounts. The folder opens here once the mount answers.",
       actionLabel: "Mount and browse",
-      run: () => root.term("sudo disk-manager browse " + name)
+      run: () => {
+        root.term("sudo disk-manager browse " + name);
+        mountPathProc.command = ["disk-manager", "mountpath", name];
+        mountPathProc.running = true;
+      }
     });
   }
 

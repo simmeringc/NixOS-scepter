@@ -22,6 +22,7 @@ restore (root; this is what replaced Backrest):
   disk-manager browse <repo>                    mount the repo read-only, open it in
                                                 Dolphin, unmount on Ctrl+C
   disk-manager ls <repo> [snapshot]             list what is inside a snapshot
+  disk-manager mountpath <repo>                 where a browse mount lands (no root)
   disk-manager restore <repo> <snapshot|latest> <path> <target>
                                                 pull one path out without mounting
 
@@ -52,6 +53,7 @@ case "${1:-}" in
   collect) shift; cmd_collect "$@" ;;
   browse) shift; cmd_browse "$@" ;;
   ls) shift; cmd_ls "$@" ;;
+  mountpath) shift; cmd_mountpath "$@" ;;
   restore) shift; cmd_restore "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   verify) shift; cmd_verify "$@" ;;
