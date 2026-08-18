@@ -137,11 +137,15 @@
       config = lib.mkIf config.my.roles.cli {
         environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
           # Only stable "always true, everywhere" policy belongs here, since managed settings
-          # override the matching keys for good (the user cannot toggle them live). Volatile
-          # preferences (model, theme, permissions) stay out, in the app-managed settings.json,
-          # so /model, /config, and permission prompts keep saving.
+          # override the matching keys for good (the user cannot toggle them live). The
+          # startup model and permission mode joined that list 2026-08-17: every session
+          # starts as Opus 5 (1M context) in auto mode, and changing that default is an edit
+          # here plus a rebuild. Theme and the remaining live preferences stay app-managed in
+          # the user's settings.json, so /config keeps saving.
           includeCoAuthoredBy = false; # enforce the no-AI-attribution commit rule (CLAUDE.md) in-tool
           skipDangerousModePermissionPrompt = true; # stable preference, reproducible on every host
+          model = "opus[1m]"; # every new session starts as Opus 5 (1M context)
+          permissions.defaultMode = "auto"; # every new session starts in auto mode
           statusLine = {
             type = "command";
             command = "$HOME/.claude/scripts/statusline.sh";

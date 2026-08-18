@@ -625,12 +625,15 @@ For a config file the app rewrites live (theme, model, window state):
 Worked example, `~/.claude`: declare the `claude-code` package and the global
 `CLAUDE.md`, plus the `commands/`, `skills/` and `scripts/` dirs as out-of-store symlinks
 (`modules/features/ai/claude/`); leave the user's `settings.json`, session state, history,
-caches, and `.credentials.json` alone. What we fix declaratively (the statusline, plus the
-policy bits `includeCoAuthoredBy = false` and `skipDangerousModePermissionPrompt = true`) goes
+caches, and `.credentials.json` alone. What we fix declaratively (the statusline, the
+policy bits `includeCoAuthoredBy = false` and `skipDangerousModePermissionPrompt = true`,
+and the startup defaults `model = "opus[1m]"` and `permissions.defaultMode = "auto"`) goes
 in Claude Code's system *managed-settings* policy file (`/etc/claude-code/managed-settings.json`
 via `environment.etc`), not the user's `settings.json`: managed settings *merge* and override
-only the keys they define, so those are pinned while theme/model/permissions stay app-managed
-and live. That is the general escape hatch for "declare the settings that should never drift
+only the keys they define, so those are pinned while theme and the other live preferences
+stay app-managed. The pinned model sets what every new session starts as; `--model` on the
+command line still outranks it (verified), so scripted overrides and subagent model choices
+keep working, and changing the standing default is an edit here plus a rebuild. That is the general escape hatch for "declare the settings that should never drift
 without owning the whole app-rewritten file": pin policy there, leave volatile preferences
 app-managed.
 
