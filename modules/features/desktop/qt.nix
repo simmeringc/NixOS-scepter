@@ -44,11 +44,10 @@
 # per-view font: [DetailsMode] ViewFont is still read for family migration but its point size
 # does nothing (measured -- 11pt, 13pt and 16pt render pixel-identical), and the [DetailsMode]
 # group does not cascade in from XDG_CONFIG_DIRS at all. kdeglobals is the only lever that
-# moves the list text, so the setting reaches Ark and Filelight too. JetBrainsMono Nerd Font at
-# 11pt to match the terminal (dev/shell/ghostty.nix), rather than the Inter 12pt this used to
-# carry. Write the family exactly as spelled: "JetBrains Mono" is not installed -- fonts.nix
-# ships only the Nerd Fonts build, whose family is the unspaced "JetBrainsMono Nerd Font", and
-# the spaced name silently falls through fontconfig to DejaVu Sans Mono.
+# moves the list text, so the setting reaches Ark and Filelight too. Inter to match fonts.nix,
+# at 11pt to match the terminal's size (dev/shell/ghostty.nix). Inter rather than the terminal's
+# JetBrainsMono Nerd Font, tried 2026-08-18 and reverted: a monospace face is set through
+# [General], so it lands on the menus, sidebar and breadcrumbs as well as the file list.
 #
 # Read-only, the same trade baloofilerc makes in dolphin.nix: Dolphin's Settings > Colors and
 # Settings > Icons pages cannot save. Reproducible beats adjustable for a file that has now
@@ -74,7 +73,7 @@
         {
           sed -e '/^Name\[/d' \
               -e '/^\[KDE\]$/a SingleClick=false' \
-              -e '/^\[General\]$/a font=JetBrainsMono Nerd Font,11,-1,5,50,0,0,0,0,0' \
+              -e '/^\[General\]$/a font=Inter,11,-1,5,50,0,0,0,0,0' \
               ${pkgs.kdePackages.breeze}/share/color-schemes/BreezeDark.colors
           printf '\n[Icons]\nTheme=breeze-dark\n'
         } > $out
