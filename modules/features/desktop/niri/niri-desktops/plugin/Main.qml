@@ -1291,8 +1291,9 @@ Item {
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
 
+    // Hyper+R. renameAt is the same thing aimed at a desktop you are not on.
     function renameCurrent(): void {
-      root.openRenamePopup();
+      root.startCurrentDesktopRename();
     }
 
     function visualSwitcher(): void {
@@ -1310,6 +1311,12 @@ Item {
     // lane-rename section for the validation and bookkeeping this routes through.
     function renameLane(idx: string): void {
       root.startLaneRename(idx);
+    }
+
+    // Mod+Alt+R. The lane you are standing on, which is the only one a keybind can
+    // mean; the trailing spare included, unlike the pointer path.
+    function renameCurrentLane(): void {
+      root.startCurrentLaneRename();
     }
 
     // Lane siblings of addDesktop / closeDesktop. newLane takes no argument because
@@ -1510,9 +1517,20 @@ Item {
     editOpen = true;
   }
 
+  // Right-clicking the bar capsule: always the bar, because that is the surface you
+  // clicked.
   function startBarRename() {
     if (activeIndex >= 0)
       startRename(desktops[activeIndex].label, "bar");
+  }
+
+  // Keybind entry (Hyper+R): the desktop you are on, edited in the surface you are
+  // looking at - the overview strip while the overview is up, the bar capsule
+  // otherwise. renameAt makes the same choice for a given index; this is its
+  // argument-free sibling, because a keybind has nowhere to get one.
+  function startCurrentDesktopRename() {
+    if (activeIndex >= 0)
+      startRename(desktops[activeIndex].label, CompositorService.overviewActive ? "strip" : "bar");
   }
 
   function commitBarRename() {
@@ -1549,7 +1567,9 @@ Item {
   // the patched stock Workspace widget (noctalia-lane-rename/) calls startLaneRename
   // below on right-click-menu or double-click, reaching this instance through
   // PluginService; renameLane is the same thing over IPC, for callers outside the
-  // shell. The editor reuses the exclusive-grab capture window; the mirror renders
+  // shell, and renameCurrentLane is that verb's argument-free sibling for the keybind
+  // (Mod+Alt+R), which has no pointer to say which lane it means.
+  // The editor reuses the exclusive-grab capture window; the mirror renders
   // INSIDE the patched stock pill itself, so lane rename is in-place exactly like
   // desktop rename.
   readonly property int laneNameMax: 32
@@ -1558,15 +1578,43 @@ Item {
   property var pendingLaneCmd: null
   property int laneCmdTries: 0
 
+  // The trailing spare is not renameable from a pointer: it carries no gesture of its
+  // own, and naming it would just stop it being the spare.
   function startLaneRename(idxStr) {
+    startLaneRenameOf(idxStr, false);
+  }
+
+  // Keybind entry (Mod+Alt+R): the lane you are standing on, no pointer involved.
+  // Keyed on isActive rather than isFocused for the reason the reconciler's cull is:
+  // isFocused is global and goes false the moment a layer surface takes the keyboard,
+  // which this plugin's own overview grab does, so isFocused would find nothing to
+  // rename with the overview open.
+  //
+  // allowSpare is on here and only here. Hyper+N leaves you standing ON the spare, and
+  // naming what it just gave you is the obvious next keystroke, so refusing it would
+  // make the bind dead in the one place it is most wanted. Naming a spare costs
+  // nothing: it becomes a real lane of the active desktop and niri mints the next spare
+  // below it, exactly the transition a window landing on it causes. An empty lane with
+  // a name the user typed is not swept either - the reconciler only culls desk:*·k
+  // plumbing names - so a named-but-empty lane stays put, which is the point of naming
+  // one before filling it.
+  function startCurrentLaneRename() {
+    const m = readModel();
+    for (var i = 0; i < m.real.length; i++) {
+      if (m.real[i].isActive) {
+        startLaneRenameOf(String(m.real[i].idx), true);
+        return;
+      }
+    }
+  }
+
+  function startLaneRenameOf(idxStr, allowSpare) {
     const idx = parseInt(idxStr, 10);
     if (isNaN(idx))
       return;
     const m = readModel();
     for (var i = 0; i < m.real.length; i++) {
-      // The trailing spare is not renameable: naming it would just stop it being the
-      // spare and the reconciler would mint a new one.
-      if (m.real[i].idx === idx && !isSpare(m.real, m.real[i])) {
+      if (m.real[i].idx === idx && (allowSpare || !isSpare(m.real, m.real[i]))) {
         laneEditWsId = m.real[i].id;
         laneEditWsName = m.real[i].name;
         editLabel = "";
@@ -1666,11 +1714,6 @@ Item {
         root.pendingLaneCmd = null; // give up; the reconciler keeps state coherent
       }
     }
-  }
-
-  // Kept for the old entry points: both now start the in-place bar edit.
-  function openRenamePopup() {
-    startBarRename();
   }
 
   // Remove a desktop. Must be empty, not active, and not the last one standing.

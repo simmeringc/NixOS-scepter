@@ -263,6 +263,13 @@ binds {
     // did not make. So this key is now the only deliberate way to reach one, and pressing
     // it is what brings the lane into view.
     Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Lane [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
+
+    // Name the lane you are standing on, in place: its bar pill turns into a text field
+    // with the caret in it and you type straight into the bar (Enter commits, Escape
+    // cancels, empty clears the name). The pointer path is right-clicking the pill; this
+    // is the same editor without one, which is also why it accepts the trailing spare
+    // the pointer path refuses - Hyper+N leaves you standing on it.
+    Mod+Alt+R repeat=false hotkey-overlay-title="Rename Lane" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
@@ -346,9 +353,14 @@ binds {
     Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "8"; }
     Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "9"; }
     // New desktop at runtime; the plugin remembers it across sessions and recreates its
-    // anchor at login. Rename desktops by right-clicking their pill in the overview
-    // switcher (names live in plugin settings; the desk:* anchors stay immutable).
+    // anchor at login.
     Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
+
+    // Name the desktop you are on, in place, the lane sibling of Mod+Alt+R above. It
+    // edits whichever surface you are looking at: the overview switcher pill while the
+    // overview is open, the bar capsule otherwise. Names live in plugin settings; the
+    // desk:* anchors stay immutable. Pointer path: right-click either pill.
+    Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Desktop [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrent"; }
 
     // #"Overview & System"
 
