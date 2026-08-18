@@ -1231,10 +1231,15 @@ Item {
     if (activeIndex < 0 || activeIndex >= desktops.length)
       return;
     const label = desktops[activeIndex].label;
-    if (confirmedClose("desktop", label))
+    if (confirmedClose("desktop", label)) {
       closeDesktop(label);
-    else
-      toastName = "Press again to quit " + displayName(label);
+      return;
+    }
+    // Canonical reference: kind + number + name, so the pill says exactly what a
+    // second press takes ("Desktop 2 (work)"). displayName alone drops the number
+    // once a desktop is named; the label IS the number you press to reach it.
+    const custom = customName(label);
+    toastName = "Press again to quit " + defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : "");
   }
 
   // The same gesture one level down: middle-click a lane and every window on it is
@@ -1276,8 +1281,11 @@ Item {
       if (confirmedClose("lane", String(m.real[i].id))) {
         closeLane(String(m.real[i].idx));
       } else {
+        // Canonical reference, the lane twin of closeCurrent's: kind + number + name.
+        // "Workspace", niri's own user-facing word, and idx is the number you press
+        // (Mod+N) to reach it.
         const nm = laneDisplayName(m.real[i].name);
-        toastName = "Press again to quit " + (nm !== "" ? nm : "lane " + m.real[i].idx);
+        toastName = "Press again to quit Workspace " + m.real[i].idx + (nm !== "" ? " (" + nm + ")" : "");
       }
       return;
     }
