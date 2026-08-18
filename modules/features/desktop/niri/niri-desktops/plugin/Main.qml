@@ -1094,6 +1094,20 @@ Item {
     }
   }
 
+  // Keybind entry (Hyper+Q): closeLane aimed at the lane you are standing on. Keyed
+  // on isActive rather than isFocused for the reason startCurrentLaneRename is. No
+  // allowSpare here, unlike the rename twin: closeLane's own isSpare check refuses
+  // the spare, and closing a lane that holds nothing could not mean anything.
+  function closeCurrentLane() {
+    const m = readModel();
+    for (var i = 0; i < m.real.length; i++) {
+      if (m.real[i].isActive) {
+        closeLane(String(m.real[i].idx));
+        return;
+      }
+    }
+  }
+
   // "New lane" is really "go to the spare": niri keeps exactly one unnamed empty
   // workspace at the end of every strip, and it becomes a real lane the moment a window
   // lands on it (the reconciler then names it into the active desktop). It earns a
@@ -1338,6 +1352,12 @@ Item {
 
     function closeLane(idx: string): void {
       root.closeLane(idx);
+    }
+
+    // Hyper+Q. closeLane aimed at the lane you are standing on, the way
+    // renameCurrentLane aims renameLane.
+    function closeCurrentLane(): void {
+      root.closeCurrentLane();
     }
 
     // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows

@@ -278,6 +278,13 @@ binds {
     // key just gave you is the next keystroke. Hyper, beside Hyper+N, because both keys
     // act on lanes; the desktop pair is Mod+Alt+N / Mod+Alt+R one section down.
     Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Lane [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
+
+    // The opposite of Hyper+N: quit the lane you are standing on, the lane-level twin
+    // of Mod+Alt+Q one section down. Same behavior as middle-clicking the lane's pill -
+    // every window on it is asked to close gracefully (unsaved state gets to prompt)
+    // and the emptied lane evaporates through niri's own sweep. The trailing spare is
+    // refused, unlike Hyper+R: it holds nothing, so quitting it could not mean anything.
+    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Lane [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
