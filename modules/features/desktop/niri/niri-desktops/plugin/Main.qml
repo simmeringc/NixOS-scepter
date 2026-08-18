@@ -1291,7 +1291,7 @@ Item {
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
 
-    // Hyper+R. renameAt is the same thing aimed at a desktop you are not on.
+    // Mod+Alt+R. renameAt is the same thing aimed at a desktop you are not on.
     function renameCurrent(): void {
       root.startCurrentDesktopRename();
     }
@@ -1313,7 +1313,7 @@ Item {
       root.startLaneRename(idx);
     }
 
-    // Mod+Alt+R. The lane you are standing on, which is the only one a keybind can
+    // Hyper+R. The lane you are standing on, which is the only one a keybind can
     // mean; the trailing spare included, unlike the pointer path.
     function renameCurrentLane(): void {
       root.startCurrentLaneRename();
@@ -1524,7 +1524,7 @@ Item {
       startRename(desktops[activeIndex].label, "bar");
   }
 
-  // Keybind entry (Hyper+R): the desktop you are on, edited in the surface you are
+  // Keybind entry (Mod+Alt+R): the desktop you are on, edited in the surface you are
   // looking at - the overview strip while the overview is up, the bar capsule
   // otherwise. renameAt makes the same choice for a given index; this is its
   // argument-free sibling, because a keybind has nowhere to get one.
@@ -1568,7 +1568,7 @@ Item {
   // below on right-click-menu or double-click, reaching this instance through
   // PluginService; renameLane is the same thing over IPC, for callers outside the
   // shell, and renameCurrentLane is that verb's argument-free sibling for the keybind
-  // (Mod+Alt+R), which has no pointer to say which lane it means.
+  // (Hyper+R), which has no pointer to say which lane it means.
   // The editor reuses the exclusive-grab capture window; the mirror renders
   // INSIDE the patched stock pill itself, so lane rename is in-place exactly like
   // desktop rename.
@@ -1584,7 +1584,7 @@ Item {
     startLaneRenameOf(idxStr, false);
   }
 
-  // Keybind entry (Mod+Alt+R): the lane you are standing on, no pointer involved.
+  // Keybind entry (Hyper+R): the lane you are standing on, no pointer involved.
   // Keyed on isActive rather than isFocused for the reason the reconciler's cull is:
   // isFocused is global and goes false the moment a layer surface takes the keyboard,
   // which this plugin's own overview grab does, so isFocused would find nothing to
