@@ -39,73 +39,42 @@
       cfg = config.my.services.mediaVault;
       unit = "systemd-cryptsetup@${cfg.mapperName}.service";
 
-      # Named ssd-1.txt so it sits beside hdd-1 in /mnt and the directory shows one entry
-      # per drive. The extension is the tell: hdd-1 is a drive you can walk into, ssd-1.txt
-      # is a note telling you where that drive went.
+      # A placeholder so /mnt lists one entry per drive, plus just enough exposition to
+      # answer the question that brought the reader here. The extension is the tell:
+      # hdd-1 is a drive you walk into, ssd-1.txt is a note saying where that drive went.
       #
-      # This replaced a /mnt/ssd-1 -> / symlink, which would have given the same symmetry
-      # and shown you the same tree again rather than a drive. A file that answers the
-      # question beats a link that re-poses it.
+      # DELIBERATELY ONLY ABOUT THE DRIVE TREE. No bucket names, no schedules, no retention,
+      # no mount options. Everything in here is true for as long as the machine has these
+      # two disks; anything that changes when the backup config changes belongs in the
+      # backup docs, not in a file nobody will remember to update.
+      #
+      # Replaced a /mnt/ssd-1 -> / symlink, which gives the same symmetry and shows you the
+      # same tree again rather than a drive.
       mntReadme = pkgs.writeText "mnt-ssd-1.txt" ''
-        ssd-1: this drive is already mounted, at "/"
-        ============================================
+        ssd-1 is already mounted, at "/"
 
-        You came looking for the SSD in /mnt and found this file. The SSD is not
-        missing and it is not somewhere else. It is mounted at "/", which is the
-        folder containing the /mnt you are standing in right now.
+        You came looking for the SSD and found a text file. It is not missing.
 
-        /mnt holds the drives that get attached SOMEWHERE. The boot drive is
-        attached at the top, so it has no entry here:
+        Linux has no drive letters. There is one tree, and each drive is attached
+        to a folder in it. The boot drive gets the top of the tree, so it has no
+        entry here:
 
-            /mnt/hdd-1     WD Blue 4 TB, LUKS2 encrypted, btrfs
-            /mnt/ssd-1.txt this file
+            /              ssd-1    NVMe, 931 GB
+            /mnt/hdd-1     hdd-1    WD Blue, 4 TB, encrypted
 
+        Both drives have a folder. You never think of the SSD's, because it is
+        the one everything else lives inside.
 
-        Why the boot drive gets "/"
-        ---------------------------
+        That is also why hdd-1 looks like it sits "below" the SSD: every path
+        starts at "/", and "/" is the SSD, so every other drive's address has to
+        begin inside it. Nothing is stored there. /mnt/hdd-1 uses zero bytes on
+        the SSD; it is an empty folder the kernel redirects to the other disk.
 
-        Linux has no drive letters. There is ONE tree, and each drive is attached
-        to a folder somewhere in it. The boot drive gets the top of the tree:
+        Removable drives are not here either. They appear under /run/media when
+        plugged in.
 
-            ssd-1   NVMe, 931 GB     is mounted at   /
-            hdd-1   WD Blue, 4 TB    is mounted at   /mnt/hdd-1
-
-        Both drives have a folder. You just never think of the SSD's, because it
-        is the one everything else lives inside.
-
-        That is also why hdd-1 appears to sit "below" the SSD. Every path must
-        start at "/", and "/" is the SSD, so every other drive's address
-        necessarily begins inside the SSD's. It is not STORED there:
-        /mnt/hdd-1 occupies zero bytes on the SSD. It is an empty folder the
-        kernel redirects to another disk.
-
-        A real symlink, /mnt/ssd-1 -> /, was the other option and is why this
-        file has the name it does. It would have worked: the apparent infinite
-        loop is harmless, because the kernel caps symlink depth at 40, tools do
-        not follow symlinks unless told to, and the ones that do detect the cycle
-        and stop. It was dropped because opening it shows you the same tree
-        again rather than showing you a drive, which re-poses the question
-        instead of answering it.
-
-
-        The naming, end to end
-        ----------------------
-
-            drive    label    mounted at    backed up to
-            -----    -----    ----------    ------------
-            ssd-1    ssd-1    /             simmeringc-ssd1   hourly, 90 days
-            hdd-1    hdd-1    /mnt/hdd-1    simmeringc-hdd1   daily, kept forever
-
-        One name breaks the pattern on purpose: the device-mapper node is
-        "hdd1", no dash, because systemd escapes dashes in unit instance names.
-
-        Not mounted here: the Windows disk (hidden from file managers on
-        purpose) and the T7 Shield (removable; it appears under /run/media
-        when plugged in).
-
-        Design and reasoning:  ~/nixos/subsystems/backups/
-        This file comes from:  modules/features/services/media-vault.nix
-        Editing it here does nothing. It is rewritten from the config.
+        Written from modules/features/services/media-vault.nix. Editing this copy
+        does nothing.
       '';
     in
     {

@@ -264,7 +264,7 @@ module to tidy up, so it is commented at the site.
 **Amended 2026-08-17: that line now carries more weight than it was designed to.** The
 08-08 plan paired it with a second, independent guard — no lifecycle deletion rule at all on
 the `simmeringc-hdd1` bucket — so that a broken config still could not remove anything. Both
-buckets were instead normalized to the same 30-day `daysFromHidingToDeleting`, by decision.
+buckets were instead normalized to the same 90-day `daysFromHidingToDeleting`, by decision.
 
 So the archive now rests on exactly two things: this empty list, and the `hdd1` key having
 no delete capability. Nothing sits behind them. Add "sensible retention" here and restic
@@ -281,7 +281,7 @@ repo lives in B2, so the rule is satisfied.
 
 **What this closed.** The `rclone sync` design accepted a real risk: a mirror propagates
 damage, so corrupting or deleting a file here would push that to B2 within a day, leaving
-only B2's 30-day hidden-version window to catch it. Snapshots remove the window entirely.
+only B2's hidden-version window to catch it. Snapshots remove the window entirely.
 That, not tool-count tidiness, is why the change was worth making.
 
 ### The encryption chain, end to end
@@ -329,7 +329,7 @@ a single SMR disk with nothing offsite. That window must stay short, and nothing
 irreplaceable should leave the Mac or Dropbox until M4 has completed *and* been
 restore-tested.
 
-The 30-day-window risk this document originally carried is **gone**, not accepted. It was a
+The hidden-version-window risk this document originally carried is **gone**, not accepted. It was a
 property of mirroring, and there is no mirror any more: a file that was ever snapshotted
 stays recoverable indefinitely, because the `hdd1` repo is never pruned.
 
@@ -374,7 +374,7 @@ Check one thing explicitly at M4, because it is the failure that would not annou
 confirm `systemctl cat restic-backups-hdd1.service` contains **no `forget`**. An empty
 `pruneOpts` is what guarantees that, and this is the moment to see it with your own eyes
 rather than trust the option. That check got more important on 2026-08-17, not less: with
-both buckets on the same 30-day lifecycle rule, this is one of only two things keeping the
+both buckets on the same 90-day lifecycle rule, this is one of only two things keeping the
 archive append-only, rather than one of three.
 
 Budget the first upload properly. `ssd1` moved 88 GB at a steady 5.2 MB/s, so roughly

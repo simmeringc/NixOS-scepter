@@ -186,9 +186,14 @@
             B2 bucket holding the NVMe's repository, scoped to the sops
             `restic/b2-env-ssd1` key.
 
-            Carries a `daysFromHidingToDeleting` lifecycle rule, because prune hides
-            objects and something has to reap them. That is exactly why the HDD archive
-            does not live here.
+            Carries a 90-day `daysFromHidingToDeleting` lifecycle rule, because prune
+            hides objects and something has to reap them.
+
+            That 90 days is also the ransomware reaction window, and it is the number to
+            check if this design is ever audited: a compromised client can drive restic to
+            forget real history, the delete-less key turns those deletions into hides, and
+            this rule is what eventually makes them permanent. Shortening it shortens the
+            time available to notice.
           '';
         };
 
@@ -202,10 +207,15 @@
 
             The plan documents describe this bucket as carrying no lifecycle deletion rule
             at all, as a second lock on the archive. It does not: on 2026-08-17 both
-            buckets were set to the same 30-day `daysFromHidingToDeleting`, normalizing
+            buckets were set to the same 90-day `daysFromHidingToDeleting`, normalizing
             the two drives on one rule. So what keeps the archive intact is entirely
             `prune = [ ]` below plus this key having no delete capability. Both of those
             are load-bearing now, with nothing behind them.
+
+            Worth being exact about what that rule can and cannot do here, because it
+            reads alarming: it only ever deletes objects that were HIDDEN first, and
+            nothing hides objects in this repository, because nothing prunes it and the key
+            cannot delete. The rule is inert on this bucket as long as those two hold.
           '';
         };
 

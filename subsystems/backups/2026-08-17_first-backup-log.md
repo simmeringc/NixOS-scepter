@@ -12,7 +12,7 @@ plan documents would have led the next reader straight into._
 |---|---|
 | Buckets | `simmeringc-ssd1`, `simmeringc-hdd1`, private, no object lock, no SSE |
 | Keys | one per bucket, `listBuckets,listFiles,readFiles,writeFiles`, bucket-scoped |
-| Lifecycle | both buckets, `daysFromHidingToDeleting` = 30 |
+| Lifecycle | both buckets, `daysFromHidingToDeleting` = 90 |
 | Caps | storage $1/day (~4.3 TB), download $1/day (~101 GB), alerts at 75% |
 | Transport | B2's S3-compatible API, `s3.us-west-001.backblazeb2.com` |
 | Repo | `01521f6b7e`, created 15:55 |
@@ -124,7 +124,7 @@ not generalize, is recorded there.
 3. **The B2 master key is compromised** and rotation is deferred by decision, to be done as
    a deliberate rehearsal along with the age key. See the endpoint plan.
 4. **Prune still runs hourly on this machine**, where the endpoint plan says quarterly and by
-   hand. Bounded — a delete-less key can only hide, and the 30-day rule is the window — but
+   hand. Bounded — a delete-less key can only hide, and the 90-day rule is the window — but
    config and plan disagree and one of them is wrong.
 5. **The NVMe is still unencrypted**, which is the largest hole in the whole design and the
    reason all of the above rests on less than it appears to. Phase 3.

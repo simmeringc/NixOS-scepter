@@ -72,7 +72,7 @@ stronger. It is retention, and the per-disk split happens to land on the same li
 |---|---|---|
 | Holds | everything on the NVMe | everything on the vault HDD |
 | Prune | yes: 90 days, last week hour by hour | **never** |
-| Lifecycle rule | `daysFromHidingToDeleting` = 30, to reap what prune hides | 30, same **(see below)** |
+| Lifecycle rule | `daysFromHidingToDeleting` = 90, to reap what prune hides | 90, same **(see below)** |
 | Key capability | delete-less (see the endpoint plan) | delete-less |
 
 Tier 1 *requires* a bucket where deletion can eventually happen, because that is what makes
@@ -85,14 +85,14 @@ rather than both.
 **Amended 2026-08-17: the lifecycle rules were normalized, and the archive lost a lock.**
 This document specified no deletion rule at all on `simmeringc-hdd1`, so that "nothing is
 ever removed from the archive" would hold even if the config were broken. Both buckets were
-instead set to the same 30-day rule, on the operator's decision to normalize across drives
+instead set to the same 90-day rule, on the operator's decision to normalize across drives
 rather than reason about two.
 
 State the cost plainly, because the table above no longer carries it. The archive is now
 held open by exactly two things, `pruneOpts = [ ]` in `restic.nix` and the `hdd1` key having
 no delete capability, and there is nothing behind them. If someone adds "sensible retention"
 to that empty list as a tidy-up, restic will hide archive packs, and Backblaze will really
-delete them thirty days later. Under the original design it would not have.
+delete them ninety days later. Under the original design it would not have.
 
 Both remaining guards are real and are commented at their sites. This is a thinner defence
 than designed, not an absent one, and it was a deliberate trade of depth for one rule
@@ -177,7 +177,7 @@ S3-compatible endpoint, so moving providers is a change of one option.
 - **Backblaze B2** (the warehouse): **$6.95/TB/month** (measured on the pricing page
   2026-08-17; this document said $6, which was the pre-2023 price), free egress up to 3x
   stored, eleven nines durability via 17+3 erasure coding. Two buckets, one per disk, each
-  with its own delete-less scoped key; both carry the same 30-day keep-hidden-versions rule
+  with its own delete-less scoped key; both carry the same 90-day keep-hidden-versions rule
   since the normalization above. Account gets spending caps and alerts.
 
   **Reached over the S3-compatible API, not restic's native `b2:` backend, and that is
@@ -269,7 +269,7 @@ Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope
 
 **Phase 0: LANDED 2026-08-17 (commit 7e9527b).** Two buckets (`simmeringc-ssd1`,
 `simmeringc-hdd1`), private, no object lock, a delete-less scoped key for each. Both ended
-up on the same 30-day lifecycle rule rather than the split specified here; see the bucket
+up on the same 90-day lifecycle rule rather than the split specified here; see the bucket
 table. Caps set in dollars per day. Full account of the day, including the two things that
 went wrong, in `2026-08-17_first-backup-log.md`.
 
@@ -281,7 +281,7 @@ Two traps worth carrying forward, both of which cost time:
   the binary is `b2v4`, not `b2`.
 - **B2's Object Lock must stay off.** It looks like exactly the immutability this design
   wants, and restic cannot operate inside it: normal operation rewrites the index and pack
-  files, and the lock blocks that (restic/restic#2202). The delete-less key plus the 30-day
+  files, and the lock blocks that (restic/restic#2202). The delete-less key plus the 90-day
   window is the ransomware answer instead.
 
 **Phase 1: LANDED 2026-08-17 (7e9527b, 1f98d31, a3b5748).** sops-nix with the standalone

@@ -108,10 +108,12 @@ keys (backup plan Phase 0) do not exist yet:
   `writeBuckets` (it can rewrite lifecycle rules and shorten the recovery window),
   never `bypassGovernance`. restic (0.15+) detects a delete-less B2 key and *hides*
   files instead of deleting them, so backups and even retention keep working.
-- **B2 lifecycle rule is the janitor:** `daysFromHidingToDeleting >= 30` on the
-  Tier 1 bucket, set once with master credentials. Hidden files purge themselves a
-  month later. That 30 days is the entire reaction window; nothing on this machine
-  can shorten it.
+- **B2 lifecycle rule is the janitor:** `daysFromHidingToDeleting >= 30`, set once with
+  master credentials. **Set to 90 on both buckets, 2026-08-17** (the requirement was a
+  floor, not a target, and the operator normalized both drives on one rule rather than
+  splitting them as the backup plan specified). Hidden files purge themselves after that.
+  **That window is the entire reaction time**; nothing on this machine can shorten it,
+  which is the property that matters and the reason it is set generously.
 - **Retention switches to `--keep-within`** (time-based), not the current
   count-based `--keep-hourly/daily/monthly`. A compromised client can inject
   snapshots to rotate real history out of count-based policies; within-a-window
