@@ -164,21 +164,31 @@ consistent across projects.
 - Stage immediately before committing, never earlier. A file left staged while you keep
   working is a file the other session will commit for you.
 
+## Commands
+
+My custom slash commands live at `~/.claude/commands/<name>.md`: the basename is what I
+type, the body is the prompt it injects. When I type one, act on its body as if I had
+typed it directly. Every file carries `disable-model-invocation: true`: commands are mine
+to type, never yours to call.
+
+They are managed by Home Manager from `modules/features/ai/claude/commands/` as one
+out-of-store symlink of the whole directory, so editing a command and adding one are both
+live with no rebuild. To add a command, drop a new `.md` in that directory and commit.
+
 ## Skills
 
-All skills live flat at `~/.claude/skills/<name>/SKILL.md`. The Claude Code loader requires
-this: it does not recurse into subdirectories. Naming convention: `<category>-<skill>` (for
-example `workflow-implement`, `planning-bug`). The prefix groups related skills
-alphabetically when listed. Directory-based categorization does not load.
+Skills live flat at `~/.claude/skills/<name>/SKILL.md`. The loader requires exactly that:
+it does not recurse, and the file must be named `SKILL.md`. Name skills
+`<category>-<skill>` (`planning-bug`, `workflow-implement`) so related ones group
+alphabetically.
 
-The skills are managed by Home Manager from the nixos repo at
-`modules/features/ai/claude/skills/`, as one out-of-store symlink per skill (like this
-file; the directory itself is real so Home Manager can place plugin links beside them).
-Edit a skill there and it takes effect immediately. Adding or removing a skill needs
-`git add` plus a rebuild, because the per-skill links are generated at build time.
-Commit so the backup stays current. The statusline script lives beside them at
-`modules/features/ai/claude/scripts/statusline.sh` (set `statusLine` in settings.json to use
-it).
+They are managed by Home Manager from `modules/features/ai/claude/skills/`, one
+out-of-store symlink per skill (the directory itself is real so Home Manager can place
+plugin links beside them). Editing a skill is live; adding or removing one needs `git add`
+plus a rebuild, because the per-skill links are generated at build time. Commit either
+way. The statusline script lives beside them at
+`modules/features/ai/claude/scripts/statusline.sh`, wired in by the managed-settings block
+in `claude-code.nix`.
 
 ### graphify
 
