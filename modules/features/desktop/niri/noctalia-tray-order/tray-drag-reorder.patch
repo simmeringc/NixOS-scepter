@@ -1,7 +1,7 @@
 Drag tray icons to reorder them, and remember the order.
 
 Upstream has no tray ordering at all. With the drawer disabled (which is how this
-config runs it, see niri-tray.nix) updateFilteredItems does `filteredItems = newItems`,
+config runs it, see noctalia-tray.nix) updateFilteredItems does `filteredItems = newItems`,
 so the icons sit in whatever order the SystemTray service happened to register them,
 which is application start order. That changes on every login and cannot be influenced.
 

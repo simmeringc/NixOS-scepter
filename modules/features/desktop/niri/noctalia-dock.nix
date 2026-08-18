@@ -2,7 +2,7 @@
 # pointer hover) enabled by default; this desktop doesn't use it — the bar plus the
 # launcher cover app switching, and the reveal-on-hover pane at the bottom edge reads
 # as a surprise pop-up, not a feature. There is no IPC verb for the dock, so like the
-# night light (niri-nightlight.nix) the reproducible path is a jq MERGE into Noctalia's
+# night light (noctalia-nightlight.nix) the reproducible path is a jq MERGE into Noctalia's
 # app-managed settings.json (README.md §6.3): preserve every other key, write atomically.
 # Noctalia watches the file and applies the change live; worst case next shell start.
 # The repo wins on every login: a dock enabled via Noctalia's UI is re-disabled at the

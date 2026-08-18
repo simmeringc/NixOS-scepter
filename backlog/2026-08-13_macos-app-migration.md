@@ -553,7 +553,7 @@ transport keys. The keyboard's play, next and previous keys do nothing at all.
 
 - `MediaMini` follows exactly one player, whichever "most recently mattered" (anything
   actively playing wins, then `audio.preferredPlayer`, then first to register). That is by
-  design, and `niri-media.nix` documents it.
+  design, and `noctalia-media.nix` documents it.
 - The **Media panel is better than the widget**: `MediaPlayerPanel.qml` carries a player
   dropdown that repeats over every available player and switches on click. It is
   `visible: getAvailablePlayers().length > 1`, so with a single player running it is hidden
@@ -602,7 +602,7 @@ running. Build the plugin only if switching turns out not to be enough.
 | HiDPI and scaling | ✅ niri natively, `README.md` §6.4 |
 | Virtual displays | ✅ vkms in `niri-desktops` |
 | Per-display color | sRGB clamp work, off by choice. Real fix is color-management-v1 in niri |
-| Night shift | ✅ `niri-nightlight.nix` |
+| Night shift | ✅ `noctalia-nightlight.nix` |
 | Monitor input switching | Free with the fix below (`ddcutil setvcp 60`) |
 
 **The fix: `ddcutil` ✅ plus `hardware.i2c.enable = true` ✅.** Highest value per line in this
@@ -726,7 +726,7 @@ The pane-by-pane checklist for "is the migration actually done".
 | **Accessibility** | ➕ **GAP.** niri has no magnifier or screen-reader story |
 | Appearance | `desktop/gtk.nix` ✅, Noctalia colorScheme ✅, DarkMode widget |
 | Intelligence / Siri | claude-code ✅, claude-desktop ✅, voxtype ✅, buzz ✅. The Adjutant plan is this pane |
-| Desktop & Dock | `config.kdl` ✅ + `niri-dock.nix` ✅ |
+| Desktop & Dock | `config.kdl` ✅ + `noctalia-dock.nix` ✅ |
 | Displays | `config.kdl` outputs ✅. ➕ `ddcutil` (§12), `nwg-displays` for a GUI |
 | Menu Bar | Noctalia bar ✅ plus the tray-order and tray-group plugins ✅ |
 | Spotlight | Noctalia launcher `Mod+Space` ✅ with calculator provider ✅. ➕ file search (§19) |

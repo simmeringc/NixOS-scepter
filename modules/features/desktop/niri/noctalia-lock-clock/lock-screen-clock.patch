@@ -10,7 +10,7 @@ over minutes. It reads as military time, and no setting fixes it, because a 12-h
 string with seconds does not fit the box it is drawn in.
 
 The card already had somewhere to put it. The date line now prints
-"ddd MMM dd  h:mm:ss AP" — character-for-character the format niri-clock.nix pins on the
+"ddd MMM dd  h:mm:ss AP" — character-for-character the format noctalia-clock.nix pins on the
 bar's Clock widget, so the desktop and the lock screen spell the moment the same way —
 and the clock slot goes, along with all three of its styles (analog, digital, custom).
 

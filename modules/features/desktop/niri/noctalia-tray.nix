@@ -15,14 +15,14 @@
 # Anchored relative to a neighbour rather than by index, because the head of that cluster is
 # built by each widget prepending itself as its service starts, so an absolute position is
 # only ever whatever the service order happened to be that login. The anchor is a preference
-# list, not one id: the media widget (placed by niri-media.nix) when it is on the bar, else
+# list, not one id: the media widget (placed by noctalia-media.nix) when it is on the bar, else
 # the privacy dot, else the head of the cluster. A list rather than a single anchor is what
 # keeps this idempotent — anchoring on the dot alone would drag the Tray back to the dot's
-# right every login and leave niri-media.nix to push it out again, a fight that converges but
+# right every login and leave noctalia-media.nix to push it out again, a fight that converges but
 # rewrites the file twice for nothing.
 #
 # A bar with no Tray widget counts as nothing to do rather than something to create, the
-# same call niri-clock.nix makes: this module declares how the tray behaves and where it
+# same call noctalia-clock.nix makes: this module declares how the tray behaves and where it
 # goes, not whether the user has one.
 #
 # Same jq-merge contract as the clock and dock (README.md §6.3): wait for Noctalia to create
@@ -141,7 +141,7 @@
             PartOf = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
             # After the widgets that prepend themselves to the head of the right cluster and
-            # after niri-media.nix, so whichever anchor wins is in place before this reads
+            # after noctalia-media.nix, so whichever anchor wins is in place before this reads
             # it. Ordering deps on absent units are ignored by systemd, so this stays valid
             # if one of them is switched off.
             After = [

@@ -1,7 +1,7 @@
 # Drag tray icons to reorder them, and keep that order in the repo.
 #
 # Upstream Noctalia has no tray ordering at all: with the drawer disabled (how
-# niri-tray.nix runs it) the widget shows items in whatever order the SystemTray
+# noctalia-tray.nix runs it) the widget shows items in whatever order the SystemTray
 # service registered them, which is application start order and therefore different on
 # every login. The patch beside this file adds an explicit order, a drag to change it,
 # and the reflow animation that makes the drag legible.

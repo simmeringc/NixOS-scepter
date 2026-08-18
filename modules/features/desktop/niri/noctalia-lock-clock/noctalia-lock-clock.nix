@@ -8,7 +8,7 @@
 # fix it: a 12-hour string with seconds does not fit the box it is drawn in.
 #
 # So the time moves to the line that was already there. The date line now prints
-# "ddd MMM dd  h:mm:ss AP" — the same string niri-clock.nix pins on the bar's Clock
+# "ddd MMM dd  h:mm:ss AP" — the same string noctalia-clock.nix pins on the bar's Clock
 # widget, so the desktop and the lock screen spell the moment identically — and the clock
 # slot goes with all three of its styles. Change the format in BOTH places or they drift
 # apart; that duplication is the cost of the bar's format living in app-managed

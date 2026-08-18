@@ -303,7 +303,7 @@ rule) + `pkgs.ddcutil`. But for the sRGB clamp, prefer the OSD (§7.2).
 - Path: OSD joystick → **Settings → Picture → Picture Mode → sRGB**.
 - Locks: color temperature, RGB gains, gamma, contrast, black level. **Brightness stays
   adjustable.** Accuracy ~94–100% sRGB, white point slightly warm (~6300–6750K vs 6500K).
-- Composes correctly with the GPU-side 3100K night light (`niri-nightlight.nix`): panel sets
+- Composes correctly with the GPU-side 3100K night light (`noctalia-nightlight.nix`): panel sets
   gamut, GPU shifts white balance. No conflict.
 
 ### 7.3 Per-app color management (partial, complements any of the above)
@@ -365,6 +365,6 @@ the panel or the sRGB target ever changes.
 - ddcutil + LG: ddcutil.com (displayport, faq, i2c); rockowitz/ddcutil #419 (bricking); LG OSD
   manuals (27UP850 / 32UN880).
 - This host's earlier work: `modules/features/dev/shell/ghostty.nix` (per-app bake),
-  `modules/features/desktop/niri/niri-nightlight.nix` (GPU 3100K night light), and the dropped
+  `modules/features/desktop/niri/noctalia-nightlight.nix` (GPU 3100K night light), and the dropped
   GNOME/KDE clamp attempts in git history (commits `6a89684`, `8d9256e`).
 ```

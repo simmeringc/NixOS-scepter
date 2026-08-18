@@ -139,7 +139,7 @@
       cfg = osConfig.my.desktop.niri.fullscreenFocus or { };
 
       # Every input and output of this daemon is niri IPC, so it has nothing to do on
-      # another session. Gated the same way as the other niri features (niri-dock.nix,
+      # another session. Gated the same way as the other niri features (noctalia-dock.nix,
       # niri-clipboard.nix) rather than left to fail at runtime.
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 

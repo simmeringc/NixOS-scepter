@@ -8,7 +8,7 @@
 # marginM a side. With one icon showing, the tray therefore looked tighter and smaller
 # than the capsule beside it, which reads as a rendering fault rather than a group.
 #
-# Separate from niri-tray.nix on purpose, the same split as noctalia-lane-rename vs the
+# Separate from noctalia-tray.nix on purpose, the same split as noctalia-lane-rename vs the
 # desktops plugin it serves: that file owns tray BEHAVIOR (drawer off, placement next
 # to the privacy dot) through Noctalia's own settings, this one owns how the widget
 # RENDERS and can only do it by patching. Different mechanisms, different risk, so

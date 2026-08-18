@@ -5,7 +5,7 @@
 # The format lives in the widget's own settings object inside settings.json
 # (bar.widgets.<section>[] entry with id "Clock"), and the `bar` IPC target exposes only
 # show/hide/position/displayMode — no verb reaches widget settings. So, like the dock
-# (niri-dock.nix) and the night light (niri-nightlight.nix), the reproducible path is a jq
+# (noctalia-dock.nix) and the night light (noctalia-nightlight.nix), the reproducible path is a jq
 # MERGE into Noctalia's app-managed settings.json (README.md §6.3): preserve every other
 # key, write atomically. Noctalia watches the file and applies the change live; worst case
 # it lands on the next shell start.

@@ -15,15 +15,15 @@
 #
 #   privacy dot | media | tray | backup status | airlock | ...
 #
-# Anchored to the privacy dot rather than to an index, for the reason niri-tray.nix records:
+# Anchored to the privacy dot rather than to an index, for the reason noctalia-tray.nix records:
 # the head of that cluster is assembled by each widget prepending itself as its service
 # starts, so an absolute position is only ever whatever the service order happened to be that
 # login. With no privacy dot on the bar the media widget falls back to the head of the
-# cluster. niri-tray.nix then anchors the tray to THIS widget, falling back to the dot, so
+# cluster. noctalia-tray.nix then anchors the tray to THIS widget, falling back to the dot, so
 # both land in one pass and neither drags the other around on the next login.
 #
 # Placement only. Every MediaMini setting (album art, progress ring, max width, scrolling
-# mode) stays app-managed, the call niri-clock.nix makes in reverse: that file declares a
+# mode) stays app-managed, the call noctalia-clock.nix makes in reverse: that file declares a
 # widget's settings and declines to move it, this one moves a widget and declines to declare
 # its settings. A bar with no MediaMini is nothing to do rather than something to create.
 #
