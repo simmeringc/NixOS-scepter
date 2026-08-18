@@ -67,7 +67,7 @@ there, where a ghostty column is squeezed to its ~651px minimum and therefore re
 `wpct=100`. Restore applies that 100% as a proportion on the 2560-wide monitor, so the
 Monitoring 2x2 grid returns as two full-width columns you scroll between. Heights are not
 restored at all for a parked lane — `reset-window-height`, which is the deliberate and
-correct fix from `1fc9911`, because writing pixels there is what pinned windows to 450px
+correct fix from `1201e58`, because writing pixels there is what pinned windows to 450px
 on a 1440px monitor. Correct, and it means a hidden desktop's row proportions are never
 saved. Most desktops are hidden most of the time.
 

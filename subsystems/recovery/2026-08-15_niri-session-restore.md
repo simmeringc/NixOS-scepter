@@ -7,8 +7,8 @@ traps at the bottom. For what the reboot proved and what replaces this, read
 [2026-08-16_session-recovery-plan.md](2026-08-16_session-recovery-plan.md) first._
 
 _Original status line, kept as written: LANDED and running, ONE THING UNVERIFIED. Seven commits
-(`d991e74`, `cd437b1`, `b0acd01`, then the fixes `384a2eb`, `87e64d0`, `735ac21`,
-`1fc9911`) turned the existing preset tool into three jobs: hand-saved presets, a session
+(`d3e8416`, `9aafd8e`, `10541ac`, then the fixes `4260253`, `5868bd1`, `0712798`,
+`1201e58`) turned the existing preset tool into three jobs: hand-saved presets, a session
 that snapshots itself and comes back at login, and a reopen-the-last-closed-window stack
 on `Mod+Shift+T`. Everything here has been exercised in a live session and has 42 hours
 of uptime behind it. **The login restore itself has never run after an actual reboot**,
@@ -64,7 +64,7 @@ already carries its command in argv and restores it.
 
 A multiplexer was considered and rejected. niri already is the multiplexer: the Monitoring
 desktop is btop, sensors and nvtop tiled in a grid, which is what panes are, with real
-windows and no second keybinding layer. zellij was removed on purpose in `a448d80` and
+windows and no second keybinding layer. zellij was removed on purpose in `b7a1f6a` and
 putting it back would duplicate the compositor. It would also not help: it restores what
 is inside terminals, not which windows were on which desktop.
 

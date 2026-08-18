@@ -1,7 +1,7 @@
 # 2026-08-14_niri-workspace-improvements.md: making lanes deliberate
 
 _Snapshot: 2026-08-14. Status: PLANNED, no code. Both items follow hide-spare-lane
-(`2e0823a`), which stopped every surface drawing niri's trailing spare workspace. That
+(`8385d62`), which stopped every surface drawing niri's trailing spare workspace. That
 change made the spare invisible; it did not make it unreachable, and it did not give
 Hyper+N anything new to create. This is the rest of that thought. Subject:
 `modules/features/desktop/niri/hide-spare-lane/`, the workspace binds in

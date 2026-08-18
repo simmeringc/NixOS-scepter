@@ -250,7 +250,7 @@ it.** Same rule as the rest of this subsystem, and it is not being bent here: it
 restore path until a restore has succeeded, so S2 is not done. This is the single most
 important thing owed by this plan.
 
-**S3 (retire Backrest) — LANDED 2026-08-17 (commit 44b9824), OUT OF ORDER.** The module is
+**S3 (retire Backrest) — LANDED 2026-08-17 (commit 1214768), OUT OF ORDER.** The module is
 deleted rather than toggled off, along with its host toggle and the `restic/password` and
 `restic/b2-env-ssd1` owner overrides that existed only for it. `backrest-proxy.socket` came
 off `SUITE_USER_UNITS` and out of the `sec_backups` payload; the Vault page lost its

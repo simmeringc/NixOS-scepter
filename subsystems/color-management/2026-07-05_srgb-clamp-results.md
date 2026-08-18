@@ -35,7 +35,7 @@
 > this panel over DDC/CI (§15.3 Priority 1).
 >
 > **Status earlier: OFF, AND RESTARTING WITH AN INSTRUMENT (2026-08-15). Read §13 then §14.**
-> The clamp is **disabled** (`srgbClamp.enable = false`, commit 22bd15e, 2026-08-12):
+> The clamp is **disabled** (`srgbClamp.enable = false`, commit ff1f54b, 2026-08-12):
 > stock nixpkgs niri, no patch, no revive oneshot, no login blink. It was not turned off
 > because it failed — it works, verified at scanout — but one fixed CTM flattens
 > wide-gamut-tagged content to sRGB along with the oversaturated UI, while macOS
@@ -129,7 +129,7 @@ on driver 595 on any compositor") and meant the atomic-commit fallback was not n
 
 ### Phase 1 — real matrix in gamma space (shipped, then found ~90% ineffective)
 
-Commit `9afca93`. Replaced the probe matrix with the real §8 sRGB→panel gamut matrix
+Commit `e6836ed`. Replaced the probe matrix with the real §8 sRGB→panel gamut matrix
 (row-major S31.32 sign-magnitude, 9 hex words; row sums = 1.0 so grays are unchanged; entry
 [2] carries the sign bit). Verified live and **byte-exact**: the CTM blob on the active CRTC
 decoded to the §8 matrix exactly.
@@ -143,7 +143,7 @@ ineffective. This is the key lesson and the reason Phase 2 was mandatory, not op
 
 ### Phase 2 — matrix in linear light (built, activated, live)
 
-Commit `808ac1f` (+ `097907e` docs). Wrap the CTM in sRGB decode/encode 1-D LUTs so the
+Commit `3c449a2` (+ `5605e34` docs). Wrap the CTM in sRGB decode/encode 1-D LUTs so the
 matrix acts in linear light:
 
 ```
@@ -254,12 +254,12 @@ To turn the whole thing back on exactly as it was:
 1. `my.desktop.niri.srgbClamp.enable = true;` in `modules/hosts/nixos.nix`.
 2. `nixos-rebuild switch` (rebuilds patched niri from source, a few minutes).
 3. **Log out / in** (the pipeline is programmed at surface build, not on activation).
-4. Optionally re-apply the Ghostty app-level matrix from git history (commit `808ac1f` era) —
+4. Optionally re-apply the Ghostty app-level matrix from git history (commit `3c449a2` era) —
    but note that with the desktop-wide clamp on, the app-level bake is redundant and
    double-corrects; leave it off unless deliberately testing app-level vs compositor-wide.
 
 The full patch is recoverable from git even if the file were deleted: it is committed at
-`808ac1f` (Phase 2) with `9afca93` (Phase 1) and `097907e` (docs) as context.
+`3c449a2` (Phase 2) with `e6836ed` (Phase 1) and `5605e34` (docs) as context.
 
 ---
 
@@ -447,7 +447,7 @@ wlsunset's write). Two consequences:
 
 ### §11.1 Handoff: exact state + the probe procedure (written 2026-08-08, pre-reboot)
 
-**State right now:** patch v2 committed (`d985993`, docs `2ae6e3e`), generation switched, so
+**State right now:** patch v2 committed (`1ea296c`, docs `d7cbb79`), generation switched, so
 the NEXT login (or reboot) runs the patched niri. `~/.config/niri/srgb-clamp-mode` contains
 `off`, so the desktop starts stock-looking. Nothing else is pending; the probe session below
 is the next action. A fresh Claude session should read §11 + this section and pick up here.

@@ -17,7 +17,7 @@ _Amended 2026-08-17 to cover the clipboard: S0, the data-control finding, and th
 added to the two tables below. The occasion for the amendment was an incident. Master
 keys pasted during the backup work landed in `~/.cache/cliphist/db` in plaintext, and the
 first restic run was 57 minutes from uploading that file to B2. The exclude landed in time
-(`1f98d31`), so no snapshot holds it, and the credentials had to be treated as leaked
+(`76e2a63`), so no snapshot holds it, and the credentials had to be treated as leaked
 anyway. The clipboard belongs in this plan rather than the backup one, because "every
 process running as the user can read it" is this document's subject and nothing else's._
 
@@ -208,7 +208,7 @@ Each phase is independently useful. S0 and S1 both measurably improve the postur
 need nothing new.
 
 - **S0, the clipboard. Item 1 landed 2026-08-17.** Four items, in the order they pay off.
-  1. **Keep it off the wire. DONE (`1f98d31`).** `~/.cache/cliphist` is the sole entry in
+  1. **Keep it off the wire. DONE (`76e2a63`).** `~/.cache/cliphist` is the sole entry in
      the restic exclude list, and it is the entry that set the rule for that list: a path
      is excluded only when the data must not leave this machine, never for size. The hdd1
      archive takes the vault path only, so nothing else was uploading it.
@@ -329,7 +329,7 @@ need nothing new.
   types, which is what bounds how far S0 item 3 reaches.
 - `cliphist -h`: the complete option set, measured 2026-08-17 along with the store itself
   (68 MB, 750 entries at the 750 default, 52 of them images, mode 0644 in a 0700 directory).
-- `modules/features/services/restic.nix` and commit `1f98d31`: the exclude that landed, and
+- `modules/features/services/restic.nix` and commit `76e2a63`: the exclude that landed, and
   the rule it established for that list.
 - `modules/features/desktop/niri/niri-clipboard.nix`: the stack S0 has to work with, and
   the `autoWatch` behavior that decides how item 3 gets wired in.

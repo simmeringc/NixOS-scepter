@@ -18,7 +18,7 @@ plan documents would have led the next reader straight into._
 | Caps | storage $1/day (~4.3 TB), download $1/day (~101 GB), alerts at 75% |
 | Transport | B2's S3-compatible API, `s3.us-west-001.backblazeb2.com` |
 | Repo | `01521f6b7e`, created 15:55 |
-| Commits | 7e9527b, 1f98d31, 44b9824, a3b5748 |
+| Commits | 035db09, 76e2a63, 1214768, 66d7abc |
 
 Verified rather than assumed, in each case by asking the system rather than reading a
 checkbox:
@@ -101,7 +101,7 @@ Nothing was lost. The 10.1 GB stayed in the repository and the restarted run reu
 
 **The clipboard was one hour from being uploaded.** `~/.cache/cliphist/db` is 64 MB of the
 plaintext of everything copied since 5 July, including the B2 master key pasted during this
-very session, and it was world-readable. Excluded (1f98d31) with 57 minutes to spare.
+very session, and it was world-readable. Excluded (76e2a63) with 57 minutes to spare.
 
 That established a rule the module now states at two sites, because the exclude list had
 been deliberately empty and its comment said not to add to it: **the only admissible reason
@@ -112,7 +112,7 @@ long ago, correctly; secrecy is a different question with a different answer.
 The exclude closes the upload path and does nothing about the local file. That half is
 tracked in the app-sandboxing plan.
 
-**Backrest was deleted** (44b9824). It was the only reason a B2 credential and the repo
+**Backrest was deleted** (1214768). It was the only reason a B2 credential and the repo
 password had to be readable by the user account, and its service and socket were both
 inactive, so the exception was being paid for a dashboard that was not running. This ran
 S3 of the storage-health plan ahead of its stated ordering; the justification, which does

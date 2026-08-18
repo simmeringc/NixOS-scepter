@@ -41,7 +41,7 @@
 # provide and that OTHER features rely on: pkgs.dotool in niri-session.nix (the
 # niri-control skill's injection fallback) and the mac-keys.nix key daemon both need the
 # input/uinput groups. Removing this module breaks them; rehome the groups first (the
-# handy.nix -> openwhispr.nix migration hit exactly this with dotool, commit 6b18b4d).
+# handy.nix -> openwhispr.nix migration hit exactly this with dotool, commit 671af7b).
 #
 # Gated on the graphical role: rides with the workstation profile, off on a headless host.
 # See modules/features/profiles/profiles.nix.

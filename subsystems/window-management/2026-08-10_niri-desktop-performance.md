@@ -1,6 +1,6 @@
 # 2026-08-10_niri-desktop-performance.md: desktop switching latency and idle CPU
 
-_Snapshot: 2026-08-10. Status: one fix LANDED (`5d07322`, the post-switch settle cut
+_Snapshot: 2026-08-10. Status: one fix LANDED (`365ad16`, the post-switch settle cut
 from 400ms to 150ms). Two items CLOSED by decision, not by code: the wheel cooldown
 stays at 150ms, and the serial action chain keeps its ordering guarantee. Two items
 OPEN and deferred: the shell's idle CPU (unknown cause, needs diagnosis) and the Qt

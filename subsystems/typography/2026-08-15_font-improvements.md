@@ -1,6 +1,6 @@
 # 2026-08-15_font-improvements.md: what the browser actually gets
 
-_Snapshot: 2026-08-15. Status: item 0 SHIPPED (`cd7200c`). Items 1 to 6 are PLANNED, no
+_Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`). Items 1 to 6 are PLANNED, no
 code. Item 1 is a regression that ships alongside item 0 and should land first. Subject:
 `modules/features/desktop/fonts.nix`, with touches to
 `modules/features/browsers/firefox.nix` and `modules/features/desktop/gtk.nix`._
@@ -20,7 +20,7 @@ It was substitution. Pages name the macOS and Windows UI fonts directly, none of
 ship on Linux, and fontconfig fell back to whatever sorted highest. What the browser was
 actually being handed:
 
-| site asks for | resolved to (before) | resolved to (after `cd7200c`) |
+| site asks for | resolved to (before) | resolved to (after `e48c48e`) |
 | --- | --- | --- |
 | `-apple-system`, `BlinkMacSystemFont` | DejaVu Sans | Inter |
 | `system-ui` | DejaVu Sans | Inter |

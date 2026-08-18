@@ -1,6 +1,6 @@
 # 2026-08-17_application-session-recovery.md: the layer this subsystem does not cover
 
-_Snapshot: 2026-08-17. Status: one keybind landed (`afef27b`), nothing else built. Subject:
+_Snapshot: 2026-08-17. Status: one keybind landed (`01b81e6`), nothing else built. Subject:
 recovery that happens INSIDE an application rather than in the compositor. Companion to
 [2026-08-16_session-recovery-plan.md](2026-08-16_session-recovery-plan.md), which covers the
 desktop layer and stays the plan of record for it. Read that one for `wslayout`; read this
@@ -90,7 +90,7 @@ matters, it has to be declared rather than discovered.
 
 ## The keybind, and the collision it creates
 
-Landed as `afef27b`, job 5 in `input/mac-keys.nix`:
+Landed as `01b81e6`, job 5 in `input/mac-keys.nix`:
 
 | chord | sends | reopens |
 | --- | --- | --- |

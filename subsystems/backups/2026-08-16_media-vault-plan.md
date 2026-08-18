@@ -382,7 +382,7 @@ the only copy of 1.5 TB.
 machine, and no Linux live USB has been made. That USB is the entire mitigation for the
 Linux-only limit above, and the moment to make one is before it is needed.
 
-**M2 (declare) — LANDED 2026-08-17** (`c61ade9`, moved to `/mnt` in `ec39958`).
+**M2 (declare) — LANDED 2026-08-17** (`7a95046`, moved to `/mnt` in `69a0125`).
 `modules/features/services/media-vault.nix` exposing `my.services.mediaVault.*`: the sops
 keyfile secret in LUKS slot 1, the crypttab entry, the `fileSystems` entry, the scrub timer,
 and a udev rule hiding the locked container from file managers so the sidebar shows one

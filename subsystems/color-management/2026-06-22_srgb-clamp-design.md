@@ -366,5 +366,5 @@ the panel or the sRGB target ever changes.
   manuals (27UP850 / 32UN880).
 - This host's earlier work: `modules/features/dev/shell/ghostty.nix` (per-app bake),
   `modules/features/desktop/niri/noctalia-nightlight.nix` (GPU 3100K night light), and the dropped
-  GNOME/KDE clamp attempts in git history (commits `6a89684`, `8d9256e`).
+  GNOME/KDE clamp attempts in git history (commits `69d5e4b`, `3452621`).
 ```

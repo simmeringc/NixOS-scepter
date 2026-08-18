@@ -267,7 +267,7 @@ in the design and it closes at Phase 3.
 Ordering is the whole trick: backup first, migration second, destructive steps last.
 Phases 1-2 are reversible; by Phase 3, restore is a tested operation, not a hope.
 
-**Phase 0: LANDED 2026-08-17 (commit 7e9527b).** Two buckets (`simmeringc-ssd1`,
+**Phase 0: LANDED 2026-08-17 (commit 035db09).** Two buckets (`simmeringc-ssd1`,
 `simmeringc-hdd1`), private, no object lock, a delete-less scoped key for each. Both ended
 up on the same 90-day lifecycle rule rather than the split specified here; see the bucket
 table. Caps set in dollars per day. Full account of the day, including the two things that
@@ -284,7 +284,7 @@ Two traps worth carrying forward, both of which cost time:
   files, and the lock blocks that (restic/restic#2202). The delete-less key plus the 90-day
   window is the ransomware answer instead.
 
-**Phase 1: LANDED 2026-08-17 (7e9527b, 1f98d31, a3b5748).** sops-nix with the standalone
+**Phase 1: LANDED 2026-08-17 (035db09, 76e2a63, 66d7abc).** sops-nix with the standalone
 age key; restic feature module with the `ssd1` job and its check timer; repository created
 15:55. **The test-restore is still outstanding, and until it passes this is an upload, not
 a backup.** That rule has not moved. This pulls §7 step 4 ahead of step 3; README §7 is
