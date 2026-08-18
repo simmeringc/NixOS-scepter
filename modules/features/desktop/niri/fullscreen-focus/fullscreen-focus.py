@@ -59,8 +59,9 @@ costs and very different right answers around transient events:
      future streams.
 
   3. Dictation, keyed off `sealed_window` and DEBOUNCED. voxtype's push-to-talk is a hold on
-     Left Ctrl read straight off evdev, which is crouch in most games and is below every
-     compositor mechanism, so the daemon is swapped for one with the hotkey disabled. That
+     the backtick read straight off evdev, which is the console key in most games and is
+     below every compositor mechanism, so the daemon is swapped for one with the hotkey
+     disabled (it was Left Ctrl, i.e. crouch, until 2026-08-18). That
      swap restarts a process, so it is debounced: flicking in and out of fullscreen costs
      nothing, and only a state that has settled is acted on. Restored on exit, including a
      crash, so dictation can never stay dead.

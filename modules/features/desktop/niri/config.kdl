@@ -169,23 +169,36 @@ binds {
     // is its directory (dev/shell/zsh.nix), so the list reads as a directory menu.
     // Scoped to the CURRENT desktop via the niri-desktops plugin (its ">dwin" launcher
     // provider skips windows parked on hidden desktops); type ">win" in the launcher for
-    // the global list. Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows
-    // on this desktop, compositor-side, no UI. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
-    // briefly duplicated the switcher and are deliberately unbound again.)
+    // the global list. Mod+Tab is the macOS Cmd+backtick job: cycle the focused app's
+    // windows on this desktop, compositor-side, no UI. (Alt+Apostrophe briefly duplicated
+    // the switcher and is deliberately unbound again.)
+    //
+    // BOTH app-window binds moved OFF Grave on 2026-08-18, when the backtick became
+    // voxtype's push-to-talk key (input/mac-keys.nix job 6 rewrites it to F13 before niri
+    // ever sees it). Following the key to F13 was not an option: voxtype matches the
+    // keycode and ignores modifiers, so Mod+F13 would start a recording every time. Mod+Tab
+    // was previously unbound for duplicating this switcher; it is a different action now,
+    // and the Tab family reads cleanly as one group: Alt+Tab every window, Mod+Tab this
+    // app's windows, Alt+Shift+Tab the same with previews.
     Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher"; }
-    // Visual app-window switcher (Alt+Grave), GNOME Alt+backtick semantics: live window
+    // Visual app-window switcher (Alt+Shift+Tab), GNOME Alt+backtick semantics: live window
     // PREVIEWS of the focused application's windows on this desktop, most-recent first.
     // Each press advances the selection; it commits and closes shortly after the
     // presses stop (niri cannot observe modifier release, so there is no
     // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
-    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
-    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
+    Alt+Shift+Tab repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
+    Mod+Tab repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
-    // Voice dictation is push-to-talk on Left Ctrl, handled by Voxtype's own evdev key listener
-    // (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT a niri
-    // keybind: niri fires binds on press only and cannot bind a bare modifier, so hold-to-talk
-    // cannot be a compositor bind. Set the PTT key in ai/voxtype/config.toml; nothing to
-    // bind here.
+    // Voice dictation is push-to-talk on the BACKTICK key (`), handled by Voxtype's own evdev
+    // key listener (ai/voxtype/voxtype.nix grants input-device access and runs the daemon),
+    // NOT a niri keybind: niri fires binds on press only and never reports the release, so
+    // hold-to-talk cannot be a compositor bind. It therefore does not appear in the cheatsheet
+    // either, which parses this binds{} block; this comment is where it is written down.
+    //
+    // The key voxtype actually waits on is F13, because xremap rewrites the physical backtick
+    // to F13 first (input/mac-keys.nix job 6) so that holding it types nothing. Shift+` still
+    // types ~. Set the key in ai/voxtype/config.toml AND the modmap together. Inside a
+    // fullscreen app the trigger is Hyper+Space instead (desktop/niri/fullscreen-focus/).
 
     // #"Screenshots & Capture"
 
