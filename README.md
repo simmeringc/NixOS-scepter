@@ -1042,6 +1042,10 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     **Built, not switched, and S2 is not proven**: `disk-manager browse` exists but no file
     has been restored through it, which by this subsystem's own rule means there is not yet
     a restore path.
+  - `2026-08-18_wd-blue-smart-baseline.md`: the vault drive's first SMART reading, taken
+    to answer "does any power saving sacrifice this hardware?" Healthy, wear modest, APM
+    absent, nothing here spins it down. Holds the baseline counters and the delta
+    procedure for deciding whether a standby timer is ever needed.
 - `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
   - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
     the four module settings that each look trimmable and are not, and the evidence from
