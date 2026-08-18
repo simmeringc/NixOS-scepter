@@ -1,0 +1,976 @@
+# Disk Manager: collectors and actions. The brain behind the app
+# (subsystems/app-design/quickshell/style-guide.md §1: the CLI owns everything, the GUI is
+# a face). Composed by disk-manager.nix with main.sh (usage + dispatch) appended last, so
+# every cmd_* below is defined by the time its case runs.
+#
+# The question this tool exists to answer is "is my data okay?", which
+# subsystems/backups/2026-08-16_storage-health-plan.md opens by observing that nothing on
+# this machine answered it and most of the inputs did not exist. The five inputs it names
+# are a backup running, the cloud copy not rotting, a file rotting on the archive disk, the
+# spinning disk failing, and the vault being unlocked. All five are collected here.
+#
+# ROOT IS THE WHOLE DESIGN CONSTRAINT. smartctl needs it, `btrfs scrub status` needs it,
+# and every restic repo needs a password file and a B2 key that are deliberately root-only
+# (restic.nix). The app runs as the user. The obvious shape - have the page shell out per
+# poll - is wrong here for a reason suite.sh already documents at length: this machine runs
+# an execve flight recorder, every spawned process is an audit record, and Airlock's own
+# collectors were once a top continuous noise source. So:
+#
+#   disk-manager-collect.timer (root, 15 min)
+#     └─ disk-manager collect          smartctl, btrfs scrub, cryptsetup, systemctl, df
+#          └─ /run/disk-manager/health.json      world-readable, no secrets
+#               └─ disk-manager overview --json  (user, just reads the file)
+#                    └─ Store.qml, then the pages
+#
+# One periodic process instead of one process per poll per signal, no privilege in the UI,
+# no polkit. Nothing in that file is sensitive: device model, health verdict, a few
+# counters, a scrub timestamp and an error count. Serials are already visible to any local
+# user via lsblk.
+#
+# THE PATH IS A DIRECTORY, NOT THE SINGLE FILE THE PLAN SKETCHED. The storage-health plan
+# drew this as /run/storage-health.json. There are two files now - health.json and the
+# snapshot cache - so they live in one RuntimeDirectory that systemd creates and cleans,
+# instead of two loose names at the root of /run.
+#
+# COST, measured on this machine: one lsblk, one smartctl per physical disk (three), one
+# cryptsetup, one btrfs scrub status, one df, one systemctl show for every restic unit at
+# once. Nine processes per tick, once every fifteen minutes. The naive shape is nine per
+# poll per page.
+#
+# Read-only except the actions at the bottom, every one of which is a systemd unit start or
+# a cryptsetup call routed through a terminal that asks for a password. See cmd_scrub.
+
+DM_RUN=/run/disk-manager
+HEALTH="$DM_RUN/health.json"
+SNAPS="$DM_RUN/snapshots.json"
+CONFIG=/etc/disk-manager/config.json
+
+die() {
+  echo "disk-manager: $*" >&2
+  exit 1
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Declared config, rendered from the nix options by disk-manager.nix so the tool and the
+# configuration cannot disagree. Same shape as /etc/airlock/config.json. Absent config is
+# not fatal: every reader below falls back to something correct for this machine, so the
+# tool stays usable from a rescue shell where /etc is a different generation's.
+cfg() {
+  local key="$1" fallback="$2" v=""
+  if [ -r "$CONFIG" ]; then
+    v="$(jq -r --arg k "$key" '.[$k] // empty' "$CONFIG" 2>/dev/null || true)"
+  fi
+  [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$fallback"
+}
+
+# A raw JSON sub-object out of the config (the repo list). Emits `[]`/`{}` rather than
+# nothing when absent, so every caller can pipe it into jq without a guard.
+cfg_raw() {
+  local key="$1" fallback="$2" v=""
+  if [ -r "$CONFIG" ]; then
+    v="$(jq -c --arg k "$key" '.[$k] // empty' "$CONFIG" 2>/dev/null || true)"
+  fi
+  [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$fallback"
+}
+
+is_root() { [ "$(id -u)" -eq 0 ]; }
+
+# ----------------------------------------------------------------- collectors ---------
+#
+# Each collector below is INDEPENDENTLY FAILSAFE (style-guide.md §8). It can never emit
+# invalid JSON, because one empty collector would take the whole snapshot down with it, and
+# it degrades into a field that says exactly what is missing rather than into a plausible
+# default. A missing SMART section must read as "not collected", never as "this disk is
+# fine".
+
+# Every physical block device with its geometry, plus SMART where the kernel and the drive
+# will give it. One lsblk for the tree and one smartctl per disk; there are three disks in
+# this machine, so this is four processes rather than the per-attribute shape that would be
+# twenty.
+#
+# ATA and NVMe report SMART completely differently and both are handled: an ATA drive has
+# the numbered attribute table (5/187/197/198, the four the plan names), an NVMe drive has
+# nvme_smart_health_information_log with media_errors and percentage_used instead. Asking
+# an NVMe for attribute 197 returns nothing, which would render as a reassuring zero if the
+# two were not separated.
+collect_disks() {
+  local tree disks='[]' dev json
+
+  tree="$(lsblk -J -b -d -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,ROTA,TRAN 2>/dev/null || true)"
+  if [ -z "$tree" ]; then
+    printf '{"available":false,"reason":"lsblk returned nothing","list":[]}'
+    return 0
+  fi
+
+  # Loop devices, zram and the device-mapper nodes are not disks anyone can ask about the
+  # health of. `-d` already drops partitions; this drops the rest.
+  while IFS= read -r dev; do
+    [ -n "$dev" ] || continue
+    json='{"available":false,"reason":"smartctl not installed"}'
+    if have smartctl && is_root; then
+      # The exit status is a BITMASK, not a success flag: bit 0 is a parse error but bits
+      # 3-7 are "the drive is failing", which is exactly the case we want reported rather
+      # than swallowed. So never gate on it; read the JSON and let the verdict speak.
+      json="$(smartctl --json=c -i -H -A -l selftest "$dev" 2>/dev/null || true)"
+      [ -n "$json" ] || json='{"available":false,"reason":"smartctl produced no output"}'
+    elif have smartctl; then
+      json='{"available":false,"reason":"needs root; run disk-manager collect as root"}'
+    fi
+    disks="$(printf '%s' "$disks" |
+      jq -c --arg dev "$dev" --argjson tree "$tree" --argjson s "$json" '
+        ($tree.blockdevices // [] | map(select(.path == $dev)) | .[0] // {}) as $b
+        | . + [{
+            name: ($b.name // ($dev | split("/") | last)),
+            path: $dev,
+            model: ($b.model // "unknown"),
+            serial: ($b.serial // ""),
+            size: ($b.size // 0),
+            rotational: ($b.rota // null),
+            bus: ($b.tran // ""),
+            smart: (
+              if ($s.available == false) then $s
+              elif ($s.smart_support?.available == false) then
+                {available: false, reason: "the drive does not report SMART"}
+              else {
+                available: true,
+                enabled: ($s.smart_support?.enabled // true),
+                # PASSED / FAILED, and the late warning rather than the early one.
+                verdict: (if $s.smart_status?.passed == true then "PASSED"
+                          elif $s.smart_status?.passed == false then "FAILED"
+                          else "unknown" end),
+                temperature: ($s.temperature?.current // null),
+                power_on_hours: ($s.power_on_time?.hours // null),
+                power_cycles: ($s.power_cycle_count // null),
+                kind: (if $s.nvme_smart_health_information_log then "nvme" else "ata" end),
+                # The four attributes the storage-health plan names. A RISING pending count
+                # is the useful early warning; the verdict flipping to FAILED is the late one.
+                attrs: (
+                  if $s.nvme_smart_health_information_log then
+                    ($s.nvme_smart_health_information_log | {
+                      media_errors: .media_errors,
+                      percentage_used: .percentage_used,
+                      available_spare: .available_spare,
+                      critical_warning: .critical_warning,
+                      unsafe_shutdowns: .unsafe_shutdowns
+                    })
+                  else
+                    (($s.ata_smart_attributes?.table // []) | {
+                      reallocated: (map(select(.id == 5)) | .[0].raw?.value),
+                      reported_uncorrect: (map(select(.id == 187)) | .[0].raw?.value),
+                      pending: (map(select(.id == 197)) | .[0].raw?.value),
+                      offline_uncorrect: (map(select(.id == 198)) | .[0].raw?.value)
+                    })
+                  end
+                ),
+                selftest: {
+                  # Present only after a self-test has ever run. Absent is "never tested",
+                  # which is a real and different state from "tested and passed".
+                  status: ($s.ata_smart_data?.self_test?.status?.string
+                           // $s.nvme_self_test_log?.current_self_test_operation?.string
+                           // null),
+                  passed: ($s.ata_smart_data?.self_test?.status?.passed // null),
+                  last_hours: (($s.ata_smart_self_test_log?.standard?.table // []) | .[0].lifetime_hours?)
+                }
+              } end
+            )
+          }]' 2>/dev/null || printf '%s' "$disks")"
+  done <<EOF
+$(printf '%s' "$tree" | jq -r '.blockdevices // [] | .[] | select(.type == "disk") | .path' 2>/dev/null || true)
+EOF
+
+  printf '{"available":true,"list":%s}' "$disks"
+}
+
+# Every mounted filesystem worth showing, with its fill level. No root needed, so this is
+# the one section that is also correct when the collector has never run.
+collect_usage() {
+  local out
+  out="$(df -B1 --output=source,target,fstype,size,used,avail 2>/dev/null |
+    tail -n +2 |
+    awk '$3 !~ /^(tmpfs|devtmpfs|efivarfs|squashfs|overlay|ramfs|fuse.portal|autofs)$/ && $1 ~ /^\/dev\// {
+           printf "{\"source\":\"%s\",\"mount\":\"%s\",\"fstype\":\"%s\",\"size\":%s,\"used\":%s,\"avail\":%s}\n",
+                  $1, $2, $3, $4, $5, $6 }' |
+    jq -s -c '.' 2>/dev/null || true)"
+  [ -n "$out" ] || out='[]'
+  printf '%s' "$out"
+}
+
+# The vault: is it unlocked, is it mounted, and did the last scrub find anything. Three
+# different questions with three different answers, and the plan's rule applies to all of
+# them - a feature that is switched off must read as "off", never as an error. The vault is
+# meant to be unpluggable, so absent is a normal state and not a failure.
+collect_vault() {
+  local enabled mount mapper luks status unlocked=false mounted=false cipher='' keysize=null
+  local scrub='{"available":false,"reason":"not collected"}' host=''
+
+  enabled="$(cfg vaultEnabled false)"
+  mount="$(cfg vaultMount /mnt/hdd-1)"
+  mapper="$(cfg vaultMapper hdd1)"
+  luks="$(cfg vaultLuksUuid '')"
+
+  if [ "$enabled" != "true" ]; then
+    printf '{"configured":false,"reason":"my.services.mediaVault.enable is off"}'
+    return 0
+  fi
+
+  [ -e "/dev/mapper/$mapper" ] && unlocked=true
+  mountpoint -q "$mount" 2>/dev/null && mounted=true
+
+  # Which physical disk carries the container, so the Disks page can show this mount under
+  # the drive it actually lives on. A mapper node does not carry its parent's name, so
+  # without this the vault's 3.6 TB appears under no disk at all. Resolved from the LUKS
+  # UUID rather than from /dev/sdX, for the reason media-vault.nix states at its header:
+  # kernel letters are enumeration order and this disk is meant to move.
+  if [ -n "$luks" ]; then
+    host="$(lsblk -no PKNAME "/dev/disk/by-uuid/$luks" 2>/dev/null | head -1 | tr -d '[:space:]' || true)"
+  fi
+
+  if [ "$unlocked" = true ] && have cryptsetup && is_root; then
+    # Exit 4 means "not active", which is a normal answer and not an error.
+    status="$(cryptsetup status "$mapper" 2>/dev/null || true)"
+    cipher="$(printf '%s' "$status" | awk '/^[[:space:]]*cipher:/ {print $2; exit}')"
+    keysize="$(printf '%s' "$status" | awk '/^[[:space:]]*keysize:/ {print $2; exit}')"
+    [ -n "$keysize" ] || keysize=null
+  fi
+
+  # `btrfs scrub status` has no JSON output in any btrfs-progs this machine has carried, so
+  # this parses the text. -R gives the raw counters instead of the rounded summary.
+  # "no stats available" is what a filesystem that has never been scrubbed says, and it is
+  # reported as such rather than as zero errors, because zero errors from a scrub that never
+  # ran is exactly the false green §6 forbids.
+  if [ "$mounted" = true ] && have btrfs && is_root; then
+    local raw state started duration corrected uncorrectable unverified
+    raw="$(btrfs scrub status -R "$mount" 2>/dev/null || true)"
+    if [ -z "$raw" ]; then
+      scrub='{"available":false,"reason":"btrfs scrub status returned nothing"}'
+    elif printf '%s' "$raw" | grep -q 'no stats available'; then
+      scrub='{"available":true,"ever_run":false,"reason":"this filesystem has never been scrubbed"}'
+    else
+      state="$(printf '%s' "$raw" | awk -F': *' '/^Status:/ {print $2; exit}')"
+      started="$(printf '%s' "$raw" | awk -F': *' '/^Scrub (started|resumed):/ {print $2; exit}')"
+      duration="$(printf '%s' "$raw" | awk -F': *' '/^Duration:/ {print $2; exit}')"
+      corrected="$(printf '%s' "$raw" | awk -F': *' '/corrected_errors:/ {print $2+0; exit}')"
+      uncorrectable="$(printf '%s' "$raw" | awk -F': *' '/uncorrectable_errors:/ {print $2+0; exit}')"
+      unverified="$(printf '%s' "$raw" | awk -F': *' '/unverified_errors:/ {print $2+0; exit}')"
+      scrub="$(jq -n -c \
+        --arg state "${state:-unknown}" \
+        --arg started "${started:-}" \
+        --arg duration "${duration:-}" \
+        --argjson corrected "${corrected:-0}" \
+        --argjson uncorrectable "${uncorrectable:-0}" \
+        --argjson unverified "${unverified:-0}" \
+        '{available:true, ever_run:true, state:$state, started:$started, duration:$duration,
+          corrected:$corrected, uncorrectable:$uncorrectable, unverified:$unverified,
+          errors:($corrected + $uncorrectable + $unverified)}' 2>/dev/null ||
+        printf '{"available":false,"reason":"could not parse scrub status"}')"
+    fi
+  elif [ "$mounted" != true ]; then
+    scrub='{"available":false,"reason":"the vault is not mounted, so there is nothing to scrub"}'
+  elif ! is_root; then
+    scrub='{"available":false,"reason":"needs root; run disk-manager collect as root"}'
+  fi
+
+  jq -n -c \
+    --arg mount "$mount" --arg mapper "$mapper" --arg luks "$luks" \
+    --arg cipher "$cipher" --arg host "$host" \
+    --argjson keysize "${keysize:-null}" \
+    --argjson unlocked "$unlocked" --argjson mounted "$mounted" \
+    --argjson scrub "$scrub" \
+    '{configured:true, mount:$mount, mapper:$mapper, luks_uuid:$luks, disk:$host,
+      unlocked:$unlocked, mounted:$mounted, cipher:$cipher, keysize:$keysize,
+      scrub:$scrub}' 2>/dev/null ||
+    printf '{"configured":true,"reason":"could not assemble vault status"}'
+}
+
+# Backup jobs, read from systemd rather than from restic. This is the cheap half - unit
+# state, last run, next run, result - and it needs no network and no repo password, so it
+# is correct on every tick. What the repository actually CONTAINS is the expensive half and
+# lives in the snapshot cache below.
+#
+# ONE systemctl show for every unit at once. The per-unit shape is two forks per repo per
+# tick, which is the pattern the plan measured at 437 execs per snapshot.
+collect_repos() {
+  local repos units props out
+  repos="$(cfg_raw repos '[]')"
+  [ "$repos" != "[]" ] || {
+    printf '{"available":true,"list":[],"reason":"no restic jobs are declared"}'
+    return 0
+  }
+
+  units="$(printf '%s' "$repos" |
+    jq -r '.[] | (.unit + ".service"), (.unit + ".timer"), (.verifyUnit + ".service")' 2>/dev/null || true)"
+  [ -n "$units" ] || {
+    printf '{"available":false,"reason":"could not read the declared job list"}'
+    return 0
+  }
+
+  # --timestamp=unix is what makes every time field an exact `@<epoch>` instead of a
+  # localised string like "Mon 2026-08-17 22:09:45 MDT". That matters more than it looks:
+  # jq's strptime/mktime pair silently IGNORES the zone and treats the parsed time as UTC,
+  # so parsing the pretty form put every timestamp six hours into the future and made "last
+  # run" read as a time that has not happened yet. Found by comparing against date(1).
+  #
+  # There is deliberately no --value here. `--value` is a bare switch; `--value=false` is
+  # rejected outright with "option '--value' doesn't allow an argument", which made the
+  # whole call fail and every field below come back null.
+  # shellcheck disable=SC2086
+  props="$(systemctl show $units \
+    --property=Id,LoadState,ActiveState,SubState,Result,InactiveEnterTimestamp,ActiveEnterTimestamp,NextElapseUSecRealtime,LastTriggerUSec \
+    --timestamp=unix 2>/dev/null || true)"
+  [ -n "$props" ] || {
+    printf '{"available":false,"reason":"systemctl show returned nothing"}'
+    return 0
+  }
+
+  # systemctl emits blank-line-separated stanzas in the order asked. Turn them into one
+  # object per unit id, then join each repo to its three units.
+  out="$(printf '%s' "$props" |
+    jq -R -s -c '
+      split("\n\n") | map(
+        split("\n") | map(select(length > 0) | split("=") | {key: .[0], value: (.[1:] | join("="))})
+        | from_entries
+      ) | map(select(.Id != null)) | INDEX(.Id)' 2>/dev/null || true)"
+  [ -n "$out" ] || {
+    printf '{"available":false,"reason":"could not parse systemctl output"}'
+    return 0
+  }
+
+  printf '%s' "$repos" | jq -c --argjson u "$out" '
+    # systemd emits "@<epoch>" under --timestamp=unix, and an EMPTY value for a unit that
+    # has never reached that state. Empty is null rather than zero: "never run" and "ran at
+    # the epoch" are different facts and only one of them is true.
+    def when(s): if (s // "") == "" or s == "n/a" then null
+                 else (try (s | ltrimstr("@") | tonumber) catch null) end;
+    {available: true, list: map(
+      . as $r
+      | ($u[$r.unit + ".service"] // {}) as $svc
+      | ($u[$r.unit + ".timer"] // {}) as $tmr
+      | ($u[$r.verifyUnit + ".service"] // {}) as $vfy
+      | {
+          name: $r.name,
+          bucket: $r.bucket,
+          unit: $r.unit,
+          paths: ($r.paths // []),
+          pruned: ($r.pruned // true),
+          # A job that does not exist yet is "off", never an error. hdd1 is declared and
+          # unscheduled until the vault has something in it, and that is the resting state.
+          scheduled: ($svc.LoadState == "loaded"),
+          load: ($svc.LoadState // "not-found"),
+          active: ($svc.ActiveState // "inactive"),
+          running: ($svc.ActiveState == "activating" or $svc.SubState == "running"),
+          result: ($svc.Result // "unknown"),
+          last: when($svc.InactiveEnterTimestamp),
+          next: when($tmr.NextElapseUSecRealtime),
+          verify: {
+            unit: $r.verifyUnit,
+            load: ($vfy.LoadState // "not-found"),
+            result: ($vfy.Result // "unknown"),
+            last: when($vfy.InactiveEnterTimestamp)
+          }
+        })}' 2>/dev/null ||
+    printf '{"available":false,"reason":"could not assemble repo status"}'
+}
+
+# ----------------------------------------------------------------- collect ------------
+
+# The root timer's entry point. Writes the whole snapshot atomically so a reader never sees
+# half a file, and never leaves the previous one truncated if a collector wedges.
+cmd_collect() {
+  is_root || die "collect needs root (smartctl, btrfs scrub status and cryptsetup all do). It runs on a timer; you should not need to."
+
+  local disks usage vault repos tmp
+  disks="$(collect_disks)"
+  usage="$(collect_usage)"
+  vault="$(collect_vault)"
+  repos="$(collect_repos)"
+
+  mkdir -p "$DM_RUN"
+  tmp="$(mktemp "$DM_RUN/health.json.XXXXXX")"
+  if jq -n \
+    --argjson disks "$disks" --argjson usage "$usage" \
+    --argjson vault "$vault" --argjson repos "$repos" \
+    '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos}' \
+    > "$tmp" 2>/dev/null; then
+    chmod 0644 "$tmp"
+    mv "$tmp" "$HEALTH"
+  else
+    rm -f "$tmp"
+    die "could not assemble the health snapshot"
+  fi
+  [ "${1:-}" = "--quiet" ] || echo "disk-manager: wrote $HEALTH"
+}
+
+# What every user-side read starts from. A collector that has never run is an honest,
+# explicit state and not an error: `generated` is null and the app says so rather than
+# showing a blank window or a green dot.
+#
+# THE FALLBACK RUNS THE COLLECTORS ANYWAY, unprivileged. Every one of them degrades on its
+# own rather than vanishing, so without root this still yields the drive list with each
+# drive's health reading "needs root", and the vault reading configured-and-mounted with
+# its scrub history missing. The earlier version of this returned a hardcoded stub with
+# `configured: false`, which made the Vault page announce that no encrypted disk existed
+# during the two minutes between boot and the first collection. That is not a degraded
+# answer, it is a wrong one, and it is exactly the failure mode style-guide.md §8 is about:
+# a missing section must say what is missing and never render as a plausible default.
+#
+# Costs a handful of forks, and only on the path where no file exists yet.
+health_json() {
+  if [ -r "$HEALTH" ]; then
+    cat "$HEALTH"
+    return 0
+  fi
+  jq -n -c \
+    --argjson disks "$(collect_disks)" \
+    --argjson usage "$(collect_usage)" \
+    --argjson vault "$(collect_vault)" \
+    --argjson repos "$(collect_repos)" \
+    '{generated: null, stale: true,
+      reason: "no drive has been checked yet; the collector runs 2 minutes after boot and then every 15 minutes, or: sudo disk-manager collect",
+      disks: $disks, usage: $usage, vault: $vault, repos: $repos}' 2>/dev/null ||
+    printf '{"generated":null,"stale":true,"reason":"the collector has not run and the fallback could not assemble a snapshot","disks":{"available":false,"list":[]},"usage":[],"vault":{"configured":false,"reason":"not collected"},"repos":{"available":false,"list":[]}}'
+}
+
+# ----------------------------------------------------------------- reads ---------------
+
+# The three facts that must never be stale, recomputed on every read. WHAT DECIDES WHETHER
+# SOMETHING LIVES HERE OR IN THE 15-MINUTE FILE IS NOT COST, IT IS WHETHER AN ACTION IN THE
+# APP CHANGES IT. Unlock the vault and the collected `unlocked: false` is wrong for up to
+# fifteen minutes, which would make the button look broken and send the operator to a
+# terminal to check. So:
+#
+#   live here     df fill levels, vault unlocked/mounted, restic unit state
+#                 none of the three needs root, and all three move when a button is pressed
+#   from the file SMART, cipher and keysize, scrub history
+#                 all root-only, and none of them moves in under a month
+#
+# Four forks per read, against Airlock's measured ~180 per snapshot.
+overlay_live() {
+  local json="$1" mapper mount unlocked=false mounted=false
+
+  mapper="$(cfg vaultMapper hdd1)"
+  mount="$(cfg vaultMount /mnt/hdd-1)"
+  [ -e "/dev/mapper/$mapper" ] && unlocked=true
+  mountpoint -q "$mount" 2>/dev/null && mounted=true
+
+  printf '%s' "$json" | jq -c \
+    --argjson usage "$(collect_usage)" \
+    --argjson repos "$(collect_repos)" \
+    --argjson snaps "$(snapshots_cache)" \
+    --argjson unlocked "$unlocked" --argjson mounted "$mounted" \
+    '.usage = $usage
+     | .repos = $repos
+     | .snapshots = $snaps
+     | (if .vault.configured then .vault.unlocked = $unlocked | .vault.mounted = $mounted else . end)' \
+    2>/dev/null || printf '%s' "$json"
+}
+
+cmd_overview() {
+  local only='' json
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) ;;
+      --only) shift; only="${1:-}" ;;
+      *) die "unknown argument to overview: $1" ;;
+    esac
+    shift
+  done
+
+  json="$(overlay_live "$(health_json)")"
+
+  # Partial refresh (style-guide.md §8): the app merges what comes back rather than
+  # replacing its snapshot, so emitting a subset here is what lets a fast tick avoid paying
+  # for the slow sections.
+  if [ -n "$only" ]; then
+    printf '%s' "$json" | jq -c --arg only "$only" \
+      '. as $all | ($only | split(",")) | map({key: ., value: ($all[.] // null)}) | from_entries' 2>/dev/null ||
+      printf '%s' "$json"
+  else
+    printf '%s' "$json"
+  fi
+  echo
+}
+
+cmd_disks() { overlay_live "$(health_json)" | jq -c '{disks: .disks, usage: .usage, generated: .generated}'; echo; }
+cmd_vault() { overlay_live "$(health_json)" | jq -c '{vault: .vault, generated: .generated}'; echo; }
+cmd_repos() { collect_repos | jq -c '{repos: ., generated: now | floor}'; echo; }
+
+# Which of the disk utilities this machine actually has, so the Tools page offers what
+# exists and says plainly what does not. Airlock does the same for usbguard and osquery:
+# a tool that is absent renders as absent rather than as a button that fails on click.
+cmd_tools() {
+  local tools out='[]' name bin desc kind
+  # name | binary | kind | one line
+  while IFS='|' read -r name bin kind desc; do
+    [ -n "$name" ] || continue
+    out="$(printf '%s' "$out" | jq -c \
+      --arg name "$name" --arg bin "$bin" --arg kind "$kind" --arg desc "$desc" \
+      --argjson present "$(have "$bin" && echo true || echo false)" \
+      '. + [{name:$name, bin:$bin, kind:$kind, desc:$desc, present:$present}]' 2>/dev/null || printf '%s' "$out")"
+  done <<'EOF'
+Filelight|filelight|gui|Sunburst map of what is eating a disk. Click a ring to descend, delete from inside.
+Dolphin|dolphin|gui|The file manager. Also how you browse a mounted snapshot.
+gdu|gdu|term|The same question as Filelight, in a terminal, over ssh.
+btop|btop|term|Live IO and fill levels beside CPU and memory.
+smartctl|smartctl|root|The drive's own health record. This app reads it for you every 15 minutes.
+btrfs|btrfs|root|Scrub, filesystem usage, and what a scrub found.
+cryptsetup|cryptsetup|root|LUKS: header backup, key slots, and opening the vault by passphrase.
+lsblk|lsblk|term|The block device tree: what is attached and where it is mounted.
+udisksctl|udisksctl|term|Mount, unmount and eject removable media the way the desktop does.
+restic|restic|root|The backup tool itself. Everything on the Snapshots page is a face on this.
+EOF
+  tools="$out"
+  printf '{"tools":%s}\n' "$tools"
+}
+
+# ----------------------------------------------------------------- snapshots -----------
+#
+# THE BACKREST REPLACEMENT. Backrest was deleted on 2026-08-17 (storage-health plan S3)
+# because it was the only reason a B2 credential and the repo password had to be readable
+# by the user account, and because it structurally could not report on the disks: btrfs
+# checksums, SMART attributes and dm-crypt state are all outside restic's model. What it
+# was genuinely good at was browsing snapshots and restoring from them, and that is what
+# this section is.
+#
+# It costs a network round trip and the repo password, so unlike everything above it is
+# NOT on the 15 minute tick. The cache is refreshed daily by its own timer and on demand by
+# a button, and the app renders the cache with its age stated. A snapshot list four hours
+# old is not misleading; a per-poll `restic snapshots` against B2 would be both slow and a
+# standing egress bill.
+
+snapshots_cache() {
+  if [ -r "$SNAPS" ]; then
+    cat "$SNAPS"
+  else
+    printf '{"generated":null,"available":false,"reason":"no snapshot list has been fetched yet","list":[]}'
+  fi
+}
+
+# Environment for one repo, from the declared config. The SECRETS THEMSELVES NEVER APPEAR
+# HERE - only the paths to the root-owned files restic.nix already created, which is why
+# every function below this line needs root and says so.
+repo_env() {
+  local name="$1" repos bucket endpoint envfile pwfile
+  repos="$(cfg_raw repos '[]')"
+  bucket="$(printf '%s' "$repos" | jq -r --arg n "$name" '.[] | select(.name == $n) | .bucket // empty' 2>/dev/null || true)"
+  [ -n "$bucket" ] || die "unknown repository: $name (declared: $(printf '%s' "$repos" | jq -r 'map(.name) | join(", ")' 2>/dev/null || echo none))"
+  envfile="$(printf '%s' "$repos" | jq -r --arg n "$name" '.[] | select(.name == $n) | .envFile // empty' 2>/dev/null || true)"
+  endpoint="$(cfg s3Endpoint '')"
+  pwfile="$(cfg resticPasswordFile /run/secrets/restic/password)"
+
+  [ -r "$pwfile" ] || die "cannot read $pwfile (needs root)"
+  [ -r "$envfile" ] || die "cannot read $envfile (needs root)"
+
+  # The B2 credentials arrive as an EnvironmentFile of AWS_* names; restic reads S3
+  # credentials under those names whatever the provider is. Sourced rather than exported by
+  # hand so this stays correct if restic.nix ever adds a variable.
+  set -a
+  # shellcheck disable=SC1090
+  . "$envfile"
+  set +a
+  export RESTIC_REPOSITORY="s3:$endpoint/$bucket"
+  export RESTIC_PASSWORD_FILE="$pwfile"
+  export RESTIC_CACHE_DIR="/var/cache/disk-manager-restic"
+}
+
+cmd_snapshots() {
+  local refresh=false
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) ;;
+      --refresh) refresh=true ;;
+      *) die "unknown argument to snapshots: $1" ;;
+    esac
+    shift
+  done
+
+  if [ "$refresh" != true ]; then
+    snapshots_cache
+    echo
+    return 0
+  fi
+
+  is_root || die "--refresh needs root: the repo password and the B2 key are root-only by design (restic.nix). Try: sudo disk-manager snapshots --refresh"
+  have restic || die "restic is not installed"
+
+  local repos out='[]' name listing stats tmp
+  repos="$(cfg_raw repos '[]')"
+  mkdir -p "$DM_RUN" /var/cache/disk-manager-restic
+
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    # A subshell per repo so one repo's exported credentials cannot leak into the next.
+    listing="$(
+      (
+        repo_env "$name" >/dev/null 2>&1 || exit 1
+        restic snapshots --json 2>/dev/null || exit 1
+      ) || true
+    )"
+    stats="$(
+      (
+        repo_env "$name" >/dev/null 2>&1 || exit 1
+        restic stats --mode raw-data --json latest 2>/dev/null || exit 1
+      ) || true
+    )"
+    [ -n "$listing" ] || listing='null'
+    [ -n "$stats" ] || stats='null'
+    out="$(printf '%s' "$out" | jq -c \
+      --arg name "$name" --argjson snaps "$listing" --argjson stats "$stats" '
+      . + [{
+        repo: $name,
+        reachable: ($snaps != null),
+        reason: (if $snaps == null then "could not reach the repository (network, credentials, or it does not exist yet)" else null end),
+        count: (($snaps // []) | length),
+        latest: (($snaps // []) | sort_by(.time) | last | .time),
+        bytes: ($stats.total_size // null),
+        blobs: ($stats.total_blob_count // null),
+        list: (($snaps // []) | sort_by(.time) | reverse | .[0:60] | map({
+          id: .id, short_id: .short_id, time: .time, hostname: .hostname,
+          paths: .paths, tags: (.tags // [])
+        }))
+      }]' 2>/dev/null || printf '%s' "$out")"
+  done <<EOF
+$(printf '%s' "$repos" | jq -r '.[].name' 2>/dev/null || true)
+EOF
+
+  tmp="$(mktemp "$DM_RUN/snapshots.json.XXXXXX")"
+  if jq -n --argjson list "$out" '{generated: now | floor, available: true, list: $list}' > "$tmp" 2>/dev/null; then
+    chmod 0644 "$tmp"
+    mv "$tmp" "$SNAPS"
+    cat "$SNAPS"
+    echo
+  else
+    rm -f "$tmp"
+    die "could not assemble the snapshot list"
+  fi
+}
+
+# List what is inside one snapshot, without mounting anything. The middle ground between
+# the summary this app shows and the full browse: enough to confirm a file is in there
+# before deciding to mount 4 TB of metadata.
+cmd_ls() {
+  local name="${1:-}" snap="${2:-latest}"
+  [ -n "$name" ] || die "usage: disk-manager ls <repo> [snapshot]"
+  is_root || die "ls needs root: the repo password and the B2 key are root-only by design (restic.nix). Try: sudo disk-manager ls $name $snap"
+  have restic || die "restic is not installed"
+  repo_env "$name"
+  restic ls --long "$snap"
+}
+
+# Mount a repository read-only and open it in the file manager. This is the whole restore
+# story the plan chose over rebuilding Backrest's browser: "restic mount exposes every
+# snapshot as a read-only filesystem. Browse it in Dolphin, find the file from three weeks
+# ago, copy it out. A file manager the operator already knows beats any restore UI that
+# would get written here."
+#
+# Two costs, stated because the plan states them: a B2-backed repo fetches metadata on
+# demand, so the first browse into a large snapshot is slow, and the mount needs the repo
+# password and the bucket credentials in its environment. That slowness is restic's, not
+# this tool's - Backrest paid it too.
+#
+# Foreground on purpose. restic mount holds the FUSE mount for as long as it runs, so the
+# terminal this opens in IS the mount's lifetime, and closing it is how you unmount. A
+# backgrounded mount that outlives its window is a mount nobody remembers to clean up.
+cmd_browse() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: disk-manager browse <repo>"
+  is_root || die "browse needs root: the repo password and the B2 key are root-only by design (restic.nix). Try: sudo disk-manager browse $name"
+  have restic || die "restic is not installed"
+
+  local mnt="$DM_RUN/mnt/$name" opener="${SUDO_USER:-}"
+  mkdir -p "$mnt"
+
+  cat <<EOF
+
+Mounting the $name repository read-only at:
+    $mnt
+
+Every snapshot appears as a folder. Find the file, copy it out, and it is restored.
+Nothing here can write back to the repository.
+
+The FIRST browse into a large snapshot is slow: restic fetches metadata from Backblaze on
+demand. That is restic's cost, not this tool's.
+
+Press Ctrl+C in THIS WINDOW when you are done. That is what unmounts it.
+
+EOF
+
+  repo_env "$name"
+
+  # --allow-other so the desktop session (running as the user) can read a mount the root
+  # process owns. Requires programs.fuse.userAllowOther, which disk-manager.nix sets and
+  # documents as the reason it is on.
+  restic mount --allow-other "$mnt" &
+  local pid=$!
+
+  # Hand the mount to the file manager once it is actually there, as the user rather than
+  # as root: a root-owned Dolphin would write its config into /root and show the wrong
+  # bookmarks. Give up quietly if it never mounts; the restic process reports its own error.
+  (
+    for _ in $(seq 1 60); do
+      if mountpoint -q "$mnt" 2>/dev/null; then
+        if [ -n "$opener" ] && have dolphin; then
+          runuser -u "$opener" -- dolphin "$mnt" >/dev/null 2>&1 || true
+        fi
+        break
+      fi
+      sleep 1
+    done
+  ) &
+
+  # Unmount on the way out however we leave, so a Ctrl+C does not strand a FUSE mount that
+  # then blocks the next browse with "transport endpoint is not connected".
+  # shellcheck disable=SC2064
+  trap "kill $pid 2>/dev/null || true; sleep 1; fusermount -u '$mnt' 2>/dev/null || umount '$mnt' 2>/dev/null || true; rmdir '$mnt' 2>/dev/null || true" EXIT INT TERM
+  wait $pid || true
+}
+
+# Pull one path out of a snapshot without mounting anything. The scriptable half of the
+# same job: `browse` is for finding a file, this is for when you already know its path.
+cmd_restore() {
+  local name="${1:-}" snap="${2:-latest}" path="${3:-}" target="${4:-}"
+  [ -n "$name" ] && [ -n "$path" ] && [ -n "$target" ] ||
+    die "usage: disk-manager restore <repo> <snapshot|latest> <path-in-snapshot> <target-dir>"
+  is_root || die "restore needs root: the repo password and the B2 key are root-only by design. Try: sudo disk-manager restore $*"
+  have restic || die "restic is not installed"
+
+  cat <<EOF
+
+Restoring from the $name repository
+    snapshot: $snap
+    path:     $path
+    into:     $target
+
+Nothing already in the target is overwritten unless it is the same path.
+
+EOF
+  printf 'Type RESTORE to continue: '
+  local answer=""
+  read -r answer
+  [ "$answer" = "RESTORE" ] || die "cancelled"
+
+  mkdir -p "$target"
+  repo_env "$name"
+  restic restore "$snap" --include "$path" --target "$target"
+  echo
+  echo "Restored into $target. Verify it before deleting anything."
+}
+
+# ----------------------------------------------------------------- actions -------------
+#
+# THE POLKIT QUESTION, ANSWERED. The storage-health plan left it open: "Decide at S1 whether
+# to add a narrow polkit rule for exactly these units, or to route them through the
+# privileged path Airlock already uses for apply. Do not add buttons that silently fail; a
+# button that does nothing is worse than no button."
+#
+# Answered the second way, on 2026-08-17. Every action below is invoked from the app through
+# a terminal (style-guide.md §9 shape 2), so it asks for a password in a window the operator
+# is looking at, prints what it did, and can never fail silently. A polkit rule would have
+# been a new standing privilege on this machine - one that lets any process in the session
+# start a system unit without a prompt - bought to save one password entry on something used
+# a few times a month. The terminal is also the only shape that works over ssh, which is
+# when you most need to start a backup by hand.
+
+start_unit() {
+  local unit="$1" what="$2"
+  echo "Starting $unit ..."
+  systemctl start "$unit" || die "could not start $unit"
+  echo
+  echo "$what is running. It continues after this window closes."
+  echo "Follow it with:  journalctl -fu $unit"
+}
+
+cmd_scrub() {
+  local mount mounted=false
+  mount="$(cfg vaultMount /mnt/hdd-1)"
+  mountpoint -q "$mount" 2>/dev/null && mounted=true
+  [ "$mounted" = true ] || die "$mount is not mounted, so there is nothing to scrub"
+  is_root || die "scrub needs root. Try: sudo disk-manager scrub"
+
+  # The systemd unit rather than `btrfs scrub start`, so a scrub started by hand and one
+  # started by the monthly timer are the same thing and land in the same journal.
+  local unit
+  unit="btrfs-scrub-$(systemd-escape -p "$mount").service"
+  echo "A scrub reads every block on $mount and verifies its checksum."
+  echo "It is sequential and read-only, so it is safe on this SMR disk, and it is the only"
+  echo "thing that will ever tell you a file has rotted. It takes hours on a full archive."
+  echo
+  start_unit "$unit" "The scrub"
+}
+
+cmd_backup() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: disk-manager backup <repo>"
+  is_root || die "backup needs root. Try: sudo disk-manager backup $name"
+  local unit="restic-backups-$name.service"
+  echo "Running the $name backup now. This does not change the schedule; the timer still"
+  echo "fires as usual afterwards."
+  echo
+  start_unit "$unit" "The backup"
+}
+
+cmd_verify() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: disk-manager verify <repo>"
+  is_root || die "verify needs root. Try: sudo disk-manager verify $name"
+  echo "A deep verify re-downloads a slice of the $name repository and cryptographically"
+  echo "checks it. This costs egress, which is why it normally runs monthly on a rotating"
+  echo "twelfth rather than over the whole repo at once."
+  echo
+  start_unit "restic-verify-$name.service" "The verify"
+}
+
+cmd_selftest() {
+  local dev="${1:-}" kind="${2:-short}"
+  [ -n "$dev" ] || die "usage: disk-manager selftest <device> [short|long]"
+  case "$kind" in
+    short | long) ;;
+    *) die "self-test kind must be short or long, not $kind" ;;
+  esac
+  is_root || die "selftest needs root. Try: sudo disk-manager selftest $dev $kind"
+  have smartctl || die "smartctl is not installed"
+
+  echo "Asking $dev to run a $kind self-test."
+  echo "The drive runs this itself, in the background, at low priority. You can keep using"
+  echo "the machine. A short test takes about two minutes; a long test reads the whole"
+  echo "surface and can take hours on a 4 TB disk."
+  echo
+  smartctl -t "$kind" "$dev" || die "the drive refused the self-test"
+  echo
+  echo "Started. The result appears in this app once the collector next runs, or now with:"
+  echo "  sudo smartctl -l selftest $dev"
+}
+
+cmd_unlock() {
+  local mapper mount
+  mapper="$(cfg vaultMapper hdd1)"
+  mount="$(cfg vaultMount /mnt/hdd-1)"
+  is_root || die "unlock needs root. Try: sudo disk-manager unlock"
+  if [ -e "/dev/mapper/$mapper" ]; then
+    echo "Already unlocked."
+  else
+    echo "Unlocking $mapper from the sops keyfile ..."
+    systemctl start "systemd-cryptsetup@$mapper.service" || die "could not unlock; the keyfile may be missing from the header (see the vault plan, slot 1)"
+  fi
+  echo "Mounting $mount ..."
+  systemctl start "$(systemd-escape -p --suffix=mount "$mount")" || die "could not mount $mount"
+  echo "Done. $mount is open."
+}
+
+# Locking is the interesting direction, because it fails for a good reason: anything with a
+# file open on the disk holds the mount. Say so rather than reporting a bare exit code.
+cmd_lock() {
+  local mapper mount
+  mapper="$(cfg vaultMapper hdd1)"
+  mount="$(cfg vaultMount /mnt/hdd-1)"
+  is_root || die "lock needs root. Try: sudo disk-manager lock"
+
+  echo "Unmounting $mount ..."
+  if ! systemctl stop "$(systemd-escape -p --suffix=mount "$mount")" 2>/dev/null; then
+    echo
+    echo "Could not unmount. Something still has a file open on the disk:"
+    echo
+    lsof "$mount" 2>/dev/null | head -20 || fuser -vm "$mount" 2>&1 | head -20 || true
+    echo
+    die "close those, then try again"
+  fi
+  # The automount unit re-arms the path, so the next access to $mount unlocks the disk
+  # again. Stopping it is what makes "locked" actually stick until someone asks for it.
+  systemctl stop "$(systemd-escape -p --suffix=automount "$mount")" 2>/dev/null || true
+  systemctl stop "systemd-cryptsetup@$mapper.service" 2>/dev/null || true
+  echo "Locked. The disk is ciphertext again until something reads $mount."
+  echo "(Reading that path unlocks it automatically; that is the automount doing its job.)"
+}
+
+# ----------------------------------------------------------------- bar -----------------
+
+# One small object for the Noctalia capsule: the worst state across every disk and job,
+# plus the few lines its hover tooltip shows. Separate from `overview` because the bar polls
+# on its own schedule and has no use for the full snapshot; shipping it the whole thing
+# would mean parsing several kilobytes of JSON in the shell process every tick to render one
+# icon.
+#
+# The grading is style-guide.md §6 and is deliberately conservative. NEVER A FALSE GREEN: a
+# collector that has never run is "off", not "ok", and a filesystem that has never been
+# scrubbed reports as unscrubbed rather than as zero errors. Green here has to mean
+# something was actually checked.
+cmd_barstate() {
+  health_json | jq -c '
+    def pct(u; s): if (s // 0) > 0 then (u / s * 100) else 0 end;
+
+    (.generated) as $gen
+    | ((.disks.list // []) | map(select(.smart.available == true))) as $smart
+    | ((.usage // []) | map(select(.fstype != "vfat"))) as $fs
+    | ((.repos.list // []) | map(select(.scheduled))) as $jobs
+    | (.vault // {}) as $v
+
+    # bad: something is failing right now.
+    | [
+        ($smart | map(select(.smart.verdict == "FAILED")) | length),
+        ($smart | map(select((.smart.attrs.reallocated // 0) > 0 or (.smart.attrs.offline_uncorrect // 0) > 0)) | length),
+        ($jobs  | map(select(.result != "success" and .result != "unknown")) | length),
+        (if ($v.scrub.uncorrectable // 0) > 0 then 1 else 0 end),
+        ($fs | map(select(pct(.used; .size) > 95)) | length)
+      ] | add as $bad
+
+    | [
+        # A rising pending count is the useful EARLY warning; the verdict flipping is the
+        # late one. It is a warn rather than a bad because a pending sector can still be
+        # reallocated cleanly on the next write.
+        ($smart | map(select((.smart.attrs.pending // 0) > 0 or (.smart.attrs.reported_uncorrect // 0) > 0)) | length),
+        ($fs | map(select(pct(.used; .size) > 85)) | length),
+        # A job that exists and has never succeeded, or whose last run is over two days old
+        # on an hourly/daily schedule.
+        ($jobs | map(select(.last == null or (.last < (now - 172800)))) | length),
+        (if ($v.configured == true and $v.mounted == true and ($v.scrub.ever_run == false)) then 1 else 0 end),
+        (if ($v.scrub.corrected // 0) > 0 then 1 else 0 end)
+      ] | add as $warn
+
+    | {
+        state: (if $gen == null then "off"
+                elif $bad > 0 then "bad"
+                elif $warn > 0 then "warn"
+                elif ($smart | length) == 0 and ($jobs | length) == 0 then "off"
+                else "ok" end),
+        generated: $gen,
+        disks: ($smart | length),
+        failing: ($smart | map(select(.smart.verdict == "FAILED")) | map(.name)),
+        vault: (if ($v.configured // false) | not then "not configured"
+                elif ($v.mounted // false) then "unlocked and mounted"
+                elif ($v.unlocked // false) then "unlocked, not mounted"
+                else "locked" end),
+        lines: (
+          ($smart | map(
+            .name + "  ·  " + (.smart.verdict // "?")
+            + (if .smart.temperature then "  ·  " + (.smart.temperature | tostring) + "°C" else "" end)
+            + (if (.smart.attrs.pending // 0) > 0 then "  ·  " + (.smart.attrs.pending | tostring) + " pending" else "" end)))
+          + ($jobs | map(
+            .name + "  ·  " + (if .last == null then "never run"
+                               else ((now - .last) as $age
+                                     | if $age < 5400 then "backed up " + (($age / 60) | round | tostring) + "m ago"
+                                       elif $age < 172800 then "backed up " + (($age / 3600) | round | tostring) + "h ago"
+                                       else "backed up " + (($age / 86400) | round | tostring) + "d ago" end) end)
+            + (if .result == "success" then "" else "  ·  " + .result end)))
+        )
+      }' 2>/dev/null || printf '{"state":"off","reason":"could not read the collector output","lines":[]}'
+  echo
+}
+
+cmd_gui() {
+  command -v qs >/dev/null 2>&1 ||
+    die "quickshell (qs) not on PATH; is my.fileManagement.diskManager.enable wired and switched?"
+  if qs -c disk-manager list 2>/dev/null | grep -q 'Process ID:'; then
+    local id=""
+    if command -v niri >/dev/null 2>&1; then
+      id="$(niri msg --json windows 2>/dev/null |
+        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Disk Manager") | .id) // empty' 2>/dev/null || true)"
+    fi
+    if [ -n "$id" ]; then
+      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
+      return 0
+    fi
+    echo "disk-manager: already running." >&2
+    return 0
+  fi
+  qs -c disk-manager -d
+}

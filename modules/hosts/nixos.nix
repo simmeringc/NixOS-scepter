@@ -152,8 +152,29 @@
         # subsystems/backups/2026-08-16_storage-health-plan.md. It bought a snapshot
         # browser and cost the only reason a B2 credential and the repo password had to
         # be user-readable, which put them in reach of anything running as the user.
-        # Monitoring goes to Airlock's Vault page; restoring is `restic
-        # restore` and `restic mount`, which is what Backrest was driving anyway.
+        # What took its place is the Disk Manager below, which does the browsing over
+        # `restic mount` with no server and no user-readable credential, and can also
+        # answer for the disks underneath - which Backrest structurally could not.
+
+        # Disk Manager (subsystems/backups/2026-08-16_storage-health-plan.md, S0 and S1):
+        # the one place that answers "is my data okay?". Drive health, fill levels, the
+        # vault's encryption and scrub state, restic job results, and the snapshot browser
+        # that replaced Backrest.
+        #
+        # It exists because that plan opened by scoring the question one and a half out of
+        # five: the backup rows were collected, the verify timers' results were surfaced
+        # nowhere, no scrub was configured, and nothing at all watched any disk. Enabling
+        # this turns on smartd (the sensor that did not exist) and the collector timer that
+        # feeds the window.
+        #
+        # It OVERRIDES that plan's own rejection of "a separate application beside
+        # Airlock". The plan argued this was a section, not a program, and it was right
+        # about the surface it had in mind. The surface that got built is every disk in the
+        # machine plus the restore path, which is a concern of its own and sits beside a
+        # file manager rather than inside a security suite. Airlock keeps the security
+        # posture and still shows its backup rows; the overlap is known and is the cheaper
+        # half of the trade. Reasoning at the head of the module.
+        my.fileManagement.diskManager.enable = true;
 
         # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window

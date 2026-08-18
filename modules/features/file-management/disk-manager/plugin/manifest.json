@@ -1,0 +1,23 @@
+{
+  "id": "sc-disk-manager",
+  "name": "Disk Manager",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "simmeringc",
+  "license": "MIT",
+  "repository": "https://github.com/simmeringc/NixOS-scepter",
+  "description": "Drive health in the bar: SMART verdicts, fill levels, the encrypted archive's state and whether the backups are current. Hover for the per-drive and per-repository lines. Click opens or raises the Disk Manager, which is where restoring a file lives.",
+  "tags": [
+    "System"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {}
+  }
+}
