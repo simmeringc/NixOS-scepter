@@ -101,6 +101,38 @@ or anywhere else can bring one back with its contents intact. The application la
 (`2026-08-17_application-session-recovery.md`) and the work layer (`claude --resume`, git)
 are unchanged and always covered more of this than the compositor did.
 
+Respawning the programs into the scaffold (app + cwd, contents still the app's own
+business) was considered and **deliberately deferred the same day**: fresh empty lanes are
+the accepted starting point. If it ever comes back it needs the spawn normalization (R2 of
+the 2026-08-16 plan) first, or the argv ratchet returns with it.
+
+## The shape as recorded, 2026-08-18
+
+A dated snapshot for the record — the live source is
+`~/.config/noctalia/plugins/sc-niri-desktops/settings.json` and this section does not get
+maintained. What the next login will rebuild, as of this evening:
+
+| desktop | shown as | lanes, in order |
+| --- | --- | --- |
+| `1` (active memory: `desk:1·3`) | Main | SRGB, Storage, Obsidian, `desk:1·1`, `desk:1·2`, `desk:1·3` |
+| `2` (active) | — | `desk:2·1`, `desk:2·2` |
+
+`foreignMembers` routes the named lanes (SRGB, Storage, Obsidian, Monitoring, thunderbird)
+home to desktop 1 whenever they reappear. This is also the first recorded answer to the
+2026-08-16 plan's core complaint — "there is no authored definition of any desktop
+anywhere in this repo" — with the honest caveat that it is *recorded*, not authored: the
+bookkeeping wrote it down; nobody declared it.
+
+## Interplay with wslayout
+
+wslayout is under active development and stays untouched by this work; of its units only
+the tracker (`wslayout-track`, the Hyper+T reopen stack) runs, and the session
+snapshot/restore pair stays off. One synergy fell out for free: the reopen stack records
+each window's *workspace name*, and reopen only places a window onto a lane that still
+exists. Before the scaffold, nothing after a restart had those names, so a post-reboot
+reopen landed "wherever it opened". Now the scaffold rebuilds the named lanes first, and
+Hyper+T puts the window back on the lane it was closed on.
+
 ## Verify
 
 The restore path only runs on a real niri restart, so it cannot be exercised from a live
