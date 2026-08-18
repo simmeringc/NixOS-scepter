@@ -4,8 +4,8 @@
 # file-manager/ IS THE SLOT AND dolphin/ IS ONE CANDIDATE IN IT. More than one file manager
 # is expected to live here, and when a second arrives it is a new entry beside this one
 # rather than an edit to it. Everything that exists only to serve Dolphin - KIO, the
-# thumbnailers, ark, Baloo and its systemd unit, the Places seed - is inside dolphin/ for
-# that exact reason. Nothing about the slot leaks up into file-manager/, so deleting
+# thumbnailers, ark, Baloo and its systemd unit, the Places seed, the XDG menu that feeds
+# sycoca - is inside dolphin/ for that exact reason. Nothing about the slot leaks up into file-manager/, so deleting
 # dolphin/ removes Dolphin completely and leaves the next candidate untouched.
 #
 # A candidate is a bare .nix until it ships data files, and then it is a folder holding the
@@ -111,6 +111,20 @@
                 ${pkgs.coreutils}/bin/install -m 0644 ${placesSeed} "$places"
               fi
             '';
+
+            # Sycoca cannot see change on NixOS. KService caches its application database
+            # per environment (the cache name hashes the XDG dir lists) and invalidates by
+            # comparing recorded mtimes, but every input here is a store path whose mtime
+            # is epoch 1: a repin in desktop/mime.nix lands in a new store path the old
+            # cache never rechecks, and a newly installed app appears under the stable
+            # profile paths, so neither the hash nor an mtime moves and Dolphin answers
+            # from the old database indefinitely. Flushing at every switch is the right
+            # primitive: KService rebuilds client-side on the next launch, under the env
+            # the app actually runs with. Running kbuildsycoca6 from activation instead
+            # would key the cache under activation's env, and Dolphin would never read it.
+            home.activation.ksycocaFlush = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+              ${pkgs.coreutils}/bin/rm -f "${config.home.homeDirectory}/.cache/"ksycoca6_*
+            '';
           }
 
           (lib.mkIf onNiri {
@@ -183,6 +197,16 @@
       config = lib.mkIf config.my.roles.graphical {
         # GTK file pickers and USB still go through gvfs; Dolphin itself uses KIO.
         services.gvfs.enable = true;
+
+        # KService only learns applications through the XDG menu: kbuildsycoca6 walks
+        # ${XDG_MENU_PREFIX}applications.menu and registers exactly the desktop entries
+        # it reaches. Plasma ships plasma-applications.menu; niri ships no menu at all,
+        # so sycoca was built with zero applications and every default pinned in
+        # desktop/mime.nix resolved to no service - GIO honored the pins, Dolphin could
+        # not. The menu here is the minimal one that includes everything, because only
+        # enumeration matters: association order comes from mimeapps.list, and nothing
+        # on this desktop renders an application menu from it.
+        environment.etc."xdg/menus/applications.menu".source = ./applications.menu;
       };
     };
 }

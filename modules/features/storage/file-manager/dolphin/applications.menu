@@ -1,0 +1,14 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- The minimal spec-legal XDG menu: default app dirs, include every entry. Consumed only
+     by kbuildsycoca6, which registers just the applications the menu reaches; categories
+     and layout are irrelevant because nothing on this desktop renders a menu from it.
+     Deployed to /etc/xdg/menus/applications.menu by dolphin.nix; the name is fixed by
+     kbuildsycoca6, which looks for exactly ${XDG_MENU_PREFIX}applications.menu. -->
+<Menu>
+  <Name>Applications</Name>
+  <DefaultAppDirs/>
+  <DefaultDirectoryDirs/>
+  <Include>
+    <All/>
+  </Include>
+</Menu>

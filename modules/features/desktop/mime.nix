@@ -56,6 +56,11 @@
 # decision rather than a text editor's, and application/x-desktop, since a .desktop file is
 # closer to something you run than something you edit.
 #
+# KDE resolution has one more stage: GIO reads this file directly, but KService (Dolphin,
+# Ark) answers from the sycoca database, which only contains applications enumerated by
+# /etc/xdg/menus/applications.menu. That menu ships from storage/file-manager/dolphin/;
+# without it every pin here resolves to no service and Dolphin ignores the whole table.
+#
 # Font types are handled but absent below: desktop/font-viewer.nix is their only claimant, so
 # there is nothing to outrank. Archives: Ark from desktop/dolphin.nix is the archive manager;
 # with file-roller gone, Ark is likely the only claimant, so no pin unless a rival appears.
