@@ -37,6 +37,68 @@
     let
       cfg = config.my.services.mediaVault;
       unit = "systemd-cryptsetup@${cfg.mapperName}.service";
+
+      # A note left where the question gets asked. /mnt holds one entry and the SSD is
+      # absent from it, which reads as an omission unless you already know that / IS the
+      # SSD's mount point. Rather than a /mnt/ssd-1 -> / symlink to make the pair look
+      # symmetrical, the asymmetry is explained in place. Cheaper, and it answers the
+      # question rather than papering over it.
+      mntReadme = pkgs.writeText "mnt-README.txt" ''
+        What is in here, and what is not
+        ================================
+
+        /mnt is where extra drives get attached. Right now there is one:
+
+            /mnt/hdd-1     WD Blue 4 TB, LUKS2 encrypted, btrfs
+
+        There is deliberately no /mnt/ssd-1. That absence is the thing worth
+        explaining, because it looks like something is missing.
+
+
+        The SSD is already mounted. It is "/".
+        --------------------------------------
+
+        Linux has no drive letters. There is ONE tree, and each drive is attached
+        to a folder somewhere in it. The boot drive gets the top of the tree:
+
+            ssd-1   NVMe, 931 GB     is mounted at   /
+            hdd-1   WD Blue, 4 TB    is mounted at   /mnt/hdd-1
+
+        Both drives have a folder. You just never think of the SSD's, because it
+        is the one everything else lives inside.
+
+        That is also why hdd-1 appears to sit "below" the SSD. Every path must
+        start at "/", and "/" is the SSD, so every other drive's address
+        necessarily begins inside the SSD's. It is not STORED there:
+        /mnt/hdd-1 occupies zero bytes on the SSD. It is an empty folder the
+        kernel redirects to another disk.
+
+        A symlink /mnt/ssd-1 -> / was considered and rejected in favour of this
+        file. It would have worked fine (the apparent infinite loop is harmless:
+        the kernel caps symlink depth at 40, and tools that follow symlinks
+        detect the cycle and stop). It was dropped because clicking it shows you
+        the same tree again rather than showing you a drive.
+
+
+        The naming, end to end
+        ----------------------
+
+            drive    label    mounted at    backed up to
+            -----    -----    ----------    ------------
+            ssd-1    ssd-1    /             simmeringc-ssd1   hourly, 90 days
+            hdd-1    hdd-1    /mnt/hdd-1    simmeringc-hdd1   daily, kept forever
+
+        One name breaks the pattern on purpose: the device-mapper node is
+        "hdd1", no dash, because systemd escapes dashes in unit instance names.
+
+        Not mounted here: the Windows disk (hidden from file managers on
+        purpose) and the T7 Shield (removable; it appears under /run/media
+        when plugged in).
+
+        Design and reasoning:  ~/nixos/subsystems/backups/
+        This file comes from:  modules/features/services/media-vault.nix
+        Editing it here does nothing. It is rewritten from the config.
+      '';
     in
     {
       options.my.services.mediaVault = {
@@ -69,20 +131,31 @@
 
         mountPoint = lib.mkOption {
           type = lib.types.str;
-          default = "/vault";
+          default = "/mnt/hdd-1";
           description = ''
-            Where the library appears. There is deliberately NO symlink into the home
-            directory: the old plan wanted `~/media -> /vault` for convenience, and it came
-            with a standing hazard, because making it a bind mount instead of a symlink
-            would push 4 TB into the `ssd1` restic repo silently and bill it twice. The
-            drive is reached from this path or from Dolphin's sidebar, so the trap is simply
-            not built.
+            Where the library appears. Named after the disk, so the mount point, the
+            filesystem label Dolphin shows, and the B2 bucket all say the same word and
+            nothing has to be translated in the operator's head.
+
+            Under /mnt because that is the FHS-conventional home for mounted filesystems,
+            and because a name at the root of the tree reads as "a folder on the SSD" to
+            anyone who has not internalised that / IS the SSD's folder. /mnt/ collects the
+            other drives in one visible place, which is the whole point.
+
+            This was `/vault` from M1 until 2026-08-17. Moved while the disk was still
+            empty, which is the only time such a move is free.
+
+            There is deliberately NO symlink into the home directory. The old plan wanted
+            `~/media -> /vault` for convenience, and it came with a standing hazard: making
+            it a bind mount instead of a symlink would push 4 TB into the `ssd1` restic repo
+            silently and bill it twice. The drive is reached from this path or from
+            Dolphin's sidebar, so the trap is simply not built.
           '';
         };
 
         subvolume = lib.mkOption {
           type = lib.types.str;
-          default = "@vault";
+          default = "@hdd1";
           description = ''
             btrfs subvolume mounted at `mountPoint`. A subvolume rather than the filesystem
             root so snapshots are possible later without restructuring.
@@ -91,11 +164,17 @@
 
         mapperName = lib.mkOption {
           type = lib.types.str;
-          default = "vault";
+          default = "hdd1";
           description = ''
-            Name of the opened device-mapper node, i.e. /dev/mapper/<this>. Keep it free of
-            dashes: systemd escapes them in instance names and the escaped form then has to
-            round-trip through fstab. See the header.
+            Name of the opened device-mapper node, i.e. /dev/mapper/<this>. It shows up in
+            `lsblk`, so it is named after the disk like everything else.
+
+            NO DASH, and that is not a style slip. systemd escapes a dash in an instance
+            name, so `hdd-1` here produces the unit `systemd-cryptsetup@hdd\x2d1.service`,
+            and that escape then has to survive being written into fstab and parsed back
+            out. This is the one name in the set that cannot match the others, and the
+            filesystem LABEL (`hdd-1`, with the dash) is what the operator actually sees.
+            See the header.
           '';
         };
       };
@@ -138,6 +217,15 @@
         # Companion to security/hidden-disks.nix, which does the same thing per whole disk
         # by serial; this is per partition, and lives here because the UUID it needs is
         # already declared above.
+        # C+ force-copies on every activation, so editing the copy in /mnt is pointless and
+        # the file cannot drift from the config that describes it. The `d` rule is here
+        # because systemd only creates /mnt as a side effect of starting the automount, and
+        # tmpfiles must not depend on that ordering.
+        systemd.tmpfiles.rules = [
+          "d /mnt 0755 root root -"
+          "C+ /mnt/README.txt 0644 root root - ${mntReadme}"
+        ];
+
         services.udev.extraRules = ''
           SUBSYSTEM=="block", ENV{ID_FS_UUID}=="${cfg.luksUuid}", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{UDISKS_IGNORE}="1"
         '';
