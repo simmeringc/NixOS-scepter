@@ -104,9 +104,11 @@
         #    yet, so the one-shot query fell back to assuming a 1080-tall screen and
         #    parked the overlay mid-screen for the whole session. Amended 2026-08-09: the
         #    query also skips Virtual-* connectors and takes the tallest remaining
-        #    monitor; GDK's list is connection-ordered, and once the vkms parking
-        #    output (niri-desktops) exists it can sort first, so the recompute kept
-        #    resolving 768 and re-parking the overlay mid-screen.
+        #    monitor; GDK's list is connection-ordered, and once the parking output
+        #    (niri-desktops, then vkms) exists it can sort first, so the recompute kept
+        #    resolving 768 and re-parking the overlay mid-screen. The parking output has
+        #    been DP-1 since 2026-08-18, which the skip does not match; max-height alone
+        #    keeps it safe (768 < the panel's 1440), so the patch is left unchanged.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch

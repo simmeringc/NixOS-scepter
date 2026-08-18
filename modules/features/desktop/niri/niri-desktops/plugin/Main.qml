@@ -1,8 +1,9 @@
 // niri-desktops: macOS-Spaces-style desktops for niri with HARD isolation. niri's
 // overview, Mod+Page_Up/Down, and the workspace strip are all strictly per-output, so
 // hiding is real: the physical monitor only ever holds the ACTIVE desktop's lanes, and
-// every other desktop's lanes are parked on the invisible vkms output ("Virtual-1",
-// loaded by niri-desktops.nix, positioned out of pointer reach in config.kdl).
+// every other desktop's lanes are parked on the invisible parking output ("DP-1", an
+// unused connector on the render GPU forced connected by niri-desktops.nix, positioned
+// out of pointer reach in config.kdl).
 //
 // Model:
 // - An anchor is a workspace named "desk:<label>", created at runtime and never declared
@@ -27,8 +28,8 @@
 // names unnamed occupied lanes into the active desktop, pulls focus back if it ever
 // lands on the parking output (niri can move focus there on output hotplug), and
 // persists active desktop / per-desktop focus memory in plugin settings so a Noctalia
-// restart loses nothing. If the parking output is missing (vkms not loaded), everything
-// degrades to soft mode: all lanes visible, switching just focuses the anchor.
+// restart loses nothing. If the parking output is missing (connector not forced),
+// everything degrades to soft mode: all lanes visible, switching just focuses the anchor.
 //
 // Two surfaces ride the niri overview (CompositorService.overviewActive): the DESKTOP
 // strip, a clickable pill row under the top bar, and the LANE labels, an "<index> -
@@ -50,7 +51,8 @@ Item {
   id: root
   property var pluginApi: null
 
-  readonly property string parkOutput: "Virtual-1"
+  // Must match my.desktop.niri.parkingOutput (niri.nix) and DesktopWindowsProvider.qml.
+  readonly property string parkOutput: "DP-1"
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
@@ -514,9 +516,9 @@ Item {
       // config reload culled formerly-declared ones with lanes still parked). Infer
       // which desktops must exist and recreate one anchor per pass; the normal path
       // takes over the moment the first anchor lands. Deliberately NOT gated on the
-      // parking output: when vkms is absent or its output came up born dead
-      // (2026-08-08), anchors go on the real strip so soft mode has something to
-      // switch between; the stray-anchor pass parks them if the output appears.
+      // parking output: when the forced connector is absent (2026-08-08, then vkms),
+      // anchors go on the real strip so soft mode has something to switch between;
+      // the stray-anchor pass parks them if the output appears.
       if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
         const missing = inferredLabels(m);
         const bootSpare = m.real[m.real.length - 1];
@@ -2144,7 +2146,7 @@ Item {
     running: !root.parkArrived
     onTriggered: {
       root.parkFailed = true;
-      ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. See journalctl -u vkms-late.", 8000);
+      ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. Check the video= cmdline force (niri-desktops.nix).", 8000);
     }
   }
 

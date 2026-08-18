@@ -124,13 +124,13 @@
 
         parkOutputs = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ "Virtual-1" ];
+          default = [ config.my.desktop.niri.parkingOutput ];
           description = ''
             Outputs whose workspaces are never followed onto.
 
             This is the desktops plugin's parking display (desktop/niri/niri-desktops/):
-            inactive desktops' lanes live on a virtual connector that does not scan out,
-            and activating one of those workspaces must never drag a sticky window onto
+            inactive desktops' lanes live on an invisible forced connector, and
+            activating one of those workspaces must never drag a sticky window onto
             an invisible screen. Belt and braces with the daemon's own rule that only
             focused activations count.
           '';

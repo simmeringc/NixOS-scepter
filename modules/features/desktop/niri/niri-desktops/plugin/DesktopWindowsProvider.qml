@@ -17,8 +17,8 @@ Item {
 
   property var pluginApi: null
 
-  // Must match Main.qml's parkOutput.
-  readonly property string parkOutput: "Virtual-1"
+  // Must match Main.qml's parkOutput and my.desktop.niri.parkingOutput (niri.nix).
+  readonly property string parkOutput: "DP-1"
 
   property string name: "Desktop Windows"
   property var launcher: null

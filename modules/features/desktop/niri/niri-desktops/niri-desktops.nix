@@ -8,14 +8,15 @@
 # a desktop impossible.
 #
 # Hard isolation needs a second output, because niri's overview and workspace binds are
-# strictly per-output. The vkms module supplies a virtual connector (Virtual-1) that
-# config.kdl parks outside the reachable layout; inactive desktops' lanes live there, so
-# the real monitor only ever shows the active desktop.
+# strictly per-output. The parking output is an unused connector on the render GPU
+# (my.desktop.niri.parkingOutput) forced connected from the kernel cmdline below; it
+# scans out to nothing, config.kdl parks it outside the reachable layout, and inactive
+# desktops' lanes live there, so the real monitor only ever shows the active desktop.
 #
 # plugin/ is an out-of-store symlink (README.md §6.3), so QML edits go live on the next
 # Noctalia restart. A login oneshot jq-merges the plugin ON in plugins.json.
 #
-# Gated to niri; merges into homeManager.niri (plugin) and nixos.desktop (vkms).
+# Gated to niri; merges into homeManager.niri (plugin) and nixos.desktop (cmdline).
 #
 # The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
 # Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
@@ -25,32 +26,33 @@
     {
       config,
       lib,
-      pkgs,
       ...
     }:
     {
-      # The parking display for hidden desktops. Loads AFTER niri is serving, not at
-      # boot: vkms can only connect once niri's primary renderer exists. The DRM minor
-      # is not the reason, whatever an earlier version of this comment claimed. vkms
-      # takes card0 even on a healthy boot (simpledrm holds minor 0 early and frees it
-      # when the real drivers bind), so what matters is only whether vkms is present
-      # while niri picks its renderer. config.kdl pins that pick to the AMD iGPU by PCI
-      # path, because NVIDIA's EGL shares no buffer format with vkms's linear-only
-      # planes (NoSupportedRendererFormat).
+      # The parking display for hidden desktops: an unused connector on the RTX 5080
+      # forced connected at boot. This replaced vkms on 2026-08-18 when rendering moved
+      # to the NVIDIA card (subsystems/window-management/2026-08-17_nvidia-primary-
+      # render-plan.md): NVIDIA's EGL shares no buffer format with vkms's linear-only
+      # planes (NoSupportedRendererFormat), but it feeds its own card's connectors
+      # natively, so the parking output now lives where the renderer lives.
       #
-      # That pin may well make this whole gate redundant: a pinned renderer should not
-      # care that vkms already exists. Untested, and testing it means booting with vkms
-      # in boot.kernelModules, so the payoff is deleting a unit and the downside is an
-      # unrecoverable session. Left alone deliberately.
-      #
-      # The gate is niri answering IPC with a real connector; modprobe to Virtual-1
-      # connected measures ~20ms.
-      #
-      # A failed bring-up is unrecoverable in-session: niri holds the card's fd open
-      # (refcount pins the module, rmmod impossible) and `niri msg output Virtual-1
-      # off`/`on` does not re-run the renderer pick, so only a niri restart retries.
-      # The plugin runs soft meanwhile: all lanes visible, switching just scrolls.
+      # Everything the vkms path needed is gone with it: no module load ordered after
+      # niri, no vkms-late unit, no ~95s cold-boot soft-mode window, and no
+      # unrecoverable born-dead session. The forced connector exists from boot, and a
+      # connector forced on at runtime hotplugs into a live niri cleanly (proven
+      # 2026-08-18 via sysfs), so there is no ordering to defend at all. nvidia-drm
+      # honors the DRM-core force and, with no EDID, offers 1024x768 as the top mode,
+      # the same geometry vkms parked at.
       config = lib.mkIf (config.my.desktop.environment == "niri") {
+        # 'e' = force the connector connected+enabled with this mode regardless of
+        # detection. The name is unambiguous cmdline-wide: the iGPU exposes no DP
+        # connectors. A real monitor plugged into this physical port still gets its
+        # EDID read; it would just come up parked at 20000,20000 (config.kdl), so use
+        # the card's other free ports (DP-2, HDMI-A-2) for real displays instead.
+        boot.kernelParams = [
+          "video=${config.my.desktop.niri.parkingOutput}:1024x768@60e"
+        ];
+
         # The overview Tab grab (plugin/Main.qml) holds exclusive keyboard focus for
         # exactly the overview's lifetime, and stock niri draws the entire layout
         # inactive whenever a layer surface has keyboard focus — so the focused
@@ -67,102 +69,6 @@
             });
           })
         ];
-
-        systemd.services.vkms-late = {
-          description = "Attach the desktops parking output once niri is serving";
-          wantedBy = [ "graphical.target" ];
-          after = [ "graphical.target" ];
-          path = [
-            pkgs.kmod
-            pkgs.jq
-            pkgs.niri
-            pkgs.util-linux
-            pkgs.coreutils
-          ];
-          serviceConfig = {
-            # Not a oneshot, deliberately. The gate below blocks until someone logs in,
-            # and systemd re-prints a pending job's progress line to /dev/console, which
-            # is VT1, which is where tuigreet draws: "A start job is running for ..."
-            # landed on the login box on any login slower than ~25s. Type=simple counts
-            # the unit started at exec, so no job ever pends and the greeter stays clean.
-            #
-            # That also makes waiting free, which is why the gate below can afford a
-            # 30min deadline. No start timeout: the gate carries its own deadline and
-            # every command inside it is bounded.
-            Type = "simple";
-            RemainAfterExit = true;
-          };
-          script = ''
-            # Ready = niri answers IPC and reports a real connector. Skipping Virtual-*
-            # mirrors the srgb clamp's output query. A stale socket from a previous niri
-            # fails the probe rather than passing it, which pgrep could not distinguish.
-            #
-            # Probed as the socket's owner rather than straight from root: the socket
-            # carries no write bit for others, so a root connect would ride on
-            # CAP_DAC_OVERRIDE alone, and a silently failing gate here costs the session
-            # its parking output. Groups are left as-is because clearing them needs
-            # CAP_SETGID for no benefit; a read-only IPC call reads no group-owned path.
-            #
-            # Bounded with timeout: a stale socket fails fast (nothing listening, so
-            # connect is refused), but a live-and-wedged niri accepts the connection and
-            # may never answer, and this call is otherwise a blocking read with no clock
-            # on it. A killed probe reads as "not ready" and the loop tries again.
-            probe() {
-              NIRI_SOCKET="$2" timeout 2 setpriv --reuid="$1" \
-                niri msg --json outputs 2>/dev/null \
-                | jq -e 'keys[] | select(startswith("Virtual") | not)' >/dev/null 2>&1
-            }
-            ready() {
-              for s in /run/user/*/niri.wayland-*.sock; do
-                [ -S "$s" ] || continue
-                # Guarded: the job script runs under -e, so a socket that vanishes
-                # between the test and the stat would kill the whole gate on a failed
-                # assignment. Cheap insurance now that the gate can sit for 30min.
-                u="$(stat -c %u "$s")" || continue
-                # Real logins only (login.defs UID_MIN). A graphical greeter running
-                # niri would otherwise satisfy the gate from the greeter's own session
-                # and load vkms against that instance instead of yours. Inert while the
-                # greeter is tuigreet on a TTY, but the old pgrep had the same hole.
-                [ "$u" -ge 1000 ] || continue
-                if probe "$u" "$s"; then
-                  return 0
-                fi
-              done
-              return 1
-            }
-            # Deadline off the clock, not an iteration count: probes are bounded but not
-            # instant, so counting sleeps would drift. 30min covers booting the machine
-            # and wandering off, which used to be the bad case.
-            #
-            # Expiry does NOT load the module. The old fallback loaded it at 150s on the
-            # theory that a later niri might pick it up, but that is precisely the
-            # pre-niri load this unit exists to avoid, so it turned a common walk-away
-            # boot into the one configuration the header warns about. Never loading
-            # costs a soft-mode session, which the plugin degrades to cleanly and says
-            # so; loading blind risks niri renderer-picking against it.
-            deadline=$(( $(date +%s) + 1800 ))
-            while ! ready; do
-              if [ "$(date +%s)" -ge "$deadline" ]; then
-                echo "no niri answered within 30min: parking output not loaded, desktops run in soft mode"
-                exit 0
-              fi
-              sleep 0.25
-            done
-            modprobe vkms
-            # Observability only. No retry is possible once niri has opened the card
-            # (see comment above), so just say plainly which way the boot went.
-            for _ in $(seq 1 40); do
-              for f in /sys/class/drm/card*-Virtual-1/enabled; do
-                if [ -e "$f" ] && [ "$(cat "$f")" = "enabled" ]; then
-                  echo "vkms parking output up: $f"
-                  exit 0
-                fi
-              done
-              sleep 0.25
-            done
-            echo "vkms parking output born dead: Virtual-1 never enabled; desktops run in soft mode this session"
-          '';
-        };
       };
     };
 

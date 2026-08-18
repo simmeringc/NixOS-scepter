@@ -483,7 +483,7 @@ index 0000000..ddd8ef0
 +
 +/// Capture one output's pixels via wlr-screencopy into shared memory: the hyprpicker
 +/// path. No PNG round trip, no file, and per-output, so invisible auxiliary outputs
-+/// (the niri-desktops vkms output) never contaminate the frame.
++/// (the niri-desktops parking output) never contaminate the frame.
 +fn capture_output_frame() -> Result<Capture, String> {
 +    let conn = Connection::connect_to_env().map_err(|err| err.to_string())?;
 +    let (globals, mut queue) =
@@ -519,15 +519,15 @@ index 0000000..ddd8ef0
 +    }
 +    queue.roundtrip(&mut state).map_err(|err| err.to_string())?;
 +
-+    // Skip virtual outputs (niri-desktops parks hidden workspaces on a vkms
-+    // "Virtual-*" output; capturing the layout composite was the original bug).
++    // Skip the desktops parking output — capturing its hidden-workspace composite
++    // was the original bug. Must match my.desktop.niri.parkingOutput (niri.nix).
 +    let output = outputs
 +        .iter()
 +        .enumerate()
 +        .find(|(i, _)| {
 +            state.output_names[*i]
 +                .as_deref()
-+                .is_some_and(|name| !name.starts_with("Virtual"))
++                .is_some_and(|name| name != "DP-1" && !name.starts_with("Virtual"))
 +        })
 +        .map(|(_, output)| output)
 +        .unwrap_or(&outputs[0]);

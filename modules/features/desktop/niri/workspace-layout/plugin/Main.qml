@@ -33,7 +33,7 @@ Item {
   property int desktops: 0
   property int lanes: 0
   property int windows: 0
-  property int parked: 0 // lanes sitting on the Virtual-* parking output, i.e. hidden desktops
+  property int parked: 0 // lanes sitting on the DP-1 parking output, i.e. hidden desktops
   property string activeDesktop: ""
   property bool appRunning: false
   property int failures: 0

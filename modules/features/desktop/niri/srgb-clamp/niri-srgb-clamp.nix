@@ -56,9 +56,14 @@
     }:
     let
       clampOn = osConfig.my.desktop.niri.srgbClamp.enable or false;
+      # `or` default for the standalone HM path (README.md §5.4), like clampOn.
+      park = osConfig.my.desktop.niri.parkingOutput or "DP-1";
 
       # Waits for niri's IPC and at least one physical output, then off/on-cycles each
-      # non-Virtual output (Virtual-1 is the vkms parking display, no scanout to arm).
+      # output EXCEPT the desktops parking output. That exclusion is load-bearing twice
+      # over: the parked output has no viewer whose scanout needs arming, and cycling an
+      # output off makes niri evacuate its workspaces, which would dump every hidden
+      # desktop onto the real display at login.
       # The socket fallback glob covers launches outside a niri-spawned environment
       # (e.g. a manual re-run over SSH). Gives up quietly after 60s so a weird
       # session never fails the login.
@@ -82,7 +87,7 @@
           names=""
           for _ in $(seq 1 60); do
             if outs="$(niri msg --json outputs 2>/dev/null)"; then
-              names="$(jq -r 'keys[] | select(startswith("Virtual") | not)' <<<"$outs")"
+              names="$(jq -r 'keys[] | select(. != "${park}")' <<<"$outs")"
               [ -n "$names" ] && break
             fi
             sleep 1

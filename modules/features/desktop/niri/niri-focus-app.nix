@@ -26,9 +26,9 @@
 # on its own. No moving, which also sidesteps a trap worth recording in case anyone tries the
 # other design later: `move-window-to-workspace <index>` resolves the index on the WINDOW's
 # output rather than the focused one, and this host has duplicate indices across DP-3 and the
-# Virtual-1 parking output the desktops plugin uses, so summoning a window off Virtual-1 by
-# focused index lands it on Virtual-1's own workspace of that index. `move-window-to-monitor`
-# is the call that has no such ambiguity. Measured 2026-08-16.
+# DP-1 parking output the desktops plugin uses, so summoning a window off the parking output
+# by focused index lands it on the parking output's own workspace of that index.
+# `move-window-to-monitor` is the call that has no such ambiguity. Measured 2026-08-16.
 #
 # Matching is an exact app_id, case-insensitive, not a regex. Two reasons. Exact match keeps
 # Steam's game windows out of it for free, since those are app_id steam_app_<n> and only the

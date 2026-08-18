@@ -18,10 +18,10 @@
 # number is that desktop's ANCHOR, bookkeeping rather than a real lane. That file is
 # advisory: with the plugin off, every lane reads as loose and everything still works.
 #
-# Hidden desktops' lanes are parked on the Virtual-1 output (see niri-desktops.nix), so
-# any output named Virtual-* is reported parked=true. Nothing here ever moves a window
-# TO a parked output; that is the desktops plugin's business, and doing it from a
-# restore would strand the window off-screen.
+# Hidden desktops' lanes are parked on the DP-1 parking output (niri-desktops.nix; the
+# name must match my.desktop.niri.parkingOutput), reported parked=true. Nothing here
+# ever moves a window TO a parked output; that is the desktops plugin's business, and
+# doing it from a restore would strand the window off-screen.
 
 readonly STATE="${XDG_STATE_HOME:-$HOME/.local/state}/wslayout"
 readonly PRESETS="$STATE/presets"
@@ -66,7 +66,7 @@ preset_path() {
 # and each lane carries columns[] (scrolling grid, sorted) plus floats[] (untiled).
 # shellcheck disable=SC2016  # this is a jq program; $ws/$wins/$cfg are jq variables
 readonly MODEL_JQ='
-  def parked: (. // "") | startswith("Virtual-");
+  def parked: (. // "") == "DP-1";
 
   # "desk:2·3" -> "2"; "desk:2" -> "2" (the anchor); anything else -> null.
   def desk_of($n):
@@ -712,7 +712,7 @@ cmd_restore() {
   # The distinction is who owns the parking: a desk:<label>·<k> lane sits on the virtual
   # output because its desktop is hidden, and the desktops plugin brings it back the
   # moment that desktop is switched to, so placing a window there is placing it where it
-  # lives. A LOOSE lane on Virtual-* has nobody to bring it back, and a window sent there
+  # lives. A LOOSE lane on the parking output has nobody to bring it back, and a window sent there
   # is stranded off-screen with no way to reach it.
   local targets
   targets=$(jq -c '
@@ -1075,7 +1075,7 @@ cmd_restore() {
       | $plan[]
       | . as $x
       | ($wsOut[$winWs[($x.id | tostring)] // ""] // $x.output) as $now
-      | ($now | startswith("Virtual-")) as $isParked
+      | ($now == "DP-1") as $isParked
       | (($outs[$now].logical.width // null) == ($was[$x.output].width // null)
          and ($outs[$now].logical.width // null) != null) as $exactW
       | (($outs[$now].logical.height // null) == ($was[$x.output].height // null)
@@ -1433,7 +1433,7 @@ cmd_undo() {
   if [ -n "$ws" ]; then
     ws_out=$(niri msg --json workspaces | jq -r --arg n "$ws" '[.[] | select(.name == $n)][0].output // ""')
     case "$ws_out" in
-      Virtual-*) follow="false" ;;
+      DP-1) follow="false" ;;
       "") follow="true" ;;
     esac
   fi

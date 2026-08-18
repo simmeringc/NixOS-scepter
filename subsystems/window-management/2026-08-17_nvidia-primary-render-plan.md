@@ -1,6 +1,8 @@
 # NVIDIA-primary rendering: ending the cross-GPU compositing detour
 
-**Status: PLANNED, no code. Phase 0 evidence captured the day of writing.**
+**Status: EXECUTED 2026-08-18, one day after writing — §8 has the results. The flip is
+live; the plan below is preserved as written. What actually landed is Path B upgraded:
+the parking output is a forced connector on the 5080 itself, not the amdgpu HDMI.**
 
 The machine has an RTX 5080 and composites its desktop on the Ryzen 9800X3D's Raphael
 iGPU, an ~2-CU display adapter. This plan moves niri's rendering to the 5080 without
@@ -167,3 +169,64 @@ performance doc. Delete this plan's temporary baselines into the results.
 - **NVIDIA-primary Wayland quirks** (cursor planes, VRR, xwayland-satellite on NVIDIA
   EGL) are a class of issue the iGPU pin has been shielding us from. The Phase 2/3
   split means any such breakage bisects cleanly to the renderer flip alone.
+
+## 8. Results (2026-08-18, the night after writing)
+
+The phases collapsed into one session because the live tests kept answering the next
+question early.
+
+**Phase 1 ran and Path A is dead.** With the pin moved to `pci-0000:01:00.0-render`,
+niri 26.04 initialized the primary renderer on renderD129 and Virtual-1 failed exactly
+as in the 2026-08-09 diagnosis: four `NoSupportedRendererFormat` connect attempts
+(including the invalid-modifier retry), then permanently Disabled. The smithay copy-path
+hope did not materialize.
+
+**The payoff confirmed immediately.** Idle PCIe on the 5080 fell from the ~0.9-1.1 GB/s
+sustained of §1 to 0-11 MB/s sampled — roughly two orders of magnitude. amdgpu
+`gpu_busy_percent` reads 0 flat. The libinput-warning A/B needs a full day of soak and
+is still open.
+
+**Path B was tested live via sysfs and upgraded.** Forcing `card1-HDMI-A-1` (amdgpu)
+worked — the kernel accepted the force, offered a 640x480 no-EDID fallback (not the
+1024x768 the plan assumed; an explicit mode in the cmdline force was indicated either
+way), and NVIDIA-primary niri connected it with zero format errors after a root
+`udevadm trigger`. Then the better question got asked: the 5080 has three unused
+connectors of its own. Forcing `card2-DP-1` also worked — nvidia-drm honors the DRM-core
+force, offers 1024x768 as the top fallback mode, and niri connected it instantly. A
+same-card parking output beats the amdgpu one on every axis: no cross-GPU path at all,
+the motherboard HDMI stays free, and the iGPU can idle completely. That is what landed.
+
+**Two live discoveries the plan missed:**
+
+- **Hotplug works.** A connector forced on at runtime hotplugs into a running
+  NVIDIA-primary niri cleanly. The entire class of vkms ordering problems (load-after-
+  niri, born-dead sessions, the 95s soft-mode window) never existed for this design —
+  the cmdline force is for having the output at login, not for correctness.
+- **Auto-placement moves the real display.** With the parking output holding the only
+  explicit position, a config reload auto-placed DP-3 NEXT TO it at 20683,0 instead of
+  at origin. DP-3's position is now pinned to 0,0 in config.kdl.
+
+**What landed (all in this repo, same night):**
+
+1. `my.desktop.niri.parkingOutput` option (niri.nix), default `DP-1` — the §4 source of
+   truth. Live-editable files (config.kdl, plugin QML, wslayout.sh, the colorpicker
+   patch) carry the literal with a pointer comment; nix-side consumers read the option.
+2. `video=DP-1:1024x768@60e` on the cmdline; vkms and the vkms-late unit deleted
+   (niri-desktops.nix).
+3. Every §4 consumer repointed. The prefix heuristics (`Virtual-*`) became exact-name
+   matches — a prefix rule cannot tell parking DP-1 from real DP-3. The srgb-clamp
+   revive script's filter was the sharp one: off/on-cycling the parking output would
+   make niri evacuate the hidden desktops onto DP-3 at every login.
+4. voxtype's patch deliberately unchanged: its max-height pick cannot choose a 768-tall
+   output over the 1440-logical panel. The colorpicker patch got an exact-name skip;
+   first-non-Virtual would capture DP-1 if it enumerates first after a reboot.
+5. Sunshine to NVENC (§5 as planned): `UnsetEnvironment` removed from sunshine.nix,
+   app-managed conf now `adapter_name = pci-0000:01:00.0-render`, `encoder = nvenc`,
+   prep-cmd flips DP-1's scale. cudaSupport override kept, now load-bearing. Runbook and
+   design doc §2a amended.
+
+**Still open:** cold-boot verify of the cmdline force (needs the reboot), the libinput
+warning-rate soak (§1 said 61-67/day on the iGPU; zero since the flip but only minutes
+of data), idle-power measurement with the second head lit (multi-head NVENC/pstate
+behavior is a known NVIDIA idle-power trap), and reverting the HDMI-A-1 sysfs test
+artifact (clears itself on reboot regardless).

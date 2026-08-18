@@ -2,7 +2,7 @@
 # niri's portal PickColor works but is a bare crosshair with no hotkey trigger, so the
 # patch builds the picker into the app: a frozen-frame zoom-loupe picker on a
 # layer-shell overlay, capturing one output via wlr-screencopy (the hyprpicker path:
-# no PNG round trip, and the niri-desktops vkms output stays out of the frame); left
+# no PNG round trip, and the niri-desktops parking output stays out of the frame); left
 # click picks, scroll zooms, Escape cancels, portal fallback off-niri. Plus a --pick
 # flag for the Caps+E bind in config.kdl. A hotkey pick ends on the clipboard with a
 # notification and never presents the window; the color still lands in the app's history.

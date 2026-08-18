@@ -340,7 +340,7 @@ class FullscreenFocus:
 
         A fullscreen window is exactly its output's logical size. A merely maximized one
         never is: layout gaps and the shell's exclusive zones always take a few pixels off.
-        Compared per output, since parked workspaces live on Virtual-1 at a different size.
+        Compared per output, since parked workspaces live on DP-1 at a different size.
         """
         window = self.windows.get(window_id) if window_id is not None else None
         if not window:
@@ -790,7 +790,7 @@ class FullscreenFocus:
             if kind == "WorkspacesChanged":
                 # Which output a workspace sits on is how a window's size is judged against
                 # the right display: the desktops plugin parks most workspaces on the
-                # invisible Virtual-1, which has its own (much smaller) logical size.
+                # invisible DP-1 parking output, with its own (much smaller) logical size.
                 self.workspace_output = {
                     w["id"]: w["output"] for w in payload.get("workspaces", []) if w.get("output")
                 }

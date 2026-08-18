@@ -31,14 +31,19 @@ input {
     }
 }
 
-// Output/mode is auto-detected (the LG runs 3840x2160@60). Pin it explicitly here if needed:
-//   output "DP-3" { mode "3840x2160@60"; scale 1.7 }
+// Mode/scale are auto-detected (the LG runs 3840x2160@60 at 1.5). The position is pinned:
+// with the parking output holding an explicit position, niri auto-places the unpinned
+// real display NEXT TO it (observed at 20683,0 on the 2026-08-18 reload), not at origin.
+output "DP-3" {
+    position x=0 y=0
+}
 
 // Parking output for hidden desktops (niri-desktops plugin, desktop/niri/niri-desktops/).
-// Virtual-1 is the vkms virtual DRM connector (kernel module loaded by niri-desktops.nix):
-// an invisible monitor holding the workspaces of every desktop that is not active, which
-// is what hides them from the overview and from Mod+Page_Up/Down (both are per-output in
-// niri). Positioned far from DP-3 with a gap so the pointer can never slide onto it.
+// DP-1 is an unused connector on the RTX 5080, forced connected from the kernel cmdline
+// (niri-desktops.nix): an invisible monitor holding the workspaces of every desktop that
+// is not active, which is what hides them from the overview and from Mod+Page_Up/Down
+// (both are per-output in niri). Positioned far from DP-3 with a gap so the pointer can
+// never slide onto it. The name must match my.desktop.niri.parkingOutput (niri.nix).
 //
 // The scale must MATCH the real display even though nothing is ever visible here.
 // xwayland-satellite is the XSettings manager for the X11 display: it publishes one global
@@ -48,22 +53,23 @@ input {
 // every X11 app on the machine to 1x, so on DP-3's 1.5x they all rendered at 2/3 size.
 // Matching DP-3 here lets satellite settle on 1.5 and GTK/Qt X11 apps scale correctly with
 // no per-app environment variables. Re-check this if DP-3's scale ever changes.
-output "Virtual-1" {
+output "DP-1" {
     position x=20000 y=20000
     scale 1.5
 }
 
-// Pin rendering to the AMD iGPU (PCI 10:00.0). Without this, niri's primary-GPU pick
-// races nvidia-drm module load at boot: some boots render on the NVIDIA card, whose EGL
-// shares no buffer format with vkms's linear-only planes, so Virtual-1 fails to connect
-// (NoSupportedRendererFormat) and desktops silently degrade to soft mode. Mesa on the
-// iGPU renders linear buffers vkms accepts, so with this pin the parking output comes up
-// on every boot. Pinned by PCI path deliberately: renderD12x numbering is assignment-order
-// dependent and swaps between boots, so a node number is not a stable identifier for
-// either card. DP-3 still scans out on the NVIDIA card (cross-GPU); the sRGB clamp
-// programs NVIDIA KMS properties and is unaffected.
+// Pin rendering to the RTX 5080 (PCI 01:00.0). Without a pin, niri's primary-GPU pick
+// races driver module load at boot and can land on either card. NVIDIA-primary since
+// 2026-08-18 (window-management/2026-08-17_nvidia-primary-render-plan.md): before that
+// the pin held rendering on the AMD iGPU so the vkms parking output could connect, at
+// the cost of every desktop frame crossing PCIe twice to reach DP-3 on this card
+// (~1 GB/s measured at idle). The parking output is now DP-1 on this same card, so
+// rendering, compositing, scanout and capture all stay on the 5080 and the iGPU idles.
+// Pinned by PCI path deliberately: renderD12x numbering is assignment-order dependent
+// and swaps between boots, so a node number is not a stable identifier for either card.
+// The sRGB clamp programs NVIDIA KMS properties on DP-3 and is unaffected.
 debug {
-    render-drm-device "/dev/dri/by-path/pci-0000:10:00.0-render"
+    render-drm-device "/dev/dri/by-path/pci-0000:01:00.0-render"
 }
 
 // Most apps look better letting the compositor draw borders instead of their own.
@@ -94,7 +100,7 @@ gestures {
 
 // Desktops (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
 // workspace lanes, like macOS Spaces. Each desktop is marked by a "desk:<label>" named
-// anchor workspace parked on the invisible Virtual-1 output. Anchors are RUNTIME
+// anchor workspace parked on the invisible DP-1 parking output. Anchors are RUNTIME
 // state, not declared here: the plugin creates them, records every desktop in its
 // settings (seeded with desktops 1-3 on a fresh machine), and recreates the anchors at
 // login. That keeps every desktop uniformly removable (middle-click its pill in the
@@ -315,7 +321,7 @@ binds {
     // Desktops: isolated groups of workspace lanes (macOS Spaces), managed by the
     // niri-desktops Noctalia plugin (desktop/niri/niri-desktops/). The monitor only ever
     // shows the ACTIVE desktop's lanes; every other desktop's lanes are parked on the
-    // invisible Virtual-1 output, so the overview, Mod+Page_Up/Down, and Mod+1..9 all
+    // invisible DP-1 parking output, so the overview, Mod+Page_Up/Down, and Mod+1..9 all
     // operate within the current desktop only. Switching brings a desktop's lanes over
     // and returns to its last-focused lane. The overview (Mod+D) shows a clickable
     // switcher strip under the top bar. These go through Noctalia IPC because the plugin

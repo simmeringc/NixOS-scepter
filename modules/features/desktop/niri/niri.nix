@@ -55,6 +55,19 @@
         description = "Noctalia color scheme, applied over IPC on each niri login. Predefined names ship in the package; Catppuccin-Blue and Gunmetal are shipped by this repo (noctalia-colorschemes.nix).";
       };
 
+      # The parking output for hidden desktops: an unused connector on the RTX 5080,
+      # forced connected from the kernel cmdline (niri-desktops.nix) so the niri-desktops
+      # plugin has a second output to park inactive desktops' workspaces on. Source of
+      # truth for every nix-side consumer (kernelParams, sticky-windows, srgb-clamp).
+      # Files that cannot read nix carry the literal name and a pointer here; keep them
+      # in step when changing this: config.kdl (output block), niri-desktops plugin QML
+      # (parkOutput), wslayout.sh (parked), the colorpicker capture patch.
+      options.my.desktop.niri.parkingOutput = lib.mkOption {
+        type = lib.types.str;
+        default = "DP-1";
+        description = "Connector name of the desktops parking output (a forced-connected, unattached connector on the render GPU).";
+      };
+
       config = lib.mkIf (config.my.desktop.environment == "niri") {
         programs.niri.enable = true;
 

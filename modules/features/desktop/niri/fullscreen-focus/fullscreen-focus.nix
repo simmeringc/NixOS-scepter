@@ -50,7 +50,7 @@
             window is fullscreen when it is exactly its output's logical size. A merely
             maximized window never matches, because layout gaps and the shell's exclusive
             zones always take a few pixels off. The comparison is per output, since the
-            desktops plugin parks workspaces on Virtual-1 at a different logical size.
+            desktops plugin parks workspaces on DP-1 at a different logical size.
 
             The trade-off worth knowing: a fullscreen video counts too, so its audio mutes
             when you tab away and dictation moves to Hyper+Space while it is focused. Set

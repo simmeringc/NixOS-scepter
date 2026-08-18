@@ -171,9 +171,9 @@
           # No QT_SCALE_FACTOR here on purpose. xwayland-satellite is the XSettings manager
           # for the X11 display and publishes Xft/DPI itself, which Qt's xcb backend already
           # honours; setting QT_SCALE_FACTOR on top MULTIPLIES with that (1.5 x 1.5 = 2.25x).
-          # This used to be needed because the vkms parking output pinned satellite's scale
-          # to 1x for every X11 app; that is fixed at the source now by giving Virtual-1 a
-          # matching scale in desktop/niri/config.kdl. See that file for the mechanism.
+          # This used to be needed because the desktops parking output pinned satellite's
+          # scale to 1x for every X11 app; that is fixed at the source now by giving the
+          # parking output (DP-1) a matching scale in desktop/niri/config.kdl.
 
           # The prompt dialog positions itself from QCursor.pos(), which Wayland does not
           # report to clients: it resolves to no screen and the resulting AttributeError

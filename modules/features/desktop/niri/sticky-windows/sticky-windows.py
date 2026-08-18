@@ -28,10 +28,10 @@ re-measure both fields before trusting this.
 WHY THE RAW SOCKET AND NOT `niri msg`. The workspace has to be named by ID. The CLI
 cannot do it: `impl FromStr for WorkspaceReferenceArg` parses any numeric argument as an
 INDEX, and an index resolves against the window's own output, so with duplicate indices
-across DP-3 and the Virtual-1 parking output an index move can land a window on the
+across DP-3 and the DP-1 parking output an index move can land a window on the
 invisible display (the trap already recorded in niri-focus-app.nix, measured 2026-08-16).
 An ID reference resolves to that workspace's own output and niri moves the window across
-outputs in the same call, which is exactly what recovers a player parked on Virtual-1 by
+outputs in the same call, which is exactly what recovers a player parked on the parking output by
 a desktop switch. Measured 2026-08-17: 0.2-0.9ms from event to acknowledgement, and a
 floating window's position is restored exactly when it returns to its original output.
 
@@ -47,7 +47,7 @@ here, which would then need an IPC to toggle, a place to live, and a way to stay
 
 TWO GUARDS, both needed, both cheap:
 
-  - Only `focused: true` activations count. Parking a desktop's lanes on Virtual-1
+  - Only `focused: true` activations count. Parking a desktop's lanes on DP-1
     activates workspaces on an unfocused output; following those would throw the player
     onto a display that does not scan out.
   - Any workspace on a parking output is skipped outright, whatever the focus flag says.
