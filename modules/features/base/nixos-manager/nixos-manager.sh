@@ -42,7 +42,11 @@ cfg() {
   [ -n "$v" ] && printf '%s' "$v" || printf '%s' "$fallback"
 }
 
-flake_path() { cfg flake "$HOME/nixos"; }
+# The fallback is only reached when /etc/nixos-manager/config.json is missing, but the
+# argument is evaluated either way: so a bare $HOME aborts the whole run under `set -u`
+# (writeShellApplication) anywhere HOME is unset. The activation script is exactly that
+# place, and record-subjects died there on every switch until this default was added.
+flake_path() { cfg flake "${HOME:-}/nixos"; }
 
 # ----------------------------------------------------------------- generations --------
 
