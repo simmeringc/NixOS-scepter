@@ -59,11 +59,12 @@ output "DP-1" {
 }
 
 // Streamed output for Sunshine (network/sunshine.nix): DP-2, another unused connector on
-// the RTX 5080, forced connected from the kernel cmdline at 3456x2160@60 — the 16"
-// MacBook Pro's panel minus the notch strip, 16:10, so a Moonlight session is 1:1 pixels
-// with zero letterboxing and the LG is never touched. Scale 2.0 makes it 1728x1080
-// logical, exactly the Mac's native point size. xwayland's global DPI still follows the
-// SMALLEST scale across outputs (see DP-1 above), which stays DP-3's 1.5.
+// the RTX 5080, forced connected from the kernel cmdline at 3456x2234@60 — the 16"
+// MacBook Pro's FULL panel, notch rows included (deliberate: the notch only occludes the
+// top-center strip), so a Moonlight session is 1:1 pixels with zero letterboxing and the
+// LG is never touched. Scale 2.0 makes it 1728x1117 logical, exactly the Mac's native
+// point size. xwayland's global DPI still follows the SMALLEST scale across outputs (see
+// DP-1 above), which stays DP-3's 1.5.
 //
 // Parked out of pointer reach by default: Moonlight sends relative pointer motion, so the
 // cursor can only enter this output by sliding across a shared edge. Sunshine's

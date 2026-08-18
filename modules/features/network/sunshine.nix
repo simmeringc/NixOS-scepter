@@ -48,14 +48,15 @@
         # at boot the same way the desktops parking output is (niri-desktops.nix). Sunshine
         # streams THIS output instead of mirroring DP-3 (output_name = DP-2 in
         # sunshine.conf), so a session never resizes the LG and the stream has no bars on
-        # the client. 3456x2160@60 is the 16" MacBook Pro's panel minus the notch strip
-        # (16:10): the kernel builds a CVT mode for it, giving Moonlight 1:1 pixels at
-        # fullscreen-below-notch. config.kdl gives it scale 2.0 and parks it out of pointer
+        # the client. 3456x2234@60 is the 16" MacBook Pro's FULL panel, notch rows
+        # included (deliberate: more space, and the notch only occludes the top-center
+        # strip): the kernel builds a CVT mode for it, giving Moonlight 1:1 pixels
+        # fullscreen. config.kdl gives it scale 2.0 and parks it out of pointer
         # reach; the prep command in sunshine.conf snaps it adjacent to DP-3 per session.
         # 'e' = forced connected+enabled regardless of detection; a real monitor plugged
         # into the physical port would still get its EDID read but come up parked, so use
         # HDMI-A-2 for a real second display instead.
-        boot.kernelParams = [ "video=DP-2:3456x2160@60e" ];
+        boot.kernelParams = [ "video=DP-2:3456x2234@60e" ];
 
         # Capture has to allocate on the SAME GPU niri renders on. Since 2026-08-18 that is
         # the RTX 5080 (config.kdl pins render-drm-device to PCI 01:00.0), so the NVIDIA GBM

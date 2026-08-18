@@ -248,7 +248,8 @@ was kept around for.** The mirror was used first and its two costs both bit: the
 per-session scale flip of the physical LG got stuck when a client disconnected without
 quitting (the undo fires on app quit, not disconnect), and a 16:9 stream letterboxes on
 the 16:10-ish MacBook panel. DP-2 is now a second cmdline-forced connector on the 5080
-(`video=DP-2:3456x2160@60e`, sunshine.nix), shaped to the 16" Mac's panel minus the notch,
+(`video=DP-2:3456x2234@60e`, sunshine.nix), shaped to the 16" Mac's full panel including
+the notch rows (the notch only occludes the top-center strip; taken for the space),
 scale 2.0 for exact point parity, parked outside pointer reach and snapped adjacent to
 DP-3 per session by the one remaining prep command. `output_name = DP-2`. The LG is no
 longer touched by streaming at all. The desktops plugin ignores the output (Main.qml

@@ -57,8 +57,10 @@ Not a number, despite what the field's help text says. The reasoning is in the d
 grabber matches by output name first.
 
 `DP-2` is the dedicated stream output (since 2026-08-18): a second forced connector on
-the 5080, shaped 3456x2160 — the 16" MacBook Pro's panel minus the notch, 16:10 — so a
-session is 1:1 pixels with no letterboxing and never touches the LG. It is a separate
+the 5080, shaped 3456x2234 — the 16" MacBook Pro's full panel, notch rows included, so a
+session is 1:1 pixels with no letterboxing and never touches the LG. The physical notch
+occludes the streamed desktop's top-center strip (Noctalia's center bar widgets);
+accepted for the extra space. It is a separate
 desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
 right edge during a session. To mirror the LG instead (the pre-2026-08-18 behavior), set
@@ -160,8 +162,9 @@ goes back to a black screen. If that happens twice, declare them via
 
 In Moonlight on the Mac:
 
-- **Resolution: native excluding notch (3456x2160).** That is exactly DP-2's mode, so
-  neither side scales anything: capture, encode, and display are all 1:1. The general rule
+- **Resolution: native (3456x2234), the full-panel option, not "excluding notch".** That
+  is exactly DP-2's mode, so neither side scales anything: capture, encode, and display
+  are all 1:1. The general rule
   stands if the shapes ever diverge again — never request less than the capture
   resolution, because Sunshine downscales before encoding and smears text (2560x1440
   against a 4K capture was materially harder to read).
@@ -175,7 +178,7 @@ In Moonlight on the Mac:
 ## 3c. Scale and position — all static now, except one prep command
 
 Scale needs no per-session dance anymore. DP-2 is permanently scale 2.0 in config.kdl,
-which makes it 1728x1080 logical — exactly the 16" Mac's native point resolution, so UI
+which makes it 1728x1117 logical — exactly the 16" Mac's native point resolution, so UI
 arrives at native Mac size with nothing resized anywhere. DP-3 stays at 1.5 and the LG is
 never touched by a session. xwayland-satellite's global Xft/DPI follows the smallest scale
 across outputs, which remains DP-3's 1.5 (DP-2's 2.0 never wins that comparison), so X11
