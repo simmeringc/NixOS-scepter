@@ -142,10 +142,11 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── profiles/          # my.profiles.* -> my.roles.* (the host knob)
 │   │   ├── base/              # nix, boot, locale, networking, users, earlyoom, zram, fstrim
 │   │   ├── home-manager/      # HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options, fonts, font-viewer, gtk, qt, mime, dolphin, wallpaper/; per-DE:
+│   │   ├── desktop/           # options, fonts, font-viewer, gtk, qt, mime, wallpaper/; per-DE:
 │   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
 │   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
 │   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
+│   │   ├── file-management/   # dolphin.nix (the swappable browser) + disk-manager/ (the app)
 │   │   ├── input/             # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── power/             # my.power.* policy (performance, idle)
 │   │   ├── audio/             # pipewire + RNNoise denoised mic source
@@ -1027,10 +1028,15 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     `fileSystems.<name>.encrypted` is the wrong option for it, and the never-prune rule for
     the `hdd1` repo.
   - `2026-08-16_storage-health-plan.md`: answering "is my data okay?" in one native place.
-    **S3 landed 2026-08-17 out of order** (Backrest deleted, with the reasoning recorded);
-    S0 to S2 still planned, so the two sensors that would answer the question — btrfs scrub,
-    smartd — still do not exist, and neither does the `restic mount` restore path that was
-    supposed to precede the retirement.
+    **S0 to S3 all landed 2026-08-17, as the Disk Manager
+    (`modules/features/file-management/disk-manager/`), and not in the shape this plan
+    specified.** Both sensors now exist (smartd here, btrfs scrub already in the vault
+    module), and the surface is a fourth Quickshell application rather than an Airlock page
+    — an override the plan records against its own argument, along with the answer to the
+    polkit question it left open (no polkit; every action opens a terminal and asks).
+    **Built, not switched, and S2 is not proven**: `disk-manager browse` exists but no file
+    has been restored through it, which by this subsystem's own rule means there is not yet
+    a restore path.
 - `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
   - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
     the four module settings that each look trimmable and are not, and the evidence from
@@ -1048,12 +1054,12 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
 - `subsystems/app-design/` — the house style for the desktop applications written here,
   one directory per stack.
   - `quickshell/style-guide.md`: undated, because it is maintained rather than superseded.
-    Derived from Airlock and now binding on all three Quickshell applications (Airlock,
-    NixOS Manager, Workspace Layout): the CLI-is-the-brain rule, the token scale, the
-    component vocabulary, health semantics, the collector cost budget, and the traps that
-    produce no error message. Named for Quickshell and not for QML or Qt because about half
-    of it — including three of the seven traps — is Quickshell's behavior rather than the
-    language's, and looking those up in Qt's documentation finds nothing. The three
+    Derived from Airlock and now binding on all four Quickshell applications (Airlock,
+    NixOS Manager, Disk Manager, Workspace Layout): the CLI-is-the-brain rule, the token
+    scale, the component vocabulary, health semantics, the collector cost budget, and the
+    traps that produce no error message. Named for Quickshell and not for QML or Qt because
+    about half of it — including three of the seven traps — is Quickshell's behavior rather
+    than the language's, and looking those up in Qt's documentation finds nothing. The four
     applications share this document and deliberately share no code.
 - `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
   (voice, face, mind). Planned, no code.

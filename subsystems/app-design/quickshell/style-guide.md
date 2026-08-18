@@ -12,13 +12,21 @@ who reads those as QML problems will search Qt's documentation and find nothing,
 Qt does not have them. What would survive a rewrite in another toolkit is the architecture
 — §1, §6, §7, §11, and the scale in §4. Everything else here is this stack's.
 
-There are three applications. **Airlock**
+There are four applications. **Airlock**
 (`modules/features/security/airlock/app/`) owns the security posture. **NixOS Manager**
 (`modules/features/base/nixos-manager/app/`) owns system composition and generations.
+**Disk Manager** (`modules/features/file-management/disk-manager/app/`) owns the disks and
+the copies of them: drive health, encryption, filesystems, backups, restore.
 **Workspace Layout** (`modules/features/desktop/niri/workspace-layout/app/`) observes
 and restores window layouts. They are separate programs with separate processes, separate
 CLIs and separate windows. They look like siblings because they follow this document, not
 because they share code.
+
+The boundaries between the first three are worth stating, because each was drawn against
+the one before it: **Airlock owns change that has not happened yet.** **NixOS Manager owns
+what the system currently is.** **Disk Manager owns the hardware the system is stored on.**
+A generation is a fact about the past and belongs to the second; an update candidate belongs
+to the first; a SMART counter belongs to the third.
 
 ## 1. The one rule everything else follows
 
@@ -151,10 +159,15 @@ for tables and event lists that genuinely want the width.
 
 ## 5. The component vocabulary
 
-Airlock and NixOS Manager implement all of these and **each owns its own copy** (see §11).
-Workspace Layout implements only `Theme`, `Store`, `Docs`, `Modals` and `InfoDot`: it draws
-a spatial map, so it has `LaneMap` and `WinTile` where the other two have `Card` and
-`KVRow`. That is the recorded divergence, not drift. **This vocabulary is for an application
+Airlock, NixOS Manager and Disk Manager implement all of these and **each owns its own
+copy** (see §11). Workspace Layout implements only `Theme`, `Store`, `Docs`, `Modals` and
+`InfoDot`: it draws a spatial map, so it has `LaneMap` and `WinTile` where the others have
+`Card` and `KVRow`. That is the recorded divergence, not drift.
+
+Disk Manager's recorded divergence is smaller and lives on `Theme`: `duration`, `temp` and
+`pctColor`, because a disk surface formats hours, degrees and fill levels and no other
+application here has a use for any of the three. `Theme.bytes` also grew a TB branch, which
+the others inherit when someone next ports it. **This vocabulary is for an application
 that lists facts.** One that draws a picture takes the tokens, the health semantics and the
 info affordance, and invents its own marks.
 
@@ -282,10 +295,10 @@ early. Escape **quits** rather than hides, for the reason in §12.
 
 ## 11. Borrowing
 
-The three applications share a vocabulary, not a library.
+The four applications share a vocabulary, not a library.
 
-**Copy the components. Do not import across applications.** Any one of the three must
-keep working if the other two are deleted. A shared QML library would make one app's
+**Copy the components. Do not import across applications.** Any one of them must
+keep working if the others are deleted. A shared QML library would make one app's
 redesign a breaking change to the rest, which is exactly the coupling worth avoiding
 between tools with different release rhythms and different reasons to change.
 
@@ -297,7 +310,7 @@ Copy is cheap here: the entire shared vocabulary is about 300 lines of QML. The 
 would not be.
 
 **What must not diverge:** the token names and scale (§4), the health semantics (§6), and
-the CLI-is-the-brain rule (§1). Those three are what make the two windows read as one
+the CLI-is-the-brain rule (§1). Those three are what make the windows read as one
 system. Everything else is free.
 
 ## 12. Traps found the hard way

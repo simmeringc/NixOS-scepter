@@ -1,12 +1,93 @@
 # 2026-08-16_storage-health-plan.md: knowing the data is okay
 
-_Snapshot: 2026-08-16. Status: **S3 LANDED 2026-08-17, out of order; S0 to S2 still
-PLANNED.** Backrest is gone (commit 44b9824) and the reasoning for taking it early is at S3
-below. The two sensors this plan exists to add — btrfs scrub and smartd — still do not
-exist, and neither does the restore path that was supposed to precede the retirement.
-Depends on the vault (`2026-08-16_media-vault-plan.md`) for the scrub half, but the SMART
-half stands alone. Next action: S0, still independent of everything else, then S2, which is
-now the last unbuilt piece of the restore story._
+_Snapshot: 2026-08-16. Status: **S0, S1 and S2 BUILT 2026-08-17 as the Disk Manager;
+S3 landed earlier the same day. Nothing is switched yet, and S2 is built but NOT PROVEN.**
+Both sensors now exist: smartd ships with the new module, and btrfs scrub was already
+declared by the vault. The monitoring surface exists as a separate application rather than
+as an Airlock page, and the restore path exists as `disk-manager browse`. Next action: switch,
+then walk a real file back out through that browse path, because until that happens S2 has
+not met this subsystem's own standard._
+
+_**Amended 2026-08-17. This plan's two design conclusions were both overridden, and the
+overrides are recorded here rather than only in the code.** Read the original arguments
+below as what they were: correct about the surface they had in mind, and outgrown by the one
+that got built. See "What was actually built" immediately after this._
+
+## What was actually built (2026-08-17)
+
+**The Disk Manager**, `modules/features/file-management/disk-manager/`. Its own CLI, its own
+Quickshell window, its own bar capsule, sitting beside Dolphin in a `file-management/` folder.
+Six pages: Overview, Disks, Vault, Backups, Snapshots, Tools.
+
+Three things this plan decided, and what happened to each:
+
+**1. "A separate application beside Airlock" — rejected here, built anyway.** The argument
+below is that this is a section and not a program, and that two surfaces answering one
+question is the failure to avoid. That held for the surface being imagined: a backup panel
+plus a few disk rows.
+
+What the scope became is every disk in the machine, SMART for ATA and NVMe separately, fill
+levels, LUKS state, scrub history, restic job and verify results, a snapshot browser, and the
+disk utilities. That is a concern of its own, and it belongs beside a file manager rather than
+inside a security suite. Airlock owns the security posture; this owns the disks.
+
+The cost is real and is accepted rather than denied: **Airlock's Vault page still shows its
+backup rows, so two windows now name the same restic jobs.** That is the duplication this plan
+warned about. It is left standing because the alternative — editing Airlock in the same pass —
+would have coupled two applications' release rhythms for a cosmetic win. Removing those rows
+is a follow-up, not a blocker.
+
+**2. "Rebuild Backrest's restore browser natively" — rejected here, and the rejection was
+KEPT.** The Snapshots page does not reimplement a file browser. It lists snapshots, and
+`disk-manager browse` mounts the repository read-only and hands it to Dolphin, which is
+exactly what this plan recommended. What was rebuilt is Backrest's *place*, not its code:
+one surface for browsing and restoring, without the web server, without the user-readable
+credential, and without the blindness to everything outside restic's model.
+
+**3. The polkit question — answered by not adding polkit.** This plan left it open: a narrow
+rule for exactly these units, or the privileged path Airlock already uses. Answered the second
+way. Every action opens a terminal and asks for a password, the same door `airlock apply` uses.
+
+The reasoning: a polkit rule is a *standing* privilege — any process in the session able to
+start those units, forever, with no prompt — bought to save one password entry on something
+used a few times a month. The requirement this plan actually stated was that no button fail
+silently, and a terminal satisfies it more completely than a rule would: it prints what it did,
+it survives the window closing, and it works over ssh, which is when you most need to start a
+backup by hand.
+
+### The data plane, as built
+
+```
+disk-manager-collect.timer (root, 15 min)
+  └─ smartctl -H -A -l selftest, btrfs scrub status, cryptsetup status, systemctl, df
+       └─ /run/disk-manager/health.json   (world-readable, no secrets)
+            └─ disk-manager overview --json   (user; overlays the live half, see below)
+                 └─ Store.qml → six pages
+```
+
+Two deviations from the sketch further down, both deliberate:
+
+- **A directory, not `/run/storage-health.json`.** There are two files now — the health
+  snapshot and the snapshot-list cache — so they share one runtime directory.
+- **The fifteen-minute file is not the whole truth, and must not be.** Anything an action in
+  the window can change is re-read live on every poll instead: fill levels, whether the vault
+  is mounted, and restic unit state. None of the three needs root. The first draft took mount
+  state from the collected file, which meant unlocking the vault left the page saying "locked"
+  for up to fifteen minutes — a button that looks broken is the same failure as a button that
+  fails.
+
+### What is owed
+
+1. **A switch.** Nothing here has run. No timer has fired, `/run/disk-manager/` does not exist,
+   and the window has never been opened.
+2. **A restore through `browse`.** The standard in this subsystem is that it is not a restore
+   path until a restore has succeeded, and that has not happened through this tool. The
+   underlying mechanism is the same `restic mount` that has always been there, but the wrapper,
+   the `--allow-other` mount and the hand-off to Dolphin are all new and untested.
+3. **Airlock's duplicated backup rows**, per the cost accepted above.
+4. **The bar capsule's position.** It ensures its own presence but is not yet in
+   `noctalia-bar-order.nix`'s applications group, so it lands with the status widgets rather
+   than beside its siblings. Left alone because that file was mid-edit in another session.
 
 ## The question
 
@@ -52,6 +133,10 @@ The mistake would be rebuilding Backrest. Restore and monitoring are different p
 only one of them is worth writing.
 
 ### Monitoring: build it
+
+**Superseded 2026-08-17 — this recommended extending Airlock and the Disk Manager was built
+instead. See "What was actually built" at the top; the paragraph below is the original
+reasoning, kept because it is why the decision needed arguing.**
 
 Extend **Airlock's existing Vault page**, rather than starting a new application.
 The plumbing is already there: `suite.sh` has a `sec_backups()` collector, `VaultPage.qml`
@@ -145,17 +230,24 @@ silently fail; a button that does nothing is worse than no button.
 
 ## Phases
 
-**S0 (sensors, independent of everything):** enable `services.smartd` and, once the vault
-exists, `services.btrfs.autoScrub`. Write the collector timer and its JSON. Verify by
-reading the file and by forcing a short self-test. Worth doing first because it is the half
-that closes a real gap rather than moving a UI around.
+**S0 (sensors) — LANDED 2026-08-17.** `services.smartd` ships with
+`modules/features/file-management/disk-manager/`, short test nightly and long test weekly,
+with `wall` notifications. `services.btrfs.autoScrub` was already declared by
+`services/media-vault.nix`, scoped to that mount, and is deliberately NOT restated here: an
+unscoped second copy would start scrubbing the root disk once it becomes btrfs at Phase 3.
+The collector timer and its JSON exist. **The verification named here — reading the file, and
+forcing a short self-test — is still owed, because nothing has been switched.**
 
-**S1 (surface):** `sec_storage()` in `suite.sh` plus the Vault page rendering. Settle the
-polkit question here.
+**S1 (surface) — LANDED 2026-08-17, in a different place than written.** Not `sec_storage()`
+in `suite.sh` and not an Airlock page: a separate application, for the reasons at the top.
+The polkit question was settled here as promised, and the answer was no polkit.
 
-**S2 (restore path):** a `restic mount` wrapper, and then **actually restore a file through
-it**. Same rule as the rest of this subsystem: it is not a restore path until a restore has
-succeeded.
+**S2 (restore path) — HALF LANDED 2026-08-17, and the half that counts is the missing one.**
+The `restic mount` wrapper exists as `disk-manager browse`: it mounts the repository
+read-only, opens it in Dolphin, and unmounts on Ctrl+C. **No file has been restored through
+it.** Same rule as the rest of this subsystem, and it is not being bent here: it is not a
+restore path until a restore has succeeded, so S2 is not done. This is the single most
+important thing owed by this plan.
 
 **S3 (retire Backrest) — LANDED 2026-08-17 (commit 44b9824), OUT OF ORDER.** The module is
 deleted rather than toggled off, along with its host toggle and the `restic/password` and
@@ -196,11 +288,13 @@ held only because the window was empty, and it will not hold again.
 
 - **Keep Backrest and add a separate disk-health view.** Two surfaces answering one
   question, and the credential exception survives. The whole value here is one place.
-- **Rebuild Backrest's restore browser natively.** The expensive half, and the half where a
-  custom UI loses to Dolphin over a `restic mount`. Snapshot browsing is a filesystem
-  problem that already has a good answer.
 - **Shell out to `smartctl` from the application.** Simpler, and it fights the stated
   and measured cost budget. See the collector shape above.
 - **A separate application beside Airlock.** A second window, a second launcher, a second
   thing to keep alive. Airlock already has a Vault page and a data plane; this is a
-  section, not a program.
+  section, not a program. — **Overridden 2026-08-17. It is a program.** The objection was
+  right about cost and wrong about scope: what got built covers every disk in the machine,
+  not a backup panel. The second window and second launcher are real and were paid.
+- **Rebuild Backrest's restore browser natively.** The expensive half, and the half where a
+  custom UI loses to Dolphin over a `restic mount`. — **Still rejected, and honoured.** The
+  Snapshots page lists snapshots and hands the mount to Dolphin; it draws no file browser.
