@@ -1,6 +1,6 @@
 # The media vault: the 4 TB WD Blue as LUKS2 + btrfs, mounted at /mnt/hdd-1.
 #
-# Design, hardware constraints and phasing: subsystems/backups/2026-08-16_media-vault-plan.md.
+# Design, hardware constraints and phasing: subsystems/storage/2026-08-16_media-vault-plan.md.
 # This module is that plan's M2. M1 (the destructive format) was done by hand on 2026-08-17
 # and is not reproducible from here by design: nothing in this repo should be able to
 # reformat a disk holding terabytes as a side effect of a rebuild.

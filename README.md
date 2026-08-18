@@ -80,7 +80,7 @@ consistently throughout this README and in the folder names:
 - The **system** is the whole machine. One flake, one `nixosConfiguration`, everything
   this repo builds.
 - A **subsystem** is one coherent piece of it, sitting inside the system alongside its
-  peers: display color, window management, the security posture, backups. It owns a
+  peers: display color, window management, the security posture, storage. It owns a
   concern end to end. `subsystems/<name>/` holds its record — plans, results, evidence;
   `modules/features/` holds its code.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
@@ -89,7 +89,7 @@ consistently throughout this README and in the folder names:
 
 **A subsystem is made of modules, usually more than one.** Window management spans 25
 files under `modules/features/desktop/niri/`; security spans 14 across sops, hardening,
-the Airlock suite, and the privacy indicator; backups spans two services; typography
+the Airlock suite, and the privacy indicator; storage spans two services; typography
 and color management span two each.
 
 **But a subsystem may be exactly one module**, when one module is all its
@@ -120,7 +120,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
 │   ├── recovery/              #   carrying a session across a reboot (compositor layer off)
-│   ├── backups/               #   restic design (one repo per disk), the vault, storage health
+│   ├── storage/               #   restic design (one repo per disk), the vault, storage health
 │   ├── remote-desktop/        #   Sunshine over the tailnet: design + pairing runbook
 │   ├── nixos-management/      #   what this system is made of, and where it has been
 │   ├── boot/                  #   the generation menu: console mode and how many entries
@@ -782,13 +782,13 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
    declarative partitioning and *proves* the config is truly reproducible.
 4. **Secrets (`sops-nix`). LANDED 2026-08-08, deliberately ahead of step 3**, with a
    standalone age key instead of one derived from the SSH host key: the backup layer
-   (restic, `subsystems/backups/2026-08-08_backup-encryption-plan.md`) needs credentials
+   (restic, `subsystems/storage/2026-08-08_backup-encryption-plan.md`) needs credentials
    *before* the step 3 disk wipe, and the key guarding the backups must survive that
    reinstall (a host-key-derived key would not).
 5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
    between each*. Keep a USB rescue stick handy. This is the *root* disk only; the media
    vault's LUKS is a separate, non-boot concern with its own order
-   (`subsystems/backups/2026-08-16_media-vault-plan.md`) and does not wait on this step.
+   (`subsystems/storage/2026-08-16_media-vault-plan.md`) and does not wait on this step.
 
    Since 2026-08-17 this step carries more than it did. The cloud backups are live, and the
    age key that unlocks their credentials sits in plaintext on this unencrypted root disk.
@@ -1017,7 +1017,7 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     incident that blamed the wrong one. Where Firefox keeps its session store and how to
     read it, the tab-versus-window undo stacks, and the `Mod+Shift+T` collision that now
     makes the plan's turn-it-back-on instructions wrong.
-- `subsystems/backups/` — where the data lives, how it is encrypted, and what copies exist.
+- `subsystems/storage/` — where the data lives, how it is encrypted, and what copies exist.
   - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
     **Phases 0 and 1 landed 2026-08-17**; see §7. Amended twice on 2026-08-16 (Tier 2 went
     local-first, then restic became the only tool) and four times on 2026-08-17, all

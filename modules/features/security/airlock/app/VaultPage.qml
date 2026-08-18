@@ -58,7 +58,7 @@ Flickable {
       // account, and it could not report on the disks anyway (btrfs checksums, SMART and
       // dm-crypt are outside restic's model). Restoring is `restic restore` or
       // `restic mount`, and this page is the monitoring half. See
-      // subsystems/backups/2026-08-16_storage-health-plan.md.
+      // subsystems/storage/2026-08-16_storage-health-plan.md.
       Text {
         text: "The cloud copy is live: everything on the SSD is snapshotted hourly and kept for 90 days. The media library row stays unscheduled until the vault drive is set up. To browse or restore a snapshot, use 'restic mount' from a terminal."
         color: Theme.subtext

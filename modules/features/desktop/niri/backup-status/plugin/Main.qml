@@ -1,4 +1,4 @@
-// backup-status: ambient health for the backup layer (subsystems/backups/2026-08-08_backup-encryption-plan.md).
+// backup-status: ambient health for the backup layer (subsystems/storage/2026-08-08_backup-encryption-plan.md).
 // A 60s systemd poll asks the same two questions of each restic job (system units
 // ssd1/hdd1, one per disk): when did it last finish, and did it succeed. Everything is read
 // via `systemctl show`, so the plugin needs no privileges and no state; while the backup

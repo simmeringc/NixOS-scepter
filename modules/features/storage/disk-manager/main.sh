@@ -4,7 +4,7 @@
 usage() {
   cat <<'EOF'
 disk-manager: is my data okay?
-  (subsystems/backups/2026-08-16_storage-health-plan.md)
+  (subsystems/storage/2026-08-16_storage-health-plan.md)
 
 read (no root; these read the collector's file):
   disk-manager overview [--json] [--only a,b]   everything, or named sections

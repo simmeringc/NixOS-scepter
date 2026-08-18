@@ -1,7 +1,7 @@
 # The whole backup layer: restic snapshots to Backblaze B2, client-side encrypted, plus a
 # monthly deep verify that re-downloads a sample so the backup proves it restores.
 # Credentials come from security/sops.nix. Design and phasing:
-# subsystems/backups/2026-08-08_backup-encryption-plan.md.
+# subsystems/storage/2026-08-08_backup-encryption-plan.md.
 #
 # ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
 #
@@ -89,7 +89,7 @@
           # that `~/media` is a SYMLINK into the vault, and restic stores a symlink rather
           # than following it. That is the only guard, so converting it to a bind mount
           # would silently push the entire library into this repo and bill it twice. See
-          # subsystems/backups/2026-08-16_media-vault-plan.md.
+          # subsystems/storage/2026-08-16_media-vault-plan.md.
           exclude = [
             # Clipboard history (desktop/niri/niri-clipboard.nix). cliphist stores the
             # plaintext of everything ever copied, which on any real desktop means
@@ -225,7 +225,7 @@
           example = "/vault";
           description = ''
             Mount point of the media vault, which adds the second repository. Null until
-            the vault exists (M2 of subsystems/backups/2026-08-16_media-vault-plan.md);
+            the vault exists (M2 of subsystems/storage/2026-08-16_media-vault-plan.md);
             restic fails a job whose path is absent, so this stays unset rather than
             pointing at nothing. Setting it also starts requiring the
             `restic/b2-env-hdd1` secret.

@@ -3,7 +3,7 @@
 # job (ssd1 and hdd1, one per disk), polled from systemd every 60s, click opens the
 # Airlock (`airlock gui`). Degrades gracefully when a job does not exist yet
 # (shows a dim "off", never an error), which is what lets it ship before hdd1 does.
-# See subsystems/backups/2026-08-08_backup-encryption-plan.md for the layer it watches.
+# See subsystems/storage/2026-08-08_backup-encryption-plan.md for the layer it watches.
 #
 # The click used to open Backrest on localhost:9898. Backrest was removed 2026-08-17
 # because it was the only reason the restic repo password had to be user-readable.

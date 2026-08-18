@@ -4,7 +4,7 @@
 # every cmd_* below is defined by the time its case runs.
 #
 # The question this tool exists to answer is "is my data okay?", which
-# subsystems/backups/2026-08-16_storage-health-plan.md opens by observing that nothing on
+# subsystems/storage/2026-08-16_storage-health-plan.md opens by observing that nothing on
 # this machine answered it and most of the inputs did not exist. The five inputs it names
 # are a backup running, the cloud copy not rotting, a file rotting on the archive disk, the
 # spinning disk failing, and the vault being unlocked. All five are collected here.

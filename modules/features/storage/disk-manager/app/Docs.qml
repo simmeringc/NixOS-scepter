@@ -1,6 +1,6 @@
 // Every explanation string in the app, in one map from topic key to a title and a body.
 // Pages carry a topic key, never a sentence (style-guide.md §7), which keeps wording
-// consistent across pages and puts the reasoning from subsystems/backups/ inside the tool
+// consistent across pages and puts the reasoning from subsystems/storage/ inside the tool
 // instead of only in a document nobody opens while looking at a disk.
 //
 // NO OPENING BRACE APPEARS ANYWHERE ABOVE THE PRAGMA, and that is not a style preference.

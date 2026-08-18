@@ -36,7 +36,7 @@
         my.office.enable = true; # office suite: documents, spreadsheets, presentations (modules/features/office/)
 
         # Secrets backbone (sops-nix + age): decrypts secrets/secrets.yaml to /run/secrets.
-        # The backup layer's credentials ride on it. See subsystems/backups/2026-08-08_backup-encryption-plan.md.
+        # The backup layer's credentials ride on it. See subsystems/storage/2026-08-08_backup-encryption-plan.md.
         my.security.sops.enable = true;
 
         # Endpoint security, Part 1 (subsystems/security/plans/2026-08-08_endpoint-security-plan.md).
@@ -133,7 +133,7 @@
         my.services.restic.enable = true; # ssd1: all of /home, hourly, 90-day history
 
         # The media vault: 4 TB WD Blue, LUKS2 + btrfs, mounted at /vault on first access.
-        # M2 of subsystems/backups/2026-08-16_media-vault-plan.md; the disk was formatted
+        # M2 of subsystems/storage/2026-08-16_media-vault-plan.md; the disk was formatted
         # by hand at M1 on 2026-08-17. UUIDs are of the LUKS CONTAINER and of the btrfs
         # INSIDE it, which are different things that lsblk prints next to each other.
         my.services.mediaVault.enable = true;
@@ -149,14 +149,14 @@
 
         # No Backrest. It was removed 2026-08-17 (module deleted, not toggled off), on
         # the retirement already decided in
-        # subsystems/backups/2026-08-16_storage-health-plan.md. It bought a snapshot
+        # subsystems/storage/2026-08-16_storage-health-plan.md. It bought a snapshot
         # browser and cost the only reason a B2 credential and the repo password had to
         # be user-readable, which put them in reach of anything running as the user.
         # What took its place is the Disk Manager below, which does the browsing over
         # `restic mount` with no server and no user-readable credential, and can also
         # answer for the disks underneath - which Backrest structurally could not.
 
-        # Disk Manager (subsystems/backups/2026-08-16_storage-health-plan.md, S0 and S1):
+        # Disk Manager (subsystems/storage/2026-08-16_storage-health-plan.md, S0 and S1):
         # the one place that answers "is my data okay?". Drive health, fill levels, the
         # vault's encryption and scrub state, restic job results, and the snapshot browser
         # that replaced Backrest.

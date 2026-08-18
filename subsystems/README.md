@@ -36,7 +36,7 @@ explains the repo rather than the machine, it is the README.
 
 ## The eleven
 
-`security/` · `color-management/` · `window-management/` · `backups/` · `adjutant/` ·
+`security/` · `color-management/` · `window-management/` · `storage/` · `adjutant/` ·
 `typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `app-design/` ·
 `boot/`
 

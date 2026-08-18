@@ -1,4 +1,4 @@
-# Disk Manager (subsystems/backups/2026-08-16_storage-health-plan.md): the one place that
+# Disk Manager (subsystems/storage/2026-08-16_storage-health-plan.md): the one place that
 # answers "is my data okay?".
 #
 # The plan opened by listing five signals and observing that one and a half of them existed:
