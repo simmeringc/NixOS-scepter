@@ -11,10 +11,11 @@ rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
 
 ## Hard Operational Boundaries
 
-In addition to clearly communicating. It's important that we clearly communicate our
+In addition to clearly communicating, it's important that we clearly communicate our
 work operational boundaries.
 
-- Do not claim completion without evidence. Report failures with their output.
+- Do not claim completion without evidence: verify first, and report failures with their
+  output.
 - When something is a deliberate trade-off, say so and give a recommendation.
 
 ## File and folder naming
