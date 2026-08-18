@@ -41,6 +41,15 @@
             # the change just does not leak into the next one.
             window-inherit-font-size = false;
 
+            # No "Close Window?" dialog when a window with live sessions is asked to
+            # close. The compositor owns close confirmation now: Mod+Q is a deliberate
+            # keypress, and the desktop/lane sweeps (Mod+Alt+Q / Hyper+Q) already
+            # confirm with a double-press before niri asks each window to close -
+            # ghostty's dialog was a second ask stacked on an already-confirmed close,
+            # and it blocked the sweep. Trade-off, accepted: nothing asks before
+            # closing a terminal with a running job.
+            confirm-close-surface = false;
+
             # Afterglow (customized): the macOS iTerm "Afterglow-custom" palette, with
             # brighter greens (2/10) and a tweaked blue (4/12) versus stock. The #212121
             # background sits under the green image. The desktop-wide sRGB clamp
