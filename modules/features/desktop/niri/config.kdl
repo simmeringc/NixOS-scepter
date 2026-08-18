@@ -58,6 +58,23 @@ output "DP-1" {
     scale 1.5
 }
 
+// Streamed output for Sunshine (network/sunshine.nix): DP-2, another unused connector on
+// the RTX 5080, forced connected from the kernel cmdline at 3456x2160@60 — the 16"
+// MacBook Pro's panel minus the notch strip, 16:10, so a Moonlight session is 1:1 pixels
+// with zero letterboxing and the LG is never touched. Scale 2.0 makes it 1728x1080
+// logical, exactly the Mac's native point size. xwayland's global DPI still follows the
+// SMALLEST scale across outputs (see DP-1 above), which stays DP-3's 1.5.
+//
+// Parked out of pointer reach by default: Moonlight sends relative pointer motion, so the
+// cursor can only enter this output by sliding across a shared edge. Sunshine's
+// global_prep_cmd snaps it adjacent to DP-3 (2560,0) for the session and re-parks it on
+// quit, so an idle desk never loses the cursor to an invisible monitor. The desktops
+// plugin ignores this output entirely (Main.qml streamOutput).
+output "DP-2" {
+    position x=20000 y=22000
+    scale 2.0
+}
+
 // Pin rendering to the RTX 5080 (PCI 01:00.0). Without a pin, niri's primary-GPU pick
 // races driver module load at boot and can land on either card. NVIDIA-primary since
 // 2026-08-18 (window-management/2026-08-17_nvidia-primary-render-plan.md): before that

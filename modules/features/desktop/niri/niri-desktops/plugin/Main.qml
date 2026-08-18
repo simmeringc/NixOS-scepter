@@ -53,6 +53,12 @@ Item {
 
   // Must match my.desktop.niri.parkingOutput (niri.nix) and DesktopWindowsProvider.qml.
   readonly property string parkOutput: "DP-1"
+  // The Sunshine streamed output (config.kdl, sunshine.nix). Never the "real" output:
+  // readModel() picks realName from the focused workspace, and a Moonlight session
+  // focusing DP-2 must not flip the plugin's notion of where the session lives, or the
+  // healing passes would start migrating lanes onto the invisible stream display.
+  // Workspaces on DP-2 belong to neither strip; the plugin ignores them entirely.
+  readonly property string streamOutput: "DP-2"
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
@@ -312,14 +318,14 @@ Item {
     }
     var realName = null;
     for (var r = 0; r < all.length; r++) {
-      if (all[r].output !== parkOutput && all[r].isFocused) {
+      if (all[r].output !== parkOutput && all[r].output !== streamOutput && all[r].isFocused) {
         realName = all[r].output;
         break;
       }
     }
     if (realName === null) {
       for (var s = 0; s < all.length; s++) {
-        if (all[s].output !== parkOutput) {
+        if (all[s].output !== parkOutput && all[s].output !== streamOutput) {
           realName = all[s].output;
           break;
         }

@@ -242,3 +242,15 @@ before assuming a network problem.
   requires physical access. Disable expiry for this node in the admin console.
 - Whether a separate headless screen beats mirroring DP-3 is undecided. See the wayvnc note
   in §1 for the shape that would take.
+
+**Amendment 2026-08-18: decided — separate output, and Sunshine got the property wayvnc
+was kept around for.** The mirror was used first and its two costs both bit: the
+per-session scale flip of the physical LG got stuck when a client disconnected without
+quitting (the undo fires on app quit, not disconnect), and a 16:9 stream letterboxes on
+the 16:10-ish MacBook panel. DP-2 is now a second cmdline-forced connector on the 5080
+(`video=DP-2:3456x2160@60e`, sunshine.nix), shaped to the 16" Mac's panel minus the notch,
+scale 2.0 for exact point parity, parked outside pointer reach and snapped adjacent to
+DP-3 per session by the one remaining prep command. `output_name = DP-2`. The LG is no
+longer touched by streaming at all. The desktops plugin ignores the output (Main.qml
+`streamOutput`), and the end-to-end test is owed after the next reboot, which the forced
+connector rides.

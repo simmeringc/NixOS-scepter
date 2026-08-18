@@ -50,11 +50,19 @@ Set a username and password on first visit. These are Sunshine's own credentials
 
 ## 3. Pick the display — required, and the step that gets skipped
 
-**Configuration → Audio/Video → "Display Id" → set it to the string `DP-3`.**
+**Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`.**
 
 Not a number, despite what the field's help text says. The reasoning is in the design doc
 §4; the short version is that the help text is stale X11 boilerplate and the wayland
 grabber matches by output name first.
+
+`DP-2` is the dedicated stream output (since 2026-08-18): a second forced connector on
+the 5080, shaped 3456x2160 — the 16" MacBook Pro's panel minus the notch, 16:10 — so a
+session is 1:1 pixels with no letterboxing and never touches the LG. It is a separate
+desktop, not a mirror: pull work over with
+`niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
+right edge during a session. To mirror the LG instead (the pre-2026-08-18 behavior), set
+this field to `DP-3` and accept bars on the Mac plus the §3c scale dance.
 
 Skipping this is the single likeliest reason a client connects and sees a blank grey
 rectangle: the default pick is the desktops parking output, the invisible 1024x768
@@ -125,13 +133,14 @@ Confirm it took:
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 ```
 
-Expected: `Selected monitor [LG Electronics - LG HDR 4K - DP-3]`, three `nvenc` encoders,
-and **no GBM errors**. If it says `DP-1` (or `Virtual-1` historically), §3 did not save.
+Expected: `Selected monitor [Unknown - Unknown - DP-2]` (the forced connector has no
+EDID, so no make or model), three `nvenc` encoders, and **no GBM errors**. If it says
+`DP-1` (or `Virtual-1` historically), §3 did not save.
 
 Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
 
 ```
-output_name = DP-3
+output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
 ```
@@ -144,10 +153,11 @@ goes back to a black screen. If that happens twice, declare them via
 
 In Moonlight on the Mac:
 
-- **Resolution: 3840x2160.** Do not ask for less. Sunshine captures the physical framebuffer
-  with DP-3's scale already baked in, so a smaller request does not enlarge anything, it
-  downscales the capture and smears text. 2560x1440 was tried and was materially harder to
-  read than 4K.
+- **Resolution: native excluding notch (3456x2160).** That is exactly DP-2's mode, so
+  neither side scales anything: capture, encode, and display are all 1:1. The general rule
+  stands if the shapes ever diverge again — never request less than the capture
+  resolution, because Sunshine downscales before encoding and smears text (2560x1440
+  against a 4K capture was materially harder to read).
 - **Bitrate: 80-100 Mbps.** The default negotiated 7.3 Mbps, which is what "the resolution is
   bad" actually looks like. Sunshine's own `Maximum Bitrate` is 0, so the client is the only
   limiter.
@@ -155,38 +165,29 @@ In Moonlight on the Mac:
   (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
   default.
 
-## 3c. Scale — why the desktop looks small, and the local trade-off
+## 3c. Scale and position — all static now, except one prep command
 
-Streaming a 2560x1440-logical desktop onto a MacBook whose own desktop is about 1512x982
-makes everything arrive at roughly 59% of native size. The fix is host-side scale, not a
-client setting.
+Scale needs no per-session dance anymore. DP-2 is permanently scale 2.0 in config.kdl,
+which makes it 1728x1080 logical — exactly the 16" Mac's native point resolution, so UI
+arrives at native Mac size with nothing resized anywhere. DP-3 stays at 1.5 and the LG is
+never touched by a session. xwayland-satellite's global Xft/DPI follows the smallest scale
+across outputs, which remains DP-3's 1.5 (DP-2's 2.0 never wins that comparison), so X11
+apps are unaffected.
 
-This is wired as a `global_prep_cmd` in `sunshine.conf`, so it applies when a session starts
-and reverts when it ends:
+What remains session-scoped is *position*. Moonlight sends relative pointer motion, so the
+cursor can only enter DP-2 by sliding across a shared edge — but an always-adjacent
+invisible output would eat the cursor at the desk. The one `global_prep_cmd` in
+`sunshine.conf` snaps DP-2 adjacent to DP-3 (2560,0) when a session starts and re-parks it
+(20000,22000) on quit. Same caveat as ever: the undo fires on **app quit**, not on
+disconnect — a session left merely disconnected keeps DP-2 adjacent, which is invisible
+and harmless, unlike the old scale flip.
 
-```
-DP-3  1.5 -> 2.0   (2560x1440 logical -> 1920x1080, near parity with the Mac)
-DP-1  1.5 -> 2.0   (the parking output; must move in lockstep, see below)
-```
-
-**The parking output is not optional** (DP-1 since 2026-08-18, Virtual-1 before).
-xwayland-satellite publishes one global Xft/DPI derived from the smallest scale across all
-outputs, so leaving the parking output at 1.5 while DP-3 goes to 2.5 pins every X11 app in
-the session to the wrong size. config.kdl's parking-output comment documents this and ends
-"Re-check this if DP-3's scale ever changes."
-
-**The trade-off: the stream mirrors DP-3, so this resizes the physical LG too, for the
-duration of the session.** That is normally invisible, because streaming implies nobody is
-sitting at the LG. It is only wrong if someone is using the monitor while a session runs, or
-if you want the two to look right simultaneously. Having both at once needs a *separate*
-output to stream rather than a mirror. Since 2026-08-18 that is no longer expensive in
-principle: the parking output is a cmdline-forced connector on the 5080, and the card has
-two more unused connectors (DP-2, HDMI-A-2) that could be forced the same way and streamed
-instead of mirroring DP-3. Unbuilt; see design doc §1 for the original analysis.
-
-To change the number, edit the `global_prep_cmd` line in `~/.config/sunshine/sunshine.conf`.
 `niri msg output` changes are temporary and never written to niri's config, so a bad value
 cannot outlive a restart.
+
+The old mirror mode's scale dance (DP-3 and DP-1 flipped 1.5 -> 2.0 per session, in
+lockstep for the Xft/DPI reason above) is retired with the mirror itself; git has the old
+prep commands if mirroring ever comes back.
 
 ## 4. Pair the client
 
