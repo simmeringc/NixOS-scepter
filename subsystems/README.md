@@ -34,10 +34,11 @@ accumulates a plan, then results, then evidence, and a reader needs the whole th
 rather than one page, it belongs here. If it has not started, it is backlog. If it
 explains the repo rather than the machine, it is the README.
 
-## The ten
+## The eleven
 
 `security/` · `color-management/` · `window-management/` · `backups/` · `adjutant/` ·
-`typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `app-design/`
+`typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `app-design/` ·
+`boot/`
 
 The annotated list, with what each document covers and its current status, is
 **README.md §11**. It is the single source so this file cannot drift out of date;

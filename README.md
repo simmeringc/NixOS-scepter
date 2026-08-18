@@ -119,8 +119,12 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
+│   ├── recovery/              #   carrying a session across a reboot (compositor layer off)
 │   ├── backups/               #   restic design (one repo per disk), the vault, storage health
-│   ├── remote-desktop/       #   Sunshine over the tailnet: design + pairing runbook
+│   ├── remote-desktop/        #   Sunshine over the tailnet: design + pairing runbook
+│   ├── nixos-management/      #   what this system is made of, and where it has been
+│   ├── boot/                  #   the generation menu: console mode and how many entries
+│   ├── app-design/            #   house style for the desktop apps, one dir per stack
 │   ├── adjutant/              #   the resident system AI (planned)
 │   └── typography/            #   font substitution (partly done)
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
@@ -1052,6 +1056,14 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     2026-08-17**; no rollback or prune has been driven through it yet. Carries the Airlock
     boundary that defines it: Airlock owns change that has not happened, this owns state
     that already exists.
+- `subsystems/boot/` — how this machine starts, and how the menu that starts it is read.
+  - `2026-08-18_boot-menu-readability.md`: the generation menu on a 4K text console. Why
+    the font is the firmware's and the console mode is the only lever, why `"auto"` is a
+    no-op on exactly this fault, and why the entry count is free (generations share their
+    kernel and initrd by store path, so the 40 newest are one 41 MiB pair on a 1022 MiB
+    ESP). **Changed 2026-08-18, unverified**: mode 2 is OEM-defined and cannot be seen from
+    a running system. Read §7 before rebooting — it is written to cost one reboot rather
+    than a cycle of them, using the menu's own `r` key instead of a rebuild per guess.
 - `subsystems/app-design/` — the house style for the desktop applications written here,
   one directory per stack.
   - `quickshell/style-guide.md`: undated, because it is maintained rather than superseded.
