@@ -364,6 +364,13 @@ binds {
     // anchor at login.
     Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
 
+    // The opposite of Mod+Alt+N: quit the desktop you are on. Same behavior as
+    // middle-clicking its pill — every window is asked to close gracefully (unsaved
+    // state gets to prompt), the view switches to the left neighbour, and the desktop
+    // is removed once its last window is gone. The last desktop is never removed,
+    // only emptied.
+    Mod+Alt+Q repeat=false hotkey-overlay-title="Quit Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrent"; }
+
     // Name the desktop you are on, in place: the same editor Hyper+R gives a lane, one
     // level up, and on this section's Mod+Alt layer beside Mod+Alt+N. It edits whichever
     // surface you are looking at: the overview switcher pill while the overview is open,

@@ -1293,6 +1293,15 @@ Item {
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
 
+    // Mod+Alt+Q, the opposite of Mod+Alt+N: closeDesktop aimed at the desktop you are
+    // on, the same way renameCurrent aims renameDesktop. The close sweep already
+    // handles the active case (switches to the neighbour first, keeps the last
+    // desktop standing, just emptied).
+    function closeCurrent(): void {
+      if (root.activeIndex >= 0 && root.activeIndex < root.desktops.length)
+        root.closeDesktop(root.desktops[root.activeIndex].label);
+    }
+
     // Mod+Alt+R. renameAt is the same thing aimed at a desktop you are not on.
     function renameCurrent(): void {
       root.startCurrentDesktopRename();
