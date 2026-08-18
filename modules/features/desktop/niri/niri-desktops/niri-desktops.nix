@@ -225,7 +225,7 @@
 
           # 3. Pin the desktop-name bar widget to left[0], the far-left start of the
           # bar, just ahead of the Workspace pills that follow it. Same idempotent
-          # merge shape as the cheatsheet placement (niri-keybind-cheatsheet.nix).
+          # merge shape as the cheatsheet placement (noctalia-keybind-cheatsheet.nix).
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
@@ -274,7 +274,7 @@
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/niri-desktops/plugin/DesktopWindowsProvider.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as noctalia-cheatsheet in
-        # niri-keybind-cheatsheet.nix): runs once the shell is up, re-runs on restart.
+        # noctalia-keybind-cheatsheet.nix): runs once the shell is up, re-runs on restart.
         systemd.user.services.noctalia-niri-desktops = {
           Unit = {
             Description = "Enable the Noctalia niri-desktops plugin (niri session)";

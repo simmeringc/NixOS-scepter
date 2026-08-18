@@ -241,7 +241,7 @@
         # Keybind cheatsheet: keep each key label legible against its own pill. Gunmetal
         # sets mSecondary to pure white for the workspace pills, and the plugin paints the
         # Ctrl pill with mSecondary and its label white, so Ctrl rendered as an empty box
-        # in every Hyper chord. See desktop/niri/niri-keybind-cheatsheet.nix.
+        # in every Hyper chord. See desktop/niri/noctalia-keybind-cheatsheet.nix.
         my.desktop.niri.cheatsheetContrast.enable = true;
 
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds

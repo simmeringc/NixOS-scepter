@@ -6,7 +6,7 @@
 # passive tray item is still an app worth seeing; the drawer is what is being removed here,
 # not the icons.
 #
-# Placement is declared here rather than in niri-bar-order.nix, which owns only the TAIL of
+# Placement is declared here rather than in noctalia-bar-order.nix, which owns only the TAIL of
 # the right cluster and is written to coexist with widgets that place themselves. This is
 # one of those, and it anchors the Tray immediately after the media widget:
 #
@@ -75,7 +75,7 @@
           anchors='${builtins.toJSON trayAnchors}'
 
           # Both jq programs are inline rather than held in shell variables, for the reason
-          # niri-bar-order.nix records: a single-quoted program containing $vars trips
+          # noctalia-bar-order.nix records: a single-quoted program containing $vars trips
           # SC2016 when assigned, which writeShellApplication treats as a build failure.
           # (Keep the word shellcheck off the start of a comment line here: it is read as a
           # directive and fails the parse.)

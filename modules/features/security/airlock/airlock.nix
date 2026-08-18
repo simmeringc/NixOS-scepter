@@ -225,7 +225,7 @@
       # everywhere, so a widget that already exists is never moved.
       #
       # PRESENCE ONLY, as of 2026-08-17. Airlock's capsule is now the first of the five
-      # in niri-bar-order.nix's applications group (airlock, cheatsheet, launcher,
+      # in noctalia-bar-order.nix's applications group (airlock, cheatsheet, launcher,
       # Workspace Layout, NixOS Manager), and that module owns the order. This one still
       # guarantees the widget exists, because a module has to make sense read on its own
       # and because the group's declaration should never be the only reason a plugin is

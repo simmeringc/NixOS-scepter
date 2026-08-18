@@ -668,7 +668,7 @@ depending on it live. `wl-mirror` ✅ mirrors an output if you would rather draw
 **Already there and unused:**
 
 - **`KeepAwake` widget** plus `Services/Power/IdleInhibitorService.qml`. This is Amphetamine,
-  shipped, and not in `niri-bar-order.nix`. Adding `"KeepAwake"` to the widget list is the
+  shipped, and not in `noctalia-bar-order.nix`. Adding `"KeepAwake"` to the widget list is the
   whole change. It is currently moot because `my.power.preventIdle.enable = true` keeps the
   machine awake unconditionally, and that policy is worth reconsidering: an explicit toggle
   beats a blanket one, especially once this config reaches a laptop.
@@ -694,7 +694,7 @@ Standalone alternatives if Noctalia is ever dropped: `wlinhibit` ✅, `caffeine-
 
 `Mod+Grave` and `Alt+Grave` are two bindings for conceptually the same action, one silent and
 one with UI. Nothing is broken and both work, but the distinction is easy to forget. Either
-pick one or make the difference explicit in `niri-keybind-cheatsheet.nix`.
+pick one or make the difference explicit in `noctalia-keybind-cheatsheet.nix`.
 
 The `Mod+C` / `Mod+V` / `Mod+Shift+V` reservation for macOS-style copy and paste is
 well-documented in `config.kdl` and correct.

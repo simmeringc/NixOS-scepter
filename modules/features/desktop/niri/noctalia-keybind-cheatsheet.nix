@@ -27,12 +27,12 @@
 # atomic (temp file + rename), and merge-only (every other key survives).
 #
 # It used to also pin the widget immediately before the Launcher rocket. That anchor is gone as of
-# 2026-08-17: the cheatsheet is now the second of the five in niri-bar-order.nix's applications
+# 2026-08-17: the cheatsheet is now the second of the five in noctalia-bar-order.nix's applications
 # group (airlock, this, launcher, Workspace Layout, NixOS Manager), so the ORDER is declared once
 # there and none of the five asserts a position of its own. The neighbour on the bar is the same one
 # it always had; what changed is that a single file now decides it.
 #
-# The repo wins on every login; move the icon in niri-bar-order.nix, not in Noctalia's UI.
+# The repo wins on every login; move the icon in noctalia-bar-order.nix, not in Noctalia's UI.
 # Noctalia watches settings.json (watchChanges=true) so the placement applies live; the enable is read at shell
 # start, so on a truly fresh machine the widget may only render after the first restart, once
 # plugins.json has persisted enabled=true. The widget is a Noctalia NIconButton (Style.capsuleColor,
@@ -97,7 +97,7 @@
       # Enable the plugin (plugins.json) and ensure its bar widget exists (settings.json). Same
       # jq-merge-oneshot shape as noctalia-nightlight.nix: retries because Noctalia creates these
       # files on first run, idempotent so a restart does not needlessly rewrite, atomic via
-      # temp-file rename. Position is niri-bar-order.nix's, not this file's.
+      # temp-file rename. Position is noctalia-bar-order.nix's, not this file's.
       placeCheatsheet = pkgs.writeShellApplication {
         name = "noctalia-place-cheatsheet";
         runtimeInputs = [
@@ -125,7 +125,7 @@
           done
 
           # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
-          #    PRESENCE only: niri-bar-order.nix declares where in that cluster it
+          #    PRESENCE only: noctalia-bar-order.nix declares where in that cluster it
           #    sits, and runs After= this unit to put it there. Appending rather than
           #    prepending keeps the two writes adjacent, so a login does not visibly
           #    shuffle the bar. The existing widget object is carried across rather than

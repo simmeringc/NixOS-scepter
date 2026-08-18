@@ -58,7 +58,7 @@
           anchor='${mediaAnchor}'
 
           # Both jq programs are inline rather than held in shell variables, for the reason
-          # niri-bar-order.nix records: a single-quoted program containing $vars trips
+          # noctalia-bar-order.nix records: a single-quoted program containing $vars trips
           # SC2016 when assigned, which writeShellApplication treats as a build failure.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then

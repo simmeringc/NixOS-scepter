@@ -19,7 +19,7 @@
 #     `sc-`-prefixed for the same reason (plugin ids are a flat global namespace shared
 #     with Noctalia's registry; see privacy-indicator.nix for the incident that taught it).
 #     WHERE the capsule sits on the bar is not decided here: it is one of the five in
-#     niri-bar-order.nix's declared run, so this module only ensures it exists.
+#     noctalia-bar-order.nix's declared run, so this module only ensures it exists.
 {
   flake.modules.nixos.nixos-manager =
     {
@@ -128,7 +128,7 @@
 
       # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
       # unlike airlock's equivalent this does NOT pin a slot, because the capsule is one of
-      # the five in niri-bar-order.nix's declared run and that module lifts it into place a
+      # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
       # moment later. Appending rather than prepending keeps the two writes adjacent, so a
       # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
       # writer of these app-managed files (README.md §6.3): wait for Noctalia to create them,
