@@ -10,83 +10,68 @@ Dolphin's settings are split across files with different ownership. Capturing "t
 config" means knowing which file the change landed in, because two of them are read-only and
 one of them is where almost every change actually goes.
 
-Everything declared lives in one module: `~/nixos/modules/features/storage/file-manager/dolphin.nix`.
+Everything lives in `~/nixos/modules/features/storage/file-manager/dolphin/`:
+`dolphin.nix` (the module) beside `user-places.xbel` (its data file).
 
 ## The surfaces
 
-| File | Owner | Writable by Dolphin? | Capture? |
+| Live file | Declared as | Dolphin can write it? | Capture? |
 |---|---|---|---|
-| `~/.local/share/user-places.xbel` | `placesSeed` in dolphin.nix | yes | **yes, this is the usual one** |
+| `~/.local/share/user-places.xbel` | `dolphin/user-places.xbel` | yes | **yes, this is the usual one** |
 | `~/.config/dolphinrc` | `xdg.configFile."dolphinrc"` | **no**, store symlink | only via the unpin loop below |
 | `~/.config/baloofilerc` | `xdg.configFile."baloofilerc"` | **no**, store symlink | no, hand-authored policy |
 | `~/.config/kdeglobals` | `modules/features/desktop/qt.nix` | **no**, store symlink | not this skill's file |
-| `~/.local/share/dolphin/view_properties/**` | nobody | yes | **no**, deliberately mutable |
+| `~/.local/share/dolphin/view_properties/**` | nothing | yes | **no**, deliberately mutable |
 
 Per-folder view state (view mode, sort order, hidden files) is `view_properties` and is meant
 to drift. Never capture it.
 
 ## Step 1 - find what actually changed
 
-Check mtimes before assuming which file moved:
+Check mtimes first rather than assuming which file moved:
 
 ```bash
 ls -la --time-style=full-iso ~/.local/share/user-places.xbel ~/.config/dolphinrc
 find ~/.local/share/dolphin/view_properties -newermt "-1 day"
 ```
 
-Then diff the Places sidebar against what the repo declares:
+Then diff the sidebar against what the repo declares:
 
 ```bash
-python3 - <<'EOF'
-import pathlib, difflib
-nix = pathlib.Path.home()/"nixos/modules/features/storage/file-manager/dolphin.nix"
-live = (pathlib.Path.home()/".local/share/user-places.xbel").read_text().rstrip("\n")
-src = nix.read_text()
-start = src.index('placesSeed = pkgs.writeText "user-places.xbel" \'\'') + len('placesSeed = pkgs.writeText "user-places.xbel" \'\'')
-end = src.index("\n      '';", start)
-declared = "\n".join(l[8:] for l in src[start:end].split("\n")[1:])
-print("IDENTICAL" if declared == live else "\n".join(
-    difflib.unified_diff(declared.split("\n"), live.split("\n"), "repo", "live", lineterm="")))
-EOF
+diff ~/nixos/modules/features/storage/file-manager/dolphin/user-places.xbel \
+     ~/.local/share/user-places.xbel && echo "IDENTICAL - nothing to save"
 ```
 
-If it prints `IDENTICAL` and no other file moved, there is nothing to save. Say so and stop.
+If that says `IDENTICAL` and no other file moved, there is nothing to do. Say so and stop.
 
-## Step 2 - recapture the Places seed
-
-The generator is idempotent. It reads the live file and rewrites the `placesSeed` string:
+## Step 2 - recapture the sidebar
 
 ```bash
-python3 - <<'EOF'
-import pathlib
-nix = pathlib.Path.home()/"nixos/modules/features/storage/file-manager/dolphin.nix"
-xml = (pathlib.Path.home()/".local/share/user-places.xbel").read_text().rstrip("\n")
-assert "${" not in xml and "''" not in xml, "xbel needs Nix escaping - handle by hand"
-body = "\n".join(("        "+l) if l.strip() else "" for l in xml.split("\n"))
-src = nix.read_text()
-head = 'placesSeed = pkgs.writeText "user-places.xbel" \'\''
-start = src.index(head) + len(head)
-end = src.index("\n      '';", start)
-nix.write_text(src[:start] + "\n" + body + src[end:])
-print("recaptured", len(xml.split("\n")), "lines")
-EOF
-nix-instantiate --parse ~/nixos/modules/features/storage/file-manager/dolphin.nix >/dev/null && echo "PARSE OK"
+cp ~/.local/share/user-places.xbel \
+   ~/nixos/modules/features/storage/file-manager/dolphin/user-places.xbel
+chmod 0644 ~/nixos/modules/features/storage/file-manager/dolphin/user-places.xbel
 ```
 
-The assert is not decoration: Nix indented strings treat `''` and `${` as escapes, and KDE will
-happily put either into a bookmark title. If it fires, escape by hand (`'''` and `''${`).
+That is the whole capture. The module references the file by relative path
+(`placesSeed = ./user-places.xbel`), so nothing in `dolphin.nix` needs touching.
 
-Seeding only runs when the live file is **absent**, so this never fights the GUI and never needs
-Dolphin closed. The repo copy is the reinstall source, not the runtime source.
+Seeding only runs when the live file is **absent**, so this never fights the GUI and never
+needs Dolphin closed - `user-places.xbel` is written the moment a place is added. The repo
+copy is the reinstall source, not the runtime source.
+
+Review the diff before committing rather than copying blind. The file carries this host's
+block-device UUIDs in its `<separator>` entries; those are expected and inert elsewhere, but
+a sidebar entry pointing at a path that only exists on one machine is worth a question.
 
 ## Step 3 - only if the change was a dolphinrc setting
 
 Panel visibility, toolbar layout, menubar, window state. `dolphinrc` is a read-only store
-symlink, so **Dolphin has already silently discarded the change** and it must be redone:
+symlink, so **Dolphin has already silently discarded the change** and it has to be redone:
 
-1. `pkill dolphin` - all instances. KConfig tests writability once at process start and caches
-   the answer, so unpinning under a running Dolphin does nothing. This is the step that gets
-   skipped and it makes the whole loop return an empty diff.
+1. `pkill dolphin` - every instance. KConfig tests writability once at process start and
+   caches the answer, so unpinning under a running Dolphin does nothing and the diff in step 4
+   comes back empty. Nothing is lost to the kill, because the config it would have saved was
+   already unwritable. This is the step that gets skipped.
 2. Unpin, keeping the store copy as the baseline to diff against:
    ```bash
    STORE=$(readlink ~/.config/dolphinrc); cp "$STORE" /tmp/dolphinrc.baseline
@@ -95,13 +80,12 @@ symlink, so **Dolphin has already silently discarded the change** and it must be
 3. Launch Dolphin, redo the setting, quit **every** window. State is written on exit, not on
    change, and the last process to exit wins.
 4. `diff /tmp/dolphinrc.baseline ~/.config/dolphinrc` - copy the new keys into the
-   `xdg.configFile."dolphinrc".text` heredoc in dolphin.nix.
+   `xdg.configFile."dolphinrc".text` heredoc in `dolphin.nix`.
 5. `rm ~/.config/dolphinrc` before rebuilding. `backupFileExtension = "backup"` is set
-   (`modules/hosts/mkHost.nix`), so leaving it only produces a stray `dolphinrc.backup`, but the
+   (`modules/hosts/mkHost.nix`), so leaving it only strands a `dolphinrc.backup`, but the
    rebuild is cleaner without it.
 
-Skip this whole step unless the user changed something that lives in `dolphinrc`. Sidebar
-*entries* are not in it.
+Skip this whole step unless the change lives in `dolphinrc`. Sidebar *entries* do not.
 
 ## Step 4 - build, verify, commit
 
@@ -109,19 +93,24 @@ Skip this whole step unless the user changed something that lives in `dolphinrc`
 sudo nixos-rebuild switch --flake ~/nixos#nixos
 ```
 
-Verify the seed matches reality by re-running the Step 1 diff - it must print `IDENTICAL`.
-Confirm the live sidebar file is still a plain writable file, not a symlink:
+Then verify, because a passing build proves nothing about this change - the seed is inert on a
+machine where the file already exists:
 
 ```bash
-ls -la ~/.local/share/user-places.xbel   # must be -rw-, never lrwx
+diff ~/nixos/modules/features/storage/file-manager/dolphin/user-places.xbel \
+     ~/.local/share/user-places.xbel && echo "repo matches live"
+ls -la ~/.local/share/user-places.xbel    # must stay -rw-, never lrwx
 ```
 
-Then commit. Stage the exact paths, never `git add -A` (parallel sessions share this index),
-and follow the repo's commit rules in `~/.claude/CLAUDE.md` - Conventional Commits, no trailers
-of any kind:
+A symlink there means the seed got pinned by mistake and the GUI can no longer edit the
+sidebar. Fix that before committing.
+
+Then commit. Stage the exact paths, never `git add -A` - parallel sessions share this index -
+and follow the commit rules in `~/.claude/CLAUDE.md`: Conventional Commits, no trailers of any
+kind naming an agent, model, or session.
 
 ```bash
-git -C ~/nixos add modules/features/storage/file-manager/dolphin.nix
+git -C ~/nixos add modules/features/storage/file-manager/dolphin/user-places.xbel
 git -C ~/nixos diff --cached --stat     # must show only what you touched
 git -C ~/nixos commit -m "feat(dolphin): recapture the places sidebar"
 git -C ~/nixos push
