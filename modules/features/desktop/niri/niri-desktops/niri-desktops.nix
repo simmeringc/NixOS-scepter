@@ -2,8 +2,9 @@
 # first-party Noctalia plugin (plugin/ beside this file).
 #
 # Desktops are RUNTIME state, marked by "desk:<label>" anchor workspaces and held in the
-# plugin's settings so a Noctalia restart loses nothing. They last one niri session, like
-# the workspaces they group: a session opens with one desktop. Never declare an anchor in
+# plugin's settings. Every niri start rebuilds the recorded desktops and their lanes EMPTY
+# (Main.qml, restoreForFreshSession): a restart cannot bring a window back, so the shape it
+# lived in is the recovery, and refilling it is yours. Never declare an anchor in
 # config.kdl: a declared workspace resurrects on every config reload, which makes removing
 # a desktop impossible.
 #

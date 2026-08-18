@@ -1,10 +1,19 @@
 # 2026-08-16_session-recovery-plan.md: what the first real reboot proved, and what to build instead
 
-_Snapshot: 2026-08-16. Status: **the whole subsystem is OFF**. Every restart now starts
-fresh. Nothing here is built; this is the planning record for what replaces it. Subject:
+_Snapshot: 2026-08-16. Status: **this subsystem is still OFF**, and nothing in it is built;
+this is the planning record for what replaces it. Subject:
 `modules/features/desktop/niri/workspace-layout/`. The implementation it critiques is
 described in [2026-08-15_niri-session-restore.md](2026-08-15_niri-session-restore.md),
 which stays accurate about what was built and why._
+
+> **Amended 2026-08-18: "every restart starts fresh" is no longer true, and this document
+> asked the right question to get there.** The question below — restore the arrangement or
+> restore the work — was answered "the arrangement, and only the arrangement". It is
+> answered somewhere else, though: `niri-desktops` rebuilds the desktops and their lanes
+> EMPTY at every niri start, from the plugin's own settings rather than from a snapshot, so
+> none of the five defects here can apply (all five are defects in restoring window
+> contents). See [2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md).
+> Everything below still stands for the window layer, which remains off.
 
 ## The reboot happened
 

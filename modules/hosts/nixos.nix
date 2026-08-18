@@ -231,7 +231,9 @@
         # OFF as of 2026-08-16: the two-minute session snapshot, the login restore, and the
         # closed-window tracker. The first real reboot restored a session that was not worth
         # having (empty terminals, a squeezed monitoring grid, one lane lost outright), for
-        # reasons that are design rather than bugs. Off means every restart starts fresh.
+        # reasons that are design rather than bugs. Off means no window comes back.
+        # The SHAPE does, as of 2026-08-18: niri-desktops rebuilds the desktops and their
+        # lanes empty at every niri start, from its own settings rather than a snapshot.
         # The wslayout CLI, app and presets are untouched and still work by hand.
         # Flip back to true to resume; Mod+Shift+T also has to go back into config.kdl.
         # See subsystems/recovery/2026-08-16_session-recovery-plan.md.

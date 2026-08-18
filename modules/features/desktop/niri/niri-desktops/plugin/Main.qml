@@ -11,10 +11,11 @@
 //   a desktop impossible). Anchors are pure markers and the single source of truth for
 //   which desktops exist: they live permanently on the parking output and are never
 //   renamed.
-// - Desktops last exactly one niri session, the same as the workspaces they group. A
-//   session opens with one desktop; the persisted list is there so a Noctalia restart
-//   loses nothing, and it is cleared when the compositor comes up with no anchors at all
-//   (resetForFreshSession).
+// - Desktops and their lanes are REBUILT EMPTY at every niri start
+//   (restoreForFreshSession): a restart cannot bring a window back, but it can bring back
+//   the shape those windows lived in, which is the scaffolding to refill. Nothing inside a
+//   desktop is restored and nothing is respawned. A lane put back this way is marked
+//   scaffold and is exempt from the empty-lane culls until it first holds a window.
 // - A lane is a content workspace. Lanes of the active desktop sit on the real output
 //   unnamed-or-named as the user left them; when parked they are named "desk:<label>·k"
 //   so they can be referenced across outputs by name (index references only resolve on
@@ -214,9 +215,11 @@ Item {
     }
   }
 
-  // Persisted state (plugins.json survives shell restarts): which desktop is active,
-  // last-focused lane name per desktop, foreign lane membership, and per-desktop lane
-  // name counters. Saved debounced; these are tiny.
+  // Persisted state (settings.json survives shell restarts AND niri restarts): which
+  // desktop is active, last-focused lane name per desktop, foreign lane membership,
+  // per-desktop lane order, and the scaffold set (lanes rebuilt empty at session start).
+  // Saved debounced; these are tiny. The whole of it is what restoreForFreshSession
+  // rebuilds a session's shape from, so nothing here is session-scoped any more.
   Timer {
     id: saveTimer
     interval: 800
@@ -436,67 +439,154 @@ Item {
 
   // ---------- reconciler ----------
 
-  // A niri restart starts over. niri hands every new session exactly one workspace, and a
-  // desktop is a group of workspaces, so desktops follow the same rule: you log in with
-  // one, not with however many the last session happened to end holding. Before this, an
-  // empty desktop made on a Tuesday was still there on Friday and there was no session
-  // boundary that ever cleared one.
+  // Session recovery, scaffolding only. A niri restart takes every window with it and
+  // Wayland offers no way to bring one back (subsystems/recovery/), but the SHAPE the
+  // windows lived in is recorded here already — which desktops exist, what they are
+  // called, which lanes each holds and in what order — so a restart can put the shape
+  // back and hand you somewhere to work from. Desktops and lanes return EMPTY. Nothing is
+  // respawned, no command is re-run, and no geometry is reapplied: those are exactly the
+  // parts of the old wslayout session snapshot that came back wrong, and none of them is
+  // needed to have the layout you left.
   //
-  // The persisted list exists so a NOCTALIA restart loses nothing, and that case is
-  // distinguishable without a marker file: anchors live permanently on the parking
-  // output, so a shell restart always finds desk:* names already in the compositor and a
-  // fresh niri never does.
+  // This replaces the opposite rule (2026-08-16 to 2026-08-18): every session used to open
+  // with exactly one desktop, on the grounds that desktops should die with the workspaces
+  // they group. That is true of their CONTENTS and no longer of their shape.
   //
-  // Lane bookkeeping is dropped outright, because lanes die with the session. Names are
-  // dropped except for the one desktop that survives: labels are recycled by position
-  // (addDesktop takes the lowest free number), so a kept name does not follow the desktop
-  // it was typed for - it ambushes whoever is born into that slot next, three sessions
-  // later. Desktop "1" is the exception because it is the one seeded every login, so it
-  // is the same desktop each time and its name is the one worth keeping.
+  // A niri restart is distinguishable from a NOCTALIA restart without a marker file:
+  // anchors live permanently in the compositor, so a shell restart always finds desk:*
+  // names already there and a fresh niri never does.
   //
-  // Foreign membership stays. It is keyed by lane NAME rather than by label, so it does
-  // not conjure a desktop into being any more (see inferredLabels) and cannot ambush
-  // anyone; it just sits idle until that lane comes back.
+  // Everything is rebuilt in ONE serial batch, which is what makes the index arithmetic
+  // safe: naming the trailing spare makes niri append a fresh spare one index below it
+  // (the same invariant addDesktop rides), so consecutive names land on consecutive
+  // indices as long as nothing else touches the strip in between. All the naming happens
+  // first, while indices are predictable, and only then the parking, which renumbers them
+  // and is therefore done by name.
   property bool sessionChecked: false
 
-  function resetForFreshSession(m) {
+  function restoreForFreshSession(m) {
     if (sessionChecked)
       return;
     // Same guard the reconciler's write side uses. A half-built model has no focused
-    // workspace, and mistaking one for a fresh session would drop a live session's
-    // desktops while their lanes sat parked on an invisible output with no way back.
+    // workspace, and mistaking one for a fresh session would rebuild a live session's
+    // desktops on top of themselves.
     //
     // pluginApi is in the guard rather than left to persist()'s own null check: this runs
     // exactly once, so latching the check while persist() was still a no-op would skip
-    // the reset for the whole session and hand the settings file straight back.
+    // the restore for the whole session.
     if (!pluginApi || !startupGraceOver || m.focused === null || m.real.length === 0)
       return;
-    sessionChecked = true;
     const scan = m.real.concat(m.park);
     for (var i = 0; i < scan.length; i++) {
-      if (anchorLabel(scan[i].name) !== null || laneLabel(scan[i].name) !== null)
+      if (anchorLabel(scan[i].name) !== null || laneLabel(scan[i].name) !== null) {
+        sessionChecked = true;
         return;
+      }
     }
-    // Pinned back to "1" rather than carried over. The bootstrap below seeds the one
-    // surviving desktop from this value, and a session that ended on desktop 3 would
-    // otherwise open with a lone first pill reading "3".
-    const survivor = "1";
-    persist("dynamicDesktops", []);
-    persist("laneOrder", ({}));
-    persist("lastFocused", ({}));
-    persist("activeDesktop", survivor);
-    const names = cfg().displayNames || ({});
-    var kept = ({});
-    if (Object.prototype.hasOwnProperty.call(names, survivor))
-      kept[survivor] = names[survivor];
-    persist("displayNames", kept);
+    // Not latched before here: without a free spare or with the runner busy there is
+    // nothing to build on yet, and latching would skip the restore for the whole session.
+    // The reconciler runs again on the next workspace event and on every runner exit.
+    const spare = m.real[m.real.length - 1];
+    if (runnerBusy || !isSpare(m.real, spare))
+      return;
+    sessionChecked = true;
+
+    const labels = (cfg().dynamicDesktops || []).slice().sort((x, y) => x.localeCompare(y, undefined, {
+                                                                                          numeric: true
+                                                                                        }));
+    if (labels.length === 0) {
+      // First login after this plugin landed, or after the last desktop was removed:
+      // nothing recorded to rebuild, so let the bootstrap seed the usual single desktop.
+      persist("activeDesktop", "1");
+      return;
+    }
+
+    const lo = cfg().laneOrder || ({});
+    var active = cfg().activeDesktop;
+    if (labels.indexOf(active) === -1)
+      active = labels[0];
+
+    var cmds = [];
+    var idx = spare.idx;
+    var toPark = []; // anchors, plus every lane of a desktop that is not the active one
+    var activeLanes = []; // lanes that stay on the real output, in their recorded order
+    var marks = ({}); // the scaffold set this restore creates
+    var taken = ({}); // niri rejects a duplicate name and the whole batch would skew
+
+    for (var d = 0; d < labels.length; d++) {
+      const label = labels[d];
+      const anchor = anchorPrefix + label;
+      if (Object.prototype.hasOwnProperty.call(taken, anchor))
+        continue;
+      taken[anchor] = true;
+      cmds.push(["set-workspace-name", anchor, "--workspace", String(idx++)]);
+      toPark.push(anchor);
+
+      const lanes = lo[label] || [];
+      for (var k = 0; k < lanes.length; k++) {
+        const nm = lanes[k];
+        // An anchor name recorded as a lane would mint a second desktop; a blank one
+        // cannot be referenced at all.
+        if (nm === "" || anchorLabel(nm) !== null || Object.prototype.hasOwnProperty.call(taken, nm))
+          continue;
+        taken[nm] = true;
+        cmds.push(["set-workspace-name", nm, "--workspace", String(idx++)]);
+        // Only lanes WE name are ever culled for being empty, so only those need the
+        // exemption. A lane the user named ("thunderbird") already survives empty.
+        if (laneLabel(nm) !== null)
+          marks[nm] = true;
+        if (label === active)
+          activeLanes.push(nm);
+        else
+          toPark.push(nm);
+      }
+    }
+
+    // Land focus before anything parks: parking drags focus onto the invisible output and
+    // niri warps the pointer to a monitor's centre on monitor-focus changes. idx is the
+    // fresh spare below everything just named.
+    const lf = cfg().lastFocused || ({});
+    var focusRef = null;
+    if (lf[active] !== undefined && activeLanes.indexOf(lf[active]) !== -1)
+      focusRef = lf[active];
+    else if (activeLanes.length > 0)
+      focusRef = activeLanes[0];
+    cmds.push(focusRef !== null ? ["focus-workspace", focusRef] : ["focus-workspace", String(idx)]);
+
+    // Soft mode (no parking output) leaves every lane on the one strip, same as the rest
+    // of the plugin: the shape is still restored, it just is not hidden.
+    if (m.parkExists) {
+      for (var p = 0; p < toPark.length; p++)
+        cmds.push(["move-workspace-to-monitor", "--reference", toPark[p], parkOutput]);
+    }
+    // The parks renumber the real strip around the lanes that stayed; put them back in
+    // their recorded order.
+    for (var o = 0; o < activeLanes.length; o++)
+      cmds.push(["move-workspace-to-index", "--reference", activeLanes[o], String(o + 1)]);
+
+    persist("activeDesktop", active);
+    persist("scaffold", marks);
+    switching = true;
+    if (!runSerial(cmds))
+      switching = false;
+  }
+
+  // A lane rebuilt empty by the restore above, still never used. The four places that
+  // unname an empty lane to let niri collect it all skip these: an evaporating scaffold
+  // is no scaffold at all — the shape would be gone by the second desktop switch, before
+  // there was any chance to refill it.
+  function isScaffold(name) {
+    const sc = cfg().scaffold || ({});
+    return name !== "" && Object.prototype.hasOwnProperty.call(sc, name);
   }
 
   function reconcile() {
     if (switching)
       return;
     const m = readModel();
-    resetForFreshSession(m);
+    restoreForFreshSession(m);
+    if (switching)
+      return; // the restore batch is in flight; the settle timer runs the next pass
     // Latch for the soft-mode notice: parking is up, hard isolation is live. Raises
     // a toast (ToastService, the shell's own OSD) so the boot's verdict is explicit
     // either way; the failure half lives in the grace timer below. Gated on
@@ -558,6 +648,31 @@ Item {
     if (adopted)
       persist("dynamicDesktops", adopt);
 
+    // Scaffold bookkeeping. A rebuilt lane stops being scaffolding the moment it holds a
+    // window: from then on it evaporates when emptied, exactly like a lane you opened by
+    // hand, so the exemption cannot turn into "empty lanes are forever". Marks for lanes
+    // that no longer exist go too — you closed the lane, which is the deliberate way to
+    // say you did not want it.
+    var sc = cfg().scaffold || ({});
+    const marked = Object.keys(sc);
+    var scDirty = false;
+    if (marked.length > 0) {
+      const allWs = m.real.concat(m.park);
+      for (var sk = 0; sk < marked.length; sk++) {
+        var held = null;
+        for (var sw = 0; sw < allWs.length; sw++) {
+          if (allWs[sw].name === marked[sk])
+            held = allWs[sw];
+        }
+        if (held === null || held.isOccupied) {
+          delete sc[marked[sk]];
+          scDirty = true;
+        }
+      }
+    }
+    if (scDirty)
+      persist("scaffold", sc);
+
     if (m.parkExists) {
       // Compositor fixes run as one ordered batch; skipped while a batch is in flight
       // (the runner's exit schedules another pass, so nothing is lost). A full model
@@ -598,7 +713,7 @@ Item {
         // workspace makes niri remove it. Anchors and foreign names are never touched.
         for (var e = 0; e < m.park.length; e++) {
           const ew = m.park[e];
-          if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active)
+          if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active && !isScaffold(ew.name))
             fixes.push(["unset-workspace-name", ew.name]);
         }
 
@@ -691,7 +806,7 @@ Item {
         // time you opened the overview.
         for (var pv = 0; pv < m.real.length; pv++) {
           const rl = m.real[pv];
-          if (laneLabel(rl.name) === active && !rl.isOccupied && !rl.isActive)
+          if (laneLabel(rl.name) === active && !rl.isOccupied && !rl.isActive && !isScaffold(rl.name))
             fixes.push(["unset-workspace-name", rl.name]);
         }
 
@@ -926,7 +1041,8 @@ Item {
     // Make every current lane referencable by name before anything moves. Empty lanes
     // WE named get unnamed instead of parked, so niri culls them once focus leaves:
     // that matches niri's native "empty lanes evaporate behind you" behavior (foreign
-    // named lanes like "thunderbird" are the user's, they park even when empty).
+    // named lanes like "thunderbird" are the user's, they park even when empty, and a
+    // scaffold lane parks with them until it has been used once).
     var curLanes = [];
     for (var c = 0; c < m.real.length; c++) {
       var lane = m.real[c];
@@ -937,7 +1053,7 @@ Item {
           continue; // transient empty lane, let niri cull it
         lane.name = freshLaneName(m, active);
         cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
-      } else if (laneLabel(lane.name) !== null && !lane.isOccupied) {
+      } else if (laneLabel(lane.name) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
         cmds.push(["unset-workspace-name", lane.name]);
         continue;
       }
@@ -1500,7 +1616,7 @@ Item {
           continue;
         lane.name = freshLaneName(m, active);
         cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
-      } else if (laneLabel(lane.name) !== null && !lane.isOccupied) {
+      } else if (laneLabel(lane.name) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
         cmds.push(["unset-workspace-name", lane.name]);
         continue;
       }
@@ -1754,14 +1870,33 @@ Item {
   }
 
   // Remove a desktop. Must be empty, not active, and not the last one standing.
+  //
+  // "Empty" counts WINDOWS, not lanes: a desktop restored at login can be carrying lanes
+  // that only exist as scaffolding, and a pill count of 3 empty lanes must not be what
+  // makes a desktop unremovable — that would leave the middle-click close closing every
+  // window and then refusing to finish. Those lanes are unnamed in the same batch as the
+  // anchor, because a named lane outliving its anchor is an orphan the reconciler reads
+  // as evidence the desktop still exists (inferredLabels), which resurrects it.
   function removeDesktop(label) {
     if (runnerBusy || switching || desktops.length <= 1)
       return;
     for (var i = 0; i < desktops.length; i++) {
-      if (desktops[i].label === label && (desktops[i].count > 0 || i === activeIndex))
+      if (desktops[i].label === label && i === activeIndex)
         return;
     }
-    if (runSerial([["unset-workspace-name", anchorPrefix + label]])) {
+    const rm = readModel();
+    var cmds = [["unset-workspace-name", anchorPrefix + label]];
+    const rmLanes = parkedLanesOf(rm, label);
+    for (var r = 0; r < rmLanes.length; r++) {
+      if (rmLanes[r].isOccupied || !isScaffold(rmLanes[r].name))
+        return;
+      cmds.push(["unset-workspace-name", rmLanes[r].name]);
+    }
+    for (var ra = 0; ra < rm.park.length; ra++) {
+      if (anchorLabel(rm.park[ra].name) === label && rm.park[ra].isOccupied)
+        return; // a column seeded straight onto the anchor
+    }
+    if (runSerial(cmds)) {
       persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
       var names = cfg().displayNames || ({});
       delete names[label];

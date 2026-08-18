@@ -119,7 +119,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
 │   ├── color-management/      #   sRGB clamp design + results log, and measurements/
 │   ├── window-management/     #   niri: layout, performance, workspaces, session restore
-│   ├── recovery/              #   carrying a session across a reboot (compositor layer off)
+│   ├── recovery/              #   carrying a session across a reboot (shape, not contents)
 │   ├── storage/               #   restic design (one repo per disk), the vault, storage health
 │   ├── remote-desktop/        #   Sunshine over the tailnet: design + pairing runbook
 │   ├── nixos-management/      #   what this system is made of, and where it has been
@@ -1005,9 +1005,10 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
   the **application** layer (tabs and buffers, which every app keeps itself), and the
   **work** layer (`claude --resume`, git, files). Split out of `window-management/` on
   2026-08-16 when the first real reboot showed it is its own concern. **The compositor
-  layer is turned off**: `my.desktop.niri.sessionRecovery.enable = false`, so every restart
-  starts fresh while the redesign is decided. The other two layers are unaffected by that
-  and always were.
+  layer restores the shape and not the contents**: the wslayout session snapshot is off
+  (`my.desktop.niri.sessionRecovery.enable = false`), so no window comes back, but since
+  2026-08-18 niri-desktops rebuilds the desktops and their lanes empty at every niri start.
+  The other two layers are unaffected by any of that and always were.
   - `2026-08-15_niri-session-restore.md`: what was built and why, and the four traps found
     landing it. Superseded as a status page, still the reference for the traps.
   - `2026-08-16_session-recovery-plan.md`: what the first reboot proved, five verified
@@ -1017,6 +1018,10 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     incident that blamed the wrong one. Where Firefox keeps its session store and how to
     read it, the tab-versus-window undo stacks, and the `Mod+Shift+T` collision that now
     makes the plan's turn-it-back-on instructions wrong.
+  - `2026-08-18_desktop-scaffold-restore.md`: **landed**, the compositor layer as it stands.
+    Desktops and their lanes come back empty at every niri start, out of the niri-desktops
+    plugin's own settings rather than a snapshot, with the scaffold exemption that stops
+    empty lanes evaporating before they can be refilled. Unverified across a real restart.
 - `subsystems/storage/` — where the data lives, how it is encrypted, and what copies exist.
   - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
     **Phases 0 and 1 landed 2026-08-17**; see §7. Amended twice on 2026-08-16 (Tier 2 went
