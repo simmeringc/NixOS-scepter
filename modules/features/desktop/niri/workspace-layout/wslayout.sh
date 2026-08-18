@@ -5,7 +5,7 @@
 #
 # Everything the observer knows is computed here, not in QML, for the same reason
 # Airlock splits this way: a shell command is testable from a terminal, a QML binding
-# is not. Both consumers (the standalone console and the Noctalia bar plugin) read the
+# is not. Both consumers (the standalone app and the Noctalia bar plugin) read the
 # same `wslayout show --json`, so there is exactly one definition of what the layout is.
 #
 # The model is built from niri's own IPC (`niri msg --json workspaces/windows/outputs`)
@@ -1467,16 +1467,16 @@ cmd_undo() {
 
 # ---------------------------------------------------------------- gui
 
-# Idempotent, same contract as `airlock gui`: raise the console if one is already
+# Idempotent, same contract as `airlock gui`: raise the app if one is already
 # running rather than starting a second.
 #
 # Quickshell's own instance registry answers "is it open", NOT pgrep. A `pgrep -f` for
 # the command line also matches any shell that merely MENTIONS it, including the one
-# running the check, so the console would look permanently open and never start. (Not
+# running the check, so the app would look permanently open and never start. (Not
 # theoretical: the same pattern killed this script's own shell during development.)
 cmd_gui() {
   command -v qs >/dev/null 2>&1 || die "quickshell (qs) not on PATH; is this feature switched in?"
-  if qs -c wslayout-console list 2>/dev/null | grep -q 'Process ID:'; then
+  if qs -c wslayout list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if command -v niri >/dev/null 2>&1; then
       id=$(niri msg --json windows 2>/dev/null \
@@ -1484,13 +1484,13 @@ cmd_gui() {
     fi
     if [ -n "$id" ]; then
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "wslayout: console already open (raised)"
+      echo "wslayout: already open (raised)"
     else
-      echo "wslayout: console already running"
+      echo "wslayout: already running"
     fi
     return 0
   fi
-  exec qs -c wslayout-console
+  exec qs -c wslayout
 }
 
 # ---------------------------------------------------------------- entry

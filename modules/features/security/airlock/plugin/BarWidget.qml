@@ -3,7 +3,7 @@
 // a candidate ages, download in accent when the quarantine clock has run out and apply
 // is waiting on the human press, alert-triangle in error red when the agent flagged an
 // expedite, shield-x in error red when a candidate failed to build. Hover shows the
-// per-candidate clocks; click opens the console, which is where every action lives.
+// per-candidate clocks; click opens the app, which is where every action lives.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -63,9 +63,9 @@ Rectangle {
     onExited: TooltipService.hide()
     onClicked: {
       TooltipService.hide();
-      // Straight to the console (its own quickshell instance, airlock/console/).
+      // Straight to the app (its own quickshell instance, airlock/app/).
       // Detached so it outlives a shell restart. There is no intermediate panel: the
-      // console already carries every action and reads them better than a popup did.
+      // Airlock already carries every action and reads them better than a popup did.
       Quickshell.execDetached(["airlock", "gui"]);
     }
   }

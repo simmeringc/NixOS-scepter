@@ -1,10 +1,10 @@
-// The Airlock console: one window over the whole security suite (both plans; the
+// The Airlock: one window over the whole security suite (both plans; the
 // suite carries the Airlock name). Layout: sidebar of surfaces with live health dots,
 // content area loading one page per surface, and a modal layer above both for
 // explanations, the candidate report, and confirmations. All data arrives through
 // Store (`airlock overview/events --json`, plus event-driven fast paths); all actions
 // leave through the same CLI. Launch via `airlock gui` (idempotent: raises an open
-// console rather than starting a second one) or the desktop entry. QML edits go live
+// app rather than starting a second one) or the desktop entry. QML edits go live
 // on next launch (the config dir is an out-of-store symlink into ~/nixos).
 import QtQuick
 import Quickshell
@@ -22,8 +22,8 @@ ShellRoot {
 
     // Closing the window ends the process. Quickshell does not do this for you: the
     // titlebar X leaves the instance running with no window, and because `airlock gui`
-    // asks Quickshell's instance registry whether a console is open, the next launch
-    // reports "already running" and raises nothing. The console then appears to stop
+    // asks Quickshell's instance registry whether an app is open, the next launch
+    // reports "already running" and raises nothing. The app then appears to stop
     // opening, permanently, until the stray process is killed.
     //
     // Not theoretical: this was found as a live zombie that had been running six hours
@@ -217,7 +217,7 @@ ShellRoot {
               height: Theme.pad
             }
 
-            // Liveness. The console is event-driven: PipeWire graph changes and the
+            // Liveness. The app is event-driven: PipeWire graph changes and the
             // security journal push updates, so this says "live" rather than showing
             // a timestamp that implies the data is only as fresh as the last tick.
             Row {
@@ -293,7 +293,7 @@ ShellRoot {
               source: win.pageFile(Nav.current)
               onStatusChanged: {
                 if (status === Loader.Error)
-                  Store.lastError = "console page failed to load: " + win.pageFile(Nav.current);
+                  Store.lastError = "page failed to load: " + win.pageFile(Nav.current);
               }
             }
           }

@@ -1,4 +1,4 @@
-# NixOS Manager: collectors and actions. The brain behind the console
+# NixOS Manager: collectors and actions. The brain behind the app
 # (subsystems/app-design/quickshell/style-guide.md §1: the CLI owns everything, the GUI is a
 # face). Composed by nixos-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
@@ -247,7 +247,7 @@ cmd_store() {
 
 # The lock, not the world: this reads what is pinned and how old the pin is. It does NOT
 # offer to update. A lock bump that skips Airlock's candidate branch, CVE scan and
-# quarantine clock defeats the whole update security model, so the console links there
+# quarantine clock defeats the whole update security model, so the app links there
 # instead of growing a button. (Plan §3, Flake.)
 cmd_flake() {
   local as_json=false flake
@@ -292,7 +292,7 @@ cmd_flake() {
 
 # ----------------------------------------------------------------- overview -----------
 
-# The rollup the console's first page renders. Cheap on purpose: no closure sizes, no
+# The rollup the app's first page renders. Cheap on purpose: no closure sizes, no
 # flake evaluation beyond reading the lock.
 cmd_overview() {
   local as_json=false
@@ -319,7 +319,7 @@ cmd_overview() {
                  inputs: (($f.inputs // []) | length),
                  stalest: (($f.inputs // []) | map(select(.age_days != null))
                            | sort_by(-.age_days) | first) },
-        # The console never asks whether an update is due. Airlock owns that question, and
+        # The app never asks whether an update is due. Airlock owns that question, and
         # this field exists only so the Flake page can say where to go.
         updates_owner: "airlock" }')"
 
@@ -365,7 +365,7 @@ cmd_diff() {
 }
 
 # Both of these need root and both change what the machine boots into, so both confirm.
-# The console routes them through a terminal rather than running them itself, for exactly
+# The app routes them through a terminal rather than running them itself, for exactly
 # this reason (style-guide.md §9).
 switch_to() {
   local n="$1" mode="$2" verb="$3"
@@ -440,7 +440,7 @@ cmd_gc() {
 # ----------------------------------------------------------------- lookups ------------
 
 # Thin wrappers, deliberately. These tools are good and reimplementing them in QML would
-# be worse; the console launches them (plan §5).
+# be worse; the app launches them (plan §5).
 cmd_search() {
   [ $# -ge 1 ] || die "usage: nixos-manager search <term>"
   nh search "$@"
@@ -470,7 +470,7 @@ cmd_tree() {
 
 # Idempotent, for the reason in style-guide.md §12: closing the window must end the
 # process, and the running check must use Quickshell's own registry rather than pgrep,
-# which matches the shell running the check and makes the console look permanently open.
+# which matches the shell running the check and makes the app look permanently open.
 cmd_gui() {
   command -v qs >/dev/null 2>&1 ||
     die "quickshell (qs) not on PATH; is my.nixos-management.enable wired and switched?"
@@ -484,7 +484,7 @@ cmd_gui() {
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
       return 0
     fi
-    echo "nixos-manager: console already running." >&2
+    echo "nixos-manager: already running." >&2
     return 0
   fi
   qs -c nixos-manager -d

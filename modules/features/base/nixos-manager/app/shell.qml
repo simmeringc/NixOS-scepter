@@ -1,13 +1,13 @@
-// The NixOS Manager console: one window over system composition and generations. Layout is
+// The NixOS Manager app: one window over system composition and generations. Layout is
 // the house shape (subsystems/app-design/quickshell/style-guide.md §2): sidebar of pages with live
 // health dots, content area loading one page per surface, modal layer above both.
 //
 // All data arrives through Store (`nixos-manager <cmd> --json`); all actions leave through
-// the same CLI. Launch via `nixos-manager gui` (idempotent: raises an open console rather
+// the same CLI. Launch via `nixos-manager gui` (idempotent: raises an open app rather
 // than starting a second one) or the desktop entry. QML edits go live on next launch, no
 // rebuild, because the config dir is an out-of-store symlink into ~/nixos.
 //
-// This is NOT the security console. Airlock owns whether the system should change; this
+// This is NOT Airlock. Airlock owns whether the system should change; this
 // owns what it currently is. Two applications, one design language, no shared code.
 import QtQuick
 import Quickshell
@@ -27,8 +27,8 @@ ShellRoot {
 
     // Closing the window ends the process. Quickshell does not do this for you: the
     // titlebar X leaves the instance running with no window, and because `nixos-manager
-    // gui` asks Quickshell's instance registry whether a console is open, the next launch
-    // reports "already running" and raises nothing. The console then appears to stop
+    // gui` asks Quickshell's instance registry whether an app is open, the next launch
+    // reports "already running" and raises nothing. The app then appears to stop
     // opening, permanently, until the stray process is killed. This cost Airlock six hours
     // of a zombie eating every launch. The signal is `closed`; closing does not clear
     // `visible`, so a visibility handler never fires.
@@ -175,7 +175,7 @@ ShellRoot {
                 color: active ? Theme.selection : (navArea.containsMouse ? Qt.lighter(Theme.bgDeep, 1.8) : "transparent")
 
                 // The current page needs to be unmistakable; a flat fill of the card color
-                // was not enough in the other console and will not be here either.
+                // was not enough in the other app and will not be here either.
                 Rectangle {
                   visible: navItem.active
                   width: 3
@@ -222,7 +222,7 @@ ShellRoot {
               height: Theme.pad
             }
 
-            // Liveness. This console polls on a slow timer rather than following events,
+            // Liveness. This app polls on a slow timer rather than following events,
             // because nothing here changes without the user having caused it, so it shows
             // when the snapshot was taken rather than claiming to be live.
             Row {
@@ -293,7 +293,7 @@ ShellRoot {
               source: win.pageFile(Nav.current)
               onStatusChanged: {
                 if (status === Loader.Error)
-                  Store.lastError = "console page failed to load: " + win.pageFile(Nav.current);
+                  Store.lastError = "page failed to load: " + win.pageFile(Nav.current);
               }
             }
           }

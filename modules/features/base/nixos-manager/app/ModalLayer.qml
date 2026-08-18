@@ -17,7 +17,7 @@ Item {
   readonly property bool isConfirm: m && m.kind === "confirm"
   readonly property var doc: (m && m.kind === "info") ? (Docs.topics[m.topic] || {
       title: "No explanation written yet",
-      body: "This surface has no help attached. Add it in console/Docs.qml."
+      body: "This surface has no help attached. Add it in app/Docs.qml."
     }) : null
 
   readonly property string title: doc ? doc.title : (m ? (m.title || "") : "")

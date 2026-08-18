@@ -3,7 +3,7 @@
 // The first attempt was a literal pressure hatch, a ring with bolts and an inner
 // wheel. Concentric circles at 22 pixels do not read as a hatch; they read as a
 // target at best and worse at worst, and the user said so. A shield is unambiguous at
-// sidebar size, says "security console" before you have read a single label, and the
+// sidebar size, says "security" before you have read a single label, and the
 // latch bar keeps the sealed-door idea the name is about.
 //
 // Drawn as a vector path rather than shipped as an asset, so it inherits the live

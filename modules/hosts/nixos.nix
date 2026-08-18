@@ -152,11 +152,11 @@
         # subsystems/backups/2026-08-16_storage-health-plan.md. It bought a snapshot
         # browser and cost the only reason a B2 credential and the repo password had to
         # be user-readable, which put them in reach of anything running as the user.
-        # Monitoring goes to the Airlock console's Vault page; restoring is `restic
+        # Monitoring goes to Airlock's Vault page; restoring is `restic
         # restore` and `restic mount`, which is what Backrest was driving anyway.
 
         # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
-        # the other console. Generations, store, flake pins and package lookup, in a window
+        # the other app. Generations, store, flake pins and package lookup, in a window
         # and on the CLI. It is the counterpart to Airlock and not an extension of it:
         # Airlock owns change that has not happened yet, this owns state that already
         # exists. Nothing here can update anything, on purpose.
@@ -211,7 +211,7 @@
         # closed-window tracker. The first real reboot restored a session that was not worth
         # having (empty terminals, a squeezed monitoring grid, one lane lost outright), for
         # reasons that are design rather than bugs. Off means every restart starts fresh.
-        # The wslayout CLI, console and presets are untouched and still work by hand.
+        # The wslayout CLI, app and presets are untouched and still work by hand.
         # Flip back to true to resume; Mod+Shift+T also has to go back into config.kdl.
         # See subsystems/recovery/2026-08-16_session-recovery-plan.md.
         my.desktop.niri.sessionRecovery.enable = false;

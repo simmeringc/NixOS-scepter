@@ -13,7 +13,7 @@
 #     /run/current-system/sw/bin like airlock does, which is what a user unit can reach.
 #   - this module: options, the declared config at /etc/nixos-manager/config.json, and the
 #     weekly nix-index build that makes `nixos-manager locate` answerable.
-#   - console/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
+#   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
 {
   flake.modules.nixos.nixos-manager =
     {
@@ -115,7 +115,7 @@
       onGraphical = osConfig.my.roles.graphical;
       indexed = osConfig.my.nixos-management.index.enable or false;
 
-      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager/console";
+      appSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager/app";
     in
     {
       config = lib.mkIf enabled (
@@ -146,12 +146,12 @@
           })
 
           (lib.mkIf onGraphical {
-            # The console: a standalone Quickshell window over the CLI's JSON. Whole-dir
+            # The app: a standalone Quickshell window over the CLI's JSON. Whole-dir
             # out-of-store symlink (README.md §6.3), because nothing writes into a quickshell
             # config dir, so per-file links buy nothing. QML edits go live on next launch
             # with no rebuild.
             home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/nixos-manager".source = config.lib.file.mkOutOfStoreSymlink consoleSrc;
+            xdg.configFile."quickshell/nixos-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
             xdg.desktopEntries.nixos-manager = {
               name = "NixOS Manager";
               genericName = "System manager";

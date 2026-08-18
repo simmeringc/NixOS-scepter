@@ -1,4 +1,4 @@
-// All console state. Every read goes through `wslayout show --json` and every write
+// All app state. Every read goes through `wslayout show --json` and every write
 // through the same CLI, so the window has no model of its own to drift out of sync:
 // what it draws is exactly what `wslayout show` prints in a terminal.
 //

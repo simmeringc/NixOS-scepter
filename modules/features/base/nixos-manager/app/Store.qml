@@ -1,4 +1,4 @@
-// NixOS Manager data store: the single owner of everything the console knows. The console
+// NixOS Manager data store: the single owner of everything the app knows. The app
 // is a face, not a brain (style-guide.md §1): every property below is a read of
 // `nixos-manager <cmd> --json` and every action spawns the same command a terminal user
 // would type, with every gate enforced by the CLI in the terminal it opens.
@@ -30,7 +30,7 @@ Singleton {
   property string lastError: ""
   property double lastRefresh: 0
 
-  // Closure sizes are loaded once per console session rather than per refresh. They move
+  // Closure sizes are loaded once per app session rather than per refresh. They move
   // only when a new generation is built, and paying 3.1s on every 60s tick to keep a
   // number nobody is watching current is exactly the kind of thing suite.sh got wrong once.
   property bool sizesLoaded: false
@@ -241,7 +241,7 @@ Singleton {
 
   // ---- health -------------------------------------------------------------------------
 
-  // Conservative, same semantics as the other console (style-guide.md §6): warn means the
+  // Conservative, same semantics as the other app (style-guide.md §6): warn means the
   // surface wants a decision eventually, bad means something is failing now, off means no
   // data yet. Never a false green.
   function health(key) {
@@ -273,7 +273,7 @@ Singleton {
       var inputs = (flake || {}).inputs || [];
       if (inputs.length === 0)
         return "off";
-      // Informational only. This console does not update anything, so a stale input is a
+      // Informational only. This app does not update anything, so a stale input is a
       // fact to notice and carry to Airlock, never a failure of this tool.
       var oldest = Math.max.apply(null, inputs.map(i => i.age_days || 0));
       return oldest > 60 ? "warn" : "ok";

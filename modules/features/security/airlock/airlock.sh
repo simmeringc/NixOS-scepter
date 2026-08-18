@@ -50,7 +50,7 @@ cfg_bool() {
 
 # The hot config values in ONE jq, not one per key. Every fork here is an execve
 # record in the audit flight recorder, and this file runs on a timer, from the bar
-# widget, and from the console's poll loop (see suite.sh's header on that cost).
+# widget, and from the app's poll loop (see suite.sh's header on that cost).
 # Separated by US (0x1f), NOT a tab: tab is IFS whitespace, so `read` would collapse
 # runs of them and silently shift every value left past an empty field.
 _airlock_load_config() {

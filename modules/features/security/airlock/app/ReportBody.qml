@@ -1,4 +1,4 @@
-// The candidate review, in the console instead of a pager. The report is one long
+// The candidate review, in the app instead of a pager. The report is one long
 // markdown document (2000 lines and 200 KB is typical, most of it the recipe diff),
 // so it is split on its own headings and only the selected section is rendered. That
 // keeps the window responsive and, more importantly, makes the document navigable:

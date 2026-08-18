@@ -1,13 +1,13 @@
-// Airlock console data store: the single owner of the suite snapshot. The console is
+// Airlock data store: the single owner of the suite snapshot. The app is
 // a face, not a brain (the standing rule from the plans): everything here is either a
 // read of `airlock overview/events --json` or a spawn of the same commands the
 // terminal user would run, with every gate (quarantine, confirmations, sudo) enforced
 // by the CLI in the terminal it opens.
 //
 // Refresh model, rebuilt 2026-08-09 after the first cut only polled every 30s and the
-// mic/camera state visibly lagged reality. Three tiers, because a security console
+// mic/camera state visibly lagged reality. Three tiers, because a security surface
 // that polls hard is not free: every collector process is an execve record in the
-// LAUREL flight recorder this same console displays, and the naive version was one of
+// LAUREL flight recorder this same app displays, and the naive version was one of
 // the top noise sources on the machine (437 execs per snapshot; see suite.sh header).
 //
 //   EVENT-DRIVEN  privacy, via a persistent pw-mon; a capture stream starting IS a
@@ -261,7 +261,7 @@ Singleton {
         userJournalMonitor.running = true;
       root.refreshFast();
       // Watchdog: a collector wedged on a hung daemon (usbguard IPC, a stuck
-      // persistence walk) would otherwise freeze the console silently, because every
+      // persistence walk) would otherwise freeze the app silently, because every
       // refresh path guards on `running`.
       if (root.lastFullRefresh > 0 && Date.now() - root.lastFullRefresh > 180000)
         root.lastError = "no full snapshot in 3 minutes (a collector may be stuck)";
@@ -304,7 +304,7 @@ Singleton {
   }
 
   // The weekly pull's systemd unit, not a raw child: Nice=19 + idle IO, survives a
-  // console close (same reasoning as the bar widget, 2026-08-09).
+  // app close (same reasoning as the bar widget, 2026-08-09).
   function runPull() {
     Quickshell.execDetached(["systemctl", "--user", "start", "airlock-pull.service"]);
     postAction.restart();

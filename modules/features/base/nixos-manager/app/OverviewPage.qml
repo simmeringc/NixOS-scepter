@@ -172,7 +172,7 @@ Flickable {
 
       Text {
         width: parent.width
-        text: "Nothing in this window changes what version of anything you run. Bumping the flake lock is the one moment the whole operating system changes, and it goes through the security console: a candidate branch, a build, a CVE scan, and a quarantine clock."
+        text: "Nothing in this window changes what version of anything you run. Bumping the flake lock is the one moment the whole operating system changes, and it goes through Airlock: a candidate branch, a build, a CVE scan, and a quarantine clock."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.WordWrap

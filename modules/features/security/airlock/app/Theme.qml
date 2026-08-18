@@ -1,5 +1,5 @@
-// Airlock console theme. Reads Noctalia's live color scheme (~/.config/noctalia/
-// colors.json, the same Material-token file the bar renders from) so the console
+// Airlock theme. Reads Noctalia's live color scheme (~/.config/noctalia/
+// colors.json, the same Material-token file the bar renders from) so the app
 // matches the desktop exactly, including scheme changes; every token has a Gunmetal
 // fallback so the window is never unstyled. Re-read on a slow timer: schemes change
 // rarely and a 60s lag on a recolor is invisible.

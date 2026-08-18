@@ -145,7 +145,7 @@
         # The declared quarantine policy the CLI enforces at apply time (U3). The CLI
         # falls back to $HOME/nixos for the repo path; everything else is pinned here.
         # The .suite section is the whole-posture declared truth for `airlock
-        # overview`/`config` and the console: what the RUNNING system was configured
+        # overview`/`config` and the app: what the RUNNING system was configured
         # as, rendered at build from the sibling my.security.* options (attrByPath, so
         # a host without some sibling module still evaluates).
         environment.etc."airlock/config.json".text = builtins.toJSON {
@@ -173,10 +173,10 @@
             # siblings it is core NixOS and always evaluates. This is the declared opening
             # list; sec_firewall pairs it with the live listening sockets, and a port open
             # with nothing behind it (or a listener the firewall is covering) is exactly
-            # the disagreement the console exists to show.
+            # the disagreement the app exists to show.
             firewall = {
               enabled = config.networking.firewall.enable;
-              # Which backend actually carries the rules, so the console can name it
+              # Which backend actually carries the rules, so the app can name it
               # instead of hardcoding a label that goes stale the day this flips.
               backend = if config.networking.nftables.enable then "nftables" else "iptables";
               tcp = config.networking.firewall.allowedTCPPorts;
@@ -217,7 +217,7 @@
       schedule = osConfig.my.security.airlock.schedule or "weekly";
 
       pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/plugin";
-      consoleSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/console";
+      appSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/app";
 
       # Enable the plugin and ensure its bar widget sits in the right cluster exactly
       # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, but
@@ -319,16 +319,16 @@
           }
 
           (lib.mkIf onGraphical {
-            # The Airlock console: a standalone Quickshell window over the suite's data
+            # The Airlock: a standalone Quickshell window over the suite's data
             # plane (`airlock overview/events --json`), launched by `airlock gui` or the
             # desktop entry. Whole-dir out-of-store symlink (README.md §6.3): unlike the
             # Noctalia plugin dir below, nothing writes into a quickshell config dir, so
             # per-file links buy nothing. QML edits go live on next launch, no rebuild.
             home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/airlock-console".source = config.lib.file.mkOutOfStoreSymlink consoleSrc;
+            xdg.configFile."quickshell/airlock".source = config.lib.file.mkOutOfStoreSymlink appSrc;
             xdg.desktopEntries.airlock = {
               name = "Airlock";
-              genericName = "Security console";
+              genericName = "Security suite";
               comment = "Security suite: updates, USB, network, audit, persistence, integrity";
               exec = "airlock gui";
               terminal = false;

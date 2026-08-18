@@ -1,4 +1,4 @@
-// Every explanation the console shows, in one place. The pages carry layout; this carries
+// Every explanation the app shows, in one place. The pages carry layout; this carries
 // meaning. Keeping the copy here means an info dot is one topic key at the call site, the
 // wording stays consistent across pages, and the reasoning from the plan survives in the
 // tool instead of only in subsystems/.
@@ -20,7 +20,7 @@ Singleton {
       // ---------------------------------------------------------------- overview ----
       "overview.health": {
         title: "What the dots mean",
-        body: "Green means the surface is fine. Amber means it wants a decision from you eventually, not urgently. Red means something is actually failing. Grey means there is no data yet.\n\nNothing in this application is ever an emergency. It reports on state that only changes when you change it. If you want a console that tells you something is wrong right now, that is Airlock."
+        body: "Green means the surface is fine. Amber means it wants a decision from you eventually, not urgently. Red means something is actually failing. Grey means there is no data yet.\n\nNothing in this application is ever an emergency. It reports on state that only changes when you change it. If you want a window that tells you something is wrong right now, that is Airlock."
       },
       "overview.current": {
         title: "Current and booted",

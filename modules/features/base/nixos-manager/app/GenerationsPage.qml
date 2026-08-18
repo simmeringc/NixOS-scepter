@@ -64,7 +64,7 @@ Item {
       AButton {
         label: Store.sizesLoading ? "measuring..." : (Store.sizesLoaded ? "sizes loaded" : "load closure sizes")
         enabled_: !Store.sizesLoaded && !Store.sizesLoading
-        disabledReason: Store.sizesLoaded ? "Already loaded. They refresh when the console reopens or after a prune." : "Currently measuring every generation, which takes about three seconds."
+        disabledReason: Store.sizesLoaded ? "Already loaded. They refresh when the app reopens or after a prune." : "Currently measuring every generation, which takes about three seconds."
         compact: true
         onClicked: Store.loadSizes()
       }

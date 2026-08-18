@@ -4,7 +4,7 @@
 
 usage() {
   cat <<'EOF'
-airlock: the security suite console (security/, both plans)
+airlock: the security suite (security/, both plans)
 
 update pipeline (Part 2):
   airlock pull [--notify]            candidate branch: update, build, scan, triage
@@ -16,7 +16,7 @@ update pipeline (Part 2):
   airlock discard <date>             drop a candidate
   airlock firmware-apply             the separate firmware door (fwupdmgr update)
 
-suite (Part 1 + Part 2, the console's data plane):
+suite (Part 1 + Part 2, the app's data plane):
   airlock overview [--json]          whole-posture snapshot: pipeline, services, timers,
                                      USB, network, audit, persistence, integrity,
                                      privacy, secrets, backups
@@ -30,7 +30,7 @@ suite (Part 1 + Part 2, the console's data plane):
                                        opensnitch.mode        prompt | log-only
                                        usbguard.mode          observe | block-soak | block
                                        quarantine.trustedDays <days>
-  airlock gui                        open the Airlock console window
+  airlock gui                        open Airlock window
 EOF
 }
 

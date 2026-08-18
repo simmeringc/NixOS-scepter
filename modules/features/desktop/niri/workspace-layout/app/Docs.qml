@@ -1,5 +1,5 @@
 // Every explanation this window shows, in one place. The layout carries structure;
-// this carries meaning. Same split as the Airlock console: an info dot is one topic
+// this carries meaning. Same split as Airlock: an info dot is one topic
 // key at the call site, and the wording stays consistent wherever it is used.
 //
 // These topics exist because the first cut of this window showed raw internals and was

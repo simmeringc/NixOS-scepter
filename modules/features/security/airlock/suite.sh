@@ -1,6 +1,6 @@
 # Airlock suite surface: whole-posture collectors behind `airlock overview`, `airlock
-# events`, `airlock config`, and `airlock gui` (the console's data plane; the console
-# window itself is QML in console/, launched by cmd_gui). Composed by airlock.nix
+# events`, `airlock config`, and `airlock gui` (the app's data plane; the app
+# window itself is QML in app/, launched by cmd_gui). Composed by airlock.nix
 # between airlock.sh (whose cfg()/die()/g()/branch_json() helpers these call at
 # runtime) and main.sh (dispatch).
 #
@@ -15,17 +15,17 @@
 #     (auditd records failed execs too, so even a PATH miss costs a line). Measured
 #     with strace 2026-08-09: the first cut cost 258 execve syscalls per `overview` and
 #     was itself a top continuous noise source in /var/log/laurel. Now ~180 for the
-#     full snapshot and ~35 for the fast tier the console actually polls. Hence: the
+#     full snapshot and ~35 for the fast tier the app actually polls. Hence: the
 #     whole systemd surface in two batched `systemctl show` calls, config parsed in
 #     one jq, /proc read with shell builtins (no cat/grep/sysctl forks), no
 #     revalidation pass per section, and ONE jq assembling the snapshot.
-#   - Tiered, so the console can poll the live surfaces hard and the slow ones rarely:
-#     `--only <sections>` emits just those keys and the console merges them into what
+#   - Tiered, so the app can poll the live surfaces hard and the slow ones rarely:
+#     `--only <sections>` emits just those keys and the app merges them into what
 #     it already has.
 #
 # Declared truth comes from /etc/airlock/config.json (the .suite section airlock.nix
 # renders from the my.security.* options); live truth comes from systemd and the logs.
-# The console shows both; disagreement is itself a finding.
+# The app shows both; disagreement is itself a finding.
 
 # All sections, in render order. `--only` takes any comma-separated subset.
 SUITE_SECTIONS="pipeline services timers usb network firewall audit persistence integrity privacy secrets backups firmware"
@@ -75,7 +75,7 @@ suite_load_config() {
 #   {"auditd.service": {load, active, result, last, next, scope}, ...}
 # Two `systemctl show` calls (system + user) and one jq. A unit that does not exist
 # still answers, with load="not-found": the honest "this feature is scaffolded off"
-# signal the console renders as absent.
+# signal the app renders as absent.
 suite_systemd_snapshot() {
   local props=(-p Id -p LoadState -p ActiveState -p Result -p LastTriggerUSec -p NextElapseUSecRealtime)
   {
@@ -165,14 +165,14 @@ sec_usb() {
 # In log-only mode with no UI attached, each unmatched outbound connection logs one
 # "Error while asking for rule" line, so the count reads as "outbound events the last
 # day". With the UI attached (prompt mode) those lines stop; 0 then means "the UI is
-# answering", not "no traffic". The console's caption says which.
+# answering", not "no traffic". The app's caption says which.
 sec_network() {
   local count observe=false
   count="$(journalctl -u opensnitchd --since '-24h' -o cat --no-pager 2>/dev/null |
     grep -c 'asking for rule' || true)"
   # log-only declares a catch-all allow rule, so nothing is ever unmatched and the count
   # above is structurally zero rather than quiet. Say which, instead of reporting a 0 the
-  # console would render as "no outbound traffic" (security/opensnitch.nix).
+  # app would render as "no outbound traffic" (security/opensnitch.nix).
   [ "$SUITE_OPENSNITCH" = "log-only" ] && observe=true
   jq -c -n --arg m "$SUITE_OPENSNITCH" --argjson s "$SYSD" --argjson c "${count:-0}" \
     --argjson o "$observe" \
@@ -191,7 +191,7 @@ sec_network() {
 #   shielded:  a socket bound beyond loopback that no opening covers, so the firewall is
 #               the only thing between it and the LAN
 # `shielded` is about the LAN specifically. Trusted interfaces bypass the opening list
-# entirely, so anything on the tailnet still reaches those ports; the console says so.
+# entirely, so anything on the tailnet still reaches those ports; the app says so.
 # One ss call, parsed in the same jq that assembles the section: this collector is on the
 # slow tier, but the execve budget is the whole point of the file (see the header).
 sec_firewall() {
@@ -222,7 +222,7 @@ sec_firewall() {
 }
 
 # Audit: LAUREL's enriched JSON log. Readability is declarative (auditd.nix grants the
-# operator a read ACL); without it this degrades to readable:false and the console says
+# operator a read ACL); without it this degrades to readable:false and the app says
 # so instead of guessing. retention_min is the honest window the flight recorder holds:
 # the execve stream rotates it fast, and a feed that claims 7 days over a 6-minute log
 # would be theatre.
@@ -303,7 +303,7 @@ sec_integrity() {
 
 # privacy-status answers "who is capturing right now", which is only half the layer.
 # The half that actually warns you is the bar dot, because these pages only speak when
-# you come looking. A console reporting privacy green while the dot is switched off is
+# you come looking. An app reporting privacy green while the dot is switched off is
 # reporting on the wrong thing, so the section carries the indicator's own state.
 #
 # Watching needs three things at once: the shell is up, the plugin is enabled, and its
@@ -385,7 +385,7 @@ cmd_overview() {
   SYSD="$(suite_systemd_snapshot)"
 
   # Gather only the requested sections; a partial snapshot OMITS the rest so the
-  # console merges instead of blanking them.
+  # app merges instead of blanking them.
   local parts=() name val empty
   for name in $SUITE_SECTIONS; do
     want "$name" || continue
@@ -429,7 +429,7 @@ cmd_overview() {
 
   # The single validity gate: if any section slipped through malformed, --argjson
   # rejects it and the whole assembly fails. Answer with a snapshot that SAYS so
-  # rather than printing nothing, which the console would read as a dead collector.
+  # rather than printing nothing, which the app would read as a dead collector.
   local snapshot
   if ! snapshot="$(jq -c -n --argjson gen "$(date +%s)" "${parts[@]}" "$filter" 2>/dev/null)"; then
     snapshot="$(jq -c -n --argjson gen "$(date +%s)" \
@@ -781,8 +781,8 @@ cmd_config() {
 
 # ---------------------------------------------------------------- gui ----------------
 
-# The console window (console/ beside this file, symlinked to
-# ~/.config/quickshell/airlock-console by airlock.nix). qs resolves from the ambient
+# The app window (app/ beside this file, symlinked to
+# ~/.config/quickshell/airlock by airlock.nix). qs resolves from the ambient
 # PATH: the quickshell package rides the Home Manager side of the airlock module.
 #
 # Idempotent on purpose: a second instance would be a second window polling the same
@@ -793,8 +793,8 @@ cmd_gui() {
     die "quickshell (qs) not on PATH; is my.security.airlock wired and switched?"
   # Quickshell's own instance registry, not pgrep: a `pgrep -f` for the command line
   # also matches any shell that merely MENTIONS it (including the one running this
-  # check), which makes the console look permanently open.
-  if qs -c airlock-console list 2>/dev/null | grep -q 'Process ID:'; then
+  # check), which makes the app look permanently open.
+  if qs -c airlock list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if command -v niri >/dev/null 2>&1; then
       id="$(niri msg --json windows 2>/dev/null |
@@ -802,11 +802,11 @@ cmd_gui() {
     fi
     if [ -n "$id" ]; then
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "airlock: console already open (raised)"
+      echo "airlock: already open (raised)"
     else
-      echo "airlock: console already running"
+      echo "airlock: already running"
     fi
     return 0
   fi
-  exec qs -c airlock-console
+  exec qs -c airlock
 }

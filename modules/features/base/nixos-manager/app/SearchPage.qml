@@ -2,7 +2,7 @@
 //
 // The field is a bare TextInput rather than a QtQuick.Controls TextField. Controls drags in
 // a whole styling system to draw a rectangle with a cursor in it, and every other control in
-// both consoles is hand-drawn against Theme anyway. This keeps the dependency surface at
+// both apps is hand-drawn against Theme anyway. This keeps the dependency surface at
 // QtQuick and the look consistent.
 //
 // The query is passed to the CLI as an argv element, never interpolated into a shell

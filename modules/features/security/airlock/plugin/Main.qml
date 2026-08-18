@@ -2,12 +2,12 @@
 // singleton polls `airlock status --json` (the CLI owns the pipeline; this is a face,
 // not a brain) and exposes the overall state to the bar capsule (BarWidget.qml), which
 // shows it as one icon, the per-candidate clocks as a hover tooltip, and opens the
-// console on click.
+// app on click.
 //
 // It used to also carry a click panel with Run-updates / Report / Apply buttons. That
-// is gone: the console is the place actions live, and a second half-featured surface
+// is gone: the app is the place actions live, and a second half-featured surface
 // in front of it was one surface too many. Everything the panel did remains in the CLI
-// (airlock pull / report / apply) and in the console, including all the gating -
+// (airlock pull / report / apply) and in the app, including all the gating -
 // quarantine clock, expedite confirmation, merge-cleanliness - which was always
 // enforced there rather than here.
 import QtQuick
@@ -53,13 +53,13 @@ Item {
   // Bar tooltip: one line per candidate plus the firmware door.
   function summary() {
     if (candidates.length === 0)
-      return "no candidates waiting\nclick to open the console";
+      return "no candidates waiting\nclick to open Airlock";
     var lines = [];
     for (var i = 0; i < candidates.length; i++)
       lines.push(candidateLine(candidates[i]));
     if (firmware > 0)
       lines.push(firmware + " firmware update(s): airlock firmware-apply");
-    lines.push("click to open the console");
+    lines.push("click to open Airlock");
     return lines.join("\n");
   }
 

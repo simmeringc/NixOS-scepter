@@ -1,6 +1,6 @@
 // Modal stack. A stack rather than a single slot so an explanation can be opened from
 // inside a diff or a confirmation without destroying what is underneath; Escape peels one
-// layer at a time and only quits the console once nothing is open.
+// layer at a time and only quits the app once nothing is open.
 //
 // No opening brace above the pragma. See style-guide.md §12.
 pragma Singleton
@@ -65,7 +65,7 @@ Singleton {
     stack = s;
   }
 
-  // A gate in front of anything that changes the machine. The console never enforces: the
+  // A gate in front of anything that changes the machine. The app never enforces: the
   // command it launches asks again in its own terminal. This exists so you know what is
   // about to happen before a terminal appears, which bare buttons did not tell you.
   function confirm(o) {

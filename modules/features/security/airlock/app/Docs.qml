@@ -1,4 +1,4 @@
-// Every explanation the console shows, in one place. The pages carry layout; this
+// Every explanation the app shows, in one place. The pages carry layout; this
 // carries meaning. Keeping the copy here means an info dot is one topic key at the
 // call site, the wording stays consistent across pages, and the reasoning from the
 // two plan documents survives in the tool instead of only in security/.
@@ -63,7 +63,7 @@ Singleton {
       },
       "updates.quarantine": {
         title: "Quarantine policy",
-        body: "Trusted inputs are the heavily watched ones where a malicious commit would be caught fast by thousands of other people. They wait seven days. Anything unrecognized waits thirty, because a brand new input with few eyes on it is exactly the shape of the attacks that have worked.\n\nSeven was a deliberate choice over fourteen. Documented time-to-removal for real incidents is hours to days, so a week keeps almost all of the protection at half the staleness.\n\nChanging this edits one line in your host configuration, shows you the diff, switches, and commits. It is a real configuration change, not a console preference."
+        body: "Trusted inputs are the heavily watched ones where a malicious commit would be caught fast by thousands of other people. They wait seven days. Anything unrecognized waits thirty, because a brand new input with few eyes on it is exactly the shape of the attacks that have worked.\n\nSeven was a deliberate choice over fourteen. Documented time-to-removal for real incidents is hours to days, so a week keeps almost all of the protection at half the staleness.\n\nChanging this edits one line in your host configuration, shows you the diff, switches, and commits. It is a real configuration change, not an app preference."
       },
       "updates.apply": {
         title: "Apply",
@@ -109,7 +109,7 @@ Singleton {
       },
       "network.events24h": {
         title: "Outbound events",
-        body: "Connections in the last day that matched no rule.\n\nIn observe mode this is deliberately not applicable: the catch-all rule matches everything, so nothing is ever unmatched and the count would be a structural zero rather than a quiet day. The console says so instead of showing a 0 you might read as 'nothing talked to the network'.\n\nIn prompt mode it becomes meaningful again, as a proxy for how much unattributed outbound traffic this machine generates."
+        body: "Connections in the last day that matched no rule.\n\nIn observe mode this is deliberately not applicable: the catch-all rule matches everything, so nothing is ever unmatched and the count would be a structural zero rather than a quiet day. The app says so instead of showing a 0 you might read as 'nothing talked to the network'.\n\nIn prompt mode it becomes meaningful again, as a proxy for how much unattributed outbound traffic this machine generates."
       },
 
       // ---------------------------------------------------------------- firewall ----
@@ -163,7 +163,7 @@ Singleton {
       },
       "audit.readable": {
         title: "Log access",
-        body: "The recorder writes as its own unprivileged user. The operator account is granted read access declaratively so this console can show you the log without asking for a password.\n\nThis gives away nothing that was protected. On this machine rebuilding the system needs no password, so the user account is already equivalent to root. That trade is on the record in the endpoint plan."
+        body: "The recorder writes as its own unprivileged user. The operator account is granted read access declaratively so this app can show you the log without asking for a password.\n\nThis gives away nothing that was protected. On this machine rebuilding the system needs no password, so the user account is already equivalent to root. That trade is on the record in the endpoint plan."
       },
       "audit.flagged": {
         title: "Flagged events",

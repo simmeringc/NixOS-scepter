@@ -13,9 +13,9 @@ not have them. What would survive a rewrite in another toolkit is §1, §6, §7 
 nothing else here.
 
 There are three applications. **Airlock**
-(`modules/features/security/airlock/console/`) owns the security posture. **NixOS Manager**
-(`modules/features/base/nixos-manager/console/`) owns system composition and generations.
-**Workspace Layout** (`modules/features/desktop/niri/workspace-layout/console/`) observes
+(`modules/features/security/airlock/app/`) owns the security posture. **NixOS Manager**
+(`modules/features/base/nixos-manager/app/`) owns system composition and generations.
+**Workspace Layout** (`modules/features/desktop/niri/workspace-layout/app/`) observes
 and restores window layouts. They are separate programs with separate processes, separate
 CLIs and separate windows. They look like siblings because they follow this document, not
 because they share code.

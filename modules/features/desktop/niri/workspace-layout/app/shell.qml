@@ -23,8 +23,8 @@ ShellRoot {
 
     // Closing the window ends the process. Quickshell does NOT do this for you: the
     // instance keeps running with no window (verified live — after a close,
-    // `qs -c wslayout-console list` still reported the pid). That zombie is worse than
-    // untidy: `wslayout gui` asks that same registry whether a console is open, so it
+    // `qs -c wslayout list` still reported the pid). That zombie is worse than
+    // untidy: `wslayout gui` asks that same registry whether an app is open, so it
     // would report "already running" and raise nothing, and the app would appear to
     // stop launching.
     //

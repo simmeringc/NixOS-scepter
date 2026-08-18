@@ -17,7 +17,7 @@
 # subsystems/recovery/2026-08-16_session-recovery-plan.md.
 #
 # The manual half stays on and is what the redesign builds from: the wslayout CLI, the
-# console, the desktop entry, and the preset directory. Capture and restore by hand work
+# app, the desktop entry, and the preset directory. Capture and restore by hand work
 # exactly as before; nothing runs on its own.
 #
 # All three share one capture format and one restore path; the last two are the same
@@ -32,14 +32,14 @@
 #   - wslayout (wslayout.sh), the CLI. Builds the layout model from niri's IPC and
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
-#   - console/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
+#   - app/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
 #     the full map, proportionally drawn, plus preset management.
 #
 # DELIBERATELY NOT a bar widget. An earlier cut shipped a Noctalia plugin with a live
 # mini-map of the focused lane; it was dropped on request. This is a tool you open when
 # you want it and close when you are done, not ambient status, so it earns a window and
 # a desktop entry and nothing on the bar. Closing the window ends the process
-# (console/shell.qml explains why that needs saying out loud) — nothing lingers between
+# (app/shell.qml explains why that needs saying out loud) — nothing lingers between
 # uses.
 #
 # Why niri's IPC rather than Noctalia's CompositorService: only niri reports
@@ -50,14 +50,14 @@
 # was alive, and anything unmatched is reported rather than faked. It restores the
 # ARRANGEMENT, not application state.
 #
-# Packaging mirrors airlock/: the CLI is a writeShellApplication and the console is a
+# Packaging mirrors airlock/: the CLI is a writeShellApplication and the app is a
 # whole-dir out-of-store symlink (nothing writes into a quickshell config dir, so
 # per-file links would buy nothing; README.md §6.3). QML and shell edits go live
 # without a rebuild.
 #
 # Gated to niri and merged into flake.modules.homeManager.niri, the same call
 # backup-status makes: the tool itself is part of the niri desktop rather than a feature
-# to turn on, so the CLI, console, desktop entry and presets carry no option and follow
+# to turn on, so the CLI, app, desktop entry and presets carry no option and follow
 # the environment. Only the three units that run on their own take one, because a thing
 # that acts while nobody is watching needs a switch a host can find. The osConfig reads
 # use an `or` default for the standalone Home Manager path (README.md §5.4).
@@ -71,7 +71,7 @@
       options.my.desktop.niri.sessionRecovery.enable = lib.mkEnableOption ''
         the automatic half of the workspace layout tool: the two-minute session snapshot,
         the login restore, and the closed-window tracker behind Mod+Shift+T. Off leaves the
-        wslayout CLI, console and presets entirely alone
+        wslayout CLI, app and presets entirely alone
       '';
     };
 
@@ -91,7 +91,7 @@
       recoveryOn = osConfig.my.desktop.niri.sessionRecovery.enable or false;
 
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
-      consoleSrc = "${featureSrc}/console";
+      appSrc = "${featureSrc}/app";
       presetsSrc = "${featureSrc}/presets";
 
       wslayout = pkgs.writeShellApplication {
@@ -114,12 +114,12 @@
           pkgs.quickshell # `qs`, which `wslayout gui` execs
         ];
 
-        # The console. Whole-dir out-of-store symlink: nothing writes into a quickshell
+        # The app. Whole-dir out-of-store symlink: nothing writes into a quickshell
         # config dir, so per-file links would buy nothing (the per-FILE rule exists for
         # Noctalia plugin dirs, which this is not). QML edits go live on next launch,
         # no rebuild.
-        xdg.configFile."quickshell/wslayout-console".source =
-          config.lib.file.mkOutOfStoreSymlink consoleSrc;
+        xdg.configFile."quickshell/wslayout".source =
+          config.lib.file.mkOutOfStoreSymlink appSrc;
 
         # Saved presets are AUTHORED CONFIG, not app state (README.md §6.3), so they
         # live in the repo and `wslayout capture` writes straight into the working

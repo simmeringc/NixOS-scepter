@@ -249,7 +249,7 @@ Flickable {
             label: modelData + " days"
             onClicked: Modals.confirm({
               title: "Set the trusted wait to " + modelData + " days",
-              body: "This is a real configuration change, not a console setting. A terminal opens, shows you the one-line diff against your host configuration, asks to confirm, rebuilds the system, then commits and pushes.\n\nShorter means fresher software and less time for the world to catch a bad release. Longer means the opposite.",
+              body: "This is a real configuration change, not an app setting. A terminal opens, shows you the one-line diff against your host configuration, asks to confirm, rebuilds the system, then commits and pushes.\n\nShorter means fresher software and less time for the world to catch a bad release. Longer means the opposite.",
               detail: "airlock config set quarantine.trustedDays " + modelData,
               actionLabel: "Open the change",
               run: () => Store.term("airlock config set quarantine.trustedDays " + modelData)

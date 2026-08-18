@@ -431,7 +431,7 @@ Design points that are not obvious from the verb list:
   overkill for a single download, and without a light path the habit reverts to
   dropping files in `~/Downloads`. `quick` runs the same buckets and scanners on one
   path, synchronously, in seconds.
-- **Airlock page.** An `Ingest` entry in the existing sidebar (`console/shell.qml`
+- **Airlock page.** An `Ingest` entry in the existing sidebar (`app/shell.qml`
   `pages`, between Updates and Events), reading `airlock ingest status --json` on the
   established timer: batches with state and progress, clusters grouped by finding
   class with the agent verdict, and the actions, with promote confirmed in a ghostty

@@ -343,7 +343,7 @@ up as the disagreement it is. What landed:
   usbguard.mode, quarantine.trustedDays — each one declarative line in the host
   config, edited with the diff on screen, tty confirm, switch-before-commit so a
   broken eval never lands, then commit + push), `gui` (launches the window).
-- **The application** (console/ beside the module): a standalone Quickshell window —
+- **The application** (app/ beside the module): a standalone Quickshell window —
   sidebar of surfaces with live health dots, one page per surface, all data from
   `overview`/`events` on a 30s timer, all actions spawning the same CLI (gated ones
   in a ghostty tty; the face-not-brain rule is unchanged). Themed live from
@@ -390,7 +390,7 @@ up as the disagreement it is. What landed:
    /dev/video* open never touches the PipeWire graph).
 5. **`airlock gui` was not idempotent** — a second launch gave a second window with no
    way to tell them apart. Now raises the existing one, using Quickshell's own
-   instance registry (`qs -c airlock-console list`); a `pgrep -f` also matches any
+   instance registry (`qs -c airlock list`); a `pgrep -f` also matches any
    shell that merely mentions the command line, including the check itself.
 6. **One malformed collector blanked the whole window**, because every section fed a
    single `jq --argjson` and an empty argument aborts the assembly. Sections now fall
@@ -409,7 +409,7 @@ slow page.
   and the section that actually has to be read (the recipe diff) sits a thousand
   lines down. It is now split on its own headings into a navigable reader, rendering
   only the selected section, with the terminal still one button away.
-- **An explanation on every surface.** `console/Docs.qml` holds every piece of copy,
+- **An explanation on every surface.** `app/Docs.qml` holds every piece of copy,
   reached by an info dot next to the thing it explains, on card headers and on the
   individual rows that use jargon (quarantine, expedite, agent verdict, the
   advisories delta, the USB ladder, log-only versus prompt, declared versus

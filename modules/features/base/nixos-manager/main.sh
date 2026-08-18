@@ -7,7 +7,7 @@ nixos-manager: what this system is made of, and where it has been
   (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md)
 
 read:
-  nixos-manager overview [--json]         the rollup the console's first page renders
+  nixos-manager overview [--json]         the rollup the app's first page renders
   nixos-manager generations [--json] [--sizes] [--limit N]
                                           every generation, newest first. * is the boot
                                           default, b is what you are running right now.

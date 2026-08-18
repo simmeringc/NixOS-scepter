@@ -6,7 +6,7 @@
   "author": "simmeringc",
   "license": "MIT",
   "repository": "https://github.com/simmeringc/NixOS-scepter",
-  "description": "Bar-level health for the backup layer: last-run age and result for each restic job. Click opens the Airlock console.",
+  "description": "Bar-level health for the backup layer: last-run age and result for each restic job. Click opens Airlock.",
   "tags": [
     "System"
   ],

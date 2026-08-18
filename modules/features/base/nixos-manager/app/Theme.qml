@@ -4,7 +4,7 @@
 // unstyled. Re-read on a slow timer: schemes change rarely and a 60s lag on a recolor is
 // invisible.
 //
-// This file is a deliberate near-copy of the Airlock console's Theme.qml. Per
+// This file is a deliberate near-copy of Airlock's Theme.qml. Per
 // subsystems/app-design/quickshell/style-guide.md §11 the two applications share a vocabulary and
 // not a library: token names and the scale MUST NOT diverge, because that is what makes the
 // two windows read as one system, but neither app may import from the other.
@@ -57,7 +57,7 @@ Singleton {
 
   // Bytes are the native unit of everything on the Store page, and a number nobody can
   // read is worse than no number. Lives on Theme rather than in each page so the two
-  // consoles format sizes identically.
+  // apps format sizes identically.
   function bytes(n) {
     if (n === null || n === undefined)
       return "?";

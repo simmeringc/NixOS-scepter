@@ -1,6 +1,6 @@
 // Modal stack. A stack rather than a single slot so an explanation can be opened from
 // inside the report viewer or a confirmation without destroying what is underneath;
-// Escape peels one layer at a time and only quits the console once nothing is open.
+// Escape peels one layer at a time and only quits the app once nothing is open.
 pragma Singleton
 import Quickshell
 
@@ -43,7 +43,7 @@ Singleton {
     });
   }
 
-  // A gate in front of anything that changes the machine. The console never enforces:
+  // A gate in front of anything that changes the machine. The app never enforces:
   // the command it launches asks again in its own terminal. This exists so you know
   // what is about to happen before a terminal appears, which the bare buttons did not
   // tell you.
