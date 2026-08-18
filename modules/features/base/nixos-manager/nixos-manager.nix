@@ -97,6 +97,24 @@
       config = lib.mkIf cfg.enable {
         environment.systemPackages = [ nixos-manager ];
 
+        # Capture what this generation was built from, at every switch AND every boot (both
+        # run activation). Without this a generation is only a git rev baked into an
+        # immutable store path, and rewriting any commit message orphans it permanently:
+        # see the long note above cmd_record_subjects for why a tag is the wrong answer.
+        #
+        # Cannot fail a switch: recording a commit subject is a nicety, and a rebuild that
+        # died over one would be a real outage caused by a cosmetic feature. But it SAYS SO
+        # when it fails rather than going quiet: the first version sent both streams to
+        # /dev/null and a silent failure (git refusing the user-owned repo to root) looked
+        # exactly like success for a whole switch cycle.
+        system.activationScripts.nixosManagerSubjects = {
+          deps = [ "var" ]; # /var/lib has to exist before we write into it
+          text = ''
+            ${nixos-manager}/bin/nixos-manager record-subjects >/dev/null \
+              || echo "nixos-manager: record-subjects failed; generation subjects not captured" >&2
+          '';
+        };
+
         # Declared truth for the CLI, rendered from the options above so the tool and the
         # configuration cannot disagree. Same shape as /etc/airlock/config.json.
         environment.etc."nixos-manager/config.json".text = builtins.toJSON {

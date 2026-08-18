@@ -31,6 +31,9 @@ look up:
 
   nixos-manager gui                       open the NixOS Manager window
   nixos-manager barstate [--live-only]    one line for the bar capsule; see the function
+  nixos-manager record-subjects           (root) capture what each generation was built
+                                          from, so a history rewrite cannot orphan it.
+                                          Runs itself at every switch and every boot.
 
 Updating the flake lock is NOT here. That is Airlock's, which puts a candidate branch, a
 CVE scan and a quarantine clock in front of it: `airlock pull`, then `airlock apply`.
@@ -52,6 +55,7 @@ case "${1:-}" in
   tree) shift; cmd_tree "$@" ;;
   gui) shift; cmd_gui "$@" ;;
   barstate) shift; cmd_barstate "$@" ;;
+  record-subjects) shift; cmd_record_subjects "$@" ;;
   -h | --help | help | "") usage ;;
   *) usage; die "unknown command: $1" ;;
 esac

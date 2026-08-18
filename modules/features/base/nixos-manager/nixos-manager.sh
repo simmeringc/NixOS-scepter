@@ -22,6 +22,10 @@
 PROFILES=/nix/var/nix/profiles
 SYSTEM_PROFILE="$PROFILES/system"
 CONFIG=/etc/nixos-manager/config.json
+# Durable rev -> subject record. Machine state, deliberately NOT in the repo: it describes
+# this machine's generations, so a re-clone must not change what they say. See
+# cmd_record_subjects for why it exists at all.
+SUBJECTS=/var/lib/nixos-manager/subjects.tsv
 
 die() {
   echo "nixos-manager: $*" >&2
@@ -51,7 +55,8 @@ flake_path() { cfg flake "$HOME/nixos"; }
 #   kernel                      <gen>/kernel symlink target, batched into one find
 #   revision                    embedded in <gen>/sw/bin/nixos-version by
 #                               system.configurationRevision (base/generations.nix)
-#   subject                     that revision joined against one `git log` of the flake repo
+#   subject                     that revision, from the durable record first (see
+#                               cmd_record_subjects) and one `git log` of the flake second
 #   size                        --sizes only; see the cost note in the header
 #
 # A generation whose store path was collected has no label, no kernel and no revision. It
@@ -59,7 +64,7 @@ flake_path() { cfg flake "$HOME/nixos"; }
 # boot is precisely the row you want to see.
 gens_json() {
   local want_sizes="${1:-false}"
-  local cur curnum booted links labels kernels revs subjects_file sizes flake
+  local cur curnum booted links labels kernels revs subjects_file recorded_file sizes flake
 
   cur="$(readlink "$SYSTEM_PROFILE" 2>/dev/null || true)"   # system-<N>-link
   curnum="${cur#system-}"
@@ -82,8 +87,10 @@ gens_json() {
     sed -E "s|^$PROFILES/system-([0-9]+)-link/sw/bin/nixos-version:configurationRevision\":\"([^\"]*)\"\$|\1\t\2|" || true)"
 
   # The whole repo history in one call, --all so a generation built on an Airlock candidate
-  # branch, or on a history since rewritten and kept alive under an archive/* tag, still
-  # resolves. 660 commits cost 7ms; the per-generation shape costs 338 forks.
+  # branch still resolves. 660 commits cost 7ms; the per-generation shape costs 338 forks.
+  #
+  # This is the FALLBACK, not the source of truth. $SUBJECTS answers first (see
+  # cmd_record_subjects); git only fills in revs that were never recorded.
   #
   # Written to a file and read back with --rawfile, NOT passed as --arg. Linux caps a single
   # argv entry at MAX_ARG_STRLEN (128 KiB) no matter how high ARG_MAX is, and this string is
@@ -94,6 +101,9 @@ gens_json() {
   subjects_file="$(mktemp)"
   trap 'rm -f "$subjects_file"' RETURN
   git -C "$flake" log --all --format='%H%x09%s' >"$subjects_file" 2>/dev/null || true
+
+  recorded_file="$SUBJECTS"
+  [ -f "$recorded_file" ] || recorded_file=/dev/null
 
   sizes=""
   if [ "$want_sizes" = true ]; then
@@ -106,6 +116,7 @@ gens_json() {
     --arg kernels "$kernels" \
     --arg revs "$revs" \
     --rawfile subjects "$subjects_file" \
+    --rawfile recorded "$recorded_file" \
     --arg sizes "$sizes" \
     --arg curnum "$curnum" \
     --arg booted "$booted" '
@@ -116,6 +127,7 @@ gens_json() {
     lookup($kernels)  as $K |
     lookup($revs)     as $R |
     lookup($subjects) as $S |
+    lookup($recorded) as $Rec |
     lookup($sizes)    as $Z |
     { generations:
       ( [ rows($links)[]
@@ -133,7 +145,9 @@ gens_json() {
               # list says so rather than implying the commit describes it.
               rev:     (if $rev == "" then null else $bare end),
               dirty:   ($rev | endswith("-dirty")),
-              subject: (if $bare == "" then null else ($S[$bare] // null) end),
+              # Record first, git second: git is fresher where it still has the commit,
+              # and the record covers every rev git can no longer resolve at all.
+              subject: (if $bare == "" then null else (($Rec + $S)[$bare] // null) end),
               size:    (if ($Z[$r[1]] // "") == "" then null else ($Z[$r[1]] | tonumber) end),
               # No label means the store path is gone: nothing under it can be read.
               exists:  (($L[$r[0]] // null) != null),
@@ -141,6 +155,68 @@ gens_json() {
               booted:  ($booted != "" and $r[1] == $booted)
             } ]
         | sort_by(-.number) ) }'
+}
+
+# Record what each generation was built from, so a history rewrite cannot orphan it.
+#
+# THE PROBLEM. system.configurationRevision bakes a git rev into <gen>/sw/bin/nixos-version,
+# which is an immutable store path. That makes every generation a POINTER INTO MUTABLE
+# HISTORY. Rewrite one commit message and every rev from that point on dangles, the git join
+# above finds nothing, and the whole list degrades to "(no commit recorded)". The store path
+# cannot be edited to fix it, ever.
+#
+# WHY NOT A TAG. Keeping the pre-rewrite commits reachable under an archive tag does work,
+# and it is what this machine did first. It is a bad trade: the tag is local-only, so the
+# thing it protects dies on a re-clone; it inflates `git log --all` for every reader forever
+# (that is what blew the MAX_ARG_STRLEN cap above); it needs a new name per rewrite or
+# `git tag -f` silently destroys the mapping; and it pins a duplicate copy of history
+# against GC. All of that to keep a pointer valid.
+#
+# THE FIX. Denormalize once. The subject is the thing anyone actually reads, and git is only
+# the lookup table, so store the answer instead of the pointer. After a rev is recorded here
+# nothing has to resolve, history can be rewritten freely, and the tags can be deleted.
+#
+# WHERE IT LIVES. /var/lib, not the repo. This describes THIS MACHINE's generations, so
+# re-cloning the flake must not change what they say. Same shape as Disk Manager's health
+# JSON: root writes it, the unprivileged app reads it.
+#
+# Sweeps every generation rather than only the newest, which makes it self-healing: a
+# generation missed once is picked up on the next switch or boot, for as long as its commit
+# still resolves. That window is the one real limit: a generation built and then orphaned by
+# a rewrite before this ever ran cannot be recovered.
+cmd_record_subjects() {
+  [ "$(id -u)" = 0 ] || die "record-subjects writes $SUBJECTS and needs root"
+  local flake tmp want known missing rev subj new=0
+
+  flake="$(flake_path)"
+  mkdir -p "$(dirname "$SUBJECTS")"
+  tmp="$(mktemp)"
+  trap 'rm -f "$tmp"' RETURN
+  : >"$tmp"
+  if [ -f "$SUBJECTS" ]; then cat "$SUBJECTS" >"$tmp"; fi
+
+  # Every rev any generation claims, dirty suffix stripped: the commit is the same either
+  # way, and the dirty flag is carried separately on the row.
+  want="$(grep -a -o -h 'configurationRevision":"[^"]*"' \
+            "$PROFILES"/system-*-link/sw/bin/nixos-version 2>/dev/null |
+          sed -E 's/.*:"([^"]*)"$/\1/; s/-dirty$//' | sort -u || true)"
+  known="$(cut -f1 "$tmp" | sort -u)"
+  missing="$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$known"))"
+
+  # safe.directory is required, not defensive: this runs as root from activation against a
+  # repo owned by simmeringc, and git has refused that since 2.35.2 as "dubious ownership".
+  # Without it every lookup below fails and the sweep records nothing at all.
+  while read -r rev; do
+    [ -n "$rev" ] || continue
+    subj="$(git -C "$flake" -c safe.directory="$flake" log -1 --format=%s "${rev}^{commit}" 2>/dev/null)" || continue
+    [ -n "$subj" ] || continue
+    printf '%s\t%s\n' "$rev" "$subj" >>"$tmp"
+    new=$((new + 1))
+  done <<<"$missing"
+
+  sort -o "$tmp" "$tmp"
+  install -m 0644 "$tmp" "$SUBJECTS"
+  printf 'recorded %d new, %d total in %s\n' "$new" "$(wc -l <"$SUBJECTS")" "$SUBJECTS"
 }
 
 cmd_generations() {
