@@ -214,7 +214,10 @@ binds {
 
     // #"Windows"
 
-    Mod+W       { close-window; }
+    // Close window on Q, macOS Cmd+Q adjacent (moved off W 2026-08-18), which lines the
+    // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the desktop, Hyper+Q the
+    // lane. Mod+W is free.
+    Mod+Q       { close-window; }
     // Mod+Shift+T (reopen the last closed window) was removed 2026-08-16 along with the
     // wslayout-track service that fed it (my.desktop.niri.sessionRecovery.enable = false).
     // Without the tracker running, the undo stack still on disk is from before the last

@@ -144,7 +144,7 @@
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
       # The ONLY binds niri keeps while a fullscreen window is focused. Everything else in
-      # config.kdl is dropped, so Mod+W cannot close the app and Mod+arrows cannot tile it.
+      # config.kdl is dropped, so Mod+Q cannot close the app and Mod+arrows cannot tile it.
       #
       # EVERY BIND HERE CARRIES allow-inhibiting=false, and that is the precedence guarantee:
       # niri always handles these itself and never passes them to the window, even when the

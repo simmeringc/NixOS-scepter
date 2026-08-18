@@ -13,7 +13,7 @@ Three jobs, each keyed off its own view of that state, because they have very di
 costs and very different right answers around transient events:
 
   1. Compositor binds, keyed off `focused_sealed`. niri is switched to a generated config whose
-     binds are cut down to the exits, dictation and media keys, so Mod+W cannot close the app
+     binds are cut down to the exits, dictation and media keys, so Mod+Q cannot close the app
      and Mod+arrows cannot tile it. The overview counts as leaving, because the desktop's own
      keys have to work there. Cheap (~15ms), so it follows state immediately.
 
