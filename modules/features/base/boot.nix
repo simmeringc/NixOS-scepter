@@ -6,26 +6,33 @@
     boot.loader.efi.canTouchEfiVariables = true;
 
     # The firmware hands systemd-boot a 3840x2160 text console drawn with a fixed
-    # 8x16 bitmap font, roughly 480x135 characters and microscopic on the LG. The
-    # font belongs to the firmware, so the only lever is the console mode, and UEFI
-    # only fixes the first three: 0 is 80x25, 1 is 80x50, 2 is the firmware's first
-    # non-standard mode (100x31 on most boards). Modes above 2 are board-specific
-    # and the NixOS option will not accept them anyway.
+    # bitmap font, hundreds of characters wide and microscopic on the LG. The font
+    # belongs to the firmware, so the only lever is the console mode, and UEFI only
+    # fixes the first two: 0 is 80x25, 1 is 80x50, and 2 onwards is whatever the OEM
+    # put there. The NixOS option takes 0, 1, 2, a SteamDeck-specific 5, and the
+    # keywords, so a board-specific mode above 2 cannot be named here at all.
     #
-    # "0" was the first fix and overshot. 80x25 drops the GOP to 640x480, the panel
-    # upscales that 6x, and the result is enormous, soft glyphs on 25 rows. "2" is
-    # the middle: a less-upscaled mode, smaller glyphs, ~31 rows, and ~100 columns,
-    # which matters because a menu line reads "NixOS (Generation 371 NixOS Zokor
-    # <label> (Linux 6.18.42), built on ...)" and is truncated at the console width.
+    # "0" was the first fix and overshot: 80x25 makes the firmware drop the GOP to
+    # something like 640x480, the panel scales it back up, and the result is
+    # enormous soft glyphs on 25 rows. "2" should be the middle: less upscaling,
+    # smaller glyphs, and more columns, which matters because a menu line reads
+    # "NixOS (Generation 371 NixOS Zokor <label> (Linux 6.18.42), built on ...)" and
+    # is cut at the console width. On AMI Aptio (this board is an MSI PRO B850-P
+    # WIFI) mode 2 is usually 100x31, but that is an expectation, not a promise.
     #
-    # If this board's mode 2 is another dense high-res mode, fall back to "1": 80x50
-    # is guaranteed and still halves the glyph height of "0". Do not use "auto" --
-    # its heuristic keeps the current mode whenever the text viewport covers more
-    # than a tenth of the screen, which a full-screen 4K text console always does,
-    # so it is a no-op on exactly this problem. To survey what the firmware really
-    # offers, press "r" at the boot menu to cycle modes live; that choice persists
-    # in the LoaderConfigConsoleMode EFI variable and overrides this setting until
-    # "R" resets it.
+    # Nothing here self-corrects. If the board has no mode 2, sd-boot's retry wraps
+    # to mode 0 and the giant font is back; if mode 2 is another dense high-res
+    # mode, the text is small again. Either way the fix is a manual edit to "1",
+    # which is 80x50, always exists, and still halves mode 0's glyph height. Do not
+    # use "auto": its heuristic keeps the current mode whenever the text viewport
+    # covers more than a tenth of the screen, which a full-screen 4K text console
+    # always does, so it is a no-op on exactly this problem.
+    #
+    # To survey what this firmware really offers without rebuilding, press "r" at
+    # the boot menu. It cycles the supported modes live and prints "Console mode
+    # changed to N". That choice is written to the LoaderConfigConsoleMode EFI
+    # variable when the menu exits, and from then on it overrides this setting --
+    # this line stops being the truth until "R" clears the variable again.
     boot.loader.systemd-boot.consoleMode = "2";
 
     # Every system generation is a menu entry, and there are 371 of them. 10 was too
