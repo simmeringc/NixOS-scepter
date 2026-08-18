@@ -582,6 +582,11 @@ Item {
     return name !== "" && Object.prototype.hasOwnProperty.call(sc, name);
   }
 
+  // Marked lanes absent from the last pass's model: the strike list behind the two-pass
+  // drop in the scaffold sweep (reconcile). In-memory on purpose — the marks themselves
+  // persist, this only paces how fast a mark may follow a vanished lane out.
+  property var scaffoldMissed: ({})
+
   function reconcile() {
     if (switching)
       return;
@@ -655,6 +660,14 @@ Item {
     // hand, so the exemption cannot turn into "empty lanes are forever". Marks for lanes
     // that no longer exist go too — you closed the lane, which is the deliberate way to
     // say you did not want it.
+    //
+    // A missing lane needs TWO consecutive passes to lose its mark. The pass right after
+    // the restore batch settles can read a model the event stream has not fully caught
+    // up with, and dropping the mark on that snapshot hands the lane to the culls the
+    // moment it does appear — the restore silently undone 150ms after it ran. One
+    // in-memory strike tells a lane that is really gone (closed by hand while still
+    // empty) from one that is merely not visible yet; a shell restart clears the
+    // strikes, which only ever delays a drop by a pass.
     var sc = cfg().scaffold || ({});
     const marked = Object.keys(sc);
     var scDirty = false;
@@ -666,9 +679,20 @@ Item {
           if (allWs[sw].name === marked[sk])
             held = allWs[sw];
         }
-        if (held === null || held.isOccupied) {
+        if (held !== null && held.isOccupied) {
           delete sc[marked[sk]];
+          delete scaffoldMissed[marked[sk]];
           scDirty = true;
+        } else if (held === null) {
+          if (scaffoldMissed[marked[sk]]) {
+            delete sc[marked[sk]];
+            delete scaffoldMissed[marked[sk]];
+            scDirty = true;
+          } else {
+            scaffoldMissed[marked[sk]] = true;
+          }
+        } else {
+          delete scaffoldMissed[marked[sk]];
         }
       }
     }

@@ -78,9 +78,14 @@ So the restore writes a `scaffold` set (lane name → true) and four sites skip 
 | `addDesktop` | the same, on the leave path |
 
 A lane leaves the set the moment it holds a window, and from then on it evaporates like any
-other. Marks for lanes that no longer exist are dropped on the same pass, so closing a lane
-(`Hyper+Q`) is still how you say you did not want it. Only lanes the plugin named
-(`desk:<label>·<k>`) need the exemption; a lane you named yourself already survived empty.
+other. Marks for lanes that no longer exist go too, so closing a lane (`Hyper+Q`) is still
+how you say you did not want it — but a *missing* lane needs **two consecutive passes** to
+lose its mark (added later the same day). The pass right after the restore batch settles
+can read a model the event stream has not caught up with; dropping the mark on that
+snapshot hands the lane to the culls the moment it does appear, and the restore is silently
+undone 150ms after it ran. One in-memory strike separates really-gone from
+not-visible-yet. Only lanes the plugin named (`desk:<label>·<k>`) need the exemption; a
+lane you named yourself already survived empty.
 
 `removeDesktop` had to change with it. Its "must be empty" guard counted **lanes**, so a
 desktop restored with three empty ones could no longer be removed at all, and the
