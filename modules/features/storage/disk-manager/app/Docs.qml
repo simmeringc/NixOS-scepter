@@ -8,8 +8,10 @@
 // sees, so a brace in a leading comment makes it read the pragma as being inside the object
 // and register this file as an ordinary component instead. There is no error: the type
 // resolves with none of its properties, every InfoDot silently finds nothing, and the whole
-// app quietly loses its explanations. This header said "topic -> {title, body}" when it was
-// written and hit exactly that. See style-guide.md §12.
+// app quietly loses its explanations. This header described the topic shape using literal
+// braces when it was written and hit exactly that, so the shape is spelled out in words
+// here instead: a topic key maps to a title and a body. Do not quote the punctuation you
+// are warning about. See style-guide.md §12.
 //
 // Bodies are PLAIN PROSE, NOT MARKDOWN. Blank lines separate paragraphs. Written the way
 // you would explain it out loud, including the trade-off and the reason, because an

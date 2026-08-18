@@ -324,6 +324,21 @@ inside the object and register the file as an ordinary component. There is no er
 type resolves to something with none of its properties and every binding against it fails at
 runtime. Cost: one hour, 2026-08-09.
 
+**This trap is most often reintroduced by the comment warning about it.** Disk Manager's
+`Docs.qml` hit it a second time on 2026-08-17, in a header that explained the trap and then
+quoted the offending shape verbatim — one pair of braces inside the sentence describing what
+not to write. `Docs.topics` was undefined, so every `InfoDot` in the application evaluated
+`visible` to false and all twenty explanations were unreachable. No error, no warning at
+startup beyond four `TypeError` lines that read as a harmless race. **Describe the shape in
+words; never quote the punctuation.** Regression check, cheap enough to run on every app:
+
+```sh
+for f in $(grep -rl '^pragma Singleton' --include='*.qml' modules/); do
+  r=$(grep -n '^pragma Singleton' "$f" | head -1 | cut -d: -f1)
+  awk -v R="$r" 'NR<R && /\{/ {print FILENAME": brace above pragma at line "NR}' "$f"
+done
+```
+
 **Closing the window does not end the process.** Quickshell leaves the instance running with
 no window when you click the titlebar X. Because `<tool> gui` asks Quickshell's instance
 registry whether a window is open, the next launch reports "already running" and raises
