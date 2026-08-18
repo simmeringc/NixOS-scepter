@@ -1,4 +1,4 @@
-# The media vault: the 4 TB WD Blue as LUKS2 + btrfs, mounted at /vault.
+# The media vault: the 4 TB WD Blue as LUKS2 + btrfs, mounted at /mnt/hdd-1.
 #
 # Design, hardware constraints and phasing: subsystems/backups/2026-08-16_media-vault-plan.md.
 # This module is that plan's M2. M1 (the destructive format) was done by hand on 2026-08-17
@@ -17,12 +17,13 @@
 # Written down because the option name is a trap for exactly this use case. The right shape
 # is a crypttab entry plus a plain fileSystems entry, which is what is below.
 #
-# THE DEVICE-MAPPER NAME IS `vault`, NOT `hdd-1`, AND THAT IS DELIBERATE. systemd escapes a
-# dash in an instance name, so a mapper called `hdd-1` produces the unit
-# `systemd-cryptsetup@hdd\x2d1.service`, and that escape then has to survive being written
-# into fstab and parsed back out by systemd-fstab-generator. The mapper name is invisible
-# plumbing; the name the operator actually sees is the FILESYSTEM LABEL, which is `hdd-1`
-# and appears in Dolphin's sidebar. Do not "fix" this to match.
+# THE DEVICE-MAPPER NAME IS `hdd1`, WITHOUT THE DASH, AND THAT IS DELIBERATE. Everything
+# else about this disk is `hdd-1`: the filesystem label, the mount point, the bucket. This
+# one name cannot be, because systemd escapes a dash in an instance name, so a mapper called
+# `hdd-1` produces the unit `systemd-cryptsetup@hdd\x2d1.service`, and that escape then has
+# to survive being written into fstab and parsed back out by systemd-fstab-generator. Do not
+# "fix" this to match the others; the mismatch is load-bearing and it is explained again at
+# the option and in /mnt/ssd-1.txt.
 #
 # EVERYTHING REFERENCES UUIDs, NEVER /dev/sda. Kernel names are enumeration order, and
 # /dev/sdb is a removable disk. This one matters more here than anywhere else in the config.
@@ -38,25 +39,30 @@
       cfg = config.my.services.mediaVault;
       unit = "systemd-cryptsetup@${cfg.mapperName}.service";
 
-      # A note left where the question gets asked. /mnt holds one entry and the SSD is
-      # absent from it, which reads as an omission unless you already know that / IS the
-      # SSD's mount point. Rather than a /mnt/ssd-1 -> / symlink to make the pair look
-      # symmetrical, the asymmetry is explained in place. Cheaper, and it answers the
-      # question rather than papering over it.
-      mntReadme = pkgs.writeText "mnt-README.txt" ''
-        What is in here, and what is not
-        ================================
+      # Named ssd-1.txt so it sits beside hdd-1 in /mnt and the directory shows one entry
+      # per drive. The extension is the tell: hdd-1 is a drive you can walk into, ssd-1.txt
+      # is a note telling you where that drive went.
+      #
+      # This replaced a /mnt/ssd-1 -> / symlink, which would have given the same symmetry
+      # and shown you the same tree again rather than a drive. A file that answers the
+      # question beats a link that re-poses it.
+      mntReadme = pkgs.writeText "mnt-ssd-1.txt" ''
+        ssd-1: this drive is already mounted, at "/"
+        ============================================
 
-        /mnt is where extra drives get attached. Right now there is one:
+        You came looking for the SSD in /mnt and found this file. The SSD is not
+        missing and it is not somewhere else. It is mounted at "/", which is the
+        folder containing the /mnt you are standing in right now.
+
+        /mnt holds the drives that get attached SOMEWHERE. The boot drive is
+        attached at the top, so it has no entry here:
 
             /mnt/hdd-1     WD Blue 4 TB, LUKS2 encrypted, btrfs
-
-        There is deliberately no /mnt/ssd-1. That absence is the thing worth
-        explaining, because it looks like something is missing.
+            /mnt/ssd-1.txt this file
 
 
-        The SSD is already mounted. It is "/".
-        --------------------------------------
+        Why the boot drive gets "/"
+        ---------------------------
 
         Linux has no drive letters. There is ONE tree, and each drive is attached
         to a folder somewhere in it. The boot drive gets the top of the tree:
@@ -73,11 +79,13 @@
         /mnt/hdd-1 occupies zero bytes on the SSD. It is an empty folder the
         kernel redirects to another disk.
 
-        A symlink /mnt/ssd-1 -> / was considered and rejected in favour of this
-        file. It would have worked fine (the apparent infinite loop is harmless:
-        the kernel caps symlink depth at 40, and tools that follow symlinks
-        detect the cycle and stop). It was dropped because clicking it shows you
-        the same tree again rather than showing you a drive.
+        A real symlink, /mnt/ssd-1 -> /, was the other option and is why this
+        file has the name it does. It would have worked: the apparent infinite
+        loop is harmless, because the kernel caps symlink depth at 40, tools do
+        not follow symlinks unless told to, and the ones that do detect the cycle
+        and stop. It was dropped because opening it shows you the same tree
+        again rather than showing you a drive, which re-poses the question
+        instead of answering it.
 
 
         The naming, end to end
@@ -223,7 +231,7 @@
         # tmpfiles must not depend on that ordering.
         systemd.tmpfiles.rules = [
           "d /mnt 0755 root root -"
-          "C+ /mnt/README.txt 0644 root root - ${mntReadme}"
+          "C+ /mnt/ssd-1.txt 0644 root root - ${mntReadme}"
         ];
 
         services.udev.extraRules = ''
