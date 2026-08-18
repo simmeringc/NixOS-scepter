@@ -1,0 +1,23 @@
+{
+  "id": "sc-wslayout",
+  "name": "Workspace Layout",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "simmeringc",
+  "license": "MIT",
+  "repository": "https://github.com/simmeringc/NixOS-scepter",
+  "description": "A way into the Workspace Layout window, plus the shape of the session behind it: desktops, lanes, windows and how many lanes are parked off-screen. The icon brightens while the window is open. Click opens or raises it.",
+  "tags": [
+    "System"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {}
+  }
+}

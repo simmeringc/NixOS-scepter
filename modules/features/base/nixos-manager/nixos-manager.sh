@@ -471,6 +471,59 @@ cmd_tree() {
 # Idempotent, for the reason in style-guide.md §12: closing the window must end the
 # process, and the running check must use Quickshell's own registry rather than pgrep,
 # which matches the shell running the check and makes the app look permanently open.
+# One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
+#
+#   running  total  current  booted  missing  prunable  freePct
+#
+# With --live-only, just `running` on its own line.
+#
+# This exists so the plugin needs NOTHING on its PATH but this binary. A bar plugin runs
+# inside noctalia-shell, a systemd user service, and privacy-indicator.nix writes down why
+# that PATH may not be assumed to hold anything beyond /run/current-system/sw/bin. The
+# earlier cut of the plugin piped `overview --json` into its own jq and so quietly depended
+# on jq being reachable from the bar; jq is in THIS closure, so here it always is. It is
+# also just the house rule: the CLI is the brain and the GUI is a face, so a new surface
+# starts as a subcommand and the widget is written against it.
+#
+# `running` is whether the app window is up, asked of Quickshell's instance registry rather
+# than pgrep for the reason cmd_gui gives. It comes first deliberately: it is the one field
+# that still has a value when the rest cannot be read, so a failed overview emits the
+# liveness bit and then nothing, which the widget reads as "app known, state unknown"
+# instead of throwing the whole line away.
+#
+# -1 for freePct means the store filesystem could not be measured. Everything else defaults
+# to 0, so a partial overview degrades to zeros rather than to an error.
+cmd_barstate() {
+  local running=0
+  if command -v qs >/dev/null 2>&1 &&
+    qs -c nixos-manager list 2>/dev/null | grep -q 'Process ID:'; then
+    running=1
+  fi
+  # --live-only answers just the cheap half. The widget asks for it every ten seconds,
+  # because a window opening is worth noticing promptly, and asks for the whole line only
+  # every ten minutes, because the overview costs ~0.4s and its numbers change when the
+  # system is rebuilt. One subcommand with two shapes rather than two subcommands: the
+  # widget already distinguishes them by field count, and the usage text stays one line.
+  if [ "${1:-}" = "--live-only" ]; then
+    printf '%s\n' "$running"
+    return 0
+  fi
+  printf '%s\t' "$running"
+  # `|| true` twice over: errexit plus pipefail would otherwise make a failed overview
+  # kill the whole command, taking the liveness bit that already printed with it.
+  { cmd_overview --json 2>/dev/null || true; } | jq -r '
+    (.generations // {}) as $g
+    | (.gc // {}) as $c
+    | ([.store[]? | select(.path == "/nix")][0] // {}) as $s
+    | [ ($g.total // 0),
+        ($g.current.number // 0),
+        ($g.booted.number // 0),
+        ($g.missing // 0),
+        ($c.remove // 0),
+        (if (($s.size // 0) > 0) then (100 * $s.avail / $s.size | floor) else -1 end)
+      ] | @tsv' 2>/dev/null || true
+}
+
 cmd_gui() {
   command -v qs >/dev/null 2>&1 ||
     die "quickshell (qs) not on PATH; is my.nixos-management.enable wired and switched?"

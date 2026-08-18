@@ -1,26 +1,51 @@
 # Pin the order of the Noctalia bar's right cluster, reading left to right:
 #
-#   ... | NotificationHistory | Volume | Brightness | ControlCenter | SystemMonitor | Clock
+#   ... | Airlock | Cheatsheet | Launcher | Workspace Layout | NixOS Manager
+#       | NotificationHistory | Volume | Brightness | ControlCenter | SystemMonitor | Clock
 #
-# Read from the clock backwards, that is the statistics tile beside the date, the control
-# center beside that, then display, then volume, then notification history. SystemMonitor
-# is the CPU/memory tile; Brightness is the display control.
+# Two adjacent runs, declared as one list because they touch.
 #
-# Only the TAIL is declared. Everything to the left of NotificationHistory keeps whatever
-# order it has, which is what lets this coexist with the widget modules that place
-# themselves and would otherwise fight a whole-cluster declaration: the privacy dot
-# (security/privacy-indicator/), the backup status and desktops widgets (desktop/niri/),
-# airlock (security/airlock/), and the keybind cheatsheet each prepend only themselves, and
-# the media widget (niri-media.nix) and tray (niri-tray.nix) anchor only themselves beside
-# their left-hand neighbour. None of them is in the run below.
+# The first five are the APPLICATIONS GROUP (2026-08-17). What they have in common is that
+# pressing one starts something: Airlock, Workspace Layout and NixOS Manager each open their
+# own Quickshell window, the cheatsheet opens a popup, and the launcher opens everything
+# else. Three of them are QML applications with no other presence on screen at all, separate
+# processes with no taskbar entry, so the bar is the only place they can be seen or reached,
+# and keeping them in one run means there is a single place a hand goes for them. That is a
+# different job from the status widgets to their left (privacy dot, media, tray, backup,
+# battery), which are read rather than pressed, and from the system controls to their right.
 #
-# Widget PLACEMENT is app-managed everywhere else in this repo — niri-clock.nix declares
+# The six after them are the stock right-side run. Read from the clock backwards: the
+# statistics tile beside the date, the control center beside that, then display, then
+# volume, then notification history. SystemMonitor is the CPU/memory tile; Brightness is the
+# display control.
+#
+# Only this TAIL is declared. Nothing to the left of Airlock is named here, which is what
+# lets this coexist with the widget modules that place themselves and would otherwise fight
+# a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the backup
+# status and desktops widgets (desktop/niri/), the media widget (noctalia-media.nix) and the
+# tray (noctalia-tray.nix). None of them is in the run below.
+#
+# "Not named here" is not the same as "left alone", and it is worth being exact about which.
+# The privacy dot and backup status are POSITIONAL pinners of their own: each requires
+# itself at right[0] and moves there on every login, so the left of the cluster settles as
+# privacy dot, backup status, then whatever else. Dragging either of them in Noctalia's UI
+# is undone at the next login by those modules, not by this one. The media widget and tray
+# anchor only beside their left-hand neighbour. Everything else genuinely keeps the order it
+# has.
+#
+# The five in the group DO each ensure their own PRESENCE, because a module has to make
+# sense read on its own; none of them declares a POSITION any more. Their oneshots are all
+# written to leave an already-correct bar untouched, so nothing here fights them. Battery is
+# not in the run and therefore moves left, landing with the other read-only status widgets,
+# which is where it belonged.
+#
+# Widget PLACEMENT is app-managed everywhere else in this repo — noctalia-clock.nix declares
 # the Clock's settings and deliberately declines to create or move the widget. This module
-# is the exception, scoped to one run of six, because an ORDER is exactly the thing a UI
+# is the exception, scoped to one run of eleven, because an ORDER is exactly the thing a UI
 # drag reshuffles and nothing else records. Each widget's own settings object is carried
 # across untouched (the clock's format, the monitor's metric toggles, volume's
 # middle-click command), so this reorders and never rewrites. A widget that is missing
-# entirely is created as a bare id: the run is declared, so all six exist after this runs.
+# entirely is created as a bare id: the run is declared, so all eleven exist after this runs.
 #
 # Same jq-merge contract as the dock, night light, and clock (README.md §6.3): wait for
 # Noctalia to create the file, exit early when already correct, write through a temp file
@@ -44,6 +69,13 @@
 
       # Left to right. The last entry is the rightmost widget on the bar.
       rightTail = [
+        # The applications group: press one, something opens.
+        "plugin:sc-airlock"
+        "plugin:keybind-cheatsheet"
+        "Launcher"
+        "plugin:sc-wslayout"
+        "plugin:sc-nixos-manager"
+        # The stock system-control run.
         "NotificationHistory"
         "Volume"
         "Brightness"
@@ -126,6 +158,8 @@
               "noctalia-privacy-indicator.service"
               "noctalia-backup-status.service"
               "noctalia-airlock.service"
+              "noctalia-nixos-manager.service"
+              "noctalia-wslayout.service"
               "noctalia-niri-desktops.service"
               "noctalia-cheatsheet.service"
               "noctalia-media.service"

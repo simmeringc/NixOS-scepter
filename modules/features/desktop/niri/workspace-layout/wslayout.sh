@@ -1474,6 +1474,41 @@ cmd_undo() {
 # the command line also matches any shell that merely MENTIONS it, including the one
 # running the check, so the app would look permanently open and never start. (Not
 # theoretical: the same pattern killed this script's own shell during development.)
+# One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
+#
+#   running  desktops  lanes  windows  parked  activeDesktop
+#
+# Same reason nixos-manager grew the same subcommand: a bar plugin runs inside
+# noctalia-shell, a systemd user service, and privacy-indicator.nix writes down why that
+# PATH may not be assumed to hold anything beyond /run/current-system/sw/bin. jq is in THIS
+# closure, so reducing here rather than in the widget means the plugin needs nothing but
+# this binary. It is also the house rule: the CLI is the brain and the GUI is a face.
+#
+# `running` is whether the observer window is up, asked of Quickshell's instance registry
+# rather than pgrep for the reason cmd_gui gives. It comes first deliberately: it is the
+# one field that still has a value when niri is not answering IPC, so live_model dying
+# leaves the liveness bit printed and the rest empty, which the widget reads as "app known,
+# layout unknown" rather than throwing the line away.
+#
+# activeDesktop is last because it is the only free-text field; empty means no desktop is
+# marked active, which is a real state and not an error.
+cmd_barstate() {
+  local running=0
+  if qs -c wslayout list 2>/dev/null | grep -q 'Process ID:'; then
+    running=1
+  fi
+  printf '%s\t' "$running"
+  # `|| true` twice over: errexit plus pipefail would otherwise let a niri that is not
+  # answering kill the whole command, taking the liveness bit that already printed with it.
+  { live_model 2>/dev/null || true; } | jq -r '
+    [ (.stats.desktops // 0),
+      (.stats.lanes // 0),
+      (.stats.windows // 0),
+      (.stats.parked // 0),
+      (([.desktops[]? | select(.active) | .display][0]) // "")
+    ] | @tsv' 2>/dev/null || true
+}
+
 cmd_gui() {
   command -v qs >/dev/null 2>&1 || die "quickshell (qs) not on PATH; is this feature switched in?"
   if qs -c wslayout list 2>/dev/null | grep -q 'Process ID:'; then
@@ -1507,6 +1542,7 @@ wslayout - observe and replay niri workspace layouts
                           [--no-spawn]  place only what is already open
   wslayout delete <name>              remove a saved layout
   wslayout gui                        open the observer window (raises an existing one)
+  wslayout barstate                   one line for the bar capsule; see the function
 
   wslayout session save               snapshot every desktop (a timer does this for you)
   wslayout session restore [--force]  put the snapshot back (login does this for you)
@@ -1555,6 +1591,7 @@ case "${1:-show}" in
   track)   shift; cmd_track "$@" ;;
   undo)    shift; cmd_undo "$@" ;;
   gui)     shift; cmd_gui "$@" ;;
+  barstate) shift; cmd_barstate "$@" ;;
   -h | --help | help) usage ;;
   *) die "unknown command: $1 (try --help)" ;;
 esac

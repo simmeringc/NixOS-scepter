@@ -7,13 +7,19 @@
 # does. Neither application imports from the other. They share a design language written
 # down in subsystems/app-design/quickshell/style-guide.md and nothing else.
 #
-# Three pieces, one concern (folder per README.md §6.2):
+# Four pieces, one concern (folder per README.md §6.2):
 #   - nixos-manager.sh + main.sh, the CLI (beside this file): owns every collector and every
 #     action; the GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
 #     /run/current-system/sw/bin like airlock does, which is what a user unit can reach.
 #   - this module: options, the declared config at /etc/nixos-manager/config.json, and the
 #     weekly nix-index build that makes `nixos-manager locate` answerable.
 #   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
+#   - plugin/, the Noctalia bar capsule: current generation, whether the booted one still
+#     matches it, and whether the app window is open. Same shape as airlock's plugin, and
+#     `sc-`-prefixed for the same reason (plugin ids are a flat global namespace shared
+#     with Noctalia's registry; see privacy-indicator.nix for the incident that taught it).
+#     WHERE the capsule sits on the bar is not decided here: it is one of the five in
+#     niri-bar-order.nix's declared run, so this module only ensures it exists.
 {
   flake.modules.nixos.nixos-manager =
     {
@@ -113,9 +119,80 @@
       # Standard `or false` polarity for the standalone HM path (README.md §5.4).
       enabled = (osConfig.my.nixos-management.enable or false) && osConfig.my.roles.cli;
       onGraphical = osConfig.my.roles.graphical;
+      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
       indexed = osConfig.my.nixos-management.index.enable or false;
 
-      appSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager/app";
+      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager";
+      appSrc = "${featureSrc}/app";
+      pluginSrc = "${featureSrc}/plugin";
+
+      # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
+      # unlike airlock's equivalent this does NOT pin a slot, because the capsule is one of
+      # the five in niri-bar-order.nix's declared run and that module lifts it into place a
+      # moment later. Appending rather than prepending keeps the two writes adjacent, so a
+      # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
+      # writer of these app-managed files (README.md §6.3): wait for Noctalia to create them,
+      # exit early when already correct, write through a temp file, give up quietly.
+      enablePlugin = pkgs.writeShellApplication {
+        name = "noctalia-enable-nixos-manager";
+        runtimeInputs = [
+          pkgs.jq
+          pkgs.coreutils
+        ];
+        text = ''
+          plugins="$HOME/.config/noctalia/plugins.json"
+          settings="$HOME/.config/noctalia/settings.json"
+
+          # 1. Enable the plugin (merge-only; retried because Noctalia writes these files
+          # on first run). Read at shell start, so on a fresh machine the widget may only
+          # render after the first restart, once plugins.json has persisted enabled=true.
+          for _ in $(seq 1 30); do
+            if [ -f "$plugins" ]; then
+              if [ "$(jq -r '.states["sc-nixos-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+                tmp="$(mktemp "$plugins.XXXXXX")"
+                if jq '.states["sc-nixos-manager"] = ((.states["sc-nixos-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                  mv "$tmp" "$plugins"
+                else
+                  rm -f "$tmp"
+                fi
+              fi
+              break
+            fi
+            sleep 1
+          done
+
+          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
+          # Its existing object (with any settings Noctalia has written into it) is carried
+          # across rather than replaced.
+          for _ in $(seq 1 30); do
+            if [ -f "$settings" ]; then
+              if jq -e '
+                    def me: .id == "plugin:sc-nixos-manager";
+                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
+                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
+                  ' "$settings" >/dev/null 2>&1; then
+                exit 0
+              fi
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq '
+                    def me: .id == "plugin:sc-nixos-manager";
+                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
+                       | map(select(me)) | .[0]) as $found
+                    | ($found // {"id": "plugin:sc-nixos-manager"}) as $w
+                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
+                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
+                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
+                  ' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+                exit 0
+              fi
+              rm -f "$tmp"
+            fi
+            sleep 1
+          done
+          exit 0
+        '';
+      };
     in
     {
       config = lib.mkIf enabled (
@@ -162,6 +239,34 @@
                 "System"
                 "Settings"
               ];
+            };
+          })
+
+          (lib.mkIf onNiri {
+            # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
+            # like app/ above: Noctalia writes its own settings.json INTO a plugin directory,
+            # so that directory has to stay writable (README.md §6.3, and the same split
+            # airlock makes for the same reason). QML edits go live on shell restart.
+            xdg.configFile."noctalia/plugins/sc-nixos-manager/manifest.json".source =
+              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
+            xdg.configFile."noctalia/plugins/sc-nixos-manager/Main.qml".source =
+              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
+            xdg.configFile."noctalia/plugins/sc-nixos-manager/BarWidget.qml".source =
+              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
+
+            systemd.user.services.noctalia-nixos-manager = {
+              Unit = {
+                Description = "Enable the Noctalia NixOS Manager plugin (niri session)";
+                PartOf = [ "noctalia-shell.service" ];
+                After = [ "noctalia-shell.service" ];
+                Requires = [ "noctalia-shell.service" ];
+              };
+              Install.WantedBy = [ "noctalia-shell.service" ];
+              Service = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+                ExecStart = "${enablePlugin}/bin/noctalia-enable-nixos-manager";
+              };
             };
           })
         ]

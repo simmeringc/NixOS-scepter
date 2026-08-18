@@ -28,19 +28,29 @@
 # protocol, so no compositor can ask a client to serialise itself, and any tool claiming
 # otherwise is really just relaunching things.
 #
-# Two pieces over one data plane:
+# Three pieces over one data plane:
 #   - wslayout (wslayout.sh), the CLI. Builds the layout model from niri's IPC and
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
 #   - app/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
 #     the full map, proportionally drawn, plus preset management.
+#   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
+#     (desktops, lanes, windows, parked lanes) in its tooltip.
 #
-# DELIBERATELY NOT a bar widget. An earlier cut shipped a Noctalia plugin with a live
-# mini-map of the focused lane; it was dropped on request. This is a tool you open when
-# you want it and close when you are done, not ambient status, so it earns a window and
-# a desktop entry and nothing on the bar. Closing the window ends the process
-# (app/shell.qml explains why that needs saying out loud) — nothing lingers between
+# STILL NOT THE MINI-MAP, and that distinction is the whole reason a capsule is back
+# (2026-08-17). An earlier cut shipped a Noctalia plugin that DREW the focused lane on the
+# bar, and it was dropped on request: the layout is a thing you open deliberately and close
+# when you are done, not ambient status worth a permanent picture. The capsule here draws
+# nothing. It is one icon that opens the window and reports whether that window is already
+# open, which is a different job — the app is its own quickshell process with no taskbar
+# presence, so without this nothing on screen says the tool is running. The counts live in
+# the tooltip, where they cost nothing until you look. Closing the window still ends the
+# process (app/shell.qml explains why that needs saying out loud); nothing lingers between
 # uses.
+#
+# WHERE the capsule sits is not decided here. It is one of the five in niri-bar-order.nix's
+# declared run (airlock, cheatsheet, launcher, this, nixos-manager), so this module only
+# ensures it exists exactly once and lets that one place own the order.
 #
 # Why niri's IPC rather than Noctalia's CompositorService: only niri reports
 # layout.pos_in_scrolling_layout, and the column/row grid is the entire subject.
@@ -93,6 +103,7 @@
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
       appSrc = "${featureSrc}/app";
       presetsSrc = "${featureSrc}/presets";
+      pluginSrc = "${featureSrc}/plugin";
 
       wslayout = pkgs.writeShellApplication {
         name = "wslayout";
@@ -105,6 +116,74 @@
           pkgs.quickshell # qs, for `wslayout gui`
         ];
         text = builtins.readFile ./wslayout.sh;
+      };
+
+      # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
+      # unlike airlock's equivalent this does NOT pin a slot, because the capsule is one of
+      # the five in niri-bar-order.nix's declared run and that module lifts it into place a
+      # moment later. Appending rather than prepending keeps the two writes adjacent, so a
+      # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
+      # writer of these app-managed files (README.md §6.3): wait for Noctalia to create them,
+      # exit early when already correct, write through a temp file, give up quietly.
+      enablePlugin = pkgs.writeShellApplication {
+        name = "noctalia-enable-wslayout";
+        runtimeInputs = [
+          pkgs.jq
+          pkgs.coreutils
+        ];
+        text = ''
+          plugins="$HOME/.config/noctalia/plugins.json"
+          settings="$HOME/.config/noctalia/settings.json"
+
+          # 1. Enable the plugin (merge-only; retried because Noctalia writes these files
+          # on first run). Read at shell start, so on a fresh machine the widget may only
+          # render after the first restart, once plugins.json has persisted enabled=true.
+          for _ in $(seq 1 30); do
+            if [ -f "$plugins" ]; then
+              if [ "$(jq -r '.states["sc-wslayout"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+                tmp="$(mktemp "$plugins.XXXXXX")"
+                if jq '.states["sc-wslayout"] = ((.states["sc-wslayout"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                  mv "$tmp" "$plugins"
+                else
+                  rm -f "$tmp"
+                fi
+              fi
+              break
+            fi
+            sleep 1
+          done
+
+          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
+          # Its existing object (with any settings Noctalia has written into it) is carried
+          # across rather than replaced.
+          for _ in $(seq 1 30); do
+            if [ -f "$settings" ]; then
+              if jq -e '
+                    def me: .id == "plugin:sc-wslayout";
+                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
+                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
+                  ' "$settings" >/dev/null 2>&1; then
+                exit 0
+              fi
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq '
+                    def me: .id == "plugin:sc-wslayout";
+                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
+                       | map(select(me)) | .[0]) as $found
+                    | ($found // {"id": "plugin:sc-wslayout"}) as $w
+                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
+                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
+                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
+                  ' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+                exit 0
+              fi
+              rm -f "$tmp"
+            fi
+            sleep 1
+          done
+          exit 0
+        '';
       };
     in
     {
@@ -151,67 +230,102 @@
           ];
         };
 
-        # The three units that make the layout survive a reboot and a misclick. Services
-        # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
-        # spawn that dies leaves no logs and no way back.
-        #
-        # Gated as one block rather than per unit: the tracker is what feeds argv into the
-        # snapshot and the snapshot is what the restore reads, so any two of the three
-        # running without the third is a state none of this was designed for.
-        systemd.user.services = lib.mkIf recoveryOn {
-          # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
-          # running BEFORE anything closes, which is why it is a service and not
-          # something the keybind starts on demand: by then the window is gone and so is
-          # everything that described it.
-          wslayout-track = {
-            Unit = {
-              Description = "Remember closed windows so they can be reopened";
-              PartOf = [ "graphical-session.target" ];
-              After = [ "graphical-session.target" ];
-            };
-            Install.WantedBy = [ "graphical-session.target" ];
-            Service = {
-              ExecStart = "${wslayout}/bin/wslayout track";
-              Restart = "on-failure";
-              RestartSec = 2;
-            };
-          };
+        # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one like
+        # app/ above: Noctalia writes its own settings.json INTO a plugin directory, so that
+        # directory has to stay writable (README.md §6.3, and the same split airlock makes
+        # for the same reason). QML edits go live on shell restart.
+        xdg.configFile."noctalia/plugins/sc-wslayout/manifest.json".source =
+          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
+        xdg.configFile."noctalia/plugins/sc-wslayout/Main.qml".source =
+          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
+        xdg.configFile."noctalia/plugins/sc-wslayout/BarWidget.qml".source =
+          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
 
-          # Snapshots every desktop. Driven by the timer below rather than by logout: a
-          # user service at logout races niri going away, and a snapshot taken after the
-          # compositor stops answering IPC is worth nothing. Polling is the reliable
-          # half of that trade, and at 0.24s per capture it costs nothing to poll often.
-          wslayout-session-save = {
-            Unit = {
-              Description = "Snapshot the niri session layout";
-              PartOf = [ "graphical-session.target" ];
-              After = [ "graphical-session.target" ];
+        # Two gates over one option, so mkMerge rather than a single assignment: the
+        # capsule's oneshot belongs to the manual half of this tool and is always on, while
+        # the three units below are the automatic half and follow sessionRecovery.
+        systemd.user.services = lib.mkMerge [
+          # The bar capsule's enable-and-place oneshot. Bound to noctalia-shell like every
+          # other plugin enabler in this repo, so it re-runs on a shell restart.
+          {
+            noctalia-wslayout = {
+              Unit = {
+                Description = "Enable the Noctalia Workspace Layout plugin (niri session)";
+                PartOf = [ "noctalia-shell.service" ];
+                After = [ "noctalia-shell.service" ];
+                Requires = [ "noctalia-shell.service" ];
+              };
+              Install.WantedBy = [ "noctalia-shell.service" ];
+              Service = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+                ExecStart = "${enablePlugin}/bin/noctalia-enable-wslayout";
+              };
             };
-            Service = {
-              Type = "oneshot";
-              ExecStart = "${wslayout}/bin/wslayout session save";
-            };
-          };
+          }
 
-          # Puts the snapshot back at login. Ordered after Noctalia because the desktops
-          # plugin lives in it and recreates the desk:<label> anchors; the command waits
-          # for those anchors itself, so this ordering only saves it some waiting.
-          wslayout-session-restore = {
-            Unit = {
-              Description = "Restore the niri session layout from the last snapshot";
-              PartOf = [ "graphical-session.target" ];
-              After = [
-                "graphical-session.target"
-                "noctalia-shell.service"
-              ];
+          # The three units that make the layout survive a reboot and a misclick. Services
+          # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a
+          # spawn that dies leaves no logs and no way back.
+          #
+          # Gated as one block rather than per unit: the tracker is what feeds argv into the
+          # snapshot and the snapshot is what the restore reads, so any two of the three
+          # running without the third is a state none of this was designed for.
+          (lib.mkIf recoveryOn {
+            # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
+            # running BEFORE anything closes, which is why it is a service and not
+            # something the keybind starts on demand: by then the window is gone and so is
+            # everything that described it.
+            wslayout-track = {
+              Unit = {
+                Description = "Remember closed windows so they can be reopened";
+                PartOf = [ "graphical-session.target" ];
+                After = [ "graphical-session.target" ];
+              };
+              Install.WantedBy = [ "graphical-session.target" ];
+              Service = {
+                ExecStart = "${wslayout}/bin/wslayout track";
+                Restart = "on-failure";
+                RestartSec = 2;
+              };
             };
-            Install.WantedBy = [ "graphical-session.target" ];
-            Service = {
-              Type = "oneshot";
-              ExecStart = "${wslayout}/bin/wslayout session restore";
+
+            # Snapshots every desktop. Driven by the timer below rather than by logout: a
+            # user service at logout races niri going away, and a snapshot taken after the
+            # compositor stops answering IPC is worth nothing. Polling is the reliable
+            # half of that trade, and at 0.24s per capture it costs nothing to poll often.
+            wslayout-session-save = {
+              Unit = {
+                Description = "Snapshot the niri session layout";
+                PartOf = [ "graphical-session.target" ];
+                After = [ "graphical-session.target" ];
+              };
+              Service = {
+                Type = "oneshot";
+                ExecStart = "${wslayout}/bin/wslayout session save";
+              };
             };
-          };
-        };
+
+            # Puts the snapshot back at login. Ordered after Noctalia because the desktops
+            # plugin lives in it and recreates the desk:<label> anchors; the command waits
+            # for those anchors itself, so this ordering only saves it some waiting.
+            wslayout-session-restore = {
+              Unit = {
+                Description = "Restore the niri session layout from the last snapshot";
+                PartOf = [ "graphical-session.target" ];
+                After = [
+                  "graphical-session.target"
+                  "noctalia-shell.service"
+                ];
+              };
+              Install.WantedBy = [ "graphical-session.target" ];
+              Service = {
+                Type = "oneshot";
+                ExecStart = "${wslayout}/bin/wslayout session restore";
+              };
+            };
+          })
+        ];
 
         systemd.user.timers.wslayout-session-save = lib.mkIf recoveryOn {
           Unit = {

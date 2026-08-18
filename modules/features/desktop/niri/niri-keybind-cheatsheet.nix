@@ -17,16 +17,23 @@
 # only code + assets (read-only is fine). To update the plugin, bump rev and hash below
 # (nix-prefetch-git --url https://github.com/noctalia-dev/noctalia-plugins).
 #
-# Enable + bar placement (concern 2): the plugin's ON state lives in ~/.config/noctalia/plugins.json
+# Enable + bar presence (concern 2): the plugin's ON state lives in ~/.config/noctalia/plugins.json
 # and its bar widget lives in settings.json, both app-managed files Noctalia rewrites. Rather than
 # leave those as a manual "enable it once in the GUI" step, we drive them from the repo the same way
-# niri-nightlight.nix drives the night light (README.md §6.3): a jq MERGE into each file, run by a
-# login oneshot bound to noctalia-shell. It (1) sets the plugin enabled in plugins.json and (2) pins
-# the bar widget to the far LEFT, immediately before the Launcher (rocket) icon, and ensures it
-# appears nowhere else. Idempotent (skips when already correct, so it never clobbers plugin color
-# tweaks made in the GUI), atomic (temp file + rename), and merge-only (every other key survives).
-# The repo wins on every login; move the icon here, not in Noctalia's UI. Noctalia watches
-# settings.json (watchChanges=true) so the placement applies live; the enable is read at shell
+# noctalia-nightlight.nix drives the night light (README.md §6.3): a jq MERGE into each file, run by a
+# login oneshot bound to noctalia-shell. It (1) sets the plugin enabled in plugins.json and (2)
+# ensures the bar widget exists in the right cluster exactly once and appears nowhere else.
+# Idempotent (skips when already correct, so it never clobbers plugin color tweaks made in the GUI),
+# atomic (temp file + rename), and merge-only (every other key survives).
+#
+# It used to also pin the widget immediately before the Launcher rocket. That anchor is gone as of
+# 2026-08-17: the cheatsheet is now the second of the five in niri-bar-order.nix's applications
+# group (airlock, this, launcher, Workspace Layout, NixOS Manager), so the ORDER is declared once
+# there and none of the five asserts a position of its own. The neighbour on the bar is the same one
+# it always had; what changed is that a single file now decides it.
+#
+# The repo wins on every login; move the icon in niri-bar-order.nix, not in Noctalia's UI.
+# Noctalia watches settings.json (watchChanges=true) so the placement applies live; the enable is read at shell
 # start, so on a truly fresh machine the widget may only render after the first restart, once
 # plugins.json has persisted enabled=true. The widget is a Noctalia NIconButton (Style.capsuleColor,
 # capsule height, radiusL), so it matches the Launcher pill by construction, just a keyboard glyph.
@@ -87,10 +94,10 @@
         else
           pluginsSrc;
 
-      # Enable the plugin (plugins.json) and pin its bar widget beside the Launcher rocket
-      # (settings.json). Same jq-merge-oneshot shape as niri-nightlight.nix: retries because Noctalia
-      # creates these files on first run, idempotent so a restart does not needlessly rewrite, atomic
-      # via temp-file rename.
+      # Enable the plugin (plugins.json) and ensure its bar widget exists (settings.json). Same
+      # jq-merge-oneshot shape as noctalia-nightlight.nix: retries because Noctalia creates these
+      # files on first run, idempotent so a restart does not needlessly rewrite, atomic via
+      # temp-file rename. Position is niri-bar-order.nix's, not this file's.
       placeCheatsheet = pkgs.writeShellApplication {
         name = "noctalia-place-cheatsheet";
         runtimeInputs = [
@@ -117,38 +124,32 @@
             sleep 1
           done
 
-          # 2. Pin the bar widget immediately BEFORE the Launcher (the rocket), in
-          #    whichever cluster the Launcher lives. Anchored to the rocket rather than
-          #    a fixed slot, so it follows the launcher through any bar rearrangement.
-          #    Transform-and-compare instead of a positional check: apply the canonical
-          #    transform and write only if it changes anything, so an already-correct
-          #    bar is never rewritten. Preserves the existing widget object (with any
-          #    GUI color tweaks) when repositioning.
+          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
+          #    PRESENCE only: niri-bar-order.nix declares where in that cluster it
+          #    sits, and runs After= this unit to put it there. Appending rather than
+          #    prepending keeps the two writes adjacent, so a login does not visibly
+          #    shuffle the bar. The existing widget object is carried across rather than
+          #    replaced, so plugin color tweaks made in the GUI survive.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
+              if jq -e '
+                    def cheat: .id == "plugin:keybind-cheatsheet";
+                    ([.bar.widgets.right[]?] | map(select(cheat)) | length == 1)
+                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(cheat) | not)
+                  ' "$settings" >/dev/null 2>&1; then
+                exit 0
+              fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
                     def cheat: .id == "plugin:keybind-cheatsheet";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(cheat)) | .[0]) as $found
                     | ($found // {"id": "plugin:keybind-cheatsheet"}) as $w
+                    | .bar.widgets.right  = (((.bar.widgets.right  // []) | map(select(cheat | not))) + [$w])
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(cheat | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(cheat | not)))
-                    | .bar.widgets.right  = ((.bar.widgets.right  // []) | map(select(cheat | not)))
-                    | (if   any(.bar.widgets.right[]?;  .id == "Launcher") then "right"
-                       elif any(.bar.widgets.left[]?;   .id == "Launcher") then "left"
-                       elif any(.bar.widgets.center[]?; .id == "Launcher") then "center"
-                       else "right" end) as $cl
-                    | ((.bar.widgets[$cl] // []) | map(.id == "Launcher") | index(true)) as $ix
-                    | .bar.widgets[$cl] =
-                        (if $ix == null then [$w] + (.bar.widgets[$cl] // [])
-                         else (.bar.widgets[$cl][:$ix] + [$w] + .bar.widgets[$cl][$ix:]) end)
                   ' "$settings" > "$tmp" 2>/dev/null; then
-                if cmp -s "$settings" "$tmp"; then
-                  rm -f "$tmp"
-                else
-                  mv "$tmp" "$settings"
-                fi
+                mv "$tmp" "$settings"
                 exit 0
               fi
               rm -f "$tmp"
@@ -167,7 +168,7 @@
           "${noctaliaPlugins}/keybind-cheatsheet";
 
         # Login oneshot bound to noctalia-shell (same shape as the wallpaper/color/nightlight syncs
-        # in niri-session.nix / niri-nightlight.nix): runs once the shell is up, re-runs on restart.
+        # in niri-session.nix / noctalia-nightlight.nix): runs once the shell is up, re-runs on restart.
         systemd.user.services.noctalia-cheatsheet = {
           Unit = {
             Description = "Enable + place the Noctalia keybind-cheatsheet bar widget (niri session)";
