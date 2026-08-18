@@ -226,12 +226,11 @@ binds {
     // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the desktop, Hyper+Q the
     // lane. Mod+W is free.
     Mod+Q       { close-window; }
-    // Reopen the last closed window: back 2026-08-18 on a NEW chord, after going away
-    // with the session snapshot on 2026-08-16. The old Mod+Shift+T is taken upstream
-    // now — xremap rewrites Super+Shift+T to Ctrl+Shift+T (reopen the last closed
-    // browser TAB, input/mac-keys.nix job 5), so niri would only ever see that chord
-    // in ghostty, which job 5 exempts. Hyper+T gets through everywhere: job 5 is
-    // exact_match, and the extra Ctrl+Alt keeps it out of the remap's reach.
+    // Reopen the last closed window: back 2026-08-18, and back on its old Mod+Shift+T
+    // after a day on Hyper+T. The chord was taken upstream then — xremap rewrote
+    // Super+Shift+T into the browser's tab-undo — but that job is gone (mac-keys.nix
+    // job 5): browser tab/window undo is the native Ctrl+Shift+T/N pressed directly,
+    // and Super+Shift+T reaches niri from every app again.
     //
     // Fed by wslayout-track under its own gate (my.desktop.niri.reopenClosed.enable),
     // independent of the still-off snapshot: R7 of
@@ -240,7 +239,7 @@ binds {
     // (Chrome does the same with tabs), so right after login this reopens the last
     // window closed by hand BEFORE the restart — windows the shutdown took never
     // reached the stack, because the tracker dies with the event stream.
-    Mod+Ctrl+Alt+Shift+T repeat=false hotkey-overlay-title="Reopen Closed Window [Hyper+T]" { spawn "wslayout" "undo"; }
+    Mod+Shift+T repeat=false hotkey-overlay-title="Reopen Closed Window" { spawn "wslayout" "undo"; }
     Mod+F       { maximize-column; }
     // allow-inhibiting=false: niri always handles this itself and never passes it to the
     // window, even for an app that has asked niri to stop processing shortcuts (a VM, an

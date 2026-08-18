@@ -240,7 +240,7 @@
         my.desktop.niri.sessionRecovery.enable = false;
 
         # The reopen half is back on its own switch (2026-08-18): wslayout-track feeds
-        # the undo stack behind Hyper+T (config.kdl), needing nothing from the snapshot
+        # the undo stack behind Mod+Shift+T (config.kdl), needing nothing from the snapshot
         # above. Plan R7 kept exactly this piece.
         my.desktop.niri.reopenClosed.enable = true;
 

@@ -27,17 +27,12 @@
 #      this shadows niri's Mod+BracketLeft/Right consume-or-expel while a browser is focused;
 #      to consume/expel a browser window, focus its neighbor and use the opposite direction.
 #      Everywhere else the brackets still reach niri untouched.
-#   5. Mac reopen-closed: Super+Shift+T -> Ctrl+Shift+T (reopen the last closed TAB) and
-#      Super+Shift+N -> Ctrl+Shift+N (reopen the last closed WINDOW). Two chords because a
-#      browser keeps two separate undo stacks, and the tab chord will never bring a closed
-#      window back. That distinction is the whole reason this job exists: on 2026-08-17 a
-#      19-tab window was closed and Super+Shift+T did nothing, because nothing mapped it and
-#      it would have been the wrong chord even if something had. Same ghostty exemption as
-#      job 2, since a terminal's Ctrl+Shift+T opens a new tab rather than reopening one.
-#      NOT the desktop-level reopen (a whole closed window, any app), which lives on
-#      Hyper+T in niri as of 2026-08-18: exact_match on this job is what lets that chord
-#      through, since Hyper adds Ctrl+Alt to Super+Shift. Different chord, different
-#      subsystem, same letter; do not merge them.
+#   5. (dropped 2026-08-18, after one day) Mac reopen-closed: Super+Shift+T/N ->
+#      Ctrl+Shift+T/N, the browser tab/window undo chords. Removed so the browser undo is
+#      simply the native Ctrl+Shift+T/N pressed directly, and so Super+Shift+T reaches
+#      niri again - it now carries the desktop-level reopen (config.kdl Mod+Shift+T,
+#      wslayout undo), which this rewrite would otherwise swallow in every app but ghostty.
+#      The number stays so job 6's name keeps meaning job 6.
 #   6. Escape -> F13, the dictation key, with a real Escape back on Hyper+Escape
 #      (2026-08-18). voxtype's push-to-talk is a HOLD read straight off evdev, and its
 #      listener only READS /dev/input: it never grabs, so whatever key starts dictation
@@ -175,21 +170,8 @@
               "Super-rightbrace" = "Alt-Right"; # forward (macOS Cmd+])
             };
           }
-          # Job 5: Mac reopen-closed (see header). No application.only, because Ctrl+Shift+T
-          # means the same thing in every app that has it (Firefox and Chrome reopen a tab,
-          # Dolphin reopens a tab, Zed reopens a closed item); ghostty is the one place it
-          # means something else, and job 2's exemption already names it. exact_match is what
-          # keeps Super-Shift-n off Hyper+N, the new-lane bind in config.kdl, which is
-          # Mod+Ctrl+Alt+Shift+N and shares this letter.
-          {
-            name = "mac-reopen-closed";
-            exact_match = true;
-            application.not = [ "com.mitchellh.ghostty" ];
-            remap = {
-              "Super-Shift-t" = "Ctrl_R-Shift-t"; # reopen last closed tab
-              "Super-Shift-n" = "Ctrl_R-Shift-n"; # reopen last closed window
-            };
-          }
+          # Job 5 (mac-reopen-closed) lived here until 2026-08-18: see the header for why
+          # it went and where its chords ended up.
           # Job 6b: a real Escape, on Hyper+Escape (see header). Job 6's modmap runs FIRST
           # and rewrites the physical key before any modifier is considered, so the chord
           # arrives here as Hyper+F13 - Hyper being Caps expanded by job 1 into all four

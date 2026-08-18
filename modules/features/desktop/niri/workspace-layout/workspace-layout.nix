@@ -5,7 +5,7 @@
 #   - named presets, saved and restored by hand (`wslayout capture`/`restore`)
 #   - the session, snapshotted on a timer and put back at login, so a reboot costs
 #     nothing but the time the applications take to start
-#   - the reopen stack, so Hyper+T brings back the window just closed
+#   - the reopen stack, so Mod+Shift+T brings back the window just closed
 #
 # THE SNAPSHOT AND ITS RESTORE ARE OFF as of 2026-08-16 (my.desktop.niri.sessionRecovery.enable,
 # default false). The first real reboot restored a session that was not worth having:
@@ -19,8 +19,9 @@
 # (my.desktop.niri.reopenClosed.enable): its plan's R7 called the presets and the reopen
 # stack the two pieces worth keeping, and none of the snapshot's defects touch it — the
 # tracker records a window the moment it closes, from a live /proc, never from a parked
-# measurement. The chord moved from Mod+Shift+T to Hyper+T because xremap now owns
-# Super+Shift+T (input/mac-keys.nix job 5, browser reopen-tab). Session-shape recovery
+# measurement. The chord is Mod+Shift+T again (2026-08-18): it spent a day on Hyper+T
+# while xremap owned Super+Shift+T for the browser's reopen-tab, a rewrite since
+# dropped (input/mac-keys.nix job 5). Session-shape recovery
 # is the niri-desktops plugin's scaffold restore, not this module:
 # subsystems/recovery/2026-08-18_desktop-scaffold-restore.md.
 #
@@ -92,7 +93,7 @@
       '';
 
       options.my.desktop.niri.reopenClosed.enable = lib.mkEnableOption ''
-        the closed-window tracker behind Hyper+T (wslayout undo). Independent of
+        the closed-window tracker behind Mod+Shift+T (wslayout undo). Independent of
         sessionRecovery, which also runs the tracker; reopening the last closed window
         needs nothing from the snapshot
       '';
@@ -288,7 +289,7 @@
           # tracker nothing — capture reads /proc live — which is what makes this split
           # safe where the old "all three or none" comment said it was not.
           (lib.mkIf (recoveryOn || reopenOn) {
-            # Watches for closing windows so Hyper+T has something to reopen. Must be
+            # Watches for closing windows so Mod+Shift+T has something to reopen. Must be
             # running BEFORE anything closes, which is why it is a service and not
             # something the keybind starts on demand: by then the window is gone and so is
             # everything that described it.
