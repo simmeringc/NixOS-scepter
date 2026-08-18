@@ -1462,3 +1462,114 @@ otherwise. What changed is the size of what it gives up: at 1.10× sRGB there is
 wide-gamut range to lose, and the clamp now removes a real ΔE 15.9 green error instead of
 a fictional 3.3×-inflated one. `color-management-v1` in niri remains the correct
 destination; this is a good intermediate, not a substitute.
+
+## 17. The clamp verified live, and the white-point route closed (2026-08-18)
+
+### §17.1 §16.6 step 1 failed first: the mode file, not the matrix
+
+The reboot came and the eye test read **"absolutely zero change"** — because the clamp
+was not on. `my.desktop.niri.srgbClamp.enable` installs the patched binary, but the
+runtime mode comes from `~/.config/niri/srgb-clamp-mode`, which still held the `off`
+written on 2026-08-12 when §13 parked the effort. §16's re-enable flipped the Nix option
+and re-derived the matrix and never touched the file. The journal showed `applying mode
+Off` on every apply. **The Nix option and the mode file are independent switches and
+both must be on**; the file now says `clamp` and survives reboots, but any future
+"clamp seems dead" starts by reading that file.
+
+### §17.2 How it was proven live, cheapest first
+
+1. **Journal**: `applying mode Clamp`, `CTM set`, `DEGAMMA Decode` after a
+   `niri-srgb-scanout-revive` restart re-armed scanout.
+2. **The CTM blob read straight off the DP-3 CRTC** (card2, CRTC 62) decodes to the
+   §16.4 constants exactly, integer row sums exactly 2^32. (`DRM_IOCTL_MODE_GETPROPBLOB`
+   needs no DRM master; the card number still drifts across boots.)
+3. **The `ctm-swap` probe**: the per-stage probe modes built into the patch turned out
+   to be the decisive diagnostic. Swap mode visibly exchanged the channels at scanout —
+   proof the CTM path reaches glass, independent of any subtle judgment.
+
+### §17.3 Why eyes kept saying "no change" anyway
+
+Three compounding reasons, all now measured:
+
+- **The night light hides most of it.** The forced 3100 K ramp multiplies the channels
+  after the CTM (LUT max measured R 1.00 / G 0.71 / B 0.41), so the small red and blue
+  the clamp adds to tame green are partly thrown away — under night light the on/off
+  green delta shrinks to Δxy ≈ 0.014, at the edge of perception. Meter A/B under night
+  light: off (0.3027, 0.6347) → on (0.3095, 0.6209), exactly the mixture math's
+  prediction.
+- **Saturated green is where human discrimination is worst** (largest MacAdam
+  ellipses), and an A/B separated by a 2-second modeset blink is not a side-by-side.
+- **Anything that samples pixels sees nothing by design.** Screenshots, color pickers,
+  and the Sunshine/Moonlight stream read the framebuffer *before* the KMS color
+  pipeline. Only the glass shows the clamp. A capture-based check reporting "no change"
+  is the clamp working.
+
+### §17.4 The clamp measured: mean ΔE00 2.06 → 1.26
+
+Night light off, clean panel state, full 43-patch session
+(`measurements/2026-08-18/lg-dp3/`, notes there):
+
+| | clamp off (08-16) | clamp on (08-18) | MacBook reference |
+|---|---|---|---|
+| ColorChecker mean ΔE00 | 2.06 | **1.26** | 0.73 |
+| max ΔE00 | 5.35 (orange) | 2.63 (orange) | 1.24 |
+| patches over ΔE 2.0 | 10 / 24 | 4 / 24 | 0 / 24 |
+| green primary d_xy | 0.0365 | 0.0104 | — |
+| white (untouched by design) | 103.2 cd/m², 7237 K | 101.9 cd/m², 7253 K | 69.8 cd/m², 6331 K |
+
+Grays: gamma tracks 2.06–2.22 with Δu'v' to white ≤ 0.002 from 20 % up — the
+DEGAMMA → CTM → GAMMA pipeline does not disturb neutrals, on hardware, matching §16.4's
+integer-row-sum construction. White identical clamp on/off to the last digit.
+
+### §17.5 The residual, explained: sRGB OETF vs the panel's 2.2
+
+Green landed at (0.3003, 0.6107) against spec (0.300, 0.600) — x exact, y 0.011 high,
+error cut from ΔE ≈ 15.9 to ≈ 4–5, not the ~0 §16.4 promised. The gap is structural:
+the pipeline re-encodes with the **sRGB OETF** but the panel decodes with its measured
+**~2.2 power** curve. Those two curves diverge most at small values — exactly where the
+CTM's off-diagonal red/blue contributions live — so the panel emits ~15 % less of the
+added red and blue than the matrix intended (encode_sRGB(0.029)^2.2 = 0.024, not
+0.029). Mixture math with that mismatch predicts y = 0.608; the meter read 0.611.
+Cyan (d_xy 0.024) and magenta (0.019) show the same signature, two strong channels
+plus one starved small one.
+
+The fix, if wanted: build GAMMA_LUT (and DEGAMMA's inverse role) from the measured
+panel response instead of the sRGB curve — a patch change and niri rebuild, worth ~half
+the remaining primary error. Not done tonight; recorded as the next matrix-side lever.
+
+### §17.6 The white point route is closed at the panel: DDC color writes don't commit
+
+§16.5's plan — gains over DDC, `calibrate-white.py` — **cannot work on this panel.**
+Established tonight:
+
+- Writes to `0x14` (preset), `0x16/18/1a` (gains), and `0x15` (picture mode, current
+  value 0x0e) all fail `DDCRC_VERIFY` and commit nothing, with or without
+  `--noverify`, in every advertised picture mode value. Brightness (`0x10`) commits
+  normally. Reading was always fine, which is why §14.6.4's "the OSD is scriptable"
+  survived until the first write.
+- **Worse than refusing, a failed color write corrupts the panel**: it enters a
+  transient state +9 % brighter and ~800 K warmer (measured 112.7 cd/m², 6486 K),
+  reports every VCP at nominal, and only a full modeset clears it. `calibrate-white.py`
+  measured its own pass-1 artifact and solved from garbage; the first 43-patch run of
+  the evening silently happened inside this state
+  (`10-srgb-patches-ddc-artifact-state.txt`). **Any measurement that follows a failed
+  DDC write is invalid until a modeset.** The artifact state ironically sits near D65
+  (Δu'v' 0.0046) — a better white than the panel's real 6500 K preset — but it is
+  volatile and unreachable on purpose.
+
+Remaining white-point options: **(a)** set gains by hand in the OSD, meter-verified —
+one-time button pressing, keeps the §16.5 architecture, gains persist in the panel;
+**(b)** fold per-channel scales into the CTM rows (give up exact 2^32 row sums, spend
+signal headroom, desktop-only) — scriptable forever but needs a rebuild and costs the
+grays-bit-exact property. With the MacBook leaving, (b)'s "desktop-only" limitation
+stops mattering; with (a), nothing rebuilds. Undecided at time of writing.
+
+### §17.7 State after tonight
+
+- Clamp **live and verified on glass**, mode file `clamp`, measured at mean ΔE00 1.26.
+- Night light restored to 3100 K forced.
+- White point: unfixed, route decision above pending.
+- Spectral correction (§14.2b): still ungathered, still the cap on every absolute
+  number here.
+- `calibrate-white.py` as shipped is unusable on this panel (§17.6); do not re-run it
+  expecting a calibration.
