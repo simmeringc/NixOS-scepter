@@ -1,4 +1,4 @@
-# Device-level power saving off, everywhere. The device half of
+# Device-level power saving off where it only costs latency. The device half of
 # my.power.performance.enable (performance.nix owns the CPU/profile half).
 #
 # power-profiles-daemon's "performance" profile only steers the CPU (amd_pstate EPP and
@@ -25,9 +25,9 @@
           "snd_hda_intel.power_save=0"
           # Keep the HDA controller out of PCI runtime PM (it follows the codec).
           "snd_hda_intel.power_save_controller=N"
-          # Disable NVMe APST: no drive-internal idle states, no wake latency. The
-          # drives idle a few degrees warmer, accepted.
-          "nvme_core.default_ps_max_latency_us=0"
+          # NVMe APST is deliberately LEFT ON (kernel default): its wake latency is
+          # microseconds and cool idle is kind to NAND. Same reasoning keeps PCI
+          # runtime PM at defaults below.
           # USB autosuspend off for every device enumerated from now on.
           "usbcore.autosuspend=-1"
         ];
@@ -36,10 +36,12 @@
         # it covers hotplug too. TEST guards skip devices without the attribute.
         services.udev.extraRules = ''
           # SATA link power management to full performance (kernel default is
-          # med_power_with_dipm via CONFIG_SATA_LPM_POLICY).
+          # med_power_with_dipm via CONFIG_SATA_LPM_POLICY). Link PHY only, no
+          # thermal story: spin-down/APM is drive firmware, untouched here.
           ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", TEST=="link_power_management_policy", ATTR{link_power_management_policy}="max_performance"
-          # No PCI runtime PM: bridges, audio, NVMe controllers all stay resident.
-          ACTION=="add", SUBSYSTEM=="pci", TEST=="power/control", ATTR{power/control}="on"
+          # No blanket PCI runtime-PM pin: the one device it ever hurt (HDA) has its
+          # dedicated param above, and a blanket "on" would sweep in the NVMe
+          # controllers, working against APST keeping the drives cool.
           # Belt over usbcore.autosuspend: pin every USB device on, whatever set it.
           ACTION=="add", SUBSYSTEM=="usb", TEST=="power/control", ATTR{power/control}="on"
         '';
