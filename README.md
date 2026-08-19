@@ -79,8 +79,15 @@ consistently throughout this README and in the folder names:
   this repo builds.
 - A **subsystem** is one coherent piece of it, sitting inside the system alongside its
   peers: display color, window management, the security posture, storage. It owns a
-  concern end to end. `subsystems/<name>/` holds its record — plans, results, evidence;
-  `modules/features/` holds its code.
+  concern end to end. `subsystems/<name>/` holds its **record** — the plans that specify
+  what its modules must do, the results of building them, and the evidence gathered from
+  this hardware; `modules/features/` holds its **code**. **Which subsystems exist, and what
+  each is responsible for, is `subsystems/README.md`** — that file is the index and this one
+  names no subsystem.
+- **Work that has not started is not a subsystem.** It lives in `backlog/`, captured so it
+  is not lost and deliberately not scheduled, indexed the same way in `backlog/README.md`.
+  An item that gets picked up and grows a plan *moves* to `subsystems/`; it is never copied,
+  because two documents describing one effort will disagree about what has been done.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
   (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
@@ -130,38 +137,16 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── fmt.nix            # formatter = nixfmt
 │   │   └── shells.nix         # perSystem devShells (nixd, statix, deadnix, nvd)
 │   │
-│   ├── features/              # the heart of the config: one concern per file
-│   │   ├── profiles/          # my.profiles.* -> my.roles.* (the host knob)
-│   │   ├── base/              # nix, boot, locale, networking, users, earlyoom, zram, fstrim
-│   │   ├── home-manager/      # HM baseline (stateVersion, self-management)
-│   │   ├── desktop/           # options, fonts, font-viewer, gtk, qt, mime, wallpaper/; per-DE:
-│   │   │   ├── gnome/         #   GDM/GNOME session, dconf, background
-│   │   │   ├── kde/           #   SDDM/Plasma session (plasma-manager)
-│   │   │   └── niri/          #   niri + Noctalia shell; foldered plugins per §6.2 (see §11)
-│   │   ├── input/             # peripheral tuning: remaps, mouse DPI, vendor config pages
-│   │   ├── power/             # my.power.* policy (performance, idle)
-│   │   ├── audio/             # pipewire + RNNoise denoised mic source
-│   │   ├── printing/          # printing.nix
-│   │   ├── dev/               # zed, git, lazygit, nix-ld, envfs; shell/ (zsh, ghostty, tools)
-│   │   ├── browsers/          # firefox.nix + chrome.nix
-│   │   ├── passwords/         # bitwarden.nix (current) + keepassxc.nix (migration target)
-│   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
-│   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
-│   │   ├── notes/             # obsidian.nix
-│   │   ├── gaming/            # steam.nix (my.gaming.steam)
-│   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
-│   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
-│   │   ├── production/        # my.production.enable: video, audio, music, image, vector, stream
-│   │   ├── ai/                # buzz, grok-bot, grok-build, claude/, voxtype/
-│   │   ├── network/           # tailscale, mosh, syncthing, sunshine (remote desktop)
-│   │   ├── services/          # self-hosted: immich, restic
-│   │   ├── virtualization/    # libvirt.nix, podman.nix
-│   │   ├── hardware/          # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*.enable)
-│   │   ├── monitoring/        # btop, nvtop, lm-sensors, bandwhich, gdu, ram-alert, filelight
-│   │   ├── security/          # sops + the Airlock suite (plans and outputs live in /security)
-│   │   └── storage/           # the disks and what is on them; disko + impermanence planned
-│   │       ├── file-manager/  #   the swappable slot: dolphin/ today, more beside it
-│   │       └── disk-manager/  #   health, encryption, backups, restore (app + plugin + CLI)
+│   ├── features/              # the heart of the config: one concern per file, in folders
+│   │   │                      #   named for the concern, never for the module class (§6.2).
+│   │   │                      #   `ls` is the list; a new app that fits no existing genre
+│   │   │                      #   folder gets a new one. Four whose contents the name does
+│   │   │                      #   not give away:
+│   │   ├── profiles/          #   my.profiles.* -> my.roles.* (the host-facing knob, §5.5)
+│   │   ├── base/              #   the system baseline; every file merges into modules.nixos.base
+│   │   ├── home-manager/      #   the HM baseline (stateVersion, self-management)
+│   │   └── desktop/           #   desktop-neutral bits (fonts, gtk, qt, mime) plus one
+│   │                          #   folder per DE: gnome/, kde/, niri/
 │   │
 │   └── hosts/                 # thin composers: one file per machine
 │       ├── mkHost.nix         # flake.lib.mkHost: shared host wiring (HM, module imports)
@@ -503,19 +488,20 @@ enabling it depends on*, right at the toggle.
 source of truth; treat updating it as part of the change, not an afterthought. In the
 **same commit** that changes the repo, update every place that now disagrees with reality:
 
-- **Structural changes** (a new flake output, a new feature area or concern folder, a
-  moved/renamed/deleted file, a new `my.*` option, a new convention, a new command) **must**
-  be reflected in the affected sections: the §4 layout tree, the relevant §5 mechanics, §9
-  commands, and any `subsystems/` record covering that area; a *new* subsystem also adds its
-  row to `subsystems/README.md`, in the same commit as the directory. The
-  standalone `homeConfigurations` work (§5.4) is the worked example: it touched §4, §5.4, §9,
-  and the architecture page, all in one pass.
-- **The §4 tree is a tree, not a description.** A new file or folder adds a *line*: the
-  path, and a label under 60 characters saying what it owns. Never append detail to an
-  existing tree line. The detail belongs in that file's own header (rule 1 above), and
-  duplicating it here is how this section grew to a single 9,000-character line. If a
-  concern genuinely needs explaining at length, it gets a `subsystems/` record, indexed in
-  `subsystems/README.md`.
+- **Structural changes** (a new flake output, a new `my.*` option, a new convention, a new
+  command) **must** be reflected in the affected sections: the relevant §5 mechanics, §9
+  commands, and any `subsystems/` record covering that area. A *new* subsystem adds its row
+  to `subsystems/README.md`, and a *new* backlog file its row to `backlog/README.md`, in the
+  same commit as the thing itself. Both indexes carry a check that proves they still match
+  their directory; run it rather than trusting the edit.
+- **The §4 tree is not an inventory, and a new feature folder does not add a line to it.**
+  It shows only structure a reader could not derive: what sits outside `modules/` and why,
+  what is an entry point, and the few folders whose contents the name does not give away.
+  `ls` plus the naming rule in §6.2 answers the rest, and neither can go stale the way a
+  hand-maintained list does — this tree used to name every genre folder and was missing two.
+  Never append detail to a tree line: it belongs in that file's own header (rule 1 above),
+  and duplicating it here is how this section once grew to a single 9,000-character line. A
+  concern that needs explaining at length gets a `subsystems/` record instead.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
