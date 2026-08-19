@@ -50,9 +50,11 @@ Item {
   readonly property bool joinLeft: isMember(myIndex) && isMember(myIndex - 1)
   readonly property bool joinRight: isMember(myIndex) && isMember(myIndex + 1)
 
-  // Each side of a gap contributes half the widget spacing, +1 so pixel rounding
-  // can never leave a hairline; the two halves overlap in the same color.
-  readonly property real seam: Math.ceil((Settings.data.bar.widgetSpacing || 0) / 2) + 1
+  // The bar's gap between widget slots, painted below by exactly ONE member per
+  // gap. capsuleColor is translucent, so any overlap — two members each painting
+  // half, or a filler bleeding into a neighbour's slot — stacks alpha into a
+  // visible seam line, which is precisely the separator this file must not draw.
+  readonly property real seam: Settings.data.bar.widgetSpacing || 0
 
   anchors.fill: parent
 
@@ -81,15 +83,10 @@ Item {
     value: shaper.joinRight ? 0 : shaper.parent.radius
   }
 
-  // The seam fillers, painted outside the widget's slot into the bar's gap. Plain
-  // capsuleColor on purpose: the hovered member's segment tints, the seams do not.
-  Rectangle {
-    visible: shaper.joinLeft
-    x: -shaper.seam
-    width: shaper.seam
-    height: parent.height
-    color: Style.capsuleColor
-  }
+  // The gap filler: the left member of each joined pair paints the whole gap to
+  // its right, [width, width + spacing), ending exactly where the neighbour's slot
+  // begins. Plain capsuleColor on purpose: the hovered member's segment tints, the
+  // seams do not.
   Rectangle {
     visible: shaper.joinRight
     x: parent.width
