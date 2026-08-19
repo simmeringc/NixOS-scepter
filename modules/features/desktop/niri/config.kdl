@@ -343,8 +343,15 @@ binds {
     // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
     Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
     // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
-    // compositor-side, no UI.
+    // compositor-side, no UI. Mod+Shift+Grave is Cmd+Shift+backtick, the same cycle
+    // backwards - windows are walked in stable id order, so backwards is the previous
+    // window and not merely "the one you came from".
+    //
+    // The Shift half is also what stops the chord reaching the focused app: an unbound
+    // Mod+Shift+Grave fell through as a tilde and apps acted on it. A niri bind is
+    // consumed (keybind stack, layer 3), so binding it is the fix as well as the feature.
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
+    Mod+Shift+Grave repeat=false hotkey-overlay-title="Cycle App Windows Backwards (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameAppBack"; }
 
     // #"Workspaces"
 

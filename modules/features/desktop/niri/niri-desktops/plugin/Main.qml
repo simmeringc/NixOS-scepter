@@ -1736,6 +1736,38 @@ Item {
     vsOpen = false;
   }
 
+  // macOS Cmd+` equivalent, desktop-scoped: focus the focused app's next window on the
+  // CURRENT desktop (real output only, so parked windows are never targets), in stable
+  // id order, compositor-side with no UI. step is +1 forward (Mod+Grave) or -1 backward
+  // (Mod+Shift+Grave), which is the same forward/backward pair macOS puts on Shift.
+  //
+  // Stable id order rather than MRU: this cycle has no UI to show you where you are, so
+  // the order has to be one you can predict from the windows themselves. The visual
+  // switcher is the MRU one, because it draws the list it is walking.
+  function cycleSameApp(step) {
+    const focused = CompositorService.getFocusedWindow();
+    if (!focused)
+      return;
+    const m = readModel();
+    var realWsIds = [];
+    for (var r = 0; r < m.real.length; r++)
+      realWsIds.push(m.real[r].id);
+    var ids = [];
+    const wins = CompositorService.windows;
+    for (var w = 0; w < wins.count; w++) {
+      const win = wins.get(w);
+      if (win.appId === focused.appId && realWsIds.indexOf(win.workspaceId) !== -1)
+        ids.push(win.id);
+    }
+    ids.sort((a, b) => a - b);
+    const cur = ids.indexOf(focused.id);
+    if (cur === -1 || ids.length < 2)
+      return;
+    // + ids.length before the modulo: JS % keeps the sign of the left operand, so a
+    // backward step off index 0 would be -1 and index nothing.
+    Niri.dispatch(["focus-window", "--id", String(ids[(cur + step + ids.length) % ids.length])]);
+  }
+
   // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:sc-niri-desktops ...`).
   IpcHandler {
     target: "plugin:sc-niri-desktops"
@@ -1829,29 +1861,14 @@ Item {
       root.closeCurrentLane();
     }
 
-    // macOS Cmd+` equivalent, desktop-scoped: cycle through the focused app's windows
-    // on the CURRENT desktop (real output only, so parked windows are never targets),
-    // in stable id order, compositor-side with no UI.
+    // Mod+Grave / Mod+Shift+Grave, the same pair as next/prev above one level down:
+    // those walk desktops, these walk the focused app's windows within one.
     function cycleSameApp(): void {
-      const focused = CompositorService.getFocusedWindow();
-      if (!focused)
-        return;
-      const m = root.readModel();
-      var realWsIds = [];
-      for (var r = 0; r < m.real.length; r++)
-        realWsIds.push(m.real[r].id);
-      var ids = [];
-      const wins = CompositorService.windows;
-      for (var w = 0; w < wins.count; w++) {
-        const win = wins.get(w);
-        if (win.appId === focused.appId && realWsIds.indexOf(win.workspaceId) !== -1)
-          ids.push(win.id);
-      }
-      ids.sort((a, b) => a - b);
-      const cur = ids.indexOf(focused.id);
-      if (cur === -1 || ids.length < 2)
-        return;
-      Niri.dispatch(["focus-window", "--id", String(ids[(cur + 1) % ids.length])]);
+      root.cycleSameApp(1);
+    }
+
+    function cycleSameAppBack(): void {
+      root.cycleSameApp(-1);
     }
 
     // Desktop-scoped window switcher (Mod+Tab and Alt+Tab): the launcher in ">dwin"

@@ -42,8 +42,8 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 
 | Layer | Owner |
 |---|---|
-| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), lanes 1-9/Page, overview (D) |
-| Mod+Shift+key | The variant of the bare chord: move not focus, browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L) |
+| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D) |
+| Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V/Space collisions (center, expand, float-switch) |
 | Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C, the one neighbor |
 | Mod+Alt+Shift+key | Move window to desktop 1-9 |
@@ -57,6 +57,10 @@ Mod+W free since the close moved to Q, Mod+L free since lock moved to Mod+Shift+
 an untranslated Cmd+L fell through to it, so a browser address-bar reflex locked the
 machine. Leave Mod+L unbound. The fall-through itself is by decision (no browser-scoped
 keymap, Mod stays purely the niri key), so an unclaimed chord is the whole fix.
+
+Mod+Shift+Grave was the second instance of that, claimed 2026-08-19: unbound it reached
+the focused app as a shifted backtick and apps acted on it. It now carries the backward
+half of the Cmd+backtick cycle, so one bind is both the fix and the feature.
 
 ## Dictation triggers, and the rule that settled them
 
