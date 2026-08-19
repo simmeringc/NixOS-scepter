@@ -181,6 +181,12 @@
         # half of the trade. Reasoning at the head of the module.
         my.storage.diskManager.enable = true;
 
+        # The vault's LUKS header image, made at M1 before any data existed. The Keys page
+        # watches that this file still exists; nothing reads it. The date in the name is
+        # when it was made and changes only when the header is re-backed-up (which any key
+        # slot change requires - update this path then).
+        my.storage.diskManager.luksHeaderBackup = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
+
         # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window
         # and on the CLI. It is the counterpart to Airlock and not an extension of it:

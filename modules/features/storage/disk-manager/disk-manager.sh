@@ -435,6 +435,13 @@ collect_repos() {
           unit: $r.unit,
           paths: ($r.paths // []),
           pruned: ($r.pruned // true),
+          # Declared cadence and policy, carried through for the Pipeline page. Facts from
+          # the nix config, not from systemd, so they are present even for a job whose unit
+          # does not exist yet.
+          schedule: ($r.schedule // ""),
+          prune_opts: ($r.prune // []),
+          verify_schedule: ($r.verifySchedule // ""),
+          verify_subset: ($r.verifySubset // null),
           # A job that does not exist yet is "off", never an error. hdd1 is declared and
           # unscheduled until the vault has something in it, and that is the resting state.
           scheduled: ($svc.LoadState == "loaded"),
@@ -454,6 +461,53 @@ collect_repos() {
     printf '{"available":false,"reason":"could not assemble repo status"}'
 }
 
+# Key MATERIAL: does each declared key file still exist. STAT ONLY, never a read - the
+# collector reports presence, owner, mode and mtime, and nothing that could carry a byte of
+# the key itself into a world-readable file. The list of paths comes from config.json
+# (declared by disk-manager.nix from the sops config), and what each key IS - what it
+# protects, where its off-machine copy lives, what a roll takes - is the app's copy
+# (KeysPage.qml), not data.
+#
+# Most of these paths live under /run/secrets, which an ordinary user cannot even traverse.
+# So without root the honest answer is "not checked", never "absent": a file this process
+# cannot see is not a file that is gone. Root (the timer) can see everything, so for root
+# the two states separate cleanly.
+#
+# stat -L on purpose: /run/secrets/* are symlinks into the current generation's secrets
+# directory, and the fact that matters is the target's.
+collect_keys() {
+  local keys out='[]' id file entry
+  keys="$(cfg_raw keys '[]')"
+  [ "$keys" != "[]" ] || {
+    printf '{"available":true,"list":[]}'
+    return 0
+  }
+
+  while IFS='|' read -r id file; do
+    [ -n "$id" ] || continue
+    if [ -e "$file" ]; then
+      local mtime owner mode
+      mtime="$(stat -L -c %Y "$file" 2>/dev/null || echo null)"
+      owner="$(stat -L -c %U "$file" 2>/dev/null || echo '?')"
+      mode="$(stat -L -c %a "$file" 2>/dev/null || echo '?')"
+      entry="$(jq -n -c --arg id "$id" --arg file "$file" \
+        --arg owner "$owner" --arg mode "$mode" --argjson mtime "${mtime:-null}" \
+        '{id:$id, file:$file, present:true, owner:$owner, mode:$mode, mtime:$mtime}')"
+    elif is_root; then
+      entry="$(jq -n -c --arg id "$id" --arg file "$file" \
+        '{id:$id, file:$file, present:false, reason:"the file is not there"}')"
+    else
+      entry="$(jq -n -c --arg id "$id" --arg file "$file" \
+        '{id:$id, file:$file, present:null, reason:"not visible without root; the collector checks every 15 minutes"}')"
+    fi
+    out="$(printf '%s' "$out" | jq -c --argjson e "$entry" '. + [$e]' 2>/dev/null || printf '%s' "$out")"
+  done <<EOF
+$(printf '%s' "$keys" | jq -r '.[] | .id + "|" + (.file // "")' 2>/dev/null || true)
+EOF
+
+  printf '{"available":true,"list":%s}' "$out"
+}
+
 # ----------------------------------------------------------------- collect ------------
 
 # The root timer's entry point. Writes the whole snapshot atomically so a reader never sees
@@ -461,18 +515,20 @@ collect_repos() {
 cmd_collect() {
   is_root || die "collect needs root (smartctl, btrfs scrub status and cryptsetup all do). It runs on a timer; you should not need to."
 
-  local disks usage vault repos tmp
+  local disks usage vault repos keyfiles tmp
   disks="$(collect_disks)"
   usage="$(collect_usage)"
   vault="$(collect_vault)"
   repos="$(collect_repos)"
+  keyfiles="$(collect_keys)"
 
   mkdir -p "$DM_RUN"
   tmp="$(mktemp "$DM_RUN/health.json.XXXXXX")"
   if jq -n \
     --argjson disks "$disks" --argjson usage "$usage" \
     --argjson vault "$vault" --argjson repos "$repos" \
-    '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos}' \
+    --argjson keys "$keyfiles" \
+    '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos, keys: $keys}' \
     > "$tmp" 2>/dev/null; then
     chmod 0644 "$tmp"
     mv "$tmp" "$HEALTH"
@@ -507,10 +563,11 @@ health_json() {
     --argjson usage "$(collect_usage)" \
     --argjson vault "$(collect_vault)" \
     --argjson repos "$(collect_repos)" \
+    --argjson keys "$(collect_keys)" \
     '{generated: null, stale: true,
       reason: "no drive has been checked yet; the collector runs 2 minutes after boot and then every 15 minutes, or: sudo disk-manager collect",
-      disks: $disks, usage: $usage, vault: $vault, repos: $repos}' 2>/dev/null ||
-    printf '{"generated":null,"stale":true,"reason":"the collector has not run and the fallback could not assemble a snapshot","disks":{"available":false,"list":[]},"usage":[],"vault":{"configured":false,"reason":"not collected"},"repos":{"available":false,"list":[]}}'
+      disks: $disks, usage: $usage, vault: $vault, repos: $repos, keys: $keys}' 2>/dev/null ||
+    printf '{"generated":null,"stale":true,"reason":"the collector has not run and the fallback could not assemble a snapshot","disks":{"available":false,"list":[]},"usage":[],"vault":{"configured":false,"reason":"not collected"},"repos":{"available":false,"list":[]},"keys":{"available":false,"list":[]}}'
 }
 
 # ----------------------------------------------------------------- reads ---------------
@@ -533,21 +590,29 @@ health_json() {
 # The cold number lasts until the first timer tick, two minutes after boot. Airlock's
 # collectors were once measured at 437 per snapshot, which is the shape being avoided.
 overlay_live() {
-  local json="$1" mapper mount unlocked=false mounted=false
+  local json="$1" mapper mount unlocked=false mounted=false conf='{}'
 
   mapper="$(cfg vaultMapper hdd1)"
   mount="$(cfg vaultMount /mnt/hdd-1)"
   [ -e "/dev/mapper/$mapper" ] && unlocked=true
   mountpoint -q "$mount" 2>/dev/null && mounted=true
+  # The declared cadences, for the Pipeline page. One cat instead of one cfg (= one jq
+  # fork) per field, because this runs on every poll and the exec budget is measured.
+  [ -r "$CONFIG" ] && conf="$(cat "$CONFIG")"
 
   printf '%s' "$json" | jq -c \
     --argjson usage "$(collect_usage)" \
     --argjson repos "$(collect_repos)" \
     --argjson snaps "$(snapshots_cache)" \
     --argjson unlocked "$unlocked" --argjson mounted "$mounted" \
+    --argjson conf "$conf" \
     '.usage = $usage
      | .repos = $repos
      | .snapshots = $snaps
+     | .config = {endpoint: ($conf.s3Endpoint // ""),
+                  collect_interval: ($conf.collectInterval // "15min"),
+                  snapshots_schedule: ($conf.snapshotsSchedule // "daily"),
+                  scrub_schedule: ($conf.scrubSchedule // "")}
      | (if .vault.configured then .vault.unlocked = $unlocked | .vault.mounted = $mounted else . end)' \
     2>/dev/null || printf '%s' "$json"
 }
@@ -581,6 +646,10 @@ cmd_overview() {
 cmd_disks() { overlay_live "$(health_json)" | jq -c '{disks: .disks, usage: .usage, generated: .generated}'; echo; }
 cmd_vault() { overlay_live "$(health_json)" | jq -c '{vault: .vault, generated: .generated}'; echo; }
 cmd_repos() { collect_repos | jq -c '{repos: ., generated: now | floor}'; echo; }
+# Presence of the declared key files, from the collector's file (the paths are root-only,
+# so a live unprivileged check could only answer "not visible"). Stat results, never
+# contents; see collect_keys.
+cmd_keys() { health_json | jq -c '{keys: .keys, generated: .generated}'; echo; }
 
 # Which of the disk utilities this machine actually has, so the Tools page offers what
 # exists and says plainly what does not. Airlock does the same for usbguard and osquery:

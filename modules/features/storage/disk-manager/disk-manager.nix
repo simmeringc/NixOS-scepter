@@ -85,7 +85,52 @@
         # emits no forget command at all. Surfaced so the app can say "never pruned, kept
         # forever" rather than leaving the operator to infer it. See the vault plan.
         pruned = job.pruneOpts != [ ];
+        # The schedule and policy, for the Pipeline page. Same sourcing rule as the bucket
+        # above: read from the generated config, never restated, so the page cannot drift
+        # from what the timers actually do.
+        schedule = job.timerConfig.OnCalendar or "";
+        prune = job.pruneOpts;
+        verifySchedule = config.systemd.timers."restic-verify-${name}".timerConfig.OnCalendar or "";
+        # The verify subset lives only inside the generated verify script (restic.nix builds
+        # it in a let-binding this module cannot see), so it is recovered from the script
+        # text. A no-match is null and the page says "unknown" rather than guessing.
+        verifySubset =
+          let
+            m = builtins.match ".*--read-data-subset=([^ \n]+).*" (
+              config.systemd.services."restic-verify-${name}".script or ""
+            );
+          in
+          if m == null then null else builtins.head m;
       }) config.services.restic.backups;
+
+      # Key MATERIAL the storage stack depends on, as id -> path pairs for the collector to
+      # stat. PATHS ONLY, and the collector reads nothing but existence, owner, mode and
+      # mtime. The inventory itself - what each key protects, where its off-machine copy
+      # lives, what a roll takes - is app copy (KeysPage.qml), because it is prose about
+      # this design rather than configuration. Entries here are only the ones with a file
+      # on this machine; the Bitwarden-resident ones (LUKS passphrase, B2 master key) have
+      # nothing to stat and live in the page alone.
+      keyFiles =
+        lib.optional ((config.sops.age.keyFile or null) != null) {
+          id = "age";
+          file = config.sops.age.keyFile;
+        }
+        ++ lib.optional (config.sops.secrets ? "restic/password") {
+          id = "restic-password";
+          file = config.sops.secrets."restic/password".path;
+        }
+        ++ map (r: {
+          id = "b2-${r.name}";
+          file = r.envFile;
+        }) repos
+        ++ lib.optional (config.sops.secrets ? "vault/keyfile") {
+          id = "luks-keyfile";
+          file = config.sops.secrets."vault/keyfile".path;
+        }
+        ++ lib.optional (cfg.luksHeaderBackup != null) {
+          id = "luks-header";
+          file = cfg.luksHeaderBackup;
+        };
 
       disk-manager = pkgs.writeShellApplication {
         name = "disk-manager";
@@ -177,6 +222,18 @@
           default = "daily";
           description = "systemd OnCalendar expression for the snapshot-list refresh.";
         };
+
+        luksHeaderBackup = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
+          description = ''
+            Path of the vault's LUKS header backup image, so the Keys page can report
+            whether it still exists. The header is the one artifact in the whole design
+            that cannot be recovered from when it is lost (vault plan, M1), which makes
+            its continued presence worth watching. Presence only: nothing ever reads it.
+          '';
+        };
       };
 
       config = lib.mkIf cfg.enable {
@@ -216,6 +273,11 @@
             else
               "/run/secrets/restic/password";
           inherit repos;
+          keys = keyFiles;
+          # Cadences for the Pipeline page, read from the options that drive the timers.
+          collectInterval = cfg.collectInterval;
+          snapshotsSchedule = cfg.snapshots.schedule;
+          scrubSchedule = if vault.enable then config.services.btrfs.autoScrub.interval else "";
         };
 
         # The runtime directory the collector writes into. tmpfiles rather than a unit's

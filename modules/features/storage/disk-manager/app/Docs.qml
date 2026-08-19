@@ -106,6 +106,30 @@ Singleton {
         body: "That rule is the whole standard here, and it has been met once, on the day the first repository was created: two files were pulled back out of the cloud and both were byte-for-byte identical to the originals.\n\nEverything else about a backup system is preparation for that sentence.\n\nWhich is also why this page exists rather than a status light. A restore path you have never walked is a restore path you do not have."
       },
 
+      // ---- pipeline ----------------------------------------------------------------
+      "pipeline.flow": {
+        title: "The shape of the pipeline",
+        body: "Two lanes, one per disk, and they only look symmetrical.\n\nThe internal drive is the working set: everything on it changes, so it is snapshotted hourly and its history ages out after ninety days. The vault is the archive: everything on it is finished, so it is snapshotted daily and its history is never deleted at all.\n\nEach lane ends in its own cloud bucket behind its own key, so a leaked credential reaches one repository rather than both. Everything is encrypted on this machine before upload: the provider stores files whose names are hashes and whose contents, names and paths it cannot read.\n\nThe arrows only point one way. Nothing in the cloud is ever synced back down automatically; the restore path is always a person deciding, on the Snapshots page or in a terminal."
+      },
+      "pipeline.settings": {
+        title: "Where these settings come from",
+        body: "Every schedule, retention rule and bucket name on this page is read from the same generated configuration the timers actually run, not restated by hand. If the configuration changes, this page changes with it; it cannot drift.\n\nThat rule exists because a dashboard that describes what the system was supposed to do is worse than no dashboard. Two exceptions, both stated as prose rather than read live: the bucket lifecycle rule, which lives at the cloud provider, and the drive self-test cadence, which is written into the smartd configuration as a scheduling expression no one should have to read."
+      },
+      "pipeline.watchers": {
+        title: "The processes around the flow",
+        body: "The pipeline moves data; these watch it and the disks it crosses.\n\nsmartd asks every drive to test itself: a short test nightly, a long surface read on Saturdays. The scrub reads every block on the vault monthly and checks its checksum, which is the only thing that will ever notice a file silently rotting. The monthly deep verify re-downloads a slice of each repository and proves the cloud copy still decrypts.\n\nAnd the collector feeding this window runs every fifteen minutes as root, writing what it found to a plain file, so this app never needs a password just to look."
+      },
+
+      // ---- keys --------------------------------------------------------------------
+      "keys.model": {
+        title: "How the keys nest",
+        body: "One key sits at the root: the age key, a small file in the home directory. It decrypts the secrets file in the configuration repo, and out of that come all the working keys - the repository password, the two cloud bucket keys, and the vault's keyfile. Lose everything else and the age key rebuilds it; lose the age key and its Bitwarden copy, and the secrets file is permanent ciphertext.\n\nBitwarden is the other root. It holds the copies that survive this machine dying: the age key, the vault passphrase, and the cloud master key.\n\nTwo facts worth holding on to. First, the internal drive is not yet encrypted, so today physical possession of the NVMe is possession of the age key, and through it the backups. That is the accepted risk the encryption endgame closes. Second, the repository password has no copy in Bitwarden yet, and it should: it is the one working key whose loss would lock the backups even with the buckets intact."
+      },
+      "keys.roll": {
+        title: "What rolling a key takes",
+        body: "Each card states its own procedure, but the shape is always the same three steps: mint the new secret, teach every holder about it, retire the old one. The middle step is the one that gets forgotten - a key rolled in the cloud console but not in the secrets file just breaks the next backup.\n\nRolling everything once, calmly, with nothing compromised, is a planned exercise on this machine and worth doing: the first key roll should not be the one performed under pressure.\n\nOne honest limitation, for the vault: removing a LUKS key slot does not un-know an old header backup. A header image made before the roll still contains the old slots, so someone holding that image and an old passphrase can still open the disk. Rolling slots protects against a leaked passphrase going forward; truly re-keying the data is a full re-encryption, which is a different and much longer operation."
+      },
+
       // ---- tools -------------------------------------------------------------------
       "tools.surface": {
         title: "The tools underneath",

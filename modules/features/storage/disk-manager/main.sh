@@ -11,6 +11,7 @@ read (no root; these read the collector's file):
   disk-manager disks [--json]                   every drive, SMART verdict, fill level
   disk-manager vault [--json]                   LUKS state, mount state, last scrub
   disk-manager repos [--json]                   restic jobs: last run, result, next run
+  disk-manager keys [--json]                    key material: present or not (stat, never read)
   disk-manager snapshots [--json]               the cached snapshot list
   disk-manager tools [--json]                   which disk utilities this machine has
   disk-manager smart <device>                   the drive's full record (root; smartctl -x)
@@ -49,6 +50,7 @@ case "${1:-}" in
   disks) shift; cmd_disks "$@" ;;
   vault) shift; cmd_vault "$@" ;;
   repos) shift; cmd_repos "$@" ;;
+  keys) shift; cmd_keys "$@" ;;
   snapshots | snaps) shift; cmd_snapshots "$@" ;;
   tools) shift; cmd_tools "$@" ;;
   smart) shift; cmd_smart "$@" ;;

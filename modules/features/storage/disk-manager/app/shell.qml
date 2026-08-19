@@ -43,10 +43,12 @@ ShellRoot {
 
     readonly property var pages: [
       { key: "overview", label: "Overview" },
+      { key: "pipeline", label: "Pipeline" },
       { key: "disks", label: "Disks" },
       { key: "vault", label: "Vault" },
       { key: "backups", label: "Backups" },
       { key: "snapshots", label: "Snapshots" },
+      { key: "keys", label: "Keys" },
       { key: "tools", label: "Tools" }
     ]
 
@@ -196,7 +198,9 @@ ShellRoot {
                   spacing: Theme.padS
 
                   StatusDot {
-                    visible: modelData.key !== "overview" && modelData.key !== "tools"
+                    // Overview and Tools have no health of their own; Pipeline is a map
+                    // of the whole flow, so a dot on it would just repeat the wordmark's.
+                    visible: modelData.key !== "overview" && modelData.key !== "tools" && modelData.key !== "pipeline"
                     state_: Store.health(modelData.key)
                     anchors.verticalCenter: parent.verticalCenter
                   }

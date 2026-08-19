@@ -39,6 +39,12 @@ Singleton {
   readonly property var vault: snap.vault || {}
   readonly property var repos: (snap.repos || {}).list || []
   readonly property var snapshots: (snap.snapshots || {}).list || []
+  // Stat results for the declared key files (present/owner/mode/mtime, never contents),
+  // from the 15-minute collector: the paths are root-only, so only root can answer.
+  readonly property var keyFiles: (snap.keys || {}).list || []
+  // Declared cadences (endpoint, collector interval, scrub schedule), overlaid from
+  // /etc/disk-manager/config.json on every read.
+  readonly property var conf: snap.config || {}
 
   // When the ROOT collector last wrote its file, which is not the same as when this app
   // last read it. Both are shown, because a fresh read of a stale file is still stale.
@@ -464,11 +470,27 @@ Singleton {
         return "off"; // reachable and empty: correct for a repo that exists but is unused
       return "ok";
     }
+
+    case "keys": {
+      if (!keyFiles || keyFiles.length === 0)
+        return "off"; // nothing declared, or the config is unreadable
+      // present === null is "not visible without root": the collector has not run yet.
+      // That is "off", never "warn" - a file this process cannot see is not a file that
+      // is gone (§6: no verdict without a check).
+      var checked = keyFiles.filter(f => f.present === true || f.present === false);
+      if (checked.length === 0)
+        return "off";
+      // A declared key file that is GONE is a warn, not a bad: nothing is failing this
+      // minute, but a piece of the recovery story is missing and wants a decision.
+      if (checked.some(f => f.present === false))
+        return "warn";
+      return "ok";
+    }
     }
     return "off";
   }
 
-  readonly property var surfaces: ["disks", "vault", "backups", "snapshots"]
+  readonly property var surfaces: ["disks", "vault", "backups", "snapshots", "keys"]
 
   function worst() {
     var rank = {
@@ -499,6 +521,13 @@ Singleton {
     for (var i = 0; i < repos.length; i++)
       if (repos[i].name === name)
         return repos[i];
+    return {};
+  }
+
+  function keyFile(id) {
+    for (var i = 0; i < keyFiles.length; i++)
+      if (keyFiles[i].id === id)
+        return keyFiles[i];
     return {};
   }
 
