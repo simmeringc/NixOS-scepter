@@ -142,6 +142,22 @@
               "super+v=paste_from_clipboard"
               "super+shift+v=paste_from_clipboard"
               "shift+insert=paste_from_clipboard"
+
+              # Splits on the letters that name them: D splits down, R splits right.
+              # Ghostty ships these on ctrl+shift+e and ctrl+shift+o; those are unbound
+              # rather than kept as aliases, so one chord means one thing. Ctrl+Shift is
+              # safe to take here - niri only grabs Mod (Super) chords, so nothing at the
+              # compositor level ever sees these.
+              "ctrl+shift+d=new_split:down"
+              "ctrl+shift+r=new_split:right"
+              "ctrl+shift+e=unbind"
+              "ctrl+shift+o=unbind"
+
+              # Close the focused split and nothing else. Ghostty binds no chord to
+              # close_surface at all: the closest default is ctrl+shift+w = close_tab:this,
+              # which takes every split in the tab with it. Closes without asking, because
+              # confirm-close-surface is false above - the same as typing exit in that pane.
+              "ctrl+shift+x=close_surface"
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
