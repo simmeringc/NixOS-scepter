@@ -4,8 +4,9 @@
 
 usage() {
   cat <<'EOF'
-device-manager: what is going on with my displays?
-  (subsystems/device-management/2026-08-18_device-manager-design.md)
+device-manager: what is going on with my devices?
+  (subsystems/device-management/ - displays in 2026-08-18_display-manager-design.md,
+   sound/mic/bluetooth in 2026-08-19_device-manager-expansion.md)
 
 read (all user-level, all live):
   device-manager overview [--json] [--only a,b] [--ddc]
@@ -15,6 +16,9 @@ read (all user-level, all live):
   device-manager color [--json]        srgb-clamp mode and revive state
   device-manager brightness [--json]   DDC read (slow; I2C)
   device-manager streaming [--json]    sunshine service / conf / live session
+  device-manager audio [--json]        every sink and source, via wpctl
+  device-manager mic [--json]          who is listening + the voxtype stack
+  device-manager bluetooth [--json]    adapter and devices, via bluetoothctl
   device-manager barstate [--json]     one small object for the bar capsule
 
 place (niri msg; session-temporary, never writes config.kdl):
@@ -22,7 +26,7 @@ place (niri msg; session-temporary, never writes config.kdl):
   device-manager snap <output>           put it against the primary's right edge
   device-manager park <output>           return it to its far-corner parking spot
 
-set (the only writers):
+displays (the only writers):
   device-manager set-brightness <0-100> [--output NAME]   DDC VCP 0x10
   device-manager set-contrast <0-100> [--output NAME]     DDC VCP 0x12
   device-manager color-mode [clamp|off] [--no-apply]      write the mode file and
@@ -33,6 +37,25 @@ set (the only writers):
                                         no-EDID fallback, i.e. no dummy plug seated)
   device-manager stream-restart        restart sunshine
   device-manager webui                 open sunshine's own configuration UI
+
+sound (wpctl; volume capped at 100, louder is a mixer decision):
+  device-manager set-volume <0-100> [--id N]       default sink unless --id
+  device-manager set-mic-volume <0-100> [--id N]   default source unless --id
+  device-manager mute [--id N]                     toggle sink mute
+  device-manager mic-mute [--id N]                 toggle source mute
+  device-manager default-sink <id>                 wpctl set-default
+  device-manager default-source <id>               wpctl set-default
+  device-manager mixer                             open pavucontrol
+
+microphone stack:
+  device-manager voxtype-restart       restart daemon + ptt watcher + ducking
+  device-manager voxtype-config        the voxtype configuration TUI
+
+bluetooth (bluetoothctl):
+  device-manager bt-power <on|off>
+  device-manager bt-connect <mac>
+  device-manager bt-disconnect <mac>
+  device-manager bt-gui                open blueman-manager
 
   device-manager gui                   open the Device Manager window
 
@@ -49,6 +72,9 @@ case "${1:-}" in
   color) shift; cmd_color "$@" ;;
   brightness) shift; cmd_brightness "$@" ;;
   streaming) shift; cmd_streaming "$@" ;;
+  audio | sound) shift; cmd_audio "$@" ;;
+  mic) shift; cmd_mic "$@" ;;
+  bluetooth | bt) shift; cmd_bluetooth "$@" ;;
   barstate) shift; cmd_barstate "$@" ;;
   place) shift; cmd_place "$@" ;;
   snap) shift; cmd_snap "$@" ;;
@@ -59,6 +85,19 @@ case "${1:-}" in
   stream-output) shift; cmd_stream_output "$@" ;;
   stream-restart) shift; cmd_stream_restart "$@" ;;
   webui) shift; cmd_webui "$@" ;;
+  set-volume) shift; cmd_set_volume "$@" ;;
+  set-mic-volume) shift; cmd_set_mic_volume "$@" ;;
+  mute) shift; cmd_mute "$@" ;;
+  mic-mute) shift; cmd_mic_mute "$@" ;;
+  default-sink) shift; cmd_default_sink "$@" ;;
+  default-source) shift; cmd_default_source "$@" ;;
+  mixer) shift; cmd_mixer "$@" ;;
+  voxtype-restart) shift; cmd_voxtype_restart "$@" ;;
+  voxtype-config) shift; cmd_voxtype_config "$@" ;;
+  bt-power) shift; cmd_bt_power "$@" ;;
+  bt-connect) shift; cmd_bt_connect "$@" ;;
+  bt-disconnect) shift; cmd_bt_disconnect "$@" ;;
+  bt-gui) shift; cmd_bt_gui "$@" ;;
   gui) shift; cmd_gui "$@" ;;
   -h | --help | help | "") usage ;;
   *) usage; die "unknown command: $1" ;;

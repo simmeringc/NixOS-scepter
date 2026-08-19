@@ -3,13 +3,16 @@
 # a face). Composed by device-manager.nix with main.sh (usage + dispatch) appended last,
 # so every cmd_* below is defined by the time its case runs.
 #
-# The question this tool answers is "what is going on with my displays", which
-# subsystems/device-management/2026-08-18_device-manager-design.md opens by observing
-# took four different shells to answer the night the TV became a fourth output. The
-# inputs: niri's IPC for what the compositor believes, /sys/class/drm for what the
+# The question this tool answers is "what is going on with my devices" - the session's
+# peripherals: displays (2026-08-18_display-manager-design.md, which opens by observing
+# the display half took four different shells to answer the night the TV became a
+# fourth output), and since 2026-08-19 sound, microphone and Bluetooth
+# (2026-08-19_device-manager-expansion.md), both under subsystems/device-management/.
+# The inputs: niri's IPC for what the compositor believes, /sys/class/drm for what the
 # hardware believes (the two disagree exactly when something is wrong), the srgb-clamp
-# runtime mode file, DDC for panel brightness, and Sunshine's service/conf/log triple for
-# who else is watching.
+# runtime mode file, DDC for panel brightness, Sunshine's service/conf/log triple for
+# who else is watching, wpctl for every sink and source, privacy-status plus the
+# voxtype units for who is listening, and bluetoothctl for what connects wirelessly.
 #
 # NO ROOT ANYWHERE. Unlike Disk Manager, every collector here is user-level: the niri
 # socket is the user's, /sys/class/drm is world-readable, ddcutil reaches i2c via the
@@ -269,12 +272,141 @@ collect_streaming() {
      session: $sess}'
 }
 
+# What the session sounds like: every PipeWire sink and source through WirePlumber's
+# wpctl, the canonical control plane (2026-08-19_device-manager-expansion.md: canonical
+# tools, never reimplementations). One `wpctl status` carries
+# id, default marker, volume and mute for everything; the awk below parses the Audio
+# block and stops at the Video block, which repeats the same headers. Names are
+# free text and get escaped; the result is validated like the session JSON, because
+# hand-built JSON that cannot degrade is a snapshot-killer (guide's failsafe rule).
+collect_audio() {
+  local raw parsed
+  raw="$(wpctl status 2>/dev/null || true)"
+  if [ -z "$raw" ]; then
+    printf '{"available":false,"reason":"wpctl did not answer (is PipeWire up?)","sinks":[],"sources":[]}'
+    return 0
+  fi
+  parsed="$(awk '
+    function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+    /^Audio$/ { inaudio = 1 }
+    /^Video$/ { inaudio = 0; sec = "" }
+    inaudio && / Sinks:/   { sec = "sinks"; next }
+    inaudio && / Sources:/ { sec = "sources"; next }
+    inaudio && / (Filters:|Streams:|Devices:|Clients:)/ { sec = ""; next }
+    sec != "" && match($0, /[0-9]+\. /) {
+      line = $0
+      def = (line ~ /\*/) ? "true" : "false"
+      id = substr(line, RSTART, RLENGTH - 2)
+      rest = substr(line, RSTART + RLENGTH)
+      muted = (rest ~ /MUTED/) ? "true" : "false"
+      vol = "null"
+      if (match(rest, /\[vol: [0-9.]+/)) {
+        vol = substr(rest, RSTART + 6, RLENGTH - 6)
+        name = substr(rest, 1, RSTART - 2)
+      } else {
+        name = rest
+      }
+      sub(/[ \t]+$/, "", name)
+      arr[sec] = arr[sec] (arr[sec] == "" ? "" : ",") \
+        "{\"id\":" id ",\"name\":\"" esc(name) "\",\"default\":" def \
+        ",\"volume\":" vol ",\"muted\":" muted "}"
+    }
+    END {
+      printf "{\"available\":true,\"reason\":null,\"sinks\":[%s],\"sources\":[%s]}", \
+        arr["sinks"], arr["sources"]
+    }' <<<"$raw" 2>/dev/null || true)"
+  jq -e . >/dev/null 2>&1 <<<"$parsed" && printf '%s' "$parsed" ||
+    printf '{"available":false,"reason":"unexpected wpctl output shape","sinks":[],"sources":[]}'
+}
+
+# Who is listening, and the dictation stack. Capture state reuses `privacy-status`
+# (expansion doc D9): the endpoint-security collector the bar's privacy dot already
+# runs, so this page and that dot can never disagree. The voxtype half is its three
+# user units in ONE systemctl show, plus the daemon's own status JSON (model, device,
+# backend). Both degrade honestly when voxtype is not on a machine.
+collect_mic() {
+  local capture units daemon
+  capture="$(privacy-status 2>/dev/null || true)"
+  jq -e . >/dev/null 2>&1 <<<"$capture" || capture='{"unavailable":true}'
+
+  units="$(systemctl --user show voxtype voxtype-ptt-watcher voxtype-duck \
+    --property=Id,ActiveState,SubState 2>/dev/null | awk '
+    /^Id=/          { unit = substr($0, 4) }
+    /^ActiveState=/ { act = substr($0, 13) }
+    /^SubState=/    { sub_ = substr($0, 10)
+      out = out (out == "" ? "" : ",") \
+        "{\"unit\":\"" unit "\",\"active\":\"" act "\",\"sub\":\"" sub_ "\"}" }
+    END { printf "[%s]", out }' || echo '[]')"
+  jq -e . >/dev/null 2>&1 <<<"$units" || units='[]'
+
+  daemon='null'
+  if have voxtype; then
+    daemon="$(voxtype status --format json --extended 2>/dev/null || echo 'null')"
+    jq -e . >/dev/null 2>&1 <<<"$daemon" || daemon='null'
+  fi
+
+  jq -cn --argjson capture "$capture" --argjson units "$units" --argjson daemon "$daemon" '
+    {available: true, reason: null,
+     capture: $capture, voxtypeUnits: $units, voxtypeDaemon: $daemon}'
+}
+
+# What connects wirelessly: BlueZ through bluetoothctl, the canonical CLI. One call
+# for the adapter, one for the device list, one `info` per known device (one on this
+# machine). Names are user-controlled free text and get escaped. Battery arrives as
+# "Battery Percentage: 0xNN (DD)"; the decimal in parentheses is the value.
+collect_bluetooth() {
+  if ! have bluetoothctl; then
+    printf '{"available":false,"reason":"bluetoothctl not installed","adapter":null,"devices":[]}'
+    return 0
+  fi
+  local show adapter devices='[]' line mac name info entry
+  show="$(bluetoothctl show 2>/dev/null || true)"
+  if [ -z "$show" ] || [[ "$show" != *Controller* ]]; then
+    printf '{"available":true,"reason":"no bluetooth adapter","adapter":null,"devices":[]}'
+    return 0
+  fi
+  adapter="$(awk '
+    function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+    /^Controller / { addr = $2 }
+    /^\tName: /         { name = esc(substr($0, 8)) }
+    /^\tPowered: /      { powered = ($2 == "yes") ? "true" : "false" }
+    /^\tDiscoverable: /  { disc = ($2 == "yes") ? "true" : "false" }
+    /^\tPairable: /     { pair = ($2 == "yes") ? "true" : "false" }
+    END { printf "{\"address\":\"%s\",\"name\":\"%s\",\"powered\":%s,\"discoverable\":%s,\"pairable\":%s}", \
+      addr, name, (powered == "" ? "false" : powered), (disc == "" ? "false" : disc), (pair == "" ? "false" : pair) }
+    ' <<<"$show" 2>/dev/null || echo 'null')"
+  jq -e . >/dev/null 2>&1 <<<"$adapter" || adapter='null'
+
+  while IFS= read -r line; do
+    mac="$(awk '{print $2}' <<<"$line")"
+    [[ "$mac" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || continue
+    info="$(bluetoothctl info "$mac" 2>/dev/null || true)"
+    entry="$(awk -v mac="$mac" '
+      function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+      /^\tName: /      { name = esc(substr($0, 8)) }
+      /^\tIcon: /      { icon = esc(substr($0, 8)) }
+      /^\tPaired: /    { paired = ($2 == "yes") ? "true" : "false" }
+      /^\tConnected: / { conn = ($2 == "yes") ? "true" : "false" }
+      /^\tTrusted: /   { trusted = ($2 == "yes") ? "true" : "false" }
+      /^\tBattery Percentage: / { if (match($0, /\([0-9]+\)$/)) battery = substr($0, RSTART + 1, RLENGTH - 2) }
+      END { printf "{\"mac\":\"%s\",\"name\":\"%s\",\"icon\":\"%s\",\"paired\":%s,\"connected\":%s,\"trusted\":%s,\"battery\":%s}", \
+        mac, name, icon, (paired == "" ? "false" : paired), (conn == "" ? "false" : conn), \
+        (trusted == "" ? "false" : trusted), (battery == "" ? "null" : battery) }
+      ' <<<"$info" 2>/dev/null || echo '')"
+    jq -e . >/dev/null 2>&1 <<<"$entry" || continue
+    devices="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$devices")"
+  done < <(bluetoothctl devices 2>/dev/null || true)
+
+  jq -cn --argjson adapter "$adapter" --argjson devices "$devices" \
+    '{available: true, reason: null, adapter: $adapter, devices: $devices}'
+}
+
 # ------------------------------------------------------------------- assembly ---------
 
 # The full snapshot, or named sections. `brightness` joins only when asked for, per the
 # cost note: everything else is cheap enough to poll, DDC is not.
 cmd_overview() {
-  local json=false only="outputs,drm,color,streaming"
+  local json=false only="outputs,drm,color,streaming,audio,mic,bluetooth"
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=true ;;
@@ -291,6 +423,7 @@ cmd_overview() {
   # Sections land in bash variables and merge in ONE jq, not one per section: the merge
   # jqs were a third of the overview's execve bill when it was first measured.
   local sec s_outputs=null s_drm=null s_color=null s_brightness=null s_streaming=null
+  local s_audio=null s_mic=null s_bluetooth=null
   for sec in ${only//,/ }; do
     case "$sec" in
       outputs) s_outputs="$(collect_outputs)" ;;
@@ -298,18 +431,25 @@ cmd_overview() {
       color) s_color="$(collect_color)" ;;
       brightness) s_brightness="$(collect_brightness)" ;;
       streaming) s_streaming="$(collect_streaming)" ;;
+      audio) s_audio="$(collect_audio)" ;;
+      mic) s_mic="$(collect_mic)" ;;
+      bluetooth) s_bluetooth="$(collect_bluetooth)" ;;
       *) die "overview: unknown section $sec" ;;
     esac
   done
   local out
   out="$(jq -cn --argjson o "$s_outputs" --argjson d "$s_drm" --argjson c "$s_color" \
-    --argjson b "$s_brightness" --argjson s "$s_streaming" '
+    --argjson b "$s_brightness" --argjson s "$s_streaming" \
+    --argjson a "$s_audio" --argjson m "$s_mic" --argjson bt "$s_bluetooth" '
     {generated: (now | todate)}
     + (if $o != null then {outputs: $o} else {} end)
     + (if $d != null then {drm: $d} else {} end)
     + (if $c != null then {color: $c} else {} end)
     + (if $b != null then {brightness: $b} else {} end)
-    + (if $s != null then {streaming: $s} else {} end)')"
+    + (if $s != null then {streaming: $s} else {} end)
+    + (if $a != null then {audio: $a} else {} end)
+    + (if $m != null then {mic: $m} else {} end)
+    + (if $bt != null then {bluetooth: $bt} else {} end)')"
   if $json; then printf '%s\n' "$out"; else jq . <<<"$out"; fi
 }
 
@@ -318,6 +458,9 @@ cmd_drm() { _section_cmd drm "$@"; }
 cmd_color() { _section_cmd color "$@"; }
 cmd_brightness() { _section_cmd brightness "$@"; }
 cmd_streaming() { _section_cmd streaming "$@"; }
+cmd_audio() { _section_cmd audio "$@"; }
+cmd_mic() { _section_cmd mic "$@"; }
+cmd_bluetooth() { _section_cmd bluetooth "$@"; }
 
 _section_cmd() {
   local sec="$1"; shift
@@ -520,6 +663,121 @@ cmd_stream_output() {
 
 cmd_stream_restart() {
   systemctl --user restart sunshine && echo "device-manager: sunshine restarted"
+}
+
+# ---- audio actions -------------------------------------------------------------------
+#
+# All through wpctl, the WirePlumber CLI. Volume is bounded 0-100 (expansion doc D10):
+# wpctl happily amplifies past unity, and boosting past 100% is a pavucontrol decision,
+# made in the tool that shows the headroom.
+
+# Resolve --id or fall back to the WirePlumber default for the given class.
+_wp_target() {
+  local id="$1" class="$2"
+  [ -n "$id" ] && printf '%s' "$id" || printf '@DEFAULT_AUDIO_%s@' "$class"
+}
+
+_wp_volume() {
+  local class="$1" what="$2"; shift 2
+  local value="" id=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --id)
+        shift
+        [ $# -gt 0 ] || die "--id needs a wpctl object id"
+        id="$1"
+        ;;
+      *) value="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$value" ] || die "usage: device-manager set-$what <0-100> [--id N]"
+  case "$value" in *[!0-9]*) die "$what must be a number 0-100" ;; esac
+  [ "$value" -le 100 ] || die "$what is capped at 100 here; louder is a pavucontrol decision (mixer)"
+  wpctl set-volume "$(_wp_target "$id" "$class")" "$value%" || die "wpctl refused; is PipeWire up?"
+  echo "device-manager: $what -> $value%"
+}
+
+cmd_set_volume() { _wp_volume SINK volume "$@"; }
+cmd_set_mic_volume() { _wp_volume SOURCE mic-volume "$@"; }
+
+_wp_mute() {
+  local class="$1" label="$2"; shift 2
+  local id=""
+  if [ "${1:-}" = "--id" ]; then
+    shift
+    [ $# -gt 0 ] || die "--id needs a wpctl object id"
+    id="$1"
+  fi
+  wpctl set-mute "$(_wp_target "$id" "$class")" toggle || die "wpctl refused; is PipeWire up?"
+  echo "device-manager: $label mute toggled"
+}
+
+cmd_mute() { _wp_mute SINK sink "$@"; }
+cmd_mic_mute() { _wp_mute SOURCE mic "$@"; }
+
+cmd_default_sink() {
+  [ $# -eq 1 ] || die "usage: device-manager default-sink <id>"
+  case "$1" in *[!0-9]*) die "the id is the number wpctl status shows" ;; esac
+  wpctl set-default "$1" || die "wpctl refused id $1"
+  echo "device-manager: default sink -> $1"
+}
+
+cmd_default_source() {
+  [ $# -eq 1 ] || die "usage: device-manager default-source <id>"
+  case "$1" in *[!0-9]*) die "the id is the number wpctl status shows" ;; esac
+  wpctl set-default "$1" || die "wpctl refused id $1"
+  echo "device-manager: default source -> $1"
+}
+
+cmd_mixer() {
+  pavucontrol >/dev/null 2>&1 &
+  echo "device-manager: pavucontrol opening (the canonical PipeWire mixer)"
+}
+
+# ---- microphone / voxtype actions ----------------------------------------------------
+
+cmd_voxtype_restart() {
+  systemctl --user restart voxtype voxtype-ptt-watcher voxtype-duck ||
+    die "restart failed; are the voxtype units on this machine?"
+  echo "device-manager: voxtype stack restarted (daemon, ptt watcher, ducking)"
+}
+
+# The TUI wants a real terminal; from the app this goes through term().
+cmd_voxtype_config() {
+  have voxtype || die "voxtype not on PATH"
+  exec voxtype configure
+}
+
+# ---- bluetooth actions ---------------------------------------------------------------
+
+_bt_mac() {
+  [[ "$1" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || die "$1 is not a MAC address"
+}
+
+cmd_bt_power() {
+  case "${1:-}" in
+    on | off) bluetoothctl power "$1" >/dev/null || die "bluetoothctl refused" ;;
+    *) die "usage: device-manager bt-power <on|off>" ;;
+  esac
+  echo "device-manager: bluetooth power $1"
+}
+
+cmd_bt_connect() {
+  [ $# -eq 1 ] || die "usage: device-manager bt-connect <mac>"
+  _bt_mac "$1"
+  bluetoothctl connect "$1" || die "connect failed; is the device awake and in range?"
+}
+
+cmd_bt_disconnect() {
+  [ $# -eq 1 ] || die "usage: device-manager bt-disconnect <mac>"
+  _bt_mac "$1"
+  bluetoothctl disconnect "$1" || die "disconnect failed"
+}
+
+cmd_bt_gui() {
+  blueman-manager >/dev/null 2>&1 &
+  echo "device-manager: blueman-manager opening (the canonical BlueZ manager)"
 }
 
 cmd_webui() {
