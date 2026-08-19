@@ -52,9 +52,9 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 Free and reserved: Mod+C/V/Shift+V deliberately unbound (they are the paste layer),
 Mod+W free since the close moved to Q, Mod+L free since lock moved to Mod+Shift+L
 (2026-08-18) - a session-ender belongs beside quit rather than one key from a typo, and
-the bare chord is what the mac layer needs for the browser address bar. Freeing it is
-necessary but not sufficient for Cmd+L: nothing translates Super-l yet, so the browser
-still gets a Super chord it ignores until an xremap rule sends Ctrl_L-l.
+an untranslated Cmd+L fell through to it, so a browser address-bar reflex locked the
+machine. Leave Mod+L unbound. The fall-through itself is by decision (no browser-scoped
+keymap, Mod stays purely the niri key), so an unclaimed chord is the whole fix.
 
 ## Dictation triggers, and the rule that settled them
 

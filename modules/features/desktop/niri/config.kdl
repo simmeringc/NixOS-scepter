@@ -496,9 +496,10 @@ binds {
     //
     // Moved off bare Mod+L on 2026-08-18. Locking ends the session, so it belongs on the
     // same layer as the other session-ender rather than one key away from a typo: Shift+E
-    // quits, Shift+L locks. It also gets a one-key screen lock off the chord the mac layer
-    // wants for the browser address bar (Cmd+L). Mod+L stays deliberately unbound so
-    // Super+L falls through to the focused app; do not claim it for something else.
+    // quits, Shift+L locks. It also takes the worst case off the mac layer's fall-through:
+    // an untranslated Super chord reaches niri, so a browser address-bar reflex (Cmd+L)
+    // used to lock the machine. Mod+L stays deliberately unbound - now that reflex does
+    // nothing, which is the whole fix. Do not claim the chord for something else.
     Mod+Shift+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
 
     // Exit the niri session.
