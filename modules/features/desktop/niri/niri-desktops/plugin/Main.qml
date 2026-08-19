@@ -150,7 +150,10 @@ Item {
   readonly property int runnerFailLimit: 4
   property string runnerLastBatch: ""
   property int runnerRepeatStreak: 0
-  readonly property int runnerRepeatLimit: 6
+  // Healthy operation reaches real repeat streaks: the post-switch heal was measured
+  // at 5 identical batches while the model lagged a multi-move burst. 10 keeps margin
+  // over that while still pausing a genuine runaway inside ~1.5s.
+  readonly property int runnerRepeatLimit: 10
   readonly property bool runnerPaused: runnerFailStreak >= runnerFailLimit || runnerRepeatStreak >= runnerRepeatLimit
 
   onRunnerPausedChanged: {
@@ -178,6 +181,13 @@ Item {
         root.runnerFailStreak++;
         Logger.w("NiriDesktops", "batch failed rc " + exitCode + ", streak " + root.runnerFailStreak);
       }
+      // A batch just changed reality, so ask for the model instead of waiting for the
+      // event stream: heavy batches are exactly what gets that stream KICKED (niri
+      // drops slow readers - observed at 21:48:31 on the very batch that parked five
+      // lanes), and a reconcile against the pre-batch model right after a mutation is
+      // where every resurrection race lives.
+      Niri.refreshWorkspaces();
+      Niri.refreshWindows();
       if (root.switching)
         settleTimer.restart();
       else
@@ -488,7 +498,7 @@ Item {
     const ad = cfg().activeDesktop;
     if (ad !== undefined && ad !== "" && inferred.indexOf(ad) === -1)
       inferred.push(ad);
-    return inferred;
+    return inferred.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l));
   }
 
   function activeLabel(m, labels) {
@@ -685,6 +695,16 @@ Item {
   // persist, this only paces how fast a mark may follow a vanished lane out.
   property var scaffoldMissed: ({})
 
+  // Labels whose anchor this session just removed. The reconcile right after the
+  // removal can run against a model that still shows the anchor (the unset's event
+  // round trip, or a kicked event stream), and the adopt pass would read that as a
+  // hand-named desktop and write the label straight back into dynamicDesktops — the
+  // resurrection observed live at 21:48 on 2026-08-18: remove desk:2, stale-adopt
+  // "2", recreate desk:2 nine seconds later. A tombstoned label is not evidence. The
+  // tombstone clears the moment a model arrives without the anchor, or when
+  // addDesktop legitimately re-mints the label.
+  property var removalTombstones: ({})
+
   function reconcile() {
     if (switching)
       return;
@@ -708,6 +728,12 @@ Item {
       }
     }
     const labels = allLabels(m);
+    // A model without the anchor is the removal confirmed: the tombstone has done its
+    // job and the label may be adopted again if it ever legitimately reappears.
+    Object.keys(removalTombstones).forEach(tl => {
+      if (labels.indexOf(tl) === -1)
+        delete removalTombstones[tl];
+    });
     const active = activeLabel(m, labels);
 
     if (active === null) {
@@ -1939,6 +1965,7 @@ Item {
       switching = false;
       return;
     }
+    delete removalTombstones[label];
     var dyn = cfg().dynamicDesktops || [];
     if (dyn.indexOf(label) === -1)
       dyn.push(label);
@@ -2205,6 +2232,7 @@ Item {
         return; // a column seeded straight onto the anchor
     }
     if (runSerial(cmds)) {
+      removalTombstones[label] = true;
       persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
       var names = cfg().displayNames || ({});
       delete names[label];
