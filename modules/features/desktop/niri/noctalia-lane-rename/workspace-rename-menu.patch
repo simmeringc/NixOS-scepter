@@ -18,7 +18,21 @@ character-count approximation), so a long name widens the pill instead of clippi
 This overrides labelMode for lanes on purpose - "index+name" would paint raw
 desk:1·2 plumbing into the bar.
 
-3. The editor, inside the pill. While the plugin has a lane edit open for a pill's
+3. A named lane stays legible while it is empty, which stock does not allow. Two stock
+rules assume an empty pill has nothing to say: showLabelsOnlyWhenOccupied drops its
+label, and the fill drops to 30% alpha. Both are right for a bare index and wrong for a
+name - an empty NAMED lane is a place you have not filled yet, and the name is the only
+thing that identifies it. So a named lane always labels itself, and an empty one is
+drawn as an outline (mOutline ring, 8% fill, mOnSurface text) instead of the wash, whose
+on-empty text colour is chosen for a full-strength fill and measured 3.6:1 under a label.
+Unnamed lanes keep both stock rules.
+
+This is what made session recovery look like it had failed: the niri-desktops scaffold
+restore brings the shape back deliberately EMPTY, so a session that came back with six
+named lanes rendered as six anonymous grey dots, with nothing on the bar to say the
+restore had run.
+
+4. The editor, inside the pill. While the plugin has a lane edit open for a pill's
 workspace, the pill recesses and renders the index followed by a readOnly mirror of
 the plugin's exclusive-grab capture editor (text, caret, selection), growing as you
 type - the same mechanism as the plugin's own desktop pills, so lane rename looks
@@ -33,7 +47,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,64 @@
+@@ -9,6 +9,85 @@
    required property var workspace
    required property bool isVertical
  
@@ -51,17 +65,38 @@ when the plugin is absent.
 +  // does, as "3 - MAIL". "" means "no plugin, or nothing to draw" and the stock label
 +  // rules below apply unchanged. Written as one binding (not a helper call) so it
 +  // tracks workspace.name and re-evaluates the moment a rename lands.
-+  readonly property bool laneLabelVisible: labelMode !== "none" && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
++  readonly property string laneName: laneEditor === null ? "" : laneEditor.laneDisplayName(workspace?.name ?? "")
++  readonly property bool laneHasName: laneName !== ""
++  // A NAMED lane labels itself whether or not it holds a window, which is the
++  // laneHasName term below. showLabelsOnlyWhenOccupied is a rule about INDEXES: a bare
++  // number on an empty workspace is noise, so stock hides it. A name is the opposite —
++  // on an empty lane it is the only thing that says what the lane is for. Keeping both
++  // under one setting is what made session recovery look broken: the scaffold restore
++  // brings the shape back deliberately EMPTY (niri-desktops Main.qml,
++  // restoreForFreshSession), so every lane it had just rebuilt rendered as an anonymous
++  // grey dot and there was nothing on the bar to show the restore had happened at all.
++  // Unnamed lanes still obey the setting.
++  readonly property bool laneLabelVisible: labelMode !== "none" && (laneHasName || !showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
 +  readonly property string laneText: {
 +    if (laneEditor === null || !laneLabelVisible)
 +      return "";
 +    const idx = String(workspace?.idx ?? "");
-+    const name = laneEditor.laneDisplayName(workspace?.name ?? "");
-+    if (name === "")
++    if (laneName === "")
 +      return idx;
 +    // Vertical bars have no room for a full name; keep stock's initial-only compaction.
-+    return isVertical ? idx + name.substring(0, 1) : idx + " - " + name;
++    return isVertical ? idx + laneName.substring(0, 1) : idx + " - " + laneName;
 +  }
++
++  // A named lane with nothing in it, drawn as an outline instead of stock's 30%-alpha
++  // wash. The wash is right for a dot, where the shape carries the whole message; under
++  // a label it becomes a mid-grey plate, and the on-empty text colour is picked for a
++  // FULL-strength fill — measured 3.6:1 on this scheme, under the 4.5:1 floor and
++  // exactly the washed-out look this pill is being fixed for. An outline with
++  // surface-coloured text reads at the bar's own contrast, still says empty, and fills
++  // in solid the moment a window lands. Yields to hover and to the editor, both of which
++  // paint the pill themselves.
++  readonly property bool laneVacant: laneHasName && !workspace.isOccupied && !workspace.isFocused && !workspace.isUrgent
++  readonly property bool laneVacantIdle: laneVacant && !editing && !pillMouseArea.containsMouse
 +
 +  // Measured, not stock's characters × approximate-advance guess: long lane names are
 +  // the point of this feature, and the pill has to be exactly as wide as what it draws.
@@ -98,7 +133,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +89,36 @@
+@@ -31,22 +110,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -139,15 +174,15 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +153,15 @@
+@@ -81,8 +174,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
 +    // Patched in by nixos noctalia-lane-rename: while editing the pill reads as a
 +    // text field — recessed surface + accent ring, same treatment as the plugin's
 +    // desktop pill editors.
-+    border.color: pillContainer.editing ? Color.mPrimary : "transparent"
-+    border.width: pillContainer.editing ? 1 : 0
++    border.color: pillContainer.editing ? Color.mPrimary : (pillContainer.laneVacantIdle ? Color.mOutline : "transparent")
++    border.width: (pillContainer.editing || pillContainer.laneVacantIdle) ? 1 : 0
  
      color: {
 +      if (pillContainer.editing)
@@ -155,12 +190,23 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +174,16 @@
+@@ -91,15 +191,27 @@
+         return Color.mError;
+       if (workspace.isOccupied)
+         return Color.resolveColorKey(occupiedColor);
++      // Patched in by nixos noctalia-lane-rename: a named empty lane is an outline, so
++      // the fill only has to lift it off the bar (laneVacant).
++      if (pillContainer.laneVacantIdle)
++        return Qt.alpha(Color.resolveColorKey(emptyColor), 0.08);
+       return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
      }
  
      Loader {
 -      active: (labelMode !== "none") && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
-+      active: !pillContainer.editing && (labelMode !== "none") && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
++      // Patched (nixos noctalia-lane-rename): laneLabelVisible IS this condition, plus
++      // the named-lane term. With no plugin laneHasName is false and it reduces to
++      // stock exactly.
++      active: !pillContainer.editing && pillContainer.laneLabelVisible
        anchors.fill: parent
        sourceComponent: Component {
          NText {
@@ -173,7 +219,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +203,10 @@
+@@ -119,7 +231,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -185,7 +231,19 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -147,6 +234,82 @@
+@@ -133,6 +248,11 @@
+               return Color.mOnError;
+             if (workspace.isOccupied)
+               return Color.resolveOnColorKey(occupiedColor);
++            // Patched in by nixos noctalia-lane-rename: the outline treatment has no
++            // plate under the text, so the label takes the bar's own foreground. The
++            // on-empty colour is the right answer only for a filled pill.
++            if (pillContainer.laneVacantIdle)
++              return Color.mOnSurface;
+             return Color.resolveOnColorKey(emptyColor);
+           }
+ 
+@@ -147,6 +267,82 @@
        }
      }
  
@@ -268,7 +326,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +367,30 @@
+@@ -204,9 +400,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
