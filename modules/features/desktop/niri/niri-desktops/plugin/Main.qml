@@ -1912,15 +1912,20 @@ Item {
     return panel ? panel.launcherCoreRef : null;
   }
 
-  // First press opens the launcher prefilled (">win " / ">dwin ") and behaves as
-  // before: type to filter, Enter to focus. Pressing the chord again WHILE STILL
-  // HELD steps the selection instead of closing (dir -1 steps back), and that first
-  // step turns the session into a cycle: from then on releasing Alt commits the
-  // selection with no Enter (LauncherCore.cycleSession,
-  // switcher-cycle/launcher-cycle-session.patch). A quick tap-and-release therefore
-  // keeps the searchable menu, and hold-Tab-Tab-release lands on a window, macOS
-  // Cmd+Tab semantics. Escape still cancels. Guarded so a stock LauncherCore (patch
-  // not built yet) degrades to stepping without the release-commit rather than
+  // First press opens the launcher prefilled (">win " / ">dwin ") with the cycle
+  // armed from the start: releasing Alt commits the selection with no Enter
+  // (LauncherCore.cycleSession, switcher-cycle/launcher-cycle-session.patch), so a
+  // quick tap-and-release jumps straight to the preselected neighbor - classic
+  // Alt+Tab. (Until 2026-08-19 arming waited for the first held STEP, which left a
+  // tap sitting in a menu; the patch's prose still describes that and can catch up
+  // on the next noctalia rebuild.) Pressing the chord again while held steps the
+  // selection instead (dir -1 steps back), typing filters with the session still
+  // armed, and Escape cancels. A tap faster than the launcher's keyboard grab loses
+  // the Alt release and the menu stays open - the pre-change behavior, not a
+  // lockup. The refresh pair feeds the central model fresh state at open because
+  // the event stream may be dead (see the liveness poll above); the switcher's list
+  // and preselect both read that model. Guarded so a stock LauncherCore (patch not
+  // built yet) degrades to stepping without the release-commit rather than
   // throwing.
   function switcherChord(mode, dir) {
     if (!pluginApi)
@@ -1928,8 +1933,14 @@ Item {
     const match = mode === "dwin" ? ">dwin" : ">win";
     pluginApi.withCurrentScreen(screen => {
                                   const core = launcherCore(screen);
+                                  root.lastSwitcherDir = dir;
                                   if (PanelService.isLauncherOpen(screen) && core !== null) {
                                     if (String(core.searchText).startsWith(match)) {
+                                      // A step is the user taking over: stand the
+                                      // preselect enforcement down, and a self-commit
+                                      // is deliberate from here on.
+                                      root.preselState = null;
+                                      root.switcherTapPending = false;
                                       if (core.cycleSession !== undefined)
                                         core.cycleSession = true;
                                       if (dir > 0)
@@ -1937,24 +1948,46 @@ Item {
                                       else
                                         core.selectPreviousWrapped();
                                     } else {
+                                      // A chord into an open launcher converts it into
+                                      // a fresh switcher session, same as opening one.
                                       PanelService.setLauncherSearchText(screen, match + " ");
+                                      if (core.cycleSession !== undefined)
+                                        core.cycleSession = true;
+                                      root.switcherTapPending = true;
+                                      root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
+                                      preselTimer.restart();
                                     }
                                     return;
                                   }
+                                  Niri.refreshWorkspaces();
+                                  Niri.refreshWindows();
                                   PanelService.openLauncherWithSearch(screen, match + " ");
+                                  const opened = core !== null ? core : launcherCore(screen);
+                                  if (opened !== null && opened.cycleSession !== undefined)
+                                    opened.cycleSession = true;
+                                  root.switcherTapPending = true;
                                   preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
                                   preselTimer.restart();
                                 });
   }
 
+  // Direction of the last switcher chord, and whether the session is still inside its
+  // tap window: opened (or converted) by a chord, no step, no typing, preselect still
+  // enforcing. DesktopWindowsProvider reads both to redirect a row-0 self-commit to
+  // the intended neighbor when a fast tap's Alt release beats the preselect - see its
+  // createActivateHandler.
+  property int lastSwitcherDir: 1
+  property bool switcherTapPending: false
+
   // On open the selection starts BESIDE the focused window in menu order - the next
   // entry forward, the previous one for the backward chord - macOS Cmd+Tab's opening
-  // position. Row 0 is usually the focused window itself, so starting there spent the
-  // first step going nowhere. A short enforcing timer rather than one callLater: the
+  // position. Row 0 IS the focused window in a bare chord menu (the provider rotates
+  // it there), so starting on it would spend the first step going nowhere. A short
+  // enforcing timer rather than one callLater: the
   // launcher's own onOpened schedules an updateResults that resets selectedIndex to 0
   // AFTER any single deferred write (observed live), so the preselect re-applies for a
-  // few ticks and stands down the moment the session is touched - a step (cycleSession)
-  // or typing (the search text leaves the bare prefix).
+  // few ticks and stands down the moment the session is touched - a step (switcherChord
+  // clears preselState directly) or typing (the search text leaves the bare prefix).
   property var preselState: null
 
   Timer {
@@ -1968,14 +2001,22 @@ Item {
         return;
       }
       const c = root.launcherCore(st.screen);
+      // cycleSession stopped meaning "user stepped" when arming moved to open: the
+      // step now clears preselState in switcherChord, and typing still stands the
+      // enforcement down through the searchText check.
       const done = c === null
-          || String(c.searchText) !== st.match + " "
-          || (c.cycleSession !== undefined && c.cycleSession);
+          || String(c.searchText) !== st.match + " ";
       if (done || ++st.ticks > 6) {
+        // Past the enforcement window (or the user typed): the selection is settled,
+        // so a later self-commit is deliberate, not the tap race.
+        root.switcherTapPending = false;
         root.preselState = null;
         preselTimer.stop();
         return;
       }
+      // Belt for the open-branch arming: the core can be null until the panel exists.
+      if (c.cycleSession !== undefined && !c.cycleSession)
+        c.cycleSession = true;
       if (c.results.length === 0)
         return;
       const fw = CompositorService.getFocusedWindow();

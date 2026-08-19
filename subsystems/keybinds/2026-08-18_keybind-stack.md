@@ -211,12 +211,23 @@ comment in `binds{}` is where those are written down.
 
 Alt+Tab is the GLOBAL window menu now (`>win`, the plugin's park-aware provider —
 choosing a hidden window switches to its desktop first), Hyper+Tab the same menu scoped
-to the current desktop (`>dwin`). One press and release is still the typing launcher.
-With the chord held, Tab steps down, Alt+Shift+Tab steps up, and from the first step
-releasing Alt commits the selection with no Enter — macOS Cmd+Tab semantics, possible
-because the launcher's search input holds keyboard focus and can see the Alt release
-that niri itself cannot (switcher-cycle/launcher-cycle-session.patch). Alt+Shift+Tab
-was unbound and fell through to apps before; now it is the reverse half of the cycle.
+to the current desktop (`>dwin`). With the chord held, Tab steps down, Alt+Shift+Tab
+steps up, and releasing Alt commits the selection with no Enter — macOS Cmd+Tab
+semantics, possible because the launcher's search input holds keyboard focus and can
+see the Alt release that niri itself cannot
+(switcher-cycle/launcher-cycle-session.patch). Alt+Shift+Tab was unbound and fell
+through to apps before; now it is the reverse half of the cycle.
+
+Amended later that night: the cycle arms on the FIRST press now, so a quick
+tap-and-release commits the preselected neighbor immediately — classic Alt+Tab. As
+shipped that morning, arming waited for a second Tab while held, and a plain tap left
+you sitting in the menu, which read as the chord not switching at all. Typing still
+filters; a tap faster than the launcher's keyboard grab degrades to the menu staying
+open. The same night, Mod+Grave / Mod+Shift+Grave app cycling moved off the shell's
+compositor model onto fresh one-shot `niri msg` queries per press: niri kicks
+slow event-stream readers, the shell's C++ stream never reconnects, and the frozen
+focus view made the chord re-focus the window already focused — a dead key for up to
+the 10s liveness-poll interval.
 
 Alt+Grave's visual previews are unbound, redundant next to Mod+Grave / Mod+Shift+Grave
 app cycling and the sessions above. Later the same day both chords went to dictation:

@@ -118,6 +118,26 @@ Item {
       return [];
     }
 
+    // Bare menu (no filter): rotate so the focused window leads. Cyclic order is
+    // unchanged - the forward neighbor is row 1, the backward one the last row - but
+    // pinning the focused window to row 0 is what makes a fast chord tap safe: a
+    // release that beats the preselect commits row 0, and a row-0 self-commit is
+    // redirected to the intended neighbor below.
+    var cycleNeighbors = null;
+    if (searchTerm.length === 0) {
+      var fi = -1;
+      for (var r = 0; r < items.length; r++) {
+        if (items[r].isFocused) {
+          fi = r;
+          break;
+        }
+      }
+      if (fi > 0)
+        items = items.slice(fi).concat(items.slice(0, fi));
+      if (fi !== -1 && items.length > 1)
+        cycleNeighbors = ({ "fwd": items[1].id, "back": items[items.length - 1].id });
+    }
+
     var launcherItems = [];
     for (var j = 0; j < items.length; j++) {
       const entry = items[j];
@@ -134,13 +154,21 @@ Item {
                            "_score": 0,
                            "provider": root,
                            "windowId": entry.id,
-                           "onActivate": createActivateHandler(entry)
+                           "onActivate": createActivateHandler(entry, entry.isFocused ? cycleNeighbors : null)
                          });
     }
     return launcherItems;
   }
 
-  function createActivateHandler(windowEntry) {
+  // neighbors is non-null only on the focused window's own row in a bare chord menu.
+  // Committing that row in a chord session that never stepped can only be the tap
+  // race - the Alt release landed after the keyboard grab but before the preselect
+  // moved the selection off row 0 - so the activation is redirected to the neighbor
+  // in the chord's direction (Main.qml lastSwitcherDir / switcherTapPending). Once
+  // the session steps, types, or outlives the preselect window, the flag is down and
+  // choosing the focused row deliberately stays a stay-put. Known misfire: a mouse
+  // click on the focused row inside the first ~400ms of a chord menu also redirects.
+  function createActivateHandler(windowEntry, neighbors) {
     return function () {
       if (launcher)
         launcher.close();
@@ -149,13 +177,16 @@ Item {
                      // it; a plain focus there would land on the invisible parking
                      // output. Visible windows take the plain path inside it.
                      const main = pluginApi ? pluginApi.mainInstance : null;
+                     var targetId = windowEntry.id;
+                     if (neighbors !== null && main && main.switcherTapPending === true)
+                       targetId = main.lastSwitcherDir < 0 ? neighbors.back : neighbors.fwd;
                      if (main && main.focusWindowAnywhere) {
-                       main.focusWindowAnywhere(windowEntry.id);
+                       main.focusWindowAnywhere(targetId);
                        return;
                      }
                      for (var i = 0; i < CompositorService.windows.count; i++) {
                        const win = CompositorService.windows.get(i);
-                       if (win.id === windowEntry.id) {
+                       if (win.id === targetId) {
                          CompositorService.focusWindow(win);
                          break;
                        }

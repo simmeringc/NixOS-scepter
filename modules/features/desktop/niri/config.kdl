@@ -337,15 +337,18 @@ binds {
     // Window switcher, hold-to-cycle (macOS Cmd+Tab semantics, 2026-08-19). Alt+Tab
     // opens the searchable menu of ALL windows on every desktop (the plugin's
     // park-aware `>win` provider - choosing a hidden window switches to its desktop);
-    // Hyper+Tab is the same menu scoped to this desktop (`>dwin`). One press and
-    // release: a typing launcher, filter and Enter, exactly as before. Keep the chord
-    // HELD and press Tab again: the selection steps down instead of the menu closing
-    // (Alt+Shift+Tab steps up), and from that first step releasing Alt commits the
-    // selection, no Enter (Hyper+Tab too: releasing Caps drops LeftAlt with the rest
-    // of the synthetic Hyper). Escape cancels. Sessions live in niri-desktops
-    // Main.qml (switcherChord) on the launcher-cycle patch (switcher-cycle/); repeat
-    // stays on so holding Tab scrolls. Each idle shell's title is its directory
-    // (dev/shell/zsh.nix), so the list reads as a directory menu.
+    // Hyper+Tab is the same menu scoped to this desktop (`>dwin`). The cycle is armed
+    // from the first press: a quick tap-and-release commits the preselected neighbor
+    // with no Enter, classic Alt+Tab (changed later on 2026-08-19 - arming used to
+    // wait for a second Tab while held, which left a tap sitting in a menu). With the
+    // chord HELD, Tab steps the selection down and Alt+Shift+Tab up, and releasing
+    // Alt commits wherever the selection sits (Hyper+Tab too: releasing Caps drops
+    // LeftAlt with the rest of the synthetic Hyper). Typing filters with the session
+    // still armed; Enter and Escape keep their stock meanings. Sessions live in
+    // niri-desktops Main.qml (switcherChord) on the launcher-cycle patch
+    // (switcher-cycle/); repeat stays on so holding Tab scrolls. Each idle shell's
+    // title is its directory (dev/shell/zsh.nix), so the list reads as a directory
+    // menu.
     //
     // Alt+Grave's visual previews are gone (2026-08-19): redundant next to
     // Mod+Grave / Mod+Shift+Grave app-window cycling and the hold-to-cycle switcher.
