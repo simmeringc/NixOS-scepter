@@ -282,7 +282,10 @@ binds {
     // exact_match — Mod+Ctrl+C is NOT swallowed by the Super+C copy rule).
     Mod+Ctrl+C      { center-column; }
     Mod+Shift+Space { toggle-window-floating; }
-    Mod+Ctrl+Space  { switch-focus-between-floating-and-tiling; }
+    // Moved off Mod+Ctrl+Space on 2026-08-19: that chord now opens the this-desktop
+    // window menu (see the switchers below). Deeper into the modifier stack, same
+    // Space family as the float toggle above.
+    Mod+Ctrl+Shift+Space { switch-focus-between-floating-and-tiling; }
 
     // Column width: cycle presets, or nudge by 10%. niri's scrolling layout makes
     // width the dimension you tune most, so it gets the easy keys.
@@ -336,11 +339,15 @@ binds {
     // Hyper+Tab is the same menu scoped to this desktop (`>dwin`). The cycle is armed
     // from the first press: a quick tap-and-release commits the preselected neighbor
     // with no Enter, classic Alt+Tab (arming from the FIRST press matters: waiting
-    // for a second Tab leaves a quick tap sitting in a menu). With the
-    // chord HELD, Tab steps the selection down and Alt+Shift+Tab up, and releasing
-    // Alt commits wherever the selection sits (Hyper+Tab too: releasing Caps drops
-    // LeftAlt with the rest of the synthetic Hyper). Typing filters with the session
-    // still armed; Enter and Escape keep their stock meanings. Sessions live in
+    // for a second Tab leaves a quick tap sitting in a menu). The menu pops with no
+    // animation and is laid out as a WHEEL in the chord's direction - your window at
+    // row 0, the target at row 1 for BOTH chords, so the backward one never jumps to
+    // the bottom of the list. With the chord HELD, repeating it steps deeper down the
+    // list, the opposite chord steps back up, and releasing Alt commits wherever the
+    // selection sits (Hyper+Tab too: releasing Caps drops LeftAlt with the rest of
+    // the synthetic Hyper). Arrows and Enter work while Alt is held - their Alt-held
+    // variants are launcher nav keys (noctalia-keybinds.nix) - typing filters with
+    // the session still armed, and Escape backs out. Sessions live in
     // niri-desktops Main.qml (switcherChord) on the launcher-cycle patch
     // (switcher-cycle/); repeat stays on so holding Tab scrolls. Each idle shell's
     // title is its directory (dev/shell/zsh.nix), so the list reads as a directory
@@ -353,6 +360,13 @@ binds {
     Alt+Tab hotkey-overlay-title="Window Switcher (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "win"; }
     Alt+Shift+Tab hotkey-overlay-title="Window Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcherBack" "win"; }
     Mod+Ctrl+Alt+Shift+Tab hotkey-overlay-title="Window Switcher (this desktop) [Hyper+Tab]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "dwin"; }
+    // The same lists as STATIC browsable menus (2026-08-19): open and stay open, no
+    // release-commit - arrow through (the launcher's nav keys also accept their
+    // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,
+    // type to filter, chord again to close. Mod+Ctrl+Space displaced
+    // switch-focus-between-floating-and-tiling one Shift deeper (see the float binds).
+    Mod+Alt+Space hotkey-overlay-title="Window Menu (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "win"; }
+    Mod+Ctrl+Space hotkey-overlay-title="Window Menu (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "dwin"; }
     // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
     // compositor-side, no UI. Mod+Shift+Grave is Cmd+Shift+backtick, the same cycle
     // backwards - windows are walked in stable id order, so backwards is the previous

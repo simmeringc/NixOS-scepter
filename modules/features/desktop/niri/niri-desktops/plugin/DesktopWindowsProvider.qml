@@ -118,24 +118,43 @@ Item {
       return [];
     }
 
-    // Bare menu (no filter): rotate so the focused window leads. Cyclic order is
-    // unchanged - the forward neighbor is row 1, the backward one the last row - but
-    // pinning the focused window to row 0 is what makes a fast chord tap safe: a
-    // release that beats the preselect commits row 0, and a row-0 self-commit is
-    // redirected to the intended neighbor below.
+    // Bare menu (no filter): a wheel with the focused window at row 0. Pinning it
+    // there is what makes a fast chord tap safe - a release that beats the preselect
+    // commits row 0, and a row-0 self-commit is redirected to the intended neighbor
+    // below. For a backward session the REST of the wheel is laid out in reverse, so
+    // the target is row 1 for both chords and stepping deeper always moves DOWN the
+    // list; without that, Alt+Shift+Tab preselected the bottom row, a jump that read
+    // as a glitch. Neighbors are captured from the forward layout, so the redirect
+    // stays direction-keyed and layout-independent.
     var cycleNeighbors = null;
     if (searchTerm.length === 0) {
+      // Rotate around the session ANCHOR, not live focus: niri reports no focused
+      // window while the menu is open, so a mid-session results rebuild keyed on
+      // isFocused would lose the rotation. Main.qml captures the anchor at chord
+      // entry; isFocused is only the fallback for a menu nobody anchored (typed
+      // ">win " by hand).
+      // Stable id order first: CompositorService.windows reorders itself across
+      // focus events, so neighbors computed from raw model order shuffle between
+      // two presses of the same chord - forward then backward did not return to the
+      // start. Sorting pins the wheel to the same predictable order as the
+      // Mod+Grave app cycle.
+      items.sort((a, b) => a.id - b.id);
+      const main = pluginApi ? pluginApi.mainInstance : null;
+      const anchorId = main && main.switcherAnchorId !== undefined ? main.switcherAnchorId : -1;
       var fi = -1;
       for (var r = 0; r < items.length; r++) {
-        if (items[r].isFocused) {
+        if (anchorId !== -1 ? items[r].id === anchorId : items[r].isFocused) {
           fi = r;
           break;
         }
       }
       if (fi > 0)
         items = items.slice(fi).concat(items.slice(0, fi));
-      if (fi !== -1 && items.length > 1)
+      if (fi !== -1 && items.length > 1) {
         cycleNeighbors = ({ "fwd": items[1].id, "back": items[items.length - 1].id });
+        if (main && main.lastSwitcherDir !== undefined && main.lastSwitcherDir < 0)
+          items = [items[0]].concat(items.slice(1).reverse());
+      }
     }
 
     var launcherItems = [];
@@ -154,13 +173,13 @@ Item {
                            "_score": 0,
                            "provider": root,
                            "windowId": entry.id,
-                           "onActivate": createActivateHandler(entry, entry.isFocused ? cycleNeighbors : null)
+                           "onActivate": createActivateHandler(entry, j === 0 ? cycleNeighbors : null)
                          });
     }
     return launcherItems;
   }
 
-  // neighbors is non-null only on the focused window's own row in a bare chord menu.
+  // neighbors is non-null only on the anchor row (row 0) of a bare chord menu.
   // Committing that row in a chord session that never stepped can only be the tap
   // race - the Alt release landed after the keyboard grab but before the preselect
   // moved the selection off row 0 - so the activation is redirected to the neighbor
