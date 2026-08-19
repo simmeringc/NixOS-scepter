@@ -301,7 +301,7 @@ Files (chunk CHUNK_NUM of TOTAL_CHUNKS):
 FILE_LIST
 
 Rules:
-- EXTRACTED: relationship explicit in source (import, call, citation, "see §3.2")
+- EXTRACTED: relationship explicit in source (import, call, citation, "see section 3.2")
 - INFERRED: reasonable inference (shared data structure, implied dependency)
 - AMBIGUOUS: uncertain - flag for review, do not omit
 

@@ -37,11 +37,10 @@ if git grep --cached -nIE "README(\.md)? §[0-9]|README(\.md)? [0-9]+\.[0-9]" --
 fi
 
 # --- Gate 1c: no section coordinates from modules/ into documents -------------------
-# No exemptions. Skill files are scoped out, not exempted: they are shipped data, and
-# the section symbols inside them are content about the character itself (an entity
-# rendering note, an example of a citation edge), not citations of this repo's docs.
-if git grep --cached -nIE "§[0-9]" -- 'modules/' \
-     ':!modules/features/ai/claude/skills' ; then
+# No exemptions and no scoping: the section symbol followed by a digit does not appear
+# anywhere under modules/, full stop. The documentation posture behind this gate and
+# gate 1b is stated in README.md under Documentation and comments.
+if git grep --cached -nIE "§[0-9]" -- 'modules/' ; then
   fail "a staged module cites a section coordinate; state the claim, point at the file"
 fi
 

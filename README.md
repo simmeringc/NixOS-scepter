@@ -554,13 +554,19 @@ context.** Treat them as part of the code, not decoration.
    (for example the passwordless-sudo note in `base/users.nix`). These comments
    prevent an agent from "cleaning up" something load-bearing.
 
-6. **State the rule; do not cite it.** A header says what it is doing and why in its own
-   words: "app-managed state, left to the app", "cross-layer, a NixOS module and a Home
-   Manager module in one file", "foldered together". Do **not** write `see README.md
-   <section>`. 168 comments once did, each one pinned a heading in this file in place,
-   nothing ever checked that they still resolved, and a reader of one module had to open a
-   second document to learn what its own comment meant. Pointing at a file that is not this
-   one (`backlog/2026-08-19_staged-rollout.md`, a `subsystems/` record) is fine and often right.
+6. **State the claim; point at files; never point into one.** This is the whole citation
+   posture, in three parts. A comment says what it needs in its own words: "app-managed
+   state, left to the app", "cross-layer, a NixOS module and a Home Manager module in one
+   file". When the full story lives elsewhere, name the file
+   (`backlog/2026-08-19_staged-rollout.md`, a `subsystems/` record) and stop there. And
+   never reference a location inside a document: no README sections, no section numbers
+   in any document, no coordinates of any kind, with no exceptions anywhere in the tree,
+   vendored patches and shipped skills included. A file pointer fails loudly and follows
+   a rename mechanically; a coordinate keeps resolving to the wrong place, silently,
+   forever. The pre-commit hook greps for both forms and refuses the commit, so a
+   violation cannot land quietly; when it fires, fix the prose, never bypass. (A document
+   may still use its own internal section numbers for itself: a file is edited as a
+   unit.)
 
 7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
