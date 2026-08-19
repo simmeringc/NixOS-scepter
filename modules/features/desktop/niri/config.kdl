@@ -182,8 +182,9 @@ binds {
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
     // Color picker (niri-colorpicker/), filed with the launchers rather than the
-    // capture ladder (2026-08-18): it opens a tool, it is not a capture action, and it
-    // gets no notification treatment.
+    // capture ladder (2026-08-18): it opens a tool, it is not a capture action. Its
+    // pick notification ("Color picked, #hex copied") comes from the app itself over
+    // D-Bus (the loupe patch), not from this bind or notify-send.
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
 
     // Picture-in-picture size, one key that steps up the ladder and wraps back to the
