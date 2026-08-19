@@ -187,8 +187,8 @@ diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
 
 Output means an entry with no line, or a line whose directory was renamed or removed. Fix
 the tree, not the check. **The pre-commit hook runs all three**, plus the no-section-citation
-greps and this file's line cap, so a commit that breaks an invariant refuses instead of
-landing (`.githooks/pre-commit`).
+greps, the dated-names check on the record directories, and this file's line cap, so a
+commit that breaks an invariant refuses instead of landing (`.githooks/pre-commit`).
 
 ### The record: `subsystems/` and `backlog/`
 
@@ -617,10 +617,10 @@ why it exists, and what they must not break, without reading the whole tree.
 
 **The naming rules are global and live in `~/.claude/CLAUDE.md`** (source:
 `modules/features/ai/claude/CLAUDE.md`), because they are not specific to this repo.
-In short: lowercase kebab-case for everything; ISO `YYYY-MM-DD` dates leading the
-filename (`subsystems/recovery/2026-08-15_niri-session-restore.md`); a date on files that
-record a moment, never on files meant to stay true. Read that file for the rule and its
-exceptions. What follows is what this repo adds.
+In short: lowercase kebab-case for everything, and when a file takes a date, it is ISO
+and leads the filename (`subsystems/recovery/2026-08-15_niri-session-restore.md`). Which
+files take one is governed here by the record-directory rule below, which is stricter
+than the global default. Read that file for the rest; what follows is what this repo adds.
 
 **A leading `_` marks a non-module living inside `modules/`.** import-tree skips
 `_`-prefixed paths, which is the only reason `_claude-desktop-package.nix` (a
@@ -643,8 +643,8 @@ part of what makes a record a record, and an edited-in-place file simply keeps i
 original date while its content stays true. The only undated names are the ALLCAPS
 interface files, which are not documents of this rule's kind: tools read and write them by
 exact name (Airlock writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
-Modules and this README are undated: they are edited to match reality, so a date would
-start lying on the first touch. The two
+Modules and this README sit outside the record directories and follow the global
+default, which leaves maintained files undated. The two
 dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the

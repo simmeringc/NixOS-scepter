@@ -75,12 +75,17 @@ records a moment — a plan as of a day, a review, a measurement run, a results 
 once and then amended in place; the date says when it was written and never changes
 afterward, even years of appendices later.
 
-**When it does not:** when the file is meant to stay true. Code, config, a README, a living
-backlog, a skill. Those are edited to match reality, so a date on them starts lying the
-first time you touch one.
+**When it does not:** when the file is meant to stay true. Code, config, a README, a
+skill. Those are edited to match reality, and dating them adds nothing.
 
-The test: *in six months, when this no longer matches the world, do you rewrite this file
-or write a new one beside it?* Rewrite it → no date. New one beside it → date.
+The default test: *in six months, when this no longer matches the world, do you rewrite
+this file or write a new one beside it?* Rewrite it → no date. New one beside it → date.
+
+**A repo may declare record areas where every document is dated regardless**, maintained
+files included; there the date is a birth date, never a freshness claim, and the file is
+still edited in place. The nixos repo does this for `subsystems/` and `backlog/` (its
+README is authoritative there, and its pre-commit hook enforces the names). ALLCAPS
+interface files are exempt everywhere: tools read and write them by exact name.
 
 ### The exceptions to kebab-case
 

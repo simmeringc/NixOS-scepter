@@ -932,8 +932,8 @@ cannot deliver, and it is independent of whether the clamp ever comes back.
 
 The executable form of everything below — the return-window meter test, the
 preconditions, the exact `spotread` invocations, and the patch-display tool that shows
-the targets on both machines — is [`2026-08-16_capture-runbook.md`](./2026-08-16_capture-runbook.md), which is
-undated because it gets edited to match reality. This section stays the *record* of what
+the targets on both machines — is [`2026-08-16_capture-runbook.md`](./2026-08-16_capture-runbook.md), which is dated by
+first writing and edited in place to stay true. This section stays the *record* of what
 was decided; the runbook is what you follow with the meter in your hand. Its §5 also
 records a gap in §14.3's capture list: "primaries R/G/B" measures native panel gamut on
 the unmanaged LG but sRGB-red-on-this-panel on the color-managed Mac, which are not the
