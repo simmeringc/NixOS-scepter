@@ -186,7 +186,9 @@ diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
 ```
 
 Output means an entry with no line, or a line whose directory was renamed or removed. Fix
-the tree, not the check.
+the tree, not the check. **The pre-commit hook runs all three**, plus the no-section-citation
+greps and this file's line cap, so a commit that breaks an invariant refuses instead of
+landing (`.githooks/pre-commit`).
 
 ### The record: `subsystems/` and `backlog/`
 

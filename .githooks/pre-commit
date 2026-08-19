@@ -1,11 +1,53 @@
 #!/usr/bin/env bash
-# Secret gate for this repo: gitleaks scans the staged diff and
-# refuses the commit on any credential-shaped finding, so a pasted key can never
-# reach the public history. Versioned in-repo; git finds it because dev/git.nix
-# points core.hooksPath here for ~/nixos only (includeIf). Runs via nix shell so
-# nothing needs installing; the first run fetches gitleaks into the store.
-# The sops-encrypted secrets/ files are ciphertext and pass clean. Bypass for a
-# false positive is `git commit --no-verify` plus an allowlist entry, never a
-# silent habit.
+# The commit gates for this repo, in the order cheap-to-expensive. Versioned in-repo;
+# git finds it because dev/git.nix points core.hooksPath here for ~/nixos only
+# (includeIf). Bypass for a false positive is `git commit --no-verify`, never a habit.
+#
+# Gate 1, documentation invariants (pure grep/diff, milliseconds). The README's layout
+# tree is the index of the repo and must match the filesystem; sections are referenced
+# by name so nothing outside README.md may cite one; module comments state claims and
+# never point at a section coordinate inside a document; README prose stays inside its
+# 120-character cap. Each of these drifted while it was only a rule; this hook is what
+# makes them mechanism. The checks mirror the ones written out in README.md.
+#
+# Gate 2, secrets (gitleaks over the staged diff, via nix shell so nothing needs
+# installing). The sops-encrypted secrets/ files are ciphertext and pass clean.
 set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+fail() { echo "pre-commit: $1" >&2; exit 1; }
+
+# --- Gate 1a: the three tree checks -------------------------------------------------
+diff <(LC_ALL=C ls -d modules/features/*/ | xargs -n1 basename) \
+     <(awk '/^│   ├── features\//,/^│   └── hosts\//' README.md \
+        | sed -n 's|^│   │   [├└]── \([a-z-]*\)/ .*|\1|p') >/dev/null \
+  || fail "README layout tree disagrees with modules/features/ (run the checks in README.md)"
+diff <(LC_ALL=C ls -d subsystems/*/ | xargs -n1 basename) \
+     <(awk '/^├── subsystems\//,/^└── backlog\//' README.md \
+        | sed -n 's|^│   [├└]── \([a-z-]*\)/ .*|\1|p') >/dev/null \
+  || fail "README layout tree disagrees with subsystems/ (run the checks in README.md)"
+diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
+     <(awk '/^└── backlog\//,0' README.md \
+        | sed -n 's|^    [├└]── \([a-z0-9_-]*\.md\) .*|\1|p') >/dev/null \
+  || fail "README layout tree disagrees with backlog/ (run the checks in README.md)"
+
+# --- Gate 1b: no README-section citations outside README.md ------------------------
+if git grep --cached -nIE "README(\.md)? §[0-9]|README(\.md)? [0-9]+\.[0-9]" -- ':!README.md' ; then
+  fail "a staged file cites a README section; state the claim in the file instead"
+fi
+
+# --- Gate 1c: no section coordinates from modules/ into documents -------------------
+# The srgb-clamp patch is exempt: its coordinates sit inside patched niri source, and
+# editing a comment there costs a full niri rebuild.
+if git grep --cached -nIE "§[0-9]" -- 'modules/' \
+     ':!modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch' \
+     ':!modules/features/ai/claude/skills' ; then
+  fail "a staged module cites a section coordinate; state the claim, point at the file"
+fi
+
+# --- Gate 1d: README line cap -------------------------------------------------------
+LONG=$(awk 'BEGIN{f=0} /^```/{f=!f} !f && length($0)>120 {print NR}' README.md | head -3)
+[ -z "$LONG" ] || fail "README.md exceeds the 120-character cap at line(s): $LONG"
+
+# --- Gate 2: secrets ----------------------------------------------------------------
 exec nix shell nixpkgs#gitleaks --command gitleaks git --pre-commit --staged --redact --verbose

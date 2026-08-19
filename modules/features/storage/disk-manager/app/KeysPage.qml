@@ -6,7 +6,7 @@
 // The inventory below is the page's own copy, joined to the collector's stat results by
 // id. Two of the entries have no file on this machine at all (the vault passphrase, the
 // B2 master key): they exist only in Bitwarden, and the honest rendering is "nothing here
-// to check" rather than a green dot nothing verified (style-guide.md §6).
+// to check" rather than a green dot nothing verified (style-guide.md).
 import QtQuick
 import qs
 
