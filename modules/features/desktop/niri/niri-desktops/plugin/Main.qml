@@ -1931,16 +1931,55 @@ Item {
                                     return;
                                   }
                                   PanelService.openLauncherWithSearch(screen, match + " ");
-                                  if (dir < 0)
-                                    Qt.callLater(() => {
-                                                   const c = launcherCore(screen);
-                                                   if (c !== null) {
-                                                     if (c.cycleSession !== undefined)
-                                                       c.cycleSession = true;
-                                                     c.selectPreviousWrapped();
-                                                   }
-                                                 });
+                                  preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
+                                  preselTimer.restart();
                                 });
+  }
+
+  // On open the selection starts BESIDE the focused window in menu order - the next
+  // entry forward, the previous one for the backward chord - macOS Cmd+Tab's opening
+  // position. Row 0 is usually the focused window itself, so starting there spent the
+  // first step going nowhere. A short enforcing timer rather than one callLater: the
+  // launcher's own onOpened schedules an updateResults that resets selectedIndex to 0
+  // AFTER any single deferred write (observed live), so the preselect re-applies for a
+  // few ticks and stands down the moment the session is touched - a step (cycleSession)
+  // or typing (the search text leaves the bare prefix).
+  property var preselState: null
+
+  Timer {
+    id: preselTimer
+    interval: 60
+    repeat: true
+    onTriggered: {
+      const st = root.preselState;
+      if (st === null) {
+        preselTimer.stop();
+        return;
+      }
+      const c = root.launcherCore(st.screen);
+      const done = c === null
+          || String(c.searchText) !== st.match + " "
+          || (c.cycleSession !== undefined && c.cycleSession);
+      if (done || ++st.ticks > 6) {
+        root.preselState = null;
+        preselTimer.stop();
+        return;
+      }
+      if (c.results.length === 0)
+        return;
+      const fw = CompositorService.getFocusedWindow();
+      var idx = -1;
+      if (fw) {
+        for (var i = 0; i < c.results.length; i++) {
+          if (c.results[i].windowId === fw.id) {
+            idx = i;
+            break;
+          }
+        }
+      }
+      const n = c.results.length;
+      c.selectedIndex = idx === -1 ? (st.dir > 0 ? 0 : n - 1) : ((idx + st.dir) % n + n) % n;
+    }
   }
 
   // Focus a window wherever it lives. Visible workspace: a plain focus. Parked
