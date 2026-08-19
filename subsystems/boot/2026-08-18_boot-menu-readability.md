@@ -12,7 +12,7 @@ step that settles the mode question.
 
 The boot menu is the emergency path. It is what you reach when the machine will not come
 up any other way, and until 2026-08-17 it was unusable in exactly the situation it exists
-for: 300+ entries in a 3840x2160 text console drawn with a fixed bitmap font.
+for: 300+ entries in a native-resolution text console drawn with a fixed bitmap font.
 
 ## 1. The problem
 
@@ -95,7 +95,7 @@ wrap-to-0 story, and the 800x600 fact fits its rival exactly.
 `consoleMode = "1"`, as a guess with bounded cost rather than a conclusion: 0 is known
 worse (bigger cells still), 2 is the menu just rejected, and 1 is the only untested value
 the enum can name. If mode 1 is missing, sd-boot fails upward — on a board with a real
-mode 2 that lands back on today's menu, on one with only modes 0 and 1 it lands on 0
+mode 2 that lands back on today's menu, on one with nothing above mode 0 it lands on 0
 (§6.2). One reboot bounds either outcome, and the `r` survey at that same reboot (§7) is
 what actually decides, because it is the only place the mode list is visible at all.
 
@@ -125,8 +125,8 @@ emergency path needs — column count is a tiebreaker in the `r` survey, not a g
 | Generations | 371 highest, 357 profile links | `/nix/var/nix/profiles` |
 | Rebuild rate | gen 332 at 2026-08-16 18:44 → gen 371 at 2026-08-18 01:13: 39 in 30.5 h, ~31/day | link mtimes |
 | Firmware | MSI PRO B850-P WIFI (MS-7E56), AMI 5.41, BIOS 2.A07 (2026-03-19), UEFI 2.110 | DMI, `LoaderFirmwareInfo` |
-| **EFI framebuffer at kernel handoff, both mode-2 boots** | **800x600** — `Console: switching to colour frame buffer device 100x37` (100x37 cells at fbcon's 8x16) | journal `-k`, boots of 2026-08-18 20:10:56 and 2026-08-19 05:12:37 |
-| Kernel console after nvidia-drm binds (~7 s in) | **1024x768 island** on a 3840x2160 fb — `Console: switching to colour frame buffer device 128x48` | same journals |
+| **EFI framebuffer at kernel handoff, both mode-2 boots** | **800x600** — `Console: switching to colour frame buffer device 100x37` (100 cols x 8 px = 800; 37 rows = 600/16 floored; strictly the grid pins 800-807 x 592-607, and 800x600 is the standard mode in that box) | journal `-k`, boots of 2026-08-18 20:10:56 and 2026-08-19 05:12:37 |
+| Kernel console after nvidia-drm binds (~7 s in) | **1024x768 island** on a 3840x2160 fb — `Console: switching to colour frame buffer device 128x48` (exactly 1024x768 at 8x16) | same journals |
 | Kernel built-in console fonts | 8x8, 8x16, TER16x32 | `CONFIG_FONT_*` in `/proc/config.gz` |
 | Console font configured | none — `/etc/vconsole.conf` is `KEYMAP=us` and nothing else | the running system |
 
@@ -235,9 +235,12 @@ a separate fault with a separate fix — it was reported together with the menu 
 Two kernel consoles appear in sequence, and both geometries are measured (§5). simpledrm
 inherits the 800x600 EFI framebuffer and draws 100x37 cells with the kernel's built-in 8x16
 font, upscaled to fill the panel — large and legible, gone in about seven seconds. Then
-nvidia-drm takes fb0 and the console becomes 128x48: a 1024x768 region, the smallest mode
-among the `video=`-forced connectors on the command line (those parameters belong to the
-power and display modules, not here), drawn 1:1 in a corner of the 4K panel. That island is
+nvidia-drm takes fb0 and the console becomes 128x48: a 1024x768 region drawn 1:1 in a
+corner of the 4K panel. 1024x768 is exactly DP-1's `video=`-forced mode (those parameters
+belong to the power and display modules, not here), but how nvidia picks the console size
+across heads is not pinned down — the same journal shows it rejecting DP-2's forced
+3456x2234 (`User-defined mode not supported`), so "the smallest forced mode" is not the
+mechanism. The geometry is measured; the pick logic is not. That island is
 the "tiny text in the top-left". The font never changed; the surface under it did, and
 `loglevel=4` letting only a dozen lines through is why the island is mostly empty.
 

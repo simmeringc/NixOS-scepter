@@ -10,7 +10,8 @@
     # What the console mode does here was measured at the 2026-08-19 boots (journal,
     # both boots after the mode-2 switch): the kernel took over an 800x600 EFI
     # framebuffer -- "Console: switching to colour frame buffer device 100x37" at
-    # simpledrm bind, 100x37 cells times fbcon's 8x16 font. So the firmware DOES drop
+    # simpledrm bind; 100 cols x 8 = 800 wide, and 37 rows is 600/16 floored, the
+    # standard mode in that box. So the firmware DOES drop
     # the graphics resolution to match the mode and the panel upscales the result,
     # which is exactly the large soft menu observed. 800x600 under the EFI 8x19 system
     # font is 100x31, the conventional AMI mode 2, so the likeliest reading is that
@@ -28,7 +29,7 @@
     # cells still), 2 is the menu just rejected, and 1 is the only untested value the
     # enum can name. If mode 1 is missing, sd-boot fails upward -- console_set_mode()
     # retries with next_mode(+1), wrapping to mode 0 only past the top -- so it lands
-    # on a real mode 2 (today's menu) or, on a board with only modes 0 and 1, on 0.
+    # on a real mode 2 (today's menu) or, with nothing above mode 0, on 0.
     # "auto" would be a no-op: get_auto_mode() keeps any mode at or under 1920x1080,
     # so it blesses the 800x600 mode as-is. "max" picks the densest mode, the
     # microscopic end of this axis.
@@ -44,10 +45,11 @@
     # screen, and its geometry is also measured, not assumed. Two consoles appear in
     # sequence: simpledrm inherits the 800x600 EFI framebuffer (100x37 cells at the
     # built-in 8x16, upscaled to fill the panel), then nvidia-drm takes fb0 about 7s
-    # in and the console becomes a 128x48 island -- 1024x768, the smallest mode among
-    # the video=-forced connectors on this command line -- drawn 1:1 in the corner of
-    # the 4K panel. That island is the "tiny text top-left": the font never changed,
-    # the surface under it did.
+    # in and the console becomes a 128x48 island -- exactly 1024x768, DP-1's
+    # video=-forced mode; how nvidia picks the console size across heads is not
+    # pinned down (it rejects DP-2's forced 3456x2234 in the same log) -- drawn 1:1
+    # in the corner of the 4K panel. That island is the "tiny text top-left": the
+    # font never changed, the surface under it did.
     #
     # TER16x32 is compiled into this kernel (CONFIG_FONT_TER16x32=y), so naming it on
     # the command line needs no font package, no initrd copy, and no vconsole-setup
