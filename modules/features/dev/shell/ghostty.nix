@@ -112,15 +112,19 @@
             # bind it by default, so without this line dictating into the terminal
             # produced nothing.
             #
-            # Hyper+Z swallowed: that chord is voxtype's push-to-talk (ai/voxtype/ptt-watcher.py),
-            # and the watcher never GRABS, so the focused app sees it too. Caps expands to
-            # Ctrl+Alt+Shift+Super (input/mac-keys.nix), and Ghostty's legacy encoding drops the
-            # modifiers it cannot express and sends plain ^Z, which the tty driver turns into
-            # SIGTSTP: every dictation into a terminal suspended whatever was running there.
-            # `ignore` consumes the chord at Ghostty's input layer, before any encoding, so
-            # nothing reaches the pty in either legacy or Kitty-protocol mode. The bind must
-            # name all four modifiers because Ghostty matches them exactly, which also leaves a
-            # real Ctrl+Z (suspend) and Super+Z (undo elsewhere) untouched.
+            # Hyper+Z swallowed, as a BACKSTOP. That chord is voxtype's push-to-talk
+            # (ai/voxtype/ptt-watcher.py) and the watcher never GRABS, so the focused app sees
+            # it too: Ghostty encoded it as CSI 122;8u (legacy) and CSI 122;16u (Kitty
+            # protocol), and an app reading that as a plain Ctrl+Z backgrounded itself on every
+            # dictation into a terminal. The GLOBAL swallow is a niri bind (desktop/niri/
+            # config.kdl, Mod+Ctrl+Alt+Shift+Z), since a bound key is consumed by the
+            # compositor and never reaches any client. This line covers the one case that bind
+            # cannot: a FULLSCREEN terminal, where fullscreen-focus swaps niri onto a cut-down
+            # bind set that does not include it.
+            #
+            # `ignore` consumes the chord at Ghostty's input layer, before either encoding.
+            # The bind must name all four modifiers because Ghostty matches them exactly, which
+            # is also what leaves a real Ctrl+Z (0x1a, suspend) untouched.
             keybind = [
               "super+c=copy_to_clipboard"
               "super+v=paste_from_clipboard"

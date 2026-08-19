@@ -196,8 +196,7 @@ binds {
 
     // Voice dictation is push-to-talk, handled below niri, NOT by a niri keybind: niri
     // fires binds on press only and never reports the release, so hold-to-talk cannot be
-    // a compositor bind. It therefore does not appear in the cheatsheet either, which
-    // parses this binds{} block; this comment is where it is written down. The triggers:
+    // a compositor bind. The triggers:
     //
     //   RIGHT CTRL - rewritten to F13 by xremap before niri ever sees it (input/
     //   mac-keys.nix job 6), held by voxtype's own evdev listener. IT IS NO LONGER A
@@ -209,6 +208,22 @@ binds {
     //
     // Escape is a plain Escape (it fed F13 for one day, 2026-08-18, and was dropped for
     // taxing every bare-Escape habit; Caps+Z replaced it).
+    //
+    // The bind below is not the trigger, it is the SWALLOW, and it is the only reason
+    // Hyper+Z reaches the cheatsheet at all (Right Ctrl and middle mouse still do not;
+    // this comment is where those are written down). The watcher never grabs, so without
+    // it every app ALSO receives the chord: Ghostty encoded it as CSI 122;16u, which an
+    // app reading that as a plain Ctrl+Z acts on, and dictating into a terminal
+    // backgrounded whatever was running there. niri consumes a bound key and never
+    // forwards it to a client, so one line isolates the chord from every Wayland and
+    // XWayland app at once. `spawn "true"` because niri requires an action and has no
+    // no-op; repeat=false so holding it forks once, not once per repeat;
+    // allow-inhibiting=false so a client holding a shortcut grab (a VM, a remote desktop)
+    // cannot take the chord back. What this does NOT cover is a FULLSCREEN window:
+    // fullscreen-focus swaps niri onto a cut-down bind set, this bind is not in it, and
+    // the chord reaches the app again. That is why dev/shell/ghostty.nix keeps its own
+    // ctrl+alt+shift+super+z=ignore as the backstop for a fullscreen terminal.
+    Mod+Ctrl+Alt+Shift+Z repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Hyper+Z]" { spawn "true"; }
 
     // #"Screenshots & Capture"
 

@@ -22,13 +22,16 @@ here GRABS, so a trigger key keeps its native meaning during the hold.
 That is only acceptable when holding it is already a no-op. Holding
 Hyper+Z asserts a chord nothing binds; holding an unremapped Right Ctrl
 would assert Ctrl in the focused app (and crouch in a game), so that key
-has to be destroyed at the modmap layer instead. The focused app
-does still see the Hyper+Z chord, and that is not free: Ghostty's legacy
-encoding drops the modifiers it cannot express and sends plain ^Z, so
-dictating into a terminal SIGTSTP'd whatever was running there until
-dev/shell/ghostty.nix bound ctrl+alt+shift+super+z=ignore. Any other app
-that collapses the chord the same way needs the same treatment (check with
-wev if one misreads it as e.g. redo).
+has to be destroyed at the modmap layer instead.
+
+Not grabbing is not free: the focused app sees the chord too, and Ghostty
+encoded it as CSI 122;16u, which an app reading as a plain Ctrl+Z acted on
+(dictating into a terminal backgrounded whatever ran there). The swallow is
+a niri BIND on Mod+Ctrl+Alt+Shift+Z (desktop/niri/config.kdl): niri consumes
+a bound key and never forwards it, so no client sees the chord, while this
+watcher still does because it reads evdev BELOW the compositor. The one gap
+is a fullscreen window, where fullscreen-focus swaps that bind away; a
+terminal is covered there by dev/shell/ghostty.nix.
 
 Devices are watched READ-ONLY (no EVIOCGRAB): grabbing would mean
 re-injecting everything through uinput, a full proxy. The cost for the
