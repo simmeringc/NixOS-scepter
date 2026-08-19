@@ -29,10 +29,14 @@
 #      RNNoise source in audio/mic-denoise.nix gates out non-speech and the model returns
 #      empty) once Ctrl became the browser-shortcut hand.
 #
-#      A THIRD trigger, off the keyboard entirely: holding the MIDDLE MOUSE BUTTON for
-#      0.25s (middle-mouse-ptt.py,
-#      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
-#      no hold-threshold concept). Short middle clicks are untouched.
+#      TWO MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for 0.25s,
+#      and holding CAPS+Z (Hyper+Z). Both live in ptt-watcher.py (the voxtype-ptt-watcher
+#      service), which drives the daemon over its signal interface (`voxtype record
+#      start/stop`) instead of emitting a key. They are watcher triggers because xremap
+#      cannot express them (a modmap sees single keys, never chords or hold thresholds,
+#      and a keymap rule taps rather than holds) and because holding either is already a
+#      no-op, so nothing needs to be destroyed the way Right Ctrl does. Both stop while
+#      a fullscreen window is focused (fullscreen-focus pauseUnits); Right Ctrl stays.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
 #      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
 #      strip-model-punctuation patch below, so punctuation is dictated ("period",
@@ -215,21 +219,23 @@
       # with it: the awk-generated fullscreen config, the voxtype-fullscreen service, the
       # Hyper+Space no-op bind in the fullscreen bind set, and the resumeUnits default.
       #
-      # The MIDDLE-MOUSE trigger is a different case and is still stopped in a fullscreen app
-      # (fullscreen-focus's pauseUnits): a mouse button has no left and right side to
-      # separate the way Ctrl does, and its hold threshold has no movement-cancel.
+      # The WATCHER triggers (middle mouse, Caps+Z) are a different case and are still
+      # stopped in a fullscreen app (fullscreen-focus's pauseUnits): a mouse button has no
+      # left and right side to separate the way Ctrl does, its hold threshold has no
+      # movement-cancel, and the unconsumed Hyper+Z chord would reach the game.
 
-      # Middle-mouse hold-to-talk (header, concern 1): hold BTN_MIDDLE 0.25s to dictate.
-      # A python-evdev watcher because voxtype's listener is keyboards-only and nothing
-      # off the shelf does "only when held past a threshold". Caveats in the .py header.
-      middleMousePtt = pkgs.writeShellApplication {
-        name = "voxtype-middle-ptt";
+      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.25s or Caps+Z to
+      # dictate. A python-evdev watcher because voxtype's listener takes one keyboard key
+      # and nothing off the shelf does "only when held past a threshold" or "only this
+      # chord". Caveats in the .py header.
+      pttWatcher = pkgs.writeShellApplication {
+        name = "voxtype-ptt-watcher";
         runtimeInputs = [
           voxtype
           (pkgs.python3.withPackages (ps: [ ps.evdev ]))
         ];
         text = ''
-          exec python3 ${./middle-mouse-ptt.py}
+          exec python3 ${./ptt-watcher.py}
         '';
       };
     in
@@ -243,9 +249,9 @@
         xdg.configFile."voxtype/config.toml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/voxtype/config.toml";
 
-        systemd.user.services.voxtype-middle-ptt = {
+        systemd.user.services.voxtype-ptt-watcher = {
           Unit = {
-            Description = "Middle-mouse hold-to-talk trigger for voxtype";
+            Description = "Hold-to-talk triggers for voxtype (middle mouse, Caps+Z)";
             PartOf = [ "graphical-session.target" ];
             # graphical-session.target must be listed explicitly: without an ordering
             # between this unit and the target, systemd implicitly orders the target
@@ -258,7 +264,7 @@
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
-            ExecStart = "${middleMousePtt}/bin/voxtype-middle-ptt";
+            ExecStart = "${pttWatcher}/bin/voxtype-ptt-watcher";
             Restart = "on-failure";
             RestartSec = 3;
           };
@@ -268,7 +274,7 @@
           Unit = {
             Description = "Duck other audio while voxtype records or transcribes";
             PartOf = [ "graphical-session.target" ];
-            # Same as voxtype-middle-ptt: explicit target ordering prevents the
+            # Same as voxtype-ptt-watcher: explicit target ordering prevents the
             # implicit reverse edge that creates an ordering cycle.
             After = [
               "graphical-session.target"

@@ -19,10 +19,11 @@
 #     RIGHT Ctrl, a key no game binds and nothing else on the machine emits
 #     (input/mac-keys.nix keeps every synthetic Ctrl on the left), so dictation inside a
 #     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
-#     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The
-#     MIDDLE-MOUSE trigger is still stopped (pauseUnits): a button has no left and right
-#     side to separate, and its 0.25s hold has no movement-cancel, so a melee bind or a
-#     drag would dictate into the game.
+#     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The WATCHER
+#     triggers (middle mouse, Caps+Z; ai/voxtype/ptt-watcher.py) are still stopped
+#     (pauseUnits): a button has no left and right side to separate, its 0.25s hold has
+#     no movement-cancel, and the unconsumed chord would reach the game, so a melee bind
+#     or a drag would dictate into it.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
 #     alone deliberately: Caps stays Hyper everywhere, so the Hyper screenshot chords keep
 #     working inside a sealed app.
@@ -122,7 +123,7 @@
 
         pauseUnits = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ "voxtype-middle-ptt.service" ];
+          default = [ "voxtype-ptt-watcher.service" ];
           description = ''
             systemd user units stopped while a fullscreen window is focused: the evdev-level
             grabbers no compositor mechanism can suppress. Restored on daemon exit, including
@@ -131,12 +132,13 @@
             voxtype.service LEFT this list on 2026-08-18: its trigger is Right Ctrl, which no
             game binds, so keyboard dictation deliberately keeps working inside a game.
 
-            The middle-mouse trigger did NOT leave, and the difference is the whole reason
-            this option still has a default. It watches the pointer read-only, with a 0.25s
-            hold threshold and no movement-cancel (ai/voxtype/middle-mouse-ptt.py), so a
-            melee bind held a beat too long, or any middle-drag, would start dictation, duck
-            the game's audio and type the transcript into it. A mouse button cannot be given
-            a side the way Ctrl can.
+            The watcher triggers did NOT leave, and the difference is the whole reason this
+            option still has a default. ai/voxtype/ptt-watcher.py watches read-only: its
+            middle-mouse trigger is a 0.25s hold with no movement-cancel, so a melee bind
+            held a beat too long, or any middle-drag, would start dictation, duck the game's
+            audio and type the transcript into it (a mouse button cannot be given a side the
+            way Ctrl can), and its Caps+Z chord is not consumed, so the game would see it
+            while dictation ran.
           '';
         };
       };
