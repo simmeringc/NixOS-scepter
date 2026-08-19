@@ -140,12 +140,17 @@
         my.services.mediaVault.luksUuid = "9ff8a400-a1ad-46c2-b363-5150138cb870";
         my.services.mediaVault.fsUuid = "da33c43d-0dfe-427f-9a67-21be85f7a972";
 
-        # The HDD repo, which is M4 and deliberately NOT set yet. The vault exists but is
-        # empty; pointing restic at it now would upload nothing and then, once the T7
-        # migration starts, upload the library while it is still half-copied. Set this
-        # after M3, and know that it also starts requiring the restic/b2-env-hdd1 secret
-        # (which already exists, since Phase 0 landed 2026-08-17).
-        my.services.restic.hdd1Path = null;
+        # The HDD repo: M4, set 2026-08-18 once M3 had finished filling the disk and a
+        # reboot had shown the vault unlocking and mounting on its own. Held at null until
+        # now on purpose, because pointing restic at a half-copied library would have
+        # snapshotted it mid-migration. This one line is the whole wiring: the job, its
+        # daily timer and its monthly verify timer all follow from it, and it is also what
+        # starts requiring the restic/b2-env-hdd1 secret (in sops since Phase 0, 08-17).
+        #
+        # The path is an automount, which is intended: restic's first read triggers the
+        # unlock. It is also why the job errors rather than silently backing up an empty
+        # directory if the disk is ever gone.
+        my.services.restic.hdd1Path = "/mnt/hdd-1";
 
         # No Backrest. It was removed 2026-08-17 (module deleted, not toggled off), on
         # the retirement already decided in
