@@ -33,8 +33,8 @@
           # override an NVIDIA-only box has no hardware encoder at all, because NVIDIA's
           # VAAPI driver is decode-only, and falls back to software x264 that cannot keep up
           # with a 4K screen. Costs a local build, which is why enabling this rebuilds slowly.
-          # Load-bearing since rendering moved to the 5080 (2026-08-18): capture is on the
-          # NVIDIA card now, so NVENC is the encoder actually in use, not a maybe.
+          # Load-bearing with rendering pinned to the 5080: capture is on the
+          # NVIDIA card, so NVENC is the encoder actually in use, not a maybe.
           package = pkgs.sunshine.override { cudaSupport = true; };
 
           # Reachable over the tailnet ONLY. Sunshine binds 0.0.0.0, and tailscale.nix puts
@@ -58,7 +58,7 @@
         # HDMI-A-2 for a real second display instead.
         boot.kernelParams = [ "video=DP-2:3456x2234@60e" ];
 
-        # Capture has to allocate on the SAME GPU niri renders on. Since 2026-08-18 that is
+        # Capture has to allocate on the SAME GPU niri renders on. That is
         # the RTX 5080 (config.kdl pins render-drm-device to PCI 01:00.0), so the NVIDIA GBM
         # environment hardware/nvidia.nix exports session-wide is exactly right and no
         # UnsetEnvironment is needed anymore. Before the flip, rendering was on the AMD iGPU
@@ -84,8 +84,8 @@
         #
         # LANDMINE, twice over, and both fixes are manual first-run steps in the runbook.
         # Sunshine auto-picks BOTH the captured output and the render GPU by enumerating and
-        # taking the first hit. The parking output of the niri desktops plugin (DP-1 since
-        # 2026-08-18, my.desktop.niri.parkingOutput) is forced always-connected, so a first-
+        # taking the first hit. The parking output of the niri desktops plugin (DP-1,
+        # my.desktop.niri.parkingOutput) is forced always-connected, so a first-
         # hit walk can land on it instead of DP-3: output_name must stay pinned to DP-3.
         # The render-device half is less hostile than in the vkms days (DP-1 lives on the
         # same card that renders), but adapter_name stays pinned anyway; auto-detect walking

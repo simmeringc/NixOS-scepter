@@ -4,8 +4,8 @@
 // shows it as one icon, the per-candidate clocks as a hover tooltip, and opens the
 // app on click.
 //
-// It used to also carry a click panel with Run-updates / Report / Apply buttons. That
-// is gone: the app is the place actions live, and a second half-featured surface
+// No click panel with Run-updates / Report / Apply buttons, deliberately:
+// the app is the place actions live, and a second half-featured surface
 // in front of it was one surface too many. Everything the panel did remains in the CLI
 // (airlock pull / report / apply) and in the app, including all the gating -
 // quarantine clock, expedite confirmation, merge-cleanliness - which was always

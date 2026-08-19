@@ -186,7 +186,7 @@ Flickable {
       }
       Text {
         visible: (page.s.paired || []).length === 0
-        text: "None paired. Pairing happens once per client, through the web UI's PIN page (2026-08-17_pairing-runbook.md §4)."
+        text: "None paired. Pairing happens once per client, through the web UI's PIN page (2026-08-17_pairing-runbook.md)."
         color: Theme.subtext
         font.pointSize: Theme.fontM
       }

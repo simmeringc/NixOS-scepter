@@ -129,7 +129,7 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  // Follower revival is CAPPED (guide §8: bound every retry). If udevadm cannot
+  // Follower revival is CAPPED (style-guide.md: bound every retry). If udevadm cannot
   // listen on this machine, an unconditional revive would respawn it every tick
   // forever - the exact unbounded-execve shape Disk Manager's bar capsule was caught
   // in. A healthy follower stays running and never spends the budget; one that dies
@@ -212,7 +212,7 @@ Singleton {
   }
 
   // The plug-day switch runs in a terminal so the CLI's own confirmation asks again
-  // (guide §9: the app never enforces).
+  // (style-guide.md: the app never enforces).
   function streamOutput(target) {
     term("display-manager stream-output " + target);
   }
@@ -261,7 +261,7 @@ Singleton {
       if (!c.moduleEnabled)
         return "off";
       // A mode file reading "off" while the module is built is the exact state
-      // behind the 2026-08-18 zero-change scare. Never green.
+      // behind the zero-change scare (subsystems/color-management). Never green.
       if (c.effective === "off")
         return "warn";
       if (c.revive && c.revive.Result && c.revive.Result !== "success")

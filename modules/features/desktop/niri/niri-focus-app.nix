@@ -2,8 +2,8 @@
 #
 # The problem, same shape as the Zed one in dev/zed.nix but with a different fix available.
 # Discord and Steam are single-instance: launching them again hands off to the running
-# process, which is supposed to show its window. Neither tells the compositor. Measured on
-# 2026-08-16 with `niri msg event-stream` running across a Discord relaunch from another
+# process, which is supposed to show its window. Neither tells the compositor. Measured
+# with `niri msg event-stream` running across a Discord relaunch from another
 # workspace: no urgency, no activation, no workspace switch, the window just sat where it
 # was. Clicking the menu entry looks like nothing happened, because visibly nothing did.
 #
@@ -28,7 +28,7 @@
 # output rather than the focused one, and this host has duplicate indices across DP-3 and the
 # DP-1 parking output the desktops plugin uses, so summoning a window off the parking output
 # by focused index lands it on the parking output's own workspace of that index.
-# `move-window-to-monitor` is the call that has no such ambiguity. Measured 2026-08-16.
+# `move-window-to-monitor` is the call that has no such ambiguity. Measured.
 #
 # Matching is an exact app_id, case-insensitive, not a regex. Two reasons. Exact match keeps
 # Steam's game windows out of it for free, since those are app_id steam_app_<n> and only the
@@ -37,7 +37,7 @@
 # reserved character; an app_id never contains one.
 #
 # The case folding is load-bearing, not politeness. Discord reported app_id "discord" on one
-# launch and "Discord" on the next within a single session on 2026-08-16. A case-sensitive
+# launch and "Discord" on the next within a single session. A case-sensitive
 # compare would have worked when it was written and quietly stopped working later, which is
 # the worst way for this to fail: the menu entry goes back to doing visibly nothing.
 #

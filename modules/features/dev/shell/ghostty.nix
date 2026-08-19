@@ -133,8 +133,8 @@
             #
             # There is deliberately NO Hyper+Z entry here. voxtype's push-to-talk chord is
             # swallowed once, globally, by a niri bind (desktop/niri/config.kdl,
-            # Mod+Ctrl+Alt+Shift+Z); a per-app copy shipped here for an hour on 2026-08-19 and
-            # was reverted. The gap it covered is a FULLSCREEN terminal, where fullscreen-focus
+            # Mod+Ctrl+Alt+Shift+Z); a per-app copy here is rejected.
+            # The gap it would cover is a FULLSCREEN terminal, where fullscreen-focus
             # swaps niri onto a cut-down bind set: that set is meant to stay small, and a
             # terminal exception is not worth widening it for.
             keybind = [

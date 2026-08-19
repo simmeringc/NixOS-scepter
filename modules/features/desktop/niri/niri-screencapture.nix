@@ -8,7 +8,7 @@
 # self-contained script, so config.kdl can call them by bare name with no nested-quote escaping in
 # KDL. The keybinds live in config.kdl; this file owns the tools + scripts.
 #
-# The six capture actions (script -> Caps binding -> behavior). Ladder order (2026-08-18):
+# The six capture actions (script -> Caps binding -> behavior). Ladder order:
 # region shots lead (clipboard, editor), OCR beside them, whole targets to the editor
 # (window, screen), 6 records.
 #   shot-region-copy  Caps+1  region select -> PNG straight to the clipboard, no editor.
@@ -94,10 +94,10 @@
       # satty once saved. No --copy-command is set, so nothing auto-copies; satty's manual copy
       # button still works (wl-clipboard is on PATH) if you ever want it.
       #
-      # Every step announces itself (2026-08-18, by request): a cue when the region is
+      # Every step announces itself (by request): a cue when the region is
       # captured (the gap between slurp closing and satty's window is otherwise silent),
       # then a saved-or-discarded outcome when satty exits. The discard notice exists
-      # because closing satty without Enter used to be silent and read as the hotkey
+      # because closing satty without Enter is otherwise silent and reads as the hotkey
       # being broken. grim lands in a temp file so the cue can fire while satty starts
       # instead of after it exits.
       shotRegionEdit = pkgs.writeShellApplication {
@@ -135,7 +135,7 @@
       # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
       # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (desktops
       # parking, Sunshine) at 20000+. The resulting ~22000x22500 canvas made grim
-      # segfault outright (exit 139, 2026-08-18), which presented as Caps+4 doing
+      # segfault outright (exit 139), which presents as Caps+4 doing
       # nothing. niri is deliberately not in runtimeInputs: the script only runs inside
       # a niri session, and the session's own binary from PATH is the one whose IPC
       # socket is guaranteed to match.

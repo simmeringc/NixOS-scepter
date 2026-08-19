@@ -5,15 +5,15 @@
 # (shows a dim "off", never an error), which is what lets it ship before hdd1 does.
 # See subsystems/storage/2026-08-08_backup-encryption-plan.md for the layer it watches.
 #
-# The click used to open Backrest on localhost:9898. Backrest was removed 2026-08-17
-# because it was the only reason the restic repo password had to be user-readable.
+# The click deliberately opens no web dashboard: Backrest is gone, having been the
+# only reason the restic repo password had to be user-readable.
 #
 # Packaging mirrors niri-desktops/niri-desktops.nix exactly: authored config we
 # iterate on, so per-FILE out-of-store symlinks into a real plugin dir (Noctalia must
 # be able to write settings.json beside them), edits live on the next
 # shell restart. Enable + bar PRESENCE via the same jq-merge login oneshot as the
-# cheatsheet and desktops plugins: idempotent, atomic, merge-only. This module no
-# longer pins a position: the widget pinned right[0] until 2026-08-18, when it joined
+# cheatsheet and desktops plugins: idempotent, atomic, merge-only. This module pins
+# no position: the widget belongs to
 # the QML apps group (noctalia-apps-group/), whose oneshot lifts it into the group run
 # and whose state file records where a drag left it. Here it is only ensured to exist
 # somewhere in the right cluster, exactly once.
@@ -115,9 +115,9 @@
           Unit = {
             Description = "Enable and place the Noctalia backup-status widget (niri session)";
             PartOf = [ "noctalia-shell.service" ];
-            # Presence only, so ordering against the other placement oneshots no
-            # longer matters; the privacy dot still lists this unit in its After for
-            # the chain that existed before 2026-08-18, which is harmless.
+            # Presence only, so ordering against the other placement oneshots does
+            # not matter; the privacy dot still lists this unit in its After, which is
+            # ordering-only and harmless.
             After = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
           };

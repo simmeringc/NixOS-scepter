@@ -1,6 +1,6 @@
 // Bar widget: the privacy dot. Hidden while nothing is listening; when the mic or camera
 // goes live it appears as a red capsule with the relevant icon(s) only, no text: which
-// program is capturing is deliberately kept out of the bar (decided 2026-08-09) and lives
+// program is capturing is deliberately kept out of the bar (by decision) and lives
 // in the click-detail popup (owned by Main.qml). State comes from Main.qml via
 // pluginApi.mainInstance.
 import QtQuick

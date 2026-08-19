@@ -2,7 +2,7 @@
 # machine and all three are KDE apps, so they read ~/.config/kdeglobals directly through
 # KConfig.
 #
-# A platform theme *is* needed, which this file used to deny. Measured 2026-08-16 by capturing
+# A platform theme *is* needed. Measured by capturing
 # one folder in Dolphin under each variant: with no platform theme the apps pick up most of
 # kdeglobals but nothing ever fills QPalette::AlternateBase, so KColorScheme falls back to its
 # compiled-in Breeze *Light* default of 247,247,247. Dolphin's details view then striped every
@@ -46,7 +46,7 @@
 # group does not cascade in from XDG_CONFIG_DIRS at all. kdeglobals is the only lever that
 # moves the list text, so the setting reaches Ark and Filelight too. Inter to match fonts.nix,
 # at 11pt to match the terminal's size (dev/shell/ghostty.nix). Inter rather than the terminal's
-# JetBrainsMono Nerd Font, tried 2026-08-18 and reverted: a monospace face is set through
+# JetBrainsMono Nerd Font, which is rejected here: a monospace face is set through
 # [General], so it lands on the menus, sidebar and breadcrumbs as well as the file list.
 #
 # Read-only, the same trade baloofilerc makes in dolphin.nix: Dolphin's Settings > Colors and

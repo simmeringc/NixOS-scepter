@@ -196,7 +196,7 @@ option** (Forge extension vs niri session), and **git-hooks pre-commit**.
 
 _Appended 2026-08-07 after a full audit of the module tree against `README.md`. The
 audit's verdict was healthy: all 71 module files carry the required header comments,
-every `mkOption` has a description, aspect naming and role gating match §5, and no
+every `mkOption` has a description, aspect naming and role gating match the dendritic mechanics, and no
 deprecated `flake.nixosModules` forms exist. What follows are the process and
 documentation improvements it surfaced. Unlike sections 1-7, these are about how the
 repo is maintained, not what to install._
@@ -206,19 +206,24 @@ repo is maintained, not what to install._
 | Item | Priority | What / why |
 |---|---|---|
 | ~~Add `mac-keys.nix` to the README layout tree~~ **DONE 2026-08-08** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and the README documents it. |
-| Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
+| Add `"niri"` to the README's illustrative desktop enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
 | Workflow-file headers | ⭐ | The open follow-up from `2026-07-05_future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
 
-### Structural: slim the README layout tree
+### ~~Structural: slim the README layout tree~~
 
-⭐ The mac-keys omission is a symptom, not the disease. The §4 tree has grown per-file
+**Superseded 2026-08-19.** The tree went the other way: exhaustive, one line per entry,
+with three checks in the README that prove it still matches the filesystem, enforced by the
+pre-commit hook. The monster per-file paragraphs are gone and drift is caught mechanically
+rather than avoided by omission. The original argument follows, kept for the reasoning.
+
+⭐ The mac-keys omission is a symptom, not the disease. The layout tree has grown per-file
 paragraph documentation (the niri line is a single entry of roughly 2,000 characters),
-duplicating the header comments that §6.1 already requires in every file (and which the
+duplicating the header comments that the documentation rules already require in every file (and which the
 audit confirmed all exist). That duplication is what makes drift likely: every new file
 means editing a monster line. Reduce the tree to one short phrase per file (or
 folder-level entries only) and let the file headers carry the per-file what and why.
 This serves the README's own stated goal ("open any single file and understand it") and
-shrinks the §6.1 sync burden that produced the drift in the first place.
+shrinks the README sync burden that produced the drift in the first place.
 
 ### Process and automation
 

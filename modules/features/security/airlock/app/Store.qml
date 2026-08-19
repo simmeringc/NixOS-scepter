@@ -4,8 +4,8 @@
 // terminal user would run, with every gate (quarantine, confirmations, sudo) enforced
 // by the CLI in the terminal it opens.
 //
-// Refresh model, rebuilt 2026-08-09 after the first cut only polled every 30s and the
-// mic/camera state visibly lagged reality. Three tiers, because a security surface
+// Refresh model. A flat 30s poll makes the
+// mic/camera state visibly lag reality. Three tiers, because a security surface
 // that polls hard is not free: every collector process is an execve record in the
 // LAUREL flight recorder this same app displays, and the naive version was one of
 // the top noise sources on the machine (437 execs per snapshot; see suite.sh header).
@@ -304,7 +304,7 @@ Singleton {
   }
 
   // The weekly pull's systemd unit, not a raw child: Nice=19 + idle IO, survives a
-  // app close (same reasoning as the bar widget, 2026-08-09).
+  // app close (same reasoning as the bar widget).
   function runPull() {
     Quickshell.execDetached(["systemctl", "--user", "start", "airlock-pull.service"]);
     postAction.restart();

@@ -7,7 +7,7 @@
 # failing (nothing watched any disk at all), the vault is unlocked (no vault yet). This
 # module and its CLI close the remaining three and a half.
 #
-# TWO DOCUMENTED POSITIONS ARE OVERRIDDEN HERE, BY DECISION 2026-08-17, and both are worth
+# TWO DOCUMENTED POSITIONS ARE OVERRIDDEN HERE, BY DECISION, and both are worth
 # stating plainly because the plan argues the other way at length.
 #
 #   1. "A separate application beside Airlock" was REJECTED there: "Airlock already has a
@@ -37,7 +37,7 @@
 #     hands its mount to (dolphin.nix today), which is why the two sit under one `storage/`
 #     rather than in two folders that would each have to explain the other.
 #
-# WHY `storage/` AND NOT `file-management/`, WHICH THIS WAS FOR ABOUT AN HOUR ON 2026-08-17:
+# WHY `storage/` AND NOT `file-management/`:
 # file management describes half of what is here. SMART counters, LUKS state and a restic
 # repository are not file management, and the README had already reserved `storage/` for
 # disko and impermanence. Two disk-shaped folders at the same level was the actual mistake;

@@ -106,7 +106,7 @@
             default = 7;
             description = ''
               Quarantine days for the trusted, heavily-watched inputs. 7 by decision
-              (plan, 2026-08-08): documented worm yank-latency is hours to days, so a week
+              (see the update-security plan): documented worm yank-latency is hours to days, so a week
               keeps nearly all the protection at half the staleness.
             '';
           };
@@ -195,8 +195,8 @@
           };
         };
 
-        # The firmware channel's daemon. Moved here from Part 1 Phase 1 (amended
-        # 2026-08-08): fwupd is an update channel, so it rides the Airlock doors.
+        # The firmware channel's daemon, owned HERE and not by Part 1: fwupd is an
+        # update channel, so it rides the Airlock doors (the plan records the amendment).
         services.fwupd.enable = cfg.firmware.enable;
       };
     };
@@ -224,9 +224,8 @@
       # PRESENCE-based: it inserts at right[0] only when the widget is absent
       # everywhere, so a widget that already exists is never moved.
       #
-      # PRESENCE ONLY, as of 2026-08-17. Airlock's capsule is a member of the QML apps
-      # group (noctalia-apps-group/ since 2026-08-18, noctalia-bar-order.nix's
-      # applications group before that), and that module owns position and order. This
+      # PRESENCE ONLY. Airlock's capsule is a member of the QML apps
+      # group (noctalia-apps-group/), and that module owns position and order. This
       # one still guarantees the widget exists, because a module has to make sense read
       # on its own and because the group's declaration should never be the only reason
       # a plugin is on the bar. The right[0] insert below is therefore just a landing

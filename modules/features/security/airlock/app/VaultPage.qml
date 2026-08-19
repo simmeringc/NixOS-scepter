@@ -53,7 +53,7 @@ Flickable {
           vColor: modelData.load === "not-found" ? Theme.warn : Theme.text
         }
       }
-      // No dashboard row and no dashboard button. Backrest was removed 2026-08-17: it
+      // No dashboard row and no dashboard button. Backrest is gone: it
       // was the only reason the restic repo password had to be readable by the user
       // account, and it could not report on the disks anyway (btrfs checksums, SMART and
       // dm-crypt are outside restic's model). Restoring is `restic restore` or

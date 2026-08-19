@@ -26,8 +26,8 @@
 # Idempotent (skips when already correct, so it never clobbers plugin color tweaks made in the GUI),
 # atomic (temp file + rename), and merge-only (every other key survives).
 #
-# It used to also pin the widget immediately before the Launcher rocket. That anchor is gone as of
-# 2026-08-17: the cheatsheet is now the second of the five in noctalia-bar-order.nix's applications
+# No position pin of its own: the cheatsheet is the second of the five in
+# noctalia-bar-order.nix's applications
 # group (airlock, this, launcher, Workspace Layout, NixOS Manager), so the ORDER is declared once
 # there and none of the five asserts a position of its own. The neighbour on the bar is the same one
 # it always had; what changed is that a single file now decides it.

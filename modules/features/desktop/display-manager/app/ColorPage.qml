@@ -1,7 +1,7 @@
 // Color: the srgb-clamp posture. Reads the runtime mode file and the revive unit;
 // switching modes goes through the CLI, which also re-arms scanout (the blink is the
 // modeset landing - Docs: color.mode). Measurement is deliberately absent: this is a
-// control panel, not an instrument (design doc §2).
+// control panel, not an instrument (the design doc's boundary).
 import QtQuick
 import qs
 
@@ -117,7 +117,7 @@ Flickable {
       width: parent.width
       Text {
         width: parent.width
-        text: "The gamut matrix was measured against the MacBook reference at delta E00 1.26 (subsystems/color-management, §17). The meter, the patches and the calibration pipeline stay there: a stream or a screenshot is never a measurement, and neither is this app."
+        text: "The gamut matrix was measured against the MacBook reference at delta E00 1.26 (subsystems/color-management). The meter, the patches and the calibration pipeline stay there: a stream or a screenshot is never a measurement, and neither is this app."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap

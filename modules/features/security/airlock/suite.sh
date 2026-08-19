@@ -40,8 +40,8 @@ SUITE_SECTIONS="pipeline services timers usb network firewall audit persistence 
 SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.service osqueryd.service fwupd.service ydotoold.service nix-store-verify.service nix-store-verify.timer fwupd-refresh.timer fwupd-refresh.service restic-backups-ssd1.timer restic-backups-ssd1.service restic-backups-hdd1.timer restic-backups-hdd1.service"
 # A watched unit that does not exist reads exactly like a service that is down, which is
 # the worst way for a monitor to be wrong. So this list is pruned when a service is
-# removed, not left to report "not-found" forever: backrest-proxy.socket came off it on
-# 2026-08-17 when Backrest was deleted.
+# removed, not left to report "not-found" forever (backrest-proxy.socket came off it
+# when Backrest went).
 SUITE_USER_UNITS="opensnitch-ui.service noctalia-shell.service airlock-pull.timer airlock-pull.service dotfile-drift-check.timer dotfile-drift-check.service persist-autostart.path persist-local-bin.path"
 
 # Suite policy, read in one jq instead of one per value (cfg() forks a jq per call;
@@ -273,7 +273,7 @@ sec_persistence() {
 
 # Integrity: the hardened state as it actually holds. Kernel params apply only at boot,
 # so the cmdline check is the "did the reboot happen" truth. /proc is read with shell
-# builtins: no cat, no grep, no sysctl forks (this used to be 9 processes).
+# builtins: no cat, no grep, no sysctl forks (a naive version forks 9 processes).
 sec_integrity() {
   local cmdline="" missing=() p ptrace=-1 bpf=-1 dmesg=-1
   read -r cmdline </proc/cmdline 2>/dev/null || true

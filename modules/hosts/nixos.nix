@@ -125,7 +125,7 @@
         ];
 
         # Backup layer, and the whole of it: restic is the only backup tool here.
-        # LIVE since 2026-08-17, when Phase 0 landed: both buckets exist, and each carries
+        # Both buckets exist, and each carries
         # its own application key scoped to that bucket with capabilities exactly
         # listBuckets,listFiles,readFiles,writeFiles. Verified against the API rather than
         # the console, by authorizing as each key and confirming it is refused when it
@@ -134,26 +134,25 @@
 
         # The media vault: 4 TB WD Blue, LUKS2 + btrfs, mounted at /vault on first access.
         # M2 of subsystems/storage/2026-08-16_media-vault-plan.md; the disk was formatted
-        # by hand at M1 on 2026-08-17. UUIDs are of the LUKS CONTAINER and of the btrfs
+        # by hand at M1. UUIDs are of the LUKS CONTAINER and of the btrfs
         # INSIDE it, which are different things that lsblk prints next to each other.
         my.services.mediaVault.enable = true;
         my.services.mediaVault.luksUuid = "9ff8a400-a1ad-46c2-b363-5150138cb870";
         my.services.mediaVault.fsUuid = "da33c43d-0dfe-427f-9a67-21be85f7a972";
 
-        # The HDD repo: M4, set 2026-08-18 once M3 had finished filling the disk and a
-        # reboot had shown the vault unlocking and mounting on its own. Held at null until
-        # now on purpose, because pointing restic at a half-copied library would have
-        # snapshotted it mid-migration. This one line is the whole wiring: the job, its
+        # The HDD repo: M4 of the vault plan, deliberately not set until M3 had filled
+        # the disk and a reboot had shown the vault unlocking and mounting on its own,
+        # because pointing restic at a half-copied library would have snapshotted it
+        # mid-migration. This one line is the whole wiring: the job, its
         # daily timer and its monthly verify timer all follow from it, and it is also what
-        # starts requiring the restic/b2-env-hdd1 secret (in sops since Phase 0, 08-17).
+        # starts requiring the restic/b2-env-hdd1 secret (in sops since Phase 0).
         #
         # The path is an automount, which is intended: restic's first read triggers the
         # unlock. It is also why the job errors rather than silently backing up an empty
         # directory if the disk is ever gone.
         my.services.restic.hdd1Path = "/mnt/hdd-1";
 
-        # No Backrest. It was removed 2026-08-17 (module deleted, not toggled off), on
-        # the retirement already decided in
+        # No Backrest, per the retirement decided in
         # subsystems/storage/2026-08-16_storage-health-plan.md. It bought a snapshot
         # browser and cost the only reason a B2 credential and the repo password had to
         # be user-readable, which put them in reach of anything running as the user.
@@ -237,9 +236,9 @@
         # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
         # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         #
-        # ON as of 2026-08-16. It was off since 2026-08-12 because it read flat, and §14.6
-        # found why: the matrix was derived from EDID primaries that overstate this panel's
-        # gamut by 3.3x, so it over-corrected. Re-derived from the measured primaries it is
+        # ON, with the matrix derived from MEASURED primaries
+        # (subsystems/color-management): EDID primaries overstate this panel's gamut by
+        # 3.3x and over-correct into flatness. Re-derived from the measured primaries it is
         # 35% as strong, and it lands green on the sRGB spec (dE 15.9 -> ~0), which is the
         # difference actually visible against the Mac. Row sums are exactly 2^32, so grays
         # and white pass through untouched and this cannot fight the DDC white-point fix.
@@ -262,18 +261,18 @@
         # See desktop/niri/hide-spare-lane/.
         my.desktop.niri.hideSpareLane.enable = true;
 
-        # OFF as of 2026-08-16: the two-minute session snapshot, the login restore, and the
+        # OFF: the two-minute session snapshot, the login restore, and the
         # closed-window tracker. The first real reboot restored a session that was not worth
         # having (empty terminals, a squeezed monitoring grid, one lane lost outright), for
         # reasons that are design rather than bugs. Off means no window comes back.
-        # The SHAPE does, as of 2026-08-18: niri-desktops rebuilds the desktops and their
+        # The SHAPE does: niri-desktops rebuilds the desktops and their
         # lanes empty at every niri start, from its own settings rather than a snapshot.
         # The wslayout CLI, app and presets are untouched and still work by hand.
         # Flip back to true to resume the snapshot; its bind and tracker are separate now.
         # See subsystems/recovery/2026-08-16_session-recovery-plan.md.
         my.desktop.niri.sessionRecovery.enable = false;
 
-        # The reopen half is back on its own switch (2026-08-18): wslayout-track feeds
+        # The reopen half is on its own switch: wslayout-track feeds
         # the undo stack behind Mod+Shift+T (config.kdl), needing nothing from the snapshot
         # above. Plan R7 kept exactly this piece.
         my.desktop.niri.reopenClosed.enable = true;
@@ -287,6 +286,7 @@
         # (noctalia-tray-order/state/order.json), so it is version controlled and
         # travels to another machine. See desktop/niri/noctalia-tray-order/.
         my.desktop.niri.trayOrder.enable = true;
+
 
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.

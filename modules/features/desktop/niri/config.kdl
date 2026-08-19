@@ -9,7 +9,7 @@
 // notifications, lock screen, OSD) is Noctalia; the wallpaper is swaybg; a polkit agent runs
 // alongside. All three are systemd user services from niri-session.nix, NOT spawn-at-startup
 // here, so they log to the journal and restart on failure. niri's empty backdrop is solid
-// grey, so a silently-dead shell used to look like a stuck "grey screen"; running them as
+// grey, so a silently-dead shell looks like a stuck "grey screen"; running them as
 // supervised services (plus swaybg as a guaranteed wallpaper floor) prevents that.
 //
 // Inside binds{}, each section-header comment (a quoted category name marked with #, on its own
@@ -39,7 +39,7 @@ input {
 
 // Mode/scale are auto-detected (the LG runs 3840x2160@60 at 1.5). The position is pinned:
 // with the parking output holding an explicit position, niri auto-places the unpinned
-// real display NEXT TO it (observed at 20683,0 on the 2026-08-18 reload), not at origin.
+// real display NEXT TO it (observed at 20683,0), not at origin.
 output "DP-3" {
     position x=0 y=0
 }
@@ -83,10 +83,9 @@ output "DP-2" {
 }
 
 // Pin rendering to the RTX 5080 (PCI 01:00.0). Without a pin, niri's primary-GPU pick
-// races driver module load at boot and can land on either card. NVIDIA-primary since
-// 2026-08-18 (window-management/2026-08-17_nvidia-primary-render-plan.md): before that
-// the pin held rendering on the AMD iGPU so the vkms parking output could connect, at
-// the cost of every desktop frame crossing PCIe twice to reach DP-3 on this card
+// races driver module load at boot and can land on either card. NVIDIA-primary
+// (window-management/2026-08-17_nvidia-primary-render-plan.md): an AMD-primary pin
+// costs every desktop frame two PCIe crossings to reach DP-3 on this card
 // (~1 GB/s measured at idle). The parking output is now DP-1 on this same card, so
 // rendering, compositing, scanout and capture all stay on the 5080 and the iGPU idles.
 // Pinned by PCI path deliberately: renderD12x numbering is assignment-order dependent
@@ -118,9 +117,9 @@ gestures {
 
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, NOT spawned here (see header); this file
-// spawns nothing at startup and declares no workspaces. (The mail-workspace preset
-// that used to live here was removed 2026-08-08: its calendar half depended on
-// Thunderbird's app-managed session state, which reboot-heavy days kept losing.)
+// spawns nothing at startup and declares no workspaces. (No mail-workspace preset
+// here on purpose: a calendar preset depends on Thunderbird's app-managed session
+// state, which reboots keep losing.)
 
 // Desktops (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
 // workspace lanes, like macOS Spaces. Each desktop is marked by a "desk:<label>" named
@@ -151,9 +150,6 @@ binds {
     // #"Apps & Launchers"
 
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
-    // (Zellij used to wrap every terminal here; removed with the multiplexer during the
-    // 08-26 simplification pass.)
-    //
     // --gtk-single-instance=false gives every terminal window its own process, and it is
     // load-bearing for session restore and for reopening a closed window
     // (workspace-layout/). A single-instance ghostty serves every window from one
@@ -174,8 +170,9 @@ binds {
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
     // prints a not-found line to a terminal nobody is reading and still exits 0, so the key
-    // is simply dead. Mod+Shift+L (lock, under Overview & System) took `toggle` for exactly that
-    // reason - the target only has lock(), and it did nothing at all until 2026-08-10. The
+    // is simply dead. Mod+Shift+L (lock, under Overview & System) must send `lock` for
+    // exactly that reason: its target has only lock(), and a `toggle` sent there is a
+    // silently dead key. The
     // launcher target does have toggle().
     //
     // Mod+Space is the searchable launcher (Spotlight-style); Mod+D is the niri overview
@@ -189,7 +186,7 @@ binds {
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
 
     // Color picker (niri-colorpicker/), filed with the launchers rather than the
-    // capture ladder (2026-08-18): it opens a tool, it is not a capture action. Its
+    // capture ladder: it opens a tool, it is not a capture action. Its
     // pick notification ("Color picked, #hex copied") comes from the app itself over
     // D-Bus (the loupe patch), not from this bind or notify-send.
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
@@ -206,10 +203,10 @@ binds {
     //   ALT+GRAVE (hold to talk) and ALT+SHIFT+GRAVE (latch: one tap records until a
     //   bare Escape stops it), plus MIDDLE MOUSE (held 0.25s) - watched by
     //   ai/voxtype/ptt-watcher.py calling `voxtype record`; all stop while a
-    //   fullscreen window is focused. Alt+Grave replaced Caps+Z on 2026-08-19.
+    //   fullscreen window is focused.
     //
-    // Escape is a plain Escape (it fed F13 for one day, 2026-08-18, and was dropped for
-    // taxing every bare-Escape habit). The latch's Escape is read by the watcher below
+    // Escape is a plain Escape, deliberately: a modmapped Escape taxes every
+    // bare-Escape habit. The latch's Escape is read by the watcher below
     // niri and NOT bound here: binding bare Escape would steal it from every app.
     //
     // The two binds below are not the triggers, they are the SWALLOWS, and they are the
@@ -239,7 +236,7 @@ binds {
     // scripts live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
     // these clear of the plain Mod+1..9 workspace binds. Editor captures save to
     // ~/Pictures/Screenshots; recordings to ~/Videos.
-    // Ladder order (2026-08-18): the two region shots lead (clipboard, then editor), OCR
+    // Ladder order: the two region shots lead (clipboard, then editor), OCR
     // beside them, then the whole targets to the editor (window, screen), 6 records.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
     Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+2]" { spawn "shot-region-edit"; }
@@ -250,15 +247,14 @@ binds {
 
     // #"Windows"
 
-    // Close window on Q, macOS Cmd+Q adjacent (moved off W 2026-08-18), which lines the
+    // Close window on Q, macOS Cmd+Q adjacent (not on W), which lines the
     // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the desktop, Hyper+Q the
     // lane. Mod+W is free.
     Mod+Q       { close-window; }
-    // Reopen the last closed window: back 2026-08-18, and back on its old Mod+Shift+T
-    // after a day on Hyper+T. The chord was taken upstream then — xremap rewrote
-    // Super+Shift+T into the browser's tab-undo — but that job is gone (mac-keys.nix
-    // job 5): browser tab/window undo is the native Ctrl+Shift+T/N pressed directly,
-    // and Super+Shift+T reaches niri from every app again.
+    // Reopen the last closed window, on Mod+Shift+T. The chord reaches niri only
+    // because mac-keys.nix deliberately does not rewrite it (header item 5): browser
+    // tab/window undo is the native Ctrl+Shift+T/N pressed directly, so Super+Shift+T
+    // arrives here from every app.
     //
     // Fed by wslayout-track under its own gate (my.desktop.niri.reopenClosed.enable),
     // independent of the still-off snapshot: R7 of
@@ -282,7 +278,7 @@ binds {
     // app. Two paths deliver them: in the terminal ghostty binds Super+C/V/Shift+V directly
     // (dev/shell/ghostty.nix); everywhere else the xremap daemon (input/mac-keys.nix) rewrites
     // Super+C/V/X/A/Z to Ctrl+... for GUI apps, with ghostty exempted. The three window actions
-    // that used to live on C/V move here (nearby, collision-free, and — because xremap uses
+    // live HERE, off bare C/V (nearby, collision-free, and — because xremap uses
     // exact_match — Mod+Ctrl+C is NOT swallowed by the Super+C copy rule).
     Mod+Ctrl+C      { center-column; }
     Mod+Shift+Space { toggle-window-floating; }
@@ -300,7 +296,7 @@ binds {
 
     // Picture-in-picture size, one key that steps up the ladder and wraps back to the
     // smallest, so there is nothing to remember and no way to get stuck at one end. Filed
-    // with the window actions rather than the launchers (2026-08-18): it resizes a window,
+    // with the window actions rather than the launchers: it resizes a window,
     // it does not open anything. It resizes the PLAYER wherever it is, without focusing it,
     // which a plain resize bind could not do: the player is deliberately never the focused
     // window. The ladder and the match rules live in desktop/niri/sticky-windows/, not here.
@@ -334,13 +330,13 @@ binds {
     // than with the launchers. All three are scoped to the CURRENT desktop through the
     // niri-desktops plugin, so none of them can drop you onto a hidden desktop.
     //
-    // Window switcher, hold-to-cycle (macOS Cmd+Tab semantics, 2026-08-19). Alt+Tab
+    // Window switcher, hold-to-cycle (macOS Cmd+Tab semantics). Alt+Tab
     // opens the searchable menu of ALL windows on every desktop (the plugin's
     // park-aware `>win` provider - choosing a hidden window switches to its desktop);
     // Hyper+Tab is the same menu scoped to this desktop (`>dwin`). The cycle is armed
     // from the first press: a quick tap-and-release commits the preselected neighbor
-    // with no Enter, classic Alt+Tab (changed later on 2026-08-19 - arming used to
-    // wait for a second Tab while held, which left a tap sitting in a menu). With the
+    // with no Enter, classic Alt+Tab (arming from the FIRST press matters: waiting
+    // for a second Tab leaves a quick tap sitting in a menu). With the
     // chord HELD, Tab steps the selection down and Alt+Shift+Tab up, and releasing
     // Alt commits wherever the selection sits (Hyper+Tab too: releasing Caps drops
     // LeftAlt with the rest of the synthetic Hyper). Typing filters with the session
@@ -350,9 +346,9 @@ binds {
     // title is its directory (dev/shell/zsh.nix), so the list reads as a directory
     // menu.
     //
-    // Alt+Grave's visual previews are gone (2026-08-19): redundant next to
+    // No visual previews on Alt+Grave: redundant next to
     // Mod+Grave / Mod+Shift+Grave app-window cycling and the hold-to-cycle switcher.
-    // Alt+Grave / Alt+Shift+Grave now belong to dictation (see the voxtype swallows
+    // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
     // above). (Mod+Tab and Alt+Apostrophe stay deliberately unbound, same reason.)
     Alt+Tab hotkey-overlay-title="Window Switcher (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "win"; }
     Alt+Shift+Tab hotkey-overlay-title="Window Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcherBack" "win"; }
@@ -529,16 +525,16 @@ binds {
     XF86AudioMute        hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
 
     // Lock the screen, over Noctalia IPC. Filed with the session actions rather than the
-    // launchers (2026-08-18): it ends a session, it does not open an app. The verb is
-    // `lock`, not `toggle` - see the App Launcher comment for why that distinction cost a
-    // dead key for two days.
+    // launchers: it ends a session, it does not open an app. The verb is
+    // `lock`, not `toggle` - see the App Launcher comment for why the wrong verb is a
+    // silently dead key.
     //
-    // Moved off bare Mod+L on 2026-08-18. Locking ends the session, so it belongs on the
+    // Not on bare Mod+L. Locking ends the session, so it belongs on the
     // same layer as the other session-ender rather than one key away from a typo: Shift+E
     // quits, Shift+L locks. It also takes the worst case off the mac layer's fall-through:
-    // an untranslated Super chord reaches niri, so a browser address-bar reflex (Cmd+L)
-    // used to lock the machine. Mod+L stays deliberately unbound - now that reflex does
-    // nothing, which is the whole fix. Do not claim the chord for something else.
+    // an untranslated Super chord reaches niri, so a bound Mod+L turns the browser
+    // address-bar reflex (Cmd+L) into a machine lock. Mod+L stays deliberately unbound
+    // so that reflex does nothing, which is the whole fix. Do not claim the chord.
     Mod+Shift+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
 
     // Exit the niri session.
@@ -559,7 +555,7 @@ window-rule {
 // Firefox's picture-in-picture player. The TITLE is the match, not the app-id: every
 // Firefox window is app-id "firefox", while the player's title is a fixed string from
 // player.xhtml (pictureinpicture-player-title), never the video's name, so it is stable
-// across videos and sites. Verified against 153.0.3 on 2026-08-17.
+// across videos and sites. Verified against Firefox 153.0.3.
 //
 // The second match is Chrome's player, and it CANNOT name an app-id: measured on Chrome
 // 151, that window reports an empty one (it arrives through Xwayland carrying no
@@ -599,7 +595,7 @@ window-rule {
 // The TITLE is the match. steamui generates it as
 // `notificationtoasts_${notificationID}_desktop`, so the numeric middle is the
 // notification id and differs on every toast. Confirmed against the names steamui emits
-// in ~/.local/share/Steam/logs/webhelper.txt on 2026-08-17. The app-id is NOT part of the
+// in ~/.local/share/Steam/logs/webhelper.txt. The app-id is NOT part of the
 // match and was never measured (Steam was not running when this was written); the title
 // is already unique to a toast, so nothing is gained by pinning a second field that might
 // arrive empty the way Chrome's PiP window does above. `[0-9]+` rather than `\d+` because

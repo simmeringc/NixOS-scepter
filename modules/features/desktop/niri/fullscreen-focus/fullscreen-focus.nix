@@ -15,7 +15,7 @@
 #     the grab on its own. Swapping the config needs no cooperation from the app at all.
 #   - voxtype's push-to-talk and its middle-mouse trigger (ai/voxtype/). These read evdev
 #     directly, BELOW the Wayland session, so nothing in the compositor touches them, and
-#     since 2026-08-18 the two are treated DIFFERENTLY. Keyboard PTT keeps running: it is
+#     the two are treated DIFFERENTLY. Keyboard PTT keeps running: it is
 #     RIGHT Ctrl, a key no game binds and nothing else on the machine emits
 #     (input/mac-keys.nix keeps every synthetic Ctrl on the left), so dictation inside a
 #     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
@@ -60,8 +60,8 @@
 
             The trade-off worth knowing: a fullscreen video counts too, so its audio mutes
             when you tab away and its binds drop to the fullscreen set while it is focused.
-            Set false to match app-ids only. (Dictation used to change key here as well;
-            it no longer does, see resumeUnits.)
+            Set false to match app-ids only. (Dictation deliberately does not change
+            key here; see resumeUnits.)
           '';
         };
 
@@ -112,12 +112,10 @@
             otherwise. The mirror of pauseUnits, swapped in the same step so the two never
             overlap.
 
-            EMPTY since 2026-08-18. Its single user was voxtype-fullscreen.service, a second
-            copy of the dictation daemon whose trigger was Hyper+Space; it existed because
-            the push-to-talk key was Left Ctrl, which is crouch in most games. PTT is now
-            Right Ctrl, which no game binds, so there is nothing to resume in its place and
-            that service is deleted (ai/voxtype/). pauseUnits is still non-empty, so the
-            swap step itself is very much alive.
+            EMPTY, deliberately. A second fullscreen-only dictation daemon is the design
+            ai/voxtype/ rejects: PTT is Right Ctrl, which no game binds, so there is
+            nothing to resume in a game. pauseUnits is still non-empty, so the swap step
+            itself is very much alive.
           '';
         };
 
@@ -129,10 +127,10 @@
             grabbers no compositor mechanism can suppress. Restored on daemon exit, including
             a crash, so nothing they provide can stay dead.
 
-            voxtype.service LEFT this list on 2026-08-18: its trigger is Right Ctrl, which no
-            game binds, so keyboard dictation deliberately keeps working inside a game.
+            voxtype.service is deliberately NOT in this list: its trigger is Right
+            Ctrl, which no game binds, so keyboard dictation keeps working inside a game.
 
-            The watcher triggers did NOT leave, and the difference is the whole reason this
+            The watcher triggers ARE here, and the difference is the whole reason this
             option still has a default. ai/voxtype/ptt-watcher.py watches read-only: its
             middle-mouse trigger is a 0.25s hold with no movement-cancel, so a melee bind
             held a beat too long, or any middle-drag, would start dictation, duck the game's
@@ -186,7 +184,7 @@
             // HYPER+D opens the overview, which never touches the window and always works;
             // it is the exit of last resort when an app re-asserts its own fullscreen.
             //
-            // Hyper here, not the desktop's plain Mod+D (2026-08-18). Mod+D is one modifier
+            // Hyper here, not the desktop's plain Mod+D. Mod+D is one modifier
             // away from a movement key, and while sealed in, a bind that fires by accident
             // throws you out of the game. Hyper is Caps expanded by xremap's modmap
             // (input/mac-keys.nix) into Ctrl+Alt+Shift+Super, which nothing presses by
@@ -198,9 +196,8 @@
             // Dictation needs NO BIND HERE, and that is the point. It is hold-to-talk on
             // RIGHT Ctrl, read straight off evdev by voxtype's own listener, which is below
             // every compositor mechanism and therefore works identically sealed in or out.
-            // A Hyper+Space no-op bind lived here until 2026-08-18 purely to stop niri
-            // passing a bare Space through to the game; the trigger no longer involves
-            // Space, so there is nothing to swallow. See ai/voxtype/.
+            // No Hyper+Space no-op bind here: that swallow only matters for a trigger
+            // involving Space, and no trigger does. See ai/voxtype/.
 
             XF86AudioRaiseVolume allow-inhibiting=false hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
             XF86AudioLowerVolume allow-inhibiting=false hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }

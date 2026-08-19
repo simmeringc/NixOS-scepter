@@ -5,7 +5,7 @@
 #
 # Two adjacent runs, declared as one list because they touch.
 #
-# The old APPLICATIONS GROUP (2026-08-17) split in two on 2026-08-18. The custom QML
+# One applications concern, two adjacent runs. The custom QML
 # app widgets (Airlock, Workspace Layout, NixOS Manager, Display Manager, plus Disk
 # Manager, backup status and colorpicker) moved into the QML APPS GROUP owned by
 # noctalia-apps-group/: same idea — background programs whose only on-screen presence
@@ -29,7 +29,7 @@
 #
 # "Not named here" is not the same as "left alone", and it is worth being exact about which.
 # The privacy dot is a POSITIONAL pinner of its own: it requires itself at right[0] and
-# moves there on every login (backup status used to do the same, until it joined the QML
+# moves there on every login (backup status does not; it belongs to the QML
 # apps group). Dragging it in Noctalia's UI is undone at the next login by that module, not
 # by this one. The media widget and tray anchor only beside their left-hand neighbour. The
 # QML apps group is re-anchored before the cheatsheet by noctalia-apps-group/, keeping

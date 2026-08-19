@@ -11,7 +11,7 @@
 # `order.json` sits in this feature directory, in the repo. ~/.config/noctalia/tray is
 # an out-of-store symlink to it, so dragging an icon writes straight into the working
 # tree: version controlled, diffable, and transportable to another machine. Same
-# convention as the workspace-layout presets and claude/skills/ (README.md 6.3), and
+# convention as the workspace-layout presets and claude/skills/ ), and
 # the same reason: an order you author by using it is authored config, not scratch
 # state, and left in a state directory it would be backed up by nothing.
 #
@@ -56,7 +56,7 @@
 
   # Home Manager side: put the repo directory where the patched widget reads and
   # writes it. Gated on niri via osConfig with an `or` default for the standalone
-  # Home Manager path (README.md 5.4).
+  # Home Manager path (the stub osConfig defines only my.roles).
   flake.modules.homeManager.niri =
     {
       osConfig,

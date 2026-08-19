@@ -61,7 +61,7 @@
             }
             {
               # Chrome's player, and it is title-only because it has to be: measured
-              # 2026-08-17, Chrome 151's picture-in-picture window reports an EMPTY app-id
+              # on Chrome 151, whose picture-in-picture window reports an EMPTY app-id
               # (it comes through Xwayland and the X11 window carries no WM_CLASS), so
               # there is nothing else to match on. Note the spelling differs from Firefox's
               # in both punctuation and case; they are two different strings, not one.

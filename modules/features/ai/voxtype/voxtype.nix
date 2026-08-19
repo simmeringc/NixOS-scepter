@@ -21,12 +21,11 @@
 #
 #      The cost: Right Ctrl stops being a Ctrl modifier (shortcut Ctrl is the left one),
 #      and is remapped in games too, which is what lets dictation work inside one. This
-#      replaced LEFTCTRL on 2026-08-18, where the trigger was silent but every Ctrl
-#      shortcut was a micro-recording (harmless: the RNNoise source in
-#      audio/mic-denoise.nix gates out non-speech and the model returns empty) once Ctrl
-#      became the browser-shortcut hand. Escape fed F13 too for one day (2026-08-18,
-#      games exempted, a real Escape on Hyper+Escape) and is a plain Escape again;
-#      Caps+Z replaced it via the watcher below.
+#      A Ctrl-key trigger is the trap this design escapes: every Ctrl shortcut becomes
+#      a silent micro-recording (harmless, since the RNNoise source in
+#      audio/mic-denoise.nix gates out non-speech and the model returns empty, but
+#      wrong), and Escape must stay a plain Escape. The dead trigger candidates and the
+#      rule they bought are in subsystems/keybinds/2026-08-18_keybind-stack.md.
 #
 #      THREE MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for
 #      0.25s, holding ALT+GRAVE (hold to talk), and tapping ALT+SHIFT+GRAVE (latch:
@@ -36,13 +35,13 @@
 #      triggers because xremap cannot express them (a modmap sees single keys, never
 #      chords or hold thresholds, and a keymap rule taps rather than holds) and because
 #      holding them is already a no-op, so nothing needs to be destroyed the way Right
-#      Ctrl does. Alt+Grave replaced Caps+Z on 2026-08-19. All stop while a fullscreen
+#      Ctrl does. All stop while a fullscreen
 #      window is focused (fullscreen-focus pauseUnits); Right Ctrl stays.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
 #      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
 #      strip-model-punctuation patch below, so punctuation is dictated ("period",
 #      "comma") via voxtype's spoken-punctuation processing. Model files are app-managed
-#      cache (README.md 6.3), not in Nix: downloaded once into
+#      cache, not in Nix: downloaded once into
 #      ~/.local/share/voxtype/models/ (sources and the CTC alternative in config.toml).
 #   3. Output: paste mode (config.toml): the transcription goes to the clipboard and one
 #      Shift+Insert keystroke inserts it whole. The keystroke goes out via wtype, which
@@ -122,13 +121,12 @@
         #  - osd-late-monitor-height: recompute the bottom-center margin on every show
         #    instead of once at build. At cold-boot login GDK can report no monitors
         #    yet, so the one-shot query fell back to assuming a 1080-tall screen and
-        #    parked the overlay mid-screen for the whole session. Amended 2026-08-09: the
-        #    query also skips Virtual-* connectors and takes the tallest remaining
-        #    monitor; GDK's list is connection-ordered, and once the parking output
-        #    (niri-desktops, then vkms) exists it can sort first, so the recompute kept
-        #    resolving 768 and re-parking the overlay mid-screen. The parking output has
-        #    been DP-1 since 2026-08-18, which the skip does not match; max-height alone
-        #    keeps it safe (768 < the panel's 1440), so the patch is left unchanged.
+        #    parked the overlay mid-screen for the whole session. The recompute also
+        #    skips Virtual-* connectors and takes the tallest remaining monitor: GDK's
+        #    list is connection-ordered and a parking output can sort first, which would
+        #    resolve 768 and park the overlay mid-screen. The parking output is DP-1
+        #    today, which the Virtual-* skip does not match; max-height alone keeps it
+        #    safe (768 < the panel's 1440), so the patch is left unchanged.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
@@ -208,22 +206,18 @@
         '';
       };
 
-      # A SECOND DAEMON FOR FULLSCREEN APPS USED TO LIVE HERE, deleted 2026-08-18. It ran the
-      # same voxtype against a generated config whose trigger was Hyper+Space, and
-      # fullscreen-focus swapped the two whenever a game took the screen. All of it existed
-      # for one reason: the push-to-talk key was Left Ctrl, which is crouch in most games, so
-      # dictation had to be moved out of the way rather than left running.
+      # ONE DAEMON, EVERYWHERE, deliberately. A second fullscreen-only voxtype (its own
+      # generated config, a swap-in trigger, unit juggling from fullscreen-focus) is a
+      # design this file rejects: it is only ever needed when the push-to-talk key is one
+      # a game binds, and Right Ctrl is not. No game binds it, nothing else on the machine
+      # emits it (input/mac-keys.nix keeps every synthetic Ctrl on the left), so one
+      # daemon with one key is correct everywhere and dictation is genuinely always on.
       #
-      # Right Ctrl retires the whole arrangement. No game binds it, nothing else on the
-      # machine emits it (input/mac-keys.nix keeps every synthetic Ctrl on the left), so one
-      # daemon with one key is correct everywhere and dictation is genuinely always on. Gone
-      # with it: the awk-generated fullscreen config, the voxtype-fullscreen service, the
-      # Hyper+Space no-op bind in the fullscreen bind set, and the resumeUnits default.
-      #
-      # The WATCHER triggers (middle mouse, Caps+Z) are a different case and are still
+      # The WATCHER triggers (middle mouse, Alt+Grave) are a different case and are still
       # stopped in a fullscreen app (fullscreen-focus's pauseUnits): a mouse button has no
       # left and right side to separate the way Ctrl does, its hold threshold has no
-      # movement-cancel, and the unconsumed Hyper+Z chord would reach the game.
+      # movement-cancel, and the grave chord would reach the game (the fullscreen bind set
+      # is deliberately tiny and does not swallow it).
 
       # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.25s or Caps+Z to
       # dictate. A python-evdev watcher because voxtype's listener takes one keyboard key
@@ -245,7 +239,7 @@
         # CLI on PATH for voxtype status/config/transcribe; the daemon itself is the service below.
         home.packages = [ voxtype ];
 
-        # Authored config, out-of-store symlink for live edits (README.md 6.3). The daemon reads
+        # Authored config, out-of-store symlink for live edits. The daemon reads
         # it once at startup: `systemctl --user restart voxtype` after editing.
         xdg.configFile."voxtype/config.toml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/voxtype/config.toml";
@@ -290,8 +284,7 @@
           };
         };
 
-        # ONE dictation daemon, running everywhere. The voxtype-fullscreen counterpart that
-        # stood here until 2026-08-18 is gone; see the note where its config was generated.
+        # ONE dictation daemon, running everywhere, per the design note above.
         systemd.user.services.voxtype = {
           Unit = {
             Description = "Voxtype voice dictation daemon (hold Right Ctrl to talk)";

@@ -7,7 +7,7 @@
 # "inaccurate"). TDT's own inferred punctuation is stripped by the
 # voxtype-strip-model-punctuation.patch in voxtype.nix, so the only punctuation is what
 # is dictated via spoken punctuation below ("period", "comma", ...). Models are
-# app-managed cache (README.md 6.3) in ~/.local/share/voxtype/models/:
+# app-managed cache in ~/.local/share/voxtype/models/:
 #   parakeet-tdt-0.6b-v3/  from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 #   parakeet-ctc-0.6b/     kept on disk (model_type = "ctc" to try it again)
 engine = "parakeet"

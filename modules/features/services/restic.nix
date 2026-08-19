@@ -16,7 +16,7 @@
 # API. `b2 key create --bucket X` mints one of those now, restic's b2 backend still calls
 # b2_authorize_account at v3, and the pairing fails outright with
 # "400: This request is not currently supported on API version number 3". Seen here on
-# 2026-08-17 on the very first scheduled run; restic/restic#5741, open since March 2026.
+# the very first scheduled run; restic/restic#5741.
 #
 # The S3 path never calls b2_authorize_account, so the whole version question disappears.
 # It is also restic's most exercised backend, and it makes the plan's claim that B2 is
@@ -206,8 +206,8 @@
             reaches one repository rather than both.
 
             The plan documents describe this bucket as carrying no lifecycle deletion rule
-            at all, as a second lock on the archive. It does not: on 2026-08-17 both
-            buckets were set to the same 90-day `daysFromHidingToDeleting`, normalizing
+            at all, as a second lock on the archive. It does not: both
+            buckets carry the same 90-day `daysFromHidingToDeleting`, normalizing
             the two drives on one rule. So what keeps the archive intact is entirely
             `prune = [ ]` below plus this key having no delete capability. Both of those
             are load-bearing now, with nothing behind them.
@@ -239,8 +239,8 @@
       config = lib.mkIf cfg.enable {
         # Decrypted by security/sops.nix at activation, and ROOT-OWNED, which is the
         # default and must stay the default. These three files are the repo password and
-        # the two B2 keys: between them they decrypt every backup this machine has. Until
-        # 2026-08-17 backrest.nix chowned two of them to the user so its dashboard could
+        # the two B2 keys: between them they decrypt every backup this machine has.
+        # Backrest once chowned two of them to the user so its dashboard could
         # read them, which put them in reach of anything running as the user. Backrest is
         # gone and so is the exception. Nothing should reintroduce an `owner` here without
         # arguing why a non-root process needs to read the backups' keys.

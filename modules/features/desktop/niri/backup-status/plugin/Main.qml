@@ -151,9 +151,9 @@ printf '%s' "\${out#|}"
   // Click-through to the app. A plain detached process keeps this inside the
   // Process API already proven by the other plugins.
   //
-  // Was `xdg-open http://localhost:9898` (Backrest) until 2026-08-17. Backrest was
-  // removed because it was the only reason the repo password had to be user-readable,
-  // so this points at Airlock's Vault page instead: a native window, no
+  // Points at Airlock's Vault page, NOT a web dashboard (Backrest is gone,
+  // having been the only reason the repo password had to be user-readable):
+  // a native window, no
   // HTTP listener, and it already reads the same systemd state this widget does.
   Process {
     id: opener

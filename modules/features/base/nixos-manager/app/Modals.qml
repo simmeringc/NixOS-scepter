@@ -2,7 +2,7 @@
 // inside a diff or a confirmation without destroying what is underneath; Escape peels one
 // layer at a time and only quits the app once nothing is open.
 //
-// No opening brace above the pragma. See style-guide.md §12.
+// No opening brace above the pragma. See style-guide.md.
 pragma Singleton
 import Quickshell
 

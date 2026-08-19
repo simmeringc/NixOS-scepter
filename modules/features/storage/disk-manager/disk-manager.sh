@@ -1,5 +1,5 @@
 # Disk Manager: collectors and actions. The brain behind the app
-# (subsystems/app-design/quickshell/style-guide.md §1: the CLI owns everything, the GUI is
+# (subsystems/app-design/quickshell/style-guide.md: the CLI owns everything, the GUI is
 # a face). Composed by disk-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
 #
@@ -108,7 +108,7 @@ is_root() { [ "$(id -u)" -eq 0 ]; }
 
 # ----------------------------------------------------------------- collectors ---------
 #
-# Each collector below is INDEPENDENTLY FAILSAFE (style-guide.md §8). It can never emit
+# Each collector below is INDEPENDENTLY FAILSAFE (style-guide.md). It can never emit
 # invalid JSON, because one empty collector would take the whole snapshot down with it, and
 # it degrades into a field that says exactly what is missing rather than into a plausible
 # default. A missing SMART section must read as "not collected", never as "this disk is
@@ -176,11 +176,11 @@ collect_disks() {
               elif ($s.power_mode? // "" | ascii_downcase | test("standby|sleep")) then
                 {available: false, asleep: true,
                  reason: "the drive is asleep; it was not woken to check it"}
-              # NO smart_status AT ALL is the case that used to grade green. It happens on a
+              # NO smart_status AT ALL is the case that must never grade green. It happens on a
               # USB bridge without SAT, on a permission failure, and on anything smartctl
               # cannot identify: every attribute comes back null, nothing matches a warning,
               # and the disk scored "ok" on the strength of having been asked and not
-              # answered. That is the false green §6 exists to forbid, so it is now "off"
+              # answered. That is the false green the style guide exists to forbid, so it is now "off"
               # and it says which of those went wrong.
               elif ($s.smart_status == null) then
                 {available: false,
@@ -319,7 +319,7 @@ collect_vault() {
   # this parses the text. -R gives the raw counters instead of the rounded summary.
   # "no stats available" is what a filesystem that has never been scrubbed says, and it is
   # reported as such rather than as zero errors, because zero errors from a scrub that never
-  # ran is exactly the false green §6 forbids.
+  # ran is exactly the false green the style guide forbids.
   # NO is_root GATE, deliberately: `btrfs scrub status` answers fine as an ordinary user,
   # verified on this machine. It was gated anyway in the first version, which cost the Vault
   # page its scrub history on every read before the first collection and explained the gap
@@ -554,7 +554,7 @@ cmd_collect() {
 # its scrub history missing. The earlier version of this returned a hardcoded stub with
 # `configured: false`, which made the Vault page announce that no encrypted disk existed
 # during the two minutes between boot and the first collection. That is not a degraded
-# answer, it is a wrong one, and it is exactly the failure mode style-guide.md §8 is about:
+# answer, it is a wrong one, and it is exactly the failure mode style-guide.md is about:
 # a missing section must say what is missing and never render as a plausible default.
 #
 # Costs a handful of forks, and only on the path where no file exists yet.
@@ -638,7 +638,7 @@ cmd_overview() {
 
   json="$(overlay_live "$(health_json)")"
 
-  # Partial refresh (style-guide.md §8): the app merges what comes back rather than
+  # Partial refresh (style-guide.md): the app merges what comes back rather than
   # replacing its snapshot, so emitting a subset here is what lets a fast tick avoid paying
   # for the slow sections.
   if [ -n "$only" ]; then
@@ -689,7 +689,7 @@ EOF
 
 # ----------------------------------------------------------------- snapshots -----------
 #
-# THE BACKREST REPLACEMENT. Backrest was deleted on 2026-08-17 (storage-health plan S3)
+# THE BACKREST REPLACEMENT (storage-health plan S3). Backrest is gone
 # because it was the only reason a B2 credential and the repo password had to be readable
 # by the user account, and because it structurally could not report on the disks: btrfs
 # checksums, SMART attributes and dm-crypt state are all outside restic's model. What it
@@ -944,8 +944,8 @@ EOF
 # privileged path Airlock already uses for apply. Do not add buttons that silently fail; a
 # button that does nothing is worse than no button."
 #
-# Answered the second way, on 2026-08-17. Every action below is invoked from the app through
-# a terminal (style-guide.md §9 shape 2), so it asks for a password in a window the operator
+# Answered the second way. Every action below is invoked from the app through
+# a terminal (a style-guide.md action shape), so it asks for a password in a window the operator
 # is looking at, prints what it did, and can never fail silently. A polkit rule would have
 # been a new standing privilege on this machine - one that lets any process in the session
 # start a system unit without a prompt - bought to save one password entry on something used
@@ -1084,7 +1084,7 @@ cmd_smart() {
 # would mean parsing several kilobytes of JSON in the shell process every tick to render one
 # icon.
 #
-# The grading is style-guide.md §6 and is deliberately conservative. NEVER A FALSE GREEN: a
+# The grading follows style-guide.md's health semantics and is deliberately conservative. NEVER A FALSE GREEN: a
 # collector that has never run is "off", not "ok", and a filesystem that has never been
 # scrubbed reports as unscrubbed rather than as zero errors. Green here has to mean
 # something was actually checked.

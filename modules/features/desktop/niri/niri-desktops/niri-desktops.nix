@@ -31,8 +31,8 @@
     }:
     {
       # The parking display for hidden desktops: an unused connector on the RTX 5080
-      # forced connected at boot. This replaced vkms on 2026-08-18 when rendering moved
-      # to the NVIDIA card (subsystems/window-management/2026-08-17_nvidia-primary-
+      # forced connected at boot. A vkms virtual output cannot do this job with
+      # rendering on the NVIDIA card (subsystems/window-management/2026-08-17_nvidia-primary-
       # render-plan.md): NVIDIA's EGL shares no buffer format with vkms's linear-only
       # planes (NoSupportedRendererFormat), but it feeds its own card's connectors
       # natively, so the parking output now lives where the renderer lives.
@@ -40,8 +40,8 @@
       # Everything the vkms path needed is gone with it: no module load ordered after
       # niri, no vkms-late unit, no ~95s cold-boot soft-mode window, and no
       # unrecoverable born-dead session. The forced connector exists from boot, and a
-      # connector forced on at runtime hotplugs into a live niri cleanly (proven
-      # 2026-08-18 via sysfs), so there is no ordering to defend at all. nvidia-drm
+      # connector forced on at runtime hotplugs into a live niri cleanly (proven via
+      # sysfs), so there is no ordering to defend at all. nvidia-drm
       # honors the DRM-core force and, with no EDID, offers 1024x768 as the top mode,
       # the same geometry vkms parked at.
       config = lib.mkIf (config.my.desktop.environment == "niri") {

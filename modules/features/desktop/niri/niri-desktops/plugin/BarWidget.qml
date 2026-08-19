@@ -28,11 +28,10 @@ Rectangle {
   readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar"
 
   visible: main !== null && (main.desktops || []).length > 0
-  // Hugs what you type, the same as the workspace pills. Two things used to stop it:
-  // a hardcoded 140 floor, so starting an edit snapped the capsule to a fixed width and
-  // it sat there until the name grew past it; and flooring on nameLabel.implicitWidth,
-  // which is the OLD name and still measured while editing, so the capsule could not
-  // shrink as you deleted. The floor is now the capsule's own height - enough to be a
+  // Hugs what you type, the same as the workspace pills. Two traps here: a hardcoded
+  // width floor snaps the capsule to a fixed width the moment an edit starts, and
+  // flooring on nameLabel.implicitWidth measures the OLD name while editing, so the
+  // capsule cannot shrink as you delete. The floor is the capsule's own height - enough to be a
   // visible field when the name is empty, and proportional instead of a magic number.
   // Style.margin2M, spelled the same as every other pill in this plugin and in the
   // patched lane pill, so the shared padding is greppable rather than three equal numbers

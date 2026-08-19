@@ -27,11 +27,11 @@
 #      this shadows niri's Mod+BracketLeft/Right consume-or-expel while a browser is focused;
 #      to consume/expel a browser window, focus its neighbor and use the opposite direction.
 #      Everywhere else the brackets still reach niri untouched.
-#   5. (dropped 2026-08-18, after one day) Mac reopen-closed: Super+Shift+T/N ->
-#      Ctrl+Shift+T/N, the browser tab/window undo chords. Removed so the browser undo is
-#      simply the native Ctrl+Shift+T/N pressed directly, and so Super+Shift+T reaches
-#      niri again - it now carries the desktop-level reopen (config.kdl Mod+Shift+T,
-#      wslayout undo), which this rewrite would otherwise swallow in every app but ghostty.
+#   5. (deliberately absent) Mac reopen-closed: Super+Shift+T/N -> Ctrl+Shift+T/N is
+#      NOT rewritten. The browser undo is the native chord pressed directly, and
+#      Super+Shift+T must reach niri, which carries the desktop-level reopen
+#      (config.kdl Mod+Shift+T, wslayout undo); the rewrite would swallow it in every
+#      app but ghostty.
 #      The number stays so job 6's name keeps meaning job 6.
 #   6. ONE dictation key, RIGHT CTRL, remapped to F13. voxtype's config takes exactly one
 #      key; F13 is that key: absent from this keyboard, bound by nothing, and silent when
@@ -43,13 +43,13 @@
 #      (desktop/niri/fullscreen-focus/). It is no longer usable as a Ctrl modifier at all;
 #      that is intended, since every shortcut Ctrl is a LEFT Ctrl.
 #
-#      Two earlier attempts at a SECOND modmap trigger are history worth keeping. Grave ->
-#      F13 was reverted because the backtick is the in-game console plus markdown and shell
-#      syntax. Escape -> F13 (games exempted, a real Escape on Hyper+Escape) lasted one day,
-#      2026-08-18: taxing every bare-Escape habit - Noctalia popups, fullscreen video, the
-#      overview, TUIs - was the wrong trade. Caps+Z replaced it WITHOUT a remap
-#      (ai/voxtype/ptt-watcher.py calls `voxtype record`; a modmap sees single keys, never
-#      chords, and a keymap rule taps rather than holds). The rule that fell out of both:
+#      A SECOND modmap trigger is a trap this file refuses; the dead candidates and
+#      what each cost are in subsystems/keybinds/2026-08-18_keybind-stack.md. Grave is
+#      the in-game console plus markdown and shell syntax; a bare Escape is everywhere
+#      (Noctalia popups, fullscreen video, the overview, TUIs). The watcher triggers
+#      need NO remap at all: ai/voxtype/ptt-watcher.py calls `voxtype record`, because
+#      a modmap sees single keys, never chords, and a keymap rule taps rather than
+#      holds. The rule that falls out of all of it:
 #      a modmap trigger is only right when the key's native meaning has to DIE, as Right
 #      Ctrl's did. A key anyone still needs stays normal and triggers via the watcher.
 #
@@ -61,10 +61,10 @@
 # become F13. The listener is safe because it waits on a key nothing synthesizes, not
 # because of which Ctrl these rules emit.
 #
-# This ran the other way round - synthetic Ctrl_R, push-to-talk on a physical LEFTCTRL -
-# until 2026-08-18, when Ctrl became the hand that presses browser shortcuts and the old
-# arrangement started recording on every one of them. Keep Ctrl_L: a physical Left Ctrl is
-# an ordinary Ctrl that records nothing, and it is the only Ctrl left.
+# The polarity is load-bearing: synthetic Ctrl on the LEFT, push-to-talk on the physical
+# RIGHT. Reversed, every synthetic browser shortcut presses the dictation key and records
+# a take. Keep Ctrl_L: a physical Left Ctrl is an ordinary Ctrl that records nothing, and
+# it is the only Ctrl left.
 #
 # Why it REPLACES keyd rather than running beside it: app-awareness needs the focused window's
 # app-id, which xremap reads over niri's IPC (NIRI_SOCKET) via the niri feature compiled into
@@ -173,9 +173,8 @@
               "Super-rightbrace" = "Alt-Right"; # forward (macOS Cmd+])
             };
           }
-          # Job 5 (mac-reopen-closed) lived here until 2026-08-18: see the header for why
-          # it went and where its chords ended up. A real-escape rule (Hyper+Escape -> Esc,
-          # job 6b) also lived here for the one day Escape fed F13.
+          # No reopen-closed job here on purpose (header item 5), and no Escape rule:
+          # Escape stays plain.
         ];
       };
     in

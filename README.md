@@ -17,8 +17,7 @@
 > come back to.
 >
 > **Sections are referenced by name, never by number.** Nothing outside this file cites a
-> section, so this document can be reordered freely — which is the point, and was not true
-> until the numbers came out of 168 comments across the repo.
+> section, so this document can be reordered freely, which is the point.
 
 ---
 
@@ -55,7 +54,7 @@ This config moved from a single inline `configuration.nix` to a modular flake be
    hallucination surface. This is a primary design goal, not an afterthought.
 4. **Auditability and reproducibility.** `nix flake check` makes the whole system
    reviewable. Declarative secrets (sops-nix) landed; declarative storage (disko) is
-   staged and has not (`backlog/2026-08-19_staged-rollout.md`).
+   staged and has not landed (`backlog/2026-08-19_staged-rollout.md`).
 
 The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
 options namespace yields composable, movable, reusable building blocks.
@@ -213,7 +212,7 @@ size and it is still a subsystem. The inverse also holds — a subsystem can hav
 yet, which is what `adjutant/` is today: a plan with no code under it.
 
 The distinction that matters: **a module is a unit of implementation, a subsystem is a unit
-of responsibility.** Modules get moved, split and merged freely (see the rules of the tree below). A
+of responsibility.** Modules get moved, split and merged freely (see the rules of the tree above). A
 subsystem changes name only when what the machine is responsible for changes, which is why
 renaming a directory here is a larger act than moving a `.nix` file.
 
@@ -243,11 +242,11 @@ The test: **does the work outlive a single writeup?** Plan, then results, then e
 with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
 the repo rather than the machine — here.
 
-**Status appears in no index, here or in the layout tree.** Every document opens with its own
-status block and that block is the only copy. A status repeated in an index is a status that goes stale while
-the document it describes stays correct. An annotated roster with per-document statuses lived
-in this section once and failed exactly that way, drifting behind the records it described
-while two subsystems went unlisted entirely.
+**Status appears in no index, here or in the layout tree.** Every document opens with its
+own status block and that block is the only copy. A status repeated in an index is a status
+that goes stale while the document it describes stays correct. An annotated roster with
+per-document statuses lived in this section once and failed exactly that way, drifting
+behind the records it described while two subsystems went unlisted entirely.
 
 ---
 
@@ -371,9 +370,10 @@ A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
 
 The point: structure (features) is reusable; data (host choices) is a short
 declaration. The host picks a profile and the `my.*` options decide what turns on. All
-the wiring that is identical across machines lives in `mkHost` (*Profiles, roles, and hosts*), so a second host
-is another ~10-line file. When this machine and a future Framework laptop both want
-GNOME, they both set `my.profiles.workstation.enable = true`, with zero duplication.
+the wiring that is identical across machines lives in `mkHost` (see *Profiles, roles, and
+hosts*), so a second host is another ~10-line file. When this machine and a future
+Framework laptop both want GNOME, they both set `my.profiles.workstation.enable = true`,
+with zero duplication.
 
 ### Cross-layer features
 
@@ -387,8 +387,8 @@ dendritic advantage over a rigid `nixos/` vs `home/` split.
 
 Home Manager runs as a **NixOS module** (integrated) for this desktop machine. It is the
 simplest path and keeps one `nixos-rebuild` as the single activation command. User config
-is authored as `flake.modules.homeManager.<name>` modules; `mkHost` (*Profiles, roles, and hosts*) wires them into
-`home-manager.users.simmeringc.imports`.
+is authored as `flake.modules.homeManager.<name>` modules; `mkHost` (see *Profiles,
+roles, and hosts*) wires them into `home-manager.users.simmeringc.imports`.
 
 The **same** homeManager modules are *also* exposed as a standalone output,
 `flake.homeConfigurations.simmeringc` (`modules/hosts/home.nix`), so the dotfiles layer can
@@ -406,7 +406,8 @@ when a Mac actually needs it.
 
 Because Home Manager is integrated **on the host**, every HM module receives **`osConfig`**:
 the full evaluated NixOS system config. That is how a user-level feature reads a system-level
-decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, *Profiles, roles, and hosts*). In the
+decision (for example, gating a GUI app on `osConfig.my.roles.graphical`; see
+*Profiles, roles, and hosts*). In the
 **standalone** path there is no system config, so `home.nix` injects a stub `osConfig` (both
 roles on) via `extraSpecialArgs`; set `graphical = false` there for a headless target.
 
@@ -415,7 +416,7 @@ module that reads any other system option through `osConfig` (for example
 `osConfig.my.desktop.environment` or `osConfig.my.power.*`) must default it with `or`:
 `osConfig.my.desktop.environment or "gnome"`. A bare access throws `attribute 'desktop'
 missing` and breaks the `homeConfigurations` output, since the stub has no such attribute.
-See the convention in *Conventions* and the worked example in `desktop/gnome/gnome-dconf.nix`.
+The conventions list restates this; the worked example is `desktop/gnome/gnome-dconf.nix`.
 
 ### Profiles, roles, and hosts
 
@@ -461,8 +462,9 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 
 - **Document as you go (required).** Every file and every non-obvious choice is
   commented in plain English. This is a hard rule, not a nicety. See *Documentation and comments*.
-- **No em dashes** in code, comments, or docs. Use periods, colons, commas, or
-  parentheses instead (mirrors the global writing-style rule).
+- **Em dashes sparingly** in code, comments, and docs: prefer periods, colons, commas,
+  or parentheses where they read as well (the global rule is do-not-overuse, not a ban,
+  and this bullet now matches it).
 - **Store modules under `flake.modules.<class>.<name>`** (*Module storage*). Contribute to an existing
   `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
 - **Never name a real module `default.nix`** — it is an entry point, not a module (*Repository layout*).
@@ -826,8 +828,8 @@ each. The staged inputs that are not here yet are in `backlog/2026-08-19_staged-
   configs (the ecosystem our `flake.modules` output is shareable with).
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project (pinned and
-GC-rooted per *Per-project toolchains*); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
-inspect with `nvd`, `nix-diff`, and `nix-tree`.
+GC-rooted per *Per-project toolchains*); LSP via `nixd`; lint via `statix` and `deadnix`;
+format via `nixfmt`; inspect with `nvd`, `nix-diff`, and `nix-tree`.
 
 **Avoid:** `flake-utils` (superseded here by `flake-parts` and `import-tree`); manual
 import wiring; per-host config duplication.
@@ -848,8 +850,8 @@ import wiring; per-host config duplication.
 
 **What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
 list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
-before changing a feature (rule 1 of the agent checklist); the hardware it points at is `hardware/nixos.nix`,
-generated and never hand-edited.
+before changing a feature (rule 1 of the agent checklist); the hardware it points at is
+`hardware/nixos.nix`, generated and never hand-edited.
 
 ---
 
@@ -866,7 +868,7 @@ sudo nixos-rebuild switch --flake ~/nixos#nixos
 # Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix-init.sh
 
-# Apply only the dotfiles (Home Manager) on a non-NixOS machine (*Home Manager integration*):
+# Apply only the dotfiles (Home Manager) on a non-NixOS machine:
 home-manager switch --flake ~/nixos#simmeringc
 
 # Pre-commit hygiene. The `unknown flake output 'modules'` warning is expected and benign;
@@ -943,14 +945,15 @@ apply them in, not a second copy of them.
    (or `homeManager`) that declares a `my.*` option**, then enable that option in the host.
    Merge into an existing aspect name, or pick a new one. Do not inline it into a shared base.
 3. Keep modules single-concern and small; that is what makes your edits safe.
-4. Comment every file and every non-obvious line (*Documentation and comments*) — which sets a ceiling as well as a
-   floor: no history, no dates, no narrative. Over-documenting is its own defect, and it is
-   the one this repo has had.
+4. Comment every file and every non-obvious line (*Documentation and comments*), which
+   sets a ceiling as well as a floor: no history, no dates, no narrative.
+   Over-documenting is its own defect, and it is the one this repo has had.
 5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (*Conventions*).
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success, and
    report failures with their output (*Conventions*).
 7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion`.
-8. Update this README and the affected `subsystems/` record in the same commit (*Documentation and comments*).
+8. Update this README and the affected `subsystems/` record in the same commit
+   (*Documentation and comments*).
 9. Scan the staged diff for secrets before committing (*Conventions*). The store is world-readable and
    this repo is public.
 

@@ -32,11 +32,10 @@
       # so naming a product buys nothing. A wrong product ID would fail silently,
       # as a permission error on the first spotread rather than at build time.
       #
-      # Resolved 2026-08-16 (results doc §14.2b): the Display Pro HL enumerates as
-      # 0765:5020, "X-Rite, Inc. / i1Display3" — the same pair as the pre-HL i1d3,
-      # which §14.2 had guessed would differ. So the vendor match turned out to be
-      # belt-and-braces rather than the rescue it was written as. Keeping it: it
-      # costs nothing and it is why the next instrument needs no code change.
+      # Measured on this hardware (subsystems/color-management): the Display Pro HL
+      # enumerates as 0765:5020, "X-Rite, Inc. / i1Display3", the same pair as the
+      # pre-HL i1d3. The vendor match is therefore belt-and-braces for THIS meter, and
+      # it is why the next instrument needs no code change. It costs nothing.
       #
       # ATTR on the usb line, ATTRS on the hidraw one: idVendor lives on the USB
       # device itself, so the hidraw node several levels below needs the form that

@@ -138,7 +138,7 @@
         environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
           # Only stable "always true, everywhere" policy belongs here, since managed settings
           # override the matching keys for good (the user cannot toggle them live). The
-          # startup model and permission mode joined that list 2026-08-17: every session
+          # startup model and permission mode are on that list: every session
           # starts as Opus 5 (1M context) in auto mode, and changing that default is an edit
           # here plus a rebuild. Theme and the remaining live preferences stay app-managed in
           # the user's settings.json, so /config keeps saving.

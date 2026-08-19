@@ -114,7 +114,7 @@ Item {
     onTriggered: root.runPoll()
   }
 
-  // Event fast path (added 2026-08-09: the bare 2s poll made the dot trail the actual
+  // Event fast path (the bare 2s poll alone makes the dot trail the actual
   // capture start, visibly slower than voxtype's own waveform). A persistent pw-mon
   // fires on every PipeWire graph change, and a capture stream starting IS such a
   // change, so the mic side now reacts within the debounce plus one privacy-status

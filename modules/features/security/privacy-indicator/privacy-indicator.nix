@@ -14,7 +14,7 @@
 # Cross-layer and gated to niri like the other Noctalia pieces.
 #
 # The plugin id is `sc-privacy-dot`, prefixed on purpose, and this is the module that
-# learned why (2026-08-10). Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's
+# learned why. Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's
 # registry: this plugin shipped as `privacy-indicator`, the official registry has a
 # plugin of the same id, and Noctalia matched them, badged mine "Official" and offered
 # an Update that would have installed the Noctalia Team's plugin over it. Worse, once
@@ -197,9 +197,9 @@
             PartOf = [ "noctalia-shell.service" ];
             # Deterministic bar order: this right[0] pin runs after the oneshots it
             # once chained with, so it lands last and wins, putting the mic/camera
-            # dot leftmost of the right cluster on every login. backup-status stopped
-            # [0]-pinning on 2026-08-18 when it joined the QML apps group
-            # (noctalia-apps-group/), so the chain is now just this unit; the entries
+            # dot leftmost of the right cluster on every login. backup-status does no
+            # [0]-pinning of its own (it belongs to the QML apps group,
+            # noctalia-apps-group/), so the chain is just this unit; the entries
             # stay because ordering-only deps are free and a missing unit is simply
             # skipped.
             After = [

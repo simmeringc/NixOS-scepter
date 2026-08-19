@@ -4,7 +4,7 @@
 # `-t` expire timeout: a quit confirmation lives exactly its 2.5s double-press window, a
 # capture pick exactly its 10s timeout. Noctalia's DEFAULT is respectExpireTimeout =
 # false, which substitutes its own per-urgency durations (normal = 8s) and makes every
-# timed prompt lie about its window -- found live 2026-08-18 when the quit prompt
+# timed prompt lie about its window -- found live when the quit prompt
 # outlived the gate by 5.5s. Notifications that pass no -t are unaffected: the daemon's
 # per-urgency defaults still apply to them.
 #

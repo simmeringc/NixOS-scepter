@@ -4,7 +4,7 @@
 // This page is a ListView rather than the Flickable-plus-Repeater every other page uses,
 // and that is deliberate: a Repeater instantiates a delegate per row, so 333 rows means 333
 // live QML objects with their own bindings before the window can paint. ListView keeps only
-// what is visible. The style guide names this as the one exception (§2).
+// what is visible. The style guide names this as the one exception.
 //
 // Row actions appear on hover instead of sitting on every row. Three buttons times 333 rows
 // is not a table, it is a wall.

@@ -30,7 +30,7 @@
     { config, lib, ... }:
     {
       options.my.desktop.niri.srgbClamp.enable =
-        lib.mkEnableOption "the niri sRGB gamut clamp (patches niri; Phase 2 applies the §8 matrix in linear light)";
+        lib.mkEnableOption "the niri sRGB gamut clamp (patches niri; Phase 2 applies the derived gamut matrix in linear light)";
 
       config = lib.mkIf config.my.desktop.niri.srgbClamp.enable {
         nixpkgs.overlays = [

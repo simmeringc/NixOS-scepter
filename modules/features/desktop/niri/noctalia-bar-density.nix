@@ -1,4 +1,4 @@
-# One capsule height across the whole bar (2026-08-18).
+# One capsule height across the whole bar.
 #
 # The workspace pills are the bar's foundational size: every capsule — the desktop
 # pill, the QML apps group, the tray, the stock circles, the clock — matches them.
@@ -10,12 +10,12 @@
 # - The Workspace widget's pillSize = 0.9: under compact this renders the pills at
 #   toOdd(21 * 0.9) = 19, exactly the height they had before the density change
 #   (toOdd(25 * 0.75) = 19). Tried at 1.0 first — pills equal to the capsules —
-#   and rejected by eye (2026-08-18): the pills sitting 2px lighter than the icon
+#   and rejected by eye: the pills sitting 2px lighter than the icon
 #   capsules is the proportion that looks right, kept deliberately.
 # - capsuleOpacity 0.9 (stock 0.6): over a dark wallpaper the translucent capsules
 #   all but vanished, so a right-cluster item read as just its small glyph while a
 #   workspace pill read as a solid block. At 0.9 the capsules carry the same
-#   visual weight as the pills (2026-08-19). The glyph half of that fix is
+#   visual weight as the pills. The glyph half of that fix is
 #   noctalia-bar-glyphs/, a patch, hence a separate module.
 #
 # Worth remembering why the mismatch was invisible in code: heights here are all

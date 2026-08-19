@@ -7,7 +7,7 @@
 # workstation. One of them corrupted real work: the HDA codec (ALC897) powers down after
 # 10 idle seconds (CONFIG_SND_HDA_POWER_SAVE_DEFAULT=10) and its mic ADC delivers
 # full-scale rail garbage for several seconds while waking, so short voxtype takes that
-# started against a cold codec transcribed to "" (diagnosed 2026-08-18: a cold-codec
+# started against a cold codec transcribed to "" (diagnosed live: a cold-codec
 # capture was RMS-pegged at 32768 for its whole 2.8s, and a take right after still
 # carried a decaying DC tail; the retry always worked because the codec was awake by
 # then).

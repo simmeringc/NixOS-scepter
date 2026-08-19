@@ -17,10 +17,10 @@
 # "start automatically on login" writes ~/.config/autostart/bitwarden.desktop itself and
 # rewrites it whenever its store path changes, which trips the persistence watcher
 # (security/persistence.nix) on the next rebuild. That file belongs to the app, so Nix
-# cannot hold it: declaring it as a store symlink only loses to the next rewrite. Turned
-# off in the app 2026-08-16 instead. Launch it from the menu.
+# cannot hold it: declaring it as a store symlink only loses to the next rewrite. It
+# is turned off in the app instead. Launch it from the menu.
 #
-# Turning it off retired a tray-ordering drop-in this file used to carry, worth recording
+# Turning it off also removes the need for any tray-ordering drop-in, worth recording
 # because the next autostarting Electron app hits the same race. Electron creates its tray
 # icon once, at startup, and registers it with whatever owns org.kde.StatusNotifierWatcher
 # at that instant; if nobody owns the name yet the registration is lost, with no retry, for

@@ -64,8 +64,8 @@ Item {
   // sit where the keyboard is: an exclusive-grab layer only receives keys on the
   // focused output, and "first screen that is not the parking output" started
   // answering DP-2 once the TV brought the machine to four outputs — the rename
-  // capture then held its grab on the headless stream display and typing went
-  // nowhere (2026-08-18). Tracked from readModel's realName by reconcile; the
+  // capture then holds its grab on the headless stream display and typing goes
+  // nowhere. Tracked from readModel's realName by reconcile; the
   // fallback keeps park and stream out until the first model lands.
   property string realOutputName: ""
   readonly property var sessionScreen: Quickshell.screens.find(s => s.name === realOutputName)
@@ -90,8 +90,8 @@ Item {
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
   // Suppressed while the overview is open: the switcher strip already shows the move.
-  // Switch names ONLY: the quit-chord confirmation used to ride this pill and moved to
-  // real notifications 2026-08-18 (see quitNotify), by preference — no toasts for quit
+  // Switch names ONLY: the quit-chord confirmation deliberately does NOT ride this
+  // pill; it goes to real notifications (see quitNotify) — no toasts for quit
   // operations.
   property string toastName: ""
 
@@ -111,9 +111,9 @@ Item {
   // Where the last accepted switch request is taking us, in flight or queued, and -1
   // once the reconciler confirms we arrived. Two things depend on it.
   //
-  // A switch asked for while one was already in flight used to be dropped on the floor,
-  // and since the settle window is ~400ms that meant Tab cycling went deaf for most of a
-  // second per hop — the whole of the "switching desktops lags" complaint. It is queued
+  // A switch asked for while one is already in flight must never be dropped: the
+  // settle window is ~400ms, so each dropped request makes Tab cycling go deaf for most
+  // of a second per hop — the whole "switching desktops lags" complaint. It is queued
   // now and applied the moment the runner settles.
   //
   // And step() counts from HERE rather than activeIndex, because activeIndex only moves
@@ -136,11 +136,11 @@ Item {
   // shell chain: strictly sequential, each action applied before the next is sent. A
   // failed action does not stop the chain (the reconciler heals partial application),
   // but it fails the batch and says which action niri rejected, with niri's own error.
-  // Before 2026-08-18 the exit status was ignored and child stderr went nowhere; worse,
-  // niri answers rc 0 for an action whose reference does not resolve, so the desk:2
-  // recreate loop ran at ~8 identical no-op batches a second for 22 minutes with
-  // nothing to see. Exit status catches the loud failures; the repeat guard below
-  // catches that silent class.
+  // The exit status and child stderr must both be read, and rc alone is not enough:
+  // niri answers rc 0 for an action whose reference does not resolve, which is how a
+  // recreate loop can run identical no-op batches several times a second with nothing
+  // to see. Exit status catches the loud failures; the repeat guard below catches
+  // that silent class.
   property bool runnerBusy: false
 
   // Two independent stuck signals, either of which pauses the runner. Both reset when
@@ -258,7 +258,7 @@ Item {
   Component.onCompleted: reconcileSoon()
 
   // Model liveness poll. niri disconnects an event-stream client that reads too slowly
-  // (observed 2026-08-18 21:09 under TV-hotplug load) and the C++ Niri module never
+  // (observed live under TV-hotplug load) and the C++ Niri module never
   // reconnects, so CompositorService freezes for the rest of the shell's life: stuck
   // bar highlight, and a reconciler acting on a dead model (the desk:2 recreate loop).
   // The stream cannot be revived from QML, but the refresh methods query niri over
@@ -563,9 +563,9 @@ Item {
   // parts of the old wslayout session snapshot that came back wrong, and none of them is
   // needed to have the layout you left.
   //
-  // This replaces the opposite rule (2026-08-16 to 2026-08-18): every session used to open
-  // with exactly one desktop, on the grounds that desktops should die with the workspaces
-  // they group. That is true of their CONTENTS and no longer of their shape.
+  // The opposite rule, one fresh desktop per session on the grounds that desktops
+  // should die with the workspaces they group, is rejected: that is true of their
+  // CONTENTS and not of their shape.
   //
   // A niri restart is distinguishable from a NOCTALIA restart without a marker file:
   // anchors live permanently in the compositor, so a shell restart always finds desk:*
@@ -716,8 +716,8 @@ Item {
   // removal can run against a model that still shows the anchor (the unset's event
   // round trip, or a kicked event stream), and the adopt pass would read that as a
   // hand-named desktop and write the label straight back into dynamicDesktops — the
-  // resurrection observed live at 21:48 on 2026-08-18: remove desk:2, stale-adopt
-  // "2", recreate desk:2 nine seconds later. A tombstoned label is not evidence. The
+  // resurrection failure: remove a desktop, stale-adopt its label, recreate it
+  // seconds later. A tombstoned label is not evidence. The
   // tombstone clears the moment a model arrives without the anchor, or when
   // addDesktop legitimately re-mints the label.
   property var removalTombstones: ({})
@@ -762,7 +762,7 @@ Item {
       // config reload culled formerly-declared ones with lanes still parked). Infer
       // which desktops must exist and recreate one anchor per pass; the normal path
       // takes over the moment the first anchor lands. Deliberately NOT gated on the
-      // parking output: when the forced connector is absent (2026-08-08, then vkms),
+      // parking output: when the forced connector is absent,
       // anchors go on the real strip so soft mode has something to switch between;
       // the stray-anchor pass parks them if the output appears.
       if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
@@ -1383,8 +1383,8 @@ Item {
     repeat: false
   }
 
-  // Quit prompts and their outcomes go to the NOTIFICATION AREA, not a toast
-  // (2026-08-18, by preference). The arm prompt's expire timeout is exactly
+  // Quit prompts and their outcomes go to the NOTIFICATION AREA, not a toast, by
+  // preference. The arm prompt's expire timeout is exactly
   // confirmCloseTimer's window, so the notification is on screen for precisely as long
   // as a second press would land. notify-send -p prints the notification id and -r
   // replaces it, so rapid re-arms and the arm->canceled sequence update one
@@ -1393,9 +1393,8 @@ Item {
   // A replace id is only good while the notification it names is still up. Quickshell's
   // server updates a notification it still tracks and DROPS the request outright for one
   // it does not - notify-send returns the id, nothing reaches the screen and nothing
-  // reaches the history (measured 2026-08-18: every quit prompt after the first in a
-  // Noctalia lifetime vanished, so the second chord you pressed armed a real close
-  // silently). So the id has to expire with its notification, which is what the timer
+  // reaches the history (measured: every quit prompt after the first in a Noctalia
+  // lifetime vanishes, so the second chord you press arms a real close silently). So the id has to expire with its notification, which is what the timer
   // below does; anything after that goes out fresh. Dismissing a prompt by hand inside
   // its 2.5s window still strands the id and eats the next one - accepted, there is no
   // reason to click a prompt that outlives itself by two seconds.
@@ -1552,7 +1551,7 @@ Item {
   // A sweep that stops making progress gives up instead of staying armed. A pending
   // close outlives every refusal (a Cancel on an app's own dialog, above all), and
   // while it is armed the reconciler keeps closing anything that later lands on the
-  // target - the "stuck in a closing loop" failure of 2026-08-18. Progress is the
+  // target - the "stuck in a closing loop" failure. Progress is the
   // surviving-window count falling: while prompts are being answered it keeps
   // dropping and patience resets; two quiet checks in a row mean the close was
   // refused, so retire it and say so. Retiring only stops FUTURE close requests -
@@ -1750,8 +1749,8 @@ Item {
   // Computed OUTSIDE the shell's model on purpose. niri kicks slow event-stream
   // readers and the C++ module never reconnects, leaving CompositorService's focus
   // view up to one liveness-poll interval (10s) stale - the chord then re-focused the
-  // window already under the cursor, which read as a dead key (bit live 2026-08-19,
-  // stream down since 01:01). A detached one-shot queries niri fresh at every press,
+  // window already under the cursor, which reads as a dead key with the stream down.
+  // A detached one-shot queries niri fresh at every press,
   // so the cycle stays correct with the stream dead, through shell restarts, and with
   // no model at all. Each press is its own process reading its own snapshot, so
   // rapid presses serialize by exec order instead of racing a shared view.
@@ -1916,9 +1915,9 @@ Item {
   // armed from the start: releasing Alt commits the selection with no Enter
   // (LauncherCore.cycleSession, switcher-cycle/launcher-cycle-session.patch), so a
   // quick tap-and-release jumps straight to the preselected neighbor - classic
-  // Alt+Tab. (Until 2026-08-19 arming waited for the first held STEP, which left a
-  // tap sitting in a menu; the patch's prose still describes that and can catch up
-  // on the next noctalia rebuild.) Pressing the chord again while held steps the
+  // Alt+Tab. (Arming from the first press matters: waiting for a held STEP leaves a
+  // tap sitting in a menu. The patch's prose still describes the waiting variant and
+  // can catch up on the next noctalia rebuild.) Pressing the chord again while held steps the
   // selection instead (dir -1 steps back), typing filters with the session still
   // armed, and Escape cancels. A tap faster than the launcher's keyboard grab loses
   // the Alt release and the menu stays open - the pre-change behavior, not a
@@ -2480,8 +2479,8 @@ Item {
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
   // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
-  // niri's overview); anchored top-LEFT (moved from compositor-centered 2026-08-09 to sit
-  // under the bar's left-side desktops cluster after the bar rearrangement),
+  // niri's overview); anchored top-LEFT, under the bar's left-side desktops cluster
+  // (not compositor-centered),
   // exclusiveZone 0 so it sits below the bar's reserved band without reserving space
   // itself. Skipped on the parking output. Left-click switches; right-click renames
   // inline (the pill mirrors the exclusive-grab capture editor, same as the bar pill).
@@ -2545,17 +2544,17 @@ Item {
               // stack, so the top one steals containsMouse from the one below and the
               // pill would drop its hover color the moment the pointer reached the X.
               readonly property bool hovered: pillMouse.containsMouse || closeMouse.containsMouse
-              // Room for the X, taken only while the button is showing. It used to be
-              // reserved permanently to stop the strip shifting as the pointer crossed
-              // it; the shift is fine once it is eased, and the permanent version left
-              // every pill carrying a gap for a button that was not there. A pill only
+              // Room for the X, taken only while the button is showing, never
+              // reserved permanently: the shift is fine once it is eased, and a
+              // permanent slot leaves
+              // every pill carrying a gap for a button that is not there. A pill only
               // ever grows to the RIGHT, so the pills it pushes move away from the
               // pointer and the one under it keeps its hover.
               readonly property real closeSlot: Math.round(implicitHeight * 0.68)
 
               // The desktop unit, same as BarWidget.qml's pill: capsule height, label
-              // plus marginM either side. It used to size itself off its own text and
-              // came out taller than the bar pill showing the same desktop.
+              // plus marginM either side, never sized off its own text (which comes
+              // out taller than the bar pill showing the same desktop).
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
               implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + (hovered ? Style.marginS + closeSlot : 0)) + Style.margin2M
@@ -2792,7 +2791,7 @@ Item {
   // Desktop-switch toast: a small OSD-style pill with the target desktop's name,
   // top-center under the bar, shown briefly after each switch outside the overview
   // (inside it, the switcher strip already tells the story). Switch names only; the
-  // quit-chord confirmation left this pill for notifications (quitNotify, 2026-08-18).
+  // quit-chord confirmation lives in notifications, not this pill (quitNotify).
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -2976,9 +2975,9 @@ Item {
   //
   // Two sizes exist in this shell and every pill is one of them: a DESKTOP pill is the
   // bar capsule, a WORKSPACE pill is that capsule times the stock Workspace widget's
-  // pillSize. The bar already worked that way; the overview surfaces used to size
-  // themselves from their own text and merely looked similar, which is why nudging one
-  // never moved the other. They now take these, so a desktop is one size everywhere and
+  // pillSize. Surfaces sizing themselves from their own text merely look similar,
+  // and nudging one never moves the other. All of them take these instead, so a
+  // desktop is one size everywhere and
   // a workspace is one size everywhere.
   //
   // pillSize is read out of the Workspace widget's own settings rather than copied, so

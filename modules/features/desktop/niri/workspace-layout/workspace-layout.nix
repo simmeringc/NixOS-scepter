@@ -7,7 +7,7 @@
 #     nothing but the time the applications take to start
 #   - the reopen stack, so Mod+Shift+T brings back the window just closed
 #
-# THE SNAPSHOT AND ITS RESTORE ARE OFF as of 2026-08-16 (my.desktop.niri.sessionRecovery.enable,
+# THE SNAPSHOT AND ITS RESTORE ARE OFF (my.desktop.niri.sessionRecovery.enable,
 # default false). The first real reboot restored a session that was not worth having:
 # terminals came back as empty shells because a ghostty serving several windows cannot
 # describe any one of them, and a hidden desktop's grid came back squeezed because its lane
@@ -15,13 +15,13 @@
 # both come from inferring a desktop's intended shape by observing it at an arbitrary
 # moment. subsystems/recovery/2026-08-16_session-recovery-plan.md.
 #
-# THE REOPEN STACK IS BACK as of 2026-08-18, on its own gate
+# THE REOPEN STACK IS ON, under its own gate
 # (my.desktop.niri.reopenClosed.enable): its plan's R7 called the presets and the reopen
 # stack the two pieces worth keeping, and none of the snapshot's defects touch it — the
 # tracker records a window the moment it closes, from a live /proc, never from a parked
-# measurement. The chord is Mod+Shift+T again (2026-08-18): it spent a day on Hyper+T
-# while xremap owned Super+Shift+T for the browser's reopen-tab, a rewrite since
-# dropped (input/mac-keys.nix job 5). Session-shape recovery
+# measurement. The chord is Mod+Shift+T, which reaches niri only because xremap
+# deliberately does not rewrite Super+Shift+T (input/mac-keys.nix item 5).
+# Session-shape recovery
 # is the niri-desktops plugin's scaffold restore, not this module:
 # subsystems/recovery/2026-08-18_desktop-scaffold-restore.md.
 #
@@ -46,9 +46,9 @@
 #   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
 #     (desktops, lanes, windows, parked lanes) in its tooltip.
 #
-# STILL NOT THE MINI-MAP, and that distinction is the whole reason a capsule is back
-# (2026-08-17). An earlier cut shipped a Noctalia plugin that DREW the focused lane on the
-# bar, and it was dropped on request: the layout is a thing you open deliberately and close
+# STILL NOT THE MINI-MAP, and that distinction is the whole reason the capsule looks
+# the way it does. A plugin that DRAWS the focused lane on the
+# bar is rejected on request: the layout is a thing you open deliberately and close
 # when you are done, not ambient status worth a permanent picture. The capsule here draws
 # nothing. It is one icon that opens the window and reports whether that window is already
 # open, which is a different job — the app is its own quickshell process with no taskbar
@@ -298,7 +298,7 @@
                 Description = "Remember closed windows so they can be reopened";
                 PartOf = [ "graphical-session.target" ];
                 After = [ "graphical-session.target" ];
-                # niri disconnects event-stream readers it deems slow (2026-08-18: three
+                # niri disconnects event-stream readers it deems slow (measured: three
                 # kicks in one evening under TV-hotplug load), and each kick is a tracker
                 # exit. The default 5-in-10s start limit turned kick number five into a
                 # tracker that stayed dead for the session, which silently disables

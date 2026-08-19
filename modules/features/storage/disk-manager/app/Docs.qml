@@ -1,5 +1,5 @@
 // Every explanation string in the app, in one map from topic key to a title and a body.
-// Pages carry a topic key, never a sentence (style-guide.md §7), which keeps wording
+// Pages carry a topic key, never a sentence (style-guide.md), which keeps wording
 // consistent across pages and puts the reasoning from subsystems/storage/ inside the tool
 // instead of only in a document nobody opens while looking at a disk.
 //
@@ -11,7 +11,7 @@
 // app quietly loses its explanations. This header described the topic shape using literal
 // braces when it was written and hit exactly that, so the shape is spelled out in words
 // here instead: a topic key maps to a title and a body. Do not quote the punctuation you
-// are warning about. See style-guide.md §12.
+// are warning about. See style-guide.md.
 //
 // Bodies are PLAIN PROSE, NOT MARKDOWN. Blank lines separate paragraphs. Written the way
 // you would explain it out loud, including the trade-off and the reason, because an

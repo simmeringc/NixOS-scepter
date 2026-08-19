@@ -466,9 +466,9 @@ launch_hint() {
     # The command out of the entry, split on whitespace with the field codes (%f, %U and
     # friends, placeholders for files a restore does not have) dropped.
     #
-    # Read here rather than handed to `gtk-launch <name>` at restore, which is what this
-    # used to do and which quietly did nothing: gtk-launch is not installed, and a
-    # spawn that fails leaves no error anywhere. Since the fallback is now the only path
+    # Read here rather than handed to `gtk-launch <name>` at restore: gtk-launch is
+    # not installed, and a
+    # spawn that fails leaves no error anywhere. Since the fallback is the only path
     # for every X11 window (whose pid belongs to xwayland-satellite, see above), a
     # silent failure there would mean no X11 application ever came back.
     #
@@ -1204,8 +1204,8 @@ cmd_session_restore() {
       # named the trailing workspace and still has to park it, after which niri spawns a
       # fresh trailing workspace. Recreating lanes below names trailing workspaces too, so
       # starting here means both sides reaching for the same one and a lane or an anchor
-      # losing its name. Waiting for the snapshot's full count used to supply this settle
-      # for free; now that one anchor is the gate, it has to be asked for.
+      # losing its name. With one anchor as the gate, this settle has to be asked
+      # for explicitly; nothing else supplies it.
       sleep 2
     fi
   fi

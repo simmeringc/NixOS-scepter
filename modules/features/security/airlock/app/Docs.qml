@@ -6,7 +6,7 @@
 // Each topic carries a title and a body. Blank lines separate paragraphs. No
 // markdown: this is rendered as plain text, so write it as prose, not as source.
 //
-// TRAP, found the hard way 2026-08-09: never put an opening brace in a comment ABOVE
+// TRAP, found the hard way: never put an opening brace in a comment ABOVE
 // `pragma Singleton`. Quickshell finds the pragma with a naive scan and stops at the
 // first brace it sees, so a brace in a leading comment makes it read the pragma as
 // being inside the object and register the file as an ordinary component instead.

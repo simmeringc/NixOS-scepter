@@ -1,5 +1,5 @@
 // Disk Manager data store: the single owner of everything the app knows. The app is a
-// face, not a brain (style-guide.md §1): every property below is a read of
+// face, not a brain (style-guide.md): every property below is a read of
 // `disk-manager <cmd> --json` and every action spawns the same command a terminal user
 // would type, with every gate enforced by the CLI in the terminal it opens.
 //
@@ -15,9 +15,9 @@
 //
 // The one rule that ties them together: the app NEVER hides the age of what it is showing.
 // A SMART verdict from a collector that last ran forty minutes ago is labelled as such, and
-// the sidebar says when the last read happened. See style-guide.md §8's watchdog note.
+// the sidebar says when the last read happened. See style-guide.md's watchdog note.
 //
-// No opening brace above the pragma. See style-guide.md §12.
+// No opening brace above the pragma. See style-guide.md.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -61,7 +61,7 @@ Singleton {
   }
 
   // Merge into a NEW object and reassign. Mutating a var in place does not re-evaluate
-  // bindings (style-guide.md §12), and a partial `--only` read that replaced the snapshot
+  // bindings (style-guide.md), and a partial `--only` read that replaced the snapshot
   // would blank every page it did not cover for a frame.
   function merge(fresh) {
     var next = {};
@@ -131,7 +131,7 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  // The watchdog style-guide.md §8 asks for. A collector wedged on a disk that will not
+  // The watchdog style-guide.md asks for. A collector wedged on a disk that will not
   // answer freezes this window silently otherwise, because every refresh path guards on
   // `running` and a stuck process never clears it.
   readonly property bool stalled: lastRefresh > 0 && (Date.now() - lastRefresh) > 300000
@@ -361,8 +361,8 @@ Singleton {
 
   // The privileged tools open their MANUAL, not themselves. Running one of these blind
   // needs a device argument and a decision, so the useful thing to hand someone is the page
-  // that says how. It also fixes what this used to do: `sudo <tool> --help | less`, which
-  // asked for a root password to print a help text - useless on its own terms, and worse
+  // that says how. The alternative, `sudo <tool> --help | less`, is rejected: it
+  // asks for a root password to print a help text - useless on its own terms, and worse
   // than useless as a habit, because it teaches that the password prompt means nothing.
   function runTool(t) {
     if (t.kind === "gui")
@@ -375,7 +375,7 @@ Singleton {
 
   // ---- health -------------------------------------------------------------------------
   //
-  // Conservative, same semantics as the sibling applications (style-guide.md §6). NEVER A
+  // Conservative, same semantics as the sibling applications (style-guide.md). NEVER A
   // FALSE GREEN: a surface with no data is "off", not "ok", because green has to mean
   // something was actually checked. Every "off" branch below is a real state this machine
   // has been in, not defensive padding.
@@ -386,10 +386,11 @@ Singleton {
       if (!disks || disks.length === 0)
         return "off";
       // A REAL VERDICT IS WHAT COUNTS AS CHECKED. Not merely `available`: a drive whose
-      // smart_status came back absent used to satisfy that flag with every attribute null,
+      // smart_status comes back absent would otherwise satisfy that flag with every
+      // attribute null,
       // match no warning, and score green on the strength of having been asked and not
-      // answered. The CLI now reports that case as unavailable, and this is the second
-      // guard, because "asked and got nothing" must never be worth a green dot (§6).
+      // answered. The CLI reports that case as unavailable, and this is the second
+      // guard, because "asked and got nothing" must never be worth a green dot.
       var checked = disks.filter(d => d.smart && d.smart.available && (d.smart.verdict === "PASSED" || d.smart.verdict === "FAILED"));
       if (checked.length === 0)
         return "off"; // nothing has been read yet, or nothing would answer
@@ -476,7 +477,7 @@ Singleton {
         return "off"; // nothing declared, or the config is unreadable
       // present === null is "not visible without root": the collector has not run yet.
       // That is "off", never "warn" - a file this process cannot see is not a file that
-      // is gone (§6: no verdict without a check).
+      // is gone (no verdict without a check).
       var checked = keyFiles.filter(f => f.present === true || f.present === false);
       if (checked.length === 0)
         return "off";

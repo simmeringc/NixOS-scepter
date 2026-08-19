@@ -1,12 +1,12 @@
 # NixOS Manager: collectors and actions. The brain behind the app
-# (subsystems/app-design/quickshell/style-guide.md §1: the CLI owns everything, the GUI is a
+# (subsystems/app-design/quickshell/style-guide.md: the CLI owns everything, the GUI is a
 # face). Composed by nixos-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
 #
 # Scope, and the boundary that matters: this tool answers "what is my system made of, and
 # where has it been". It never updates anything. Bumping the flake lock belongs to Airlock,
 # which puts a candidate branch, a CVE scan and a quarantine clock in front of that moment.
-# See subsystems/nixos-management/2026-08-17_nixos-manager-plan.md §2.
+# See subsystems/nixos-management/2026-08-17_nixos-manager-plan.md.
 #
 # Cost, measured on this machine 2026-08-17 with 338 generations:
 #   generation list, everything but sizes    ~12 forks, under 100ms
@@ -337,7 +337,7 @@ cmd_store() {
 # The lock, not the world: this reads what is pinned and how old the pin is. It does NOT
 # offer to update. A lock bump that skips Airlock's candidate branch, CVE scan and
 # quarantine clock defeats the whole update security model, so the app links there
-# instead of growing a button. (Plan §3, Flake.)
+# instead of growing a button (see the plan).
 cmd_flake() {
   local as_json=false flake
   [ "${1:-}" = "--json" ] && as_json=true
@@ -455,7 +455,7 @@ cmd_diff() {
 
 # Both of these need root and both change what the machine boots into, so both confirm.
 # The app routes them through a terminal rather than running them itself, for exactly
-# this reason (style-guide.md §9).
+# this reason (style-guide.md).
 switch_to() {
   local n="$1" mode="$2" verb="$3"
   local link
@@ -529,7 +529,7 @@ cmd_gc() {
 # ----------------------------------------------------------------- lookups ------------
 
 # Thin wrappers, deliberately. These tools are good and reimplementing them in QML would
-# be worse; the app launches them (plan §5).
+# be worse; the app launches them (see the plan).
 cmd_search() {
   [ $# -ge 1 ] || die "usage: nixos-manager search <term>"
   nh search "$@"
@@ -557,7 +557,7 @@ cmd_tree() {
 
 # ----------------------------------------------------------------- gui ----------------
 
-# Idempotent, for the reason in style-guide.md §12: closing the window must end the
+# Idempotent, for the style-guide.md reason: closing the window must end the
 # process, and the running check must use Quickshell's own registry rather than pgrep,
 # which matches the shell running the check and makes the app look permanently open.
 # One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:

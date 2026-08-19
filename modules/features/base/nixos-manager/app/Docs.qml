@@ -9,7 +9,7 @@
 // No opening brace appears anywhere above the pragma. Quickshell finds the pragma with a
 // naive scan and stops at the first brace it sees, so a brace up here silently registers
 // this file as an ordinary component with none of its properties. There is no error. See
-// style-guide.md §12.
+// style-guide.md.
 pragma Singleton
 import Quickshell
 
