@@ -272,3 +272,22 @@ game-streaming fix, ~$10). Everything built stands unchanged; if the plug's EDID
 3456x2234 exactly, a `custom-mode` will succeed once a live link makes the bandwidth
 check pass. Until the plug is seated, streaming means flipping `output_name` back to the
 DP-3 mirror.
+
+**Amendment 2026-08-18, after the reboot: the fallback prediction confirmed, and the
+end-to-end test ran — on the mirror.** The forced connector rode the reboot and came up
+exactly as predicted: DP-2 connected but at the no-EDID default 1024x768, the
+`video=DP-2:3456x2234@60e` cmdline mode rejected by the same sink validation seen live
+the day before. `niri msg output DP-2 mode` requests for anything higher silently no-op —
+the modes never enter the connector's list, so there is nothing for niri to set. The
+first real client connect landed on that connector and delivered the predicted wonk: a
+512x384-logical desktop stretched across the MacBook panel.
+
+Interim flip, per the §5 plan: `output_name = DP-3`, `global_prep_cmd` emptied (the
+prep only moves DP-2, which a mirror session never touches), DP-2 re-parked at
+20000,22000. The retired scale dance was *not* revived — the mirror streams the LG as-is
+and accepts the bars. With that, the first end-to-end session ran clean: pairing already
+held from 2026-08-17, `[wlgrab] Selected monitor [LG Electronics - LG HDR 4K - DP-3]`,
+hevc_nvenc at a client-set 83.8 Mbps, Opus audio, no capture errors. "Nothing has been
+paired / the end-to-end test is unrun" above is closed. What remains open is only the
+plug: seat it in DP-2, restore the two conf lines (runbook §3 keeps them verbatim),
+restart Sunshine.

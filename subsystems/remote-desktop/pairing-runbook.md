@@ -50,7 +50,8 @@ Set a username and password on first visit. These are Sunshine's own credentials
 
 ## 3. Pick the display — required, and the step that gets skipped
 
-**Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`.**
+**Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`** (or `DP-3`
+while the dummy plug is not seated — the live interim, below).
 
 Not a number, despite what the field's help text says. The reasoning is in the design doc
 §4; the short version is that the help text is stale X11 boilerplate and the wayland
@@ -62,19 +63,30 @@ session is 1:1 pixels with no letterboxing and never touches the LG. The physica
 occludes the streamed desktop's top-center strip (Noctalia's center bar widgets);
 accepted for the extra space.
 
+DP-2 is a separate desktop, not a mirror: pull work over with
+`niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
+right edge during a session.
+
 **DP-2 must have a 4K DP dummy plug seated in the physical port.** The forced connector
 alone comes up at 1024x768: nvidia-drm refuses any mode above the no-EDID default on a
 sinkless connector (DP has no link training to run, HDMI above 340 MHz has no SCDC sink
-to handshake — both verified refused live, design doc). The plug provides the EDID and
-link endpoints and the mode question evaporates. If the plug's own EDID tops out below
-3456x2234, add it at runtime: `niri msg output DP-2 custom-mode 3456x2234@60` — with a
-live link the bandwidth check passes. If DP-2 reads 1024x768 in `niri msg outputs`, the
-plug is missing or unseated; interim fallback is `output_name = DP-3` (mirror, with the
-bars and the scale dance). It is a separate
-desktop, not a mirror: pull work over with
-`niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
-right edge during a session. To mirror the LG instead (the pre-2026-08-18 behavior), set
-this field to `DP-3` and accept bars on the Mac plus the §3c scale dance.
+to handshake — both verified refused live, design doc; the 2026-08-18 reboot confirmed
+the cmdline mode falls back the same way). The plug provides the EDID and link endpoints
+and the mode question evaporates. If the plug's own EDID tops out below 3456x2234, add
+it at runtime: `niri msg output DP-2 custom-mode 3456x2234@60` — with a live link the
+bandwidth check passes. If DP-2 reads 1024x768 in `niri msg outputs`, the plug is
+missing or unseated; a session on it is a 512x384-logical desktop smeared across the Mac
+panel (seen live 2026-08-18, first client connect).
+
+**Until the plug is seated, use the DP-3 mirror: `output_name = DP-3`, and empty the
+prep command** (`global_prep_cmd = []` — it only moves DP-2, which a mirror session
+never touches). This is the live configuration as of 2026-08-18 and it is verified end
+to end: LG selected, hevc_nvenc at a client-set ~84 Mbps, audio, no capture errors. The
+costs are the known mirror costs, minus one: the stream letterboxes on the Mac panel,
+but the retired per-session scale dance stays retired — the LG streams at its normal
+scale and a session touches nothing, so nothing can stick on disconnect. On the client,
+keep Moonlight at native resolution and accept the bars — the §3b rule against
+requesting less than the capture resolution applies doubly against a 4K capture.
 
 Skipping this is the single likeliest reason a client connects and sees a blank grey
 rectangle: the default pick is the desktops parking output, the invisible 1024x768
@@ -149,14 +161,20 @@ Expected: `Selected monitor [Unknown - Unknown - DP-2]` (the forced connector ha
 EDID, so no make or model), three `nvenc` encoders, and **no GBM errors**. If it says
 `DP-1` (or `Virtual-1` historically), §3 did not save.
 
-Both settings live in `~/.config/sunshine/sunshine.conf` and should read:
+Both settings live in `~/.config/sunshine/sunshine.conf`. With the dummy plug seated
+(the target state) it reads:
 
 ```
 output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set 2560 0","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
 capture = wlr
 ```
+
+Without the plug (live since 2026-08-18), the mirror interim differs in exactly two
+lines: `output_name = DP-3` and `global_prep_cmd = []`. Plug day is those two lines back
+plus `systemctl --user restart sunshine`.
 
 `capture = wlr` pins the wlr-screencopy grabber. Without it Sunshine probes every capture
 backend at each startup, and the xdg-desktop-portal probe pops a "Share Screen" consent
@@ -200,7 +218,8 @@ invisible output would eat the cursor at the desk. The one `global_prep_cmd` in
 `sunshine.conf` snaps DP-2 adjacent to DP-3 (2560,0) when a session starts and re-parks it
 (20000,22000) on quit. Same caveat as ever: the undo fires on **app quit**, not on
 disconnect — a session left merely disconnected keeps DP-2 adjacent, which is invisible
-and harmless, unlike the old scale flip.
+and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
+a mirror session positions nothing.
 
 `niri msg output` changes are temporary and never written to niri's config, so a bad value
 cannot outlive a restart.
