@@ -262,6 +262,12 @@
         # See desktop/niri/hide-spare-lane/.
         my.desktop.niri.hideSpareLane.enable = true;
 
+        # Reconnect the shell's niri event stream after a kick (patches noctalia-qs).
+        # niri drops readers that fall behind and the stock module never re-dialed, so
+        # one kick froze every pill, focus and overview state at kick-time values for
+        # the rest of the session. See desktop/niri/quickshell-niri-reconnect/.
+        my.desktop.niri.quickshellNiriReconnect.enable = true;
+
         # OFF: the two-minute session snapshot, the login restore, and the
         # closed-window tracker. The first real reboot restored a session that was not worth
         # having (empty terminals, a squeezed monitoring grid, one lane lost outright), for

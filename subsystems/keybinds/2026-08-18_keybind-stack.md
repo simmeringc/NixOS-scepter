@@ -225,9 +225,11 @@ you sitting in the menu, which read as the chord not switching at all. Typing st
 filters; a tap faster than the launcher's keyboard grab degrades to the menu staying
 open. The same night, Mod+Grave / Mod+Shift+Grave app cycling moved off the shell's
 compositor model onto fresh one-shot `niri msg` queries per press: niri kicks
-slow event-stream readers, the shell's C++ stream never reconnects, and the frozen
+slow event-stream readers, the shell's C++ stream never reconnected, and the frozen
 focus view made the chord re-focus the window already focused — a dead key for up to
-the 10s liveness-poll interval.
+the 10s liveness-poll interval. (The stream reconnects with backoff since 2026-08-19,
+desktop/niri/quickshell-niri-reconnect/; the one-shot design stays, since a fresh
+query per press needs no liveness assumption at all.)
 
 Round two, same night, four corrections from live use. The menu now POPS both ways —
 the shell's global animation flag is suppressed around the open (no per-panel switch

@@ -1,0 +1,92 @@
+Reconnect the Quickshell.Niri event socket after niri kicks the reader.
+
+The NiriIpc singleton dialed its event socket exactly once, in the
+constructor. niri disconnects event-stream readers that fall behind (a
+shell stalled under load), and the disconnect handler only logged and
+cleared 'valid' - every model (workspaces, windows, outputs, focus,
+overview) then froze at kick-time state for the rest of the session.
+Observed five times between 2026-08-18 and 2026-08-19: stale bar
+highlight, a dead focus view, and pills rendering hours-old focus as
+wrong-but-plausible colours.
+
+Any arrival at UnconnectedState now schedules a re-dial of the same
+socket path on a single-shot timer with exponential backoff (500ms
+doubling to a 5s cap, reset on success). No state replay is needed:
+eventSocketConnected already re-subscribes EventStream (niri opens it
+with a full state burst) and issues full output/workspace/window
+refreshes, so every reconnect is also a complete state heal. The same
+loop covers a shell that starts before niri's socket accepts.
+
+--- a/src/wayland/niri/ipc/connection.hpp
++++ b/src/wayland/niri/ipc/connection.hpp
+@@ -8,6 +8,7 @@
+ #include <qobject.h>
+ #include <qproperty.h>
+ #include <qqmlintegration.h>
++#include <qtimer.h>
+ #include <qtmetamacros.h>
+ #include <qtypes.h>
+ 
+@@ -139,6 +140,11 @@
+ 
+ 	QLocalSocket eventSocket;
+ 	QString mSocketPath;
++	// Patched in by nixos quickshell-niri-reconnect: re-dials the event socket after a
++	// disconnect. niri kicks readers that fall behind, and without this the models froze
++	// at kick-time state for the rest of the session.
++	QTimer reconnectTimer;
++	int reconnectDelayMs = 500;
+ 	bool valid = false;
+ 	bool requestingOutputs = false;
+ 	bool requestingWorkspaces = false;
+--- a/src/wayland/niri/ipc/connection.cpp
++++ b/src/wayland/niri/ipc/connection.cpp
+@@ -79,6 +79,20 @@
+ 	QObject::connect(&this->eventSocket, &QLocalSocket::readyRead, this, &NiriIpc::eventSocketReady);
+ 	// clang-format on
+ 
++	// Patched in by nixos quickshell-niri-reconnect: this socket used to be dialed
++	// exactly once, here, and never again. niri disconnects event-stream readers it
++	// deems slow (a stalled shell under load), so one kick froze every model — pills
++	// rendered stale focus and occupancy for the rest of the session. The timer
++	// re-dials the same path with capped exponential backoff; eventSocketConnected
++	// already rebuilds all state on every connect (EventStream re-subscribe plus full
++	// output/workspace/window refreshes), so a reconnect is also a full state heal.
++	this->reconnectTimer.setSingleShot(true);
++	QObject::connect(&this->reconnectTimer, &QTimer::timeout, this, [this]() {
++		qCInfo(logNiriIpc) << "Reconnecting to niri event socket.";
++		this->eventSocket.abort();
++		this->eventSocket.connectToServer(this->mSocketPath, QLocalSocket::ReadWrite);
++	});
++
+ 	this->eventSocket.connectToServer(this->mSocketPath, QLocalSocket::ReadWrite);
+ }
+ 
+@@ -98,11 +112,27 @@
+ 	}
+ 
+ 	this->valid = state == QLocalSocket::ConnectedState;
++
++	// Patched in by nixos quickshell-niri-reconnect: every arrival at Unconnected —
++	// remote kick, failed dial, niri not up yet at shell start — schedules the next
++	// attempt. The isActive guard keeps one pending attempt regardless of how many
++	// state transitions report the same outage.
++	if (state == QLocalSocket::UnconnectedState && !this->mSocketPath.isEmpty()
++	    && !this->reconnectTimer.isActive())
++	{
++		qCWarning(logNiriIpc) << "Retrying niri event socket in" << this->reconnectDelayMs << "ms.";
++		this->reconnectTimer.start(this->reconnectDelayMs);
++		this->reconnectDelayMs = std::min(this->reconnectDelayMs * 2, 5000);
++	}
+ }
+ 
+ void NiriIpc::eventSocketConnected() {
+ 	qCInfo(logNiriIpc) << "Niri event socket connected.";
+ 
++	// Patched in by nixos quickshell-niri-reconnect: a good connection re-arms the
++	// backoff so the next outage starts from the short delay again.
++	this->reconnectDelayMs = 500;
++
+ 	// Send EventStream request to start receiving events
+ 	this->eventSocket.write("\"EventStream\"\n");
+ 	this->eventSocket.flush();
