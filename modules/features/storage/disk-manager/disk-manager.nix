@@ -518,8 +518,8 @@
           (lib.mkIf onNiri {
             # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
             # like app/ above: Noctalia writes its own settings.json INTO a plugin
-            # directory, so that directory has to stay writable (the
-            # same split airlock makes for the same reason). QML edits go live on shell
+            # directory, so that directory has to stay writable (the same split
+            # airlock makes, for the same reason). QML edits go live on shell
             # restart.
             xdg.configFile."noctalia/plugins/sc-disk-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

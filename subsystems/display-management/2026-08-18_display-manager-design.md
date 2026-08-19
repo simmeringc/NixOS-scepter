@@ -1,5 +1,9 @@
 # Display management: Display Manager
 
+_Snapshot: 2026-08-18. Status: **built**; the CLI and the app exist at
+`modules/features/desktop/display-manager/` and the bar capsule ships with them. What is
+proven and what is not is recorded per feature in the sections below._
+
 The fifth Quickshell application, and the subsystem for the concern it owns: the outputs.
 What panels exist, where they sit in the layout, what they show (color, brightness), and
 who else is watching them (streams). Built to the house style in

@@ -232,8 +232,8 @@
           }
 
           (lib.mkIf onNiri {
-            # The bar capsule: per-FILE out-of-store symlinks (the
-            # plugin dir must stay writable for Noctalia), edits live on shell restart.
+            # The bar capsule: per-FILE out-of-store symlinks (the plugin dir must
+            # stay writable for Noctalia), edits live on shell restart.
             xdg.configFile."noctalia/plugins/sc-display-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
             xdg.configFile."noctalia/plugins/sc-display-manager/Main.qml".source =

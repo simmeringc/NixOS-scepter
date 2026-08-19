@@ -139,3 +139,74 @@ The day's structural decisions, each with a verdict:
 - **R3. Decide the em-dash rule** (F3) and make text and practice agree.
 - **R4. Decide the style-guide citation policy** (F11).
 - **R5. One cosmetic rewrap pass** (F9, F10) when the file is next open anyway.
+
+## Second pass, same day: every file's prose and comments
+
+The first pass reviewed the README and the restructure. This pass swept every tracked file:
+headers, option descriptions, history language, citation targets, status blocks, and the
+grammatical integrity of all 198 lines the decoupling rewrote.
+
+### Verified sound, second pass
+
+- Every module under `modules/` opens with a header comment; every `.qml`, `.sh` and `.py`
+  carries one (the Python files as docstrings, which an earlier grep here miscounted).
+- Every `mkOption` in the repo has a `description`.
+- No TODO/FIXME markers outside vendored content (`dev/shell/p10k.zsh`, exempt by the
+  vendoring rule).
+- All 198 lines changed by the decoupling read as complete sentences in context; the three
+  raggedly wrapped ones are rewrapped with this commit.
+- Every subsystem document carries a leading date, a status block, or both, after the two
+  fixes below; run artifacts (`NOTES.md`, `SUMMARY.md`) are interface names and exempt.
+
+### Findings, continued
+
+**F13. History narrative in module comments, at scale.** 121 comment lines across roughly
+forty files carry dated narrative or was/used-to language, against the documentation rule
+that history lives in git and in the records. The concentration: `desktop/niri/config.kdl`
+(18), `niri-desktops/plugin/Main.qml` (14), `modules/hosts/nixos.nix` (8),
+`ai/voxtype/voxtype.nix` (7, including a paragraph on a daemon that no longer exists).
+**Do not strip these mechanically.** Most encode landmine context that must survive; the fix
+is a per-area pass that rewrites each as a present-tense constraint and moves the story into
+the owning subsystem record, niri and voxtype first.
+
+**F14. A stale status block, which is the failure the status rule exists to prevent.**
+`2026-08-17_sunshine-design.md` opened with "built and running, unproven end to end... not
+on a tailnet yet" while its own later amendments record the tailnet joined and the stream
+verified. The one authoritative copy of status was wrong in the direction that causes bad
+decisions. **Fixed with this commit**; the deeper lesson feeds F16.
+
+**F15. A design record with no status block at all.**
+`2026-08-18_display-manager-design.md`. **Fixed with this commit** with the minimal true
+statement (built; per-feature truth recorded in its sections).
+
+**F16. Status blocks are themselves unchecked.** F14 happened because amending a document's
+body does not force its header. Candidate mechanism for the R1 hook, cheap version: a
+commit that touches a dated subsystem document must also touch its first ten lines, or say
+why not. Recorded as an idea, not a requirement; it may prove too noisy.
+
+### The citation question, resolved as a recommendation
+
+Asked directly: should the removed citations come back in a better form, and what should
+happen to the fifty coordinate citations still aimed at subsystem documents (F11)?
+
+**No restorations, and the coordinates should go there too.** The rule that earns its keep:
+**state the claim inline; point at files when the full story lives elsewhere; never point
+into a file.** Three reasons, all from this repo's own evidence this week:
+
+1. **File pointers fail loudly and are checkable.** The dating renames moved five files and
+   every pointer followed in one mechanical pass, because a dangling path is findable by
+   grep and by the path-existence check. A dangling section coordinate is findable by
+   nothing: it keeps resolving to *some* section, silently wrong.
+2. **Dated is not frozen.** A dated record pins when work started, not its contents; the
+   results docs amend themselves for weeks. So "cite only dated docs by section" is not a
+   safe carve-out, and no carve-out means one uniform rule, which is the only kind that
+   survives contact with ninety files.
+3. **The claim was always the payload.** "No opening brace above the pragma" teaches the
+   rule; the trailing "§12" taught only where to get lost when the guide reorders.
+   Self-references within one document stay fine; a file is edited as a unit.
+
+Adaptability over citation is the right instinct, priced honestly: inline claims can drift
+from the rule they restate, and the mitigations are the periodic audit (this document) and
+the R1 checks. That trade was already won once this week; the fifty remaining coordinates
+are the same trade not yet taken. Executing F11 on this policy is one mechanical pass of
+the same shape as the README decoupling, offered but not run here.

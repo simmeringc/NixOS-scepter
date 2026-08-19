@@ -5,9 +5,12 @@ single forwarded window. Built 2026-08-17. Code is
 [`modules/features/network/sunshine.nix`](../../modules/features/network/sunshine.nix);
 the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-08-17_pairing-runbook.md).
 
-**Status: built and running, unproven end to end.** Capture initializes, all three NVENC
-encoders probe clean, and the ports listen. No client has ever connected, because the host
-is not on a tailnet yet (`tailscale status` says "Logged out"). Frames actually flowing is
+**Status: verified end to end 2026-08-18** on the DP-3 mirror interim: a Moonlight client
+connected over the tailnet and streamed. The dedicated Mac-shaped output moved to HDMI-A-1
+the same evening and waits on its 4K120 dummy plug; the dated amendments below supersede
+the paragraphs they follow, so read them before acting on anything above them. The
+paragraph that follows describes the pre-verification state this document was born in.
+Frames actually flowing was
 the test that has not been run.
 
 ---
