@@ -651,45 +651,16 @@ handled the other way above: a writable merge like `mutableUserSettings`, or app
 
 ### 6.4 Display scaling: fix it at the compositor, never per app
 
-DP-3 runs 3840x2160 at niri scale 1.5, and Wayland-native apps get that for free. X11 apps
-go through xwayland-satellite (`desktop/niri/niri-xwayland.nix`), which is also the
-**XSettings manager** for the X11 display: it publishes one global `Xft/DPI` that every X11
-client reads, and it derives that from the **smallest** scale across all outputs. So every
-output's scale is load-bearing, including outputs nobody can see. The vkms parking output
-(`desktop/niri/config.kdl`) sat at the default 1.0 and thereby pinned every X11 app on the
-machine to 1x while the real display ran 1.5x. Its scale is now pinned to match, and that
-one line is the entire mechanism.
-
 **Convention: no per-app scale environment variables.** `QT_SCALE_FACTOR`, `GDK_SCALE` and
 friends do not merely become redundant once the output scales are right, they *multiply*
-with them. Qt's xcb backend already honours the published `Xft/DPI`, so an explicit 1.5 on
-a 1.5 display yields 2.25x. If an X11 app comes up the wrong size, the output scales are
-wrong; fix those rather than papering over it in the app's wrapper. The OpenSnitch GUI
-wrapper (`security/opensnitch.nix`) carried exactly such a workaround and it is gone.
+with them: an explicit 1.5 on a 1.5 display yields 2.25x. If an X11 app comes up the wrong
+size, an output scale is wrong. Fix the output, not the app's wrapper.
 
-Three tiers, in the order to reach for them:
-
-- **GTK and Qt on X11.** Correct automatically from XSettings. Nothing to do.
-- **Anything Wayland-capable.** Force the native backend instead of scaling XWayland at
-  all. The Electron apps here pass `--ozone-platform=wayland` (`passwords/bitwarden.nix`,
-  `trading/tradingview.nix`, `ai/`), which sidesteps this section entirely and renders
-  sharper besides. `--ozone-platform=auto` is not enough; it has picked x11 every time it
-  was tested here.
-- **Toolkits that ignore XSettings.** Use the app's own setting and treat it as
-  app-managed state (§6.3). Java/Swing reads only `GDK_SCALE`, and its X11 scale is
-  **integer-only** (ask for 1.5 and you get 1), so the install4j trading apps
-  (`trading/jvm.nix` and its three consumers) cannot reach 1.5 by any environment
-  variable and want their in-app font size instead. Steam's CEF UI ignores XSettings,
-  `Xft.dpi`, and every scaling variable Valve used to honour, including the widely cited
-  `STEAM_FORCE_DESKTOPUI_SCALING`; its only knob is Settings > Accessibility > UI Scale.
-
-Debugging: `dump_xsettings` (from the `xsettingsd` package) prints what X11 clients
-actually see. `Xft/DPI 98304` is 96 DPI at 1x, `147456` is 144 DPI at 1.5x. The value is
-computed live and reads 1x until the first X11 surface maps, then settles, so measure it
-with a real X11 window open. To see satellite's own reasoning, run a second instance on a
-spare display: `RUST_LOG=debug xwayland-satellite :12`.
-
----
+The reason it works that way, and the exceptions that do need an in-app setting, are in
+`subsystems/display-management/2026-08-19_display-scaling.md`: X11 clients share one global
+`Xft/DPI` published by xwayland-satellite, derived from the smallest scale across *all*
+outputs including invisible ones. That document also carries the debugging entry point
+(`dump_xsettings`) and two corrections this section had been carrying wrong.
 
 ### 6.5 Per-project toolchains: pin the flake, then root it with direnv
 

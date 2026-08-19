@@ -47,8 +47,8 @@ correct.
 - `boot/` — how this machine starts, and how the menu that starts it is read.
 - `color-management/` — display color on the wide-gamut panel: the clamp, the matrices,
   and the measurements they were derived from.
-- `display-management/` — the outputs: what panels exist, where they sit, what they show,
-  and who else is watching them.
+- `display-management/` — the outputs: what panels exist, where they sit, what scale they
+  run at, what they show, and who else is watching them.
 - `keybinds/` — every layer between a keypress and an action: the remap, the compositor
   binds, the read-only listeners beside them, and the cheatsheet that renders it all.
 - `nixos-management/` — what this system is made of and where it has been: generations,
