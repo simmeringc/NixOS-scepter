@@ -79,8 +79,9 @@ Item {
   readonly property real seam: Settings.data.bar.widgetSpacing || 0
   readonly property real endPad: Style.marginM
 
-  // The member's NIcon, found by scan — by id is impossible from a separate file;
-  // it is the only sibling with an `icon` property.
+  // Siblings found by scan — by id is impossible from a separate file. The icon is
+  // the only sibling with an `icon` property, the MouseArea the only one with
+  // `containsMouse` (read for the solo capsule's hover tint).
   readonly property Item iconItem: {
     const kids = parent ? parent.children : [];
     for (var i = 0; i < kids.length; i++) {
@@ -90,20 +91,38 @@ Item {
     }
     return null;
   }
+  readonly property Item mouseItem: {
+    const kids = parent ? parent.children : [];
+    for (var i = 0; i < kids.length; i++) {
+      const c = kids[i];
+      if (c !== shaper && c.containsMouse !== undefined)
+        return c;
+    }
+    return null;
+  }
 
   anchors.fill: parent
 
-  // The joined member's own capsule vanishes; the head's pill below is the only
-  // background. This also disables the widget's built-in hover tint, on purpose:
-  // the tray tints nothing on hover, so a per-member tint inside the pill read as
-  // a foreign highlight. Hover feedback stays the tooltip and pointer cursor,
-  // exactly like a tray icon.
+  // The member's own root Rectangle never paints, in EITHER mode. The bar's loader
+  // stretches every widget root to the full bar height for click area, so a root
+  // that paints itself renders a bar-height capsule flush with the screen edge —
+  // 6px taller than every stock capsule, which all paint an INNER rectangle at
+  // capsuleHeight, centred. This file paints that inner rectangle instead: the
+  // head's pill when joined, the solo capsule below when not. Joined members get
+  // no hover tint, on purpose — the tray tints nothing on hover, and a per-member
+  // tint inside the pill read as a foreign highlight; the tooltip and pointer
+  // cursor stay the feedback. The solo capsule keeps the stock hover tint.
   Binding {
     target: shaper.parent
     property: "color"
-    when: shaper.joined
-    restoreMode: Binding.RestoreBindingOrValue
     value: "transparent"
+  }
+  // A themed capsule outline (bar.showOutline) would still stroke the stretched
+  // root's full-bar perimeter; the painted rectangles below carry any border.
+  Binding {
+    target: shaper.parent
+    property: "border.width"
+    value: 0
   }
 
   // An interior member takes a tray cell minus the gap beside it; a joinless side
@@ -127,14 +146,29 @@ Item {
     value: ((shaper.joinRight ? shaper.seam : -shaper.endPad) + (shaper.joinLeft ? 0 : shaper.endPad)) / 2
   }
 
-  // The pill, painted once for the whole run by its head. Declared before the
-  // widget's icon in every member file (this element sits above the capsule's own
-  // fill and below its later children), so the icons ride on the pill.
+  // The pill, painted once for the whole run by its head: capsuleHeight tall and
+  // vertically centred in the bar strip, exactly like a stock capsule. Declared
+  // before the widget's icon in every member file (this element sits above the
+  // root's fill and below its later children), so the icons ride on the pill.
   Rectangle {
     visible: shaper.runHead
     width: shaper.runLength * shaper.capsuleH + 2 * shaper.endPad
-    height: parent.height
+    height: shaper.capsuleH
+    anchors.verticalCenter: parent.verticalCenter
     radius: Style.radiusL
     color: Style.capsuleColor
+  }
+
+  // The solo capsule: the stock look (size, centring, hover tint, border) for a
+  // member outside any run, painted here because the root no longer paints.
+  Rectangle {
+    visible: !shaper.joined && shaper.parent.visible
+    width: parent.width
+    height: shaper.capsuleH
+    anchors.verticalCenter: parent.verticalCenter
+    radius: Style.radiusL
+    color: shaper.mouseItem !== null && shaper.mouseItem.containsMouse ? Color.mHover : Style.capsuleColor
+    border.color: Style.capsuleBorderColor
+    border.width: Style.capsuleBorderWidth
   }
 }

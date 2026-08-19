@@ -24,11 +24,23 @@ Rectangle {
   visible: active
   implicitWidth: visible ? row.implicitWidth + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
-  radius: Style.radiusL
-  // Reads as "recording": a tinted surface with an error-color ring.
-  color: hoverArea.containsMouse ? Color.mHover : Style.capsuleColor
-  border.color: Color.mError
-  border.width: 1
+  color: "transparent"
+
+  // The capsule is an INNER rectangle at capsuleHeight, vertically centred: the
+  // bar's loader stretches every widget root to the full bar height for click
+  // area, so painting the root itself (this widget's old shape) rendered a
+  // bar-height capsule flush with the screen edge, 6px taller than the stock
+  // capsules, which all paint an inner rectangle exactly like this one.
+  Rectangle {
+    anchors.verticalCenter: parent.verticalCenter
+    width: parent.width
+    height: root.implicitHeight
+    radius: Style.radiusL
+    // Reads as "recording": a tinted surface with an error-color ring.
+    color: hoverArea.containsMouse ? Color.mHover : Style.capsuleColor
+    border.color: Color.mError
+    border.width: 1
+  }
 
   Row {
     id: row

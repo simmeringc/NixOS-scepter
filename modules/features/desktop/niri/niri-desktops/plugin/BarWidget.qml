@@ -39,11 +39,23 @@ Rectangle {
   // that happen to agree.
   implicitWidth: visible ? (editing ? Math.max(editRow.implicitWidth + Style.marginS, implicitHeight) : nameLabel.implicitWidth) + Style.margin2M : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
-  radius: Style.radiusL
-  // While editing the capsule reads as a text field: recessed surface + accent ring.
-  color: editing ? Color.mSurface : (hoverArea.containsMouse ? Color.mHover : Style.capsuleColor)
-  border.color: editing ? Color.mPrimary : Style.capsuleBorderColor
-  border.width: editing ? 1 : Style.capsuleBorderWidth
+  color: "transparent"
+
+  // The capsule is an INNER rectangle at capsuleHeight, vertically centred: the
+  // bar's loader stretches every widget root to the full bar height for click
+  // area, so painting the root itself (this widget's old shape) rendered a
+  // bar-height capsule flush with the screen edge, 6px taller than the stock
+  // capsules, which all paint an inner rectangle exactly like this one.
+  Rectangle {
+    anchors.verticalCenter: parent.verticalCenter
+    width: parent.width
+    height: root.implicitHeight
+    radius: Style.radiusL
+    // While editing the capsule reads as a text field: recessed surface + accent ring.
+    color: root.editing ? Color.mSurface : (hoverArea.containsMouse ? Color.mHover : Style.capsuleColor)
+    border.color: root.editing ? Color.mPrimary : Style.capsuleBorderColor
+    border.width: root.editing ? 1 : Style.capsuleBorderWidth
+  }
 
   // "index - name", composed in Main.qml so this capsule and the overview switcher strip
   // spell a desktop the same way. The index leads because it is what you press to get
