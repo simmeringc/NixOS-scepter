@@ -164,6 +164,7 @@ consistently throughout this README and in the folder names:
 └── backlog/                      # candidate work: captured, deliberately not scheduled (§4.1)
     ├── 2026-06-21_recommendations.md     # apps, tooling and hardening to consider; done items struck out
     ├── 2026-08-13_macos-app-migration.md # the macOS-to-Linux application and capability gap map
+    ├── agent-harness-consolidation.md    # fold the stray .claude/ dirs into the primary one, drop the rest
     ├── future-considerations.md          # architecture and organization questions worth revisiting
     └── staged-rollout.md                 # the advanced layers, the order they land in, and why that order
 ```
