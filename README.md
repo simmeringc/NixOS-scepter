@@ -116,17 +116,8 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │                          #   not its code: the plans specify what the modules must do
 │   │                          #   and the outputs are evidence about this machine.
 │   │                          #   §11 has the annotated list.
-│   ├── security/              #   plans/ (parts 1-4) + outputs/ (one dated dir per scan run)
-│   ├── color-management/      #   sRGB clamp design + results log, and measurements/
-│   ├── window-management/     #   niri: layout, performance, workspaces, session restore
-│   ├── recovery/              #   carrying a session across a reboot (shape, not contents)
-│   ├── storage/               #   restic design (one repo per disk), the vault, storage health
-│   ├── remote-desktop/        #   Sunshine over the tailnet: design + pairing runbook
-│   ├── nixos-management/      #   what this system is made of, and where it has been
-│   ├── boot/                  #   the generation menu: console mode and how many entries
-│   ├── app-design/            #   house style for the desktop apps, one dir per stack
-│   ├── adjutant/              #   the resident system AI (planned)
-│   └── typography/            #   font substitution (partly done)
+│   └── <name>/                #   one directory per subsystem, deliberately not listed
+│                              #   here: the directories are the list, §11 annotates each
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)

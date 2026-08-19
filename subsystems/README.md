@@ -34,12 +34,13 @@ accumulates a plan, then results, then evidence, and a reader needs the whole th
 rather than one page, it belongs here. If it has not started, it is backlog. If it
 explains the repo rather than the machine, it is the README.
 
-## The eleven
+## The set
 
-`security/` · `color-management/` · `window-management/` · `storage/` · `adjutant/` ·
-`typography/` · `recovery/` · `remote-desktop/` · `nixos-management/` · `app-design/` ·
-`boot/`
+The directories are the list: `ls` this directory rather than reading a roster here.
+This file deliberately names no subsystem — a name list in this spot went stale within
+two weeks of being written, every new subsystem forgot to update it, and the
+directories cannot lie.
 
-The annotated list, with what each document covers and its current status, is
-**README.md §11**. It is the single source so this file cannot drift out of date;
-naming and dating rules for everything here are global, in `~/.claude/CLAUDE.md`.
+The annotated record — what each subsystem's documents cover and their current status —
+is **README.md §11**, the single home for that prose. Naming and dating rules for
+everything here are global, in `~/.claude/CLAUDE.md`.
