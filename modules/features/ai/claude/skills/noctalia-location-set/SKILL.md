@@ -1,6 +1,6 @@
 ---
-name: location-set
-description: Move this machine to a new place in one pass - Noctalia's weather location and coordinates, the system time zone behind every clock, and the weather units that follow from the country. Declarative, and without ever asking a service where this machine is. Use when the user states a new location or asks to change it. Trigger phrases: 'set my location to X', 'we are in X now', 'we moved to X', 'change the location', 'update my location and clock', '/location-set'.
+name: noctalia-location-set
+description: Move this machine to a new place in one pass - Noctalia's weather location and coordinates, the system time zone behind every clock, and the weather units that follow from the country. Declarative, and without ever asking a service where this machine is. Use when the user states a new location or asks to change it. Trigger phrases: 'set my location to X', 'we are in X now', 'we moved to X', 'change the location', 'update my location and clock', '/noctalia-location-set'.
 user-invocable: true
 ---
 

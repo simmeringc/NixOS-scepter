@@ -20,7 +20,7 @@
 #      write. A running shell holds the old cache in memory and will not re-read it, so a new
 #      name arriving in settings.json is read as a location change and geocoded. Stop the
 #      shell, switch, start it: this unit then re-seeds both files before anything compares
-#      them. The location-set skill drives exactly that order.
+#      them. The noctalia-location-set skill drives exactly that order.
 #   2. The city name goes over IPC (`location set`) once the shell is up, the same
 #      push-on-login shape as the wallpaper and color scheme in niri-session.nix. It is what
 #      the weather card labels itself with, and it has to match the seeded cache name or the
