@@ -1,8 +1,12 @@
 # 2026-08-16_media-vault-plan.md: the local media vault
 
-_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 is next and is the whole
-remaining job.** The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted at `/mnt/hdd-1`,
-unlocking itself from a sops keyfile, and **empty**. Amends the Tier 2 direction in
+_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 LANDED 2026-08-18. M4 is
+next and is the whole remaining job.** The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted
+at `/mnt/hdd-1`, unlocking itself from a sops keyfile, and now holds **151,841 files and
+1.30 TiB**, all verified against the source. It is **not backed up**: the only two copies
+are this disk and the T7, in the same room. Full account of the migration, including three
+places these documents would have misled the next reader, in
+`2026-08-18_t7-migration-log.md`. Amends the Tier 2 direction in
 `2026-08-08_backup-encryption-plan.md`: the media library becomes local-first on an
 encrypted disk, with B2 as its copy rather than its home. Tier 1 is untouched. The stack is
 settled: LUKS2 + btrfs, with VeraCrypt over exFAT considered and rejected (see the
@@ -399,9 +403,23 @@ not pulled in by `cryptsetup.target`, and `local-fs.target` lists only the autom
 cannot hang or fail boot. That is stronger evidence than one successful reboot, but it is
 evidence about what systemd *will* do; the reboot itself is still owed.
 
-**M3 (fill) — NEXT, and the whole remaining job.** The 08-08 Phase 2 migration, redirected.
-Finished files land on the vault instead of being uploaded to a bucket, and arrive through
-`airlock ingest`.
+**M3 (fill) — LANDED 2026-08-18.** 151,841 files and 1.30 TiB on the disk, 114,554 files
+and 131 GiB to `/home`, every directory verified by file count and byte total against the
+T7, which was mounted read-only throughout and still holds its own copy. Numbers, the tier
+calls actually made, and the Obsidian handling are in `2026-08-18_t7-migration-log.md`.
+
+Three corrections to what follows, since the section below is now history rather than plan.
+**It did not arrive through `airlock ingest`:** that command does not exist, I1 was never
+built, and the corpus had already been scanned clean on 08-16, so plain `rsync` plus a
+count-and-byte check was the right trade rather than building a tool to re-scan it.
+**The excludes below were unnecessary:** the macOS junk had already been deleted (0 `._*`
+and 0 `.DS_Store`, file count down from 650,273 to 297,095), so the copy ran with no
+filters at all, which is what makes a count comparison a valid verification. **The three
+"human call" directories went to the disk, not split:** `production` whole, plus `business`
+and `AI`, which this table had assigned to `/home`.
+
+The original text follows. The 08-08 Phase 2 migration, redirected: finished files land on
+the vault instead of being uploaded to a bucket, and arrive through `airlock ingest`.
 
 The source is the T7 Shield, measured 2026-08-17: **1.54 TB across 19 directories**, already
 sorted by subject. The tier rule ("does it still change?") sorts most of them on sight:
