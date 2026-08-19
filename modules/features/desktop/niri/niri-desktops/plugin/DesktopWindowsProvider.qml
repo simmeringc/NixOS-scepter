@@ -113,7 +113,8 @@ Item {
                                      "limit": 10
                                    });
       items = results.map(r => r.obj);
-    } else if (!trimmed.startsWith(">dwin")) {
+    } else if (!trimmed.startsWith(">dwin") && !global) {
+      // Plain search with too little typed; both command modes list everything.
       return [];
     }
 
