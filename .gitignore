@@ -5,12 +5,16 @@ result-*
 # direnv
 .direnv/
 
+# Python bytecode caches (a stray interpreter run beside a script)
+__pycache__/
+
 # Noctalia writes plugin state next to the plugin files; if a stale directory
 # symlink ever routes that write into the repo again, keep it out of git.
 # One line per first-party plugin (they all use the same per-file symlink pattern).
 modules/features/desktop/niri/niri-desktops/plugin/settings.json
 modules/features/desktop/niri/backup-status/plugin/settings.json
 modules/features/security/privacy-indicator/plugin/settings.json
+modules/features/desktop/niri/niri-colorpicker/plugin/settings.json
 
 # The sops ciphertext is kept out of the public repository; secrets/README.md says why.
 secrets/secrets.yaml
