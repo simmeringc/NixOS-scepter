@@ -34,22 +34,20 @@ config into shared modules.
 |---|---|
 | Hostname | `nixos` |
 | Primary user | `simmeringc` (Conner Simmering) |
-| CPU | AMD (`kvm-amd`, redistributable microcode) |
-| GPU | NVIDIA RTX 5080 (Blackwell, drives display) + AMD iGPU (idle). `my.hardware.nvidia.enable` |
-| Disks | 4. NixOS NVMe: `ext4` root, `vfat` `/boot`, **unencrypted**. Windows NVMe hidden. WD Blue → vault. T7 Shield |
-| Boot | `systemd-boot` (UEFI), **no** LUKS/secure-boot yet |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | niri + Noctalia shell (greetd/tuigreet); Plasma 6 and GNOME selectable via `my.desktop.environment` |
-| Power | `my.power.performance.enable` + `my.power.preventIdle.enable`: never auto-suspend, blank, or lock |
-| Peripherals | Bluetooth + Logitech/Solaar (`my.hardware.bluetooth.enable`, `my.hardware.logitech.enable`); Calibrite Display Pro HL colorimeter driven by ArgyllCMS (`my.hardware.argyllcms.enable`, see `subsystems/color-management/`) |
+| Desktop | niri + Noctalia shell; Plasma 6 and GNOME selectable via `my.desktop.environment` |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
 
+**What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
+list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
+before changing a feature (§10 rule 1); the hardware it points at is `hardware/nixos.nix`,
+generated and never hand-edited.
+
 The dendritic migration off the original inline `configuration.nix` is complete and
-preserved these defaults. The refactor was **structural**; behavior changes only when a
-feature is added deliberately, as several have been since (virtualization, Syncthing, the
-GUI apps, profiles/roles).
+preserved that machine's defaults. The refactor was **structural**; behavior changes only
+when a feature is added deliberately.
 
 ---
 
