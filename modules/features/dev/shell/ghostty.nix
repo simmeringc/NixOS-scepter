@@ -152,12 +152,11 @@
               "ctrl+shift+r=new_split:right"
               "ctrl+shift+e=unbind"
               "ctrl+shift+o=unbind"
-
-              # Close the focused split and nothing else. Ghostty binds no chord to
-              # close_surface at all: the closest default is ctrl+shift+w = close_tab:this,
-              # which takes every split in the tab with it. Closes without asking, because
-              # confirm-close-surface is false above - the same as typing exit in that pane.
-              "ctrl+shift+x=close_surface"
+              #
+              # No chord closes a single split, deliberately. Ctrl+D (or exit) ends the
+              # pane's shell and ghostty removes the pane, which is one keystroke and needs
+              # no bind. Note that the obvious-looking default, ctrl+shift+w, is
+              # close_tab:this and takes every split in the tab with it.
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
