@@ -79,15 +79,10 @@ consistently throughout this README and in the folder names:
   this repo builds.
 - A **subsystem** is one coherent piece of it, sitting inside the system alongside its
   peers: display color, window management, the security posture, storage. It owns a
-  concern end to end. `subsystems/<name>/` holds its **record** — the plans that specify
-  what its modules must do, the results of building them, and the evidence gathered from
-  this hardware; `modules/features/` holds its **code**. **Which subsystems exist, and what
-  each is responsible for, is `subsystems/README.md`** — that file is the index and this one
-  names no subsystem.
-- **Work that has not started is not a subsystem.** It lives in `backlog/`, captured so it
-  is not lost and deliberately not scheduled, indexed the same way in `backlog/README.md`.
-  An item that gets picked up and grows a plan *moves* to `subsystems/`; it is never copied,
-  because two documents describing one effort will disagree about what has been done.
+  concern end to end. `subsystems/<name>/` holds its **record**, `modules/features/` holds
+  its **code**, and §11 is the only list of which subsystems exist and what each owns.
+- **Work that has not started is not a subsystem.** It lives in `backlog/`, listed in §11
+  beside the subsystems.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
   (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
@@ -114,14 +109,11 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 ├── flake.lock
 ├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── backlog/                   # candidate work: captured, deliberately not scheduled.
-│   └── README.md              #   its index, and the check that keeps it true
+├── backlog/                   # candidate work: captured, deliberately not scheduled (§11)
 ├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
 │   │                          #   not its code: the plans specify what the modules must do
 │   │                          #   and the outputs are evidence about this machine.
-│   ├── README.md              #   the index: one line per subsystem, and the check that
-│   │                          #   proves it still matches the directories
-│   └── <name>/                #   one directory per subsystem, listed only in that README
+│   └── <name>/                #   one per subsystem; §11 lists them and checks the list
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
@@ -445,7 +437,7 @@ context.** Treat them as part of the code, not decoration.
    non-obvious *why*. One to three lines for an ordinary module. A module with real
    landmines may run longer, but only for the whys that stop someone breaking it, and
    never as narrative. If it wants paragraphs, it wants a
-   `subsystems/` record and a row in `subsystems/README.md`.
+   `subsystems/` record and a row in §11.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
@@ -491,9 +483,9 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 - **Structural changes** (a new flake output, a new `my.*` option, a new convention, a new
   command) **must** be reflected in the affected sections: the relevant §5 mechanics, §9
   commands, and any `subsystems/` record covering that area. A *new* subsystem adds its row
-  to `subsystems/README.md`, and a *new* backlog file its row to `backlog/README.md`, in the
-  same commit as the thing itself. Both indexes carry a check that proves they still match
-  their directory; run it rather than trusting the edit.
+  to §11, and a *new* backlog file its row to §11, in the same commit as the thing itself.
+  §11 carries a check for each list that proves it still matches its directory; run it rather
+  than trusting the edit.
 - **The §4 tree is not an inventory, and a new feature folder does not add a line to it.**
   It shows only structure a reader could not derive: what sits outside `modules/` and why,
   what is an entry point, and the few folders whose contents the name does not give away.
@@ -880,31 +872,97 @@ mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI ma
 
 ## 11. The record: `subsystems/` and `backlog/`
 
-### The subsystem record (`subsystems/`)
+§4 defines what a subsystem is and why unstarted work is not one. This section is where
+both are listed, and it is the only list of either.
 
-One folder per subsystem: the plans that specify what its modules must do, the results of
-building them, and the evidence gathered from this hardware. The code is in
-`modules/features/`.
+### What each directory holds
 
-**`subsystems/README.md` is the index, and the only one.** It defines what a subsystem is,
-what belongs there rather than in this file or `backlog/`, names every subsystem, and carries
-the check that keeps that list true. Read it there; this section deliberately describes no
-individual subsystem.
+There are exactly three homes for prose in this repo, and every piece of writing belongs to
+one of them:
 
-An annotated roster of all of them lived here until 2026-08-19 and was removed because it
-failed in both directions at once: two subsystems had existed for a day with no entry, and
-every entry that did exist repeated a status the document itself already stated, so landing a
-change meant updating the fact in two places and the root README drifted behind the record it
-was describing. Status now lives in exactly one place — the status block each document opens
-with.
+- **`README.md`** — how the repo itself works. Maintained, undated, the source of truth.
+  This file.
+- **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
+  modules must do, the results of building them, and the evidence gathered from this
+  hardware. These are not commentary, and some are not even prose — Airlock reads and
+  writes `subsystems/security/outputs/airlock/` by name.
+- **`backlog/`** — work not started. Captured so it is not lost, deliberately not
+  scheduled, and an item sitting untouched for months is the expected outcome rather than a
+  missed deadline.
 
-### The backlog (`backlog/`)
+The test: **does the work outlive a single writeup?** Plan, then results, then evidence,
+with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
+the repo rather than the machine — here.
 
-Candidate work: captured so it is not lost, and deliberately **not** scheduled. Nothing
-there is committed work, and an item sitting untouched for months is the expected outcome
-rather than a missed deadline. When an item is picked up and grows a plan, it *moves* to
-`subsystems/`; it is never copied.
+**Status appears in neither list below.** Every document opens with its own status block and
+that block is the only copy. A status repeated in an index is a status that goes stale while
+the document it describes stays correct; an annotated roster with per-document statuses lived
+in this section until 2026-08-19 and failed exactly that way, drifting behind the records it
+described while two subsystems went unlisted entirely.
 
-**`backlog/README.md` is its index**, on the same terms as the subsystem one: one row per
-file, next to the files it names, with the check that proves the two still agree. This
-section names no backlog item.
+### The subsystems
+
+One line each, saying what that subsystem is responsible for. The code is in
+`modules/features/`; this names the record.
+
+- `adjutant/` — a resident system AI: voice, face, and the mind behind them.
+- `app-design/` — the house style for the desktop applications written here, one
+  directory per stack.
+- `boot/` — how this machine starts, and how the menu that starts it is read.
+- `color-management/` — display color on the wide-gamut panel: the clamp, the matrices,
+  and the measurements they were derived from.
+- `display-management/` — the outputs: what panels exist, where they sit, what scale they
+  run at, what they show, and who else is watching them.
+- `keybinds/` — every layer between a keypress and an action: the remap, the compositor
+  binds, the read-only listeners beside them, and the cheatsheet that renders it all.
+- `nixos-management/` — what this system is made of and where it has been: generations,
+  store, flake pins, package lookup.
+- `notifications/` — one funnel for every user-facing event on this desktop.
+- `recovery/` — carrying a session across a reboot, in three layers: the compositor
+  layer, the application layer, and the work layer.
+- `remote-desktop/` — driving this desktop from another machine, over the tailnet.
+- `security/` — the endpoint posture in four parts: the endpoint itself, the OS update
+  lifecycle, the data ingest door, and application confinement.
+- `storage/` — where the data lives, how it is encrypted, and what copies of it exist.
+- `typography/` — what text this machine has and how it renders.
+- `weather/` — what this machine knows about the sky, and how it knows without ever being
+  asked where it is.
+- `window-capture/` — screenshots, recording, and the in-game overlay question behind them.
+- `window-management/` — the niri desktop: lanes, layout, and the rules that place a window.
+
+### The backlog
+
+An item that gets picked up and grows a plan *moves* to `subsystems/`. It is never copied:
+two documents describing one effort will disagree about what has been done.
+
+- `2026-06-21_recommendations.md` — apps, tooling and hardening to consider. Dated,
+  because it is a snapshot of what looked worth doing that day; done items are struck
+  through in place rather than deleted.
+- `2026-08-13_macos-app-migration.md` — the macOS-to-Linux application and capability gap
+  map. One section per application, each with a verdict, the Linux answer, the
+  alternatives rejected, and the wiring it would need.
+- `future-considerations.md` — architecture and organization questions worth revisiting,
+  with the current thinking captured so a later pass does not start cold. Undated, because
+  it is maintained rather than superseded.
+- `staged-rollout.md` — the advanced layers (declarative disks, secure boot, ephemeral
+  root), the order they land in, and why the order exists. Undated: steps are struck off in
+  place. `README.md` §7 points here.
+
+### Keeping both lists true
+
+Rows are sorted the way `ls` sorts, so each list can be diffed against the directory it
+describes. Subsystem rows end in `/` and backlog rows in `.md`, which is what lets both live
+in one file. **A new subsystem directory, or a new backlog file, lands in the same commit as
+its row here.** Both of these must print nothing:
+
+```sh
+diff <(ls -d ~/nixos/subsystems/*/ | xargs -n1 basename) \
+     <(sed -n 's|^- `\([a-z-]*\)/`.*|\1|p' ~/nixos/README.md)
+
+diff <(ls ~/nixos/backlog/*.md | xargs -n1 basename) \
+     <(sed -n 's|^- `\([a-z0-9_-]*\.md\)`.*|\1|p' ~/nixos/README.md)
+```
+
+Output means a directory or file with no row (the common one), or a row whose directory was
+renamed or removed. Fix this file, not the check. Naming and dating rules for everything
+under both directories are global, in `~/.claude/CLAUDE.md`.
