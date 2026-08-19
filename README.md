@@ -133,7 +133,7 @@ consistently throughout this README and in the folder names:
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
-│   ├── display-management/       # the outputs: what exists, where, at what scale, and who watches
+│   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── nixos-management/         # what this system is made of: generations, store, pins, GC roots
@@ -745,7 +745,7 @@ with them: an explicit 1.5 on a 1.5 display yields 2.25x. If an X11 app comes up
 size, an output scale is wrong. Fix the output, not the app's wrapper.
 
 The reason it works that way, and the exceptions that do need an in-app setting, are in
-`subsystems/display-management/2026-08-19_display-scaling.md`: X11 clients share one global
+`subsystems/device-management/2026-08-19_display-scaling.md`: X11 clients share one global
 `Xft/DPI` published by xwayland-satellite, derived from the smallest scale across *all*
 outputs including invisible ones. That document also carries the debugging entry point
 (`dump_xsettings`) and two corrections this section had been carrying wrong.

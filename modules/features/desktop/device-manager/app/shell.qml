@@ -1,9 +1,9 @@
-// Display Manager: one window over the glass (subsystems/display-management/
-// 2026-08-18_display-manager-design.md). Layout: sidebar of surfaces with live health
+// Device Manager: one window over the glass (subsystems/device-management/
+// 2026-08-18_device-manager-design.md). Layout: sidebar of surfaces with live health
 // dots, content area loading one page per surface, and a modal layer above both for
 // explanations and confirmations. All data arrives through Store
-// (`display-manager overview --json`, plus event-driven fast paths); all actions
-// leave through the same CLI. Launch via `display-manager gui` (idempotent: raises an
+// (`device-manager overview --json`, plus event-driven fast paths); all actions
+// leave through the same CLI. Launch via `device-manager gui` (idempotent: raises an
 // open app rather than starting a second one) or the desktop entry. QML edits go live
 // on next launch (the config dir is an out-of-store symlink into ~/nixos).
 import QtQuick
@@ -13,7 +13,7 @@ import qs
 ShellRoot {
   FloatingWindow {
     id: win
-    title: "Display Manager"
+    title: "Device Manager"
     implicitWidth: 1240
     implicitHeight: 820
     minimumSize.width: 940
@@ -21,7 +21,7 @@ ShellRoot {
     color: Theme.bgDeep
 
     // Closing the window ends the process. Quickshell does not do this for you: the
-    // titlebar X leaves the instance running with no window, and `display-manager
+    // titlebar X leaves the instance running with no window, and `device-manager
     // gui` would then report "already running" and raise nothing, forever. The
     // signal is `closed`; closing does not clear `visible`.
     onClosed: Qt.quit()
@@ -50,7 +50,7 @@ ShellRoot {
     // Keyboard: this is a window, not a bar popup, so it takes focus and should be
     // drivable without the mouse. Escape peels one modal at a time and only quits
     // once nothing is open. It QUITS rather than hides, because a windowless
-    // instance would linger and leave `display-manager gui` with nothing to raise.
+    // instance would linger and leave `device-manager gui` with nothing to raise.
     Item {
       id: keys
       anchors.fill: parent
@@ -117,7 +117,7 @@ ShellRoot {
 
                 Text {
                   id: wordmark
-                  text: "Display Manager"
+                  text: "Device Manager"
                   color: Theme.text
                   font.pointSize: Theme.fontL
                   font.bold: true

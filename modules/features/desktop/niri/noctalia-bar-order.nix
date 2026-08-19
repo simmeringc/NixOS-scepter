@@ -162,7 +162,7 @@
               "noctalia-colorpicker-status.service"
               "noctalia-airlock.service"
               "noctalia-disk-manager.service"
-              "noctalia-display-manager.service"
+              "noctalia-device-manager.service"
               "noctalia-nixos-manager.service"
               "noctalia-wslayout.service"
               "noctalia-niri-desktops.service"

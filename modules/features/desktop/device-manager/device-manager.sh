@@ -1,10 +1,10 @@
-# Display Manager: collectors and actions. The brain behind the app
+# Device Manager: collectors and actions. The brain behind the app
 # (subsystems/app-design/quickshell/2026-08-17_style-guide.md: the CLI owns everything, the GUI is
-# a face). Composed by display-manager.nix with main.sh (usage + dispatch) appended last,
+# a face). Composed by device-manager.nix with main.sh (usage + dispatch) appended last,
 # so every cmd_* below is defined by the time its case runs.
 #
 # The question this tool answers is "what is going on with my displays", which
-# subsystems/display-management/2026-08-18_display-manager-design.md opens by observing
+# subsystems/device-management/2026-08-18_device-manager-design.md opens by observing
 # took four different shells to answer the night the TV became a fourth output. The
 # inputs: niri's IPC for what the compositor believes, /sys/class/drm for what the
 # hardware believes (the two disagree exactly when something is wrong), the srgb-clamp
@@ -28,7 +28,7 @@
 # during calibration). There is deliberately no generic setvcp passthrough
 # in this file; the two cmd_set_* below name their VCP codes and nothing else can.
 
-DM_CONFIG=/etc/display-manager/config.json
+DM_CONFIG=/etc/device-manager/config.json
 CLAMP_MODE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/niri/srgb-clamp-mode"
 SUNSHINE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sunshine"
 SUNSHINE_CONF="$SUNSHINE_DIR/sunshine.conf"
@@ -36,13 +36,13 @@ SUNSHINE_LOG="$SUNSHINE_DIR/sunshine.log"
 SUNSHINE_STATE="$SUNSHINE_DIR/sunshine_state.json"
 
 die() {
-  echo "display-manager: $*" >&2
+  echo "device-manager: $*" >&2
   exit 1
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# Declared config, rendered from the nix options by display-manager.nix so the tool and
+# Declared config, rendered from the nix options by device-manager.nix so the tool and
 # the configuration cannot disagree (same shape as /etc/airlock/config.json). Absent
 # config degrades to defaults that are correct for this machine today.
 cfg_raw() {
@@ -366,16 +366,16 @@ cmd_barstate() {
 # property the pairing runbook leans on.
 
 cmd_place() {
-  [ $# -eq 3 ] || die "usage: display-manager place <output> <x> <y>"
+  [ $# -eq 3 ] || die "usage: device-manager place <output> <x> <y>"
   niri msg output "$1" position set "$2" "$3" || die "niri refused; is $1 connected?"
-  echo "display-manager: $1 placed at $2,$3 (until niri restarts)"
+  echo "device-manager: $1 placed at $2,$3 (until niri restarts)"
 }
 
 # Snap an output against the primary's right edge, which is the only way a
 # relative-pointer client (Moonlight) or the desk mouse can enter it. Top edges align
 # (the primary's own y, not an assumed 0).
 cmd_snap() {
-  [ $# -eq 1 ] || die "usage: display-manager snap <output>"
+  [ $# -eq 1 ] || die "usage: device-manager snap <output>"
   local primary geom edge top
   primary="$(cfg_raw primary '"DP-3"' | jq -r .)"
   [ "$1" != "$primary" ] || die "$primary is the primary; snap moves other outputs next to it"
@@ -385,19 +385,19 @@ cmd_snap() {
   edge="${geom% *}"
   top="${geom#* }"
   niri msg output "$1" position set "$edge" "$top" || die "niri refused; is $1 connected?"
-  echo "display-manager: $1 snapped right of $primary at $edge,$top (until niri restarts)"
+  echo "device-manager: $1 snapped right of $primary at $edge,$top (until niri restarts)"
 }
 
 # Return an output to its declared far-corner parking spot, out of pointer reach.
 cmd_park() {
-  [ $# -eq 1 ] || die "usage: display-manager park <output>"
+  [ $# -eq 1 ] || die "usage: device-manager park <output>"
   local spot
   spot="$(cfg_raw parking '{"DP-1":[20000,20000],"DP-2":[20000,22000]}' |
     jq -c --arg n "$1" '.[$n] // empty')"
   [ -n "$spot" ] || die "$1 has no declared parking spot (add it to the module's parking option)"
   niri msg output "$1" position set "$(jq -r '.[0]' <<<"$spot")" "$(jq -r '.[1]' <<<"$spot")" ||
     die "niri refused; is $1 connected?"
-  echo "display-manager: $1 parked at $(jq -r 'join(",")' <<<"$spot")"
+  echo "device-manager: $1 parked at $(jq -r 'join(",")' <<<"$spot")"
 }
 
 # The two DDC writers, each naming its VCP code (D2: no passthrough exists).
@@ -418,7 +418,7 @@ _ddc_set() {
     esac
     shift
   done
-  [ -n "$value" ] || die "usage: display-manager set-$what <0-100> [--output NAME]"
+  [ -n "$value" ] || die "usage: device-manager set-$what <0-100> [--output NAME]"
   case "$value" in *[!0-9]*) die "$what must be a number 0-100" ;; esac
   [ "$value" -le 100 ] || die "$what must be 0-100"
   local ddc bus
@@ -427,7 +427,7 @@ _ddc_set() {
   bus="$(jq -r --arg n "$output" '.[$n] // empty' <<<"$ddc")"
   [ -n "$bus" ] || die "$output is not a DDC display (declared: $(jq -r 'keys | join(", ")' <<<"$ddc"))"
   ddcutil setvcp "$vcp" "$value" --bus "$bus" || die "DDC write failed on bus $bus"
-  echo "display-manager: $output $what -> $value"
+  echo "device-manager: $output $what -> $value"
 }
 
 # Switch the clamp mode file and re-arm scanout. Writing the file alone changes nothing
@@ -446,19 +446,19 @@ cmd_color_mode() {
   case "$mode" in
     clamp | off) ;;
     clamp-plane | ctm-swap | degamma-invert | plane-degamma-invert | regamma-invert)
-      echo "display-manager: $mode is a per-stage probe mode (diagnostics, not daily use)" >&2 ;;
+      echo "device-manager: $mode is a per-stage probe mode (diagnostics, not daily use)" >&2 ;;
     "") # no argument: report
       cmd_color; return 0 ;;
     *) die "unknown mode: $mode (clamp, off, or a probe mode)" ;;
   esac
   printf '%s\n' "$mode" >"$CLAMP_MODE_FILE"
-  echo "display-manager: srgb-clamp-mode -> $mode"
+  echo "device-manager: srgb-clamp-mode -> $mode"
   if $apply; then
     systemctl --user restart niri-srgb-scanout-revive 2>/dev/null &&
-      echo "display-manager: re-armed scanout (the blink was the modeset)" ||
-      echo "display-manager: revive unit not available; mode applies at next login" >&2
+      echo "device-manager: re-armed scanout (the blink was the modeset)" ||
+      echo "device-manager: revive unit not available; mode applies at next login" >&2
   else
-    echo "display-manager: not applied; takes effect at niri's next surface apply"
+    echo "device-manager: not applied; takes effect at niri's next surface apply"
   fi
 }
 
@@ -480,7 +480,7 @@ cmd_stream_output() {
   done
   case "$target" in
     DP-2 | DP-3) ;;
-    *) die "usage: display-manager stream-output <DP-2|DP-3> [--yes]" ;;
+    *) die "usage: device-manager stream-output <DP-2|DP-3> [--yes]" ;;
   esac
   [ -w "$SUNSHINE_CONF" ] || die "no writable $SUNSHINE_CONF"
   if [ "$target" = "DP-2" ]; then
@@ -515,35 +515,35 @@ cmd_stream_output() {
   mv "$tmp" "$SUNSHINE_CONF"
   [ "$target" = "DP-3" ] && cmd_park DP-2 >/dev/null 2>&1 || true
   systemctl --user restart sunshine
-  echo "display-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"
+  echo "device-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"
 }
 
 cmd_stream_restart() {
-  systemctl --user restart sunshine && echo "display-manager: sunshine restarted"
+  systemctl --user restart sunshine && echo "device-manager: sunshine restarted"
 }
 
 cmd_webui() {
   xdg-open https://localhost:47990 >/dev/null 2>&1 &
-  echo "display-manager: web UI opening (self-signed cert; the browser will object)"
+  echo "device-manager: web UI opening (self-signed cert; the browser will object)"
 }
 
 cmd_gui() {
-  have qs || die "quickshell (qs) not on PATH; is my.desktop.displayManager wired and switched?"
+  have qs || die "quickshell (qs) not on PATH; is my.desktop.deviceManager wired and switched?"
   # Quickshell's own instance registry, not pgrep: `pgrep -f` matches any shell that
   # merely MENTIONS the command line, including the one running this check.
-  if qs -c display-manager list 2>/dev/null | grep -q 'Process ID:'; then
+  if qs -c device-manager list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if have niri; then
       id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Display Manager") | .id) // empty' 2>/dev/null || true)"
+        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Device Manager") | .id) // empty' 2>/dev/null || true)"
     fi
     if [ -n "$id" ]; then
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "display-manager: already open (raised)"
+      echo "device-manager: already open (raised)"
     else
-      echo "display-manager: already running"
+      echo "device-manager: already running"
     fi
     return 0
   fi
-  exec qs -c display-manager
+  exec qs -c device-manager
 }

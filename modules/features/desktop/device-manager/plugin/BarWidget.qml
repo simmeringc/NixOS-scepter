@@ -74,9 +74,9 @@ Rectangle {
     onExited: TooltipService.hide()
     onClicked: {
       TooltipService.hide();
-      // Straight to the app (its own quickshell instance, display-manager/app/).
+      // Straight to the app (its own quickshell instance, device-manager/app/).
       // Detached so it outlives a shell restart.
-      Quickshell.execDetached(["display-manager", "gui"]);
+      Quickshell.execDetached(["device-manager", "gui"]);
     }
   }
 }

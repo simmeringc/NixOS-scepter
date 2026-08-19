@@ -599,7 +599,7 @@ running. Build the plugin only if switching turns out not to be enough.
 | BetterDisplay job | Status |
 |---|---|
 | **Hardware brightness over DDC/CI** | ➕ **the gap, see below** |
-| HiDPI and scaling | ✅ niri natively; see `subsystems/display-management/` |
+| HiDPI and scaling | ✅ niri natively; see `subsystems/device-management/` |
 | Virtual displays | ✅ vkms in `niri-desktops` |
 | Per-display color | sRGB clamp work, off by choice. Real fix is color-management-v1 in niri |
 | Night shift | ✅ `noctalia-nightlight.nix` |

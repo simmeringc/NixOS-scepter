@@ -1,5 +1,5 @@
-// display-manager: the display-state indicator. This singleton polls
-// `display-manager barstate --json` (the CLI owns the policy, including the phase
+// device-manager: the display-state indicator. This singleton polls
+// `device-manager barstate --json` (the CLI owns the policy, including the phase
 // grading; this is a face) and exposes it to the bar capsule (BarWidget.qml), which
 // shows one icon, the situation as a hover tooltip, and opens the app on click.
 //
@@ -48,13 +48,13 @@ Item {
       lines.push(unknown[i] + " is an unknown display (nobody decided about it)");
     for (var f = 0; f < fallback.length; f++)
       lines.push(fallback[f] + " sits at its no-EDID fallback (plug not seated)");
-    lines.push("click to open Display Manager");
+    lines.push("click to open Device Manager");
     return lines.join("\n");
   }
 
   Process {
     id: poller
-    command: ["sh", "-c", "display-manager barstate --json"]
+    command: ["sh", "-c", "device-manager barstate --json"]
     stdout: StdioCollector {
       onStreamFinished: root.parseState(this.text)
     }

@@ -69,7 +69,7 @@
       groupIds = [
         "plugin:sc-airlock"
         "plugin:sc-disk-manager"
-        "plugin:sc-display-manager"
+        "plugin:sc-device-manager"
         "plugin:sc-nixos-manager"
         "plugin:sc-wslayout"
         "plugin:sc-backup-status"
@@ -213,7 +213,7 @@
               [
                 "sc-airlock"
                 "sc-disk-manager"
-                "sc-display-manager"
+                "sc-device-manager"
                 "sc-nixos-manager"
                 "sc-wslayout"
                 "sc-backup-status"
@@ -233,7 +233,7 @@
               "noctalia-bar-order.service"
               "noctalia-airlock.service"
               "noctalia-disk-manager.service"
-              "noctalia-display-manager.service"
+              "noctalia-device-manager.service"
               "noctalia-nixos-manager.service"
               "noctalia-wslayout.service"
               "noctalia-backup-status.service"

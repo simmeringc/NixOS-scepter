@@ -1,6 +1,6 @@
 // Every explanation string in the app, one map of topic to title and body. Pages
 // carry a topic key, never a sentence, so wording stays consistent and the reasoning
-// from subsystems/display-management lives inside the tool.
+// from subsystems/device-management lives inside the tool.
 //
 // Bodies are plain prose, not markdown. Blank lines separate paragraphs. Write them
 // the way you would explain it out loud, including the trade-off and the reason.

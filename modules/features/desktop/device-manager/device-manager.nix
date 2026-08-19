@@ -1,21 +1,21 @@
-# Display Manager (subsystems/display-management/2026-08-18_display-manager-design.md):
+# Device Manager (subsystems/device-management/2026-08-18_device-manager-design.md):
 # the outputs. What panels exist, where they sit, what they show (color, brightness),
 # and who else is watching them (streams). The fifth Quickshell application.
 #
 # Three pieces, one concern, foldered together:
-#   - display-manager.sh + main.sh, the CLI (beside this file): owns every read and
+#   - device-manager.sh + main.sh, the CLI (beside this file): owns every read and
 #     every action; the GUI is a face, not a brain. Installed SYSTEM-wide like the
 #     other app CLIs, because the Noctalia bar (a systemd user service) resolves
 #     /run/current-system/sw/bin.
 #   - this module: the option, the declared display roles as
-#     /etc/display-manager/config.json, the packaging, the plugin enablement.
+#     /etc/device-manager/config.json, the packaging, the plugin enablement.
 #   - app/ and plugin/, the Quickshell window and the Noctalia bar capsule.
 #
 # The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
 # Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
 # claim it and offer an "update" that replaces this one. See privacy-indicator.nix.
 {
-  flake.modules.nixos.display-manager =
+  flake.modules.nixos.device-manager =
     {
       config,
       lib,
@@ -23,10 +23,10 @@
       ...
     }:
     let
-      cfg = config.my.desktop.displayManager;
+      cfg = config.my.desktop.deviceManager;
 
-      displayManager = pkgs.writeShellApplication {
-        name = "display-manager";
+      deviceManager = pkgs.writeShellApplication {
+        name = "device-manager";
         runtimeInputs = [
           pkgs.jq
           pkgs.coreutils
@@ -41,12 +41,12 @@
         # honestly without them - collectors report "did not answer" rather than
         # dying. Composition order matters: collectors + actions first, then main.sh
         # (usage + dispatch, which must come last).
-        text = builtins.readFile ./display-manager.sh + builtins.readFile ./main.sh;
+        text = builtins.readFile ./device-manager.sh + builtins.readFile ./main.sh;
       };
     in
     {
-      options.my.desktop.displayManager = {
-        enable = lib.mkEnableOption "Display Manager (outputs, color, brightness, streaming - the fifth Quickshell app)";
+      options.my.desktop.deviceManager = {
+        enable = lib.mkEnableOption "Device Manager (outputs, color, brightness, streaming - the fifth Quickshell app)";
 
         primary = lib.mkOption {
           type = lib.types.str;
@@ -109,12 +109,12 @@
       };
 
       config = lib.mkIf cfg.enable {
-        environment.systemPackages = [ displayManager ];
+        environment.systemPackages = [ deviceManager ];
 
         # The declared display truth the CLI and app read, rendered at build so the
         # tool and the configuration cannot disagree. clampEnabled via attrByPath so
         # a host without the srgb-clamp module still evaluates.
-        environment.etc."display-manager/config.json".text = builtins.toJSON {
+        environment.etc."device-manager/config.json".text = builtins.toJSON {
           inherit (cfg)
             primary
             roles
@@ -127,7 +127,7 @@
       };
     };
 
-  flake.modules.homeManager.display-manager =
+  flake.modules.homeManager.device-manager =
     {
       osConfig,
       config,
@@ -137,11 +137,11 @@
     }:
     let
       # Standard `or false` polarity for the standalone HM path.
-      enabled = (osConfig.my.desktop.displayManager.enable or false) && osConfig.my.roles.graphical;
+      enabled = (osConfig.my.desktop.deviceManager.enable or false) && osConfig.my.roles.graphical;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/display-manager/plugin";
-      appSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/display-manager/app";
+      pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/device-manager/plugin";
+      appSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/device-manager/app";
 
       # Enable the plugin and ensure its bar widget exists exactly once. Same
       # jq-merge oneshot shape as the airlock/wslayout/nixos-manager plugins, and
@@ -149,7 +149,7 @@
       # everywhere; noctalia-bar-order.nix owns the order and lifts it into the
       # applications group a moment later.
       enablePlugin = pkgs.writeShellApplication {
-        name = "noctalia-enable-display-manager";
+        name = "noctalia-enable-device-manager";
         runtimeInputs = [
           pkgs.jq
           pkgs.coreutils
@@ -162,9 +162,9 @@
           # files on first run).
           for _ in $(seq 1 30); do
             if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["sc-display-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
+              if [ "$(jq -r '.states["sc-device-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
                 tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["sc-display-manager"] = ((.states["sc-display-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
+                if jq '.states["sc-device-manager"] = ((.states["sc-device-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$plugins"
                 else
                   rm -f "$tmp"
@@ -180,7 +180,7 @@
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
-                    def me: .id == "plugin:sc-display-manager";
+                    def me: .id == "plugin:sc-device-manager";
                     ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
                   ' "$settings" >/dev/null 2>&1; then
@@ -188,10 +188,10 @@
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def me: .id == "plugin:sc-display-manager";
+                    def me: .id == "plugin:sc-device-manager";
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:sc-display-manager"}) as $w
+                    | ($found // {"id": "plugin:sc-device-manager"}) as $w
                     | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
@@ -211,18 +211,18 @@
       config = lib.mkIf enabled (
         lib.mkMerge [
           {
-            # The window: a standalone Quickshell instance over `display-manager
-            # overview --json`, launched by `display-manager gui` or the desktop
+            # The window: a standalone Quickshell instance over `device-manager
+            # overview --json`, launched by `device-manager gui` or the desktop
             # entry. Whole-dir out-of-store symlink: nothing writes
             # into a quickshell config dir, so per-file links buy nothing. QML edits
             # go live on next launch, no rebuild.
             home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/display-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
-            xdg.desktopEntries.display-manager = {
-              name = "Display Manager";
+            xdg.configFile."quickshell/device-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
+            xdg.desktopEntries.device-manager = {
+              name = "Device Manager";
               genericName = "Display control panel";
               comment = "Outputs, placement, color, brightness, and the Moonlight stream";
-              exec = "display-manager gui";
+              exec = "device-manager gui";
               terminal = false;
               categories = [
                 "System"
@@ -234,16 +234,16 @@
           (lib.mkIf onNiri {
             # The bar capsule: per-FILE out-of-store symlinks (the plugin dir must
             # stay writable for Noctalia), edits live on shell restart.
-            xdg.configFile."noctalia/plugins/sc-display-manager/manifest.json".source =
+            xdg.configFile."noctalia/plugins/sc-device-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-            xdg.configFile."noctalia/plugins/sc-display-manager/Main.qml".source =
+            xdg.configFile."noctalia/plugins/sc-device-manager/Main.qml".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-            xdg.configFile."noctalia/plugins/sc-display-manager/BarWidget.qml".source =
+            xdg.configFile."noctalia/plugins/sc-device-manager/BarWidget.qml".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
 
-            systemd.user.services.noctalia-display-manager = {
+            systemd.user.services.noctalia-device-manager = {
               Unit = {
-                Description = "Enable the Noctalia display-manager plugin (niri session)";
+                Description = "Enable the Noctalia device-manager plugin (niri session)";
                 PartOf = [ "noctalia-shell.service" ];
                 After = [ "noctalia-shell.service" ];
                 Requires = [ "noctalia-shell.service" ];
@@ -252,7 +252,7 @@
               Service = {
                 Type = "oneshot";
                 RemainAfterExit = true;
-                ExecStart = "${enablePlugin}/bin/noctalia-enable-display-manager";
+                ExecStart = "${enablePlugin}/bin/noctalia-enable-device-manager";
               };
             };
           })

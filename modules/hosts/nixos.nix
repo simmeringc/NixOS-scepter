@@ -207,10 +207,10 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
-        # Display Manager: outputs, placement, color, brightness, and the Moonlight
-        # stream in one window over the display-manager CLI - the fifth Quickshell app.
-        # See desktop/display-manager/ and subsystems/display-management/.
-        my.desktop.displayManager.enable = true;
+        # Device Manager: the session peripherals - displays, sound, microphone, Bluetooth -
+        # and the Moonlight stream, one window over the device-manager CLI (fifth app).
+        # See desktop/device-manager/ and subsystems/device-management/.
+        my.desktop.deviceManager.enable = true;
 
         # Noctalia color scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
         # this repo's custom scheme (noctalia-colorschemes.nix): a transparent-gunmetal surface with

@@ -1,5 +1,5 @@
-// Display Manager data store: the single owner of the display snapshot. The app is a
-// face, not a brain: everything here is a read of `display-manager <section> --json`
+// Device Manager data store: the single owner of the display snapshot. The app is a
+// face, not a brain: everything here is a read of `device-manager <section> --json`
 // or a spawn of the same commands a terminal user would type, with every gate
 // enforced by the CLI.
 //
@@ -37,11 +37,11 @@ Singleton {
     try {
       j = JSON.parse(txt);
     } catch (e) {
-      lastError = "could not parse display-manager output";
+      lastError = "could not parse device-manager output";
       return;
     }
     if (!j || typeof j !== "object") {
-      lastError = "empty snapshot from display-manager";
+      lastError = "empty snapshot from device-manager";
       return;
     }
     // Reassign a NEW object: mutating in place would not re-evaluate bindings.
@@ -57,7 +57,7 @@ Singleton {
 
   Process {
     id: fullProc
-    command: ["display-manager", "overview", "--json"]
+    command: ["device-manager", "overview", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
         root.mergeSnapshot(this.text);
@@ -66,14 +66,14 @@ Singleton {
     }
     onExited: (code, status) => {
       if (code !== 0)
-        root.lastError = "display-manager overview exited " + code;
+        root.lastError = "device-manager overview exited " + code;
     }
   }
 
   // DDC alone, merged into the same snapshot under its own key.
   Process {
     id: ddcProc
-    command: ["display-manager", "overview", "--json", "--only", "brightness"]
+    command: ["device-manager", "overview", "--json", "--only", "brightness"]
     stdout: StdioCollector {
       onStreamFinished: root.mergeSnapshot(this.text)
     }
@@ -166,7 +166,7 @@ Singleton {
   // ---- actions ---------------------------------------------------------------------
 
   function term(cmd) {
-    Quickshell.execDetached(["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'display-manager exited %s, press enter to close' \"$ec\"; read -r _"]);
+    Quickshell.execDetached(["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'device-manager exited %s, press enter to close' \"$ec\"; read -r _"]);
     postAction.restart();
   }
 
@@ -178,24 +178,24 @@ Singleton {
   // Placement: session-temporary niri moves, safe to fire directly (a bad value
   // cannot outlive a niri restart, and each has a confirm modal in front of it).
   function place(name, x, y) {
-    detach(["display-manager", "place", name, String(x), String(y)]);
+    detach(["device-manager", "place", name, String(x), String(y)]);
   }
 
   function snap(name) {
-    detach(["display-manager", "snap", name]);
+    detach(["device-manager", "snap", name]);
   }
 
   function park(name) {
-    detach(["display-manager", "park", name]);
+    detach(["device-manager", "park", name]);
   }
 
   function setBrightness(value, output) {
-    detach(["display-manager", "set-brightness", String(value), "--output", output]);
+    detach(["device-manager", "set-brightness", String(value), "--output", output]);
     ddcAfterSet.restart();
   }
 
   function setContrast(value, output) {
-    detach(["display-manager", "set-contrast", String(value), "--output", output]);
+    detach(["device-manager", "set-contrast", String(value), "--output", output]);
     ddcAfterSet.restart();
   }
 
@@ -208,21 +208,21 @@ Singleton {
   }
 
   function colorMode(mode) {
-    detach(["display-manager", "color-mode", mode]);
+    detach(["device-manager", "color-mode", mode]);
   }
 
   // The plug-day switch runs in a terminal so the CLI's own confirmation asks again
   // (2026-08-17_style-guide.md: the app never enforces).
   function streamOutput(target) {
-    term("display-manager stream-output " + target);
+    term("device-manager stream-output " + target);
   }
 
   function streamRestart() {
-    detach(["display-manager", "stream-restart"]);
+    detach(["device-manager", "stream-restart"]);
   }
 
   function webui() {
-    detach(["display-manager", "webui"]);
+    detach(["device-manager", "webui"]);
   }
 
   // An action's effect lands when its command finishes, not when it launches.
