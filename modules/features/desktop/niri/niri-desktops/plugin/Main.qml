@@ -1259,7 +1259,23 @@ Item {
   // as a second press would land. notify-send -p prints the notification id and -r
   // replaces it, so rapid re-arms and the arm->canceled sequence update one
   // notification instead of stacking.
+  //
+  // A replace id is only good while the notification it names is still up. Quickshell's
+  // server updates a notification it still tracks and DROPS the request outright for one
+  // it does not - notify-send returns the id, nothing reaches the screen and nothing
+  // reaches the history (measured 2026-08-18: every quit prompt after the first in a
+  // Noctalia lifetime vanished, so the second chord you pressed armed a real close
+  // silently). So the id has to expire with its notification, which is what the timer
+  // below does; anything after that goes out fresh. Dismissing a prompt by hand inside
+  // its 2.5s window still strands the id and eats the next one - accepted, there is no
+  // reason to click a prompt that outlives itself by two seconds.
   property int quitNotifyId: 0
+
+  Timer {
+    id: quitNotifyLife
+    repeat: false
+    onTriggered: root.quitNotifyId = 0
+  }
 
   Process {
     id: quitNotifyProc
@@ -1280,6 +1296,10 @@ Item {
       cmd.splice(1, 0, "-r", String(quitNotifyId));
     quitNotifyProc.command = cmd;
     quitNotifyProc.running = true;
+    // Started at spawn, not when the id comes back on stdout: the count has to cover the
+    // notification's whole life, and a few ms of extra caution at the tail costs nothing.
+    quitNotifyLife.interval = ms;
+    quitNotifyLife.restart();
   }
 
   function confirmedClose(kind, target) {
