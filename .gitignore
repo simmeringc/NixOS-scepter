@@ -16,12 +16,5 @@ modules/features/desktop/niri/backup-status/plugin/settings.json
 modules/features/security/privacy-indicator/plugin/settings.json
 modules/features/desktop/niri/niri-colorpicker/plugin/settings.json
 
-# Claude Code writes session, scheduling and permission state into a .claude/ directory
-# beside whatever directory it was invoked from, so one appears wherever an agent has been
-# working. None of it is repo content and none of it is ours to maintain. Ignored here, as
-# one visible reviewable rule, rather than as a growing list of per-file patterns in
-# .git/info/exclude, which is untracked and which nobody can see.
-.claude/
-
 # The sops ciphertext is kept out of the public repository; secrets/README.md says why.
 secrets/secrets.yaml
