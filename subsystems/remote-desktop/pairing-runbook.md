@@ -67,8 +67,8 @@ DP-2 is a separate desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
 right edge during a session.
 
-**DP-2 must have a DP dummy plug seated in the physical port — DP 1.4 / HBR3, rated
-4K120 (§3d).** The forced connector
+**DP-2 must have a DP dummy plug seated in the physical port — one that genuinely does
+4K60, which is the top of the market (§3d).** The forced connector
 alone comes up at 1024x768: nvidia-drm refuses any mode above the no-EDID default on a
 sinkless connector (DP has no link training to run, HDMI above 340 MHz has no SCDC sink
 to handshake — both verified refused live, design doc; the 2026-08-18 reboot confirmed
@@ -201,7 +201,7 @@ In Moonlight on the Mac:
   limiter.
 - **FPS: 60. Codec: HEVC.** AV1 became available when encoding moved to the 5080's NVENC
   (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
-  default. 120 becomes available on plug day (§3d), and the bitrate goes up with it.
+  default. 60 stays the number after plug day: a DP dummy plug tops out there (§3d).
 - **macOS display setting: Default (1728x1117), not a "More Space" mode.** This is the
   Mac side, not Moonlight's. Default is a true 2x of the panel, so the stream lands 1:1;
   a More Space mode makes macOS render 3456 -> 3840 and resample back down to the panel,
@@ -250,11 +250,19 @@ prep commands if mirroring ever comes back.
 Retiring the mirror interim. Everything is already built, and nothing needs a rebuild unless
 the mode moves to 120 Hz.
 
-**Buy DP 1.4 / HBR3, rated 4K120 — not a 4K60 plug.** The cheap ones are DP 1.2 (HBR2),
-which carries 3456x2234 at 60 Hz and no further. HBR3 has the headroom for 120 at 8-bit.
-140 Hz is not reachable and is not worth chasing: it exceeds HBR3 without DSC, and both
-ends cap below it anyway (ProMotion tops out at 120, and Moonlight's fps ladder ends
-there too). Numbers in the design doc §5.
+**Buy a DP plug rated 3840x2160@60, and read the refresh number in the listing.** Plenty
+of "4K" DP plugs are 3840x2160@17Hz. That number is the tell: the plug trains only a low
+link rate, and 3456x2234@60 needs about 11.5 Gbps, more than RBR or HBR1 carries. A plug
+that genuinely does 4K60 trains HBR2 or better and clears it with room.
+
+**60 Hz is the ceiling of this route.** DP dummy plugs are not manufactured above 4K60
+(market survey 2026-08-18) and the 4K120 emulators on sale are all HDMI 2.1, which this
+box has no port to give: HDMI-A-1 on the 5080 is the VIZIO's, and the only other HDMI
+connector is HDMI-A-2 on the AMD iGPU, the wrong card for capture entirely (§3a). A 120 Hz
+chain therefore means DP-2 into an active DP 1.4 to HDMI 2.1 adapter with a 4K120 HDMI plug
+behind it. Reported working on Windows, sometimes after reflashing the plug's EDID from a
+real display, with no Linux evidence either way. Not the first thing to buy, and 140 Hz is
+not reachable at all. Numbers in the design doc §5.
 
 1. **Seat the plug in the DP-2 port.** No reboot: the connector is already forced, so the
    driver re-probes on hotplug.
@@ -264,15 +272,16 @@ there too). Numbers in the design doc §5.
 3. **Set the mode if the plug's EDID lacks 3456x2234:**
    `niri msg output DP-2 custom-mode 3456x2234@60`. With a live link the bandwidth check
    passes; sinkless it never did.
-4. **Make it permanent.** The mode rides the kernel cmdline in
+4. **Make it permanent.** The mode already rides the kernel cmdline in
    [`sunshine.nix`](../../modules/features/network/sunshine.nix)
-   (`video=DP-2:3456x2234@60e`). For 120 Hz, change it there and rebuild, or pin
-   `mode "3456x2234@120"` in the DP-2 block of `config.kdl`.
+   (`video=DP-2:3456x2234@60e`), so a plug that trains the link is the only missing half.
+   A different refresh goes there, or in a `mode "..."` line in the DP-2 block of
+   `config.kdl`.
 5. **Restore the two conf lines** in `~/.config/sunshine/sunshine.conf` — `output_name`
    back to `DP-2` and the `global_prep_cmd` from §3 — then
    `systemctl --user restart sunshine`.
-6. **On the Mac:** FPS 120 if the plug carries it, and raise the bitrate — 80-100 Mbps
-   was tuned at 60 fps.
+6. **On the Mac:** leave FPS at 60 and the bitrate at 80-100 Mbps, both already tuned
+   for exactly this mode.
 
 Expected after: `Selected monitor [... DP-2]` in the log, a 1728x1117-logical desktop
 filling the panel, and the notch occluding the top-center strip of the bar.

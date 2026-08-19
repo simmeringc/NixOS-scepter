@@ -324,3 +324,18 @@ only X11-only client in this configuration (niri-xwayland.nix). Fixing it proper
 mean per-output XSettings, which the protocol does not have; the per-launch lever is
 Steam's `-forcedesktopscaling 2`, untested here, and it would oversize Steam at the desk
 in exchange.
+
+**Correction, same day: the HBR3 plug is not a thing you can buy.** The bandwidth analysis
+above holds and the shopping conclusion drawn from it did not. DP dummy plugs are
+manufactured up to 4K60 and stop there (market survey 2026-08-18), while every 4K120
+emulator on sale is HDMI 2.1, and this host has no HDMI port to give one: HDMI-A-1 on the
+5080 carries the VIZIO, and HDMI-A-2 belongs to the AMD iGPU, so an HDMI plug would hang
+off the card niri does not render on and could not be captured (§4). The surviving 120 Hz
+route is DP-2 into an active DP 1.4 to HDMI 2.1 adapter with a 4K120 HDMI plug behind it,
+which is two parts, an EDID reflash in some reports, and zero Linux evidence.
+
+So the part to buy is a plain DP plug rated 3840x2160@60. 3456x2234@60 is about 11.5 Gbps
+against HBR2's 17.28 usable, so it clears with room, and the whole reason for the plug —
+native resolution as a separate desktop — is delivered at 60 either way. The listing trap
+is the "3840x2160@17Hz" plugs: that refresh number means the plug trains a low link rate,
+and it would fail this mode the same way a bare connector does.
