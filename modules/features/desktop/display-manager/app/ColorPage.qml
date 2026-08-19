@@ -45,7 +45,9 @@ Flickable {
       KVRow {
         k: "Effective"
         v: page.c.effective || "?"
-        vColor: page.c.effective === "off" || page.c.effective === "module-off" ? Theme.warn : Theme.good
+        // Green only for the daily posture. off/module-off warn, and a probe mode
+        // (ctm-swap and friends) is a diagnostic being left on, not a healthy state.
+        vColor: page.c.effective === "clamp" ? Theme.good : Theme.warn
       }
 
       Row {
