@@ -779,9 +779,35 @@ file.
 
 ## 8. Toolchain and inputs
 
-**Core:** flakes, the NixOS module system, `flake-parts`, `import-tree` (vic), the
-dendritic pattern, Home Manager (as a NixOS module), and `plasma-manager` (declarative
-KDE Plasma config; inert unless a host selects the plasma desktop).
+**Core.** Flakes and the NixOS module system, plus:
+
+- [flake-parts](https://flake.parts/) ([repo](https://github.com/hercules-ci/flake-parts)):
+  the module system structuring our flake (`mkFlake`, `perSystem`, `flake.*`).
+- [vic/import-tree](https://github.com/vic/import-tree): auto-imports every file
+  under `modules/`; the `import-tree ./modules` in `flake.nix`.
+- [Home Manager](https://github.com/nix-community/home-manager)
+  ([manual](https://nix-community.github.io/home-manager/)): user environment,
+  integrated as a NixOS module (§5.4).
+- [NixOS options search](https://search.nixos.org/options) and
+  [Home Manager options search](https://home-manager-options.extranix.com/): verify
+  option names and paths instead of guessing; the `mcp-nixos` MCP server does this live.
+- [plasma-manager](https://github.com/nix-community/plasma-manager): declarative KDE
+  Plasma config, wired into Home Manager in `mkHost.nix`; inert unless a host selects the
+  plasma desktop.
+
+**The dendritic pattern**, consulted when verifying this repo is to-spec:
+
+- [mightyiam/dendritic](https://github.com/mightyiam/dendritic): the formal pattern
+  definition. Source for the `flake.modules.<class>.<name>` plus `deferredModule`
+  storage convention this repo follows (§5.1a).
+- [The Dendritic Pattern with flake-parts (nix-book)](https://saylesss88.github.io/flakes/dendritic_flake_parts.html):
+  a practical, code-first walkthrough; the closest match to how this repo is wired.
+- [DeepWiki: Dendritic Pattern (vic/import-tree)](https://deepwiki.com/vic/import-tree/4.4-dendritic-pattern):
+  explains the module-per-file rule and `deferredModule` value-merging.
+- [NixOS Discourse: the dendritic pattern](https://discourse.nixos.org/t/the-dendritic-pattern/61271):
+  community discussion and rationale.
+- [Dendrix](http://dendrix.oeiuwq.com/Dendritic.html): community-driven dendritic
+  configs (the ecosystem our `flake.modules` output is shareable with).
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project (pinned and
 GC-rooted per §6.5); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
@@ -913,7 +939,7 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 ---
 
-## 11. Sources and references
+## 11. The record: `subsystems/` and `backlog/`
 
 ### The subsystem record (`subsystems/`)
 
@@ -943,30 +969,3 @@ rather than a missed deadline. When an item is picked up and grows a plan, it *m
 **`backlog/README.md` is its index**, on the same terms as the subsystem one: one row per
 file, next to the files it names, with the check that proves the two still agree. This
 section names no backlog item.
-
-### The dendritic pattern (consulted when verifying this repo is to-spec)
-
-- [mightyiam/dendritic](https://github.com/mightyiam/dendritic): the formal pattern
-  definition. Source for the `flake.modules.<class>.<name>` plus `deferredModule`
-  storage convention this repo follows (§5.1a).
-- [The Dendritic Pattern with flake-parts (nix-book)](https://saylesss88.github.io/flakes/dendritic_flake_parts.html):
-  a practical, code-first walkthrough; the closest match to how this repo is wired.
-- [DeepWiki: Dendritic Pattern (vic/import-tree)](https://deepwiki.com/vic/import-tree/4.4-dendritic-pattern):
-  explains the module-per-file rule and `deferredModule` value-merging.
-- [NixOS Discourse: the dendritic pattern](https://discourse.nixos.org/t/the-dendritic-pattern/61271):
-  community discussion and rationale.
-- [Dendrix](http://dendrix.oeiuwq.com/Dendritic.html): community-driven dendritic
-  configs (the ecosystem our `flake.modules` output is shareable with).
-
-### Core tooling
-
-- [flake-parts](https://flake.parts/) ([repo](https://github.com/hercules-ci/flake-parts)):
-  the module system structuring our flake (`mkFlake`, `perSystem`, `flake.*`).
-- [vic/import-tree](https://github.com/vic/import-tree): auto-imports every file
-  under `modules/`; the `import-tree ./modules` in `flake.nix`.
-- [Home Manager](https://github.com/nix-community/home-manager)
-  ([manual](https://nix-community.github.io/home-manager/)): user environment,
-  integrated as a NixOS module (§5.4).
-- [NixOS options search](https://search.nixos.org/options) and
-  [Home Manager options search](https://home-manager-options.extranix.com/): verify
-  option names and paths instead of guessing; the `mcp-nixos` MCP server does this live.
