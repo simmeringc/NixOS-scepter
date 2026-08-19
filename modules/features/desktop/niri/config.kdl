@@ -194,6 +194,10 @@ binds {
     // ordinary Ctrl. It works identically inside games and fullscreen apps, which is why
     // there is no longer a separate fullscreen dictation key. Set it in
     // ai/voxtype/config.toml.
+    //
+    // HOLDING ESCAPE dictates as well (mac-keys.nix job 6 gives it a dual role: held it
+    // asserts RightCtrl, tapped it is still Escape). Games are exempt from that rule, so in
+    // a game Escape is only ever Escape and Right Ctrl is the trigger.
 
     // #"Screenshots & Capture"
 

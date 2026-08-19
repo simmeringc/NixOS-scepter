@@ -3,7 +3,7 @@
 # input/input-remapper.nix and input/caps-hyper.nix point to. Enable per host with
 # my.input.macKeys.enable.
 #
-# One daemon, five jobs:
+# One daemon, six jobs (job 5 is retired; see below):
 #   1. Caps Lock -> Hyper (Ctrl+Alt+Shift+Super): the same Karabiner "Hyper key" caps-hyper.nix
 #      builds with keyd. Global (no app filter), so the Hyper+1..5 screenshot binds in
 #      desktop/niri/config.kdl keep firing from every app. modmap remaps CapsLock to the four
@@ -33,13 +33,22 @@
 #      niri again - it now carries the desktop-level reopen (config.kdl Mod+Shift+T,
 #      wslayout undo), which this rewrite would otherwise swallow in every app but ghostty.
 #      The number stays so job 6's name keeps meaning job 6.
-#   6. (built and removed 2026-08-18, the same day) Escape -> F13 as voxtype's push-to-talk
-#      key, with a real Escape on Hyper+Escape. It worked, but it taxed every bare Escape -
-#      each Noctalia popup, leaving fullscreen video, niri's overview, every TUI - to buy a
-#      trigger key. Right Ctrl needs no modmap at all and costs nothing, so this went and
-#      nothing replaced it. A backtick version (Grave -> F13) was tried and reverted just
-#      before it, for the same reason plus the game console key. The number stays so the
-#      remaining job names keep their meaning.
+#   6. Escape as a SECOND dictation trigger, alongside Right Ctrl. voxtype's config takes
+#      exactly one key, so a second trigger cannot live there; this is a dual-role modmap
+#      instead. Pressing Escape asserts RightCtrl at once - the key voxtype already waits on
+#      - so a HOLD dictates with no delay and the app sees no Escape at all while you talk.
+#      Release quickly with nothing pressed in between and xremap emits the real Esc.
+#
+#      Its cost is one micro-recording per TAPPED Escape: the assert happens before anything
+#      can know it was a tap, so a few milliseconds of audio get transcribed to nothing. That
+#      flashes the OSD and briefly ducks other audio. It is the same harmless blip LEFTCTRL
+#      used to produce on every Ctrl shortcut, except Escape is pressed far less often.
+#
+#      An earlier version of this job (2026-08-18, replaced the same day) rewrote Escape to
+#      F13 outright and moved a real Escape onto Hyper+Escape. That taxed every bare Escape -
+#      Noctalia popups, leaving fullscreen video, niri's overview, every TUI - to buy a
+#      trigger key. A backtick version (Grave -> F13) was tried and reverted before it, for
+#      the same reason plus the in-game console key. Dual-role keeps the key.
 #
 # SYNTHETIC CTRL IS ALWAYS LEFT CTRL, AND THAT IS WHAT KEEPS RIGHT CTRL FREE FOR DICTATION.
 # voxtype's hold-to-talk listens for KEY_RIGHTCTRL (ai/voxtype/config.toml) on the very event
@@ -98,6 +107,29 @@
               "LeftShift"
               "LeftMeta"
             ];
+          }
+          # Job 6: Escape as a SECOND dictation trigger, without taking Escape away.
+          # Dual-role via held/alone: pressing it asserts RightCtrl immediately, which is
+          # exactly what voxtype's listener waits for (ai/voxtype/config.toml), so a hold
+          # dictates with no delay and the app never sees an Escape while you talk. Release
+          # it quickly with nothing pressed in between and xremap emits the real Esc instead.
+          #
+          # held is RightCtrl and not F13 on purpose: voxtype takes ONE key, so routing this
+          # into the key it already listens for is what lets Escape and Right Ctrl both work.
+          #
+          # The cost, and it is the reason this is not simply free: a TAPPED Escape still
+          # asserts RightCtrl for those few milliseconds, so it starts a recording that
+          # transcribes to nothing. Harmless, but it flashes the OSD and briefly ducks other
+          # audio on every Escape tap. Games are exempt so Escape stays purely Escape there,
+          # where taps are constant and Right Ctrl is the trigger anyway.
+          {
+            name = "escape-hold-to-dictate";
+            application.not = [ "/^steam_app_/" ];
+            remap.Esc = {
+              held = [ "RightCtrl" ];
+              alone = [ "Esc" ];
+              alone_timeout_millis = 200;
+            };
           }
         ];
         # Job 2: Super copy/paste/cut/select-all/undo, everywhere EXCEPT ghostty. exact_match keeps

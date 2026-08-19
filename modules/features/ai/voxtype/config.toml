@@ -31,6 +31,11 @@ model_type = "tdt"
 #
 # No modmap, no chord taken away, and it works inside games too, which is why there is no
 # longer a separate fullscreen dictation daemon.
+#
+# ESCAPE IS A SECOND TRIGGER and needs no entry here, because this file takes exactly one
+# key. mac-keys.nix job 6 gives Escape a dual role: held, it asserts RightCtrl and lands on
+# the listener below; tapped, it is still Escape. So both keys dictate, and the only sign of
+# it in this file is that KEY_RIGHTCTRL now has two sources.
 enabled = true
 key = "RIGHTCTRL"
 mode = "push_to_talk"
