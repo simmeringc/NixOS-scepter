@@ -60,6 +60,17 @@ Item {
   // healing passes would start migrating lanes onto the invisible stream display.
   // Workspaces on DP-2 belong to neither strip; the plugin ignores them entirely.
   readonly property string streamOutput: "DP-2"
+  // The screen holding the user's session, for single-instance surfaces that must
+  // sit where the keyboard is: an exclusive-grab layer only receives keys on the
+  // focused output, and "first screen that is not the parking output" started
+  // answering DP-2 once the TV brought the machine to four outputs — the rename
+  // capture then held its grab on the headless stream display and typing went
+  // nowhere (2026-08-18). Tracked from readModel's realName by reconcile; the
+  // fallback keeps park and stream out until the first model lands.
+  property string realOutputName: ""
+  readonly property var sessionScreen: Quickshell.screens.find(s => s.name === realOutputName)
+      ?? (Quickshell.screens.filter(s => s.name !== parkOutput && s.name !== streamOutput)[0] ?? null)
+
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
@@ -709,6 +720,8 @@ Item {
     if (switching)
       return;
     const m = readModel();
+    if (m.realName !== null && realOutputName !== m.realName)
+      realOutputName = m.realName;
     restoreForFreshSession(m);
     if (switching)
       return; // the restore batch is in flight; the settle timer runs the next pass
@@ -2658,7 +2671,7 @@ Item {
   }
 
   PanelWindow {
-    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    screen: root.sessionScreen
     visible: root.parkFailed
     color: "transparent"
 
@@ -2700,7 +2713,7 @@ Item {
   // event retracts it (the liveness poll makes one at most an interval away whenever
   // niri is actually reachable), so it only PERSISTS when niri stops answering.
   PanelWindow {
-    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    screen: root.sessionScreen
     visible: root.runnerPaused
     color: "transparent"
 
@@ -2868,7 +2881,7 @@ Item {
   PanelWindow {
     id: overviewKeys
 
-    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    screen: root.sessionScreen
     visible: CompositorService.overviewActive && !root.editOpen
     color: "transparent"
 
@@ -2939,7 +2952,7 @@ Item {
   PanelWindow {
     id: renameCapture
 
-    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    screen: root.sessionScreen
     visible: root.editOpen
     color: "transparent"
 
