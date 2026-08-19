@@ -67,14 +67,14 @@ DP-2 is a separate desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
 right edge during a session.
 
-**DP-2 must have a 4K DP dummy plug seated in the physical port.** The forced connector
+**DP-2 must have a DP dummy plug seated in the physical port — DP 1.4 / HBR3, rated
+4K120 (§3d).** The forced connector
 alone comes up at 1024x768: nvidia-drm refuses any mode above the no-EDID default on a
 sinkless connector (DP has no link training to run, HDMI above 340 MHz has no SCDC sink
 to handshake — both verified refused live, design doc; the 2026-08-18 reboot confirmed
 the cmdline mode falls back the same way). The plug provides the EDID and link endpoints
-and the mode question evaporates. If the plug's own EDID tops out below 3456x2234, add
-it at runtime: `niri msg output DP-2 custom-mode 3456x2234@60` — with a live link the
-bandwidth check passes. If DP-2 reads 1024x768 in `niri msg outputs`, the plug is
+and the mode question evaporates; the seating procedure is §3d. If DP-2 reads 1024x768
+in `niri msg outputs`, the plug is
 missing or unseated; a session on it is a 512x384-logical desktop smeared across the Mac
 panel (seen live 2026-08-18, first client connect).
 
@@ -201,7 +201,12 @@ In Moonlight on the Mac:
   limiter.
 - **FPS: 60. Codec: HEVC.** AV1 became available when encoding moved to the 5080's NVENC
   (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
-  default.
+  default. 120 becomes available on plug day (§3d), and the bitrate goes up with it.
+- **macOS display setting: Default (1728x1117), not a "More Space" mode.** This is the
+  Mac side, not Moonlight's. Default is a true 2x of the panel, so the stream lands 1:1;
+  a More Space mode makes macOS render 3456 -> 3840 and resample back down to the panel,
+  which costs sharpness and buys nothing (the window fills the panel either way, so the
+  UI is the same physical size in both).
 
 ## 3c. Scale and position — all static now, except one prep command
 
@@ -221,12 +226,56 @@ disconnect — a session left merely disconnected keeps DP-2 adjacent, which is 
 and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
 a mirror session positions nothing.
 
+What that adds up to on the client is real parity rather than a close approximation:
+3456x2234 at scale 2.0 is 1728x1117 logical, which is exactly the point space macOS uses
+by default on a 16" panel. Capture, stream and display are all 3456x2234, so the chain is
+integer at every stage and a line of text lands at the physical size it would in macOS.
+
+**The one residual is XWayland.** xwayland-satellite publishes a single global Xft/DPI
+taken from the smallest output scale, which stays DP-3's 1.5, so an X11 client draws a
+1.5x buffer that niri then upscales by 2.0 on this output: right physical size, soft
+edges. Native Wayland apps are exact. Steam is the only X11 client in this config
+(niri-xwayland.nix), so this is close to theoretical. The lever if it ever bites is
+Steam's own `-forcedesktopscaling 2`, untested here.
+
 `niri msg output` changes are temporary and never written to niri's config, so a bad value
 cannot outlive a restart.
 
 The old mirror mode's scale dance (DP-3 and DP-1 flipped 1.5 -> 2.0 per session, in
 lockstep for the Xft/DPI reason above) is retired with the mirror itself; git has the old
 prep commands if mirroring ever comes back.
+
+## 3d. Plug day
+
+Retiring the mirror interim. Everything is already built, and nothing needs a rebuild unless
+the mode moves to 120 Hz.
+
+**Buy DP 1.4 / HBR3, rated 4K120 — not a 4K60 plug.** The cheap ones are DP 1.2 (HBR2),
+which carries 3456x2234 at 60 Hz and no further. HBR3 has the headroom for 120 at 8-bit.
+140 Hz is not reachable and is not worth chasing: it exceeds HBR3 without DSC, and both
+ends cap below it anyway (ProMotion tops out at 120, and Moonlight's fps ladder ends
+there too). Numbers in the design doc §5.
+
+1. **Seat the plug in the DP-2 port.** No reboot: the connector is already forced, so the
+   driver re-probes on hotplug.
+2. **Confirm the modes arrived.** `niri msg outputs` should now show a make and model for
+   DP-2 and a mode list beyond the no-EDID set (1024x768, 800x600, 640x480). An unchanged
+   list means the plug is unseated or is not presenting a sink.
+3. **Set the mode if the plug's EDID lacks 3456x2234:**
+   `niri msg output DP-2 custom-mode 3456x2234@60`. With a live link the bandwidth check
+   passes; sinkless it never did.
+4. **Make it permanent.** The mode rides the kernel cmdline in
+   [`sunshine.nix`](../../modules/features/network/sunshine.nix)
+   (`video=DP-2:3456x2234@60e`). For 120 Hz, change it there and rebuild, or pin
+   `mode "3456x2234@120"` in the DP-2 block of `config.kdl`.
+5. **Restore the two conf lines** in `~/.config/sunshine/sunshine.conf` — `output_name`
+   back to `DP-2` and the `global_prep_cmd` from §3 — then
+   `systemctl --user restart sunshine`.
+6. **On the Mac:** FPS 120 if the plug carries it, and raise the bitrate — 80-100 Mbps
+   was tuned at 60 fps.
+
+Expected after: `Selected monitor [... DP-2]` in the log, a 1728x1117-logical desktop
+filling the panel, and the notch occluding the top-center strip of the bar.
 
 ## 4. Pair the client
 
