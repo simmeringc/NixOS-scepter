@@ -50,8 +50,8 @@ generated and never hand-edited.
 
 This config moved from a single inline `configuration.nix` to a modular flake because:
 
-1. **Scale.** This flake will eventually manage multiple machines (Framework,
-   System76, ThinkPads, test VMs, a gaming rig) from one repo.
+1. **Scale.** One repo is meant to manage every machine and user environment, not only
+   this one, so nothing may assume there is a single host.
 2. **Reuse over duplication.** Hardware-agnostic features with per-host overrides
    beat copy-pasting blocks between machines.
 3. **AI ergonomics.** Small, single-concern modules with clear feature boundaries
@@ -66,7 +66,7 @@ options namespace yields composable, movable, reusable building blocks.
 
 ---
 
-## 4. Target repository layout
+## 4. Repository layout
 
 **System, subsystem, module.** Three words with specific meanings here, used
 consistently throughout this README and in the folder names:
@@ -554,7 +554,7 @@ App config under `~` falls into three buckets. Only one belongs in Nix.
 - **Secrets (never in Nix):** tokens and credentials. The Nix store is world-readable,
   so a secret symlinked from it is exposed. Let the app write these at runtime, or, when
   the *config* consumes the secret (service credentials, not human logins or app-managed
-  OAuth tokens), declare it through sops-nix (`security/sops.nix`, §7.4).
+  OAuth tokens), declare it through sops-nix (`security/sops.nix`).
 
 For a config file the app rewrites live (theme, model, window state):
 
@@ -567,20 +567,17 @@ For a config file the app rewrites live (theme, model, window state):
   Owning it makes the file read-only and breaks the app's live writes. Declare only the
   parts the app does not rewrite (package, `CLAUDE.md`).
 
-Worked example, `~/.claude`: declare the `claude-code` package and the global
-`CLAUDE.md`, plus the `commands/`, `skills/` and `scripts/` dirs as out-of-store symlinks
-(`modules/features/ai/claude/`); leave the user's `settings.json`, session state, history,
-caches, and `.credentials.json` alone. What we fix declaratively (the statusline, the
-policy bits `includeCoAuthoredBy = false` and `skipDangerousModePermissionPrompt = true`,
-and the startup defaults `model = "opus[1m]"` and `permissions.defaultMode = "auto"`) goes
-in Claude Code's system *managed-settings* policy file (`/etc/claude-code/managed-settings.json`
-via `environment.etc`), not the user's `settings.json`: managed settings *merge* and override
-only the keys they define, so those are pinned while theme and the other live preferences
-stay app-managed. The pinned model sets what every new session starts as; `--model` on the
-command line still outranks it (verified), so scripted overrides and subagent model choices
-keep working, and changing the standing default is an edit here plus a rebuild. That is the
-general escape hatch for "declare the settings that should never drift without owning the
-whole app-rewritten file": pin policy there, leave volatile preferences app-managed.
+**The escape hatch, when an app rewrites its own settings file but some keys must never
+drift: pin those in a system policy file the app merges, and leave the user's file alone.**
+Claude Code's is `/etc/claude-code/managed-settings.json` (written via `environment.etc`),
+whose keys merge over and outrank the user's `settings.json`, so the pinned few are fixed
+while theme and every other live preference stay app-managed.
+
+`modules/features/ai/claude/` is the worked example, and the only place the specific keys are
+listed — enumerating them here would be a second copy that goes stale on the next edit to
+that module. The shape it shows: declare the package, the global `CLAUDE.md` and the
+`commands/`, `skills/` and `scripts/` directories; pin policy in managed settings; leave
+`settings.json`, session state, history, caches and `.credentials.json` alone.
 
 **Convention: authored config we iterate on is an out-of-store symlink to the repo, so
 edits are live.** For a declared file we edit often (the global `CLAUDE.md`), we link it
@@ -673,8 +670,9 @@ repo. For a cloned third-party project, read the file before allowing it. Blanke
 clones would hand every upstream author a shell on this machine, which is not a trade the
 rest of the security layer would survive.
 
-Worked example: `~/game_dev/dragonstar` pins the rev shipping Godot 4.7.1 and is rooted;
-the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything else.
+Worked example: `~/game_dev/dragonstar` pins a nixpkgs rev for its Godot and is rooted, in
+its own repo; the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything
+else. Which version it pins is recorded there, not here.
 
 ---
 
