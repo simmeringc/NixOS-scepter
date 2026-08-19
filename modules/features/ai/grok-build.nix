@@ -19,7 +19,7 @@
 # Notes:
 #   - Updates come from bumping this file, not from the built-in `grok update`.
 #   - Sign-in (`grok login`) and its cached credentials stay app-managed and out of Nix,
-#     the same split claude-code.nix makes (README.md §6.3). Access needs an xAI
+#     the same split claude-code.nix makes. Access needs an xAI
 #     subscription that includes Grok Build.
 #
 # Gated on the cli role; reads it via osConfig. See profiles/profiles.nix.

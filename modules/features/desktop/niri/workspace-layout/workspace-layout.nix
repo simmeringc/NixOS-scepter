@@ -71,7 +71,7 @@
 #
 # Packaging mirrors airlock/: the CLI is a writeShellApplication and the app is a
 # whole-dir out-of-store symlink (nothing writes into a quickshell config dir, so
-# per-file links would buy nothing; README.md §6.3). QML and shell edits go live
+# per-file links would buy nothing). QML and shell edits go live
 # without a rebuild.
 #
 # Gated to niri and merged into flake.modules.homeManager.niri, the same call
@@ -79,11 +79,11 @@
 # to turn on, so the CLI, app, desktop entry and presets carry no option and follow
 # the environment. Only the three units that run on their own take one, because a thing
 # that acts while nobody is watching needs a switch a host can find. The osConfig reads
-# use an `or` default for the standalone Home Manager path (README.md §5.4).
+# use an `or` default for the standalone Home Manager path.
 {
   # Declared in the NixOS class and set by the host, the same shape srgbClamp uses, so the
   # off state is one readable line in modules/hosts/nixos.nix rather than a deletion nobody
-  # can find later. Home Manager reads it through osConfig below (README.md §5.4).
+  # can find later. Home Manager reads it through osConfig below.
   flake.modules.nixos.desktop =
     { lib, ... }:
     {
@@ -111,7 +111,7 @@
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
       # `or false` for the standalone Home Manager path, where there is no osConfig to read
-      # and the automatic half should never come up on its own (README.md §5.4).
+      # and the automatic half should never come up on its own.
       recoveryOn = osConfig.my.desktop.niri.sessionRecovery.enable or false;
       reopenOn = osConfig.my.desktop.niri.reopenClosed.enable or false;
 
@@ -138,7 +138,7 @@
       # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
       # moment later. Appending rather than prepending keeps the two writes adjacent, so a
       # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
-      # writer of these app-managed files (README.md §6.3): wait for Noctalia to create them,
+      # writer of these app-managed files: wait for Noctalia to create them,
       # exit early when already correct, write through a temp file, give up quietly.
       enablePlugin = pkgs.writeShellApplication {
         name = "noctalia-enable-wslayout";
@@ -215,14 +215,14 @@
         xdg.configFile."quickshell/wslayout".source =
           config.lib.file.mkOutOfStoreSymlink appSrc;
 
-        # Saved presets are AUTHORED CONFIG, not app state (README.md §6.3), so they
+        # Saved presets are AUTHORED CONFIG, not app state, so they
         # live in the repo and `wslayout capture` writes straight into the working
         # tree through this symlink. Same convention as claude/skills/: version
         # controlled, backed up with the flake, transportable to another host, and
         # still live (saving a preset needs no rebuild).
         #
         # The bucket call is deliberate. A preset is something you sit down and
-        # author, name, and want back later, which is the §6.3 description of
+        # author, name, and want back later, which is the description of
         # authored config almost word for word. Left in ~/.local/state it would be
         # covered by nothing at all today, since restic is still scaffolded off.
         #
@@ -247,7 +247,7 @@
 
         # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one like
         # app/ above: Noctalia writes its own settings.json INTO a plugin directory, so that
-        # directory has to stay writable (README.md §6.3, and the same split airlock makes
+        # directory has to stay writable (the same split airlock makes
         # for the same reason). QML edits go live on shell restart.
         xdg.configFile."noctalia/plugins/sc-wslayout/manifest.json".source =
           config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

@@ -9,7 +9,7 @@
 # Workflow: transcode in (ffmpeg -i clip.mp4 -c:v dnxhd_variant -c:a pcm_s16le
 # clip.mov), edit, export DNxHR/ProRes, transcode out to H.264 for upload.
 # ffmpeg ships in this file as the required companion for that round-trip
-# (README.md §6.2: parts used together, not an independent tool). If a Studio
+# (parts used together, not an independent tool). If a Studio
 # license is ever bought, swap the package to pkgs.davinci-resolve-studio and
 # the codec limits (and this ffmpeg shim's necessity) go away.
 {

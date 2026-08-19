@@ -14,7 +14,7 @@
 # build loudly, which is exactly the failure mode the Airlock pipeline exists to
 # catch before a switch. Rollback: drop the host flip and rebuild for stock
 # noctalia-shell. Both this file and the .patch must be git-added or the flake
-# cannot see them (README.md §10).
+# cannot see them.
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:

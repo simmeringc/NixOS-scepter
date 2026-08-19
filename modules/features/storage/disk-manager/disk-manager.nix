@@ -26,7 +26,7 @@
 #      browsing and restoring - without its web server, its user-readable credential, or
 #      its blindness to everything outside restic's model.
 #
-# Five pieces, one concern (folder per README.md §6.2):
+# Five pieces, one concern, foldered together:
 #   - disk-manager.sh + main.sh, the CLI (beside this file): every collector and every
 #     action. The GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
 #     /run/current-system/sw/bin, which is what a Noctalia user service can reach.
@@ -409,7 +409,7 @@
       ...
     }:
     let
-      # Standard `or false` polarity for the standalone HM path (README.md §5.4).
+      # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.storage.diskManager.enable or false) && osConfig.my.roles.graphical;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
@@ -428,8 +428,8 @@
       # correct-but-not-final: it is on the bar and it works, it just sits with the system
       # controls rather than with its siblings.
       #
-      # Same retry-and-merge contract as every other writer of these app-managed files
-      # (README.md §6.3): wait for Noctalia to create them, exit early when already correct,
+      # Same retry-and-merge contract as every other writer of these app-managed files:
+      # wait for Noctalia to create them, exit early when already correct,
       # write through a temp file, give up quietly if they never appear.
       enablePlugin = pkgs.writeShellApplication {
         name = "noctalia-enable-disk-manager";
@@ -497,7 +497,7 @@
         lib.mkMerge [
           {
             # The app: a standalone Quickshell window over the CLI's JSON. Whole-dir
-            # out-of-store symlink (README.md §6.3), because nothing writes into a
+            # out-of-store symlink, because nothing writes into a
             # quickshell config dir, so per-file links buy nothing. QML edits go live on
             # next launch with no rebuild.
             home.packages = [ pkgs.quickshell ];
@@ -518,7 +518,7 @@
           (lib.mkIf onNiri {
             # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
             # like app/ above: Noctalia writes its own settings.json INTO a plugin
-            # directory, so that directory has to stay writable (README.md §6.3, and the
+            # directory, so that directory has to stay writable (the
             # same split airlock makes for the same reason). QML edits go live on shell
             # restart.
             xdg.configFile."noctalia/plugins/sc-disk-manager/manifest.json".source =

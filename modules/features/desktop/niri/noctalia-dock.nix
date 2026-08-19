@@ -3,11 +3,11 @@
 # launcher cover app switching, and the reveal-on-hover pane at the bottom edge reads
 # as a surprise pop-up, not a feature. There is no IPC verb for the dock, so like the
 # night light (noctalia-nightlight.nix) the reproducible path is a jq MERGE into Noctalia's
-# app-managed settings.json (README.md §6.3): preserve every other key, write atomically.
+# app-managed settings.json: preserve every other key, write atomically.
 # Noctalia watches the file and applies the change live; worst case next shell start.
 # The repo wins on every login: a dock enabled via Noctalia's UI is re-disabled at the
 # next login. Gated on the niri desktop; the osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4).
+# standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

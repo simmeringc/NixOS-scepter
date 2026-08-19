@@ -11,7 +11,7 @@
 #
 # Packaging mirrors backup-status.nix: authored config we iterate on, so per-FILE
 # out-of-store symlinks into a real plugin dir (Noctalia must be able to write
-# settings.json beside them; README.md §6.3), edits live on the next shell restart.
+# settings.json beside them), edits live on the next shell restart.
 # Enable + bar placement via the same jq-merge login oneshot: idempotent, atomic,
 # merge-only. Unlike the privacy dot and backup status this widget asserts PRESENCE
 # only, never a position: it is invisible (zero width) whenever Eyedropper is not
@@ -24,7 +24,7 @@
 # first-party plugins (see backup-status.nix).
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri.
-# The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+# The osConfig read uses an `or` default for the standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

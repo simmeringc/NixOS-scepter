@@ -55,7 +55,7 @@
 #
 # Gated to niri, like gtk.nix: GNOME themes its own apps and Plasma owns kdeglobals outright,
 # so applying this everywhere would fight them. The osConfig read uses an `or` default for
-# the standalone Home Manager path (README.md §5.4), same as the other session-gated modules.
+# the standalone Home Manager path, same as the other session-gated modules.
 {
   flake.modules.homeManager.qt =
     {

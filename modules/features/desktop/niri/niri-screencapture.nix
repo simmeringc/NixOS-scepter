@@ -35,7 +35,7 @@
 # Saved screenshots land in ~/Pictures/Screenshots, recordings in ~/Videos.
 #
 # Gated on the niri desktop (inert under gnome/plasma, which have their own tooling); the osConfig
-# read uses an `or` default for the standalone Home Manager path (README.md §5.4, §6), matching the
+# read uses an `or` default for the standalone Home Manager path, matching the
 # other niri session modules.
 {
   flake.modules.homeManager.niri =

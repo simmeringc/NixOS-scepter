@@ -2,7 +2,7 @@
 # so the panel's own OSD becomes scriptable. Enable per host with my.hardware.ddcutil.enable.
 #
 # Paired with argyllcms.nix in practice: the colorimeter says what the panel is doing and
-# this changes it. Separate files because they are independent tools (README.md §6.2) —
+# this changes it. Separate files because they are independent tools —
 # either works alone.
 #
 # DDC/CI rides the display cable's I2C side channel, so this needs /dev/i2c-* to exist and
@@ -44,7 +44,7 @@
     }:
     {
       # `or false` keeps the standalone homeConfigurations output evaluating
-      # (README.md §5.4: that stub osConfig only defines my.roles).
+      # (that stub osConfig only defines my.roles).
       config = lib.mkIf (osConfig.my.hardware.ddcutil.enable or false) {
         home.packages = [ pkgs.ddcutil ];
       };

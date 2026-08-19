@@ -2,7 +2,7 @@
 # the outputs. What panels exist, where they sit, what they show (color, brightness),
 # and who else is watching them (streams). The fifth Quickshell application.
 #
-# Three pieces, one concern (folder per README.md §6.2):
+# Three pieces, one concern, foldered together:
 #   - display-manager.sh + main.sh, the CLI (beside this file): owns every read and
 #     every action; the GUI is a face, not a brain. Installed SYSTEM-wide like the
 #     other app CLIs, because the Noctalia bar (a systemd user service) resolves
@@ -136,7 +136,7 @@
       ...
     }:
     let
-      # Standard `or false` polarity for the standalone HM path (README.md §5.4).
+      # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.desktop.displayManager.enable or false) && osConfig.my.roles.graphical;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
@@ -213,7 +213,7 @@
           {
             # The window: a standalone Quickshell instance over `display-manager
             # overview --json`, launched by `display-manager gui` or the desktop
-            # entry. Whole-dir out-of-store symlink (README.md §6.3): nothing writes
+            # entry. Whole-dir out-of-store symlink: nothing writes
             # into a quickshell config dir, so per-file links buy nothing. QML edits
             # go live on next launch, no rebuild.
             home.packages = [ pkgs.quickshell ];
@@ -232,7 +232,7 @@
           }
 
           (lib.mkIf onNiri {
-            # The bar capsule: per-FILE out-of-store symlinks (README.md §6.3; the
+            # The bar capsule: per-FILE out-of-store symlinks (the
             # plugin dir must stay writable for Noctalia), edits live on shell restart.
             xdg.configFile."noctalia/plugins/sc-display-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

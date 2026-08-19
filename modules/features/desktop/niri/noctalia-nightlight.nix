@@ -13,7 +13,7 @@
 #   2. Push a constant-3100K night light into Noctalia's settings on each login. Unlike
 #      wallpaper/color-scheme there is no IPC verb to SET the temperature (the nightLight IPC
 #      target only exposes `toggle()`), so the reproducible path is to merge the desired keys
-#      into Noctalia's app-managed settings.json (README.md §6.3): a jq MERGE that preserves
+#      into Noctalia's app-managed settings.json: a jq MERGE that preserves
 #      every other key, written atomically. Noctalia watches that file (watchChanges=true) and
 #      reloads, so the change applies live; worst case it applies on the next shell start.
 #
@@ -26,7 +26,7 @@
 #
 # The repo wins on every login: set the warmth here, not in Noctalia's UI (a UI change is
 # reasserted next login). Gated on the niri desktop; the osConfig read uses an `or` default
-# for the standalone Home Manager path (README.md §5.4, §6), like the other niri modules.
+# for the standalone Home Manager path, like the other niri modules.
 {
   flake.modules.homeManager.niri =
     {

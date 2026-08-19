@@ -1,7 +1,7 @@
 // niri compositor configuration (KDL).
 //
 // This is authored config we iterate on (keybinds, output tuning), so Home Manager links it
-// as an OUT-OF-STORE symlink straight to this working-tree file (see README.md §6.3 and
+// as an OUT-OF-STORE symlink straight to this working-tree file (see
 // desktop/niri/niri-session.nix). niri hot-reloads on save, so edits here take effect with no
 // rebuild. Edit this file in the repo; validate any change with `niri validate` before commit.
 //

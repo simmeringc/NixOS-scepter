@@ -7,7 +7,7 @@
 # does. Neither application imports from the other. They share a design language written
 # down in subsystems/app-design/quickshell/style-guide.md and nothing else.
 #
-# Four pieces, one concern (folder per README.md §6.2):
+# Four pieces, one concern, foldered together:
 #   - nixos-manager.sh + main.sh, the CLI (beside this file): owns every collector and every
 #     action; the GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
 #     /run/current-system/sw/bin like airlock does, which is what a user unit can reach.
@@ -134,7 +134,7 @@
       ...
     }:
     let
-      # Standard `or false` polarity for the standalone HM path (README.md §5.4).
+      # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.nixos-management.enable or false) && osConfig.my.roles.cli;
       onGraphical = osConfig.my.roles.graphical;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
@@ -149,7 +149,7 @@
       # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
       # moment later. Appending rather than prepending keeps the two writes adjacent, so a
       # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
-      # writer of these app-managed files (README.md §6.3): wait for Noctalia to create them,
+      # writer of these app-managed files: wait for Noctalia to create them,
       # exit early when already correct, write through a temp file, give up quietly.
       enablePlugin = pkgs.writeShellApplication {
         name = "noctalia-enable-nixos-manager";
@@ -242,7 +242,7 @@
 
           (lib.mkIf onGraphical {
             # The app: a standalone Quickshell window over the CLI's JSON. Whole-dir
-            # out-of-store symlink (README.md §6.3), because nothing writes into a quickshell
+            # out-of-store symlink, because nothing writes into a quickshell
             # config dir, so per-file links buy nothing. QML edits go live on next launch
             # with no rebuild.
             home.packages = [ pkgs.quickshell ];
@@ -263,7 +263,7 @@
           (lib.mkIf onNiri {
             # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
             # like app/ above: Noctalia writes its own settings.json INTO a plugin directory,
-            # so that directory has to stay writable (README.md §6.3, and the same split
+            # so that directory has to stay writable (the same split
             # airlock makes for the same reason). QML edits go live on shell restart.
             xdg.configFile."noctalia/plugins/sc-nixos-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

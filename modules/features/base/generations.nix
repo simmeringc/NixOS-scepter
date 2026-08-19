@@ -4,7 +4,7 @@
 #
 # Label format (order is deliberate; generations already list newest-first by number, so
 # the timestamp is for readability rather than for sorting, but it is ISO anyway because
-# every date this repo writes is ISO, README.md §6.2):
+# every date this repo writes is ISO):
 #
 #   <YYYY-MM-DD>_<HHhMMmSSs>-<host>-<profile>-<desktop>-<release>
 #   e.g. 2026-06-22_18h30m45s-nixos-workstation-gnome-26.11

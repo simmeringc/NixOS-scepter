@@ -18,7 +18,7 @@
 # written against noctalia-shell 4.7.7; a nixpkgs bump that breaks it fails the build
 # loudly, which is exactly the failure mode the Airlock pipeline exists to catch before
 # a switch. Rollback: drop the host flip and rebuild for stock noctalia-shell. Both this
-# file and the .patch must be git-added or the flake cannot see them (README.md §10).
+# file and the .patch must be git-added or the flake cannot see them.
 #
 # Gated behind an option and flipped by the host, the convention this repo uses for
 # every patch rather than for ordinary features: a patch is the thing most likely to

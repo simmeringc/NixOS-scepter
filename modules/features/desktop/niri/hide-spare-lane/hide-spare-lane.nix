@@ -36,7 +36,7 @@
 # one stacks with noctalia-lane-rename's patch to the same file and lands with a line
 # offset; see its header. Rollback: set this option false and rebuild for stock niri and
 # stock noctalia-shell. Both .nix and both .patch files must be git-added or the flake
-# cannot see them (README.md §10).
+# cannot see them.
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:

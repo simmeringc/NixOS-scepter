@@ -31,7 +31,7 @@ tooling exists:
    reduces to one question: **what vets a lock bump?**
 2. **Rollback is native and total.** Every rebuild is a new generation; old
    generations stay bootable until deliberately pruned (the weekly GC is
-   generation-preserving by design, README §9). "Last known good" is not a
+   generation-preserving by design). "Last known good" is not a
    feature to build; it is the boot menu. And the store is content-addressed, so
    the previous closure is still on disk, intact, verifiable.
 

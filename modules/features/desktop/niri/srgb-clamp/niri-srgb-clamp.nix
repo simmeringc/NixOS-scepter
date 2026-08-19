@@ -45,8 +45,8 @@
 
   # The born-dead-boot revive oneshot (see header). Home Manager class because it is a user
   # session concern: it needs NIRI_SOCKET, which niri exports into the systemd user
-  # environment. The osConfig read uses an `or` default for the standalone HM path
-  # (README.md §5.4), where the clamp is never on.
+  # environment. The osConfig read uses an `or` default for the standalone HM path,
+  # where the clamp is never on.
   flake.modules.homeManager.niri =
     {
       osConfig,
@@ -56,7 +56,7 @@
     }:
     let
       clampOn = osConfig.my.desktop.niri.srgbClamp.enable or false;
-      # `or` default for the standalone HM path (README.md §5.4), like clampOn.
+      # `or` default for the standalone HM path, like clampOn.
       park = osConfig.my.desktop.niri.parkingOutput or "DP-1";
 
       # Waits for niri's IPC and at least one physical output, then off/on-cycles each

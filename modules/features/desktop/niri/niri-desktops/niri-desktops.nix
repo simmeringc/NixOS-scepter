@@ -14,7 +14,7 @@
 # scans out to nothing, config.kdl parks it outside the reachable layout, and inactive
 # desktops' lanes live there, so the real monitor only ever shows the active desktop.
 #
-# plugin/ is an out-of-store symlink (README.md §6.3), so QML edits go live on the next
+# plugin/ is an out-of-store symlink, so QML edits go live on the next
 # Noctalia restart. A login oneshot jq-merges the plugin ON in plugins.json.
 #
 # Gated to niri; merges into homeManager.niri (plugin) and nixos.desktop (cmdline).
@@ -173,7 +173,7 @@
         home.packages = [ pkgs.libnotify ];
 
         # Drop-in plugin, symlinked to the working tree so plugin edits are live on the
-        # next Noctalia restart (out-of-store, README.md §6.3). Linked per FILE, not as a
+        # next Noctalia restart (out-of-store). Linked per FILE, not as a
         # directory: Noctalia persists plugin state to <pluginDir>/settings.json, so the
         # directory itself must stay a real writable dir (a dir symlink made that write
         # fail silently and the plugin lost activeDesktop/membership on every restart).

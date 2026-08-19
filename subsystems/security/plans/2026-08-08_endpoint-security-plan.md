@@ -55,7 +55,7 @@ have caught. The threat is credential and token theft through code you asked you
 package manager to run.
 
 **On the record, a local fact:** this box grants `simmeringc` passwordless
-`nixos-rebuild` (README §2, deliberate, the agent workflow depends on it). That means
+`nixos-rebuild` (deliberate: the agent workflow depends on it). That means
 user-level compromise is effectively root: malware running as the user can rebuild
 the system. Accepted trade-off, restated here so nobody mistakes any layer below for
 containment of a root attacker. The posture is prevention and recovery, not
@@ -78,8 +78,8 @@ through a git-tracked file that a human reviews before pushing.
 **DECISION PENDING, no code change yet.** Removing the rule costs a password a few
 times per session (sudo caches for five minutes) and ends unattended agent rebuilds:
 system changes become something the operator approves by typing rather than reads about
-afterward. It touches `base/users.nix`, README §2 (whose ground-truth table currently
-says the rule "must stay"), §6 conventions, §9 commands, and the Part 3 reasoning in
+afterward. It touches `base/users.nix`, the README's ground-truth table (which currently
+says the rule "must stay"), its conventions and commands, and the Part 3 reasoning in
 `2026-08-11_ingest-security-plan.md` that assumes only `nixos-rebuild` is NOPASSWD.
 Airlock is unaffected, checked: its weekly timer runs `pull`, which builds without
 switching, and `apply` and `rollback` are already interactive.

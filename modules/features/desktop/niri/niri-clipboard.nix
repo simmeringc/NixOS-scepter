@@ -25,11 +25,11 @@
 # picks the chord from the focused window so terminals and native GTK/Qt fields both work.
 # Everything else in that panel (history size, image previews, chips) stays app-managed.
 #
-# Same jq-merge contract as the clock, tray and dock (README.md §6.3): wait for Noctalia to
+# Same jq-merge contract as the clock, tray and dock: wait for Noctalia to
 # create the file, exit early when already correct, write through a temp file for atomicity,
 # give up quietly if it never appears.
 #
-# Two things stay OUT of Nix on purpose (README.md §6.3, app-managed runtime state):
+# Two things stay OUT of Nix on purpose (app-managed runtime state):
 #   1. Whether the history is captured at all (appLauncher.enableClipboardHistory). That is
 #      the feature's on switch, and a machine where it is off should stay off.
 #   2. The history database (cliphist's store under ~/.cache). That is mutable state, like
@@ -37,7 +37,7 @@
 #
 # Gated on the niri desktop, so it is inert under gnome/plasma (which have their own
 # clipboard tooling); the osConfig read uses an `or` default for the standalone Home
-# Manager path (README.md §5.4, §6), matching the other niri session modules.
+# Manager path, matching the other niri session modules.
 {
   flake.modules.homeManager.niri =
     {

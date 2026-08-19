@@ -1,7 +1,7 @@
 # 2026-08-19_display-scaling.md: one DPI for every X11 client, and who sets it
 
 _Snapshot: 2026-08-19. Status: **the mechanism is live and holds**; two of the statements
-this document inherited from `README.md` §6.4 were stale and are corrected below. Subjects:
+this document inherited from the README were stale and are corrected below. Subjects:
 `modules/features/desktop/niri/config.kdl` (the output scales) and
 `modules/features/desktop/niri/niri-xwayland.nix` (xwayland-satellite). The README keeps
 only the convention that follows from all of this._

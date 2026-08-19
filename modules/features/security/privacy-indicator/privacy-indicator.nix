@@ -6,12 +6,12 @@
 #     in state "running" (the always-on RNNoise denoise plumbing is filtered out);
 #     camera = a process holding a /dev/video* fd open. Emits one line of JSON.
 #   - the Noctalia plugin (plugin/ beside this file), out-of-store symlinked so QML edits
-#     go live on shell restart (README.md §6.3), same as niri-desktops. Main.qml polls
+#     go live on shell restart, same as niri-desktops. Main.qml polls
 #     the backend; BarWidget.qml is the dot; a detail popup opens on click.
 #   - a login oneshot enabling the plugin and pinning its bar widget, the same idempotent
 #     jq-merge shape as the niri-desktops/cheatsheet oneshots.
 #
-# Cross-layer (README.md §5.3) and gated to niri like the other Noctalia pieces.
+# Cross-layer and gated to niri like the other Noctalia pieces.
 #
 # The plugin id is `sc-privacy-dot`, prefixed on purpose, and this is the module that
 # learned why (2026-08-10). Plugin ids are a FLAT GLOBAL namespace shared with Noctalia's

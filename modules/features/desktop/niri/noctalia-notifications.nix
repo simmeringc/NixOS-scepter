@@ -8,11 +8,11 @@
 # outlived the gate by 5.5s. Notifications that pass no -t are unaffected: the daemon's
 # per-urgency defaults still apply to them.
 #
-# Same jq-merge login oneshot as noctalia-nightlight.nix (README.md §6.3): idempotent,
+# Same jq-merge login oneshot as noctalia-nightlight.nix: idempotent,
 # atomic, merge-only, retries while Noctalia creates the file, gives up quietly.
 # Noctalia watches settings.json, so the change applies live. The repo wins on every
 # login: set this here, not in Noctalia's UI. Gated on the niri desktop; the osConfig
-# read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+# read uses an `or` default for the standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

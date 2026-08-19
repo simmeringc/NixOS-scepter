@@ -1,8 +1,8 @@
 # btop: all-in-one resource monitor (CPU, memory, disks, network, processes, and GPU) in
 # one TUI. The default "dashboard" of this monitoring set.
 #
-# Uses the programs.btop Home Manager module rather than a bare package (README.md §6.3:
-# prefer a programs.* module so config is declarative and there is a place for settings).
+# Uses the programs.btop Home Manager module rather than a bare package:
+# a programs.* module keeps config declarative and gives settings a place.
 # lm-sensors is btop's temperature backend and ships in its own file beside this one.
 # (A future always-on web dashboard with history would be services.netdata, nixos class.)
 #

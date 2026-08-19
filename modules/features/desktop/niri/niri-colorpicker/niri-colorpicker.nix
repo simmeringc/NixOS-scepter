@@ -6,7 +6,7 @@
 # click picks, scroll zooms, Escape cancels, portal fallback off-niri. Plus a --pick
 # flag for the Caps+E bind in config.kdl. A hotkey pick ends on the clipboard with a
 # notification and never presents the window; the color still lands in the app's history.
-# Single-output mapping assumption (README.md §2); rebase the patch on version bumps.
+# Single-output mapping assumption; rebase the patch on version bumps.
 {
   flake.modules.homeManager.niri =
     {
@@ -16,7 +16,7 @@
       ...
     }:
     let
-      # Gate + default per README.md §5.4.
+      # Gate + default: the standalone stub osConfig defines only my.roles.
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
       # gtk4-layer-shell is linked via direct FFI in the patch (overlay-layer picker

@@ -16,7 +16,7 @@
 #
 # Same packaging as srgb-clamp/: overlay appends to niri's patch list, both compose.
 # Unconditional under the niri desktop -- rollback is reverting the commit. On a niri
-# bump, rebase this patch alongside the clamp's (README.md §2).
+# bump, rebase this patch alongside the clamp's.
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:

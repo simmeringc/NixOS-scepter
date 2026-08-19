@@ -8,9 +8,9 @@
 # gnome-dconf.nix; the background is a separate concern, hence a separate file.
 #
 # osConfig.my.desktop.wallpaper uses an `or null` fallback: the standalone Home Manager path
-# (README.md §5.4) injects an osConfig stub carrying only my.roles, so a bare read would throw
+# injects an osConfig stub carrying only my.roles, so a bare read would throw
 # "attribute missing". null there means "set no wallpaper" (standalone targets a non-NixOS,
-# non-GNOME host), and the mkIf drops the block entirely. See the convention in README.md §6.
+# non-GNOME host), and the mkIf drops the block entirely.
 {
   flake.modules.homeManager.gnome =
     { osConfig, lib, ... }:

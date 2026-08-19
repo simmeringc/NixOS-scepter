@@ -9,7 +9,7 @@
 # dolphin/ removes Dolphin completely and leaves the next candidate untouched.
 #
 # A candidate is a bare .nix until it ships data files, and then it is a folder holding the
-# module plus that data (README.md §6.2). This one crossed that line when the Places sidebar
+# module plus that data. This one crossed that line when the Places sidebar
 # arrived as user-places.xbel, so `dolphin.nix` became `dolphin/`. The browsers/ shape
 # (firefox.nix beside chrome.nix) is still what the slot looks like from above; a candidate
 # is just allowed to be a directory. What must NOT happen is a data file loose in

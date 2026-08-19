@@ -8,7 +8,7 @@
 #
 # Gated to niri: GNOME and KDE theme their own GTK apps (gnome-dconf.nix / plasma-config.nix),
 # so applying this everywhere would fight them. The osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4), same as the other session-gated modules.
+# standalone Home Manager path, same as the other session-gated modules.
 {
   flake.modules.homeManager.gtk =
     {

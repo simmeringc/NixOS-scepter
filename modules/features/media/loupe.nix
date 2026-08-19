@@ -6,10 +6,10 @@
 #
 # Chosen over imv/swayimg for format coverage: its glycin decoders read AVIF, HEIF, and
 # JPEG XL, which the alternatives leave to GIMP. GTK4, so it scales correctly on the
-# fractional-scaled outputs (README.md §6.4).
+# fractional-scaled outputs.
 #
-# Package only; there is no programs.loupe HM module and view state is app-managed
-# (README.md §6.3). Gated on the graphical role like vlc; reads it via osConfig. See
+# Package only; there is no programs.loupe HM module and view state is app-managed.
+# Gated on the graphical role like vlc; reads it via osConfig. See
 # modules/features/profiles/profiles.nix.
 {
   flake.modules.homeManager.loupe =

@@ -26,7 +26,7 @@
 #      the weather card labels itself with, and it has to match the seeded cache name or the
 #      mismatch is itself a reason to geocode.
 #   3. Auto-locate is pinned OFF in the same script, by a jq MERGE into the app-managed
-#      settings.json (README.md §6.3), since no IPC verb reaches it. Left on, it would GET
+#      settings.json, since no IPC verb reaches it. Left on, it would GET
 #      api.noctalia.dev/geolocate every 30 minutes and assign the IP-derived city back over
 #      the declared one. Pinning it is what makes these coordinates authoritative rather than
 #      a default that a UI toggle can retire.
@@ -48,7 +48,7 @@
 #
 # The repo wins on every login: set the city here, not in Noctalia's Settings > Region panel,
 # because a UI change is reasserted at the next login. Gated on the niri desktop; the osConfig
-# reads use `or` defaults for the standalone Home Manager path (README.md §5.4).
+# reads use `or` defaults for the standalone Home Manager path.
 {
   flake.modules.nixos.desktop =
     { lib, ... }:

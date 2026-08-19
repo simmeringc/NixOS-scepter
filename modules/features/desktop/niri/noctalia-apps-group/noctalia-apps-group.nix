@@ -16,7 +16,7 @@
 # - `state/order.json` in this feature directory holds the group's left-to-right
 #   order. ~/.config/noctalia/apps-group is an out-of-store symlink to state/, so the
 #   capture below writes straight into the working tree: version controlled,
-#   diffable, transportable (README.md §6.3). The DIRECTORY is linked, not the file,
+#   diffable, transportable. The DIRECTORY is linked, not the file,
 #   so a temp-file-and-rename write lands in the repo instead of severing a file
 #   symlink. It travels honestly — widget ids, no monitors or pixels — and like a
 #   tray drag it exists only on this disk until committed.
@@ -47,11 +47,11 @@
 # somewhere in the right cluster) so it reads whole on its own; this module owns
 # POSITION and ORDER, and runs After all of them plus the bar-order tail pin so the
 # run lands in a settled cluster. Same jq-merge contract as the dock, clock, and
-# bar-order (README.md §6.3): wait for the file, exit early when correct, write
+# bar-order: wait for the file, exit early when correct, write
 # through a temp file, give up quietly if Noctalia never creates it.
 #
 # Gated on the niri desktop; the osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4).
+# standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

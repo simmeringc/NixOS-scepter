@@ -3,7 +3,7 @@
 # Why /etc/xdg rather than Home Manager's xdg.mimeApps: ~/.config/mimeapps.list is a file
 # apps rewrite live (Thunderbird and Firefox each append their own handlers there when you
 # click "make default"), so owning it would turn it into a read-only symlink and silently
-# break those writes (README.md §6.3). The XDG mime-apps spec searches $XDG_CONFIG_HOME
+# break those writes. The XDG mime-apps spec searches $XDG_CONFIG_HOME
 # first and $XDG_CONFIG_DIRS second, so a default declared here applies only to types the
 # user file does not mention: policy is pinned and reproducible, the live file stays
 # writable, and an explicit "Open With -> Always" still wins. Same escape hatch as

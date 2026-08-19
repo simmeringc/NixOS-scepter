@@ -1,5 +1,5 @@
 # Store and dotfile integrity (endpoint security plan Part 1, Layer 2 / Phase 1).
-# Two complementary tripwires, cross-layer per README.md §5.3:
+# Two complementary tripwires, cross-layer (a NixOS half and a Home Manager half):
 #
 #   nixos: a weekly `nix-store --verify --check-contents` timer. It re-hashes every
 #     /nix/store path against the Nix database and reports any whose contents no longer
@@ -63,7 +63,7 @@
     }:
     let
       # Only meaningful with a graphical session for the notification. Reads the system
-      # toggle with the standard `or false` polarity (README.md §5.4): every security
+      # toggle with the standard `or false` polarity: every security
       # feature is opt-in on the standalone path, this one included. (It briefly
       # defaulted on there; superseded for consistency, flip it explicitly if a
       # non-NixOS machine wants the drift check.) my.roles needs no `or`: the stub

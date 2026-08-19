@@ -6,7 +6,7 @@
 # (bar.widgets.<section>[] entry with id "Clock"), and the `bar` IPC target exposes only
 # show/hide/position/displayMode — no verb reaches widget settings. So, like the dock
 # (noctalia-dock.nix) and the night light (noctalia-nightlight.nix), the reproducible path is a jq
-# MERGE into Noctalia's app-managed settings.json (README.md §6.3): preserve every other
+# MERGE into Noctalia's app-managed settings.json: preserve every other
 # key, write atomically. Noctalia watches the file and applies the change live; worst case
 # it lands on the next shell start.
 #
@@ -20,7 +20,7 @@
 #
 # The repo wins on every login: change the format here, not in Noctalia's Clock Settings
 # panel, because a UI edit is reasserted at the next login. Gated on the niri desktop; the
-# osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+# osConfig read uses an `or` default for the standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

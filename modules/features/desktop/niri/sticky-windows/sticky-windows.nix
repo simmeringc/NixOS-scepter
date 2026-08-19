@@ -20,7 +20,7 @@
 # workspace by ID; see the daemon's docstring for why an index would be actively wrong on
 # this host.
 #
-# Cross-layer (README.md §5.3): options are nixos-class so the host declares them in one
+# Cross-layer: options are nixos-class so the host declares them in one
 # place, the service is homeManager-class because it is a per-session user daemon that
 # needs NIRI_SOCKET. It needs no privileges at all beyond the session's own.
 #

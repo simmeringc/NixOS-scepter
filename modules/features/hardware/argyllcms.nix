@@ -3,7 +3,7 @@
 #
 # The CLI (spotread, dispcal, dispread, colprof) is a user tool, so it lands in
 # Home Manager. There is no programs.argyllcms module; package-only is the
-# starting scaffold (README.md §6.3). Do not load videoLUTs from this tool:
+# starting scaffold. Do not load videoLUTs from this tool:
 # color correction for this host lives in niri when the sRGB clamp is on.
 #
 # USB access is a system udev rule, not Argyll's shipped 55-Argyll.rules. Putting
@@ -71,7 +71,7 @@
     }:
     {
       # `or false` keeps the standalone homeConfigurations output evaluating
-      # (README.md §5.4: that stub osConfig only defines my.roles).
+      # (that stub osConfig only defines my.roles).
       config = lib.mkIf (osConfig.my.hardware.argyllcms.enable or false) {
         # python3 rides along because the capture and analysis scripts in
         # subsystems/color-management/tools/ are the only way this meter gets

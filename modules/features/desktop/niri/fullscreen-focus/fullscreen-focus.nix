@@ -35,7 +35,7 @@
 # See fullscreen-focus.py for the mechanism and subsystems/window-management/2026-08-13_gaming-keybind-isolation.md for
 # the evidence behind the design.
 #
-# Cross-layer (README.md §5.3): the options are nixos-class so the host sets them in one
+# Cross-layer: the options are nixos-class so the host sets them in one
 # place, the daemon is homeManager-class because it is a per-session user service that needs
 # NIRI_SOCKET and drives `systemctl --user`. It needs no privileges beyond the session's own.
 {
@@ -235,7 +235,7 @@
       };
 
       # The user-facing path, not the repo file: it is an out-of-store symlink to the
-      # working tree (README.md §6.3), so reading through it always sees live edits.
+      # working tree, so reading through it always sees live edits.
       niriConfig = "${config.home.homeDirectory}/.config/niri/config.kdl";
 
       args = lib.concatStringsSep " " (

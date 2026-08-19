@@ -9,7 +9,7 @@
 # one that half-runs under nix-ld, dev/nix-ld.nix); JAVA_HOME and PATH cover the
 # apps' own java lookups; _JAVA_AWT_WM_NONREPARENTING avoids the Swing gray
 # window on tiling WMs. nixos class beside the options.nix toggle; HM tool files
-# read it via osConfig with an `or ""` default (README.md §5.4).
+# read it via osConfig with an `or ""` default.
 {
   flake.modules.nixos.trading =
     {

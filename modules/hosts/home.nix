@@ -8,7 +8,7 @@
 #
 # This is an ADDITIONAL door to the same modules. On the nixos host they are still applied
 # the integrated way (mkHost wires them into home-manager.users.simmeringc), so this output
-# changes nothing about `nixos-rebuild`. See README.md §5.4.
+# changes nothing about `nixos-rebuild`.
 #
 # Roles: HM features gate on osConfig.my.roles.* (the system config), which only exists when
 # HM runs as a NixOS module. Standalone there is no system, so we inject a stub osConfig via

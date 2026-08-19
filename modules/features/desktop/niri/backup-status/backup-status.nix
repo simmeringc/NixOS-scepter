@@ -10,7 +10,7 @@
 #
 # Packaging mirrors niri-desktops/niri-desktops.nix exactly: authored config we
 # iterate on, so per-FILE out-of-store symlinks into a real plugin dir (Noctalia must
-# be able to write settings.json beside them; README.md §6.3), edits live on the next
+# be able to write settings.json beside them), edits live on the next
 # shell restart. Enable + bar PRESENCE via the same jq-merge login oneshot as the
 # cheatsheet and desktops plugins: idempotent, atomic, merge-only. This module no
 # longer pins a position: the widget pinned right[0] until 2026-08-18, when it joined
@@ -19,7 +19,7 @@
 # somewhere in the right cluster, exactly once.
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri.
-# The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
+# The osConfig read uses an `or` default for the standalone Home Manager path.
 #
 # The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
 # Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id

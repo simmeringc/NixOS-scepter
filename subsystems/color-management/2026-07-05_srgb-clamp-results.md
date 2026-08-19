@@ -324,7 +324,7 @@ In rough priority order:
 
 | File | Role |
 |------|------|
-| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **ON as of 2026-08-17 (§16.4).** (Foldered into `srgb-clamp/` beside its patch per README §6.2.) |
+| `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.nix` | Module: `my.desktop.niri.srgbClamp.enable` + overlay that patches the `niri` attribute. Header documents phases + rollback. **ON as of 2026-08-17 (§16.4).** (Foldered into `srgb-clamp/` beside its patch.) |
 | `modules/features/desktop/niri/srgb-clamp/niri-srgb-clamp.patch` | The source patch to niri 26.04 `src/backend/tty.rs`: `CtmProps` + `LutProps`, programs DEGAMMA → CTM → REGAMMA at surface build, re-applies on VT-switch. **Carries the measured-primary matrix since 2026-08-17; the §10 constants are superseded (§16.4).** |
 | `modules/hosts/nixos.nix` | Host flip. **Set to `true`** as of 2026-08-17. |
 | `modules/features/dev/shell/ghostty.nix` | Previously baked the same matrix into Ghostty's palette (app-level proof). **Reverted to stock Afterglow** and not revisited: the compositor-level clamp covers every surface, so the app-level copy has no reason to come back. |

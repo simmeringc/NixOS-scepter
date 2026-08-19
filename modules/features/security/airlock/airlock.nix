@@ -5,7 +5,7 @@
 # scan, a headless-Claude triage pass, per-input quarantine clocks enforced at apply,
 # and fwupd firmware as a second door that never shares the apply button.
 #
-# Three pieces, one concern (folder per README.md §6.2):
+# Three pieces, one concern, foldered together:
 #   - airlock.sh, the CLI (beside this file): owns the whole pipeline; the GUI is a
 #     face, not a brain. Installed SYSTEM-wide like privacy-status, because the
 #     Noctalia bar (a systemd user service) resolves /run/current-system/sw/bin.
@@ -210,7 +210,7 @@
       ...
     }:
     let
-      # Standard `or false` polarity for the standalone HM path (README.md §5.4).
+      # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.security.airlock.enable or false) && osConfig.my.roles.cli;
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
       onGraphical = osConfig.my.roles.graphical;
@@ -329,7 +329,7 @@
           (lib.mkIf onGraphical {
             # Airlock: a standalone Quickshell window over the suite's data
             # plane (`airlock overview/events --json`), launched by `airlock gui` or the
-            # desktop entry. Whole-dir out-of-store symlink (README.md §6.3): unlike the
+            # desktop entry. Whole-dir out-of-store symlink: unlike the
             # Noctalia plugin dir below, nothing writes into a quickshell config dir, so
             # per-file links buy nothing. QML edits go live on next launch, no rebuild.
             home.packages = [ pkgs.quickshell ];
@@ -348,7 +348,7 @@
           })
 
           (lib.mkIf onNiri {
-            # U4, the GUI: per-FILE out-of-store symlinks (README.md §6.3; the plugin dir
+            # U4, the GUI: per-FILE out-of-store symlinks (the plugin dir
             # must stay writable for Noctalia's settings.json), edits live on shell restart.
             xdg.configFile."noctalia/plugins/sc-airlock/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

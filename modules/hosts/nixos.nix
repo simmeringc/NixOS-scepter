@@ -1,7 +1,7 @@
 # Host: nixos (this machine). Thin composer built through flake.lib.mkHost: it declares
 # the hardware scan, the profile, and which host-specific my.* options to flip. All the
 # cross-host wiring (Home Manager integration, importing the module tree) lives in
-# modules/hosts/mkHost.nix. See README.md §10.
+# modules/hosts/mkHost.nix.
 #
 # Named `nixos.nix` (not default.nix): in the dendritic convention `default.nix` and
 # `flake.nix` are entry points and are not treated as modules. This file is a module.
@@ -334,7 +334,7 @@
         # resolves finer than the MX Master, so without these declarations libinput takes both
         # for 1000 DPI and the Terra Pro's extra counts read as a permanently faster pointer.
         # Only the RATIO between the two matters, so a wrong absolute pair still feels right.
-        # Re-measure (README.md §9) whenever either mouse's own DPI changes. See
+        # Re-measure whenever either mouse's own DPI changes. See
         # input/mouse-dpi/mouse-dpi.nix.
         my.input.mouseDpi = {
           enable = true;

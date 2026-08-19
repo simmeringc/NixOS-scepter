@@ -1,7 +1,7 @@
 # 2026-08-19_direnv-gc-roots.md: what keeps a pinned toolchain alive
 
 _Snapshot: 2026-08-19. Status: **describes live behaviour**, unchanged since the practice
-started. Moved out of `README.md` §6.5, which keeps the convention (a project we own pins its
+started. Moved out of the README, which keeps the convention (a project we own pins its
 own toolchain) and no longer carries the mechanics. Touches `services/restic.nix` for the
 backup interaction and `base/nix.nix` for the weekly GC._
 

@@ -1,5 +1,5 @@
 # Persistence monitoring (endpoint security plan Part 1, Layer 4 / Phase 4): the
-# Objective-See BlockBlock + KnockKnock ports, one concern with two faces (§6.2).
+# Objective-See BlockBlock + KnockKnock ports, one concern with two faces.
 # homeManager, because the surfaces and the alerts are user-level.
 #
 #   Instant alerts (BlockBlock): systemd.user.path units watch the user persistence
@@ -35,7 +35,7 @@
       ...
     }:
     let
-      # No `or` on my.roles: the standalone stub always carries it (README.md §5.4).
+      # No `or` on my.roles: the standalone stub always carries it.
       enabled = (osConfig.my.security.persistence.enable or false) && osConfig.my.roles.cli;
 
       # User persistence surfaces to watch LIVE (instant alerts). Deliberately ONLY the

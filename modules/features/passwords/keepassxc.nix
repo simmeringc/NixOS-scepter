@@ -1,6 +1,6 @@
 # KeePassXC password manager (user app). Package only: the password database is a local
 # .kdbx file the user creates and drops into a Syncthing-synced folder
-# (network/syncthing.nix), not anything Nix manages (README.md §6.3). Installed now
+# (network/syncthing.nix), not anything Nix manages. Installed now
 # as the planned migration target away from Bitwarden.
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
 {

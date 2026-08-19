@@ -4,7 +4,7 @@
 # file plays what this fetches. For login-gated content (some Twitter/X posts), pass
 # --cookies-from-browser <browser> ad hoc; no credentials live in this config.
 #
-# Via the programs.yt-dlp HM module (README.md §6.3), which renders settings into
+# Via the programs.yt-dlp HM module, which renders settings into
 # ~/.config/yt-dlp/config. Format and output template stay at yt-dlp's defaults
 # (best quality, "%(title)s [%(id)s].%(ext)s").
 #

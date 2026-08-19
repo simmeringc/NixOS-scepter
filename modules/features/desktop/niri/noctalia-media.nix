@@ -27,12 +27,12 @@
 # widget's settings and declines to move it, this one moves a widget and declines to declare
 # its settings. A bar with no MediaMini is nothing to do rather than something to create.
 #
-# Same jq-merge contract as the clock, tray and dock (README.md §6.3): wait for Noctalia to
+# Same jq-merge contract as the clock, tray and dock: wait for Noctalia to
 # create the file, exit early when already correct, write through a temp file for atomicity,
 # give up quietly if it never appears. The repo wins on every login, so move this widget here
 # rather than by dragging it in Noctalia's Bar settings, because a drag is reasserted at the
 # next login. Gated on the niri desktop; the osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4).
+# standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

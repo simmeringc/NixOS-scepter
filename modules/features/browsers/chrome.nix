@@ -1,5 +1,5 @@
 # Google Chrome (official, proprietary) + the Bitwarden extension. Cross-layer feature in
-# one file (README.md §5.3): the user-level half installs the browser; the system-level
+# one file: the user-level half installs the browser; the system-level
 # half force-installs the extension.
 #
 # Why the split: Google Chrome on Linux loads extensions only from a system-managed
@@ -15,8 +15,8 @@
 # Gated on the graphical role, both halves: HM reads osConfig.my.roles.graphical, NixOS
 # reads config.my.roles.graphical. See profiles/profiles.nix.
 {
-  # User: the browser itself. Prefer the programs.* module over a bare package (README.md
-  # §6.3); it provides the package and writes Chrome's config. extensions is intentionally
+  # User: the browser itself. Prefer the programs.* module over a bare package;
+  # it provides the package and writes Chrome's config. extensions is intentionally
   # not set here (unusable on Linux, see header); the extension comes from the policy below.
   flake.modules.homeManager.chrome =
     { osConfig, lib, ... }:

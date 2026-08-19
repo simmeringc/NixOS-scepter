@@ -125,8 +125,7 @@ Playback is `pw-play` (already on PATH from PipeWire). Do not add a second audio
 App-managed cache in `~/.local/share/adjutant/models/`, fetched once by `adjutant voice
 install`. This follows the voxtype precedent exactly (`ai/voxtype/voxtype.nix` does the same
 for Parakeet) and for the same reason: a `fetchurl` of a 686 MB model is a reproducible closure
-nobody wants, plus a hash to maintain forever. Voice model files are cache, not config
-(README.md §6.3).
+nobody wants, plus a hash to maintain forever. Voice model files are cache, not config.
 
 ---
 
@@ -290,7 +289,7 @@ property worth designing for.
 This is the feature originally asked for, and it is the cheapest thing in the document. Hooks
 can be declared in the **system managed-settings policy file**, which this repo already owns
 at `/etc/claude-code/managed-settings.json` (`ai/claude/claude-code.nix`). So the wiring is
-pure Nix and does not touch the app-managed `~/.claude/settings.json` (README §6.3).
+pure Nix and does not touch the app-managed `~/.claude/settings.json`.
 
 Verified against the current hooks reference:
 
@@ -363,7 +362,7 @@ took the time to build that dot. Ship it behind
 
 ## 6. The Nix shape
 
-Folder per README §6.2 (module and its data files together):
+Foldered together (module and its data files):
 
 ```
 modules/features/ai/adjutant/
@@ -393,7 +392,7 @@ Options under `my.ai.adjutant.*`, in the `my.*` namespace, gated on roles:
 | `hooks.enable` | true | the managed-settings contributions |
 | `wakeWord.enable` | **false** | §5, a deliberate posture decision |
 
-Cross-layer feature (README §5.3): `flake.modules.nixos.adjutant` owns the managed-settings
+Cross-layer feature: `flake.modules.nixos.adjutant` owns the managed-settings
 hook contributions, `flake.modules.homeManager.adjutant` owns the daemon, the QML surfaces,
 and the desktop entry. The CLI installs **system-wide**, like `airlock` and `privacy-status`,
 because the Noctalia bar is a user service that resolves `/run/current-system/sw/bin`.

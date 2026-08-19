@@ -24,7 +24,7 @@
 # themselves) diverges silently. This module pins the two knobs that keep the
 # ratios collapsed to one height.
 #
-# Same jq-merge contract as the dock, clock, and bar-order (README.md §6.3): wait
+# Same jq-merge contract as the dock, clock, and bar-order: wait
 # for Noctalia to create the file, exit early when already correct, write through a
 # temp file for atomicity, give up quietly if it never appears. The Workspace
 # entry's OTHER settings are carried across untouched; a bar without a Workspace
@@ -32,7 +32,7 @@
 # every login: change density here, not in Noctalia's Bar settings.
 #
 # Gated on the niri desktop; the osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4).
+# standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

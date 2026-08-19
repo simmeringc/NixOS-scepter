@@ -20,7 +20,7 @@
 # Enable + bar presence (concern 2): the plugin's ON state lives in ~/.config/noctalia/plugins.json
 # and its bar widget lives in settings.json, both app-managed files Noctalia rewrites. Rather than
 # leave those as a manual "enable it once in the GUI" step, we drive them from the repo the same way
-# noctalia-nightlight.nix drives the night light (README.md §6.3): a jq MERGE into each file, run by a
+# noctalia-nightlight.nix drives the night light: a jq MERGE into each file, run by a
 # login oneshot bound to noctalia-shell. It (1) sets the plugin enabled in plugins.json and (2)
 # ensures the bar widget exists in the right cluster exactly once and appears nowhere else.
 # Idempotent (skips when already correct, so it never clobbers plugin color tweaks made in the GUI),
@@ -39,7 +39,7 @@
 # capsule height, radiusL), so it matches the Launcher pill by construction, just a keyboard glyph.
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri. The
-# osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4, §6).
+# osConfig read uses an `or` default for the standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

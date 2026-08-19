@@ -1,5 +1,5 @@
 # Bitwarden password manager (user app): desktop vault app + the `bw` CLI. Vault,
-# login, and settings are app-managed; nothing secret touches Nix (README.md §6.3).
+# login, and settings are app-managed; nothing secret touches Nix.
 # Autofill and passkeys live in the browser extension (force-installed by chrome.nix),
 # not here: the desktop app adds vault management outside the browser and the CLI adds
 # scripted vault access. Installed as the current daily driver; keepassxc.nix remains
@@ -54,7 +54,7 @@
       };
     };
 
-  # Cross-layer companion (README.md §5.3): bitwarden-desktop pins an Electron that
+  # Cross-layer companion: bitwarden-desktop pins an Electron that
   # nixpkgs has marked insecure (EOL upstream), so evaluation fails without an explicit
   # permit. Deliberate trade-off, accepted: the vault is end-to-end encrypted and the app
   # renders no arbitrary web content, and nixpkgs itself ships the package against this

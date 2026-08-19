@@ -25,12 +25,12 @@
 # same call noctalia-clock.nix makes: this module declares how the tray behaves and where it
 # goes, not whether the user has one.
 #
-# Same jq-merge contract as the clock and dock (README.md §6.3): wait for Noctalia to create
+# Same jq-merge contract as the clock and dock: wait for Noctalia to create
 # the file, exit early when already correct, write through a temp file for atomicity, give
 # up quietly if it never appears. The repo wins on every login, so change the tray here
 # rather than in Noctalia's Tray settings or by dragging it, because either is reasserted at
 # the next login. Gated on the niri desktop; the osConfig read uses an `or` default for the
-# standalone Home Manager path (README.md §5.4).
+# standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
     {

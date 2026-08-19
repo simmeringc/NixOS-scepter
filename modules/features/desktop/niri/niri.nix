@@ -30,7 +30,7 @@
     {
       # Noctalia color scheme, declared here (not in the desktop-neutral options.nix) because
       # it is Noctalia-specific: only the niri session consumes it. niri-session.nix pushes this
-      # into Noctalia over IPC on each login, so the repo wins over the GUI (README.md §6.3),
+      # into Noctalia over IPC on each login, so the repo wins over the GUI,
       # the same pattern as my.desktop.wallpaper. Most values are the predefined schemes that ship
       # in the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
       # Catppuccin-Blue and Gunmetal are custom schemes this repo ships (noctalia-colorschemes.nix):

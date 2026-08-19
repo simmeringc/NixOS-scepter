@@ -1,6 +1,6 @@
 # Supply-chain hygiene (endpoint security plan Part 1, Layer 5 / Phase 2).
 # Aimed at the documented threat: malicious packages you asked a package manager to run.
-# Cross-layer per README.md §5.3:
+# Cross-layer (a NixOS module and a Home Manager module in one file):
 #
 #   nixos: pin the binary-cache trust anchor. Trusting a cache key means accepting any
 #     code it signs into the system closure, forever, so the anchor is kept minimal and
@@ -50,7 +50,7 @@
       ...
     }:
     let
-      # No `or` on my.roles: the standalone stub always carries it (README.md §5.4).
+      # No `or` on my.roles: the standalone stub always carries it.
       enabled = (osConfig.my.security.supplyChain.enable or false) && osConfig.my.roles.cli;
     in
     {

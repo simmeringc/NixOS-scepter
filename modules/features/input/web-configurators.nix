@@ -13,7 +13,7 @@
 # changes no device setting, because those settings persist in the device's own firmware
 # rather than being applied by software at login.
 #
-# Cross-layer feature in one file (README.md §5.3): the system half declares the option so the
+# Cross-layer feature in one file: the system half declares the option so the
 # host can set it beside its other hardware facts, and the user half writes the desktop entries,
 # which are user-owned files Home Manager must place.
 {

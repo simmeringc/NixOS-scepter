@@ -11,7 +11,7 @@ _Snapshot: 2026-06-22._
 ## How editing applies (no rebuild)
 
 `config.kdl` is linked as an out-of-store symlink straight to the repo working-tree file
-(`README.md` §6.3), and niri **hot-reloads** it on save. So the loop is:
+(authored config we iterate on), and niri **hot-reloads** it on save. So the loop is:
 
 1. Edit `modules/features/desktop/niri/config.kdl`.
 2. `niri validate -c modules/features/desktop/niri/config.kdl` (catches bad option names).
@@ -142,7 +142,7 @@ layout {
 Move the chosen `layout {}` block into `config.kdl` for real, `niri validate`, commit, and
 push. If a setting turns out to be host-specific later (a second machine wants different
 gaps or widths), that is a signal to lift it into a `my.desktop.*` option rather than
-hard-coding it in the shared `config.kdl`; see the options pattern in `README.md` §5.2.
+hard-coding it in the shared `config.kdl`; see the options pattern the README describes.
 
 ## References
 

@@ -1,7 +1,7 @@
 # Thunderbird mail and calendar client (user app): the FOSS consolidation point for
 # mail and calendars. Account *structure* (addresses, servers, calendar URLs) is
 # declared here via Home Manager's accounts.* namespace; OAuth tokens and all live
-# state stay app-managed inside the Thunderbird profile (README.md §6.3: secrets
+# state stay app-managed inside the Thunderbird profile (secrets
 # never in Nix). A future Fastmail account is a second accounts.email.accounts
 # entry with flavor = "fastmail.com". Stock look on purpose: a Catppuccin theme was
 # tried and reverted (see git history for the policy force_installed pattern, which

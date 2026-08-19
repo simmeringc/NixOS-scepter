@@ -51,7 +51,7 @@
 # middle-click command), so this reorders and never rewrites. A widget that is missing
 # entirely is created as a bare id: the run is declared, so all eight exist after this runs.
 #
-# Same jq-merge contract as the dock, night light, and clock (README.md §6.3): wait for
+# Same jq-merge contract as the dock, night light, and clock: wait for
 # Noctalia to create the file, exit early when already correct, write through a temp file
 # for atomicity, give up quietly if it never appears. Ordered after the other services
 # that write bar.widgets so the tail settles last and their right[0] pins still hold.
@@ -59,7 +59,7 @@
 # The repo wins on every login: change the order here, not by dragging widgets in
 # Noctalia's Bar settings, because a UI edit is reasserted at the next login. Gated on the
 # niri desktop; the osConfig read uses an `or` default for the standalone Home Manager
-# path (README.md §5.4).
+# path.
 {
   flake.modules.homeManager.niri =
     {

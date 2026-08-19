@@ -80,7 +80,7 @@
 
         # services.sunshine.settings and .applications stay unset: setting either renders a
         # read-only config file and locks the web UI out of the encoder, bitrate and display
-        # pick. App-managed state per README.md §6.3.
+        # pick. App-managed state, left to the app.
         #
         # LANDMINE, twice over, and both fixes are manual first-run steps in the runbook.
         # Sunshine auto-picks BOTH the captured output and the render GPU by enumerating and

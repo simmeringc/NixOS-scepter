@@ -12,7 +12,7 @@
 # Overlay-with-patch, same shape as noctalia-lane-rename.nix. Written against
 # noctalia-shell 4.7.7; a bump that breaks it fails the build loudly. Rollback:
 # drop the host flip and rebuild for stock noctalia-shell. Both this file and the
-# .patch must be git-added or the flake cannot see them (README.md §10).
+# .patch must be git-added or the flake cannot see them.
 {
   flake.modules.nixos.desktop =
     { config, lib, ... }:

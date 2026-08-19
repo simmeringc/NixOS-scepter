@@ -11,7 +11,7 @@
 # udev rules. The NixOS module wires all of that and installs the GUI (input-remapper-gtk).
 #
 # The mappings ("presets") are app-managed mutable state under ~/.config/input-remapper-2,
-# created and edited live in the GUI, so per README.md §6.3 we declare only the
+# created and edited live in the GUI, so we declare only the
 # service/package here and leave the presets to the app. If a preset is worth pinning later,
 # port it to a declarative remapper (keyd/xremap).
 #

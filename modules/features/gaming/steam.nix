@@ -1,4 +1,4 @@
-# Steam, via the programs.steam NixOS module (prefer-a-module, README.md §6.3). This is
+# Steam, via the programs.steam NixOS module (a programs.* module beats a bare package). This is
 # nixos class, not Home Manager, because Steam genuinely needs the system layer: the
 # module enables 32-bit graphics (hardware.graphics.enable32Bit, which nvidia.nix's
 # driver picks up for 32-bit Vulkan/GL), installs gamepad udev rules, and runs the

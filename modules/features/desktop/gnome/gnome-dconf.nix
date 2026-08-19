@@ -14,11 +14,11 @@
 # and idle via desktop/kde/plasma-config.nix). Switching the host to plasma leaves these inert;
 # switching back to GNOME re-asserts them on the next activation.
 #
-# osConfig reads use `or` defaults: in the standalone Home Manager path (README.md §5.4) the
+# osConfig reads use `or` defaults: in the standalone Home Manager path the
 # injected osConfig stub carries only my.roles, not my.desktop / my.power, so a bare
 # osConfig.my.desktop.environment would throw "attribute missing" and break the
 # homeConfigurations output. Defaulting keeps standalone evaluating (desktop assumed GNOME,
-# idle policy off unless a NixOS host opts in). See the convention note in README.md §6.
+# idle policy off unless a NixOS host opts in).
 #
 # Per-monitor display scale (e.g. 150% on a 4K panel) is deliberately NOT set here: it is
 # hardware-specific and GNOME stores it in ~/.config/monitors.xml, which stays runtime state.

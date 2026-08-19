@@ -9,7 +9,7 @@
 > §13 (the turn-off) and §14 (the colorimeter restart). The math in §8 and the panel data in
 > §1 remain the reference and are unchanged.
 > Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;
-> LG "HDR 4K" wide-gamut panel on DP-3). See README.md §2 for the machine.
+> LG "HDR 4K" wide-gamut panel on DP-3).
 
 ## TL;DR
 

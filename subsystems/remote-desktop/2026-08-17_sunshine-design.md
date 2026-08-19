@@ -80,7 +80,7 @@ Sunshine's avahi client finding no daemon, not a fault in the stream.
 **Settings left app-managed.** `services.sunshine.settings` and `.applications` are both
 unset on purpose. Setting either one renders a read-only config file and disables
 configuration from the web UI, which is where the encoder, the bitrate and the display pick
-actually live. That is app-managed state under README §6.3, so it stays in
+actually live. That is app-managed state, so it stays in
 `~/.config/sunshine`. The consequence is that the display pick is a manual first-run step
 rather than a declared one. See the landmine below.
 

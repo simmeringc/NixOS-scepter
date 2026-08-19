@@ -3,7 +3,7 @@
 # process that made them and can prompt/allow/deny per app. Here it runs as VISIBILITY,
 # not enforcement (Layer 3 principle): Linux has no app identity, so an allowed binary
 # is an open proxy; the value is seeing the surprise phone-home, not building a boundary.
-# Cross-layer per README.md §5.3: the daemon is system, the UI is a user service.
+# Cross-layer: the daemon is system, the UI is a user service.
 #
 # Fail-OPEN on purpose (DefaultAction = allow), with one load-bearing subtlety: while a
 # GUI is connected the daemon ADOPTS THE GUI'S default action, so the value set below
@@ -35,7 +35,7 @@
       # daemon's journal by an order of magnitude, which on a host running an execve
       # flight recorder costs real evidence retention. The value is only ever "when this
       # rule was declared", so a fixed RFC3339 stamp is the honest answer; the daemon
-      # requires the field, it is not history kept in the config (README.md §6.1).
+      # requires the field, it is not history kept in the config.
       declaredAt = "2026-08-11T00:00:00Z";
     in
     {
@@ -156,7 +156,7 @@
           # open, and prompts that time out unanswered become blocks. Pin the GUI to allow
           # (ACTION_ALLOW_IDX = 1). Only this key is pinned: the rest of settings.conf is
           # app-managed state (window geometry, column widths), so rewrite in place rather
-          # than owning the file (README.md §6.3).
+          # than owning the file.
           conf="''${XDG_CONFIG_HOME:-$HOME/.config}/opensnitch/settings.conf"
           mkdir -p "$(dirname "$conf")"
           [ -e "$conf" ] || : > "$conf"

@@ -8,7 +8,7 @@
 # below is the second half of that safety net.
 #
 # config.kdl is an out-of-store symlink to the working tree so niri hot-reloads edits with
-# no rebuild (README.md §6.3). Validate with `niri validate`.
+# no rebuild. Validate with `niri validate`.
 #
 # Noctalia's own wallpaper and color scheme are app-managed runtime state, so the repo
 # asserts them over IPC on every login. THE REPO WINS: change them via my.desktop.wallpaper
@@ -25,7 +25,7 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
-      # null in the standalone HM path (the stub osConfig carries only my.roles, README.md §6);
+      # null in the standalone HM path (the stub osConfig carries only my.roles);
       # then the swaybg service is dropped, matching gnome-background.nix's null handling.
       wallpaper = osConfig.my.desktop.wallpaper or null;
       colorScheme = osConfig.my.desktop.niri.colorScheme or "Noctalia-default";
