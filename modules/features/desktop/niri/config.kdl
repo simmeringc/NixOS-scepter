@@ -221,8 +221,10 @@ binds {
     // allow-inhibiting=false so a client holding a shortcut grab (a VM, a remote desktop)
     // cannot take the chord back. What this does NOT cover is a FULLSCREEN window:
     // fullscreen-focus swaps niri onto a cut-down bind set, this bind is not in it, and
-    // the chord reaches the app again. That is why dev/shell/ghostty.nix keeps its own
-    // ctrl+alt+shift+super+z=ignore as the backstop for a fullscreen terminal.
+    // the chord reaches the app again. Accepted, not patched: that set is meant to stay
+    // small, and the watcher is stopped in fullscreen anyway, so the chord does no
+    // dictation there either. A per-app copy of this swallow in dev/shell/ghostty.nix
+    // lasted an hour on 2026-08-19 before being reverted for the same reason.
     Mod+Ctrl+Alt+Shift+Z repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Hyper+Z]" { spawn "true"; }
 
     // #"Screenshots & Capture"

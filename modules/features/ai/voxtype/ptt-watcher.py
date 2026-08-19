@@ -30,8 +30,10 @@ encoded it as CSI 122;16u, which an app reading as a plain Ctrl+Z acted on
 a niri BIND on Mod+Ctrl+Alt+Shift+Z (desktop/niri/config.kdl): niri consumes
 a bound key and never forwards it, so no client sees the chord, while this
 watcher still does because it reads evdev BELOW the compositor. The one gap
-is a fullscreen window, where fullscreen-focus swaps that bind away; a
-terminal is covered there by dev/shell/ghostty.nix.
+is a fullscreen window, where fullscreen-focus swaps that bind away and the
+chord reaches the app; that is accepted rather than patched per-app, since
+this watcher is stopped there too and the fullscreen bind set is meant to
+stay small.
 
 Devices are watched READ-ONLY (no EVIOCGRAB): grabbing would mean
 re-injecting everything through uinput, a full proxy. The cost for the

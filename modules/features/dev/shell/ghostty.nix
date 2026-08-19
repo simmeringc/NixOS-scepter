@@ -112,25 +112,17 @@
             # bind it by default, so without this line dictating into the terminal
             # produced nothing.
             #
-            # Hyper+Z swallowed, as a BACKSTOP. That chord is voxtype's push-to-talk
-            # (ai/voxtype/ptt-watcher.py) and the watcher never GRABS, so the focused app sees
-            # it too: Ghostty encoded it as CSI 122;8u (legacy) and CSI 122;16u (Kitty
-            # protocol), and an app reading that as a plain Ctrl+Z backgrounded itself on every
-            # dictation into a terminal. The GLOBAL swallow is a niri bind (desktop/niri/
-            # config.kdl, Mod+Ctrl+Alt+Shift+Z), since a bound key is consumed by the
-            # compositor and never reaches any client. This line covers the one case that bind
-            # cannot: a FULLSCREEN terminal, where fullscreen-focus swaps niri onto a cut-down
-            # bind set that does not include it.
-            #
-            # `ignore` consumes the chord at Ghostty's input layer, before either encoding.
-            # The bind must name all four modifiers because Ghostty matches them exactly, which
-            # is also what leaves a real Ctrl+Z (0x1a, suspend) untouched.
+            # There is deliberately NO Hyper+Z entry here. voxtype's push-to-talk chord is
+            # swallowed once, globally, by a niri bind (desktop/niri/config.kdl,
+            # Mod+Ctrl+Alt+Shift+Z); a per-app copy shipped here for an hour on 2026-08-19 and
+            # was reverted. The gap it covered is a FULLSCREEN terminal, where fullscreen-focus
+            # swaps niri onto a cut-down bind set: that set is meant to stay small, and a
+            # terminal exception is not worth widening it for.
             keybind = [
               "super+c=copy_to_clipboard"
               "super+v=paste_from_clipboard"
               "super+shift+v=paste_from_clipboard"
               "shift+insert=paste_from_clipboard"
-              "ctrl+alt+shift+super+z=ignore"
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
