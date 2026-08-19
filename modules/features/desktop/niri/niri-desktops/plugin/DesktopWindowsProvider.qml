@@ -1,12 +1,15 @@
-// Launcher provider: the window switcher scoped to the CURRENT desktop. Mirrors
-// Noctalia's built-in WindowsProvider (">win"), but skips every window whose workspace
-// is parked on the hidden output, so the switcher only offers windows you can actually
-// see from this desktop. The global list stays reachable by typing ">win" in the
-// launcher. Trigger: ">dwin" (Main.qml's windowSwitcher IPC opens the launcher
-// pre-filled). handleSearch is on, so PLAIN launcher searches also surface scoped
-// windows; the built-in provider's global rows are turned off by the enable oneshot
-// (appLauncher.enableWindowsSearch = false in Noctalia settings), which would
-// otherwise duplicate and leak hidden-desktop windows into every search.
+// Launcher provider: the window switcher. ">dwin" is scoped to the CURRENT desktop -
+// it skips every window whose workspace is parked on the hidden output, so the list
+// only offers windows you can actually see from here. ">win" is the global list,
+// every desktop: it took the command over from Noctalia's built-in WindowsProvider
+// (gated off by appLauncher.enableWindowsSearch via
+// switcher-cycle/launcher-cycle-session.patch) because the stock activation focuses a
+// parked window in place, landing keyboard focus on the invisible parking output -
+// activation here routes through Main.qml's focusWindowAnywhere, which switches to
+// the window's desktop first. Both commands are what the Alt+Tab / Hyper+Tab
+// hold-to-cycle chords open (Main.qml switcherChord). handleSearch is on, so PLAIN
+// launcher searches also surface current-desktop windows; the built-in provider's
+// global rows stay off for the same leak reason.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -31,7 +34,7 @@ Item {
   }
 
   function handleCommand(searchText) {
-    return searchText.startsWith(">dwin");
+    return searchText.startsWith(">dwin") || searchText.startsWith(">win");
   }
 
   function commands() {
@@ -44,6 +47,16 @@ Item {
             "isImage": false,
             "onActivate": function () {
               launcher.setSearchText(">dwin ");
+            }
+          },
+          {
+            "name": ">win",
+            "description": "Windows on every desktop",
+            "icon": iconMode === "tabler" ? "app-window" : "preferences-system-windows",
+            "isTablerIcon": true,
+            "isImage": false,
+            "onActivate": function () {
+              launcher.setSearchText(">win ");
             }
           }
         ];
@@ -66,8 +79,12 @@ Item {
 
     var trimmed = query.trim();
     var searchTerm;
+    var global = false;
     if (trimmed.startsWith(">dwin")) {
       searchTerm = trimmed.substring(5).trim();
+    } else if (trimmed.startsWith(">win")) {
+      global = true;
+      searchTerm = trimmed.substring(4).trim();
     } else {
       // Plain launcher search (handleSearch): same rule as the built-in provider,
       // at least two characters before window rows appear.
@@ -76,7 +93,7 @@ Item {
       searchTerm = trimmed;
     }
 
-    const parked = parkedWorkspaceIds();
+    const parked = global ? [] : parkedWorkspaceIds();
     var items = [];
     for (var i = 0; i < CompositorService.windows.count; i++) {
       const win = CompositorService.windows.get(i);
@@ -127,6 +144,14 @@ Item {
       if (launcher)
         launcher.close();
       Qt.callLater(() => {
+                     // Main.qml switches to a parked window's desktop before focusing
+                     // it; a plain focus there would land on the invisible parking
+                     // output. Visible windows take the plain path inside it.
+                     const main = pluginApi ? pluginApi.mainInstance : null;
+                     if (main && main.focusWindowAnywhere) {
+                       main.focusWindowAnywhere(windowEntry.id);
+                       return;
+                     }
                      for (var i = 0; i < CompositorService.windows.count; i++) {
                        const win = CompositorService.windows.get(i);
                        if (win.id === windowEntry.id) {

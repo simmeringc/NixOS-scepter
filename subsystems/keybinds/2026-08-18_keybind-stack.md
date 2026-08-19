@@ -48,7 +48,7 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C, the one neighbor |
 | Mod+Alt+Shift+key | Move window to desktop 1-9 |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
-| Alt+key | Switchers (Tab, Grave) and the word-nav rewrites (arrows) |
+| Alt+key | Switchers (Tab, Shift+Tab since 2026-08-19; Grave freed that day) and the word-nav rewrites (arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
 Free and reserved: Mod+C/V/Shift+V deliberately unbound (they are the paste layer),
@@ -206,3 +206,17 @@ comment in `binds{}` is where those are written down.
   to a fullscreen app, same gap as Z.
 - The mouse triggers still have no movement-cancel; revisit if a middle-drag bites.
 - Right Ctrl inside a Steam game: unverified since the switch.
+
+## Appendix (2026-08-19): the switcher went hold-to-cycle
+
+Alt+Tab is the GLOBAL window menu now (`>win`, the plugin's park-aware provider —
+choosing a hidden window switches to its desktop first), Hyper+Tab the same menu scoped
+to the current desktop (`>dwin`). One press and release is still the typing launcher.
+With the chord held, Tab steps down, Alt+Shift+Tab steps up, and from the first step
+releasing Alt commits the selection with no Enter — macOS Cmd+Tab semantics, possible
+because the launcher's search input holds keyboard focus and can see the Alt release
+that niri itself cannot (switcher-cycle/launcher-cycle-session.patch). Alt+Shift+Tab
+was unbound and fell through to apps before; now it is the reverse half of the cycle.
+
+Alt+Grave's visual previews are unbound, redundant next to Mod+Grave / Mod+Shift+Grave
+app cycling and the sessions above. Alt+Shift+Grave was never bound.

@@ -250,6 +250,11 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
+        # Hold-to-cycle window switcher: Alt+Tab (all desktops) / Hyper+Tab (this
+        # desktop) step the selection while the chord is held and commit on Alt
+        # release (patches noctalia-shell's launcher). See desktop/niri/switcher-cycle/.
+        my.desktop.niri.switcherCycle.enable = true;
+
         # Stop drawing the empty workspace niri always keeps at the bottom of the strip,
         # in both the overview and the bar pills, until it is the lane you are standing
         # on. New lanes become deliberate: Hyper+N goes there, and going there is what

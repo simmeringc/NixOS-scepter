@@ -320,6 +320,12 @@ Item {
     onTriggered: {
       root.switching = false;
       root.reconcile();
+      // A hidden window chosen in the switcher: its desktop is on-screen now, so the
+      // deferred focus can land where a pre-switch focus could not.
+      if (root.pendingFocusWindowId !== -1) {
+        Niri.dispatch(["focus-window", "--id", String(root.pendingFocusWindowId)]);
+        root.pendingFocusWindowId = -1;
+      }
       root.drainPendingSwitch();
     }
   }
@@ -1871,23 +1877,114 @@ Item {
       root.cycleSameApp(-1);
     }
 
-    // Desktop-scoped window switcher (Mod+Tab and Alt+Tab): the launcher in ">dwin"
-    // mode, which is this plugin's DesktopWindowsProvider. Same toggle semantics as
-    // Noctalia's own "launcher windows" IPC: open in mode, close if already in mode,
-    // retarget if the launcher is open in another mode.
-    function windowSwitcher(): void {
-      if (!root.pluginApi)
-        return;
-      root.pluginApi.withCurrentScreen(screen => {
-                                         const st = PanelService.getLauncherSearchText(screen);
-                                         if (!PanelService.isLauncherOpen(screen))
-                                           PanelService.openLauncherWithSearch(screen, ">dwin ");
-                                         else if (st.startsWith(">dwin"))
-                                           PanelService.closeLauncher(screen);
-                                         else
-                                           PanelService.setLauncherSearchText(screen, ">dwin ");
-                                       });
+    // Window switcher chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab): open the launcher
+    // in the given mode ("win" every desktop, "dwin" this one), or STEP the selection
+    // when already open in that mode - the step is what makes the chord
+    // hold-to-cycle. The session semantics live in switcherChord.
+    function windowSwitcher(mode: string): void {
+      root.switcherChord(mode === "dwin" ? "dwin" : "win", 1);
     }
+
+    function windowSwitcherBack(mode: string): void {
+      root.switcherChord(mode === "dwin" ? "dwin" : "win", -1);
+    }
+  }
+
+  // ---------- window switcher: hold-to-cycle launcher sessions ----------
+
+  // The launcher core driving this screen's launcher, wherever it lives (SmartPanel
+  // or the overlay layer).
+  function launcherCore(screen) {
+    if (Settings.data.appLauncher.overviewLayer)
+      return PanelService.overlayLauncherCore;
+    const panel = PanelService.getPanel("launcherPanel", screen);
+    return panel ? panel.launcherCoreRef : null;
+  }
+
+  // First press opens the launcher prefilled (">win " / ">dwin ") and behaves as
+  // before: type to filter, Enter to focus. Pressing the chord again WHILE STILL
+  // HELD steps the selection instead of closing (dir -1 steps back), and that first
+  // step turns the session into a cycle: from then on releasing Alt commits the
+  // selection with no Enter (LauncherCore.cycleSession,
+  // switcher-cycle/launcher-cycle-session.patch). A quick tap-and-release therefore
+  // keeps the searchable menu, and hold-Tab-Tab-release lands on a window, macOS
+  // Cmd+Tab semantics. Escape still cancels. Guarded so a stock LauncherCore (patch
+  // not built yet) degrades to stepping without the release-commit rather than
+  // throwing.
+  function switcherChord(mode, dir) {
+    if (!pluginApi)
+      return;
+    const match = mode === "dwin" ? ">dwin" : ">win";
+    pluginApi.withCurrentScreen(screen => {
+                                  const core = launcherCore(screen);
+                                  if (PanelService.isLauncherOpen(screen) && core !== null) {
+                                    if (String(core.searchText).startsWith(match)) {
+                                      if (core.cycleSession !== undefined)
+                                        core.cycleSession = true;
+                                      if (dir > 0)
+                                        core.selectNextWrapped();
+                                      else
+                                        core.selectPreviousWrapped();
+                                    } else {
+                                      PanelService.setLauncherSearchText(screen, match + " ");
+                                    }
+                                    return;
+                                  }
+                                  PanelService.openLauncherWithSearch(screen, match + " ");
+                                  if (dir < 0)
+                                    Qt.callLater(() => {
+                                                   const c = launcherCore(screen);
+                                                   if (c !== null) {
+                                                     if (c.cycleSession !== undefined)
+                                                       c.cycleSession = true;
+                                                     c.selectPreviousWrapped();
+                                                   }
+                                                 });
+                                });
+  }
+
+  // Focus a window wherever it lives. Visible workspace: a plain focus. Parked
+  // workspace: resolve the window's desktop, switch there, and focus once the switch
+  // settles - a bare focus-window on a parked window drops keyboard focus onto the
+  // invisible parking output, where the focus watchdog yanks it straight back, which
+  // reads as "choosing a hidden window does nothing".
+  property int pendingFocusWindowId: -1
+
+  function focusWindowAnywhere(id) {
+    const wins = CompositorService.windows;
+    var wsId = -1;
+    for (var i = 0; i < wins.count; i++) {
+      if (wins.get(i).id === id)
+        wsId = wins.get(i).workspaceId;
+    }
+    if (wsId === -1)
+      return;
+    const m = readModel();
+    var parked = null;
+    for (var p = 0; p < m.park.length; p++) {
+      if (m.park[p].id === wsId)
+        parked = m.park[p];
+    }
+    if (parked === null) {
+      Niri.dispatch(["focus-window", "--id", String(id)]);
+      return;
+    }
+    const foreign = cfg().foreignMembers || ({});
+    var label = laneLabel(parked.name);
+    if (label === null && foreign[parked.name] !== undefined)
+      label = foreign[parked.name];
+    if (label === null)
+      label = anchorLabel(parked.name);
+    if (label !== null) {
+      for (var d = 0; d < desktops.length; d++) {
+        if (desktops[d].label === label) {
+          pendingFocusWindowId = id;
+          switchToIndex(d);
+          return;
+        }
+      }
+    }
+    Niri.dispatch(["focus-window", "--id", String(id)]);
   }
 
   // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared

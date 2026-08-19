@@ -1,0 +1,83 @@
+Hold-to-cycle sessions for the launcher-backed window switcher.
+
+Two additions, both inert until the niri-desktops plugin drives them:
+
+1. LauncherCore.cycleSession: while true, releasing Alt activates the selected
+result - macOS Cmd+Tab semantics, no Enter. The plugin raises the flag on the
+first STEP of a held chord (a second Alt+Tab with Alt still down), so a plain
+open-and-release stays a typing launcher. The search input owns keyboard focus
+while the launcher is open, which is why the Alt release is observable here at
+all: niri itself cannot see modifier release, and a Hyper chord (Caps) drops
+LeftAlt with the rest of its synthetic modifiers, so one key covers both
+Alt+Tab and Hyper+Tab. Reset when the launcher closes.
+
+2. appLauncher.enableWindowsSearch now disables the stock WindowsProvider's
+">win" command mode too, not just its plain-search rows. With the flag off the
+niri-desktops DesktopWindowsProvider owns ">win": the stock global list leaks
+windows parked on the hidden parking output, and focusing one of them lands
+keyboard focus on an invisible display.
+
+--- a/Modules/Panels/Launcher/LauncherCore.qml
++++ b/Modules/Panels/Launcher/LauncherCore.qml
+@@ -37,6 +37,12 @@
+   property bool resultsReady: false
+   property var pluginProviderInstances: ({})
+   property bool ignoreMouseHover: true // Transient flag, should always be true on init
++
++  // Cycle session for the niri-desktops window switcher (Alt+Tab / Hyper+Tab):
++  // while true, releasing Alt activates the selected result, macOS Cmd+Tab
++  // semantics. The plugin raises it on the first STEP of a held chord, so a
++  // plain open-and-release stays a typing launcher. Reset on close.
++  property bool cycleSession: false
+ 
+   // Global mouse tracking for movement detection across delegates
+   property real globalLastMouseX: 0
+@@ -189,6 +195,7 @@
+   function onClosed() {
+     searchText = "";
+     ignoreMouseHover = true;
++    cycleSession = false;
+     if (resultsSwapView)
+       resultsSwapView.resetVisuals();
+     for (let provider of providers) {
+@@ -663,6 +670,17 @@
+             searchInput.inputItem.Keys.onPressed.connect(function (event) {
+               root.handleKeyPress(event);
+             });
++            // Cycle-session commit: the search input holds keyboard focus while
++            // the launcher is open, so the Alt release ending a held Alt+Tab (or
++            // Hyper+Tab - releasing Caps drops LeftAlt too) arrives here. Enter
++            // and Escape keep their stock meanings; this only adds the no-Enter
++            // commit.
++            searchInput.inputItem.Keys.onReleased.connect(function (event) {
++              if (root.cycleSession && event.key === Qt.Key_Alt) {
++                event.accepted = true;
++                root.activate();
++              }
++            });
+           }
+         }
+       }
+--- a/Modules/Panels/Launcher/Providers/WindowsProvider.qml
++++ b/Modules/Panels/Launcher/Providers/WindowsProvider.qml
+@@ -18,12 +18,18 @@
+ 
+   // Check if this provider handles the command
+   function handleCommand(searchText) {
+-    return searchText.startsWith(">win");
++    // enableWindowsSearch disables the command mode too: with it off, a
++    // compositor-aware plugin provider (niri-desktops) owns ">win" instead.
++    // This global list would leak windows parked on hidden desktops, and
++    // focusing one of those lands on an invisible output.
++    return Settings.data.appLauncher.enableWindowsSearch && searchText.startsWith(">win");
+   }
+ 
+   // Return available commands when user types ">"
+   function commands() {
+-    return [
++    if (!Settings.data.appLauncher.enableWindowsSearch)
++      return [];
++    return [
+           {
+             "name": ">win",
+             "description": I18n.tr("launcher.providers.windows-search-description"),
