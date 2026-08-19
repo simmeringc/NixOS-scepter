@@ -1743,35 +1743,46 @@ Item {
   }
 
   // macOS Cmd+` equivalent, desktop-scoped: focus the focused app's next window on the
-  // CURRENT desktop (real output only, so parked windows are never targets), in stable
-  // id order, compositor-side with no UI. step is +1 forward (Mod+Grave) or -1 backward
+  // focused window's own output (parked windows are never targets), in stable id
+  // order, compositor-side with no UI. step is +1 forward (Mod+Grave) or -1 backward
   // (Mod+Shift+Grave), which is the same forward/backward pair macOS puts on Shift.
   //
-  // Stable id order rather than MRU: this cycle has no UI to show you where you are, so
-  // the order has to be one you can predict from the windows themselves. The visual
-  // switcher is the MRU one, because it draws the list it is walking.
+  // Computed OUTSIDE the shell's model on purpose. niri kicks slow event-stream
+  // readers and the C++ module never reconnects, leaving CompositorService's focus
+  // view up to one liveness-poll interval (10s) stale - the chord then re-focused the
+  // window already under the cursor, which read as a dead key (bit live 2026-08-19,
+  // stream down since 01:01). A detached one-shot queries niri fresh at every press,
+  // so the cycle stays correct with the stream dead, through shell restarts, and with
+  // no model at all. Each press is its own process reading its own snapshot, so
+  // rapid presses serialize by exec order instead of racing a shared view.
+  //
+  // Stable id order rather than MRU: this cycle has no UI to show you where you are,
+  // so the order has to be one you can predict from the windows themselves. The
+  // switcher menu is the visual one, because it draws the list it is walking. The
+  // double modulo is for jq's C-style %, which keeps the dividend's sign on a
+  // backward step off index 0.
+  readonly property string cycleSameAppScript: `
+    step="$1"
+    ws=$(niri msg --json workspaces) || exit 0
+    wins=$(niri msg --json windows) || exit 0
+    id=$(jq -rn --argjson ws "$ws" --argjson wins "$wins" --argjson step "$step" '
+      ($wins | map(select(.is_focused)) | first) as $f
+      | ($ws | map(select($f != null and .id == $f.workspace_id)) | first) as $fws
+      | ($ws | map(select($fws != null and .output == $fws.output) | .id)) as $wsids
+      | ($wins
+         | map(select($f != null and .app_id == $f.app_id
+                      and (.workspace_id as $w | $wsids | index($w) != null)) | .id)
+         | sort) as $ids
+      | ($ids | length) as $n
+      | (if $f == null then null else ($ids | index($f.id)) end) as $cur
+      | if $cur == null or $n < 2 then empty
+        else $ids[(($cur + $step) % $n + $n) % $n] end
+    ')
+    [ -n "$id" ] && exec niri msg action focus-window --id "$id"
+  `
+
   function cycleSameApp(step) {
-    const focused = CompositorService.getFocusedWindow();
-    if (!focused)
-      return;
-    const m = readModel();
-    var realWsIds = [];
-    for (var r = 0; r < m.real.length; r++)
-      realWsIds.push(m.real[r].id);
-    var ids = [];
-    const wins = CompositorService.windows;
-    for (var w = 0; w < wins.count; w++) {
-      const win = wins.get(w);
-      if (win.appId === focused.appId && realWsIds.indexOf(win.workspaceId) !== -1)
-        ids.push(win.id);
-    }
-    ids.sort((a, b) => a - b);
-    const cur = ids.indexOf(focused.id);
-    if (cur === -1 || ids.length < 2)
-      return;
-    // + ids.length before the modulo: JS % keeps the sign of the left operand, so a
-    // backward step off index 0 would be -1 and index nothing.
-    Niri.dispatch(["focus-window", "--id", String(ids[(cur + step + ids.length) % ids.length])]);
+    Quickshell.execDetached(["sh", "-c", cycleSameAppScript, "cycle-same-app", String(step)]);
   }
 
   // Keybind surface (config.kdl spawns `noctalia-shell ipc call plugin:sc-niri-desktops ...`).
