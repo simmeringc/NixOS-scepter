@@ -6,23 +6,37 @@
 // Each member's BarWidget draws the standard capsule Rectangle, so seven adjacent
 // members read as seven separate circles when the point of the group is to read as
 // ONE thing, the way the Tray draws a single capsule behind however many programs
-// show an icon. Dropped inside a member's capsule Rectangle, this item reshapes it:
-// the corners facing an in-group neighbour go square, and a filler rectangle
-// bridges the bar's widget gap on that side, so the run renders as one continuous
-// pill while every member keeps its own icon, status colors, tooltip and click.
-// Hover still tints only the hovered member's segment, which is what shows where
-// one member ends and the next begins.
+// show an icon. Dropped inside a member's capsule Rectangle, this item makes the
+// run render as one continuous pill while every member keeps its own icon, status
+// colors, tooltip and click.
 //
-// Membership is the same seven ids as groupIds in noctalia-apps-group.nix; keep the
-// two lists in step. Neighbourhood comes from the per-screen widget list the bar
-// itself renders (Settings.getBarWidgetsForScreen), looked up by id rather than by
-// the loader's index so a reorder cannot leave a stale index behind. A solo member
-// (dragged out of the run mid-session, or with no member beside it) keeps all four
-// corners round: exactly the stock capsule, nothing drawn.
+// ONE RECTANGLE, PAINTED BY THE RUN'S HEAD. capsuleColor is translucent, and two
+// translucent rectangles that share an edge cannot render seamlessly: any overlap
+// stacks alpha into a dark line, and with the display at a fractional scale even
+// exactly-abutting edges land on half device pixels, where antialiasing leaves a
+// hairline at the boundary. Per-member painting is therefore unfixable at any
+// coordinate math; the only seamless translucent pill is a single rectangle, which
+// is also exactly how the Tray does it. So the head member (in the run, nothing
+// joined to its left) paints the whole pill, every joined member's own capsule
+// becomes transparent, and hovering a member tints a per-member overlay instead
+// of the capsule itself. Later widgets in the row paint above the head's overflow,
+// so their icons sit on the pill.
 //
-// Horizontal bars only, deliberately: the seams bridge left/right, matching the top
-// bar this config pins. A nonzero capsule border would still stroke the internal
-// seams; the theme runs borderless capsules, so nothing is drawn there today.
+// GEOMETRY MATCHES THE TRAY, so the two app groups read equally dense: square
+// cells of capsuleHeight (the tray packs those with zero spacing; here a member's
+// cell is its layout slot plus the bar's widget gap), and marginM of breathing at
+// the pill's two ends, mirroring noctalia-tray-group's padding patch. The icon is
+// recentred in its visual cell, because a slot and its cell no longer share a
+// midpoint. Solo — dragged out of the run mid-session, or with no member beside
+// it — every binding deactivates and the stock capsule returns untouched.
+//
+// Membership is the same seven ids as groupIds in noctalia-apps-group.nix; keep
+// the two lists in step. Neighbourhood comes from the per-screen widget list the
+// bar itself renders (Settings.getBarWidgetsForScreen), looked up by id rather
+// than by the loader's index so a reorder cannot leave a stale index behind.
+// Adjacency is id-based, not visibility-based: a member that hides itself (a
+// plugin whose daemon died) leaves the pill spanning its empty slot. Horizontal
+// bars only, deliberately, matching the top bar this config pins.
 import QtQuick
 import qs.Commons
 
@@ -50,66 +64,98 @@ Item {
   readonly property bool joinLeft: isMember(myIndex) && isMember(myIndex - 1)
   readonly property bool joinRight: isMember(myIndex) && isMember(myIndex + 1)
   readonly property bool joined: joinLeft || joinRight
+  readonly property bool runHead: joined && !joinLeft
+
+  // Members in the run from this one to its tail; the head's count is the whole
+  // run, which sizes the pill it paints.
+  readonly property int runLength: {
+    var n = 0;
+    while (isMember(myIndex + n))
+      n++;
+    return n;
+  }
 
   readonly property real capsuleH: Style.getCapsuleHeightForScreen(screenName)
-
-  // The bar's gap between widget slots, painted below by exactly ONE member per
-  // gap. capsuleColor is translucent, so any overlap — two members each painting
-  // half, or a filler bleeding into a neighbour's slot — stacks alpha into a
-  // visible seam line, which is precisely the separator this file must not draw.
   readonly property real seam: Settings.data.bar.widgetSpacing || 0
+  readonly property real endPad: Style.marginM
+
+  // Siblings found by scan — by id is impossible from a separate file. The icon is
+  // the only sibling with an `icon` property, the MouseArea the only one with
+  // `containsMouse`.
+  readonly property Item iconItem: {
+    const kids = parent ? parent.children : [];
+    for (var i = 0; i < kids.length; i++) {
+      const c = kids[i];
+      if (c !== shaper && c.icon !== undefined)
+        return c;
+    }
+    return null;
+  }
+  readonly property Item mouseItem: {
+    const kids = parent ? parent.children : [];
+    for (var i = 0; i < kids.length; i++) {
+      const c = kids[i];
+      if (c !== shaper && c.containsMouse !== undefined)
+        return c;
+    }
+    return null;
+  }
 
   anchors.fill: parent
 
-  // Joined members adopt the TRAY's geometry, so the two app groups read equally
-  // dense: the tray packs square cells of capsuleHeight with zero spacing and
-  // marginM of breathing at the capsule's ends (noctalia-tray-group's padding
-  // patch). A member's visual cell here is its slot plus the painted gap, so an
-  // interior member takes capsuleHeight minus the gap it fills, and a joinless
-  // side of an end member adds the marginM cap breathing instead. Solo, the
-  // binding deactivates and the widget's own icon-plus-margins width returns.
+  // The joined member's own capsule vanishes; the head's pill below is the only
+  // background. This also disables the widget's built-in hover tint (its color
+  // binding is overridden whole), which the overlay at the bottom restores.
+  Binding {
+    target: shaper.parent
+    property: "color"
+    when: shaper.joined
+    restoreMode: Binding.RestoreBindingOrValue
+    value: "transparent"
+  }
+
+  // An interior member takes a tray cell minus the gap beside it; a joinless side
+  // of an end member adds the cap breathing instead.
   Binding {
     target: shaper.parent
     property: "implicitWidth"
     when: shaper.joined
     restoreMode: Binding.RestoreBindingOrValue
-    value: shaper.parent.visible ? shaper.capsuleH + (shaper.joinLeft ? 0 : Style.marginM) + (shaper.joinRight ? -shaper.seam : Style.marginM) : 0
+    value: shaper.parent.visible ? shaper.capsuleH + (shaper.joinLeft ? 0 : shaper.endPad) + (shaper.joinRight ? -shaper.seam : shaper.endPad) : 0
   }
 
-  // Square the joined corners by Binding rather than by editing the widget's own
-  // radius line, so a member's BarWidget stays one GroupCapsule element away from
-  // stock. An unjoined side binds back to the widget's uniform radius, which is
-  // what an unset per-corner radius would have used anyway.
+  // Recentre the icon in its visual cell: the cell extends past the slot into the
+  // gap (seam / 2 toward a joined right side) and excludes the end breathing
+  // (endPad / 2 away from a joinless side).
   Binding {
-    target: shaper.parent
-    property: "topLeftRadius"
-    value: shaper.joinLeft ? 0 : shaper.parent.radius
-  }
-  Binding {
-    target: shaper.parent
-    property: "bottomLeftRadius"
-    value: shaper.joinLeft ? 0 : shaper.parent.radius
-  }
-  Binding {
-    target: shaper.parent
-    property: "topRightRadius"
-    value: shaper.joinRight ? 0 : shaper.parent.radius
-  }
-  Binding {
-    target: shaper.parent
-    property: "bottomRightRadius"
-    value: shaper.joinRight ? 0 : shaper.parent.radius
+    target: shaper.iconItem
+    property: "anchors.horizontalCenterOffset"
+    when: shaper.joined && shaper.iconItem !== null
+    restoreMode: Binding.RestoreBindingOrValue
+    value: ((shaper.joinRight ? shaper.seam : -shaper.endPad) + (shaper.joinLeft ? 0 : shaper.endPad)) / 2
   }
 
-  // The gap filler: the left member of each joined pair paints the whole gap to
-  // its right, [width, width + spacing), ending exactly where the neighbour's slot
-  // begins. Plain capsuleColor on purpose: the hovered member's segment tints, the
-  // seams do not.
+  // The pill, painted once for the whole run by its head. Declared before the
+  // hover overlay and before the widget's icon (this element sits above the
+  // capsule's own fill and below its later children), so pill < hover < icon.
   Rectangle {
-    visible: shaper.joinRight
-    x: parent.width
-    width: shaper.seam
+    visible: shaper.runHead
+    width: shaper.runLength * shaper.capsuleH + 2 * shaper.endPad
     height: parent.height
+    radius: Style.radiusL
     color: Style.capsuleColor
+  }
+
+  // Hover tint for this member's cell, replacing the capsule tint the color
+  // binding above disabled. End cells round the pill's outer corner.
+  Rectangle {
+    visible: shaper.joined && shaper.mouseItem !== null && shaper.mouseItem.containsMouse
+    width: shaper.width + (shaper.joinRight ? shaper.seam : 0)
+    height: parent.height
+    topLeftRadius: shaper.joinLeft ? 0 : Style.radiusL
+    bottomLeftRadius: shaper.joinLeft ? 0 : Style.radiusL
+    topRightRadius: shaper.joinRight ? 0 : Style.radiusL
+    bottomRightRadius: shaper.joinRight ? 0 : Style.radiusL
+    color: Color.mHover
   }
 }
