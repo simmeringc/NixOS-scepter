@@ -147,11 +147,12 @@ consistently throughout this README and in the folder names:
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
 └── backlog/                      # candidate work: captured, deliberately not scheduled
-    ├── 2026-06-21_recommendations.md     # apps, tooling and hardening to consider; done items struck out
-    ├── 2026-08-13_macos-app-migration.md # the macOS-to-Linux application and capability gap map
-    ├── agent-harness-consolidation.md    # fold the stray .claude/ dirs into the primary one, drop the rest
-    ├── future-considerations.md          # architecture and organization questions worth revisiting
-    └── staged-rollout.md                 # the advanced layers, the order they land in, and why that order
+    ├── 2026-06-21_recommendations.md        # apps, tooling and hardening to consider; done items struck out
+    ├── 2026-08-13_macos-app-migration.md    # the macOS-to-Linux application and capability gap map
+    ├── 2026-08-19_readme-structure-audit.md # review of the README restructure; findings and ranked fixes
+    ├── agent-harness-consolidation.md       # fold the stray .claude/ dirs into the primary one, drop the rest
+    ├── future-considerations.md             # architecture and organization questions worth revisiting
+    └── staged-rollout.md                    # the advanced layers, the order they land in, and why that order
 ```
 
 **Rules of the tree:**
@@ -625,9 +626,10 @@ by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
-Dated files here are everything under `subsystems/`, plus the two dated lists in `backlog/`.
-Everything else — every module, this README, `backlog/future-considerations.md` — is undated
-because it is maintained rather than superseded. The two dated run directories are
+A date on a file follows the global rule and nothing else: plans, results, measurements and
+audits record a moment, so they are dated; runbooks, style guides, the maintained backlog
+lists, every module and this README are edited in place to stay true, so they are not. Both
+kinds live under `subsystems/` and `backlog/` alike. The two dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the
 entry point). `base/generations.nix` emits the same ISO format into boot-menu labels.
