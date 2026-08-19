@@ -108,22 +108,57 @@
         '';
       };
 
-      # Caps+4: whole screen -> satty editor -> save to disk, no clipboard. grim with no -g grabs
-      # the full layout (single monitor here). Same save-not-copy behavior as Caps+3.
+      # Caps+4: whole screen -> satty editor -> save to disk, no clipboard. Same
+      # save-not-copy behavior as Caps+3.
+      #
+      # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
+      # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (desktops
+      # parking, Sunshine) at 20000+. The resulting ~22000x22500 canvas made grim
+      # segfault outright (exit 139, 2026-08-18), which presented as Caps+4 doing
+      # nothing. niri is deliberately not in runtimeInputs: the script only runs inside
+      # a niri session, and the session's own binary from PATH is the one whose IPC
+      # socket is guaranteed to match.
       shotScreenEdit = pkgs.writeShellApplication {
         name = "shot-screen-edit";
         runtimeInputs = [
           pkgs.grim
           pkgs.satty
           pkgs.wl-clipboard
+          pkgs.jq
           pkgs.coreutils
         ];
         text = ''
           mkdir -p "${shotDir}"
-          grim - \
+          out=$(niri msg --json focused-output | jq -r '.name')
+          grim -o "$out" - \
             | satty --filename - \
                 --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
                 --actions-on-enter save-to-file --early-exit=save
+        '';
+      };
+
+      # Caps+6: pick a window with the mouse, capture exactly it (the CleanShot X
+      # click-a-window capture). Both halves are niri built-ins: `pick-window` runs the
+      # compositor's interactive picker (hover highlights, click chooses, Escape
+      # cancels), `screenshot-window --id` then captures that window compositor-side --
+      # any window, not just the focused one, with none of the geometry math a
+      # slurp-rectangles approach would need (window positions via IPC proved
+      # unreliable: tile_pos_in_workspace_view reads null even for focused windows).
+      # niri puts the shot on the clipboard and saves to its screenshot-path (the
+      # default lands in ~/Pictures/Screenshots). niri comes from the session PATH for
+      # the same socket-match reason as shot-screen-edit above.
+      shotWindowCopy = pkgs.writeShellApplication {
+        name = "shot-window-copy";
+        runtimeInputs = [
+          pkgs.jq
+          pkgs.libnotify
+          pkgs.coreutils
+        ];
+        text = ''
+          id=$(niri msg --json pick-window | jq -r '.id // empty') || exit 0
+          [ -n "$id" ] || exit 0
+          niri msg action screenshot-window --id "$id"
+          notify-send "Screenshot" "Window copied to clipboard and saved" || true
         '';
       };
 
@@ -163,6 +198,7 @@
           shotOcr
           shotRegionEdit
           shotScreenEdit
+          shotWindowCopy
           screenrecToggle
           # Also on PATH for direct/manual use and the app launcher:
           pkgs.satty
