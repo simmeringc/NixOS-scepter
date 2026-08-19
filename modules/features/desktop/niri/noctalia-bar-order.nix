@@ -157,6 +157,7 @@
               "noctalia-shell.service"
               "noctalia-privacy-indicator.service"
               "noctalia-backup-status.service"
+              "noctalia-colorpicker-status.service"
               "noctalia-airlock.service"
               "noctalia-nixos-manager.service"
               "noctalia-wslayout.service"
