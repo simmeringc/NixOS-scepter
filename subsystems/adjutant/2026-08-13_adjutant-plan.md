@@ -427,7 +427,7 @@ away from its config, which is the failure mode this entire repo is built to pre
 
 ## 8. Build order
 
-Staged in the §7 tradition of the README: each phase is useful standing alone, and each proves
+Staged in this repo's tradition (`backlog/staged-rollout.md`): each phase is useful standing alone, and each proves
 the layer under it.
 
 | Phase | Lands | Verified by |

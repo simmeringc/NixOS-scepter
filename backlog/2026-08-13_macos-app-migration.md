@@ -7,7 +7,7 @@ _Snapshot: 2026-08-13._
 > rejected, and the Nix wiring needed.
 >
 > This is **advice, not committed work**, in the same spirit as
-> `2026-06-21_recommendations.md`. The committed roadmap is still `README.md` §7.
+> `2026-06-21_recommendations.md`. The committed roadmap is still `staged-rollout.md`.
 > Structural and convention questions live in `future-considerations.md`.
 >
 > **What "verified" means here.** Every package attribute and NixOS/Home Manager option
@@ -148,7 +148,7 @@ faster NVMe**, and the OS is running from the smaller one. Three decisions follo
 3. ~~**`README.md` §2 says "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.~~
    Fixed 2026-08-16: §2 now lists all four disks and marks the root NVMe unencrypted.
 
-Worth raising at the §7 step 3 disko reinstall: ext4 cannot snapshot. btrfs or ZFS would give
+Worth raising at the `staged-rollout.md` step 3 disko reinstall: ext4 cannot snapshot. btrfs or ZFS would give
 local point-in-time rollback, which is the one recovery mode restic cannot provide (instant,
 local, pre-`rm`) and which pairs directly with impermanence at step 6.
 
@@ -984,7 +984,7 @@ voxtype replaced, and `~/.config` still holds `epiphany`, `evolution`, `nautilus
 `kdedefaults`, `goa-1.0` and `ibus` directories for software that is not installed. Removing
 a Home Manager module deletes its symlinks and leaves all of this behind.
 
-**The structural fix is already on your roadmap: impermanence (§7 step 6).** With `/home`
+**The structural fix is already on your roadmap: impermanence (`staged-rollout.md` step 6).** With `/home`
 wiped on boot and only declared paths persisted, an app you remove leaves nothing because
 nothing survives unless it was declared. That is the real AppCleaner, and it is the strongest
 practical argument for finishing the staged rollout rather than stopping after LUKS.
@@ -1050,7 +1050,7 @@ No single pane exists. Three separate answers.
 | Manage a personal fleet | ✅ Tailscale's admin console: device list, ACLs, key expiry, SSH. `headscale` ✅ to self-host the control plane. `trayscale` ✅ for a desktop UI |
 
 `prey` is **not in nixpkgs**. Real MDM targets fleets of fifty and is not worth the weight.
-If device recovery genuinely matters the higher-leverage move is finishing LUKS at §7 step 5,
+If device recovery genuinely matters the higher-leverage move is finishing LUKS at `staged-rollout.md` step 5,
 so a stolen drive is worthless.
 
 ### 20.2 ➕ Remote desktop, which nothing else here covers

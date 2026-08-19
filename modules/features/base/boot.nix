@@ -1,5 +1,5 @@
 # Bootloader baseline: systemd-boot on UEFI.
-# (LUKS / TPM / lanzaboote are staged later. See README.md §7.)
+# (LUKS / TPM / lanzaboote are staged later. See backlog/staged-rollout.md.)
 # The record for the two settings below, and the reboot procedure that verifies them, is
 # subsystems/boot/2026-08-18_boot-menu-readability.md.
 {

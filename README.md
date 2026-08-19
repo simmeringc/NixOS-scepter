@@ -19,7 +19,8 @@
   thin files that *flip options*. Reuse means "import the module, set the option,"
   never copy-paste between hosts.
 - **Staged rollout.** The advanced layers are stubbed and enabled **one at a time**,
-  verifying boot between each, never all at once on a fresh install (§7).
+  verifying boot between each, never all at once on a fresh install
+  (`backlog/staged-rollout.md`).
 
 If you only remember one rule: **add behavior by writing a feature module that
 declares an option, then enable that option in a host.** Don't inline machine-specific
@@ -59,7 +60,7 @@ This config moved from a single inline `configuration.nix` to a modular flake be
    hallucination surface. This is a primary design goal, not an afterthought.
 4. **Auditability and reproducibility.** `nix flake check` makes the whole system
    reviewable. Declarative secrets (sops-nix) landed; declarative storage (disko) is
-   staged and has not (§7).
+   staged and has not (`backlog/staged-rollout.md`).
 
 The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
 options namespace yields composable, movable, reusable building blocks.
@@ -162,7 +163,7 @@ consistently throughout this README and in the folder names:
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Staged inputs are NOT here yet: each is added (with inputs.nixpkgs.follows =
-    # "nixpkgs") only when its build-order step lands (see §7, §8). Those are:
+    # "nixpkgs") only when its step lands (backlog/staged-rollout.md). Those are:
     # disko, nixos-anywhere, lanzaboote, impermanence. (sops-nix graduated to a
     # real input 2026-08-08; mcp-nixos needed no input, it ships from nixpkgs.)
   };
@@ -378,6 +379,9 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   relevant feature.
 - **Keep the entry point (`flake.nix`) thin.** No business logic; it only hands
   `modules/` to import-tree.
+- **Never enable a staged layer speculatively.** disko, LUKS and TPM, lanzaboote and
+  impermanence are scaffolded as disabled features and land one at a time, boot verified
+  between each. The order and its reasoning are in `backlog/staged-rollout.md`.
 - **Don't bump `system.stateVersion`** (§2). Changing it is a migration, not a cleanup.
 - **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc` (`base/users.nix`);
   the agent workflow depends on it.
@@ -412,7 +416,7 @@ context.** Treat them as part of the code, not decoration.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
-   # (LUKS / TPM / lanzaboote are staged later. See README.md §7.)
+   # (LUKS / TPM / lanzaboote are staged later. See backlog/staged-rollout.md.)
    ```
 
 2. **Document every option it declares.** An `lib.mkOption` always has a `description`
@@ -434,8 +438,8 @@ context.** Treat them as part of the code, not decoration.
    (for example the passwordless-sudo note in `base/users.nix`). These comments
    prevent an agent from "cleaning up" something load-bearing.
 
-6. **Point to the readme for cross-cutting context.** Reference sections like
-   `# see README.md §7` rather than re-explaining the staged rollout in each file.
+6. **Point outward for cross-cutting context.** Reference `# see README.md §6.3` or
+   `# see backlog/staged-rollout.md` rather than re-explaining a shared rule in each file.
 
 7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
@@ -465,6 +469,10 @@ source of truth; treat updating it as part of the change, not an afterthought. I
   Never append detail to a tree line: it belongs in that file's own header (rule 1 above),
   and duplicating it here is how this section once grew to a single 9,000-character line. A
   concern that needs explaining at length gets a `subsystems/` record instead.
+- **Section numbers are stable identifiers, not positions. Never renumber.** Modules,
+  subsystem records and backlog files cite `README.md §N` by number, and renumbering breaks
+  every one of them silently. A retired section leaves its number unused — §7 held the
+  staged build order, which moved to `backlog/staged-rollout.md`, and the gap is deliberate.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
@@ -636,33 +644,13 @@ nothing from that machinery and should not import it. Do not "fix" a project fla
 this one.
 
 **Then run `direnv allow` once in the directory. Until that happens the pin is inert.**
-This is the part that is easy to skip and easy to misread. `flake.lock` is not a garbage
-collection root. It *names* a store path, it does not *claim* one, and `nix-collect-garbage`
-never reads it. Before the first allow, the only thing keeping the pinned tool alive is that
-some system generation happens to reference the identical build, which stops being true the
-moment the system moves ahead. `direnv allow` builds the devshell profile and registers it
-as a real root, so the weekly GC (§9, generation-preserving, frees dead paths only) walks
-past it and the project keeps working offline and after any system bump.
+`flake.lock` names a store path but does not claim one, and `nix-collect-garbage` never reads
+it, so before the first allow the pinned toolchain survives only by coincidence. `direnv
+allow` registers the devshell profile as a real GC root and ends the coincidence.
 
-The allow writes to three places, none of which are hand-managed:
-
-- **`~/.local/share/direnv/allow/<hash>`** — the trust decision, one file per `.envrc`,
-  keyed by its absolute path. *In the backup:* yes, via the nightly `home` job, because the
-  `**/.direnv` exclude does not match this path.
-- **`<project>/.direnv/`** — the built profile and cached environment. *In the backup:* no,
-  excluded by `**/.direnv` (`services/restic.nix`) and gitignored.
-- **`/nix/var/nix/gcroots/auto/`** — root-owned symlinks back into `.direnv/`. *In the
-  backup:* no, system state, re-registered on the next `cd`.
-
-Consequences worth knowing. Trust is keyed by the absolute path of the `.envrc`, so moving
-or renaming a project orphans both the trust record and the root; re-run `direnv allow` at
-the new path. A restic restore onto the same paths does **not** need a re-allow: the trust
-record is in the backup even though `.direnv/` deliberately is not, so the first `cd`
-rebuilds the profile and re-registers the root by itself. A clone onto a fresh machine, or
-to a second path on this one, does need it. Changing the pinned rev moves the root onto the
-new build and leaves the old version collectable, which is correct (we protect the
-toolchain in use, not every toolchain ever used) but means a version bump is also the
-moment cheap rollback ends.
+What that command writes, which of those paths the backup keeps, why a restic restore needs
+no re-allow but a clone does, and why bumping the pinned rev is the moment cheap rollback
+ends: `subsystems/nixos-management/2026-08-19_direnv-gc-roots.md`.
 
 **Scope this to our own repos.** `direnv allow` grants a directory the right to execute its
 `.envrc` on every `cd`, and `.envrc` is arbitrary shell controlled by whoever wrote the
@@ -673,23 +661,6 @@ rest of the security layer would survive.
 Worked example: `~/game_dev/dragonstar` pins a nixpkgs rev for its Godot and is rooted, in
 its own repo; the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything
 else. Which version it pins is recorded there, not here.
-
----
-
-## 7. Build order (staged; do not do these all at once)
-
-**This section is a redirect, and survives only as one.** The staged rollout lives in
-`backlog/staged-rollout.md`: which layers are scaffolded, the order they land in, why that
-order exists, and the flake input each one adds. It is unstarted work, so it belongs in
-`backlog/` and not in a document meant to stay true.
-
-The heading stays because other files cite it by number: `flake.nix`, `base/boot.nix`,
-`security/sops.nix`, subsystem records and backlog files all say "README §7" or "§7 step N".
-They land here and are sent on. (No count is given, for the reason §11 gives about counts.)
-The rule they are usually
-citing, which is the only thing this section still asserts: **never enable disko, LUKS,
-lanzaboote or impermanence speculatively.** Each is a deliberate step verified before the
-next, and doing them together on a fresh install is how people end up reinstalling.
 
 ---
 
@@ -778,8 +749,8 @@ airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
 # Update inputs, raw. BYPASSES the Airlock quarantine and review; emergencies only:
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
 
-# Scan data before importing it (Airlock ingest; the `airlock ingest` pipeline itself is
-# not built). Stage batches under /var/lib/airlock/ingest, never in $HOME:
+# Scan data before importing it (Airlock ingest). Stage batches under
+# /var/lib/airlock/ingest, never in $HOME:
 airlock-ingest-signatures                      # refresh ClamAV signatures (needs network)
 airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and offline
 
@@ -827,7 +798,7 @@ apply them in, not a second copy of them.
 4. Comment every file and every non-obvious line (§6.1) — which sets a ceiling as well as a
    floor: no history, no dates, no narrative. Over-documenting is its own defect, and it is
    the one this repo has had.
-5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (§7).
+5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (§6).
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success, and
    report failures with their output (§6).
 7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion` (§4, §6).
@@ -941,7 +912,7 @@ two documents describing one effort will disagree about what has been done.
   it is maintained rather than superseded.
 - `staged-rollout.md` — the advanced layers (declarative disks, secure boot, ephemeral
   root), the order they land in, and why the order exists. Undated: steps are struck off in
-  place. `README.md` §7 points here.
+  place.
 
 ### Keeping both lists true
 

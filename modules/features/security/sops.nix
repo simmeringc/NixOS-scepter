@@ -1,7 +1,7 @@
 # Secrets backbone: sops-nix decrypting secrets/secrets.yaml (committed ciphertext)
 # into /run/secrets at activation. Consumers (restic.nix) declare their own
 # sops.secrets.* entries; this file only wires the machinery. Landed ahead
-# of README.md §7's disko step, deliberately: backups need credentials, and backups
+# of the disko step in backlog/staged-rollout.md, deliberately: backups need credentials, and backups
 # must predate the disk-wipe reinstall. See subsystems/storage/2026-08-08_backup-encryption-plan.md.
 {
   flake.modules.nixos.sops =

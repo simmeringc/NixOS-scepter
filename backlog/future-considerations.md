@@ -4,7 +4,7 @@
 > thinking captured so a later pass (or a stronger model) does not start cold. This is
 > **not** committed work and **not** the apps menu.
 >
-> - Committed roadmap: `README.md` §7 (sops, disko, LUKS, lanzaboote, impermanence).
+> - Committed roadmap: `staged-rollout.md` (sops, disko, LUKS, lanzaboote, impermanence).
 > - Apps/features/hardening to consider installing: `backlog/2026-06-21_recommendations.md`.
 > - This file: cross-cutting *structure/convention* questions (how the config is shaped),
 >   not "what to add."

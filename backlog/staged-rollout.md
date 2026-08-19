@@ -1,8 +1,8 @@
 # staged-rollout.md: the advanced layers, and the order they land in
 
 > Undated, because it is maintained rather than superseded: steps land and get struck off
-> in place. Referenced from `README.md` §7, which keeps only the rule this file exists to
-> enforce.
+> in place. The rule it enforces - never enable one of these speculatively - is a README
+> convention (§6); everything else about the rollout is here.
 
 The advanced layers of this configuration — declarative disks, secure boot, an ephemeral
 root — are scaffolded as **disabled features** and enabled **one at a time**, verifying
