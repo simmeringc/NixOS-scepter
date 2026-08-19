@@ -3,7 +3,7 @@
 Reaching this machine's desktop from the MacBook, with the full session rather than a
 single forwarded window. Built 2026-08-17. Code is
 [`modules/features/network/sunshine.nix`](../../modules/features/network/sunshine.nix);
-the mechanical first-run procedure is [`pairing-runbook.md`](./pairing-runbook.md).
+the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-08-17_pairing-runbook.md).
 
 **Status: built and running, unproven end to end.** Capture initializes, all three NVENC
 encoders probe clean, and the ports listen. No client has ever connected, because the host

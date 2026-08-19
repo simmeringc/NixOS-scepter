@@ -34,7 +34,7 @@
   never copy-paste between hosts.
 - **Staged rollout.** The advanced layers are stubbed and enabled **one at a time**,
   verifying boot between each, never all at once on a fresh install
-  (`backlog/staged-rollout.md`).
+  (`backlog/2026-08-19_staged-rollout.md`).
 
 If you only remember one rule: **add behavior by writing a feature module that
 declares an option, then enable that option in a host.** Don't inline machine-specific
@@ -55,7 +55,7 @@ This config moved from a single inline `configuration.nix` to a modular flake be
    hallucination surface. This is a primary design goal, not an afterthought.
 4. **Auditability and reproducibility.** `nix flake check` makes the whole system
    reviewable. Declarative secrets (sops-nix) landed; declarative storage (disko) is
-   staged and has not (`backlog/staged-rollout.md`).
+   staged and has not (`backlog/2026-08-19_staged-rollout.md`).
 
 The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
 options namespace yields composable, movable, reusable building blocks.
@@ -147,12 +147,12 @@ consistently throughout this README and in the folder names:
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
 └── backlog/                      # candidate work: captured, deliberately not scheduled
-    ├── 2026-06-21_recommendations.md        # apps, tooling and hardening to consider; done items struck out
-    ├── 2026-08-13_macos-app-migration.md    # the macOS-to-Linux application and capability gap map
-    ├── 2026-08-19_readme-structure-audit.md # review of the README restructure; findings and ranked fixes
-    ├── agent-harness-consolidation.md       # fold the stray .claude/ dirs into the primary one, drop the rest
-    ├── future-considerations.md             # architecture and organization questions worth revisiting
-    └── staged-rollout.md                    # the advanced layers, the order they land in, and why that order
+    ├── 2026-06-21_recommendations.md          # apps, tooling and hardening to consider; done items struck out
+    ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
+    ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
+    ├── 2026-08-19_agent-harness-consolidation.md # fold the stray .claude/ dirs into the primary one
+    ├── 2026-08-19_readme-structure-audit.md   # review of the README restructure; findings and ranked fixes
+    └── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
 ```
 
 **Rules of the tree:**
@@ -275,7 +275,7 @@ the repo follows; skip it and the conventions that follow look arbitrary.
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Staged inputs are NOT here yet: each is added (with inputs.nixpkgs.follows =
-    # "nixpkgs") only when its step lands (backlog/staged-rollout.md). Those are:
+    # "nixpkgs") only when its step lands (backlog/2026-08-19_staged-rollout.md). Those are:
     # disko, nixos-anywhere, lanzaboote, impermanence. (sops-nix graduated to a
     # real input 2026-08-08; mcp-nixos needed no input, it ships from nixpkgs.)
   };
@@ -493,7 +493,7 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   `modules/` to import-tree.
 - **Never enable a staged layer speculatively.** disko, LUKS and TPM, lanzaboote and
   impermanence are scaffolded as disabled features and land one at a time, boot verified
-  between each. The order and its reasoning are in `backlog/staged-rollout.md`.
+  between each. The order and its reasoning are in `backlog/2026-08-19_staged-rollout.md`.
 - **Don't bump `system.stateVersion`** (*This machine*). Changing it is a migration, not a cleanup.
 - **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc` (`base/users.nix`);
   the agent workflow depends on it.
@@ -528,7 +528,7 @@ context.** Treat them as part of the code, not decoration.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
-   # (LUKS / TPM / lanzaboote are staged later. See backlog/staged-rollout.md.)
+   # (LUKS / TPM / lanzaboote are staged later. See backlog/2026-08-19_staged-rollout.md.)
    ```
 
 2. **Document every option it declares.** An `lib.mkOption` always has a `description`
@@ -556,7 +556,7 @@ context.** Treat them as part of the code, not decoration.
    <section>`. 168 comments once did, each one pinned a heading in this file in place,
    nothing ever checked that they still resolved, and a reader of one module had to open a
    second document to learn what its own comment meant. Pointing at a file that is not this
-   one (`backlog/staged-rollout.md`, a `subsystems/` record) is fine and often right.
+   one (`backlog/2026-08-19_staged-rollout.md`, a `subsystems/` record) is fine and often right.
 
 7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
@@ -626,10 +626,16 @@ by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
-A date on a file follows the global rule and nothing else: plans, results, measurements and
-audits record a moment, so they are dated; runbooks, style guides, the maintained backlog
-lists, every module and this README are edited in place to stay true, so they are not. Both
-kinds live under `subsystems/` and `backlog/` alike. The two dated run directories are
+**Everything under `subsystems/` and `backlog/` carries a leading ISO date**: the date the
+file was first written, set once and never changed, however long it is amended afterward.
+Runbooks and roadmaps included; wearing its age is part of what makes a record a record,
+and an edited-in-place file simply keeps its original date while its content stays true.
+The one deliberate exception is `app-design/quickshell/style-guide.md`, which is binding
+house style rather than a record and reads as current the way this README does. Interface
+names (`README.md`, `SUMMARY.md`, `NOTES.md` inside a dated run directory) follow the
+global ALLCAPS rule and take no date of their own. Modules and this README are undated:
+they are edited to match reality, so a date would start lying on the first touch. The two
+dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the
 entry point). `base/generations.nix` emits the same ISO format into boot-menu labels.
@@ -787,7 +793,7 @@ else. Which version it pins is recorded there, not here.
 ## Toolchain and inputs
 
 What the mechanics and the conventions are built on, with the documentation for
-each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`.
+each. The staged inputs that are not here yet are in `backlog/2026-08-19_staged-rollout.md`.
 
 **Core.** Flakes and the NixOS module system, plus:
 
@@ -900,7 +906,7 @@ airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and 
 sudo tailscale up
 tailscale status                  # peers and their 100.x addresses
 
-# Remote desktop (network/sunshine.nix; subsystems/remote-desktop/pairing-runbook.md for
+# Remote desktop (network/sunshine.nix; subsystems/remote-desktop/2026-08-17_pairing-runbook.md for
 # first-run pairing, which has a mislabelled field):
 systemctl --user status sunshine
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'

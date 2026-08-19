@@ -7,6 +7,12 @@ and the prose conventions across `subsystems/` and `backlog/`. Findings are F-nu
 recommendations R-numbered and ranked; each finding carries its exact location and proposed
 fix so a later pass can execute without re-deriving anything._
 
+_Amended later the same day, during execution of the dating decision: F2's applied fix was
+superseded within hours by a rule change (everything under `subsystems/` and `backlog/` is
+now dated, the style guide alone excepted), and F4's count of dangling section numbers was
+six, not five; the sixth sat in the staged-rollout header and had scrolled past a truncated
+grep. The renames that followed touched five files and every reference to them._
+
 ## Scope and method
 
 Reviewed: the full README top to bottom as it stands after the restructure (named sections,

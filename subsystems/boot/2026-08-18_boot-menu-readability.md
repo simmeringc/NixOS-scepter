@@ -154,7 +154,7 @@ though they land on the same line: `security/hardening.nix` (the hardening param
 firmware and systemd-boot never consult udev, so hiding a disk from Linux does not hide it
 from the menu.
 
-**Staged, not built:** LUKS and TPM, then lanzaboote for secure boot (`backlog/staged-rollout.md` step 5).
+**Staged, not built:** LUKS and TPM, then lanzaboote for secure boot (`backlog/2026-08-19_staged-rollout.md` step 5).
 That step is the largest remaining hole in the design, because the age key guarding the
 backup credentials sits in plaintext on an unencrypted root disk. When it lands it lands
 here, and it changes what the boot menu is: with lanzaboote, entries are signed and an

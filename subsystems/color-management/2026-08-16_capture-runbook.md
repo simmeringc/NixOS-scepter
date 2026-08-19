@@ -1,8 +1,8 @@
-# Capture runbook
+# 2026-08-16_capture-runbook.md: a measurement session end to end
 
 The mechanical procedure for a measurement session with the Calibrite Display Pro HL.
-Undated on purpose: it is meant to stay true and get edited, unlike the session
-directories it produces. What to capture and *why* is
+Dated by when it was first written; edited in place to stay true, unlike the session
+directories it produces, which are each dated by run. What to capture and *why* is
 [`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md) §14.3; this is
 the how.
 

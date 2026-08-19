@@ -4,7 +4,7 @@ _Snapshot: 2026-06-21._
 
 > A working backlog of apps, tooling, and hardening to consider for this machine
 > (graphical dev daily driver: AMD CPU, RTX 5080, GNOME on Wayland). This is advice,
-> not committed work. The staged build order in `staged-rollout.md` (sops, disko, LUKS,
+> not committed work. The staged build order in `2026-08-19_staged-rollout.md` (sops, disko, LUKS,
 > lanzaboote, impermanence) is the actual roadmap; this file is the menu we draw from.
 
 ## How this maps to the paradigm
@@ -34,7 +34,7 @@ pinned nixpkgs/home-manager before wiring (option search or the planned `mcp-nix
 
 | Item | Priority | What / why | Where |
 |---|---|---|---|
-| Backups (`restic`) | ⭐⭐ | Biggest gap. Syncthing is replication, not backup: it propagates corruption/deletion. `services.restic.backups` gives encrypted, deduplicated, point-in-time snapshots to a local disk and/or offsite (Backblaze B2 or own box over Tailscale). Add to the `staged-rollout.md` roadmap. | nixos / base |
+| Backups (`restic`) | ⭐⭐ | Biggest gap. Syncthing is replication, not backup: it propagates corruption/deletion. `services.restic.backups` gives encrypted, deduplicated, point-in-time snapshots to a local disk and/or offsite (Backblaze B2 or own box over Tailscale). Add to the `2026-08-19_staged-rollout.md` roadmap. | nixos / base |
 | OOM protection | ⭐ | `systemd-oomd` or `services.earlyoom`. Without it a runaway build or browser can hard-freeze the desktop. Kills the offender instead of locking you out. | nixos / base |
 | Store hygiene | ⭐ | `nix.gc.automatic` (weekly, delete >30d) + `nix.settings.auto-optimise-store`. Currently unset; the store grows unbounded. | base/nix.nix |
 | `programs.nix-ld` | ⭐ | Run foreign/prebuilt dynamic binaries (language servers, pip wheels, vendor CLIs). Near-essential on a Nix dev box. | nixos / base |
@@ -124,7 +124,7 @@ worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools ga
 
 | Item | Priority | What / why |
 |---|---|---|
-| LUKS full-disk encryption | ⭐⭐ | Staged (`staged-rollout.md` step 5) but not done. Plaintext disk = a lost/stolen machine or pulled drive exposes all of `/home`, the `.kdbx`, SSH keys, tokens. If the machine ever travels, move this to the front. Pair with TPM unlock to avoid a passphrase every boot. |
+| LUKS full-disk encryption | ⭐⭐ | Staged (`2026-08-19_staged-rollout.md` step 5) but not done. Plaintext disk = a lost/stolen machine or pulled drive exposes all of `/home`, the `.kdbx`, SSH keys, tokens. If the machine ever travels, move this to the front. Pair with TPM unlock to avoid a passphrase every boot. |
 | SSH hardening + tailnet-only sshd | ⭐ | `PasswordAuthentication = false`, `PermitRootLogin = "no"`, key-only. Bind sshd to the Tailscale interface (or use Tailscale SSH) so it is unreachable on the public/LAN side. Removes us from internet SSH scanning, which makes fail2ban unnecessary. |
 | sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store. The declarative-secrets backbone. |
 | restic backups | ⭐ | Also a security control: ransomware/corruption/`rm -rf` recovery. Encrypted, versioned, offsite. (Same as section 1.) |
@@ -207,7 +207,7 @@ repo is maintained, not what to install._
 |---|---|---|
 | ~~Add `mac-keys.nix` to the README layout tree~~ **DONE 2026-08-08** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and the README documents it. |
 | Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
-| Workflow-file headers | ⭐ | The open follow-up from `future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
+| Workflow-file headers | ⭐ | The open follow-up from `2026-07-05_future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
 
 ### Structural: slim the README layout tree
 
@@ -227,7 +227,7 @@ shrinks the §6.1 sync burden that produced the drift in the first place.
 | CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. The README mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
 | ~~Secret-scan pre-commit hook~~ **DONE 2026-08-08** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
 | Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
-| ~~Land or annotate step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; `staged-rollout.md` records step 2 as landed. |
+| ~~Land or annotate step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; `2026-08-19_staged-rollout.md` records step 2 as landed. |
 
 ### Consider (low priority)
 

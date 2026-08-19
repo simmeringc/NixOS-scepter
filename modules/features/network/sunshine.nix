@@ -7,7 +7,7 @@
 #
 # Why each setting below is what it is, and what was rejected on the way, is
 # subsystems/remote-desktop/2026-08-17_sunshine-design.md. First-run pairing is
-# subsystems/remote-desktop/pairing-runbook.md. Only the whys that stop someone breaking
+# subsystems/remote-desktop/2026-08-17_pairing-runbook.md. Only the whys that stop someone breaking
 # this are repeated here.
 {
   flake.modules.nixos.sunshine =

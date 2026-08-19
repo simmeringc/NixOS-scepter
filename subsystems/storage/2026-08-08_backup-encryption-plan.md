@@ -4,7 +4,7 @@ _Snapshot: 2026-08-08. Status: **Phases 0 and 1 LANDED 2026-08-17, restore test 
 the same day** (`2026-08-17_first-backup-log.md`), so Tier 1 is a real backup. The vault's
 M1–M3 landed 08-17/08-18 and **its first upload (vault M4) started 2026-08-18**, ~3 days
 at the measured rate. Next action: when it lands, test-restore a file out of the `hdd1`
-repo; the same rule that gated Tier 1. Then Phase 3. `backlog/staged-rollout.md` step 4 carries the amended
+repo; the same rule that gated Tier 1. Then Phase 3. `backlog/2026-08-19_staged-rollout.md` step 4 carries the amended
 order._
 
 _**Amended 2026-08-18: Phase 3 is sequenced, not started.** Decided today: the NVMe LUKS
@@ -202,14 +202,14 @@ S3-compatible endpoint, so moving providers is a change of one option.
   10 GB free. Backblaze's other product, Computer Backup, is $9/month per machine and has
   no Linux client at all; the signup flow pushes it, and it is not this.
 - **sops-nix** (secrets plumbing): B2 keys and repo passwords encrypted inside the git
-  repo. Deviation from `backlog/staged-rollout.md` step 4: a **standalone age key** (backed up in
+  repo. Deviation from `backlog/2026-08-19_staged-rollout.md` step 4: a **standalone age key** (backed up in
   Bitwarden), not one derived from the SSH host key, because the Phase 3 reinstall
   replaces the host key and must not invalidate the secrets that guard the backups.
 - **Syncthing** (already running): live device sync for Tier 1. Convenience, not
   safety; it propagates deletions and is never the backup story.
 - **Existing pieces**: Immich is enabled with `/srv/immich` empty; when photos land
   there it joins the restic paths. disko + LUKS + lanzaboote + impermanence remain the
-  endgame in `backlog/staged-rollout.md`, unchanged except for ordering (below).
+  endgame in `backlog/2026-08-19_staged-rollout.md`, unchanged except for ordering (below).
 
 ## Encryption model
 
@@ -297,7 +297,7 @@ Two traps worth carrying forward, both of which cost time:
 age key; restic feature module with the `ssd1` job and its check timer; repository created
 15:55. **The test-restore passed later that day**, files came back out of B2
 sha256-identical (`2026-08-17_first-backup-log.md`), which is what turned the upload into
-a backup. This pulls step 4 ahead of step 3 in `backlog/staged-rollout.md`, which is
+a backup. This pulls step 4 ahead of step 3 in `backlog/2026-08-19_staged-rollout.md`, which is
 amended accordingly.
 
 **Phase 2 (migrate, kill Dropbox):** drain the Mac (rsync over Tailscale or USB once) and
@@ -309,7 +309,7 @@ snapshot contains the migrated set, test-restore from it, then cancel Dropbox. S
 carries live sync from here. Ordering: this needs the vault's M1 and M2 done first, and
 `hdd1Path` set, or the files land somewhere they have to be moved from later.
 
-**Phase 3 (the encryption endgame, `backlog/staged-rollout.md` steps 3+5+6):** disko with LUKS declared
+**Phase 3 (the encryption endgame, `backlog/2026-08-19_staged-rollout.md` steps 3+5+6):** disko with LUKS declared
 in the layout, one `nixos-anywhere` reinstall (this is the disk wipe the earlier phases
 exist to survive); then TPM unlock, then lanzaboote, verifying boot between each;
 impermanence last, once real use has taught us what persists.

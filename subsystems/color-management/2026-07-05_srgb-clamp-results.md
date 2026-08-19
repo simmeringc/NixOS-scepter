@@ -332,7 +332,7 @@ In rough priority order:
 | `subsystems/color-management/2026-07-05_srgb-clamp-results.md` | This doc: results, retrospective, parking decision, resume instructions, and the 2026-08-16 measurements + 2026-08-17 fix (§14–§16). |
 | `subsystems/color-management/measurements/` | Raw instrument output, one directory per session, with the conditions in each `NOTES.md`. Committed: once the MacBook ships its numbers exist nowhere else. |
 | `subsystems/color-management/tools/` | Capture and calibration tooling. `run-lg-session.py` (full LG capture, one command), `measure-paced.py` (hand-driven, for the Mac), `calibrate-white.py` (closed-loop DDC white point, §16.5), `analyze.py`, `meter.py`, the patch pages. |
-| `subsystems/color-management/capture-runbook.md` | How to run a measurement session end to end. |
+| `subsystems/color-management/2026-08-16_capture-runbook.md` | How to run a measurement session end to end. |
 
 ---
 
@@ -932,7 +932,7 @@ cannot deliver, and it is independent of whether the clamp ever comes back.
 
 The executable form of everything below — the return-window meter test, the
 preconditions, the exact `spotread` invocations, and the patch-display tool that shows
-the targets on both machines — is [`capture-runbook.md`](./capture-runbook.md), which is
+the targets on both machines — is [`2026-08-16_capture-runbook.md`](./2026-08-16_capture-runbook.md), which is
 undated because it gets edited to match reality. This section stays the *record* of what
 was decided; the runbook is what you follow with the meter in your hand. Its §5 also
 records a gap in §14.3's capture list: "primaries R/G/B" measures native panel gamut on
@@ -1105,7 +1105,7 @@ after a reboot, and the order to do the remaining work in.
 - **Both displays measured**, one sitting, in `measurements/2026-08-16/`. Session noise
   floor 0.08–0.14 ΔE. Committed, because once the MacBook ships those numbers exist
   nowhere else.
-- **Capture tooling** in `tools/`, plus `capture-runbook.md`. A full LG run is one
+- **Capture tooling** in `tools/`, plus `2026-08-16_capture-runbook.md`. A full LG run is one
   command; a Mac run is one keypress per patch.
 
 ### §15.2 After a reboot, check these three things

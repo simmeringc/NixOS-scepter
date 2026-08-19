@@ -1,8 +1,8 @@
-# staged-rollout.md: the advanced layers, and the order they land in
+# 2026-08-19_staged-rollout.md: the advanced layers, and the order they land in
 
-> Undated, because it is maintained rather than superseded: steps land and get struck off
-> in place. The rule it enforces - never enable one of these speculatively - is a README
-> convention (§6); everything else about the rollout is here.
+> Dated by when it was first written, like everything in `backlog/`, and edited in place as
+> steps land and get struck off. The rule it enforces - never enable one of these
+> speculatively - is a README convention; everything else about the rollout is here.
 
 The advanced layers of this configuration — declarative disks, secure boot, an ephemeral
 root — are scaffolded as **disabled features** and enabled **one at a time**, verifying

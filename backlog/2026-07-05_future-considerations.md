@@ -1,10 +1,10 @@
-# future-considerations.md: architecture and organization ideas to revisit
+# 2026-07-05_future-considerations.md: architecture and organization ideas to revisit
 
 > A living list of design and organization questions worth revisiting, with the current
 > thinking captured so a later pass (or a stronger model) does not start cold. This is
 > **not** committed work and **not** the apps menu.
 >
-> - Committed roadmap: `staged-rollout.md` (sops, disko, LUKS, lanzaboote, impermanence).
+> - Committed roadmap: `2026-08-19_staged-rollout.md` (sops, disko, LUKS, lanzaboote, impermanence).
 > - Apps/features/hardening to consider installing: `backlog/2026-06-21_recommendations.md`.
 > - This file: cross-cutting *structure/convention* questions (how the config is shaped),
 >   not "what to add."

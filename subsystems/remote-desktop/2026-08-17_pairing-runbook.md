@@ -1,7 +1,8 @@
-# Pairing runbook
+# 2026-08-17_pairing-runbook.md: pairing a Moonlight client
 
-The mechanical procedure for getting a Moonlight client onto this host. Undated on purpose:
-it is meant to stay true and get edited, unlike the design record beside it. What was built
+The mechanical procedure for getting a Moonlight client onto this host. Dated by when it
+was first written; edited in place to stay true, so expect amendments here rather than a
+successor beside it. What was built
 and *why* is [`2026-08-17_sunshine-design.md`](./2026-08-17_sunshine-design.md); this is the
 how.
 

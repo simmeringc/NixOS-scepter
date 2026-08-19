@@ -1,9 +1,9 @@
-# agent-harness-consolidation.md: one Claude harness, not nine
+# 2026-08-19_agent-harness-consolidation.md: one Claude harness, not nine
 
-> Undated because it is maintained rather than superseded: this is edited as the work is
-> decided and done, and it leaves `backlog/` entirely once it starts. Nothing here is
-> committed work. The counts below were taken 2026-08-19 and are the one thing in this file
-> that ages.
+> Dated by when it was first written, like everything in `backlog/`; edited in place as the
+> work is decided and done, and it leaves `backlog/` entirely once it starts. Nothing here
+> is committed work. The counts below were taken the day this was written and are the one
+> thing in this file that ages.
 
 ## The problem
 

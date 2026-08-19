@@ -14,7 +14,7 @@ Research current as of this date; sources at the bottom._
 
 _**Posture note, unresolved:** the age key that unlocks the backup credentials sits in
 plaintext on an unencrypted root disk. Encrypting the root is what closes it, and that is
-step 5 of `backlog/staged-rollout.md`, which carries the finding in full._
+step 5 of `backlog/2026-08-19_staged-rollout.md`, which carries the finding in full._
 
 ## Verdict first
 
