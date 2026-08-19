@@ -84,63 +84,113 @@ consistently throughout this README and in the folder names:
 
 ```
 ~/nixos/
-├── flake.nix                  # Thin entrypoint: inputs + flake-parts mkFlake + import-tree
-├── flake.lock
-├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
-├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── backlog/                   # candidate work: captured, deliberately not scheduled (§11)
-├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
-│   │                          #   not its code: the plans specify what the modules must do
-│   │                          #   and the outputs are evidence about this machine.
-│   └── <name>/                #   one per subsystem; §11 lists them and checks the list
-├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
-├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
-├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
-│   └── secrets.yaml           # restic repo password + the two B2 keys; edit with `sops secrets/secrets.yaml`
-│
-├── hardware/                  # per-host generated scans, OUTSIDE modules/ (import-tree skips it)
-│   └── nixos.nix              # this machine's scan; do not edit by hand
-│
-├── modules/                   # the dendritic tree; every .nix here is auto-imported
-│   ├── flake/                 # flake-level wiring (not feature config)
-│   │   ├── dendritic.nix      # declares flake.modules.<class>.<name> (the storage option)
-│   │   ├── systems.nix        # systems = [ "x86_64-linux" ]
-│   │   ├── fmt.nix            # formatter = nixfmt
-│   │   └── shells.nix         # perSystem devShells (nixd, statix, deadnix, nvd)
-│   │
-│   ├── features/              # the heart of the config: one concern per file, in folders
-│   │   │                      #   named for the concern, never for the module class (§6.2).
-│   │   │                      #   `ls` is the list; a new app that fits no existing genre
-│   │   │                      #   folder gets a new one. Four whose contents the name does
-│   │   │                      #   not give away:
-│   │   ├── profiles/          #   my.profiles.* -> my.roles.* (the host-facing knob, §5.5)
-│   │   ├── base/              #   the system baseline; every file merges into modules.nixos.base
-│   │   ├── home-manager/      #   the HM baseline (stateVersion, self-management)
-│   │   └── desktop/           #   desktop-neutral bits (fonts, gtk, qt, mime) plus one
-│   │                          #   folder per DE: gnome/, kde/, niri/
-│   │
-│   └── hosts/                 # thin composers: one file per machine
-│       ├── mkHost.nix         # flake.lib.mkHost: shared host wiring (HM, module imports)
-│       ├── nixos.nix          # this machine: picks a profile, flips host my.* options
-│       ├── home.nix           # flake.homeConfigurations.simmeringc: HM layer standalone (non-NixOS)
-│       └── _template.nix.example  # copy to <hostname>.nix to add a host (inert .example)
-│
-└── (no manual imports anywhere; import-tree walks modules/)
+├── flake.nix                     # thin entrypoint: inputs + flake-parts mkFlake + import-tree
+├── flake.lock                    # the resolved revision of every input
+├── nix-init.sh                   # bootstrap: regenerate the hardware scan, then rebuild
+├── README.md                     # this file
+├── .githooks/                    # pre-commit gitleaks gate, armed by dev/git.nix
+├── .sops.yaml                    # sops rules: the age PUBLIC key. The private key is never here
+├── secrets/                      # sops-encrypted, committed as ciphertext (safe by design)
+│   └── secrets.yaml              # restic repo password + the two B2 keys; edit with `sops`
+├── hardware/                     # generated per-host scans, OUTSIDE modules/ so import-tree skips them
+│   └── nixos.nix                 # this machine's scan; never hand-edited, never shared between hosts
+├── modules/                      # the dendritic tree: every .nix here is auto-imported, no manual wiring
+│   ├── flake/                    # flake-level wiring, not feature config
+│   │   ├── dendritic.nix         # declares flake.modules.<class>.<name>, the storage option (§5.1a)
+│   │   ├── systems.nix           # systems = [ "x86_64-linux" ]
+│   │   ├── fmt.nix               # formatter = nixfmt
+│   │   └── shells.nix            # perSystem devShells: nixd, statix, deadnix, nvd
+│   ├── features/                 # one concern per file, in folders named for the concern (§6.2)
+│   │   ├── ai/                   # buzz + grok; claude/ and voxtype/ carry their own data files
+│   │   ├── audio/                # pipewire, and the RNNoise denoised mic source
+│   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
+│   │   ├── browsers/             # firefox + chrome
+│   │   ├── comms/                # discord + thunderbird (mail and calendar)
+│   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime), then one folder per DE
+│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh and ghostty
+│   │   ├── gamedev/              # my.gamedev.enable: godot, aseprite, tiled, blender
+│   │   ├── gaming/               # steam (my.gaming.steam)
+│   │   ├── hardware/             # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*)
+│   │   ├── home-manager/         # the Home Manager baseline (stateVersion, self-management)
+│   │   ├── input/                # peripheral tuning: remaps, mouse DPI, vendor config pages
+│   │   ├── media/                # vlc, loupe, papers, calibre, yt-dlp
+│   │   ├── monitoring/           # btop, nvtop, lm-sensors, bandwhich, gdu, filelight, ram-alert
+│   │   ├── network/              # tailscale, mosh, syncthing, sunshine
+│   │   ├── notes/                # obsidian
+│   │   ├── office/               # libreoffice
+│   │   ├── passwords/            # bitwarden (current) + keepassxc (migration target)
+│   │   ├── power/                # my.power.* policy: performance, idle, per-device savers
+│   │   ├── printing/             # printing
+│   │   ├── production/           # my.production.enable: video, audio, music, image, vector, stream
+│   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob (§5.5)
+│   │   ├── security/             # sops, hardening, auditd, usbguard, opensnitch; airlock/ is the suite
+│   │   ├── services/             # self-hosted: immich, restic, media-vault
+│   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
+│   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
+│   │   ├── virtualization/       # libvirt + podman
+│   │   └── weather/              # mousam (Open-Meteo, the same service the bar's card reads)
+│   └── hosts/                    # thin composers: one file per machine
+│       ├── mkHost.nix            # flake.lib.mkHost: the shared host wiring (§5.5)
+│       ├── nixos.nix             # this machine: picks a profile, flips host my.* options
+│       ├── home.nix              # flake.homeConfigurations.simmeringc, the standalone door (§5.4)
+│       └── _template.nix.example # copy to <hostname>.nix to add a host (inert .example)
+├── subsystems/                   # the record of each one: plans, results, evidence (§11 defines it)
+│   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
+│   ├── app-design/               # the house style for the applications written here, one dir per stack
+│   ├── boot/                     # how this machine starts, and how the menu that starts it is read
+│   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
+│   ├── display-management/       # the outputs: what exists, where, at what scale, and who watches
+│   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
+│   ├── nixos-management/         # what this system is made of: generations, store, pins, GC roots
+│   ├── notifications/            # one funnel for every user-facing event on this desktop
+│   ├── recovery/                 # carrying a session across a reboot, in three layers
+│   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
+│   ├── security/                 # the endpoint posture in four parts, plus the scan outputs
+│   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
+│   ├── typography/               # what text this machine has and how it renders
+│   ├── weather/                  # what this machine knows about the sky, without asking where it is
+│   ├── window-capture/           # screenshots, recording, and the overlay question behind them
+│   └── window-management/        # the niri desktop: lanes, layout, and what places a window
+└── backlog/                      # candidate work: captured, deliberately not scheduled (§11)
+    ├── 2026-06-21_recommendations.md     # apps, tooling and hardening to consider; done items struck out
+    ├── 2026-08-13_macos-app-migration.md # the macOS-to-Linux application and capability gap map
+    ├── future-considerations.md          # architecture and organization questions worth revisiting
+    └── staged-rollout.md                 # the advanced layers, the order they land in, and why that order
 ```
 
 **Rules of the tree:**
 
 - A file's *location* is documentation, not wiring. `import-tree` imports the whole
   `modules/` directory regardless of nesting. Move files freely to reflect intent.
-- **`flake.nix` and `default.nix` are entry points, not modules** (dendritic
-  convention). So the per-host file is named `nixos.nix`, not `default.nix`; it *is* a
-  module and must be auto-imported. Never name a real module `default.nix`.
+- **`flake.nix` and `default.nix` are entry points, not modules** (dendritic convention).
+  So the per-host file is named `nixos.nix`, not `default.nix`; it *is* a module and must be
+  auto-imported. Never name a real module `default.nix`.
 - Each machine's hardware scan (`hardware/<hostname>.nix`) is generated by
-  `nixos-generate-config` (see `nix-init.sh`). These live under **`hardware/`, outside
-  `modules/`**, on purpose: they are raw NixOS modules (not flake-parts modules), so
-  import-tree must not pick them up. `mkHost` imports the right one by relative path.
-  They are the only legitimately machine-bound files, so never hand-edit or share one
-  between hosts.
+  `nixos-generate-config` (see `nix-init.sh`). These live **outside `modules/`** on purpose:
+  they are raw NixOS modules, not flake-parts modules, so import-tree must not pick them up.
+  `mkHost` imports the right one by relative path. They are the only legitimately
+  machine-bound files, so never hand-edit or share one between hosts.
+
+**The tree above is the index, and it is checked.** Every directory under
+`modules/features/`, every subsystem and every backlog file has a line, and a new one lands
+in the same commit as its line. That is what makes an exhaustive list safe to keep: it is
+verified rather than promised, and it drifted precisely while it was not. Rows sort the way
+`LC_ALL=C ls` sorts. All three must print nothing:
+
+```sh
+cd ~/nixos
+diff <(LC_ALL=C ls -d modules/features/*/ | xargs -n1 basename) \
+     <(awk '/^│   ├── features\//,/^│   └── hosts\//' README.md | sed -n 's|^│   │   [├└]── \([a-z-]*\)/ .*|\1|p')
+
+diff <(LC_ALL=C ls -d subsystems/*/ | xargs -n1 basename) \
+     <(awk '/^├── subsystems\//,/^└── backlog\//' README.md | sed -n 's|^│   [├└]── \([a-z-]*\)/ .*|\1|p')
+
+diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
+     <(awk '/^└── backlog\//,0' README.md | sed -n 's|^    [├└]── \([a-z0-9_-]*\.md\) .*|\1|p')
+```
+
+Output means an entry with no line, or a line whose directory was renamed or removed. Fix
+the tree, not the check.
 
 ---
 
@@ -461,13 +511,15 @@ source of truth; treat updating it as part of the change, not an afterthought. I
   to §11, and a *new* backlog file its row to §11, in the same commit as the thing itself.
   §11 carries a check for each list that proves it still matches its directory; run it rather
   than trusting the edit.
-- **The §4 tree is not an inventory, and a new feature folder does not add a line to it.**
-  It shows only structure a reader could not derive: what sits outside `modules/` and why,
-  what is an entry point, and the few folders whose contents the name does not give away.
-  `ls` plus the naming rule in §6.2 answers the rest, and neither can go stale the way a
-  hand-maintained list does — this tree used to name every genre folder and was missing two.
-  Never append detail to a tree line: it belongs in that file's own header (rule 1 above),
-  and duplicating it here is how this section once grew to a single 9,000-character line. A
+- **The §4 tree is the index of this repo, and it is exhaustive at the level it shows.**
+  Every folder under `modules/features/`, every subsystem and every backlog file has a line,
+  so adding one of those adds a line in the same commit — and §4 carries three checks that
+  prove the tree still matches the filesystem. Run them; do not trust the edit. An
+  exhaustive list is only safe because it is verified: this tree named every genre folder
+  before, went unchecked, and was missing two.
+- **A tree line is a path and a label, never a paragraph.** One line, under about 85
+  characters of label. Detail belongs in that file's own header (rule 1 above), and
+  duplicating it here is how this section once grew to a single 9,000-character line. A
   concern that needs explaining at length gets a `subsystems/` record instead.
 - **Section numbers are stable identifiers, not positions. Never renumber.** Modules,
   subsystem records and backlog files cite `README.md §N` by number, and renumbering breaks
@@ -810,8 +862,8 @@ apply them in, not a second copy of them.
 
 ## 11. The record: `subsystems/` and `backlog/`
 
-§4 glosses these three words for the sections that use them. This is where they are defined,
-and the only place either directory is listed.
+§4 glosses these three words for the sections that use them, and its tree lists every
+directory under both. This is where they are defined.
 
 ### What a subsystem is
 
@@ -854,87 +906,16 @@ is data the repo ships rather than documentation of the repo.
   writes `subsystems/security/outputs/airlock/` by name.
 - **`backlog/`** — work not started. Captured so it is not lost, deliberately not
   scheduled, and an item sitting untouched for months is the expected outcome rather than a
-  missed deadline.
+  missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
+  is never copied, because two documents describing one effort will disagree about what has
+  been done.
 
 The test: **does the work outlive a single writeup?** Plan, then results, then evidence,
 with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
 the repo rather than the machine — here.
 
-**Status appears in neither list below.** Every document opens with its own status block and
-that block is the only copy. A status repeated in an index is a status that goes stale while
+**Status appears in no index, here or in §4's tree.** Every document opens with its own
+status block and that block is the only copy. A status repeated in an index is a status that goes stale while
 the document it describes stays correct. An annotated roster with per-document statuses lived
 in this section once and failed exactly that way, drifting behind the records it described
 while two subsystems went unlisted entirely.
-
-### The subsystems
-
-One line each, saying what that subsystem is responsible for. The code is in
-`modules/features/`; this names the record.
-
-- `adjutant/` — a resident system AI: voice, face, and the mind behind them.
-- `app-design/` — the house style for the desktop applications written here, one
-  directory per stack.
-- `boot/` — how this machine starts, and how the menu that starts it is read.
-- `color-management/` — display color on the wide-gamut panel: the clamp, the matrices,
-  and the measurements they were derived from.
-- `display-management/` — the outputs: what panels exist, where they sit, what scale they
-  run at, what they show, and who else is watching them.
-- `keybinds/` — every layer between a keypress and an action: the remap, the compositor
-  binds, the read-only listeners beside them, and the cheatsheet that renders it all.
-- `nixos-management/` — what this system is made of and where it has been: generations,
-  store, flake pins, package lookup.
-- `notifications/` — one funnel for every user-facing event on this desktop.
-- `recovery/` — carrying a session across a reboot, in three layers: the compositor
-  layer, the application layer, and the work layer.
-- `remote-desktop/` — driving this desktop from another machine, over the tailnet.
-- `security/` — the endpoint posture in four parts: the endpoint itself, the OS update
-  lifecycle, the data ingest door, and application confinement.
-- `storage/` — where the data lives, how it is encrypted, and what copies of it exist.
-- `typography/` — what text this machine has and how it renders.
-- `weather/` — what this machine knows about the sky, and how it knows without ever being
-  asked where it is.
-- `window-capture/` — screenshots, recording, and the in-game overlay question behind them.
-- `window-management/` — the niri desktop: lanes, layout, and the rules that place a window.
-
-### The backlog
-
-An item that gets picked up and grows a plan *moves* to `subsystems/`. It is never copied:
-two documents describing one effort will disagree about what has been done.
-
-- `2026-06-21_recommendations.md` — apps, tooling and hardening to consider. Dated,
-  because it is a snapshot of what looked worth doing that day; done items are struck
-  through in place rather than deleted.
-- `2026-08-13_macos-app-migration.md` — the macOS-to-Linux application and capability gap
-  map. One section per application, each with a verdict, the Linux answer, the
-  alternatives rejected, and the wiring it would need.
-- `future-considerations.md` — architecture and organization questions worth revisiting,
-  with the current thinking captured so a later pass does not start cold. Undated, because
-  it is maintained rather than superseded.
-- `staged-rollout.md` — the advanced layers (declarative disks, secure boot, ephemeral
-  root), the order they land in, and why the order exists. Undated: steps are struck off in
-  place.
-
-### Keeping both lists true
-
-Rows are sorted the way `LC_ALL=C ls` sorts, so each list can be diffed against the directory
-it describes. Subsystem rows end in `/` and backlog rows in `.md`, which is what lets both
-lists live in one file. **A new subsystem directory, or a new backlog file, lands in the same
-commit as its row here.** Both of these must print nothing:
-
-```sh
-cd ~/nixos
-diff <(LC_ALL=C ls -d subsystems/*/ | xargs -n1 basename) \
-     <(sed -n 's|^- `\([a-z-]*\)/`.*|\1|p' README.md)
-
-diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
-     <(sed -n 's|^- `\([a-z0-9_-]*\.md\)`.*|\1|p' README.md)
-```
-
-Output means a directory or file with no row (the common one), or a row whose directory was
-renamed or removed. Fix this file, not the check.
-
-The patterns match on line shape rather than on section, so **no bullet anywhere else in this
-README may begin with a backticked name ending in `/` or `.md`** — one would join a list it
-does not belong to. The failure is loud (a phantom row shows up in the diff) rather than
-silent, but it is a real constraint on how the rest of this file is written. Naming and dating
-rules for everything under both directories are global, in `~/.claude/CLAUDE.md`.
