@@ -23,7 +23,7 @@ Item {
   readonly property bool alive: pid > 0
   readonly property string glyph: "color-picker"
 
-  readonly property string detail: "Eyedropper resident · " + Math.round(rssKb / 1024)
+  readonly property string detail: "Color picker running (Eyedropper) · " + Math.round(rssKb / 1024)
                                    + " MB · up " + upText(upSeconds)
                                    + "\nclick to open · middle-click to quit"
 
