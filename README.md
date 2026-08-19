@@ -134,6 +134,7 @@ consistently throughout this README and in the folder names:
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── display-management/       # the outputs: what exists, where, at what scale, and who watches
+│   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── nixos-management/         # what this system is made of: generations, store, pins, GC roots
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
@@ -150,7 +151,6 @@ consistently throughout this README and in the folder names:
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
     ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
     ├── 2026-08-19_agent-harness-consolidation.md # fold the stray .claude/ dirs into the primary one
-    ├── 2026-08-19_readme-structure-audit.md   # review of the README restructure; findings and ranked fixes
     └── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
 ```
 
