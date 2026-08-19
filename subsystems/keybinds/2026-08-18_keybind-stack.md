@@ -1,7 +1,8 @@
 # 2026-08-18_keybind-stack.md: every layer between a keypress and an action
 
-_Snapshot: 2026-08-18. Status: **cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation
-trigger and the Escape restore LANDED, NEED A SWITCH (a3009c0, 676d200).** Subject:
+_Snapshot: 2026-08-18. Status: **lock moved to `Mod+Shift+L`, LIVE and verified in the
+sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the Escape
+restore LANDED, NEED A SWITCH (a3009c0, 676d200).** Subject:
 `input/mac-keys.nix`, `desktop/niri/config.kdl` `binds{}`,
 `ai/voxtype/` (`config.toml`, `ptt-watcher.py`),
 `desktop/niri/noctalia-keybind-cheatsheet.nix`, `desktop/niri/fullscreen-focus/`. The
@@ -39,8 +40,8 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 
 | Layer | Owner |
 |---|---|
-| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), lanes 1-9/Page, overview (D), lock (L) |
-| Mod+Shift+key | The variant of the bare chord: move not focus, browser (Return), reopen (T), heights, cheatsheet (Slash), quit session (E) |
+| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), lanes 1-9/Page, overview (D) |
+| Mod+Shift+key | The variant of the bare chord: move not focus, browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V/Space collisions (center, expand, float-switch) |
 | Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C, the one neighbor |
 | Mod+Alt+Shift+key | Move window to desktop 1-9 |
@@ -49,7 +50,11 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
 Free and reserved: Mod+C/V/Shift+V deliberately unbound (they are the paste layer),
-Mod+W free since the close moved to Q.
+Mod+W free since the close moved to Q, Mod+L free since lock moved to Mod+Shift+L
+(2026-08-18) - a session-ender belongs beside quit rather than one key from a typo, and
+the bare chord is what the mac layer needs for the browser address bar. Freeing it is
+necessary but not sufficient for Cmd+L: nothing translates Super-l yet, so the browser
+still gets a Super chord it ignores until an xremap rule sends Ctrl_L-l.
 
 ## Dictation triggers, and the rule that settled them
 

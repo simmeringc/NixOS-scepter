@@ -168,7 +168,7 @@ binds {
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
     // prints a not-found line to a terminal nobody is reading and still exits 0, so the key
-    // is simply dead. Mod+L (lock, under Overview & System) took `toggle` for exactly that
+    // is simply dead. Mod+Shift+L (lock, under Overview & System) took `toggle` for exactly that
     // reason - the target only has lock(), and it did nothing at all until 2026-08-10. The
     // launcher target does have toggle().
     //
@@ -487,7 +487,13 @@ binds {
     // launchers (2026-08-18): it ends a session, it does not open an app. The verb is
     // `lock`, not `toggle` - see the App Launcher comment for why that distinction cost a
     // dead key for two days.
-    Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
+    //
+    // Moved off bare Mod+L on 2026-08-18. Locking ends the session, so it belongs on the
+    // same layer as the other session-ender rather than one key away from a typo: Shift+E
+    // quits, Shift+L locks. It also gets a one-key screen lock off the chord the mac layer
+    // wants for the browser address bar (Cmd+L). Mod+L stays deliberately unbound so
+    // Super+L falls through to the focused app; do not claim it for something else.
+    Mod+Shift+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
 
     // Exit the niri session.
     Mod+Shift+E { quit; }
