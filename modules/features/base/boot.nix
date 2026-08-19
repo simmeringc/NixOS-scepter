@@ -7,59 +7,58 @@
     boot.loader.systemd-boot.enable = true;
     boot.loader.efi.canTouchEfiVariables = true;
 
-    # The GOP stays 3840x2160 from POST to kernel handoff -- measured, not assumed:
-    # the kernel's framebuffer comes up 3840x2160 (fb0/virtual_size), so the firmware
-    # never drops resolution and the panel never upscales. The console mode therefore
-    # only decides how many character cells that fixed 4K surface is cut into, and the
-    # firmware stretches its own bitmap font to fill a cell. Fewer columns means wider
-    # glyphs, not a lower resolution.
+    # What the console mode does here was measured at the 2026-08-19 boots (journal,
+    # both boots after the mode-2 switch): the kernel took over an 800x600 EFI
+    # framebuffer -- "Console: switching to colour frame buffer device 100x37" at
+    # simpledrm bind, 100x37 cells times fbcon's 8x16 font. So the firmware DOES drop
+    # the graphics resolution to match the mode and the panel upscales the result,
+    # which is exactly the large soft menu observed. 800x600 under the EFI 8x19 system
+    # font is 100x31, the conventional AMI mode 2, so the likeliest reading is that
+    # mode 2 exists and took effect; an earlier revision of this comment claimed the
+    # opposite ("no mode 2, wrapped to mode 0, GOP stays 4K") from a wrong inference
+    # and is retracted. The record with the journal excerpts is
+    # subsystems/boot/2026-08-18_boot-menu-readability.md.
     #
-    # That kills the earlier reading of this setting. "0" (80x25) was called "enormous
-    # soft glyphs from a 640x480 GOP the panel scales back up"; it is really a 48x86
-    # pixel cell on the native 4K surface, so the glyphs are three times taller than
-    # wide. Nothing is soft and nothing is upscaled -- the aspect is just wrong.
+    # UEFI fixes only modes 0 (80x25) and 1 (80x50, optional); 2 onward is OEM. The
+    # NixOS option is an enum (0/1/2/5/auto/max/keep), but a higher mode verified at
+    # the menu is still reachable: extraInstallCommands runs after the builder writes
+    # loader.conf and nothing rewrites it later, so a sed there sticks.
     #
-    # "2" was then set on the expectation that AMI Aptio's first OEM mode is 100x31.
-    # This board (MSI PRO B850-P WIFI) has no mode 2: the menu still renders at 80
-    # columns, which is sd-boot's failure path -- console_set_mode() retries with
-    # next_mode(+1) and next_mode() wraps to CONSOLE_MODE_RANGE_MIN, so a missing mode
-    # 2 lands back on mode 0 rather than stepping down to 1. The 2026-08-18 change was
-    # a no-op.
+    # "1" is a guess with bounded cost, not a conclusion: 0 is known worse (bigger
+    # cells still), 2 is the menu just rejected, and 1 is the only untested value the
+    # enum can name. If mode 1 is missing, sd-boot fails upward -- console_set_mode()
+    # retries with next_mode(+1), wrapping to mode 0 only past the top -- so it lands
+    # on a real mode 2 (today's menu) or, on a board with only modes 0 and 1, on 0.
+    # "auto" would be a no-op: get_auto_mode() keeps any mode at or under 1920x1080,
+    # so it blesses the 800x600 mode as-is. "max" picks the densest mode, the
+    # microscopic end of this axis.
     #
-    # "1" is 80x50: the same 80 columns, half the glyph height (48x43), twice the rows.
-    # UEFI lists it as optional, so it may not exist either -- but the wrap makes that
-    # free, because 1 -> 2 -> 0 ends on the mode we already have. There is no downside
-    # case. Do not use "auto": get_auto_mode() keeps the current mode whenever screen
-    # area over text-viewport area is under 10, which a full-screen 4K text console
-    # always is, so it is a no-op on exactly this problem. Do not use "max" either: it
-    # picks the densest mode, which is the microscopic end of this same axis.
-    #
-    # 80 columns cuts the entry line, which reads "NixOS (Generation 371 NixOS Zokor
-    # <label> (Linux 6.18.42), built on ...)". The generation number sits at the front
-    # and survives any width, and that is the field the emergency path actually needs,
-    # so legibility wins over the tail of the line.
-    #
-    # To survey what this firmware really offers without rebuilding, press "r" at
-    # the boot menu. It cycles the supported modes live and prints "Console mode
-    # changed to N". That choice is written to the LoaderConfigConsoleMode EFI
-    # variable when the menu exits, and from then on it overrides this setting --
-    # this line stops being the truth until "R" clears the variable again. A mode
-    # above 2 cannot be named in the NixOS enum, but extraInstallCommands can sed
-    # loader.conf after the builder writes it, so a verified high mode is reachable.
+    # The real decision procedure is pressing "r" at the boot menu: it cycles the
+    # modes this firmware actually has, prints each number, and persists the choice in
+    # the LoaderConfigConsoleMode EFI variable when the menu exits -- from then on
+    # that variable overrides this line until "R" clears it. Iterate with "r", never
+    # by rebuilding.
     boot.loader.systemd-boot.consoleMode = "1";
 
-    # The kernel console is a separate fault on the same 4K surface, and it is the
-    # other half of what looks like one broken boot screen. fbcon defaults to the
-    # built-in 8x16 font, which on 3840x2160 is a 480x135 grid with glyphs about
-    # 1.5mm tall; loglevel=4 prints roughly a dozen lines, so they sit unreadable in
-    # the top-left corner. Nothing else in this config sets a console font.
+    # The kernel console is the other half of what looked like one broken boot
+    # screen, and its geometry is also measured, not assumed. Two consoles appear in
+    # sequence: simpledrm inherits the 800x600 EFI framebuffer (100x37 cells at the
+    # built-in 8x16, upscaled to fill the panel), then nvidia-drm takes fb0 about 7s
+    # in and the console becomes a 128x48 island -- 1024x768, the smallest mode among
+    # the video=-forced connectors on this command line -- drawn 1:1 in the corner of
+    # the 4K panel. That island is the "tiny text top-left": the font never changed,
+    # the surface under it did.
     #
     # TER16x32 is compiled into this kernel (CONFIG_FONT_TER16x32=y), so naming it on
-    # the command line needs no font package, no initrd copy, and no vconsole-setup:
-    # it applies to the first line fbcon draws. The result is a 240x67 grid, which is
-    # the apparent glyph size an 8x16 console has on a 1080p screen -- normal, not
-    # magnified. console.font plus console.earlySetup would also work, but only from
-    # the initrd onward, and it would pull in a font package to say the same thing.
+    # the command line needs no font package, no initrd copy, and no vconsole-setup
+    # (vconsole.conf sets no FONT, and vconsole-setup leaves the font alone when FONT
+    # is unset, so nothing later resets it). It applies from the first line fbcon
+    # draws, initrd included. Expected result: 50x18 during the simpledrm phase and a
+    # 64x24 island after nvidia binds -- glyphs twice the size, still in the corner
+    # in the second phase. Judge it by glyph size, not by where the text sits. The
+    # parameter only matters because these framebuffers are small; on anything
+    # roughly 2560 px wide or more the kernel picks TER16x32 by itself, so if the
+    # video= parameters change, this behavior moves with them.
     boot.kernelParams = [ "fbcon=font:TER16x32" ];
 
     # Every system generation is a menu entry, and there are 371 of them. 10 was too
