@@ -1,6 +1,6 @@
 ---
 name: noctalia-location-set
-description: Move this machine to a new place in one pass - Noctalia's weather location and coordinates, the system time zone behind every clock, and the weather units that follow from the country. Declarative, and without ever asking a service where this machine is. Use when the user states a new location or asks to change it. Trigger phrases: 'set my location to X', 'we are in X now', 'we moved to X', 'change the location', 'update my location and clock', '/noctalia-location-set'.
+description: Move this machine to a new place in one pass - Noctalia's weather location and coordinates, the system time zone behind every clock, the weather units that follow from the country, and the weather app's own copy of the city. Declarative, and without ever asking a service where this machine is. Use when the user states a new location or asks to change it. Trigger phrases: 'set my location to X', 'we are in X now', 'we moved to X', 'change the location', 'update my location and clock', '/noctalia-location-set'.
 user-invocable: true
 ---
 
@@ -9,13 +9,14 @@ user-invocable: true
 The user names a place; you change every declared thing that follows from it, in the repo,
 and apply it in the one order that does not trigger a location lookup.
 
-Three surfaces, two files:
+Four surfaces, two files:
 
 | What | Where | Effect |
 |---|---|---|
 | City, latitude, longitude | `modules/hosts/nixos.nix` (`my.desktop.niri.location`) | Noctalia's weather card and its forecast coordinates |
 | Time zone | `modules/features/base/locale.nix` (`time.timeZone`) | every clock: bar, lock screen, calendar, shell |
 | Weather units, 12/24h | Noctalia's own settings, app-managed | flag them, see step 5 |
+| Mousam's location | Mousam's own settings, app-managed | the weather app keeps forecasting the old city; see step 5 |
 
 The module behind the first row is `modules/features/desktop/niri/noctalia-location.nix`.
 Read its header before changing how any of this works; the ordering rules below come from it.
@@ -111,16 +112,25 @@ panel to confirm it names the new city. Do not add a lookup to hurry it.
 
 ## Step 5 - what location implies but does not set
 
-Neither is declared today, both are one toggle in Noctalia's Settings > Region:
+None of these is declared. The first two are one toggle each in Noctalia's
+Settings > Region:
 
 - **Temperature unit** (`location.useFahrenheit`). Ask when the country changes across the
   US border; do not assume a US expat wants Celsius.
 - **12 vs 24 hour** (`location.use12hourFormat`, lock screen and calendar only). The *bar*
   clock is separate and declared in `desktop/niri/noctalia-clock.nix`; change that one there,
   in the repo, never in the UI.
+- **Mousam's location**, if the host installs it (`features/weather/mousam.nix`). It is a
+  separate app holding a separate copy of the city, so a move leaves it forecasting the old
+  one indefinitely - nothing in step 3 touches it. Open Mousam, add the new city, delete the
+  old. Its search is one Open-Meteo geocoding request, the same one-off lookup of a *place* as
+  step 1; it still never asks where this machine is, so it does not violate the rule above.
 
-If the user wants either pinned in the repo rather than toggled, that is a small addition to
-`noctalia-location.nix` (another key in the same jq merge) - offer it, do not build it unasked.
+If the user wants the two Noctalia toggles pinned in the repo rather than toggled, that is a
+small addition to `noctalia-location.nix` (another key in the same jq merge) - offer it, do not
+build it unasked. Mousam is a deliberate exception: declaring its city would pull the
+coordinates out of the `my.desktop.niri.*` namespace they sit in today, for a value only one
+app reads (see the header of `features/weather/mousam.nix`). Leave it manual and say so.
 
 ## Gotchas
 

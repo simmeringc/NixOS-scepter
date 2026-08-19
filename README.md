@@ -151,6 +151,7 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
 │   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
+│   │   ├── weather/           # mousam.nix (Open-Meteo, same service as the bar's card)
 │   │   ├── gaming/            # steam.nix (my.gaming.steam)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
