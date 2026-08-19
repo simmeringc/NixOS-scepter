@@ -41,6 +41,25 @@
             # the change just does not leak into the next one.
             window-inherit-font-size = false;
 
+            # Draw a titlebar on every terminal, so each window says what it is running.
+            # Programs own the title: oh-my-zsh writes the cwd when idle and the running
+            # command when busy (dev/shell/zsh.nix), and Claude Code overwrites both with
+            # its session title prefixed by a state glyph (a spinner while a turn runs).
+            # Nothing was showing that: niri sets `prefer-no-csd` (desktop/niri/config.kdl)
+            # so `auto` resolved to server-side decorations, and niri draws a focus ring
+            # with no text. `client` overrides the compositor preference for ghostty alone
+            # and brings back its GTK header. Cost, accepted: a measured 46px off the top of
+            # every terminal, about three lines at font-size 11.
+            window-decoration = "client";
+
+            # Paint that header with the terminal's own background/foreground (#212121 on
+            # #d0d0d0) instead of the GTK theme. Required, not cosmetic: the default `auto`
+            # picks the theme from the system preference here, not from the configured
+            # background, so the first build came up with a white Adwaita headerbar glued
+            # to a near-black terminal. `ghostty` is Linux-only, which is fine - this whole
+            # module is gated on the graphical role of a NixOS host.
+            window-theme = "ghostty";
+
             # No "Close Window?" dialog when a window with live sessions is asked to
             # close. The compositor owns close confirmation now: Mod+Q is a deliberate
             # keypress, and the desktop/lane sweeps (Mod+Alt+Q / Hyper+Q) already
