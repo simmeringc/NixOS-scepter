@@ -62,10 +62,16 @@ map in `niri-screencapture.nix`'s header.
 
 ## Open
 
-- **Expiry honoring is unverified.** The 2500 ms and 10 s countdowns assume Noctalia
-  honors the requested `-t` rather than imposing its default popup duration. If a prompt
-  visibly lingers past its window, that assumption is what broke.
-- **Quit prompts unverified live** until noctalia-shell restarts (plugin QML is
-  symlinked; reloads on shell restart only).
+- ~~Expiry honoring~~ **RESOLVED 2026-08-18, and the doubt was right**: Noctalia's
+  default is `respectExpireTimeout: false`, which showed every timed prompt for its
+  per-urgency duration (8 s normal) instead of its window.
+  `noctalia-notifications.nix` pins it true on every login. Untimed notifications keep
+  the per-urgency defaults.
+- ~~Quit prompts unverified~~ **VERIFIED 2026-08-18** end to end (arm log + history
+  entry + popup) after a shell restart. One restart mattered beyond QML reload: a shell
+  instance that predated the plugin edit sat silent even on the arm path, so "did
+  noctalia-shell restart since the edit" is the first question when a plugin
+  notification is missing. The desktops plugin now logs every quit arm and every
+  no-active-desktop bail for exactly this diagnosis.
 - Later additions to this system land here first: the rule ("notification area, never a
   toast, expiry = interaction window") is the contract new features inherit.
