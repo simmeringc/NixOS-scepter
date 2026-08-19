@@ -6,19 +6,23 @@
 > paradigm instead of fighting it. It also serves as this repo's Claude instructions:
 > the global `~/.claude/CLAUDE.md` points here for project-specific rules.
 >
-> **How to read it.** §1 to §3 are what this repo is and why it is shaped this way. §4 is
-> where everything lives: the tree is exhaustive and checked, and §4.1 explains the two
-> record directories it lists. §5 is the mechanism that makes that layout work, and §6 the
-> rules for writing inside it. §8 to §10 are operational — what it is built on, what to run,
-> and the checklist for an agent about to change something. Read straight through once. After
-> that, §4's tree and §6's conventions are the two you come back to.
+> **How to read it.** *TL;DR* and *Why this paradigm* are what this repo is and why it is
+> shaped this way. *Repository layout* is where everything lives — the tree is exhaustive and
+> checked, and *The record* explains the two documentation directories it lists. *The dendritic
+> mechanics* is the machinery that makes that layout work, and *Conventions* the rules for
+> writing inside it. The last four are operational: what it is built on, which machine this is,
+> what to run, and the checklist for an agent about to change something.
 >
-> Numbers are permanent identifiers, not positions (§6.1). §7 and §11 are retired and their
-> gaps are deliberate.
+> Read straight through once. After that, the layout tree and the conventions are the two you
+> come back to.
+>
+> **Sections are referenced by name, never by number.** Nothing outside this file cites a
+> section, so this document can be reordered freely — which is the point, and was not true
+> until the numbers came out of 168 comments across the repo.
 
 ---
 
-## 1. TL;DR
+## TL;DR
 
 - **One flake** is the single source of truth for every machine and user environment.
 - **Dendritic pattern**: every `.nix` file (except `flake.nix`) is a `flake-parts`
@@ -38,26 +42,7 @@ config into shared modules.
 
 ---
 
-## 2. This machine (current ground truth)
-
-| Fact | Value |
-|---|---|
-| Hostname | `nixos` |
-| Primary user | `simmeringc` (Conner Simmering) |
-| Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | niri + Noctalia shell; Plasma 6 and GNOME selectable via `my.desktop.environment` |
-| nixpkgs | `nixos-unstable` |
-| `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
-| Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
-
-**What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
-list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
-before changing a feature (§10 rule 1); the hardware it points at is `hardware/nixos.nix`,
-generated and never hand-edited.
-
----
-
-## 3. Why this paradigm
+## Why this paradigm
 
 This config moved from a single inline `configuration.nix` to a modular flake because:
 
@@ -77,7 +62,7 @@ options namespace yields composable, movable, reusable building blocks.
 
 ---
 
-## 4. Repository layout
+## Repository layout
 
 **System, subsystem, module.** Three words with specific meanings here, used
 consistently throughout this README and in the folder names:
@@ -86,10 +71,10 @@ consistently throughout this README and in the folder names:
   this repo builds.
 - A **subsystem** is one coherent piece of it, owning a concern end to end: display color,
   window management, the security posture, storage. `subsystems/<name>/` holds its
-  **record**, `modules/features/` holds its **code**. §4.1 defines this properly; the tree
+  **record**, `modules/features/` holds its **code**. *The record* defines this properly; the tree
   below lists every one.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
-  (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
+  (*File and folder conventions*). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
 
 ```
@@ -106,11 +91,11 @@ consistently throughout this README and in the folder names:
 │   └── nixos.nix                 # this machine's scan; never hand-edited, never shared between hosts
 ├── modules/                      # the dendritic tree: every .nix here is auto-imported, no manual wiring
 │   ├── flake/                    # flake-level wiring, not feature config
-│   │   ├── dendritic.nix         # declares flake.modules.<class>.<name>, the storage option (§5.1a)
+│   │   ├── dendritic.nix         # declares flake.modules.<class>.<name>, the storage option
 │   │   ├── systems.nix           # systems = [ "x86_64-linux" ]
 │   │   ├── fmt.nix               # formatter = nixfmt
 │   │   └── shells.nix            # perSystem devShells: nixd, statix, deadnix, nvd
-│   ├── features/                 # one concern per file, in folders named for the concern (§6.2)
+│   ├── features/                 # one concern per file, in folders named for the concern
 │   │   ├── ai/                   # buzz + grok; claude/ and voxtype/ carry their own data files
 │   │   ├── audio/                # pipewire, and the RNNoise denoised mic source
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
@@ -132,7 +117,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── power/                # my.power.* policy: performance, idle, per-device savers
 │   │   ├── printing/             # printing
 │   │   ├── production/           # my.production.enable: video, audio, music, image, vector, stream
-│   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob (§5.5)
+│   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob
 │   │   ├── security/             # sops, hardening, auditd, usbguard, opensnitch; airlock/ is the suite
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
@@ -140,11 +125,11 @@ consistently throughout this README and in the folder names:
 │   │   ├── virtualization/       # libvirt + podman
 │   │   └── weather/              # mousam (Open-Meteo, the same service the bar's card reads)
 │   └── hosts/                    # thin composers: one file per machine
-│       ├── mkHost.nix            # flake.lib.mkHost: the shared host wiring (§5.5)
+│       ├── mkHost.nix            # flake.lib.mkHost: the shared host wiring
 │       ├── nixos.nix             # this machine: picks a profile, flips host my.* options
-│       ├── home.nix              # flake.homeConfigurations.simmeringc, the standalone door (§5.4)
+│       ├── home.nix              # flake.homeConfigurations.simmeringc, the standalone door
 │       └── _template.nix.example # copy to <hostname>.nix to add a host (inert .example)
-├── subsystems/                   # the record of each one: plans, results, evidence (§4.1)
+├── subsystems/                   # the record of each one: plans, results, evidence
 │   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
@@ -161,7 +146,7 @@ consistently throughout this README and in the folder names:
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
-└── backlog/                      # candidate work: captured, deliberately not scheduled (§4.1)
+└── backlog/                      # candidate work: captured, deliberately not scheduled
     ├── 2026-06-21_recommendations.md     # apps, tooling and hardening to consider; done items struck out
     ├── 2026-08-13_macos-app-migration.md # the macOS-to-Linux application and capability gap map
     ├── agent-harness-consolidation.md    # fold the stray .claude/ dirs into the primary one, drop the rest
@@ -203,7 +188,7 @@ diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
 Output means an entry with no line, or a line whose directory was renamed or removed. Fix
 the tree, not the check.
 
-### 4.1 The record: `subsystems/` and `backlog/`
+### The record: `subsystems/` and `backlog/`
 
 The tree above lists every directory under both. This is what they are for, and it is the
 reason two of them sit in a repository of Nix modules at all.
@@ -227,7 +212,7 @@ size and it is still a subsystem. The inverse also holds — a subsystem can hav
 yet, which is what `adjutant/` is today: a plan with no code under it.
 
 The distinction that matters: **a module is a unit of implementation, a subsystem is a unit
-of responsibility.** Modules get moved, split and merged freely (§4, rules of the tree). A
+of responsibility.** Modules get moved, split and merged freely (see the rules of the tree below). A
 subsystem changes name only when what the machine is responsible for changes, which is why
 renaming a directory here is a larger act than moving a `.nix` file.
 
@@ -257,7 +242,7 @@ The test: **does the work outlive a single writeup?** Plan, then results, then e
 with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
 the repo rather than the machine — here.
 
-**Status appears in no index, here or in §4's tree.** Every document opens with its own
+**Status appears in no index, here or in the layout tree.** Every document opens with its own
 status block and that block is the only copy. A status repeated in an index is a status that goes stale while
 the document it describes stays correct. An annotated roster with per-document statuses lived
 in this section once and failed exactly that way, drifting behind the records it described
@@ -265,14 +250,14 @@ while two subsystems went unlisted entirely.
 
 ---
 
-## 5. The dendritic mechanics
+## The dendritic mechanics
 
-§4 said a file's location is documentation rather than wiring. This section is why that is
+*Repository layout* said a file's location is documentation rather than wiring. This section is why that is
 true, and it is the part to understand before editing anything: every file is a module, the
 modules merge by name, and features expose options that hosts flip. Get this and the rest of
-the repo follows; skip it and the conventions in §6 look arbitrary.
+the repo follows; skip it and the conventions that follow look arbitrary.
 
-### 5.1 Every file is a flake-parts module
+### Every file is a flake-parts module
 
 `flake.nix` does almost nothing except declare inputs and hand the `modules/` tree to
 `import-tree`:
@@ -304,7 +289,7 @@ Each module under `modules/` is a `flake-parts` module; it can define
 `flake.nixosConfigurations`, `perSystem` outputs, custom options, and so on. Because
 they all merge, a feature can contribute to many places at once.
 
-### 5.1a Module storage: `flake.modules.<class>.<name>`
+### Module storage: `flake.modules.<class>.<name>`
 
 This is the canonical dendritic mechanic. `modules/flake/dendritic.nix` declares one
 option:
@@ -319,7 +304,7 @@ config, `flake.modules.homeManager.<name>` for user config. Because the leaves a
 **`deferredModule`**, many files may contribute to the same name and they merge.
 That is why the baseline files `base/{nix,boot,locale,networking,users}.nix` all write to a
 single `flake.modules.nixos.base`. Five small files become one cohesive "base" aspect.
-(Folder location is just documentation, §4: `base/generations.nix` sits beside them for
+(Folder location is just documentation: `base/generations.nix` sits beside them for
 intent but writes its own `flake.modules.nixos.generations`, so it does not merge into
 `base`.)
 
@@ -339,7 +324,7 @@ layers.
 > The former merges by name and is the recognized dendritic form; the latter requires
 > a unique key per file and does not merge.
 
-### 5.2 Features declare options; hosts set them
+### Features declare options; hosts set them
 
 A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
 
@@ -385,11 +370,11 @@ A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
 
 The point: structure (features) is reusable; data (host choices) is a short
 declaration. The host picks a profile and the `my.*` options decide what turns on. All
-the wiring that is identical across machines lives in `mkHost` (§5.5), so a second host
+the wiring that is identical across machines lives in `mkHost` (*Profiles, roles, and hosts*), so a second host
 is another ~10-line file. When this machine and a future Framework laptop both want
 GNOME, they both set `my.profiles.workstation.enable = true`, with zero duplication.
 
-### 5.3 Cross-layer features
+### Cross-layer features
 
 When a concern spans system and user space (for example, a remote-desktop feature
 needs a firewall rule *and* a Home Manager service), put both in the same feature
@@ -397,11 +382,11 @@ file: write `flake.modules.nixos.remote-desktop` *and*
 `flake.modules.homeManager.remote-desktop` side by side. That co-location is the
 dendritic advantage over a rigid `nixos/` vs `home/` split.
 
-### 5.4 Home Manager integration
+### Home Manager integration
 
 Home Manager runs as a **NixOS module** (integrated) for this desktop machine. It is the
 simplest path and keeps one `nixos-rebuild` as the single activation command. User config
-is authored as `flake.modules.homeManager.<name>` modules; `mkHost` (§5.5) wires them into
+is authored as `flake.modules.homeManager.<name>` modules; `mkHost` (*Profiles, roles, and hosts*) wires them into
 `home-manager.users.simmeringc.imports`.
 
 The **same** homeManager modules are *also* exposed as a standalone output,
@@ -420,7 +405,7 @@ when a Mac actually needs it.
 
 Because Home Manager is integrated **on the host**, every HM module receives **`osConfig`**:
 the full evaluated NixOS system config. That is how a user-level feature reads a system-level
-decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, §5.5). In the
+decision (for example, gating a GUI app on `osConfig.my.roles.graphical`, *Profiles, roles, and hosts*). In the
 **standalone** path there is no system config, so `home.nix` injects a stub `osConfig` (both
 roles on) via `extraSpecialArgs`; set `graphical = false` there for a headless target.
 
@@ -429,9 +414,9 @@ module that reads any other system option through `osConfig` (for example
 `osConfig.my.desktop.environment` or `osConfig.my.power.*`) must default it with `or`:
 `osConfig.my.desktop.environment or "gnome"`. A bare access throws `attribute 'desktop'
 missing` and breaks the `homeConfigurations` output, since the stub has no such attribute.
-See the convention in §6 and the worked example in `desktop/gnome/gnome-dconf.nix`.
+See the convention in *Conventions* and the worked example in `desktop/gnome/gnome-dconf.nix`.
 
-### 5.5 Profiles, roles, and hosts
+### Profiles, roles, and hosts
 
 A host should not flip fifteen feature toggles. Instead it picks a **profile**, and the
 profile sets **roles** that features gate on.
@@ -471,32 +456,32 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 
 ---
 
-## 6. Conventions (follow these when editing)
+## Conventions (follow these when editing)
 
 - **Document as you go (required).** Every file and every non-obvious choice is
-  commented in plain English. This is a hard rule, not a nicety. See §6.1.
+  commented in plain English. This is a hard rule, not a nicety. See *Documentation and comments*.
 - **No em dashes** in code, comments, or docs. Use periods, colons, commas, or
   parentheses instead (mirrors the global writing-style rule).
-- **Store modules under `flake.modules.<class>.<name>`** (§5.1a). Contribute to an existing
+- **Store modules under `flake.modules.<class>.<name>`** (*Module storage*). Contribute to an existing
   `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
-- **Never name a real module `default.nix`** — it is an entry point, not a module (§4).
+- **Never name a real module `default.nix`** — it is an entry point, not a module (*Repository layout*).
 - **Options namespace is `my.*`.** All custom options live under `my.` (for example
   `my.desktop`, `my.dev`, `my.security`). Never invent a second namespace.
 - **One concern per file.** If a file does two unrelated things, split it.
-- **Organize folders by concern, never by module class** (§6.2).
+- **Organize folders by concern, never by module class** (*File and folder conventions*).
 - **Prefer a `programs.*` module over a bare package** when one exists, so config is
-  declarative. Package-only is an acceptable starting scaffold. See §6.3.
+  declarative. Package-only is an acceptable starting scaffold. See *Application config*.
 - **Keep user software at the user level.** Install user apps as
   `flake.modules.homeManager.*` features; use a system-level `programs.*` (nixos class)
   only when it genuinely must be system-wide.
 - **Manage KDE Plasma config with `plasma-manager`.** It is the `programs.plasma.*` module
   for KDE (the prefer-a-module rule above), wired into Home Manager in `mkHost.nix` and
   `home.nix`. It seeds defaults while leaving KDE's System Settings editable, so it does not
-  trip the read-only-symlink caveat in §6.3. The GNOME counterpart is plain `dconf.settings`
+  trip the read-only-symlink caveat in *Application config*. The GNOME counterpart is plain `dconf.settings`
   (`desktop/gnome/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
 - **Default `osConfig` reads beyond `my.roles`** with `or`, e.g.
   `osConfig.my.desktop.environment or "gnome"`, or the standalone `homeConfigurations`
-  output stops evaluating (§5.4).
+  output stops evaluating (*Home Manager integration*).
 - **Composition with `mkDefault` / `mkForce`.** Features set sane defaults with
   `lib.mkDefault`; hosts override with plain values; use `mkForce` only when you must
   and leave a comment saying why.
@@ -508,25 +493,25 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 - **Never enable a staged layer speculatively.** disko, LUKS and TPM, lanzaboote and
   impermanence are scaffolded as disabled features and land one at a time, boot verified
   between each. The order and its reasoning are in `backlog/staged-rollout.md`.
-- **Don't bump `system.stateVersion`** (§2). Changing it is a migration, not a cleanup.
+- **Don't bump `system.stateVersion`** (*This machine*). Changing it is a migration, not a cleanup.
 - **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc` (`base/users.nix`);
   the agent workflow depends on it.
 - **Pin and root the toolchain of every project we own.** A project that depends on a
   specific tool version gets its own rev-pinned `flake.nix`, a committed `flake.lock`, an
   `.envrc`, and a one-time `direnv allow`. Without that last step the pin is inert. See
-  §6.5.
+  *Per-project toolchains*.
 - **Format and lint before declaring done:** `nix fmt`, `statix check`, `deadnix`,
   and `nix flake check`. A dev shell provides these.
 - **Scan for secrets before every commit (required).** This repo is public on GitHub and
   the Nix store is world-readable, so a committed secret is an exposed secret, and git
   history keeps it exposed even after a later removal. Before staging, review the diff
   (`git diff --cached`) for tokens, API keys, passwords, private keys, `.credentials.json`
-  or keyring material, and anything in the §6.3 secrets bucket. A secret that genuinely
+  or keyring material, and anything in the *Application config* secrets bucket. A secret that genuinely
   must live in the config goes through the sops-nix layer (`security/sops.nix`: encrypted
   in `secrets/secrets.yaml`, decrypted to `/run/secrets` at activation), never as
   plaintext. When unsure, leave it out and ask.
 
-### 6.1 Documentation and comments (required)
+### Documentation and comments (required)
 
 A config is only as maintainable as it is readable. Because modules are small and
 edited by both humans and AI with little surrounding context, **the comments are the
@@ -538,7 +523,7 @@ context.** Treat them as part of the code, not decoration.
    non-obvious *why*. One to three lines for an ordinary module. A module with real
    landmines may run longer, but only for the whys that stop someone breaking it, and
    never as narrative. If it wants paragraphs, it wants a
-   `subsystems/` record and a line in §4's tree.
+   `subsystems/` record and a line in the layout tree.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
@@ -564,8 +549,13 @@ context.** Treat them as part of the code, not decoration.
    (for example the passwordless-sudo note in `base/users.nix`). These comments
    prevent an agent from "cleaning up" something load-bearing.
 
-6. **Point outward for cross-cutting context.** Reference `# see README.md §6.3` or
-   `# see backlog/staged-rollout.md` rather than re-explaining a shared rule in each file.
+6. **State the rule; do not cite it.** A header says what it is doing and why in its own
+   words: "app-managed state, left to the app", "cross-layer, a NixOS module and a Home
+   Manager module in one file", "foldered together". Do **not** write `see README.md
+   <section>`. 168 comments once did, each one pinned a heading in this file in place,
+   nothing ever checked that they still resolved, and a reader of one module had to open a
+   second document to learn what its own comment meant. Pointing at a file that is not this
+   one (`backlog/staged-rollout.md`, a `subsystems/` record) is fine and often right.
 
 7. **Keep history in git, not in comments.** No dates, no "landed 2026-08-08", no
    record of what was tried, removed, or came back. `git log` already has it, and a
@@ -582,14 +572,14 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 **same commit** that changes the repo, update every place that now disagrees with reality:
 
 - **Structural changes** (a new flake output, a new `my.*` option, a new convention, a new
-  command) **must** be reflected in the affected sections: the relevant §5 mechanics, §9
-  commands, and any `subsystems/` record covering that area. A *new* subsystem adds its row
-  to §4's tree, and so does a *new* backlog file or feature folder, in the same commit as the
-  thing itself. §4 carries a check for each of the three lists; run it rather than trusting
-  the edit.
-- **The §4 tree is the index of this repo, and it is exhaustive at the level it shows.**
+  command) **must** be reflected wherever they now disagree with reality: the relevant
+  mechanics, the commands, and any `subsystems/` record covering that area. A *new* subsystem,
+  backlog file or feature folder adds its line to the layout tree in the same commit as the
+  thing itself, and *Repository layout* carries a check for each of those three lists. Run it
+  rather than trusting the edit.
+- **The layout tree is the index of this repo, and it is exhaustive at the level it shows.**
   Every folder under `modules/features/`, every subsystem and every backlog file has a line,
-  so adding one of those adds a line in the same commit — and §4 carries three checks that
+  so adding one of those adds a line in the same commit — and it carries three checks that
   prove the tree still matches the filesystem. Run them; do not trust the edit. An
   exhaustive list is only safe because it is verified: this tree named every genre folder
   before, went unchecked, and was missing two.
@@ -597,12 +587,10 @@ source of truth; treat updating it as part of the change, not an afterthought. I
   characters of label. Detail belongs in that file's own header (rule 1 above), and
   duplicating it here is how this section once grew to a single 9,000-character line. A
   concern that needs explaining at length gets a `subsystems/` record instead.
-- **Section numbers are stable identifiers, not positions. Never renumber.** Modules,
-  subsystem records and backlog files cite `README.md §N` by number, and renumbering breaks
-  every one of them silently — there are over 160 such citations across ~90 files. A retired
-  section leaves its number unused, and two are: §7 held the staged build order, now in
-  `backlog/staged-rollout.md`, and §11 held the record, now §4.1 beside the tree that lists
-  it. Both gaps are deliberate.
+- **Sections are referenced by name, never by number, and nothing outside this file
+  references them at all.** That is precisely what lets this document be reordered: a heading
+  can move without breaking anything, anywhere. Keep it that way. If a rule here needs to
+  reach a module, the rule belongs in the module (rule 6 above), not behind a pointer.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
@@ -614,7 +602,7 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 The goal: a reader (or agent) can open any single file and understand what it does,
 why it exists, and what they must not break, without reading the whole tree.
 
-### 6.2 File and folder conventions
+### File and folder conventions
 
 **The naming rules are global and live in `~/.claude/CLAUDE.md`** (source:
 `modules/features/ai/claude/CLAUDE.md`), because they are not specific to this repo.
@@ -658,7 +646,7 @@ the code is.
   and the module references the data by relative path. Examples:
   `ai/claude/claude-code.nix` beside `ai/claude/CLAUDE.md` (`context = ./CLAUDE.md`),
   and `home-manager/home-manager.nix`. Name the module file for the folder or the tool,
-  never `default.nix` (that is a reserved entry-point name, §4).
+  never `default.nix` (that is a reserved entry-point name, *Repository layout*).
 - **Single-concern files may be flat or foldered.** A lone module with no data files can
   sit as `concern/<tool>.nix`. Once it grows companion files, give it a folder.
 - **One tool per file when the tools are independent; group only a genuine single concern.**
@@ -679,7 +667,7 @@ the code is.
   others, they are one concern. A bare `home.packages = [ a b c ]` with no shared config is the
   smell that a file is a bucket, not a concern.
 
-### 6.3 Application config: declarative vs app-managed
+### Application config: declarative vs app-managed
 
 App config under `~` falls into three buckets. Only one belongs in Nix.
 
@@ -731,7 +719,7 @@ form (`context = ./CLAUDE.md`, pinned and self-contained but rebuild-to-change) 
 file genuinely must survive without the repo present. (Files the app rewrites live are still
 handled the other way above: a writable merge like `mutableUserSettings`, or app-managed.)
 
-### 6.4 Display scaling: fix it at the compositor, never per app
+### Display scaling: fix it at the compositor, never per app
 
 **Convention: no per-app scale environment variables.** `QT_SCALE_FACTOR`, `GDK_SCALE` and
 friends do not merely become redundant once the output scales are right, they *multiply*
@@ -744,7 +732,7 @@ The reason it works that way, and the exceptions that do need an in-app setting,
 outputs including invisible ones. That document also carries the debugging entry point
 (`dump_xsettings`) and two corrections this section had been carrying wrong.
 
-### 6.5 Per-project toolchains: pin the flake, then root it with direnv
+### Per-project toolchains: pin the flake, then root it with direnv
 
 Everything this repo installs rides `nixos-unstable`, so a routine input bump (Airlock's
 weekly pull, or a raw `nix flake update`) can move a tool underneath a project that is
@@ -768,7 +756,7 @@ itself, in its own repo.** Four pieces, all of them in the project, none in this
 
 A project flake stays standalone. A plain `devShells.${system}.default` naming the one
 system we build on is correct there, and it deliberately does not pull in `flake-parts` or
-`import-tree`. The `perSystem` idiom in §8 describes *this* repo, which is many modules
+`import-tree`. The `perSystem` idiom in *Toolchain and inputs* describes *this* repo, which is many modules
 evaluated across a system list (`modules/flake/shells.nix`); a single-target project gains
 nothing from that machinery and should not import it. Do not "fix" a project flake to match
 this one.
@@ -794,9 +782,9 @@ else. Which version it pins is recorded there, not here.
 
 ---
 
-## 8. Toolchain and inputs
+## Toolchain and inputs
 
-What the mechanics of §5 and the conventions of §6 are built on, with the documentation for
+What the mechanics and the conventions are built on, with the documentation for
 each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`.
 
 **Core.** Flakes and the NixOS module system, plus:
@@ -807,7 +795,7 @@ each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`
   under `modules/`; the `import-tree ./modules` in `flake.nix`.
 - [Home Manager](https://github.com/nix-community/home-manager)
   ([manual](https://nix-community.github.io/home-manager/)): user environment,
-  integrated as a NixOS module (§5.4).
+  integrated as a NixOS module (*Home Manager integration*).
 - [NixOS options search](https://search.nixos.org/options) and
   [Home Manager options search](https://home-manager-options.extranix.com/): verify
   option names and paths instead of guessing; the `mcp-nixos` MCP server does this live.
@@ -819,7 +807,7 @@ each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`
 
 - [mightyiam/dendritic](https://github.com/mightyiam/dendritic): the formal pattern
   definition. Source for the `flake.modules.<class>.<name>` plus `deferredModule`
-  storage convention this repo follows (§5.1a).
+  storage convention this repo follows (*Module storage*).
 - [The Dendritic Pattern with flake-parts (nix-book)](https://saylesss88.github.io/flakes/dendritic_flake_parts.html):
   a practical, code-first walkthrough; the closest match to how this repo is wired.
 - [DeepWiki: Dendritic Pattern (vic/import-tree)](https://deepwiki.com/vic/import-tree/4.4-dendritic-pattern):
@@ -830,7 +818,7 @@ each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`
   configs (the ecosystem our `flake.modules` output is shareable with).
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project (pinned and
-GC-rooted per §6.5); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
+GC-rooted per *Per-project toolchains*); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
 inspect with `nvd`, `nix-diff`, and `nix-tree`.
 
 **Avoid:** `flake-utils` (superseded here by `flake-parts` and `import-tree`); manual
@@ -838,7 +826,26 @@ import wiring; per-host config duplication.
 
 ---
 
-## 9. Everyday commands
+## This machine (current ground truth)
+
+| Fact | Value |
+|---|---|
+| Hostname | `nixos` |
+| Primary user | `simmeringc` (Conner Simmering) |
+| Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
+| Desktop | niri + Noctalia shell; Plasma 6 and GNOME selectable via `my.desktop.environment` |
+| nixpkgs | `nixos-unstable` |
+| `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
+| Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
+
+**What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
+list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
+before changing a feature (rule 1 of the agent checklist); the hardware it points at is `hardware/nixos.nix`,
+generated and never hand-edited.
+
+---
+
+## Everyday commands
 
 An index of what there is to run, not a manual. Where a command needs explaining, the
 explanation is in the module header that declares it or in the subsystem record named
@@ -851,7 +858,7 @@ sudo nixos-rebuild switch --flake ~/nixos#nixos
 # Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix-init.sh
 
-# Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
+# Apply only the dotfiles (Home Manager) on a non-NixOS machine (*Home Manager integration*):
 home-manager switch --flake ~/nixos#simmeringc
 
 # Pre-commit hygiene. The `unknown flake output 'modules'` warning is expected and benign;
@@ -917,7 +924,7 @@ mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI ma
 
 ---
 
-## 10. For the agent editing this repo
+## For the agent editing this repo
 
 Every rule below is stated in full in the section named beside it. This is the order to
 apply them in, not a second copy of them.
@@ -928,15 +935,15 @@ apply them in, not a second copy of them.
    (or `homeManager`) that declares a `my.*` option**, then enable that option in the host.
    Merge into an existing aspect name, or pick a new one. Do not inline it into a shared base.
 3. Keep modules single-concern and small; that is what makes your edits safe.
-4. Comment every file and every non-obvious line (§6.1) — which sets a ceiling as well as a
+4. Comment every file and every non-obvious line (*Documentation and comments*) — which sets a ceiling as well as a
    floor: no history, no dates, no narrative. Over-documenting is its own defect, and it is
    the one this repo has had.
-5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (§6).
+5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (*Conventions*).
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success, and
-   report failures with their output (§6).
-7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion` (§4, §6).
-8. Update this README and the affected `subsystems/` record in the same commit (§6.1).
-9. Scan the staged diff for secrets before committing (§6). The store is world-readable and
+   report failures with their output (*Conventions*).
+7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion`.
+8. Update this README and the affected `subsystems/` record in the same commit (*Documentation and comments*).
+9. Scan the staged diff for secrets before committing (*Conventions*). The store is world-readable and
    this repo is public.
 
 ---
