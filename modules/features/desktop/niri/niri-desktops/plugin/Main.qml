@@ -1274,6 +1274,7 @@ Item {
   }
 
   function quitNotify(summary, body, ms) {
+    Logger.i("NiriDesktops", "quit prompt: " + summary + " / " + body + " (" + ms + "ms)");
     var cmd = ["notify-send", "-p", "-a", "Desktops", "-t", String(ms), summary, body];
     if (quitNotifyId > 0)
       cmd.splice(1, 0, "-r", String(quitNotifyId));
@@ -1295,8 +1296,10 @@ Item {
   // Keybind entry (Mod+Alt+Q): closeDesktop aimed at the desktop you are on, behind
   // the double-press gate.
   function closeCurrent() {
-    if (activeIndex < 0 || activeIndex >= desktops.length)
+    if (activeIndex < 0 || activeIndex >= desktops.length) {
+      Logger.i("NiriDesktops", "closeCurrent: no active desktop (activeIndex " + activeIndex + ")");
       return;
+    }
     const label = desktops[activeIndex].label;
     if (confirmedClose("desktop", label)) {
       closeDesktop(label);
