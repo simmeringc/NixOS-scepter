@@ -195,10 +195,13 @@
           Unit = {
             Description = "Enable the Noctalia privacy-indicator plugin (niri session)";
             PartOf = [ "noctalia-shell.service" ];
-            # Deterministic bar order: the placement oneshots run
-            # airlock -> backup-status -> THIS one, so this right[0] pin runs last and
-            # wins, putting the mic/camera dot leftmost of the right cluster on every
-            # login. Ordering-only (no Requires): a missing unit is simply skipped.
+            # Deterministic bar order: this right[0] pin runs after the oneshots it
+            # once chained with, so it lands last and wins, putting the mic/camera
+            # dot leftmost of the right cluster on every login. backup-status stopped
+            # [0]-pinning on 2026-08-18 when it joined the QML apps group
+            # (noctalia-apps-group/), so the chain is now just this unit; the entries
+            # stay because ordering-only deps are free and a missing unit is simply
+            # skipped.
             After = [
               "noctalia-shell.service"
               "noctalia-airlock.service"

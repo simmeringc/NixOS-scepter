@@ -11,11 +11,12 @@
 # Packaging mirrors niri-desktops/niri-desktops.nix exactly: authored config we
 # iterate on, so per-FILE out-of-store symlinks into a real plugin dir (Noctalia must
 # be able to write settings.json beside them; README.md §6.3), edits live on the next
-# shell restart. Enable + bar placement via the same jq-merge login oneshot as the
-# cheatsheet and desktops plugins: idempotent, atomic, merge-only; the widget is
-# pinned to the START of the right cluster (right[0], the innermost right position,
-# ambient info next to the system tray side) and removed from anywhere else, so the
-# repo wins on every login.
+# shell restart. Enable + bar PRESENCE via the same jq-merge login oneshot as the
+# cheatsheet and desktops plugins: idempotent, atomic, merge-only. This module no
+# longer pins a position: the widget pinned right[0] until 2026-08-18, when it joined
+# the QML apps group (noctalia-apps-group/), whose oneshot lifts it into the group run
+# and whose state file records where a drag left it. Here it is only ensured to exist
+# somewhere in the right cluster, exactly once.
 #
 # Gated to niri like the other Noctalia pieces; merges into flake.modules.homeManager.niri.
 # The osConfig read uses an `or` default for the standalone Home Manager path (README.md §5.4).
@@ -62,16 +63,16 @@
             sleep 1
           done
 
-          # 2. Pin the bar widget to right[0] and ensure it appears nowhere else.
-          # Same idempotent merge shape as the desktops widget (niri-desktops.nix),
-          # just targeting the right cluster.
+          # 2. Ensure the bar widget exists exactly once, in the right cluster.
+          # Presence only (appended at the end when missing): position and order are
+          # the QML apps group's job (noctalia-apps-group/), whose oneshot runs after
+          # this one. Same idempotent merge shape as the disk-manager widget.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
               if jq -e '
                     def me: .id == "plugin:sc-backup-status";
-                    (.bar.widgets.right[0].id == "plugin:sc-backup-status")
+                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
-                    and ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
@@ -81,7 +82,7 @@
                     ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                        | map(select(me)) | .[0]) as $found
                     | ($found // {"id": "plugin:sc-backup-status"}) as $w
-                    | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
+                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
                     | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
                   ' "$settings" > "$tmp" 2>/dev/null; then
@@ -114,14 +115,10 @@
           Unit = {
             Description = "Enable and place the Noctalia backup-status widget (niri session)";
             PartOf = [ "noctalia-shell.service" ];
-            # Middle of the deterministic placement chain (airlock -> this ->
-            # privacy-indicator): this [0]-pin runs after airlock's
-            # insert and before the privacy dot's, so the final order every login is
-            # privacy dot, backup, airlock. Ordering-only; a missing unit is skipped.
-            After = [
-              "noctalia-shell.service"
-              "noctalia-airlock.service"
-            ];
+            # Presence only, so ordering against the other placement oneshots no
+            # longer matters; the privacy dot still lists this unit in its After for
+            # the chain that existed before 2026-08-18, which is harmless.
+            After = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
           };
           Install.WantedBy = [ "noctalia-shell.service" ];

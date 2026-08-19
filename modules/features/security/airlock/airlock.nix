@@ -224,15 +224,16 @@
       # PRESENCE-based: it inserts at right[0] only when the widget is absent
       # everywhere, so a widget that already exists is never moved.
       #
-      # PRESENCE ONLY, as of 2026-08-17. Airlock's capsule is now the first of the five
-      # in noctalia-bar-order.nix's applications group (airlock, cheatsheet, launcher,
-      # Workspace Layout, NixOS Manager), and that module owns the order. This one still
-      # guarantees the widget exists, because a module has to make sense read on its own
-      # and because the group's declaration should never be the only reason a plugin is
-      # on the bar. The right[0] insert below is therefore just a landing spot for a
-      # widget that has never existed; bar-order runs After= this unit and lifts it into
-      # the group a moment later, and on every login after that this oneshot finds it
-      # already present exactly once and exits without touching anything.
+      # PRESENCE ONLY, as of 2026-08-17. Airlock's capsule is a member of the QML apps
+      # group (noctalia-apps-group/ since 2026-08-18, noctalia-bar-order.nix's
+      # applications group before that), and that module owns position and order. This
+      # one still guarantees the widget exists, because a module has to make sense read
+      # on its own and because the group's declaration should never be the only reason
+      # a plugin is on the bar. The right[0] insert below is therefore just a landing
+      # spot for a widget that has never existed; the group oneshot runs After= this
+      # unit and lifts it into the run a moment later, and on every login after that
+      # this oneshot finds it already present exactly once and exits without touching
+      # anything.
       enablePlugin = pkgs.writeShellApplication {
         name = "noctalia-enable-airlock";
         runtimeInputs = [
