@@ -17,10 +17,10 @@
 // hairline at the boundary. Per-member painting is therefore unfixable at any
 // coordinate math; the only seamless translucent pill is a single rectangle, which
 // is also exactly how the Tray does it. So the head member (in the run, nothing
-// joined to its left) paints the whole pill, every joined member's own capsule
-// becomes transparent, and hovering a member tints a per-member overlay instead
-// of the capsule itself. Later widgets in the row paint above the head's overflow,
-// so their icons sit on the pill.
+// joined to its left) paints the whole pill and every joined member's own capsule
+// becomes transparent, hover tint included — the tray tints nothing on hover, and
+// the tooltip plus pointer cursor remain the hover feedback. Later widgets in the
+// row paint above the head's overflow, so their icons sit on the pill.
 //
 // GEOMETRY MATCHES THE TRAY, so the two app groups read equally dense: square
 // cells of capsuleHeight (the tray packs those with zero spacing; here a member's
@@ -79,9 +79,8 @@ Item {
   readonly property real seam: Settings.data.bar.widgetSpacing || 0
   readonly property real endPad: Style.marginM
 
-  // Siblings found by scan — by id is impossible from a separate file. The icon is
-  // the only sibling with an `icon` property, the MouseArea the only one with
-  // `containsMouse`.
+  // The member's NIcon, found by scan — by id is impossible from a separate file;
+  // it is the only sibling with an `icon` property.
   readonly property Item iconItem: {
     const kids = parent ? parent.children : [];
     for (var i = 0; i < kids.length; i++) {
@@ -91,21 +90,14 @@ Item {
     }
     return null;
   }
-  readonly property Item mouseItem: {
-    const kids = parent ? parent.children : [];
-    for (var i = 0; i < kids.length; i++) {
-      const c = kids[i];
-      if (c !== shaper && c.containsMouse !== undefined)
-        return c;
-    }
-    return null;
-  }
 
   anchors.fill: parent
 
   // The joined member's own capsule vanishes; the head's pill below is the only
-  // background. This also disables the widget's built-in hover tint (its color
-  // binding is overridden whole), which the overlay at the bottom restores.
+  // background. This also disables the widget's built-in hover tint, on purpose:
+  // the tray tints nothing on hover, so a per-member tint inside the pill read as
+  // a foreign highlight. Hover feedback stays the tooltip and pointer cursor,
+  // exactly like a tray icon.
   Binding {
     target: shaper.parent
     property: "color"
@@ -136,26 +128,13 @@ Item {
   }
 
   // The pill, painted once for the whole run by its head. Declared before the
-  // hover overlay and before the widget's icon (this element sits above the
-  // capsule's own fill and below its later children), so pill < hover < icon.
+  // widget's icon in every member file (this element sits above the capsule's own
+  // fill and below its later children), so the icons ride on the pill.
   Rectangle {
     visible: shaper.runHead
     width: shaper.runLength * shaper.capsuleH + 2 * shaper.endPad
     height: parent.height
     radius: Style.radiusL
     color: Style.capsuleColor
-  }
-
-  // Hover tint for this member's cell, replacing the capsule tint the color
-  // binding above disabled. End cells round the pill's outer corner.
-  Rectangle {
-    visible: shaper.joined && shaper.mouseItem !== null && shaper.mouseItem.containsMouse
-    width: shaper.width + (shaper.joinRight ? shaper.seam : 0)
-    height: parent.height
-    topLeftRadius: shaper.joinLeft ? 0 : Style.radiusL
-    bottomLeftRadius: shaper.joinLeft ? 0 : Style.radiusL
-    topRightRadius: shaper.joinRight ? 0 : Style.radiusL
-    bottomRightRadius: shaper.joinRight ? 0 : Style.radiusL
-    color: Color.mHover
   }
 }
