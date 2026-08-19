@@ -28,14 +28,16 @@
 #      games exempted, a real Escape on Hyper+Escape) and is a plain Escape again;
 #      Caps+Z replaced it via the watcher below.
 #
-#      TWO MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for 0.25s,
-#      and holding CAPS+Z (Hyper+Z). Both live in ptt-watcher.py (the voxtype-ptt-watcher
-#      service), which drives the daemon over its signal interface (`voxtype record
-#      start/stop`) instead of emitting a key. They are watcher triggers because xremap
-#      cannot express them (a modmap sees single keys, never chords or hold thresholds,
-#      and a keymap rule taps rather than holds) and because holding either is already a
-#      no-op, so nothing needs to be destroyed the way Right Ctrl does. Both stop while
-#      a fullscreen window is focused (fullscreen-focus pauseUnits); Right Ctrl stays.
+#      THREE MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for
+#      0.25s, holding ALT+GRAVE (hold to talk), and tapping ALT+SHIFT+GRAVE (latch:
+#      records until a bare Escape stops it). All live in ptt-watcher.py (the
+#      voxtype-ptt-watcher service), which drives the daemon over its signal interface
+#      (`voxtype record start/stop`) instead of emitting a key. They are watcher
+#      triggers because xremap cannot express them (a modmap sees single keys, never
+#      chords or hold thresholds, and a keymap rule taps rather than holds) and because
+#      holding them is already a no-op, so nothing needs to be destroyed the way Right
+#      Ctrl does. Alt+Grave replaced Caps+Z on 2026-08-19. All stop while a fullscreen
+#      window is focused (fullscreen-focus pauseUnits); Right Ctrl stays.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
 #      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
 #      strip-model-punctuation patch below, so punctuation is dictated ("period",

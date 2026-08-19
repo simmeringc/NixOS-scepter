@@ -203,29 +203,34 @@ binds {
     //   CTRL, anywhere; shortcut Ctrl is the left one. The only trigger that works
     //   inside a fullscreen game, which is why there is no separate fullscreen
     //   dictation key.
-    //   CAPS+Z and MIDDLE MOUSE (held 0.25s) - watched by ai/voxtype/ptt-watcher.py
-    //   calling `voxtype record`; both stop while a fullscreen window is focused.
+    //   ALT+GRAVE (hold to talk) and ALT+SHIFT+GRAVE (latch: one tap records until a
+    //   bare Escape stops it), plus MIDDLE MOUSE (held 0.25s) - watched by
+    //   ai/voxtype/ptt-watcher.py calling `voxtype record`; all stop while a
+    //   fullscreen window is focused. Alt+Grave replaced Caps+Z on 2026-08-19.
     //
     // Escape is a plain Escape (it fed F13 for one day, 2026-08-18, and was dropped for
-    // taxing every bare-Escape habit; Caps+Z replaced it).
+    // taxing every bare-Escape habit). The latch's Escape is read by the watcher below
+    // niri and NOT bound here: binding bare Escape would steal it from every app.
     //
-    // The bind below is not the trigger, it is the SWALLOW, and it is the only reason
-    // Hyper+Z reaches the cheatsheet at all (Right Ctrl and middle mouse still do not;
-    // this comment is where those are written down). The watcher never grabs, so without
-    // it every app ALSO receives the chord: Ghostty encoded it as CSI 122;16u, which an
-    // app reading that as a plain Ctrl+Z acts on, and dictating into a terminal
-    // backgrounded whatever was running there. niri consumes a bound key and never
-    // forwards it to a client, so one line isolates the chord from every Wayland and
-    // XWayland app at once. `spawn "true"` because niri requires an action and has no
-    // no-op; repeat=false so holding it forks once, not once per repeat;
-    // allow-inhibiting=false so a client holding a shortcut grab (a VM, a remote desktop)
-    // cannot take the chord back. What this does NOT cover is a FULLSCREEN window:
-    // fullscreen-focus swaps niri onto a cut-down bind set, this bind is not in it, and
-    // the chord reaches the app again. Accepted, not patched: that set is meant to stay
-    // small, and the watcher is stopped in fullscreen anyway, so the chord does no
-    // dictation there either. A per-app copy of this swallow in dev/shell/ghostty.nix
-    // lasted an hour on 2026-08-19 before being reverted for the same reason.
-    Mod+Ctrl+Alt+Shift+Z repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Hyper+Z]" { spawn "true"; }
+    // The two binds below are not the triggers, they are the SWALLOWS, and they are the
+    // only reason the chords reach the cheatsheet at all (Right Ctrl and middle mouse
+    // still do not; this comment is where those are written down). The watcher never
+    // grabs, so without them every app ALSO receives the chord: Ghostty once encoded
+    // Hyper+Z as CSI 122;16u, which an app reading that as a plain Ctrl+Z acts on, and
+    // dictating into a terminal backgrounded whatever was running there. niri consumes
+    // a bound key and never forwards it to a client, so one line isolates a chord from
+    // every Wayland and XWayland app at once. `spawn "true"` because niri requires an
+    // action and has no no-op; repeat=false so holding it forks once, not once per
+    // repeat; allow-inhibiting=false so a client holding a shortcut grab (a VM, a
+    // remote desktop) cannot take the chord back. What this does NOT cover is a
+    // FULLSCREEN window: fullscreen-focus swaps niri onto a cut-down bind set, these
+    // binds are not in it, and the chords reach the app again. Accepted, not patched:
+    // that set is meant to stay small, and the watcher is stopped in fullscreen anyway,
+    // so the chords do no dictation there either. A per-app copy of the old Hyper+Z
+    // swallow in dev/shell/ghostty.nix lasted an hour before being reverted for the
+    // same reason; Hyper+Z itself was retired with the trigger move.
+    Alt+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: hold to talk [Alt+`]" { spawn "true"; }
+    Alt+Shift+Grave repeat=false allow-inhibiting=false hotkey-overlay-title="Dictation: latch, Escape stops [Alt+Shift+`]" { spawn "true"; }
 
     // #"Screenshots & Capture"
 
@@ -344,7 +349,8 @@ binds {
     //
     // Alt+Grave's visual previews are gone (2026-08-19): redundant next to
     // Mod+Grave / Mod+Shift+Grave app-window cycling and the hold-to-cycle switcher.
-    // (Mod+Tab and Alt+Apostrophe stay deliberately unbound, same reason.)
+    // Alt+Grave / Alt+Shift+Grave now belong to dictation (see the voxtype swallows
+    // above). (Mod+Tab and Alt+Apostrophe stay deliberately unbound, same reason.)
     Alt+Tab hotkey-overlay-title="Window Switcher (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "win"; }
     Alt+Shift+Tab hotkey-overlay-title="Window Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcherBack" "win"; }
     Mod+Ctrl+Alt+Shift+Tab hotkey-overlay-title="Window Switcher (this desktop) [Hyper+Tab]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "dwin"; }

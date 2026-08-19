@@ -9,31 +9,39 @@ record start` / `stop`), which needs no key remapping at all:
   release stops it. A short click (under the threshold) never reaches
   voxtype, so ordinary middle-click behavior is untouched.
 
-  CAPS+Z (Hyper+Z): xremap expands held Caps into the four left modifiers
-  (mac-keys.nix job 1), so on xremap's virtual device the chord is
-  LeftCtrl+LeftAlt+LeftShift+LeftMeta plus Z. Dictation starts the instant
-  Z goes down with all four held; releasing Z or any modifier stops it.
-  This cannot live in xremap: a modmap sees single keys, never chords, and
-  a keymap rule taps its output rather than holding it, so a chord->F13
-  rule would give push-to-talk a zero-length press.
+  ALT+GRAVE, exactly Alt and nothing else down (2026-08-19, replacing
+  CAPS+Z): dictation starts the instant Grave goes down and releasing
+  Grave or Alt stops it - hold to talk. The exact-modifier check is what
+  keeps it distinct from the latch chord below and from Caps+Grave
+  (Caps expands to four modifiers, which matches neither).
+
+  ALT+SHIFT+GRAVE, the LATCH: one tap starts dictation and it stays on
+  after everything is released, until a bare ESCAPE press stops it.
+  Escape is not consumed (nothing here grabs), so the focused app sees
+  that Escape too - accepted, a bare Escape is benign nearly everywhere
+  and it is the exact gesture asked for.
+
+  These cannot live in xremap: a modmap sees single keys, never chords,
+  and a keymap rule taps its output rather than holding it, so a
+  chord->F13 rule would give push-to-talk a zero-length press.
 
 Why these are watcher triggers while Right Ctrl is a modmap: nothing
 here GRABS, so a trigger key keeps its native meaning during the hold.
-That is only acceptable when holding it is already a no-op. Holding
-Hyper+Z asserts a chord nothing binds; holding an unremapped Right Ctrl
-would assert Ctrl in the focused app (and crouch in a game), so that key
-has to be destroyed at the modmap layer instead.
+That is only acceptable when holding it is already a no-op. The trigger
+chords assert combinations nothing binds; holding an unremapped Right
+Ctrl would assert Ctrl in the focused app (and crouch in a game), so
+that key has to be destroyed at the modmap layer instead.
 
-Not grabbing is not free: the focused app sees the chord too, and Ghostty
-encoded it as CSI 122;16u, which an app reading as a plain Ctrl+Z acted on
-(dictating into a terminal backgrounded whatever ran there). The swallow is
-a niri BIND on Mod+Ctrl+Alt+Shift+Z (desktop/niri/config.kdl): niri consumes
-a bound key and never forwards it, so no client sees the chord, while this
-watcher still does because it reads evdev BELOW the compositor. The one gap
-is a fullscreen window, where fullscreen-focus swaps that bind away and the
-chord reaches the app; that is accepted rather than patched per-app, since
-this watcher is stopped there too and the fullscreen bind set is meant to
-stay small.
+Not grabbing is not free: the focused app sees a chord too, and Ghostty
+once encoded Hyper+Z as CSI 122;16u, which an app reading it as a plain
+Ctrl+Z acted on (dictating into a terminal backgrounded whatever ran
+there). The swallows are niri BINDS on Alt+Grave and Alt+Shift+Grave
+(desktop/niri/config.kdl): niri consumes a bound key and never forwards
+it, so no client sees the chords, while this watcher still does because
+it reads evdev BELOW the compositor. The one gap is a fullscreen window,
+where fullscreen-focus swaps those binds away and the chords reach the
+app; that is accepted rather than patched per-app, since this watcher is
+stopped there too and the fullscreen bind set is meant to stay small.
 
 Devices are watched READ-ONLY (no EVIOCGRAB): grabbing would mean
 re-injecting everything through uinput, a full proxy. The cost for the
@@ -64,12 +72,16 @@ HOLD_SECS = 0.25
 RESCAN_SECS = 10.0
 VIRTUAL_NAMES = ("dotool", "ydotool", "keyd", "virtual")
 
-CHORD_KEY = ecodes.KEY_Z
-CHORD_MODS = frozenset((
+CHORD_KEY = ecodes.KEY_GRAVE
+ALT_KEYS = frozenset((ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT))
+SHIFT_KEYS = frozenset((ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT))
+# Every modifier is tracked so the chord checks can be EXACT: Alt+Grave must not
+# fire with Shift down (that is the latch) nor under Caps/Hyper (four modifiers).
+TRACKED_MODS = ALT_KEYS | SHIFT_KEYS | frozenset((
     ecodes.KEY_LEFTCTRL,
-    ecodes.KEY_LEFTALT,
-    ecodes.KEY_LEFTSHIFT,
+    ecodes.KEY_RIGHTCTRL,
     ecodes.KEY_LEFTMETA,
+    ecodes.KEY_RIGHTMETA,
 ))
 
 
@@ -84,7 +96,9 @@ def rescan(devs):
             continue
         caps = set(dev.capabilities().get(ecodes.EV_KEY, []))
         name = (dev.name or "").lower()
-        wanted = ecodes.BTN_MIDDLE in caps or (CHORD_KEY in caps and CHORD_MODS <= caps)
+        wanted = ecodes.BTN_MIDDLE in caps or (
+            CHORD_KEY in caps and ecodes.KEY_LEFTALT in caps and ecodes.KEY_ESC in caps
+        )
         if wanted and not any(v in name for v in VIRTUAL_NAMES):
             devs[path] = dev
         else:
@@ -129,20 +143,29 @@ def main():
                             if owner == "mouse":
                                 voxtype("stop")
                                 owner = None
-                    elif ev.code in CHORD_MODS:
+                    elif ev.code in TRACKED_MODS:
                         if ev.value == 1:
                             mods_down.add(ev.code)
                         elif ev.value == 0:
                             mods_down.discard(ev.code)
-                            # Releasing Caps releases all four at once; first one ends it.
+                            # Hold-to-talk ends on any modifier release; the latch
+                            # deliberately survives everything except Escape.
                             if owner == "chord":
                                 voxtype("stop")
                                 owner = None
                     elif ev.code == CHORD_KEY:
-                        if ev.value == 1 and owner is None and mods_down == CHORD_MODS:
+                        alts = mods_down & ALT_KEYS
+                        shifts = mods_down & SHIFT_KEYS
+                        others = mods_down - alts - shifts
+                        if ev.value == 1 and owner is None and alts and not others:
                             voxtype("start")
-                            owner = "chord"
+                            # Shift latches, bare Alt is hold-to-talk.
+                            owner = "latch" if shifts else "chord"
                         elif ev.value == 0 and owner == "chord":
+                            voxtype("stop")
+                            owner = None
+                    elif ev.code == ecodes.KEY_ESC:
+                        if ev.value == 1 and owner == "latch":
                             voxtype("stop")
                             owner = None
             except OSError:
