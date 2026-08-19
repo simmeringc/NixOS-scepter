@@ -23,9 +23,12 @@ rules assume an empty pill has nothing to say: showLabelsOnlyWhenOccupied drops 
 label, and the fill drops to 30% alpha. Both are right for a bare index and wrong for a
 name - an empty NAMED lane is a place you have not filled yet, and the name is the only
 thing that identifies it. So a named lane always labels itself, and an empty one is
-drawn as an outline (mOutline ring, 8% fill, mOnSurface text) instead of the wash, whose
-on-empty text colour is chosen for a full-strength fill and measured 3.6:1 under a label.
-Unnamed lanes keep both stock rules.
+drawn as an outlined capsule (mOutline ring, capsuleColor fill, mOnSurface text) instead
+of the wash, whose on-empty text colour is chosen for a full-strength fill and measured
+3.6:1 under a label. The fill must be effectively opaque: this bar runs
+backgroundOpacity 0, so a low-alpha fill makes the wallpaper the pill's interior colour
+and two vacant pills in the same state render as two different states. Unnamed lanes
+keep both stock rules.
 
 This is what made session recovery look like it had failed: the niri-desktops scaffold
 restore brings the shape back deliberately EMPTY, so a session that came back with six
@@ -87,14 +90,14 @@ when the plugin is absent.
 +    return isVertical ? idx + laneName.substring(0, 1) : idx + " - " + laneName;
 +  }
 +
-+  // A named lane with nothing in it, drawn as an outline instead of stock's 30%-alpha
-+  // wash. The wash is right for a dot, where the shape carries the whole message; under
-+  // a label it becomes a mid-grey plate, and the on-empty text colour is picked for a
-+  // FULL-strength fill — measured 3.6:1 on this scheme, under the 4.5:1 floor and
-+  // exactly the washed-out look this pill is being fixed for. An outline with
-+  // surface-coloured text reads at the bar's own contrast, still says empty, and fills
-+  // in solid the moment a window lands. Yields to hover and to the editor, both of which
-+  // paint the pill themselves.
++  // A named lane with nothing in it, drawn as an outlined capsule instead of stock's
++  // 30%-alpha wash. The wash is right for a dot, where the shape carries the whole
++  // message; under a label it becomes a mid-grey plate, and the on-empty text colour is
++  // picked for a FULL-strength fill — measured 3.6:1 on this scheme, under the 4.5:1
++  // floor and exactly the washed-out look this pill is being fixed for. A capsule fill
++  // with an mOutline ring and surface-coloured text reads at the bar's own contrast,
++  // still says empty, and fills in bright the moment a window lands. Yields to hover
++  // and to the editor, both of which paint the pill themselves.
 +  readonly property bool laneVacant: laneHasName && !workspace.isOccupied && !workspace.isFocused && !workspace.isUrgent
 +  readonly property bool laneVacantIdle: laneVacant && !editing && !pillMouseArea.containsMouse
 +
@@ -190,14 +193,19 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -91,15 +191,27 @@
+@@ -91,15 +191,32 @@
          return Color.mError;
        if (workspace.isOccupied)
          return Color.resolveColorKey(occupiedColor);
-+      // Patched in by nixos noctalia-lane-rename: a named empty lane is an outline, so
-+      // the fill only has to lift it off the bar (laneVacant).
++      // Patched in by nixos noctalia-lane-rename: a named empty lane is an outline over
++      // the bar's own capsule fill. The fill must be effectively opaque: this bar runs
++      // backgroundOpacity 0, so a low-alpha fill makes the WALLPAPER the pill's
++      // interior colour and two vacant pills in the same state render two different
++      // colours depending on what they happen to sit over. capsuleColor is the token
++      // the desktop capsule heading this strip rests on, so vacant lanes and that
++      // capsule share one surface.
 +      if (pillContainer.laneVacantIdle)
-+        return Qt.alpha(Color.resolveColorKey(emptyColor), 0.08);
++        return Style.capsuleColor;
        return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
      }
  
@@ -219,7 +227,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +231,10 @@
+@@ -119,7 +236,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -231,7 +239,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -133,6 +248,11 @@
+@@ -133,6 +253,11 @@
                return Color.mOnError;
              if (workspace.isOccupied)
                return Color.resolveOnColorKey(occupiedColor);
@@ -243,7 +251,7 @@ when the plugin is absent.
              return Color.resolveOnColorKey(emptyColor);
            }
  
-@@ -147,6 +267,82 @@
+@@ -147,6 +272,82 @@
        }
      }
  
@@ -326,7 +334,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +400,30 @@
+@@ -204,9 +405,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
