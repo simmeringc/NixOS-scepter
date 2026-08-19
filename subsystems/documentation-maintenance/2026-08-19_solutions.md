@@ -49,11 +49,16 @@ Two stale key names surfaced during the rewrite and were corrected against the l
 **S7. The invariants are mechanism, not discipline.** `.githooks/pre-commit` gates every
 commit: the three tree diffs, the no-README-citation grep in both spellings, the
 no-coordinate grep over `modules/`, and the README's 120-character cap, all before the
-existing gitleaks scan. The hook blocked its own first commit, catching a coordinate that
-survived in a file whose staged deletion had hidden it from every worktree sweep; gating
-the index rather than the diff is why it caught what the sweeps could not. No file is
-exempt: the srgb-clamp patch's two coordinates went too, at the price of one niri
-rebuild on the next switch, because an exemption is a place drift starts.
+existing gitleaks scan, plus the dated-names check over the record directories. The hook
+proved itself against its own construction three times before settling: it blocked its
+first commit on a coordinate hidden in a staged deletion (F17), refused the commit adding
+the dating gate over a long line twice (F19), and surfaced its own silent-death bug when
+an all-compliant tree made an empty pipeline kill the script under `set -e` (F18, fixed
+so an empty match is a pass, proven in both directions). No file is exempt and nothing is
+scoped out: the srgb-clamp patch's two coordinates went at the price of one niri rebuild,
+and the two skill lines that carried the section symbol as content were reworded to
+comply rather than excluded, so the coordinate gate greps all of `modules/` with zero
+exclusions.
 
 **S8. Status blocks are the one copy of status, and they were made true.** The sunshine
 design record's header said unproven while its own amendments recorded the stream
@@ -65,6 +70,25 @@ never had. No index anywhere carries a status.
 repository, is softened to the global do-not-overuse rule it always claimed to mirror
 (F3, R3). The superseded slim-the-tree backlog item is struck with a note naming what
 superseded it.
+
+**S10. The citation posture is stated where authors write.** Documentation rule 6 in the
+README now carries the whole posture in one place: state the claim in the file's own
+words; when the story lives elsewhere, name the file and stop; never reference a location
+inside a document, anywhere, with no exceptions. It ends with what to do when the hook
+fires: fix the prose, never bypass. The hook's gate comment points back at the rule, so
+mechanism and posture cite each other and nothing else.
+
+**S11. The dating rule is exceptionless and enforced.** The style guide's exception was
+granted and withdrawn the same day; it is dated by first commit like everything else,
+with all its references renamed in the same pass. A hook gate refuses any document under
+the record directories whose name is neither date-led nor an ALLCAPS interface name.
+
+**S12. The global rules file and this repo agree about dates.** The global dating section
+dropped its living-backlog example and gained the principle this repo instantiates: a
+repo may declare record areas where every document is dated regardless, the date being a
+birth date and never a freshness claim, with ALLCAPS interface files exempt everywhere
+because tools read and write them by exact name (F20). The README summary defers to its
+own stricter rule instead of restating the default it overrides.
 
 ## Deliberately not done
 
