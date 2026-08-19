@@ -298,11 +298,18 @@
                 Description = "Remember closed windows so they can be reopened";
                 PartOf = [ "graphical-session.target" ];
                 After = [ "graphical-session.target" ];
+                # niri disconnects event-stream readers it deems slow (2026-08-18: three
+                # kicks in one evening under TV-hotplug load), and each kick is a tracker
+                # exit. The default 5-in-10s start limit turned kick number five into a
+                # tracker that stayed dead for the session, which silently disables
+                # reopen. A watcher whose input can be severed at any time must always
+                # come back.
+                StartLimitIntervalSec = 0;
               };
               Install.WantedBy = [ "graphical-session.target" ];
               Service = {
                 ExecStart = "${wslayout}/bin/wslayout track";
-                Restart = "on-failure";
+                Restart = "always";
                 RestartSec = 2;
               };
             };
