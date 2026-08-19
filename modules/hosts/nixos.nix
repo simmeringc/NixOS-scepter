@@ -219,6 +219,14 @@
         # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
         my.desktop.niri.colorScheme = "Gunmetal";
 
+        # Where Noctalia thinks this machine is: the weather card in the calendar panel, and
+        # sunrise/sunset if the color scheme is ever put on location scheduling. A city name,
+        # geocoded once by api.noctalia.dev (Boulder resolves to 40.015, -105.271). The region
+        # is part of the string on purpose, since a bare "Boulder" can land in Wyoming.
+        # Auto-locate stays pinned off, so this is the only thing that sets the location.
+        # See desktop/niri/noctalia-location.nix.
+        my.desktop.niri.location = "Boulder, Colorado";
+
         # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
         # panel stops oversaturating sRGB content. Runtime mode switching via
         # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
