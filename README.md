@@ -73,31 +73,13 @@ consistently throughout this README and in the folder names:
 
 - The **system** is the whole machine. One flake, one `nixosConfiguration`, everything
   this repo builds.
-- A **subsystem** is one coherent piece of it, sitting inside the system alongside its
-  peers: display color, window management, the security posture, storage. It owns a
-  concern end to end. `subsystems/<name>/` holds its **record**, `modules/features/` holds
-  its **code**, and §11 is the only list of which subsystems exist and what each owns.
-- **Work that has not started is not a subsystem.** It lives in `backlog/`, listed in §11
-  beside the subsystems.
+- A **subsystem** is one coherent piece of it, owning a concern end to end: display color,
+  window management, the security posture, storage. `subsystems/<name>/` holds its
+  **record**, `modules/features/` holds its **code**. §11 defines this properly and is the
+  only list of which subsystems exist.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
   (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
-
-**A subsystem is made of modules, usually more than one.** Window management spans dozens
-of files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
-suite and the privacy indicator. Counts are deliberately not given: they were, and they went
-stale within days.
-
-**But a subsystem may be exactly one module**, when one module is all its
-organizational obligation takes. The split is by concern, not by count: if a single file
-discharges the whole job and nothing about the concern wants to separate further, one
-file is the right size and it is still a subsystem. The inverse also holds — a subsystem
-can have *no* modules yet, which is what `subsystems/adjutant/` is today: a plan with no
-code under it.
-
-The distinction that matters: **a module is a unit of implementation, a subsystem is a
-unit of responsibility.** Modules get moved, split, and merged freely (rules of the tree,
-below). A subsystem changes name only when what the machine is responsible for changes.
 
 ```
 ~/nixos/
@@ -698,20 +680,18 @@ the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything el
 
 ## 7. Build order (staged; do not do these all at once)
 
-The advanced layers — disko, LUKS and TPM, lanzaboote, impermanence — are scaffolded as
-**disabled features** and enabled one at a time, verifying boot between each. Steps 1, 2
-and 4 have landed. Steps 3, 5 and 6 have not started.
+**This section is a redirect, and survives only as one.** The staged rollout lives in
+`backlog/staged-rollout.md`: which layers are scaffolded, the order they land in, why that
+order exists, and the flake input each one adds. It is unstarted work, so it belongs in
+`backlog/` and not in a document meant to stay true.
 
-**The rule this section exists to enforce: never enable one of these speculatively.** Each
-is a deliberate, verified step, and each depends on the previous one's persisted state or
-on its proven reproducibility. Doing them together on a fresh install is how people end up
-reinstalling.
-
-The steps themselves, the reasoning behind the order, and the flake inputs each one adds
-live in **`backlog/staged-rollout.md`**. They are unstarted work, which is what `backlog/`
-is for, and a plan that moves as it lands does not belong in a document meant to stay
-true. References anywhere in this repo to "§7 step N" mean the numbered steps in that
-file.
+The heading stays because other files cite it by number: `flake.nix`, `base/boot.nix`,
+`security/sops.nix`, subsystem records and backlog files all say "README §7" or "§7 step N".
+They land here and are sent on. (No count is given, for the reason §11 gives about counts.)
+The rule they are usually
+citing, which is the only thing this section still asserts: **never enable disko, LUKS,
+lanzaboote or impermanence speculatively.** Each is a deliberate step verified before the
+next, and doing them together on a fresh install is how people end up reinstalling.
 
 ---
 
@@ -861,10 +841,36 @@ apply them in, not a second copy of them.
 
 ## 11. The record: `subsystems/` and `backlog/`
 
-§4 defines what a subsystem is and why unstarted work is not one. This section is where
-both are listed, and it is the only list of either.
+§4 glosses these three words for the sections that use them. This is where they are defined,
+and the only place either directory is listed.
 
-### What each directory holds
+### What a subsystem is
+
+A **subsystem** is one coherent piece of this machine, sitting inside the system alongside
+its peers and owning a concern end to end. `subsystems/<name>/` holds its **record** — the
+plans that specify what its modules must do, the results of building them, and the evidence
+gathered from this hardware. `modules/features/` holds its **code**.
+
+**A subsystem is made of modules, usually more than one.** Window management spans dozens of
+files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
+suite and the privacy indicator. Counts are deliberately not given here: they were, and they
+went stale within days.
+
+**But a subsystem may be exactly one module**, when one module is all its organizational
+obligation takes. The split is by concern, not by count: if a single file discharges the
+whole job and nothing about the concern wants to separate further, one file is the right
+size and it is still a subsystem. The inverse also holds — a subsystem can have *no* modules
+yet, which is what `adjutant/` is today: a plan with no code under it.
+
+The distinction that matters: **a module is a unit of implementation, a subsystem is a unit
+of responsibility.** Modules get moved, split and merged freely (§4, rules of the tree). A
+subsystem changes name only when what the machine is responsible for changes, which is why
+renaming a directory here is a larger act than moving a `.nix` file.
+
+**Work that has not started is not a subsystem.** It has no modules to be responsible for
+and nothing to record yet, so it lives in `backlog/` until it does.
+
+### Where each piece of writing goes
 
 There are three homes for writing *about* this repo and this machine, and every such piece
 belongs to one of them. Prose that is itself configuration — the global `CLAUDE.md`, the
