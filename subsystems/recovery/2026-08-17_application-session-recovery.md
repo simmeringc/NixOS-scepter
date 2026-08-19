@@ -17,7 +17,9 @@ They were not. Three things were true at once and only the third was a defect.
 
 1. **Wrong layer.** `sessionRecovery` restores niri workspace layouts: which window sits on
    which lane, at what proportion. It has never had anything to say about state inside an
-   application. Firefox's tab history belongs to Firefox, lives in Firefox's own session
+   application, and it structurally cannot: Wayland has no session protocol through which a
+   compositor could ask a client what it is holding. What is inside a window is the
+   application's business, and recovering it is the application's job. Firefox's tab history belongs to Firefox, lives in Firefox's own session
    store, and was intact the entire time. The window was recovered from it with no code
    involved.
 2. **Wrong chord.** Firefox keeps two undo stacks, one for tabs and one for windows.

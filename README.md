@@ -820,6 +820,10 @@ import wiring; per-host config duplication.
 
 ## 9. Everyday commands
 
+An index of what there is to run, not a manual. Where a command needs explaining, the
+explanation is in the module header that declares it or in the subsystem record named
+beside it, never here.
+
 ```bash
 # Rebuild this machine (passwordless for simmeringc):
 sudo nixos-rebuild switch --flake ~/nixos#nixos
@@ -827,72 +831,11 @@ sudo nixos-rebuild switch --flake ~/nixos#nixos
 # Bootstrap / re-bootstrap (regenerates hardware/<hostname>.nix if missing):
 bash ~/nixos/nix-init.sh
 
-# Join the tailnet (network/tailscale.nix). One interactive browser login per machine;
-# the node identity then persists in /var/lib/tailscale across reboots and rebuilds:
-sudo tailscale up
-tailscale status                  # peers and their 100.x addresses
-
-# Remote desktop (network/sunshine.nix). A user service in the graphical session, so this
-# host must be awake and logged in. First-run pairing has three manual steps and one field
-# that is mislabelled: subsystems/remote-desktop/pairing-runbook.md.
-systemctl --user status sunshine  # is the host up
-journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
-
-# Update inputs, the reviewed way (Airlock, security plan Part 2; a weekly user timer
-# runs `pull` unattended, so normally only status/report/apply are manual):
-airlock pull      # candidate branch: flake update + build (not switch) + scan + triage
-airlock status    # quarantine clocks and verdicts
-airlock report    # read the committed candidate review
-airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
-
-# Scan data before importing it (Airlock ingest, security plan Part 3, phases I0 + I2).
-# The `airlock ingest` pipeline itself is not built; these are the pieces it will call.
-# Stage batches under /var/lib/airlock/ingest, never in $HOME, so nothing indexes,
-# thumbnails, syncs, or backs up a corpus before it is deliberately promoted:
-airlock-ingest-signatures                      # refresh ClamAV signatures (needs network)
-airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner: batch read-only at
-                                               # /batch, no network, capped time+memory
-
-# Observe and replay the niri workspace layout (desktop/niri/workspace-layout/).
-# A window you open when you want it, not a bar widget; closing it ends the process:
-wslayout show             # the live layout as a tree (--json for the model both GUIs read)
-wslayout capture <name>   # save the active desktop's arrangement (--all for every desktop)
-wslayout restore <name>   # put it back (--dry-run prints the niri actions and changes nothing)
-wslayout gui              # the observer window (idempotent: raises an open one)
-
-# The session carries itself across a reboot: a timer snapshots every desktop every two
-# minutes and a login service puts it back, so both commands below are for when you want
-# to force the issue. Mod+Shift+T reopens the last window closed, browser-tab style, off
-# a stack the wslayout-track service keeps. What returns is every window on the right
-# lane of the right desktop, in the right column, at the right size, from the command
-# that made it, terminals in the directory they were in. What was INSIDE a window is the
-# application's business: Wayland has no session protocol for a compositor to ask.
-wslayout session save     # snapshot now (~/.local/state/wslayout/session.json, not the repo)
-wslayout session restore  # put it back now (--force: again, even if login already did)
-wslayout undo             # reopen the last closed window (--list to see the stack)
-
-# Re-measure mouse DPI when two mice stop feeling alike, e.g. after a DPI button gets
-# pressed (input/mouse-dpi/). Drag each mouse the same distance the same number of times,
-# Ctrl-C, and it prints the my.input.mouseDpi entries to paste into the host. Polling rate
-# is reported alongside as a diagnostic; it does not affect pointer speed. Rebuild and
-# replug afterwards: hwdb is read when a device appears, so a plugged-in mouse keeps the
-# old value. Verify with `udevadm info /dev/input/eventN | grep MOUSE_DPI`:
-measure-mouse-dpi                            # slowest mouse becomes the reference
-measure-mouse-dpi --reference "MX Master"    # or name the one whose speed you like
-# A matching ratio does not confirm either absolute DPI. For the true number (eDPI math,
-# and the only figure a game sees, since games bypass this normalization entirely):
-mouse-dpi-tool /dev/input/event12            # move that mouse a measured inch when prompted
-
-# Update inputs, the raw way. This BYPASSES the Airlock quarantine/review pipeline;
-# reserve it for emergencies (see subsystems/security/plans/2026-08-08_os-update-security-plan.md):
-nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
-
 # Apply only the dotfiles (Home Manager) on a non-NixOS machine (§5.4):
 home-manager switch --flake ~/nixos#simmeringc
 
-# Pre-commit hygiene (the `unknown flake output 'modules'` warning is expected and benign).
-# deadnix excludes hardware/: those are generated, do-not-edit scans (§4) and
-# nixos-generate-config emits an unused `pkgs` arg we are not allowed to remove by hand.
+# Pre-commit hygiene. The `unknown flake output 'modules'` warning is expected and benign;
+# deadnix excludes hardware/ because those scans are generated and must not be hand-edited.
 nix fmt && statix check ~/nixos && deadnix --exclude ~/nixos/hardware ~/nixos && nix flake check ~/nixos
 
 # Inspect what a rebuild would change (nvd lives in the dev shell):
@@ -903,12 +846,53 @@ nix develop -c nvd diff /run/current-system ./result   # prettier, needs dev she
 # Dev shell (nixd, statix, deadnix, nvd):
 nix develop
 
-# Garbage collection. A weekly automatic GC runs already (base/nix.nix), but it is
-# generation-preserving: it frees dead store paths only and never deletes a bootable
-# generation. Pruning old generations is always a deliberate manual act:
+# Garbage collection. The weekly automatic GC (base/nix.nix) is generation-preserving: it
+# frees dead store paths only. Pruning generations is always a deliberate manual act:
 sudo nix-collect-garbage --delete-older-than 30d   # drop generations older than 30 days
 sudo nix-collect-garbage -d                        # drop ALL old generations (keep current)
 nix-store --optimise                               # one-off dedupe of the existing store
+
+# Update inputs, reviewed (Airlock; subsystems/security/plans/). A weekly timer runs `pull`
+# unattended, so normally only these three are manual:
+airlock pull      # candidate branch: flake update + build (not switch) + scan + triage
+airlock status    # quarantine clocks and verdicts
+airlock report    # read the committed candidate review
+airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
+
+# Update inputs, raw. BYPASSES the Airlock quarantine and review; emergencies only:
+nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
+
+# Scan data before importing it (Airlock ingest; the `airlock ingest` pipeline itself is
+# not built). Stage batches under /var/lib/airlock/ingest, never in $HOME:
+airlock-ingest-signatures                      # refresh ClamAV signatures (needs network)
+airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and offline
+
+# Tailnet (network/tailscale.nix). One interactive browser login per machine:
+sudo tailscale up
+tailscale status                  # peers and their 100.x addresses
+
+# Remote desktop (network/sunshine.nix; subsystems/remote-desktop/pairing-runbook.md for
+# first-run pairing, which has a mislabelled field):
+systemctl --user status sunshine
+journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
+
+# niri workspace layout (desktop/niri/workspace-layout/; subsystems/window-management/):
+wslayout show             # the live layout as a tree (--json for the model both GUIs read)
+wslayout capture <name>   # save the active desktop's arrangement (--all for every desktop)
+wslayout restore <name>   # put it back (--dry-run prints the niri actions, changes nothing)
+wslayout gui              # the observer window (idempotent: raises an open one)
+
+# Session across a reboot (subsystems/recovery/). A timer snapshots and a login service
+# restores, so these are for forcing the issue:
+wslayout session save     # snapshot now (~/.local/state/wslayout/session.json)
+wslayout session restore  # put it back now (--force: again, even if login already did)
+wslayout undo             # reopen the last closed window (--list to see the stack)
+
+# Re-measure mouse DPI when two mice stop feeling alike (input/mouse-dpi/, whose header has
+# the ratio-versus-absolute rule). Rebuild and REPLUG after: hwdb is read on device appear.
+measure-mouse-dpi                            # ratio between mice; prints my.input.mouseDpi
+measure-mouse-dpi --reference "MX Master"    # name the one whose speed you like
+mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI math)
 ```
 
 ---
