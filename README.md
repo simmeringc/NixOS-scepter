@@ -5,6 +5,16 @@
 > repo should read this before touching modules, so changes stay aligned with the
 > paradigm instead of fighting it. It also serves as this repo's Claude instructions:
 > the global `~/.claude/CLAUDE.md` points here for project-specific rules.
+>
+> **How to read it.** §1 to §3 are what this repo is and why it is shaped this way. §4 is
+> where everything lives: the tree is exhaustive and checked, and §4.1 explains the two
+> record directories it lists. §5 is the mechanism that makes that layout work, and §6 the
+> rules for writing inside it. §8 to §10 are operational — what it is built on, what to run,
+> and the checklist for an agent about to change something. Read straight through once. After
+> that, §4's tree and §6's conventions are the two you come back to.
+>
+> Numbers are permanent identifiers, not positions (§6.1). §7 and §11 are retired and their
+> gaps are deliberate.
 
 ---
 
@@ -76,8 +86,8 @@ consistently throughout this README and in the folder names:
   this repo builds.
 - A **subsystem** is one coherent piece of it, owning a concern end to end: display color,
   window management, the security posture, storage. `subsystems/<name>/` holds its
-  **record**, `modules/features/` holds its **code**. §11 defines this properly and is the
-  only list of which subsystems exist.
+  **record**, `modules/features/` holds its **code**. §4.1 defines this properly; the tree
+  below lists every one.
 - A **module** is one area of functioning: a single `.nix` file declaring one concern
   (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
@@ -134,7 +144,7 @@ consistently throughout this README and in the folder names:
 │       ├── nixos.nix             # this machine: picks a profile, flips host my.* options
 │       ├── home.nix              # flake.homeConfigurations.simmeringc, the standalone door (§5.4)
 │       └── _template.nix.example # copy to <hostname>.nix to add a host (inert .example)
-├── subsystems/                   # the record of each one: plans, results, evidence (§11 defines it)
+├── subsystems/                   # the record of each one: plans, results, evidence (§4.1)
 │   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
@@ -151,7 +161,7 @@ consistently throughout this README and in the folder names:
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
-└── backlog/                      # candidate work: captured, deliberately not scheduled (§11)
+└── backlog/                      # candidate work: captured, deliberately not scheduled (§4.1)
     ├── 2026-06-21_recommendations.md     # apps, tooling and hardening to consider; done items struck out
     ├── 2026-08-13_macos-app-migration.md # the macOS-to-Linux application and capability gap map
     ├── future-considerations.md          # architecture and organization questions worth revisiting
@@ -192,9 +202,74 @@ diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
 Output means an entry with no line, or a line whose directory was renamed or removed. Fix
 the tree, not the check.
 
+### 4.1 The record: `subsystems/` and `backlog/`
+
+The tree above lists every directory under both. This is what they are for, and it is the
+reason two of them sit in a repository of Nix modules at all.
+
+**What a subsystem is.**
+
+A **subsystem** is one coherent piece of this machine, sitting inside the system alongside
+its peers and owning a concern end to end. `subsystems/<name>/` holds its **record** — the
+plans that specify what its modules must do, the results of building them, and the evidence
+gathered from this hardware. `modules/features/` holds its **code**.
+
+**A subsystem is made of modules, usually more than one.** Window management spans dozens of
+files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
+suite and the privacy indicator. Counts are deliberately not given here: they were, and they
+went stale within days.
+
+**But a subsystem may be exactly one module**, when one module is all its organizational
+obligation takes. The split is by concern, not by count: if a single file discharges the
+whole job and nothing about the concern wants to separate further, one file is the right
+size and it is still a subsystem. The inverse also holds — a subsystem can have *no* modules
+yet, which is what `adjutant/` is today: a plan with no code under it.
+
+The distinction that matters: **a module is a unit of implementation, a subsystem is a unit
+of responsibility.** Modules get moved, split and merged freely (§4, rules of the tree). A
+subsystem changes name only when what the machine is responsible for changes, which is why
+renaming a directory here is a larger act than moving a `.nix` file.
+
+**Work that has not started is not a subsystem.** It has no modules to be responsible for
+and nothing to record yet, so it lives in `backlog/` until it does.
+
+**Where each piece of writing goes.**
+
+There are three homes for writing *about* this repo and this machine, and every such piece
+belongs to one of them. Prose that is itself configuration — the global `CLAUDE.md`, the
+`SKILL.md` files — is none of these: it lives beside the module that installs it, because it
+is data the repo ships rather than documentation of the repo.
+
+- **`README.md`** — how the repo itself works. Maintained, undated, the source of truth.
+  This file.
+- **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
+  modules must do, the results of building them, and the evidence gathered from this
+  hardware. These are not commentary, and some are not even prose — Airlock reads and
+  writes `subsystems/security/outputs/airlock/` by name.
+- **`backlog/`** — work not started. Captured so it is not lost, deliberately not
+  scheduled, and an item sitting untouched for months is the expected outcome rather than a
+  missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
+  is never copied, because two documents describing one effort will disagree about what has
+  been done.
+
+The test: **does the work outlive a single writeup?** Plan, then results, then evidence,
+with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
+the repo rather than the machine — here.
+
+**Status appears in no index, here or in §4's tree.** Every document opens with its own
+status block and that block is the only copy. A status repeated in an index is a status that goes stale while
+the document it describes stays correct. An annotated roster with per-document statuses lived
+in this section once and failed exactly that way, drifting behind the records it described
+while two subsystems went unlisted entirely.
+
 ---
 
 ## 5. The dendritic mechanics
+
+§4 said a file's location is documentation rather than wiring. This section is why that is
+true, and it is the part to understand before editing anything: every file is a module, the
+modules merge by name, and features expose options that hosts flip. Get this and the rest of
+the repo follows; skip it and the conventions in §6 look arbitrary.
 
 ### 5.1 Every file is a flake-parts module
 
@@ -462,7 +537,7 @@ context.** Treat them as part of the code, not decoration.
    non-obvious *why*. One to three lines for an ordinary module. A module with real
    landmines may run longer, but only for the whys that stop someone breaking it, and
    never as narrative. If it wants paragraphs, it wants a
-   `subsystems/` record and a row in §11.
+   `subsystems/` record and a line in §4's tree.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
@@ -508,9 +583,9 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 - **Structural changes** (a new flake output, a new `my.*` option, a new convention, a new
   command) **must** be reflected in the affected sections: the relevant §5 mechanics, §9
   commands, and any `subsystems/` record covering that area. A *new* subsystem adds its row
-  to §11, and a *new* backlog file its row to §11, in the same commit as the thing itself.
-  §11 carries a check for each list that proves it still matches its directory; run it rather
-  than trusting the edit.
+  to §4's tree, and so does a *new* backlog file or feature folder, in the same commit as the
+  thing itself. §4 carries a check for each of the three lists; run it rather than trusting
+  the edit.
 - **The §4 tree is the index of this repo, and it is exhaustive at the level it shows.**
   Every folder under `modules/features/`, every subsystem and every backlog file has a line,
   so adding one of those adds a line in the same commit — and §4 carries three checks that
@@ -523,8 +598,10 @@ source of truth; treat updating it as part of the change, not an afterthought. I
   concern that needs explaining at length gets a `subsystems/` record instead.
 - **Section numbers are stable identifiers, not positions. Never renumber.** Modules,
   subsystem records and backlog files cite `README.md §N` by number, and renumbering breaks
-  every one of them silently. A retired section leaves its number unused — §7 held the
-  staged build order, which moved to `backlog/staged-rollout.md`, and the gap is deliberate.
+  every one of them silently — there are over 160 such citations across ~90 files. A retired
+  section leaves its number unused, and two are: §7 held the staged build order, now in
+  `backlog/staged-rollout.md`, and §11 held the record, now §4.1 beside the tree that lists
+  it. Both gaps are deliberate.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
@@ -718,6 +795,9 @@ else. Which version it pins is recorded there, not here.
 
 ## 8. Toolchain and inputs
 
+What the mechanics of §5 and the conventions of §6 are built on, with the documentation for
+each. The staged inputs that are not here yet are in `backlog/staged-rollout.md`.
+
 **Core.** Flakes and the NixOS module system, plus:
 
 - [flake-parts](https://flake.parts/) ([repo](https://github.com/hercules-ci/flake-parts)):
@@ -859,63 +939,3 @@ apply them in, not a second copy of them.
    this repo is public.
 
 ---
-
-## 11. The record: `subsystems/` and `backlog/`
-
-§4 glosses these three words for the sections that use them, and its tree lists every
-directory under both. This is where they are defined.
-
-### What a subsystem is
-
-A **subsystem** is one coherent piece of this machine, sitting inside the system alongside
-its peers and owning a concern end to end. `subsystems/<name>/` holds its **record** — the
-plans that specify what its modules must do, the results of building them, and the evidence
-gathered from this hardware. `modules/features/` holds its **code**.
-
-**A subsystem is made of modules, usually more than one.** Window management spans dozens of
-files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
-suite and the privacy indicator. Counts are deliberately not given here: they were, and they
-went stale within days.
-
-**But a subsystem may be exactly one module**, when one module is all its organizational
-obligation takes. The split is by concern, not by count: if a single file discharges the
-whole job and nothing about the concern wants to separate further, one file is the right
-size and it is still a subsystem. The inverse also holds — a subsystem can have *no* modules
-yet, which is what `adjutant/` is today: a plan with no code under it.
-
-The distinction that matters: **a module is a unit of implementation, a subsystem is a unit
-of responsibility.** Modules get moved, split and merged freely (§4, rules of the tree). A
-subsystem changes name only when what the machine is responsible for changes, which is why
-renaming a directory here is a larger act than moving a `.nix` file.
-
-**Work that has not started is not a subsystem.** It has no modules to be responsible for
-and nothing to record yet, so it lives in `backlog/` until it does.
-
-### Where each piece of writing goes
-
-There are three homes for writing *about* this repo and this machine, and every such piece
-belongs to one of them. Prose that is itself configuration — the global `CLAUDE.md`, the
-`SKILL.md` files — is none of these: it lives beside the module that installs it, because it
-is data the repo ships rather than documentation of the repo.
-
-- **`README.md`** — how the repo itself works. Maintained, undated, the source of truth.
-  This file.
-- **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
-  modules must do, the results of building them, and the evidence gathered from this
-  hardware. These are not commentary, and some are not even prose — Airlock reads and
-  writes `subsystems/security/outputs/airlock/` by name.
-- **`backlog/`** — work not started. Captured so it is not lost, deliberately not
-  scheduled, and an item sitting untouched for months is the expected outcome rather than a
-  missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
-  is never copied, because two documents describing one effort will disagree about what has
-  been done.
-
-The test: **does the work outlive a single writeup?** Plan, then results, then evidence,
-with a reader needing the whole thread — `subsystems/`. Not begun — `backlog/`. Explains
-the repo rather than the machine — here.
-
-**Status appears in no index, here or in §4's tree.** Every document opens with its own
-status block and that block is the only copy. A status repeated in an index is a status that goes stale while
-the document it describes stays correct. An annotated roster with per-document statuses lived
-in this section once and failed exactly that way, drifting behind the records it described
-while two subsystems went unlisted entirely.
