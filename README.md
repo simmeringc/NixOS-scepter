@@ -998,8 +998,9 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     The chord namespace by modifier layer, the modmap-versus-watcher rule three dead
     trigger candidates paid for (a modmap trigger is only right when the key's native
     meaning has to die), what fullscreen changes, and the cheatsheet's comment-parsing
-    trap. Cheatsheet regrouping live; the Caps+Z trigger and the Escape restore need a
-    switch.
+    trap. All live. Also why a chord the watcher never grabs still has to be SWALLOWED at
+    the compositor: Caps holds a real Ctrl, so a loose matcher reads Hyper+Z as Ctrl+Z, and
+    only niri can hide a key from every app while leaving the evdev tap beneath it intact.
 - `subsystems/recovery/` — carrying a session across a reboot. Three layers, and this
   subsystem builds only the first: the **compositor** layer (which window on which lane),
   the **application** layer (tabs and buffers, which every app keeps itself), and the

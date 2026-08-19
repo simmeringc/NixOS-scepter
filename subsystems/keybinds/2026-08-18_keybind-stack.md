@@ -1,8 +1,10 @@
 # 2026-08-18_keybind-stack.md: every layer between a keypress and an action
 
-_Snapshot: 2026-08-18. Status: **lock moved to `Mod+Shift+L`, LIVE and verified in the
-sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the Escape
-restore LANDED, NEED A SWITCH (a3009c0, 676d200).** Subject:
+_Snapshot: 2026-08-18, amended 2026-08-19. Status: **lock moved to `Mod+Shift+L`, LIVE and
+verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the
+Escape restore LIVE and verified after the switch (a3009c0, 676d200); Hyper+Z now SWALLOWED by
+a niri bind so no app sees the chord (1c127e8), after it backgrounded terminals for a day.**
+Subject:
 `input/mac-keys.nix`, `desktop/niri/config.kdl` `binds{}`,
 `ai/voxtype/` (`config.toml`, `ptt-watcher.py`),
 `desktop/niri/noctalia-keybind-cheatsheet.nix`, `desktop/niri/fullscreen-focus/`. The
@@ -16,7 +18,7 @@ the map of the whole input stack, which no single module header holds._
 |---|---|---|---|
 | 1 | Physical boards | NuPhy Air75 V3, compx Teevo Terra Pro | — |
 | 2 | xremap | The ONLY grabber (EVIOCGRAB on every keyboard). modmap first, whole keys: Caps→Hyper, RightCtrl→F13. Then keymap, chords: Super-c→Ctrl_L-c and friends, app-aware over niri IPC | `input/mac-keys.nix` |
-| 3 | niri `binds{}` | compositor chords | `desktop/niri/config.kdl` |
+| 3 | niri `binds{}` | compositor chords. **A bound key is CONSUMED — never forwarded to any client**, which makes this the only layer that can hide a chord from every app at once | `desktop/niri/config.kdl` |
 | 4 | Focused app | whatever falls through | — |
 
 Beside the stack, not in it: two READ-ONLY evdev taps that consume nothing. Voxtype's
@@ -45,7 +47,7 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+Ctrl+key | Window micro-ops relocated off C/V/Space collisions (center, expand, float-switch) |
 | Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C, the one neighbor |
 | Mod+Alt+Shift+key | Move window to desktop 1-9 |
-| Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P |
+| Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
 | Alt+key | Switchers (Tab, Grave) and the word-nav rewrites (arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
@@ -64,22 +66,66 @@ Voxtype's config takes exactly ONE key. Everything else drives the daemon throug
 | Trigger | Mechanism | In a fullscreen app |
 |---|---|---|
 | Right Ctrl | modmap → F13 → voxtype's listener | **works — the only one** |
-| Caps+Z | ptt-watcher (4 left mods + Z on xremap's device) | stopped |
+| Caps+Z | ptt-watcher (4 left mods + Z on xremap's device), chord swallowed by a niri bind | stopped — and unswallowed, see below |
 | Middle mouse, 0.25 s hold | ptt-watcher | stopped |
 | Escape | **nothing — plain Escape again** (676d200) | — |
 
 **The rule: a modmap trigger is only right when the key's native meaning has to DIE.**
 Right Ctrl's did — unremapped it asserts Ctrl during every hold and crouches in games.
 A key anyone still needs stays normal and triggers via the watcher, which is possible
-exactly because holding it is a no-op (Hyper+Z is bound by nothing; a short middle
-click is under the threshold). Three modmap candidates died proving this: Grave (the
+exactly because holding it is a no-op — but "no-op" has to be *made* true, not assumed:
+Hyper+Z looked free and was not (below), and it only is now because a niri bind eats it.
+A short middle click is genuinely free, being under the threshold.
+Three modmap candidates died proving the rule: Grave (the
 in-game console, markdown, shell), Escape round one (2f7579d), Escape round two
 (2e3985c → 676d200, one day: it taxed every bare-Escape habit — popups, fullscreen
 video, the overview, TUIs).
 
-Known cost of never grabbing: the focused app still sees Hyper+Z during dictation
-(unbound today — check with wev if an app misreads it as redo), and Caps+RightCtrl now
-records (Hyper+F13, harmless) instead of emitting the deleted real-escape rule's Esc.
+Known cost of never grabbing: the focused app still sees the trigger during the hold. Also
+harmless-but-note: Caps+RightCtrl now records (Hyper+F13) instead of emitting the deleted
+real-escape rule's Esc.
+
+### Hyper+Z was read as Ctrl+Z, and why that was never a terminal bug
+
+"Unbound today" was wrong, and it cost a day. **Caps is not a key — it is four keys.** The
+modmap holds a real Ctrl (plus Alt, Shift, Super) for the whole chord, so any app whose
+matcher asks *"is ctrl down and is the key z?"* rather than *"is the modifier set exactly
+{ctrl}?"* answers yes. Nothing converts the chord; a loose matcher simply never looks past
+the ctrl bit. Claude Code did exactly that and backgrounded itself on every dictation into a
+terminal.
+
+The terminal adds one hop, since a pty carries bytes and not key states. Measured out of
+Ghostty:
+
+| chord | legacy | Kitty protocol |
+|---|---|---|
+| Hyper+Z | `ESC[122;8u` | `ESC[122;16u` |
+| plain Ctrl+Z | `0x1a` | `ESC[122;5u` |
+
+`122` is `z`; the number after it is a modifier bitmask (1 + shift 1 + alt 2 + ctrl 4 +
+super 8). **No bare `^Z` is ever sent**, so the tty driver and SIGTSTP were never involved —
+the reading happened inside the app, above the bytes. Ghostty itself matches modifiers
+exactly and was innocent.
+
+**The swallow belongs at layer 3, and only there.** `Mod+Ctrl+Alt+Shift+Z repeat=false
+allow-inhibiting=false { spawn "true"; }` — niri consumes a bound key and never forwards it,
+so no client can do the loose match, while the watcher still hears the chord because it taps
+evdev *below* the compositor. niri needs an action and has no no-op, hence `spawn "true"`;
+`repeat=false` forks once per hold and the key stays consumed for the whole hold anyway;
+`allow-inhibiting=false` stops a client with a shortcut grab taking it back. Plain Ctrl+Z has
+a different modifier set, misses the bind, and passes through untouched.
+
+**Layer 2 cannot do this job** even though it is the grabber: `ptt-watcher.py` reads the
+chord off xremap's *own virtual device*, so an xremap rule that consumed it would take
+dictation with it. The swallow has to sit above the watcher's tap and below every app, and
+niri is the only layer that is both.
+
+**The fullscreen gap is accepted, not patched.** The cut-down bind set omits this bind, so a
+fullscreen app sees the chord again. A per-app Ghostty `ctrl+alt+shift+super+z=ignore` shipped
+for an hour (3cecc25) and was reverted (cdcd2a9) by decision: the fullscreen set stays small
+and does not grow exceptions, and the watcher is stopped there anyway, so the chord does no
+dictation in a fullscreen window either. **Do not re-add a per-app swallow** — if another app
+misreads the chord, the answer is still layer 3.
 
 ## What fullscreen changes
 
@@ -87,7 +133,8 @@ One honest signal (window = its output's logical size, or `^steam_app_`), three 
 no mode flag to desync (`desktop/niri/fullscreen-focus/`):
 
 - niri swaps to the cut-down bind set: exit fullscreen, overview on **Hyper+D** (not
-  Mod+D), the three volume keys. No capture inside a game.
+  Mod+D), the three volume keys. No capture inside a game — and no Hyper+Z swallow, which
+  is the accepted gap above.
 - `pauseUnits` stops `voxtype-ptt-watcher.service` — both watcher triggers die.
 - The audio rule mutes the unfocused. Right Ctrl keeps dictating; it needs no unit.
 
@@ -117,23 +164,41 @@ move):
   of `binds{}`, and `Mod+Ctrl+Shift+Slash` keeps niri's flat overlay as the
   zero-dependency fallback.
 
-Push-to-talk holds cannot appear in the sheet (they are not binds); the dictation
-comment in `binds{}` is where they are written down.
+Push-to-talk holds cannot appear in the sheet, because they are not binds — with one
+accident: the Hyper+Z swallow *is* a bind, so it carries
+`hotkey-overlay-title="Dictation: hold to talk [Hyper+Z]"` and puts that one trigger in the
+sheet for free. Right Ctrl and the middle-mouse hold still cannot appear; the dictation
+comment in `binds{}` is where those are written down.
 
 ## Testing keybinds
 
 - Fire chords with `ydotool` (uinput, enters the real pipeline). `wtype` never reaches
   niri's bind matcher and reads as a false negative.
-- The watcher cannot hear ydotool by design (feedback exclusion), so chord-trigger
-  tests need the physical board.
-- Never test-fire `voxtype record start` while dictation is in use: output mode is
-  paste, and a test recording pastes whatever the mic heard into the focused window.
+- **The watcher DOES hear ydotool** — corrected 2026-08-19. The name-based feedback
+  exclusion (`dotool`/`ydotool`/`keyd`/`virtual`) drops ydotool's own device, but xremap
+  grabs that device and re-emits on the device called `xremap`, which the watcher watches
+  deliberately. So a ydotool `58:1 44:1` really does start dictation, and a test recording
+  really does paste the room into the focused window. Fire chord tests into a scratch
+  window, never the one you are working in.
+- **To prove what an app receives, measure the pty, not the symptom.** Rig: spawn
+  `ghostty --title=<t> -e python3 <reader>` where the reader sets raw mode and `os.write`s
+  every `os.read` straight to a log (see the encodings table above); focus it with
+  `niri msg action focus-window`; fire with ydotool. Two traps that cost an hour — `cat`
+  loses its buffer when `timeout` SIGTERMs it, and focus drifts out from under a spawned
+  window, so re-verify `focused-window` immediately before firing. For a before/after,
+  `ghostty --keybind=<chord>=unbind` gives a control window with any app-level swallow
+  removed.
+- Symptom-level checks need job control: `ghostty -e sh -c 'sleep 120'` is an ORPHANED
+  process group, and the kernel discards stop signals sent to one, so Ctrl+Z looks broken
+  when it is not. Use `bash -c 'set -m; sleep 987; read -r x'` and look for state `T`.
 
 ## Open
 
-- **The switch**, which activates everything pending at once: Escape back to normal,
-  Caps+Z live, `voxtype-ptt-watcher` replacing `voxtype-middle-ptt`. Then verify: tap
-  Escape (cancels, never records), hold Caps+Z and talk, hold Right Ctrl and talk,
-  middle-hold still works, and a Steam game gets Right Ctrl only.
-- wev pass on Hyper+Z in the browser and editor: confirm nothing reads it as redo.
+- The browser/editor pass on Hyper+Z is now moot for *damage* (niri consumes it), but it
+  was never run, so it is unknown whether anything else was misreading it. Only matters
+  again if the swallow is ever removed.
+- Untested: whether any app misreads the OTHER Hyper chords the same loose way. The capture
+  ladder and lane ops are all `spawn`, so niri consumes them too — the exposure is limited
+  to a fullscreen app, same gap as Z.
 - The mouse triggers still have no movement-cancel; revisit if a middle-drag bites.
+- Right Ctrl inside a Steam game: unverified since the switch.
