@@ -111,11 +111,22 @@
             # config.toml paste_keys). GUI toolkits honor it natively but Ghostty does not
             # bind it by default, so without this line dictating into the terminal
             # produced nothing.
+            #
+            # Hyper+Z swallowed: that chord is voxtype's push-to-talk (ai/voxtype/ptt-watcher.py),
+            # and the watcher never GRABS, so the focused app sees it too. Caps expands to
+            # Ctrl+Alt+Shift+Super (input/mac-keys.nix), and Ghostty's legacy encoding drops the
+            # modifiers it cannot express and sends plain ^Z, which the tty driver turns into
+            # SIGTSTP: every dictation into a terminal suspended whatever was running there.
+            # `ignore` consumes the chord at Ghostty's input layer, before any encoding, so
+            # nothing reaches the pty in either legacy or Kitty-protocol mode. The bind must
+            # name all four modifiers because Ghostty matches them exactly, which also leaves a
+            # real Ctrl+Z (suspend) and Super+Z (undo elsewhere) untouched.
             keybind = [
               "super+c=copy_to_clipboard"
               "super+v=paste_from_clipboard"
               "super+shift+v=paste_from_clipboard"
               "shift+insert=paste_from_clipboard"
+              "ctrl+alt+shift+super+z=ignore"
             ];
 
             # Highlighting text copies it straight to the SYSTEM clipboard, so a highlight then
