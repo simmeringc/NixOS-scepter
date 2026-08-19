@@ -173,37 +173,38 @@
       };
 
       # Caps+4: pick a window with the mouse, capture exactly it, open the editor (the
-      # CleanShot X click-a-window capture). The capture halves are niri built-ins:
-      # `pick-window` runs the compositor's interactive picker (click chooses, Escape
-      # cancels), `screenshot-window --id` then captures that window compositor-side --
-      # any window, not just the focused one, with none of the geometry math a
-      # slurp-rectangles approach would need (window positions via IPC proved
-      # unreliable: tile_pos_in_workspace_view reads null even for focused windows).
+      # CleanShot X click-a-window capture).
       #
-      # KNOWN LIMIT, not a bug here: pick mode shows only a crosshair cursor. It cannot
-      # hover-highlight the target window (CleanShot's shadow overlay) -- niri draws no
-      # pick UI, and the null IPC geometry above is exactly what rules out drawing our
-      # own. If niri ever populates tile_pos_in_workspace_view, a slurp -r overlay
-      # becomes possible and this comment is the pointer.
+      # The pick is a slurp overlay with one box per window on the focused workspace:
+      # the screen dims and the hovered window highlights, which is the shadow overlay a
+      # bare `niri msg pick-window` (crosshair only, no pick UI) cannot offer. The boxes
+      # come from tile_pos_in_workspace_view in niri's IPC, which stock niri fills for
+      # floating windows only -- niri-ipc-geometry/ patches it in for tiled ones. Each
+      # box is labelled with its window id and slurp -f '%l' hands the chosen id back,
+      # so no geometry ever needs reverse-matching. If every window reads null (stock
+      # niri: patch dropped on a bump, or standalone HM), the script FALLS BACK to
+      # pick-window -- same capture, no highlight -- instead of breaking.
       #
-      # The pick FAILS GRACEFULLY on a 10s timeout synced to the notification's
-      # countdown: `timeout` kills the IPC client and niri drops pick mode when the
-      # requesting connection dies, so the crosshair never outlives the notification
-      # and Escape is a choice rather than the only exit. Timeout, Escape, and click
-      # each announce their outcome.
+      # Either picker FAILS GRACEFULLY on a 10s timeout synced to the notification's
+      # countdown: `timeout` kills slurp or the IPC client (niri drops pick mode with
+      # the dead connection), so the pick state never outlives the notification and
+      # Escape is a choice rather than the only exit. Timeout, Escape, and click each
+      # announce their outcome.
       #
-      # screenshot-window cannot write to stdout; it writes the CLIPBOARD (plus niri's
-      # screenshot-path), so the clipboard is the transport into satty, and the raw shot
-      # staying on it afterwards is a side effect of that, not a choice. The hash loop
-      # exists because the action's IPC reply does not guarantee the clipboard offer is
-      # up yet, and a bare `wl-paste` could read a stale image from an earlier copy:
-      # wait until the clipboard's content actually changes, give up after ~2s. niri
-      # comes from the session PATH for the same socket-match reason as
-      # shot-screen-edit above.
+      # `screenshot-window --id` then captures that window compositor-side -- any
+      # window, not just the focused one. It cannot write to stdout; it writes the
+      # CLIPBOARD (plus niri's screenshot-path), so the clipboard is the transport into
+      # satty, and the raw shot staying on it afterwards is a side effect of that, not a
+      # choice. The hash loop exists because the action's IPC reply does not guarantee
+      # the clipboard offer is up yet, and a bare `wl-paste` could read a stale image
+      # from an earlier copy: wait until the clipboard's content actually changes, give
+      # up after ~2s. niri comes from the session PATH for the same socket-match reason
+      # as shot-screen-edit above.
       shotWindowEdit = pkgs.writeShellApplication {
         name = "shot-window-edit";
         runtimeInputs = [
           pkgs.jq
+          pkgs.slurp
           pkgs.satty
           pkgs.wl-clipboard
           pkgs.libnotify
@@ -211,20 +212,39 @@
         ];
         text = ''
           mkdir -p "${shotDir}"
-          # Activation cue, same reason as shot-screen-edit's: pick-window changes only
-          # the cursor, which is too subtle to confirm the chord landed.
+
+          # One box per window on the focused workspace, in global logical coordinates
+          # (slurp and grim share that space): output position + tile position in the
+          # workspace view. Windows with null geometry are skipped; if that empties the
+          # list, the fallback below takes over.
+          ws=$(niri msg --json workspaces | jq -c '[.[] | select(.is_focused)][0]')
+          wsid=$(printf '%s' "$ws" | jq -r '.id')
+          wsout=$(printf '%s' "$ws" | jq -r '.output')
+          read -r ox oy < <(niri msg --json outputs \
+            | jq -r --arg o "$wsout" 'to_entries[] | select(.value.name == $o or .key == $o)
+                | .value.logical | "\(.x) \(.y)"' | head -n1)
+          rects=$(niri msg --json windows | jq -r --argjson wsid "$wsid" \
+            --argjson ox "''${ox:-0}" --argjson oy "''${oy:-0}" '
+              .[] | select(.workspace_id == $wsid and .layout.tile_pos_in_workspace_view != null)
+              | "\(($ox + .layout.tile_pos_in_workspace_view[0]) | round),\(($oy + .layout.tile_pos_in_workspace_view[1]) | round) \(.layout.tile_size[0] | round)x\(.layout.tile_size[1] | round) \(.id)"')
+
           notify-send -t 10000 "Screenshot" "Click a window to capture (10s), Esc cancels" || true
           rc=0
-          out=$(timeout 10 niri msg --json pick-window 2>/dev/null) || rc=$?
+          if [ -n "$rects" ]; then
+            id=$(printf '%s\n' "$rects" | timeout 10 slurp -r -f '%l') || rc=$?
+          else
+            out=$(timeout 10 niri msg --json pick-window 2>/dev/null) || rc=$?
+            id=$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null) || id=""
+          fi
           if [ "$rc" -eq 124 ]; then
             notify-send -t 3000 "Screenshot" "Timed out, nothing captured" || true
             exit 0
           fi
-          id=$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null) || id=""
-          if [ -z "$id" ]; then
+          if [ "$rc" -ne 0 ] || [ -z "''${id:-}" ]; then
             notify-send -t 2000 "Screenshot" "Canceled, nothing captured" || true
             exit 0
           fi
+
           before=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
           niri msg action screenshot-window --id "$id"
           for _ in $(seq 1 20); do
