@@ -181,6 +181,22 @@ binds {
     Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
+    // Color picker (niri-colorpicker/), filed with the launchers rather than the
+    // capture ladder (2026-08-18): it opens a tool, it is not a capture action, and it
+    // gets no notification treatment.
+    Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
+
+    // Picture-in-picture size, one key that steps up the ladder and wraps back to the
+    // smallest, so there is nothing to remember and no way to get stuck at one end. It
+    // resizes the PLAYER wherever it is, without focusing it, which a plain resize bind
+    // could not do: the player is deliberately never the focused window. The ladder and
+    // the match rules live in desktop/niri/sticky-windows/, not here.
+    //
+    // This works whether or not the follow daemon is enabled: resizing is one IPC call and
+    // needs nothing running, so the module installs this command for any niri session and
+    // this bind cannot end up spawning a name that is not there.
+    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: cycle size [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
+
     // Voice dictation is push-to-talk on RIGHT CTRL and on ESCAPE, handled by Voxtype's own
     // evdev key listener (ai/voxtype/voxtype.nix grants input-device access and runs the
     // daemon), NOT a niri keybind: niri fires binds on press only and never reports the
@@ -199,11 +215,11 @@ binds {
 
     // #"Screenshots & Capture"
 
-    // CleanShot-X-style capture on the Caps/Hyper key 1-6, color picker on Caps/Hyper E.
-    // Caps = Ctrl+Alt+Shift+Super (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>;
-    // the capture scripts live in desktop/niri/niri-screencapture.nix, the color picker app in
-    // niri-colorpicker/. The extra modifiers keep these clear of the plain Mod+1..9 workspace
-    // binds. Editor captures save to ~/Pictures/Screenshots; recordings to ~/Videos.
+    // CleanShot-X-style capture on the Caps/Hyper key 1-6. Caps = Ctrl+Alt+Shift+Super
+    // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>; the capture
+    // scripts live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
+    // these clear of the plain Mod+1..9 workspace binds. Editor captures save to
+    // ~/Pictures/Screenshots; recordings to ~/Videos.
     // Ladder order (2026-08-18): the two region shots lead (clipboard, then editor), OCR
     // beside them, then the whole targets to the editor (window, screen), 6 records.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
@@ -212,18 +228,6 @@ binds {
     Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: pick window to editor [Hyper+4]" { spawn "shot-window-edit"; }
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+5]" { spawn "shot-screen-edit"; }
     Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Screen recording: start/stop [Hyper+6]" { spawn "screenrec-toggle"; }
-    Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
-
-    // Picture-in-picture size, one key that steps up the ladder and wraps back to the
-    // smallest, so there is nothing to remember and no way to get stuck at one end. It
-    // resizes the PLAYER wherever it is, without focusing it, which a plain resize bind
-    // could not do: the player is deliberately never the focused window. The ladder and
-    // the match rules live in desktop/niri/sticky-windows/, not here.
-    //
-    // This works whether or not the follow daemon is enabled: resizing is one IPC call and
-    // needs nothing running, so the module installs this command for any niri session and
-    // this bind cannot end up spawning a name that is not there.
-    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: cycle size [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
 
     // #"Windows"
 
