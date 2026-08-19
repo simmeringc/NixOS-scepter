@@ -49,6 +49,9 @@ Item {
 
   readonly property bool joinLeft: isMember(myIndex) && isMember(myIndex - 1)
   readonly property bool joinRight: isMember(myIndex) && isMember(myIndex + 1)
+  readonly property bool joined: joinLeft || joinRight
+
+  readonly property real capsuleH: Style.getCapsuleHeightForScreen(screenName)
 
   // The bar's gap between widget slots, painted below by exactly ONE member per
   // gap. capsuleColor is translucent, so any overlap — two members each painting
@@ -57,6 +60,21 @@ Item {
   readonly property real seam: Settings.data.bar.widgetSpacing || 0
 
   anchors.fill: parent
+
+  // Joined members adopt the TRAY's geometry, so the two app groups read equally
+  // dense: the tray packs square cells of capsuleHeight with zero spacing and
+  // marginM of breathing at the capsule's ends (noctalia-tray-group's padding
+  // patch). A member's visual cell here is its slot plus the painted gap, so an
+  // interior member takes capsuleHeight minus the gap it fills, and a joinless
+  // side of an end member adds the marginM cap breathing instead. Solo, the
+  // binding deactivates and the widget's own icon-plus-margins width returns.
+  Binding {
+    target: shaper.parent
+    property: "implicitWidth"
+    when: shaper.joined
+    restoreMode: Binding.RestoreBindingOrValue
+    value: shaper.parent.visible ? shaper.capsuleH + (shaper.joinLeft ? 0 : Style.marginM) + (shaper.joinRight ? -shaper.seam : Style.marginM) : 0
+  }
 
   // Square the joined corners by Binding rather than by editing the widget's own
   // radius line, so a member's BarWidget stays one GroupCapsule element away from
