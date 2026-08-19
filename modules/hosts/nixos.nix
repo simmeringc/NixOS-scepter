@@ -220,12 +220,17 @@
         my.desktop.niri.colorScheme = "Gunmetal";
 
         # Where Noctalia thinks this machine is: the weather card in the calendar panel, and
-        # sunrise/sunset if the color scheme is ever put on location scheduling. A city name,
-        # geocoded once by api.noctalia.dev (Boulder resolves to 40.015, -105.271). The region
-        # is part of the string on purpose, since a bare "Boulder" can land in Wyoming.
-        # Auto-locate stays pinned off, so this is the only thing that sets the location.
+        # sunrise/sunset if the color scheme is ever put on location scheduling. The
+        # coordinates are declared, not looked up, so no service is ever asked where this
+        # machine is: not the IP geolocator (pinned off) and not the geocoder. These are
+        # Boulder's city center, which is the right precision for a weather grid point.
+        # The city name is only the label the weather card carries.
         # See desktop/niri/noctalia-location.nix.
-        my.desktop.niri.location = "Boulder, Colorado";
+        my.desktop.niri.location = {
+          city = "Boulder, Colorado";
+          latitude = "40.015";
+          longitude = "-105.271";
+        };
 
         # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
         # panel stops oversaturating sRGB content. Runtime mode switching via
