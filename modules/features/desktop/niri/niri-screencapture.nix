@@ -8,13 +8,15 @@
 # self-contained script, so config.kdl can call them by bare name with no nested-quote escaping in
 # KDL. The keybinds live in config.kdl; this file owns the tools + scripts.
 #
-# The six capture actions (script -> Caps binding -> behavior). Ladder order is by target
-# then destination (2026-08-18): 1-3 pick what, 4-5 open the editor, 6 records.
+# The six capture actions (script -> Caps binding -> behavior). Ladder order (2026-08-18):
+# region shots lead (clipboard, editor), OCR beside them, whole targets to the editor
+# (window, screen), 6 records.
 #   shot-region-copy  Caps+1  region select -> PNG straight to the clipboard, no editor.
-#   shot-ocr          Caps+2  region select -> OCR (tesseract) -> recognized text to clipboard.
-#   shot-window-copy  Caps+3  click a window -> that window to clipboard + saved file (niri).
-#   shot-region-edit  Caps+4  region select -> satty annotation editor; Enter saves to disk and
+#   shot-region-edit  Caps+2  region select -> satty annotation editor; Enter saves to disk and
 #                             exits, the clipboard is left untouched.
+#   shot-ocr          Caps+3  region select -> OCR (tesseract) -> recognized text to clipboard.
+#   shot-window-edit  Caps+4  click a window -> satty editor; the clipboard also ends up with
+#                             the raw shot, because niri sets it and it is the transport.
 #   shot-screen-edit  Caps+5  whole screen -> satty editor; Enter saves to disk, no clipboard.
 #   screenrec-toggle  Caps+6  start/stop screen recording (gpu-screen-recorder, NVENC).
 #
@@ -69,7 +71,7 @@
         '';
       };
 
-      # Caps+2: region -> OCR -> text to clipboard (CleanShot's text-recognition). tesseract reads
+      # Caps+3: region -> OCR -> text to clipboard (CleanShot's text-recognition). tesseract reads
       # the PNG on stdin and writes plain text on stdout.
       shotOcr = pkgs.writeShellApplication {
         name = "shot-ocr";
@@ -87,7 +89,7 @@
         '';
       };
 
-      # Caps+4: region -> satty editor -> save to disk, no clipboard. --actions-on-enter
+      # Caps+2: region -> satty editor -> save to disk, no clipboard. --actions-on-enter
       # save-to-file makes Enter write the file (never the clipboard) and --early-exit=save closes
       # satty once saved. No --copy-command is set, so nothing auto-copies; satty's manual copy
       # button still works (wl-clipboard is on PATH) if you ever want it.
@@ -139,28 +141,49 @@
         '';
       };
 
-      # Caps+3: pick a window with the mouse, capture exactly it (the CleanShot X
-      # click-a-window capture). Both halves are niri built-ins: `pick-window` runs the
-      # compositor's interactive picker (hover highlights, click chooses, Escape
-      # cancels), `screenshot-window --id` then captures that window compositor-side --
-      # any window, not just the focused one, with none of the geometry math a
-      # slurp-rectangles approach would need (window positions via IPC proved
-      # unreliable: tile_pos_in_workspace_view reads null even for focused windows).
-      # niri puts the shot on the clipboard and saves to its screenshot-path (the
-      # default lands in ~/Pictures/Screenshots). niri comes from the session PATH for
-      # the same socket-match reason as shot-screen-edit above.
-      shotWindowCopy = pkgs.writeShellApplication {
-        name = "shot-window-copy";
+      # Caps+4: pick a window with the mouse, capture exactly it, open the editor (the
+      # CleanShot X click-a-window capture). The capture halves are niri built-ins:
+      # `pick-window` runs the compositor's interactive picker (hover highlights, click
+      # chooses, Escape cancels), `screenshot-window --id` then captures that window
+      # compositor-side -- any window, not just the focused one, with none of the
+      # geometry math a slurp-rectangles approach would need (window positions via IPC
+      # proved unreliable: tile_pos_in_workspace_view reads null even for focused
+      # windows).
+      #
+      # screenshot-window cannot write to stdout; it writes the CLIPBOARD (plus niri's
+      # screenshot-path), so the clipboard is the transport into satty, and the raw shot
+      # staying on it afterwards is a side effect of that, not a choice. The hash loop
+      # exists because the action's IPC reply does not guarantee the clipboard offer is
+      # up yet, and a bare `wl-paste` could read a stale image from an earlier copy:
+      # wait until the clipboard's content actually changes, give up after ~2s. niri
+      # comes from the session PATH for the same socket-match reason as
+      # shot-screen-edit above.
+      shotWindowEdit = pkgs.writeShellApplication {
+        name = "shot-window-edit";
         runtimeInputs = [
           pkgs.jq
-          pkgs.libnotify
+          pkgs.satty
+          pkgs.wl-clipboard
           pkgs.coreutils
         ];
         text = ''
+          mkdir -p "${shotDir}"
           id=$(niri msg --json pick-window | jq -r '.id // empty') || exit 0
           [ -n "$id" ] || exit 0
+          before=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
           niri msg action screenshot-window --id "$id"
-          notify-send "Screenshot" "Window copied to clipboard and saved" || true
+          for _ in $(seq 1 20); do
+            now=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
+            if [ "$now" != "$before" ]; then
+              wl-paste --type image/png \
+                | satty --filename - \
+                    --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                    --actions-on-enter save-to-file --early-exit=save
+              exit 0
+            fi
+            sleep 0.1
+          done
+          exit 1
         '';
       };
 
@@ -200,7 +223,7 @@
           shotOcr
           shotRegionEdit
           shotScreenEdit
-          shotWindowCopy
+          shotWindowEdit
           screenrecToggle
           # Also on PATH for direct/manual use and the app launcher:
           pkgs.satty

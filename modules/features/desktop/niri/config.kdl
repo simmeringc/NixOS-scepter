@@ -204,12 +204,12 @@ binds {
     // the capture scripts live in desktop/niri/niri-screencapture.nix, the color picker app in
     // niri-colorpicker/. The extra modifiers keep these clear of the plain Mod+1..9 workspace
     // binds. Editor captures save to ~/Pictures/Screenshots; recordings to ~/Videos.
-    // Ladder order is by target then destination (2026-08-18): 1-3 pick what (region, OCR,
-    // window), 4-5 open the editor (region, screen), 6 records.
+    // Ladder order (2026-08-18): the two region shots lead (clipboard, then editor), OCR
+    // beside them, then the whole targets to the editor (window, screen), 6 records.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
-    Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="OCR region to clipboard [Hyper+2]" { spawn "shot-ocr"; }
-    Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="Screenshot: pick window to clipboard [Hyper+3]" { spawn "shot-window-copy"; }
-    Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+4]" { spawn "shot-region-edit"; }
+    Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+2]" { spawn "shot-region-edit"; }
+    Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="OCR region to clipboard [Hyper+3]" { spawn "shot-ocr"; }
+    Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: pick window to editor [Hyper+4]" { spawn "shot-window-edit"; }
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+5]" { spawn "shot-screen-edit"; }
     Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Screen recording: start/stop [Hyper+6]" { spawn "screenrec-toggle"; }
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
