@@ -50,8 +50,15 @@
       # The zone is the system's, read from base/locale.nix rather than duplicated: this app
       # shows the local time at the selected city, which is this machine's own zone whenever
       # the declared city is where the machine is.
+      #
+      # country and state are present but empty. The app writes them when IT adds a city, and
+      # one screen passes `country` straight into a Gtk.Label constructor, so the key has to
+      # exist as a string rather than be absent and arrive as None. Empty is also why the
+      # whole place name goes in `name`: the display joins the three and drops the blanks, so
+      # "Boulder, Colorado" reads correctly without this module parsing a free-text label into
+      # fields it cannot reliably split.
       timeZone = osConfig.time.timeZone or "UTC";
-      cityRecord = ''{"name": "${city}", "latitude": ${latitude}, "longitude": ${longitude}, "timezone": "${timeZone}"}'';
+      cityRecord = ''{"name": "${city}", "country": "", "state": "", "latitude": ${latitude}, "longitude": ${longitude}, "timezone": "${timeZone}"}'';
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
