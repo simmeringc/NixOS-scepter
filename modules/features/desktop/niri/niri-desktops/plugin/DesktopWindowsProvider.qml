@@ -189,7 +189,13 @@ Item {
   // click on the focused row inside the first ~400ms of a chord menu also redirects.
   function createActivateHandler(windowEntry, neighbors) {
     return function () {
-      if (launcher)
+      // closeImmediately, not close(): a commit must vanish the menu instantly, and
+      // it is the finalizing instant path - an animated close suppressed to zero
+      // duration can leave a half-closed panel holding the keyboard (Main.qml,
+      // openWithoutAnimation).
+      if (launcher && launcher.closeImmediately !== undefined)
+        launcher.closeImmediately();
+      else if (launcher)
         launcher.close();
       Qt.callLater(() => {
                      // Main.qml switches to a parked window's desktop before focusing

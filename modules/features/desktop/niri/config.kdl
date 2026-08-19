@@ -343,9 +343,10 @@ binds {
     // animation and is laid out as a WHEEL in the chord's direction - your window at
     // row 0, the target at row 1 for BOTH chords, so the backward one never jumps to
     // the bottom of the list. With the chord HELD, repeating it steps deeper down the
-    // list, the opposite chord steps back up, and releasing Alt commits wherever the
-    // selection sits (Hyper+Tab too: releasing Caps drops LeftAlt with the rest of
-    // the synthetic Hyper). Arrows and Enter work while Alt is held - their Alt-held
+    // list; the opposite chord REVERSES THE WHEEL in place (re-anchored at the
+    // current row, so the row below is the window you just came from - the highlight
+    // never travels up); releasing Alt commits wherever the selection sits (Hyper+Tab
+    // too: releasing Caps drops LeftAlt with the rest of the synthetic Hyper). Arrows and Enter work while Alt is held - their Alt-held
     // variants are launcher nav keys (noctalia-keybinds.nix) - typing filters with
     // the session still armed, and Escape backs out. Sessions live in
     // niri-desktops Main.qml (switcherChord) on the launcher-cycle patch

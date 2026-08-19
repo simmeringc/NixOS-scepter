@@ -229,13 +229,19 @@ slow event-stream readers, the shell's C++ stream never reconnects, and the froz
 focus view made the chord re-focus the window already focused — a dead key for up to
 the 10s liveness-poll interval.
 
-Round two, same night, four corrections from live use. The menu now POPS — the shell's
-global animation flag is suppressed for the instant of a switcher open and restored
-600ms later, because there is no per-panel switch. The list is a WHEEL pinned to
+Round two, same night, four corrections from live use. The menu now POPS both ways —
+the shell's global animation flag is suppressed around the open (no per-panel switch
+exists; the window also covers the late results resize), and the frequent closes
+(commit, chord-toggle) go through the panel's closeImmediately(). Suppressing
+animations across a normal close was tried first and left half-closed panels holding
+an exclusive keyboard grab — "nothing can be focused" until a shell restart — so only
+Escape keeps its short fade. The list is a WHEEL pinned to
 stable id order (the shell model reorders itself across focus events, which made
 forward-then-backward not return to the start) and laid out in the chord's direction,
 so both chords target row 1 and the backward one no longer jumps to the bottom of the
-list. The session anchors on a fresh `niri msg focused-window` one-shot probed at
+list. Mid-session, the opposite chord reverses the wheel in place — re-anchored at the
+current row, so the row below is the window you just came from — rather than moving
+the highlight up. The highlight only ever travels down. The session anchors on a fresh `niri msg focused-window` one-shot probed at
 chord entry — niri reports NO focused window while the menu is open, and the stale
 model bit here too. And the nav keys work with Alt still held: their Alt-held variants
 ("Alt+Down", "Alt+Return", "Alt+Esc"…) are declared as Noctalia UI keybinds in

@@ -1954,7 +1954,8 @@ Item {
   // can catch up on the next noctalia rebuild.) The menu opens with animations
   // suppressed (openWithoutAnimation) and laid out as a wheel in the chord's
   // direction; pressing the chord again while held steps the selection down it, the
-  // opposite chord steps back up, typing filters with the session still armed, and
+  // opposite chord reverses the wheel in place (the highlight never travels up),
+  // typing filters with the session still armed, and
   // Escape cancels. A tap faster than the launcher's keyboard grab loses
   // the Alt release and the menu stays open - the pre-change behavior, not a
   // lockup. The refresh pair feeds the central model fresh state at open because
@@ -1963,59 +1964,70 @@ Item {
   // built yet) degrades to stepping without the release-commit rather than
   // throwing.
   function switcherChord(mode, dir) {
-    if (!pluginApi)
+    // The session screen directly, NOT pluginApi.withCurrentScreen: that helper asks
+    // the compositor model for the focused screen (null or stale whenever the menu
+    // itself holds the keyboard, or the event stream is dead) and silently DROPS
+    // calls while a previous detection is pending - observed live as lost steps and
+    // the menu re-opening on another screen, which dismissed the session. Every
+    // single-instance surface of this plugin is pinned to sessionScreen already.
+    const screen = root.sessionScreen;
+    if (screen === null)
       return;
     const match = mode === "dwin" ? ">dwin" : ">win";
-    pluginApi.withCurrentScreen(screen => {
-                                  const core = launcherCore(screen);
-                                  root.lastSwitcherDir = dir;
-                                  if (PanelService.isLauncherOpen(screen) && core !== null) {
-                                    if (String(core.searchText).startsWith(match)) {
-                                      // A step is the user taking over: stand the
-                                      // preselect enforcement down, and a self-commit
-                                      // is deliberate from here on.
-                                      root.preselState = null;
-                                      root.switcherTapPending = false;
-                                      if (core.cycleSession !== undefined)
-                                        core.cycleSession = true;
-                                      // The list is laid out in the SESSION's own
-                                      // direction (a wheel, see the provider), so a
-                                      // chord step maps through it: stepping the way
-                                      // the session opened always walks DOWN the list.
-                                      if (dir * root.switcherSessionDir > 0)
-                                        core.selectNextWrapped();
-                                      else
-                                        core.selectPreviousWrapped();
-                                    } else {
-                                      // A chord into an open launcher converts it into
-                                      // a fresh switcher session, same as opening one.
-                                      // No anchor probe: the launcher already holds
-                                      // the keyboard, so niri has nothing to report -
-                                      // the last known anchor stands.
-                                      root.switcherSessionDir = dir < 0 ? -1 : 1;
-                                      PanelService.setLauncherSearchText(screen, match + " ");
-                                      if (core.cycleSession !== undefined)
-                                        core.cycleSession = true;
-                                      root.switcherTapPending = true;
-                                      root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
-                                      preselTimer.restart();
-                                    }
-                                    return;
-                                  }
-                                  root.switcherSessionDir = dir < 0 ? -1 : 1;
-                                  Niri.refreshWorkspaces();
-                                  Niri.refreshWindows();
-                                  root.withFreshAnchor(() => {
-                                                         root.openWithoutAnimation();
-                                                         PanelService.openLauncherWithSearch(screen, match + " ");
-                                                         const opened = core !== null ? core : launcherCore(screen);
-                                                         if (opened !== null && opened.cycleSession !== undefined)
-                                                           opened.cycleSession = true;
-                                                         root.switcherTapPending = true;
-                                                         root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
-                                                         preselTimer.restart();
-                                                       });
-                                });
+    const core = launcherCore(screen);
+    root.lastSwitcherDir = dir;
+    if (PanelService.isLauncherOpen(screen) && core !== null) {
+      if (String(core.searchText).startsWith(match)) {
+        // A step is the user taking over: stand the preselect enforcement down, and
+        // a self-commit is deliberate from here on.
+        root.preselState = null;
+        root.switcherTapPending = false;
+        if (core.cycleSession !== undefined)
+          core.cycleSession = true;
+        // The highlight only ever travels DOWN. A step in the session's own
+        // direction is a plain next; the OPPOSITE chord reverses the wheel in place
+        // instead of retreating upward - it re-anchors at the current selection,
+        // flips the layout, and the row below the top is the window you just came
+        // from. Spinning the wheel the other way, not walking backward up a list.
+        if (dir * root.switcherSessionDir > 0) {
+          core.selectNextWrapped();
+        } else {
+          const cur = core.results[core.selectedIndex];
+          if (cur !== undefined && cur.windowId !== undefined)
+            root.switcherAnchorId = cur.windowId;
+          root.switcherSessionDir = dir < 0 ? -1 : 1;
+          core.updateResults();
+          core.selectedIndex = core.results.length > 1 ? 1 : 0;
+          root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
+          preselTimer.restart();
+        }
+      } else {
+        // A chord into an open launcher converts it into a fresh switcher session,
+        // same as opening one. No anchor probe: the launcher already holds the
+        // keyboard, so niri has nothing to report - the last known anchor stands.
+        root.switcherSessionDir = dir < 0 ? -1 : 1;
+        PanelService.setLauncherSearchText(screen, match + " ");
+        if (core.cycleSession !== undefined)
+          core.cycleSession = true;
+        root.switcherTapPending = true;
+        root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
+        preselTimer.restart();
+      }
+      return;
+    }
+    root.switcherSessionDir = dir < 0 ? -1 : 1;
+    Niri.refreshWorkspaces();
+    Niri.refreshWindows();
+    root.withFreshAnchor(() => {
+                           root.openWithoutAnimation();
+                           PanelService.openLauncherWithSearch(screen, match + " ");
+                           const opened = core !== null ? core : launcherCore(screen);
+                           if (opened !== null && opened.cycleSession !== undefined)
+                             opened.cycleSession = true;
+                           root.switcherTapPending = true;
+                           root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
+                           preselTimer.restart();
+                         });
   }
 
   // Static window menus (Mod+Alt+Space every desktop, Mod+Ctrl+Space this one): the
@@ -2024,37 +2036,41 @@ Item {
   // Escape, or type to filter, and the chord again closes it. The list still leads
   // with the focused window in forward order, so Down from rest is "next window".
   function windowMenu(mode) {
-    if (!pluginApi)
+    // sessionScreen directly, same reasoning as switcherChord.
+    const screen = root.sessionScreen;
+    if (screen === null)
       return;
     const match = mode === "dwin" ? ">dwin" : ">win";
     root.lastSwitcherDir = 1;
     root.switcherSessionDir = 1;
     root.switcherTapPending = false;
     root.preselState = null;
-    pluginApi.withCurrentScreen(screen => {
-                                  const core = launcherCore(screen);
-                                  if (PanelService.isLauncherOpen(screen) && core !== null) {
-                                    if (String(core.searchText).startsWith(match)) {
-                                      core.close();
-                                    } else {
-                                      // Launcher already holds the keyboard: the last
-                                      // known anchor stands (see the chord's branch).
-                                      PanelService.setLauncherSearchText(screen, match + " ");
-                                      if (core.cycleSession !== undefined)
-                                        core.cycleSession = false;
-                                    }
-                                    return;
-                                  }
-                                  Niri.refreshWorkspaces();
-                                  Niri.refreshWindows();
-                                  root.withFreshAnchor(() => {
-                                                         root.openWithoutAnimation();
-                                                         PanelService.openLauncherWithSearch(screen, match + " ");
-                                                         const opened = core !== null ? core : launcherCore(screen);
-                                                         if (opened !== null && opened.cycleSession !== undefined)
-                                                           opened.cycleSession = false;
-                                                       });
-                                });
+    const core = launcherCore(screen);
+    if (PanelService.isLauncherOpen(screen) && core !== null) {
+      if (String(core.searchText).startsWith(match)) {
+        // The instant path, not close(): see openWithoutAnimation.
+        if (core.closeImmediately !== undefined)
+          core.closeImmediately();
+        else
+          core.close();
+      } else {
+        // Launcher already holds the keyboard: the last known anchor stands (see
+        // the chord's branch).
+        PanelService.setLauncherSearchText(screen, match + " ");
+        if (core.cycleSession !== undefined)
+          core.cycleSession = false;
+      }
+      return;
+    }
+    Niri.refreshWorkspaces();
+    Niri.refreshWindows();
+    root.withFreshAnchor(() => {
+                           root.openWithoutAnimation();
+                           PanelService.openLauncherWithSearch(screen, match + " ");
+                           const opened = core !== null ? core : launcherCore(screen);
+                           if (opened !== null && opened.cycleSession !== undefined)
+                             opened.cycleSession = false;
+                         });
   }
 
   // The session's fixed point. While the menu is open niri reports NO focused window
@@ -2079,6 +2095,7 @@ Item {
     command: ["niri", "msg", "--json", "focused-window"]
     stdout: StdioCollector {
       onStreamFinished: {
+        anchorFallbackTimer.stop();
         try {
           const w = JSON.parse(text);
           if (w && w.id !== undefined && w.id !== null)
@@ -2094,17 +2111,38 @@ Item {
 
   function withFreshAnchor(fn) {
     anchorContinuation = fn;
-    if (!anchorProbe.running)
-      anchorProbe.running = true;
+    // Restart per call: a probe wedged on a stuck niri IPC would otherwise leave
+    // every future open waiting on a continuation that never runs.
+    anchorProbe.running = false;
+    anchorProbe.running = true;
+    anchorFallbackTimer.restart();
   }
 
-  // The switcher has to POP: an animated fade reads as input lag in a tap-commit
+  // If the probe never answers, open anyway on the last known anchor - a slightly
+  // stale wheel beats a chord that does nothing.
+  Timer {
+    id: anchorFallbackTimer
+    interval: 300
+    repeat: false
+    onTriggered: {
+      const fn = root.anchorContinuation;
+      root.anchorContinuation = null;
+      if (fn)
+        fn();
+    }
+  }
+
+  // The switcher has to POP: an animated open reads as input lag in a tap-commit
   // flow. SmartPanel has no per-panel animation switch (it binds the global setting,
-  // readonly), so the global flag is suppressed for the instant of the open and
-  // restored a beat later. In-memory only, and the restore writes back the value
-  // seen at suppression, so a user who keeps animations off globally stays off.
-  // Worst case (shell dies inside the 600ms window) is animations staying off for
-  // that session, not a wrong saved preference.
+  // readonly), so the global flag is suppressed around the open and restored on a
+  // timer sized to also cover the late results resize. The CLOSE is deliberately NOT
+  // covered: suppressing animations across SmartPanel's close choreography left
+  // half-closed panels holding an exclusive keyboard grab (observed twice live as
+  // "nothing can be focused" until a shell restart). The frequent closes - commit
+  // and chord-toggle - go through closeImmediately() instead, the purpose-built
+  // instant path that finalizes properly; only Escape keeps its 150ms fade.
+  // In-memory only, and the restore writes back the value seen at suppression, so a
+  // user who keeps animations off globally stays off.
   property bool animSuppressed: false
   property bool animPrevDisabled: false
 
@@ -2119,9 +2157,11 @@ Item {
 
   Timer {
     id: animRestoreTimer
-    interval: 600
+    interval: 700
     repeat: false
     onTriggered: {
+      if (!root.animSuppressed)
+        return;
       Settings.data.general.animationDisabled = root.animPrevDisabled;
       root.animSuppressed = false;
     }
