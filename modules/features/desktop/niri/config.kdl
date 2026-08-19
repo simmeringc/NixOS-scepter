@@ -17,6 +17,12 @@
 // (desktop/niri/noctalia-keybind-cheatsheet.nix), which parses this file into a sectioned, searchable
 // shortcut guide. They are plain comments to niri and group the binds that follow until the next
 // header. Each bind's label there is its hotkey-overlay-title, or its action name auto-formatted.
+//
+// The plugin parses that file ONCE, when the shell starts, and caches the result; opening the
+// sheet does not re-read it. niri hot-reloads a bind edit immediately, so the sheet is the piece
+// that goes stale, silently. After changing any bind here, run
+// `noctalia-shell ipc call plugin:keybind-cheatsheet refresh` (or press the refresh button in the
+// sheet) and confirm the new chord renders.
 
 input {
     keyboard {

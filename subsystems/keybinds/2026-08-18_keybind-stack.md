@@ -93,10 +93,19 @@ no mode flag to desync (`desktop/niri/fullscreen-focus/`):
 
 ## The cheatsheet is the documentation surface
 
-`Mod+Shift+Slash`, the Noctalia keybind-cheatsheet plugin, parses `binds{}` LIVE from
-this repo's working tree (out-of-store symlink), so it never drifts and edits need no
-switch. Two rules keep it honest, both learned 2026-08-18 (fc8900c):
+`Mod+Shift+Slash`, the Noctalia keybind-cheatsheet plugin, reads `binds{}` from this
+repo's working tree (out-of-store symlink), so a bind edit reaches it with no rebuild and
+no switch. Three rules keep it honest, all learned 2026-08-18 (fc8900c, then the lock
+move):
 
+- **It parses once per shell start and caches the result**, in
+  `pluginSettings.cheatsheetData` via `checkAndParse()` in the plugin's `Main.qml`.
+  Opening the panel re-reads nothing. niri applies a bind edit on save, so from that
+  moment the compositor and the sheet disagree, with no error anywhere: the lock move was
+  live on the keyboard while the sheet still drew `Super+L`. Every bind edit therefore
+  ends with `noctalia-shell ipc call plugin:keybind-cheatsheet refresh` (the panel's
+  refresh button calls the same function) and a look at the sheet. It is a cache, not a
+  view.
 - **Sections are membership, not labels**: a bind sits under the question it answers.
   Apps & Launchers opens something; Windows acts on the focused window; Focus & Move
   reaches a different one (the switchers live there, not with the launchers); Overview
