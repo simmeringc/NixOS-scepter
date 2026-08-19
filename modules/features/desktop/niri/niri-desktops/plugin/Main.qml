@@ -79,8 +79,9 @@ Item {
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
   // Suppressed while the overview is open: the switcher strip already shows the move.
-  // The same pill carries the quit-chord confirmation, which keeps it up for
-  // confirmCloseTimer's window instead of this timer's.
+  // Switch names ONLY: the quit-chord confirmation used to ride this pill and moved to
+  // real notifications 2026-08-18 (see quitNotify), by preference — no toasts for quit
+  // operations.
   property string toastName: ""
 
   Timer {
@@ -1252,6 +1253,34 @@ Item {
     repeat: false
   }
 
+  // Quit prompts and their outcomes go to the NOTIFICATION AREA, not a toast
+  // (2026-08-18, by preference). The arm prompt's expire timeout is exactly
+  // confirmCloseTimer's window, so the notification is on screen for precisely as long
+  // as a second press would land. notify-send -p prints the notification id and -r
+  // replaces it, so rapid re-arms and the arm->canceled sequence update one
+  // notification instead of stacking.
+  property int quitNotifyId: 0
+
+  Process {
+    id: quitNotifyProc
+    running: false
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var n = parseInt(this.text.trim());
+        if (!isNaN(n))
+          root.quitNotifyId = n;
+      }
+    }
+  }
+
+  function quitNotify(summary, body, ms) {
+    var cmd = ["notify-send", "-p", "-a", "Desktops", "-t", String(ms), summary, body];
+    if (quitNotifyId > 0)
+      cmd.splice(1, 0, "-r", String(quitNotifyId));
+    quitNotifyProc.command = cmd;
+    quitNotifyProc.running = true;
+  }
+
   function confirmedClose(kind, target) {
     if (confirmCloseTimer.running && confirmCloseKind === kind && confirmCloseTarget === target) {
       confirmCloseTimer.stop();
@@ -1273,11 +1302,13 @@ Item {
       closeDesktop(label);
       return;
     }
-    // Canonical reference: kind + number + name, so the pill says exactly what a
+    // Canonical reference: kind + number + name, so the prompt says exactly what a
     // second press takes ("Desktop 2 (work)"). displayName alone drops the number
     // once a desktop is named; the label IS the number you press to reach it.
     const custom = customName(label);
-    toastName = "Press again to quit " + defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : "");
+    quitNotify("Press again to quit",
+               defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : ""),
+               confirmCloseTimer.interval);
   }
 
   // The same gesture one level down: middle-click a lane and every window on it is
@@ -1325,7 +1356,9 @@ Item {
         // "Workspace", niri's own user-facing word, and idx is the number you press
         // (Mod+N) to reach it.
         const nm = laneDisplayName(m.real[i].name);
-        toastName = "Press again to quit Workspace " + m.real[i].idx + (nm !== "" ? " (" + nm + ")" : "");
+        quitNotify("Press again to quit",
+                   "Workspace " + m.real[i].idx + (nm !== "" ? " (" + nm + ")" : ""),
+                   confirmCloseTimer.interval);
       }
       return;
     }
@@ -1392,10 +1425,10 @@ Item {
         const n = root.desktopWindowIds(m, root.pendingClose, root.pendingClose === active).length;
         if (n > 0 && n === root.closeWatchDeskLast) {
           const custom = root.customName(root.pendingClose);
-          ToastService.showNotice("Close canceled",
-                                  root.defaultDeskName + " " + root.pendingClose
-                                  + (custom !== "" ? " (" + custom + ")" : "")
-                                  + " kept " + n + (n === 1 ? " window." : " windows."));
+          root.quitNotify("Close canceled",
+                          root.defaultDeskName + " " + root.pendingClose
+                          + (custom !== "" ? " (" + custom + ")" : "")
+                          + " kept " + n + (n === 1 ? " window." : " windows."), 5000);
           root.pendingClose = "";
           root.closeWatchDeskLast = -1;
         } else {
@@ -1416,9 +1449,9 @@ Item {
         }
         if (lane !== null && n2 > 0 && n2 === root.closeWatchLaneLast) {
           const nm = root.laneDisplayName(lane.name);
-          ToastService.showNotice("Close canceled",
-                                  "Workspace " + lane.idx + (nm !== "" ? " (" + nm + ")" : "")
-                                  + " kept " + n2 + (n2 === 1 ? " window." : " windows."));
+          root.quitNotify("Close canceled",
+                          "Workspace " + lane.idx + (nm !== "" ? " (" + nm + ")" : "")
+                          + " kept " + n2 + (n2 === 1 ? " window." : " windows."), 5000);
           root.pendingCloseLaneId = -1;
           root.closeWatchLaneLast = -1;
         } else {
@@ -2404,8 +2437,8 @@ Item {
 
   // Desktop-switch toast: a small OSD-style pill with the target desktop's name,
   // top-center under the bar, shown briefly after each switch outside the overview
-  // (inside it, the switcher strip already tells the story). Also the quit-chord
-  // confirmation pill, held up by confirmCloseTimer instead.
+  // (inside it, the switcher strip already tells the story). Switch names only; the
+  // quit-chord confirmation left this pill for notifications (quitNotify, 2026-08-18).
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -2438,11 +2471,11 @@ Item {
         color: Color.mSurface
         border.color: Color.mOutline
         border.width: 1
-        opacity: (toastTimer.running || confirmCloseTimer.running) ? 1.0 : 0.0
+        opacity: toastTimer.running ? 1.0 : 0.0
 
         Behavior on opacity {
           NumberAnimation {
-            duration: (toastTimer.running || confirmCloseTimer.running) ? 120 : 300
+            duration: toastTimer.running ? 120 : 300
             easing.type: Easing.InOutQuad
           }
         }

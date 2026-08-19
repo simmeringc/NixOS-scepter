@@ -166,6 +166,12 @@
     in
     {
       config = lib.mkIf onNiri {
+        # The plugin's quit prompts spawn `notify-send` by bare name (Main.qml,
+        # quitNotify), and nothing else puts libnotify on the session PATH — the capture
+        # scripts carry it only inside their runtimeInputs. Without this the spawn fails
+        # silently and quit confirmations show nothing at all.
+        home.packages = [ pkgs.libnotify ];
+
         # Drop-in plugin, symlinked to the working tree so plugin edits are live on the
         # next Noctalia restart (out-of-store, README.md §6.3). Linked per FILE, not as a
         # directory: Noctalia persists plugin state to <pluginDir>/settings.json, so the

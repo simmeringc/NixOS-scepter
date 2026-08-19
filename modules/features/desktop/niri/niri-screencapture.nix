@@ -100,20 +100,25 @@
           pkgs.slurp
           pkgs.satty
           pkgs.wl-clipboard
+          pkgs.libnotify
           pkgs.coreutils
         ];
         text = ''
           mkdir -p "${shotDir}"
           region=$(slurp -d) || exit 0
+          outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
           grim -g "$region" - \
             | satty --filename - \
-                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                --output-filename "$outfile" \
                 --actions-on-enter save-to-file --early-exit=save
+          # Notify only when the file actually landed: closing satty without Enter is a
+          # deliberate discard, not an event.
+          [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
         '';
       };
 
       # Caps+5: whole screen -> satty editor -> save to disk, no clipboard. Same
-      # save-not-copy behavior as Caps+3.
+      # save-not-copy behavior as Caps+2.
       #
       # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
       # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (desktops
@@ -129,15 +134,18 @@
           pkgs.satty
           pkgs.wl-clipboard
           pkgs.jq
+          pkgs.libnotify
           pkgs.coreutils
         ];
         text = ''
           mkdir -p "${shotDir}"
           out=$(niri msg --json focused-output | jq -r '.name')
+          outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
           grim -o "$out" - \
             | satty --filename - \
-                --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                --output-filename "$outfile" \
                 --actions-on-enter save-to-file --early-exit=save
+          [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
         '';
       };
 
@@ -164,6 +172,7 @@
           pkgs.jq
           pkgs.satty
           pkgs.wl-clipboard
+          pkgs.libnotify
           pkgs.coreutils
         ];
         text = ''
@@ -175,14 +184,17 @@
           for _ in $(seq 1 20); do
             now=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
             if [ "$now" != "$before" ]; then
+              outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
               wl-paste --type image/png \
                 | satty --filename - \
-                    --output-filename "${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png" \
+                    --output-filename "$outfile" \
                     --actions-on-enter save-to-file --early-exit=save
+              [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
               exit 0
             fi
             sleep 0.1
           done
+          notify-send "Screenshot" "Window capture failed: clipboard never updated" || true
           exit 1
         '';
       };
