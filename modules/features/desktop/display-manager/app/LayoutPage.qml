@@ -165,7 +165,9 @@ Flickable {
                 anchors.verticalCenter: parent.verticalCenter
               }
               Text {
-                text: (shelfRow.modelData.role === "unknown" ? (shelfRow.modelData.make + " " + shelfRow.modelData.model) : shelfRow.modelData.role) + " · " + Store.fmtMode(shelfRow.modelData) + " · at " + shelfRow.modelData.logical.x + "," + shelfRow.modelData.logical.y
+                // An output turned off has logical: null - it still belongs on the
+                // shelf, labeled as disabled rather than dereferenced into a blank.
+                text: (shelfRow.modelData.role === "unknown" ? (shelfRow.modelData.make + " " + shelfRow.modelData.model) : shelfRow.modelData.role) + " · " + Store.fmtMode(shelfRow.modelData) + " · " + (shelfRow.modelData.logical ? ("at " + shelfRow.modelData.logical.x + "," + shelfRow.modelData.logical.y) : "disabled (no desktop)")
                 color: Theme.subtext
                 font.pointSize: Theme.fontM
                 anchors.verticalCenter: parent.verticalCenter

@@ -65,11 +65,13 @@ Item {
       poller.running = true;
   }
 
-  // One barstate a minute: cheap by constitution (no DDC, no drm walk), and a TV
-  // powering on shows within the minute, which is what a bar dot owes. The app is
-  // the place that reacts in under a second.
+  // One barstate every five minutes. It is the cheapest read the CLI has (no DDC, no
+  // drm walk) but it still costs ~10 execve in the LAUREL feed, and this poller runs
+  // 24/7 - at one minute it would be the heaviest always-on collector in the app
+  // family. A TV powering on shows within five minutes, which is what a standing bar
+  // dot owes; the app is the surface that reacts in under a second.
   Timer {
-    interval: 60 * 1000
+    interval: 5 * 60 * 1000
     repeat: true
     running: true
     onTriggered: root.refresh()

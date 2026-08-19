@@ -40,9 +40,12 @@ Flickable {
         id: card
         required property var modelData
         readonly property var drmRow: {
+          // endsWith, not indexOf: connector names are "cardN-<output>", and a
+          // substring match is one eDP-style name away from a false hit.
           var l = ((Store.overview.drm || {}).list) || [];
+          var suffix = "-" + modelData.name;
           for (var i = 0; i < l.length; i++)
-            if (l[i].connector.indexOf("-" + modelData.name) !== -1)
+            if (l[i].connector.slice(-suffix.length) === suffix)
               return l[i];
           return null;
         }

@@ -16,10 +16,10 @@
 # i2c group, and Sunshine is a user service with user-owned files. So there is no root
 # collector timer and no /run handoff: every read is live.
 #
-# COST (the LAUREL execve budget, guide §8). `overview` without --ddc measures 18
+# COST (the LAUREL execve budget, guide §8). `overview` without --ddc measures 19
 # execve (strace -f -c, 2026-08-18): one niri call, one wc across every EDID, two
-# systemctl shows, tail+awk over the log, and one jq per section plus the single merge
-# jq. DDC is the expensive outlier - an I2C transaction measured in hundreds of
+# systemctl shows, tail+awk over the log plus its jq validation, and one jq per
+# section plus the single merge jq. DDC is the expensive outlier - an I2C transaction measured in hundreds of
 # milliseconds - so brightness is NOT in the default overview; the app reads it on page
 # open and after a set, never on a timer.
 #
@@ -112,10 +112,14 @@ collect_drm() {
   # an actual read).
   sizes="$(command wc -c "${edids[@]}" 2>/dev/null || true)"
   declare -A esz
-  local n f
+  local n f s e
   while read -r n f; do [ -n "$f" ] && esz["$f"]="$n"; done <<<"$sizes"
   for c in "${edids[@]%/edid}"; do
-    rows="$rows$(basename "$c")\t$(<"$c/status")\t$(<"$c/enabled")\t${esz["$c/edid"]:-0}\n"
+    # `|| fallback` on each read: a connector hot-unplugged mid-walk yanks its sysfs
+    # files, and under set -e a bare failed read would kill the whole collector.
+    s="$(<"$c/status")" || s="unknown"
+    e="$(<"$c/enabled")" || e="unknown"
+    rows="$rows${c##*/}\t$s\t$e\t${esz["$c/edid"]:-0}\n"
   done
   printf '%b' "$rows" | jq -cR '
     [inputs, .] | map(select(length > 0) | split("\t")
@@ -216,11 +220,21 @@ collect_streaming() {
   # One awk pass over the log tail: the newest session-start and disconnect markers
   # decide liveness; encoder/bitrate/monitor are the last seen values (probe lines at
   # service start also say "Streaming bitrate is 1000000", but any real session line
-  # comes later in the tail and overwrites them).
+  # comes later in the tail and overwrites them). 1200 lines because one reconnect
+  # logs ~100: the start marker must survive a fiddling burst or a live session reads
+  # as ended. Error counters reset at each session start, so a recovered stream stops
+  # wearing the previous session's failures.
+  #
+  # Every free-text field is escaped before it lands in the JSON (a log line owns its
+  # content, including quotes and backslashes), and the result is still validated
+  # below: this JSON is hand-built, and an invalid session object must degrade to
+  # null rather than take the whole snapshot down with it (guide §8).
   local sess='null'
   if [ -r "$SUNSHINE_LOG" ]; then
-    sess="$(tail -n 400 "$SUNSHINE_LOG" | awk '
-      /New streaming session started/ { started = NR; ts = substr($0, 2, 19) }
+    sess="$(tail -n 1200 "$SUNSHINE_LOG" | awk '
+      function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+      /New streaming session started/ {
+        started = NR; ts = substr($0, 2, 19); errs = 0; lasterr = "" }
       /CLIENT DISCONNECTED/           { ended = NR }
       match($0, /Creating encoder \[[a-z0-9_]+\]/) {
         enc = substr($0, RSTART + 18, RLENGTH - 19) }
@@ -232,11 +246,12 @@ collect_streaming() {
         errs++; lasterr = $0 }
       END {
         printf "{\"active\":%s,\"since\":\"%s\",\"encoder\":\"%s\",\"bitrate\":%s,", \
-          (started > ended ? "true" : "false"), (started > ended ? ts : ""), enc, \
+          (started > ended ? "true" : "false"), (started > ended ? ts : ""), esc(enc), \
           (bitrate == "" ? "null" : bitrate)
         printf "\"monitor\":\"%s\",\"captureErrors\":%d,\"lastError\":\"%s\"}", \
-          mon, errs, lasterr
+          esc(mon), errs, esc(lasterr)
       }' 2>/dev/null || echo 'null')"
+    jq -e . >/dev/null 2>&1 <<<"$sess" || sess='null'
   fi
 
   jq -cn --argjson svc "$svc" --argjson sess "$sess" --argjson paired "$paired" \
@@ -262,7 +277,11 @@ cmd_overview() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=true ;;
-      --only) shift; only="$1" ;;
+      --only)
+        shift
+        [ $# -gt 0 ] || die "overview: --only needs a value (e.g. outputs,streaming)"
+        only="$1"
+        ;;
       --ddc) only="$only,brightness" ;;
       *) die "overview: unknown flag $1" ;;
     esac
@@ -310,10 +329,11 @@ _section_cmd() {
 
 # One small object for the bar capsule, cheap by constitution (guide §8: a bar widget
 # needs one glyph, not a snapshot): no DDC, no drm walk, and the phase precomputed so
-# the widget carries no policy. Phases, worst first:
-#   bad       sunshine failed, or capture errors in the log tail
+# the widget carries no policy. Phases, in rank order:
+#   bad       sunshine failed, or capture errors in the current session
+#   streaming a session is live right now (outranks the standing ambers: a live
+#             session is timely, the missing plug is a known weeks-long state)
 #   attention an unknown output is present, or a stream connector sits at fallback
-#   streaming a session is live right now
 #   idle      everything is what the config expects
 cmd_barstate() {
   local outputs streaming
@@ -328,8 +348,9 @@ cmd_barstate() {
      sessionActive: ($s.session.active // false),
      phase: (if ($s.service.ActiveState // "unknown") == "failed"
                 or (($s.session.captureErrors // 0) > 0) then "bad"
-             elif ([$o.list[]? | select(.role == "unknown")] | length) > 0 then "attention"
              elif ($s.session.active // false) then "streaming"
+             elif ([$o.list[]? | select(.role == "unknown" or .fallback)] | length) > 0
+               then "attention"
              else "idle" end)}')"
   case "${1:-}" in
     --json) printf '%s\n' "$out" ;;
@@ -350,16 +371,20 @@ cmd_place() {
 }
 
 # Snap an output against the primary's right edge, which is the only way a
-# relative-pointer client (Moonlight) or the desk mouse can enter it.
+# relative-pointer client (Moonlight) or the desk mouse can enter it. Top edges align
+# (the primary's own y, not an assumed 0).
 cmd_snap() {
   [ $# -eq 1 ] || die "usage: display-manager snap <output>"
-  local primary edge
+  local primary geom edge top
   primary="$(cfg_raw primary '"DP-3"' | jq -r .)"
-  edge="$(niri msg -j outputs 2>/dev/null |
-    jq -r --arg p "$primary" '.[$p].logical | (.x + .width)' 2>/dev/null)"
-  [ -n "$edge" ] && [ "$edge" != "null" ] || die "cannot read $primary geometry from niri"
-  niri msg output "$1" position set "$edge" 0 || die "niri refused; is $1 connected?"
-  echo "display-manager: $1 snapped right of $primary at $edge,0 (until niri restarts)"
+  [ "$1" != "$primary" ] || die "$primary is the primary; snap moves other outputs next to it"
+  geom="$(niri msg -j outputs 2>/dev/null |
+    jq -r --arg p "$primary" '.[$p].logical | select(. != null) | "\(.x + .width) \(.y)"' 2>/dev/null)"
+  [ -n "$geom" ] || die "cannot read $primary geometry from niri"
+  edge="${geom% *}"
+  top="${geom#* }"
+  niri msg output "$1" position set "$edge" "$top" || die "niri refused; is $1 connected?"
+  echo "display-manager: $1 snapped right of $primary at $edge,$top (until niri restarts)"
 }
 
 # Return an output to its declared far-corner parking spot, out of pointer reach.
@@ -383,7 +408,11 @@ _ddc_set() {
   local value="" output=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --output) shift; output="$1" ;;
+      --output)
+        shift
+        [ $# -gt 0 ] || die "--output needs a display name"
+        output="$1"
+        ;;
       *) value="$1" ;;
     esac
     shift
@@ -435,7 +464,10 @@ cmd_color_mode() {
 # The plug-day switch (pairing runbook §3): flip sunshine.conf between the DP-3 mirror
 # and the DP-2 dedicated desktop. Exactly two lines differ between the variants;
 # flipping to the mirror also re-parks DP-2 since no prep command will. Asks first -
-# this restarts Sunshine and drops any live session.
+# this restarts Sunshine and drops any live session - and the DP-2 direction is gated
+# on the connector actually carrying its real mode, because the gate has to live HERE
+# (guide §1), not only behind the app's disabled button: flipping to a fallback DP-2
+# ships a 512x384-logical smear, seen live 2026-08-18.
 cmd_stream_output() {
   local target="" yes=false
   while [ $# -gt 0 ]; do
@@ -450,6 +482,12 @@ cmd_stream_output() {
     *) die "usage: display-manager stream-output <DP-2|DP-3> [--yes]" ;;
   esac
   [ -w "$SUNSHINE_CONF" ] || die "no writable $SUNSHINE_CONF"
+  if [ "$target" = "DP-2" ]; then
+    local fb
+    fb="$(collect_outputs | jq -r '.list[]? | select(.name == "DP-2") | .fallback' 2>/dev/null || true)"
+    [ "$fb" = "false" ] ||
+      die "DP-2 is at its no-EDID fallback (or absent): the dummy plug is not seated, and a session on it is a tiny smeared desktop. Seat the plug first (runbook §3)."
+  fi
   if ! $yes; then
     printf 'Flip the stream to %s and restart Sunshine (drops any live session)? [y/N] ' "$target"
     read -r a
@@ -461,13 +499,19 @@ cmd_stream_output() {
   else
     prep='[]'
   fi
-  # sed -i on the two known keys; the conf is Sunshine's own file, so only these lines
-  # are touched and everything else it wrote stays as it wrote it.
-  sed -i \
-    -e "s|^output_name = .*|output_name = $target|" \
-    -e "s|^global_prep_cmd = .*|global_prep_cmd = $prep|" \
-    "$SUNSHINE_CONF"
-  grep -q '^output_name = ' "$SUNSHINE_CONF" || echo "output_name = $target" >>"$SUNSHINE_CONF"
+  # Rewrite by filter-and-append rather than sed: it treats the replacement as a
+  # literal (the prep JSON is full of sed-hostile characters waiting to happen), and
+  # a conf that LACKS either line - the post-config-reset state - gets it back
+  # instead of a silent no-op. Everything else Sunshine wrote stays as it wrote it;
+  # Sunshine does not care about key order.
+  local tmp
+  tmp="$(mktemp "$SUNSHINE_CONF.XXXXXX")"
+  grep -v -e '^output_name = ' -e '^global_prep_cmd = ' "$SUNSHINE_CONF" >"$tmp" || true
+  {
+    echo "output_name = $target"
+    echo "global_prep_cmd = $prep"
+  } >>"$tmp"
+  mv "$tmp" "$SUNSHINE_CONF"
   [ "$target" = "DP-3" ] && cmd_park DP-2 >/dev/null 2>&1 || true
   systemctl --user restart sunshine
   echo "display-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"

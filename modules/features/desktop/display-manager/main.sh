@@ -29,6 +29,8 @@ set (the only writers):
                                         re-arm scanout (one blink); no arg = report
   display-manager stream-output <DP-2|DP-3> [--yes]        the plug-day switch:
                                         DP-3 = mirror, DP-2 = dedicated Mac desktop
+                                        (DP-2 refuses while the connector sits at its
+                                        no-EDID fallback, i.e. no dummy plug seated)
   display-manager stream-restart        restart sunshine
   display-manager webui                 open sunshine's own configuration UI
 

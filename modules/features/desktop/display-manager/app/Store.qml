@@ -129,6 +129,14 @@ Singleton {
     onTriggered: root.refresh()
   }
 
+  // Follower revival is CAPPED (guide §8: bound every retry). If udevadm cannot
+  // listen on this machine, an unconditional revive would respawn it every tick
+  // forever - the exact unbounded-execve shape Disk Manager's bar capsule was caught
+  // in. A healthy follower stays running and never spends the budget; one that dies
+  // 30 times is broken, not slow, and the 10s poll below covers what it watched.
+  property int drmRevives: 0
+  property int logRevives: 0
+
   // The safety net, not the mechanism: catches silent state (a niri msg from a shell
   // moving an output, a service dying without logging) and revives dead followers.
   Timer {
@@ -137,10 +145,14 @@ Singleton {
     running: true
     triggeredOnStart: true
     onTriggered: {
-      if (!drmMonitor.running)
+      if (!drmMonitor.running && drmRevives < 30) {
+        drmRevives++;
         drmMonitor.running = true;
-      if (!sunshineMonitor.running)
+      }
+      if (!sunshineMonitor.running && logRevives < 30) {
+        logRevives++;
         sunshineMonitor.running = true;
+      }
       root.refresh();
       // Watchdog: every refresh path guards on `running`, so a wedged collector
       // would freeze the window silently without this.
