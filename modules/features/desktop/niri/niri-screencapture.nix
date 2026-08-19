@@ -174,12 +174,23 @@
 
       # Caps+4: pick a window with the mouse, capture exactly it, open the editor (the
       # CleanShot X click-a-window capture). The capture halves are niri built-ins:
-      # `pick-window` runs the compositor's interactive picker (hover highlights, click
-      # chooses, Escape cancels), `screenshot-window --id` then captures that window
-      # compositor-side -- any window, not just the focused one, with none of the
-      # geometry math a slurp-rectangles approach would need (window positions via IPC
-      # proved unreliable: tile_pos_in_workspace_view reads null even for focused
-      # windows).
+      # `pick-window` runs the compositor's interactive picker (click chooses, Escape
+      # cancels), `screenshot-window --id` then captures that window compositor-side --
+      # any window, not just the focused one, with none of the geometry math a
+      # slurp-rectangles approach would need (window positions via IPC proved
+      # unreliable: tile_pos_in_workspace_view reads null even for focused windows).
+      #
+      # KNOWN LIMIT, not a bug here: pick mode shows only a crosshair cursor. It cannot
+      # hover-highlight the target window (CleanShot's shadow overlay) -- niri draws no
+      # pick UI, and the null IPC geometry above is exactly what rules out drawing our
+      # own. If niri ever populates tile_pos_in_workspace_view, a slurp -r overlay
+      # becomes possible and this comment is the pointer.
+      #
+      # The pick FAILS GRACEFULLY on a 10s timeout synced to the notification's
+      # countdown: `timeout` kills the IPC client and niri drops pick mode when the
+      # requesting connection dies, so the crosshair never outlives the notification
+      # and Escape is a choice rather than the only exit. Timeout, Escape, and click
+      # each announce their outcome.
       #
       # screenshot-window cannot write to stdout; it writes the CLIPBOARD (plus niri's
       # screenshot-path), so the clipboard is the transport into satty, and the raw shot
@@ -202,9 +213,18 @@
           mkdir -p "${shotDir}"
           # Activation cue, same reason as shot-screen-edit's: pick-window changes only
           # the cursor, which is too subtle to confirm the chord landed.
-          notify-send -t 3000 "Screenshot" "Click a window to capture, Esc cancels" || true
-          id=$(niri msg --json pick-window | jq -r '.id // empty') || exit 0
-          [ -n "$id" ] || exit 0
+          notify-send -t 10000 "Screenshot" "Click a window to capture (10s), Esc cancels" || true
+          rc=0
+          out=$(timeout 10 niri msg --json pick-window 2>/dev/null) || rc=$?
+          if [ "$rc" -eq 124 ]; then
+            notify-send -t 3000 "Screenshot" "Timed out, nothing captured" || true
+            exit 0
+          fi
+          id=$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null) || id=""
+          if [ -z "$id" ]; then
+            notify-send -t 2000 "Screenshot" "Canceled, nothing captured" || true
+            exit 0
+          fi
           before=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
           niri msg action screenshot-window --id "$id"
           for _ in $(seq 1 20); do
