@@ -482,8 +482,8 @@ index 5368c7e..6ad56cc 100644
 +    fn apply(&mut self, device: &DrmDevice) {
 +        let mode = ClampMode::read();
 +
-+        // Row-major S31.32 sign-magnitude sRGB->panel matrix (§16.4), rows x0.9308/1.0/
-+        // 0.7885 => white lands on the Mac's; row i sums to round(scale_i*2^32) (§17.8).
++        // Row-major S31.32 sign-magnitude sRGB->panel matrix, measured (derivation in the
++        // repo's color-management record). Rows x0.9308/1.0/0.7885 put white on the Mac's; row i sums to round(scale_i*2^32).
 +        const GAMUT: [u64; 9] = [
 +            0xe6b2a4b3,
 +            0x06ebe843,

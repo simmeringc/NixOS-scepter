@@ -50,7 +50,9 @@ commit: the three tree diffs, the no-README-citation grep in both spellings, the
 no-coordinate grep over `modules/`, and the README's 120-character cap, all before the
 existing gitleaks scan. The hook blocked its own first commit, catching a coordinate that
 survived in a file whose staged deletion had hidden it from every worktree sweep; gating
-the index rather than the diff is why it caught what the sweeps could not.
+the index rather than the diff is why it caught what the sweeps could not. No file is
+exempt: the srgb-clamp patch's two coordinates went too, at the price of one niri
+rebuild on the next switch, because an exemption is a place drift starts.
 
 **S8. Status blocks are the one copy of status, and they were made true.** The sunshine
 design record's header said unproven while its own amendments recorded the stream
@@ -65,10 +67,6 @@ superseded it.
 
 ## Deliberately not done
 
-- **The srgb-clamp patch keeps its two section coordinates.** They sit inside patched niri
-  source, so editing a comment there costs a full niri rebuild; the pre-commit gate
-  exempts that one file by name. Take them out whenever the patch is next rebuilt for a
-  real reason.
 - **F16's status-touch hook** (a commit touching a dated record must touch its header) is
   recorded as an idea and not built: it would fire on every appendix edit and teach people
   to make noop header edits, which is worse than the drift it prevents. The audit habit
