@@ -140,11 +140,18 @@
         text = ''
           mkdir -p "${shotDir}"
           out=$(niri msg --json focused-output | jq -r '.name')
+          # Activation cue: the region flows get one for free (slurp dims the screen),
+          # but here nothing is visible between the keypress and satty's window, so the
+          # press would feel dead for satty's startup time. Sent after grim so it never
+          # ends up in the shot.
           outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
-          grim -o "$out" - \
-            | satty --filename - \
-                --output-filename "$outfile" \
-                --actions-on-enter save-to-file --early-exit=save
+          tmpfile="${shotDir}/.shot-tmp-$$.png"
+          trap 'rm -f "$tmpfile"' EXIT
+          grim -o "$out" "$tmpfile"
+          notify-send -t 2000 "Screenshot" "Captured $out, opening editor" || true
+          satty --filename "$tmpfile" \
+              --output-filename "$outfile" \
+              --actions-on-enter save-to-file --early-exit=save
           [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
         '';
       };
@@ -177,6 +184,9 @@
         ];
         text = ''
           mkdir -p "${shotDir}"
+          # Activation cue, same reason as shot-screen-edit's: pick-window changes only
+          # the cursor, which is too subtle to confirm the chord landed.
+          notify-send -t 3000 "Screenshot" "Click a window to capture, Esc cancels" || true
           id=$(niri msg --json pick-window | jq -r '.id // empty') || exit 0
           [ -n "$id" ] || exit 0
           before=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
@@ -184,6 +194,7 @@
           for _ in $(seq 1 20); do
             now=$( (wl-paste --type image/png 2>/dev/null || true) | sha256sum)
             if [ "$now" != "$before" ]; then
+              notify-send -t 2000 "Screenshot" "Window captured, opening editor" || true
               outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
               wl-paste --type image/png \
                 | satty --filename - \
