@@ -991,6 +991,15 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
     and Chrome's picture-in-picture windows, opened floating by a window rule and kept on
     the focused lane by `desktop/niri/sticky-windows/`, because niri 26.04 has no sticky
     window. Built 2026-08-17 with the measurements folded in; needs a switch to activate.
+- `subsystems/keybinds/` — every layer between a keypress and an action: xremap's grab,
+  niri's binds, the read-only dictation listeners beside them, and the cheatsheet that
+  renders it all.
+  - `2026-08-18_keybind-stack.md`: the founding map, which no single module header holds.
+    The chord namespace by modifier layer, the modmap-versus-watcher rule three dead
+    trigger candidates paid for (a modmap trigger is only right when the key's native
+    meaning has to die), what fullscreen changes, and the cheatsheet's comment-parsing
+    trap. Cheatsheet regrouping live; the Caps+Z trigger and the Escape restore need a
+    switch.
 - `subsystems/recovery/` — carrying a session across a reboot. Three layers, and this
   subsystem builds only the first: the **compositor** layer (which window on which lane),
   the **application** layer (tabs and buffers, which every app keeps itself), and the
