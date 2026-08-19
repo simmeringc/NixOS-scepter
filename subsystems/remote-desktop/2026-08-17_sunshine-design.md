@@ -339,3 +339,31 @@ against HBR2's 17.28 usable, so it clears with room, and the whole reason for th
 native resolution as a separate desktop — is delivered at 60 either way. The listing trap
 is the "3840x2160@17Hz" plugs: that refresh number means the plug trains a low link rate,
 and it would fail this mode the same way a bare connector does.
+
+**Amendment 2026-08-18, evening: the stream output moves to HDMI-A-1 and the TV gives up
+the port.** The correction above closed the DP route at 60 Hz, and 120 was worth one more
+look because its whole running cost is the client's bitrate slider, which Moonlight puts
+near 100 Mbps at 3456x2234@120. Every 4K120 emulator sold is HDMI 2.1, and reaching one
+from a DP port means an active DP-to-HDMI-2.1 adapter with the plug behind it: two parts,
+an EDID reflash in some reports, no Linux evidence. But the 5080 has an HDMI port of its
+own. The VIZIO was on it, and the VIZIO is expendable.
+
+So HDMI-A-1 becomes the stream output with a 4K120 HDMI dummy plug in it, and the TV moves
+to a DP port behind an active DP-to-HDMI adapter. What makes this the right shape rather
+than a gamble is the floor: if the plug only trains HDMI 2.0 TMDS at 18 Gbps, 3456x2234@60
+still fits at about 11.5 Gbps, so the failure case is exactly the 60 Hz the DP plug would
+have delivered, for the same money and one fewer part in the chain.
+
+Two things were rejected on the way. The AMD iGPU's HDMI-A-2 is physically free and costs
+nothing to try, but it puts a scanout on the card niri does not render on, and §4 is a
+record of this machine failing NVIDIA-to-AMD buffer imports. It stays as the thing to test
+if the adapter disappoints, not as the plan. A passive DP-to-HDMI adapter was rejected
+because DP++ dual-mode is undocumented on the 50-series, and an active one removes the
+question for $19.
+
+DP-2 stops being forced on plug day and becomes the TV's connector, DP-1 stays the parking
+output, and the trap is that the TV claims whichever DP name its physical port enumerates
+as. If that is DP-1, the desktops plugin would begin parking hidden workspaces on a
+television. Runbook §3d carries the check and the full rename list, which now spans
+sunshine.nix, config.kdl, the desktops plugin, a screencapture comment, and the
+display-manager tool another session was still writing that day.

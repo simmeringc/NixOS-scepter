@@ -50,37 +50,38 @@ Set a username and password on first visit. These are Sunshine's own credentials
 
 ## 3. Pick the display — required, and the step that gets skipped
 
-**Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`** (or `DP-3`
-while the dummy plug is not seated — the live interim, below).
+**Configuration → Audio/Video → "Display Id" → set it to the string `HDMI-A-1`** (or
+`DP-3` while the dummy plug is not seated — the live interim, below).
 
 Not a number, despite what the field's help text says. The reasoning is in the design doc
 §4; the short version is that the help text is stale X11 boilerplate and the wayland
 grabber matches by output name first.
 
-`DP-2` is the dedicated stream output (since 2026-08-18): a second forced connector on
-the 5080, shaped 3456x2234 — the 16" MacBook Pro's full panel, notch rows included, so a
-session is 1:1 pixels with no letterboxing and never touches the LG. The physical notch
-occludes the streamed desktop's top-center strip (Noctalia's center bar widgets);
-accepted for the extra space.
+`HDMI-A-1` is the dedicated stream output, shaped 3456x2234 — the 16" MacBook Pro's full
+panel, notch rows included, so a session is 1:1 pixels with no letterboxing and never
+touches the LG. The physical notch occludes the streamed desktop's top-center strip
+(Noctalia's center bar widgets); accepted for the extra space. The same output was built
+on DP-2 earlier on 2026-08-18 and moved to HDMI-A-1 that evening, because the only 4K120
+dummy plugs made are HDMI 2.1 (§3d).
 
-DP-2 is a separate desktop, not a mirror: pull work over with
+It is a separate desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
 right edge during a session.
 
-**DP-2 must have a DP dummy plug seated in the physical port — one that genuinely does
-4K60, which is the top of the market (§3d).** The forced connector
+**HDMI-A-1 must have the dummy plug seated in the physical port (§3d).** A bare forced
+connector
 alone comes up at 1024x768: nvidia-drm refuses any mode above the no-EDID default on a
 sinkless connector (DP has no link training to run, HDMI above 340 MHz has no SCDC sink
 to handshake — both verified refused live, design doc; the 2026-08-18 reboot confirmed
 the cmdline mode falls back the same way). The plug provides the EDID and link endpoints
-and the mode question evaporates; the seating procedure is §3d. If DP-2 reads 1024x768
-in `niri msg outputs`, the plug is
+and the mode question evaporates; the seating procedure is §3d. If the stream output
+reads 1024x768 in `niri msg outputs`, the plug is
 missing or unseated; a session on it is a 512x384-logical desktop smeared across the Mac
 panel (seen live 2026-08-18, first client connect).
 
 **Until the plug is seated, use the DP-3 mirror: `output_name = DP-3`, and empty the
-prep command** (`global_prep_cmd = []` — it only moves DP-2, which a mirror session
-never touches). This is the live configuration as of 2026-08-18 and it is verified end
+prep command** (`global_prep_cmd = []` — it only moves the stream output, which a mirror
+session never touches). This is the live configuration as of 2026-08-18 and it is verified end
 to end: LG selected, hevc_nvenc at a client-set ~84 Mbps, audio, no capture errors. The
 costs are the known mirror costs, minus one: the stream letterboxes on the Mac panel,
 but the retired per-session scale dance stays retired — the LG streams at its normal
@@ -157,24 +158,24 @@ Confirm it took:
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 ```
 
-Expected: `Selected monitor [Unknown - Unknown - DP-2]` (the forced connector has no
-EDID, so no make or model), three `nvenc` encoders, and **no GBM errors**. If it says
-`DP-1` (or `Virtual-1` historically), §3 did not save.
+Expected: `Selected monitor [... - HDMI-A-1]` carrying whatever make and model the dummy
+plug's EDID claims, three `nvenc` encoders, and **no GBM errors**. If it says `DP-1` (or
+`Virtual-1` historically), §3 did not save.
 
 Both settings live in `~/.config/sunshine/sunshine.conf`. With the dummy plug seated
 (the target state) it reads:
 
 ```
-output_name = DP-2
+output_name = HDMI-A-1
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set 2560 0","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-1 position set 2560 0","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-1 position set 20000 22000"}]
 capture = wlr
 ```
 
 Without the plug (live since 2026-08-18), the mirror interim differs in exactly two
-lines: `output_name = DP-3` and `global_prep_cmd = []`. Plug day is those two lines back
-plus `systemctl --user restart sunshine`.
+lines: `output_name = DP-3` and `global_prep_cmd = []`. Plug day puts both back, under
+the new name, as part of §3d step 6.
 
 `capture = wlr` pins the wlr-screencopy grabber. Without it Sunshine probes every capture
 backend at each startup, and the xdg-desktop-portal probe pops a "Share Screen" consent
@@ -191,7 +192,7 @@ goes back to a black screen. If that happens twice, declare them via
 In Moonlight on the Mac:
 
 - **Resolution: native (3456x2234), the full-panel option, not "excluding notch".** That
-  is exactly DP-2's mode, so neither side scales anything: capture, encode, and display
+  is exactly the stream output's mode, so neither side scales anything: capture, encode, and display
   are all 1:1. The general rule
   stands if the shapes ever diverge again — never request less than the capture
   resolution, because Sunshine downscales before encoding and smears text (2560x1440
@@ -201,7 +202,8 @@ In Moonlight on the Mac:
   limiter.
 - **FPS: 60. Codec: HEVC.** AV1 became available when encoding moved to the 5080's NVENC
   (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
-  default. 60 stays the number after plug day: a DP dummy plug tops out there (§3d).
+  default. 120 is available after plug day if the HDMI plug trains FRL (§3d), and the
+  bitrate goes up with it: Moonlight estimates about 100 Mbps at 3456x2234@120.
 - **macOS display setting: Default (1728x1117), not a "More Space" mode.** This is the
   Mac side, not Moonlight's. Default is a true 2x of the panel, so the stream lands 1:1;
   a More Space mode makes macOS render 3456 -> 3840 and resample back down to the panel,
@@ -210,19 +212,19 @@ In Moonlight on the Mac:
 
 ## 3c. Scale and position — all static now, except one prep command
 
-Scale needs no per-session dance anymore. DP-2 is permanently scale 2.0 in config.kdl,
-which makes it 1728x1117 logical — exactly the 16" Mac's native point resolution, so UI
+Scale needs no per-session dance anymore. The stream output is permanently scale 2.0 in
+config.kdl, which makes it 1728x1117 logical — exactly the 16" Mac's native point resolution, so UI
 arrives at native Mac size with nothing resized anywhere. DP-3 stays at 1.5 and the LG is
 never touched by a session. xwayland-satellite's global Xft/DPI follows the smallest scale
-across outputs, which remains DP-3's 1.5 (DP-2's 2.0 never wins that comparison), so X11
-apps are unaffected.
+across outputs, which remains DP-3's 1.5 (the stream output's 2.0 never wins that
+comparison), so X11 apps are unaffected.
 
 What remains session-scoped is *position*. Moonlight sends relative pointer motion, so the
-cursor can only enter DP-2 by sliding across a shared edge — but an always-adjacent
+cursor can only enter it by sliding across a shared edge — but an always-adjacent
 invisible output would eat the cursor at the desk. The one `global_prep_cmd` in
-`sunshine.conf` snaps DP-2 adjacent to DP-3 (2560,0) when a session starts and re-parks it
+`sunshine.conf` snaps it adjacent to DP-3 (2560,0) when a session starts and re-parks it
 (20000,22000) on quit. Same caveat as ever: the undo fires on **app quit**, not on
-disconnect — a session left merely disconnected keeps DP-2 adjacent, which is invisible
+disconnect — a session left merely disconnected keeps it adjacent, which is invisible
 and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
 a mirror session positions nothing.
 
@@ -247,43 +249,66 @@ prep commands if mirroring ever comes back.
 
 ## 3d. Plug day
 
-Retiring the mirror interim. Everything is already built, and nothing needs a rebuild unless
-the mode moves to 120 Hz.
+Two parts and one rename. The stream output moves from DP-2 to HDMI-A-1, because every
+4K120 dummy plug made is HDMI 2.1 while DP plugs stop at 4K60 (design doc §5). HDMI-A-1 is
+the 5080's only HDMI port and the VIZIO had it, so the TV moves to a DP port on an active
+adapter and gives the port up.
 
-**Buy a DP plug rated 3840x2160@60, and read the refresh number in the listing.** Plenty
-of "4K" DP plugs are 3840x2160@17Hz. That number is the tell: the plug trains only a low
-link rate, and 3456x2234@60 needs about 11.5 Gbps, more than RBR or HBR1 carries. A plug
-that genuinely does 4K60 trains HBR2 or better and clears it with room.
+**The parts.**
 
-**60 Hz is the ceiling of this route.** DP dummy plugs are not manufactured above 4K60
-(market survey 2026-08-18) and the 4K120 emulators on sale are all HDMI 2.1, which this
-box has no port to give: HDMI-A-1 on the 5080 is the VIZIO's, and the only other HDMI
-connector is HDMI-A-2 on the AMD iGPU, the wrong card for capture entirely (§3a). A 120 Hz
-chain therefore means DP-2 into an active DP 1.4 to HDMI 2.1 adapter with a 4K120 HDMI plug
-behind it. Reported working on Windows, sometimes after reflashing the plug's EDID from a
-real display, with no Linux evidence either way. Not the first thing to buy, and 140 Hz is
-not reachable at all. Numbers in the design doc §5.
+- **A 4K120 HDMI 2.1 dummy plug** for HDMI-A-1. The floor is what makes this safe rather
+  than a gamble: if it only trains as HDMI 2.0 (TMDS, 18 Gbps), 3456x2234@60 still fits at
+  about 11.5 Gbps, so the failure case is the 60 Hz a DP plug would have given, for the
+  same money and one fewer part.
+- **An active DP-to-HDMI adapter** for the TV (Plugable, ordered 2026-08-18). Active, not
+  passive: passive depends on the GPU exposing DP++ dual-mode, which NVIDIA does not
+  document for the 50-series. Uni-directional is correct, DP source to HDMI sink. An
+  "HDMI to DP" adapter is a different product and does not work backwards. 1080p60 is far
+  under what either kind carries.
 
-1. **Seat the plug in the DP-2 port.** No reboot: the connector is already forced, so the
-   driver re-probes on hotplug.
-2. **Confirm the modes arrived.** `niri msg outputs` should now show a make and model for
-   DP-2 and a mode list beyond the no-EDID set (1024x768, 800x600, 640x480). An unchanged
-   list means the plug is unseated or is not presenting a sink.
-3. **Set the mode if the plug's EDID lacks 3456x2234:**
-   `niri msg output DP-2 custom-mode 3456x2234@60`. With a live link the bandwidth check
-   passes; sinkless it never did.
-4. **Make it permanent.** The mode already rides the kernel cmdline in
-   [`sunshine.nix`](../../modules/features/network/sunshine.nix)
-   (`video=DP-2:3456x2234@60e`), so a plug that trains the link is the only missing half.
-   A different refresh goes there, or in a `mode "..."` line in the DP-2 block of
-   `config.kdl`.
-5. **Restore the two conf lines** in `~/.config/sunshine/sunshine.conf` — `output_name`
-   back to `DP-2` and the `global_prep_cmd` from §3 — then
-   `systemctl --user restart sunshine`.
-6. **On the Mac:** leave FPS at 60 and the bitrate at 80-100 Mbps, both already tuned
-   for exactly this mode.
+**The target port map**, all four connectors on the 5080:
 
-Expected after: `Selected monitor [... DP-2]` in the log, a 1728x1117-logical desktop
+| Connector | What | Forced from cmdline |
+|---|---|---|
+| `HDMI-A-1` | dummy plug, stream output at 3456x2234 | no, the plug is a real sink |
+| `DP-1` | parking output for hidden desktops | yes, 1024x768 |
+| `DP-2` | the VIZIO through the active adapter | no, the TV's own EDID |
+| `DP-3` | the LG | no |
+
+**The naming trap.** The TV takes whichever `DP-*` name its physical port enumerates as,
+and DP-1 is the parking output. If the TV claims DP-1 it inherits the parking config and
+the desktops plugin starts hiding workspaces on a television. Plug it in, read
+`niri msg outputs`, and if it claimed DP-1 either move it to the other port or swap which
+connector `niri-desktops.nix` forces.
+
+1. **Unplug the TV from HDMI-A-1 and seat the dummy plug there.** No reboot: the driver
+   probes on hotplug.
+2. **Put the TV on a free DP port through the active adapter**, then check which name it
+   claimed. See the trap above.
+3. **Confirm the plug's modes arrived.** `niri msg outputs` should show a make and model
+   for HDMI-A-1 and a mode list beyond the no-EDID set (1024x768, 800x600, 640x480). An
+   unchanged list means the plug is not presenting a sink.
+4. **Set the mode if the plug's EDID lacks 3456x2234:**
+   `niri msg output HDMI-A-1 custom-mode 3456x2234@60`, or `@120` if the mode list shows
+   the plug trained FRL. With a live link the bandwidth check passes. Sinkless it never
+   did.
+5. **Rename the stream output in the config.** This is the whole migration, and every
+   place `DP-2` appears as the stream output has to move together:
+   - [`sunshine.nix`](../../modules/features/network/sunshine.nix) — drop
+     `video=DP-2:3456x2234@60e` from `boot.kernelParams`, since a real plug needs no
+     force, and correct the comment above it
+   - `desktop/niri/config.kdl` — the `output "DP-2"` block becomes `output "HDMI-A-1"`,
+     position and scale unchanged, plus a block for the TV on its new name if it wants one
+   - `niri-desktops/plugin/Main.qml` — the `streamOutput` property
+   - `niri-screencapture.nix` — the comment naming the parked outputs
+   - `display-manager` — its roles map, `expectedModes`, parking coordinates and
+     `stream-output` subcommand all name DP-2. That tool was still being written on
+     2026-08-18, so let it settle before renaming inside it.
+6. **Point Sunshine at it:** `output_name = HDMI-A-1`, and the same name in both halves of
+   `global_prep_cmd`, then `systemctl --user restart sunshine`.
+7. **On the Mac:** FPS 120 if the plug trained FRL, and raise the bitrate to match.
+
+Expected after: `Selected monitor [... HDMI-A-1]` in the log, a 1728x1117-logical desktop
 filling the panel, and the notch occluding the top-center strip of the bar.
 
 ## 4. Pair the client
