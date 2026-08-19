@@ -5,11 +5,13 @@
 # Two settings produce that, no patch:
 #
 # - bar.density = "compact": bar 25 logical, every capsuleHeight-derived element 21.
-#   Chosen because it lands within 2px of the workspace pills' old size (19), which
-#   is the size that read right; everything else came DOWN to meet them.
-# - The Workspace widget's pillSize = 1.0: stock renders its pills at 0.75 of
-#   capsuleHeight, the only sub-scale element on the bar. At 1.0 the pills ARE
-#   capsuleHeight, so the one height truly covers everything.
+#   Chosen because it lands within 2px of the workspace pills' size (19), which is
+#   the size that read right; everything else came DOWN to meet them.
+# - The Workspace widget's pillSize = 0.9: under compact this renders the pills at
+#   toOdd(21 * 0.9) = 19, exactly the height they had before the density change
+#   (toOdd(25 * 0.75) = 19). Tried at 1.0 first — pills equal to the capsules —
+#   and rejected by eye (2026-08-18): the pills sitting 2px lighter than the icon
+#   capsules is the proportion that looks right, kept deliberately.
 #
 # Worth remembering why the mismatch was invisible in code: heights here are all
 # RATIOS of capsuleHeight, so any element with its own ratio (pillSize 0.75) or its
@@ -51,13 +53,13 @@
               if jq -e '
                     (.bar.density == "compact")
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                           | map(select(.id == "Workspace")) | all(.pillSize == 1.0))
+                           | map(select(.id == "Workspace")) | all(.pillSize == 0.9))
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def fix: map(if .id == "Workspace" then .pillSize = 1.0 else . end);
+                    def fix: map(if .id == "Workspace" then .pillSize = 0.9 else . end);
                     .bar.density = "compact"
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | fix)
                     | .bar.widgets.center = ((.bar.widgets.center // []) | fix)
