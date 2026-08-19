@@ -145,7 +145,7 @@ faster NVMe**, and the OS is running from the smaller one. Three decisions follo
    media vault, planned in `subsystems/storage/2026-08-16_media-vault-plan.md`. Setting it
    up (LUKS + btrfs, then `my.services.restic.hdd1Path`) is a prerequisite for landing
    the migrated bulk anywhere permanent, and Immich's library will grow into it too.
-3. ~~**`README.md` §2 says "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.~~
+3. ~~**The README ground-truth table said "single NVMe, ext4 root and vfat /boot".** Wrong on both counts.~~
    Fixed 2026-08-16: §2 now lists all four disks and marks the root NVMe unencrypted.
 
 Worth raising at the `staged-rollout.md` step 3 disko reinstall: ext4 cannot snapshot. btrfs or ZFS would give
@@ -328,7 +328,7 @@ job changes to break-glass: the credentials you need when the network, the tailn
 Vaultwarden itself is down. That means the Vaultwarden admin token, the B2 keys, and the sops
 age key. A vault with a server dependency needs a vault without one behind it.
 
-**This supersedes the current plan.** `README.md` §4 describes `passwords/` as "bitwarden.nix
+**This supersedes the current plan.** The README layout tree describes `passwords/` as "bitwarden.nix
 (current) + keepassxc.nix (migration target)". The better end state is Vaultwarden as the
 daily driver with the Bitwarden clients you already use, KeePassXC as the cold copy, and the
 hosted account closed.
@@ -599,7 +599,7 @@ running. Build the plugin only if switching turns out not to be enough.
 | BetterDisplay job | Status |
 |---|---|
 | **Hardware brightness over DDC/CI** | ➕ **the gap, see below** |
-| HiDPI and scaling | ✅ niri natively, `README.md` §6.4 |
+| HiDPI and scaling | ✅ niri natively; see `subsystems/display-management/` |
 | Virtual displays | ✅ vkms in `niri-desktops` |
 | Per-display color | sRGB clamp work, off by choice. Real fix is color-management-v1 in niri |
 | Night shift | ✅ `noctalia-nightlight.nix` |
@@ -1026,7 +1026,7 @@ foreground apps so a heavy build does not stutter the desktop; `mission-center` 
 and power; `stress-ng` ✅ for burn-in; `hotspot` ✅ and `bpftrace` ✅ when something is slow but
 you cannot say why.
 
-**For the multi-host future** README §3 describes (Framework, System76, ThinkPads, VMs, a
+**For the multi-host future** this repo is built for (Framework, System76, ThinkPads, VMs, a
 gaming rig): `colmena` ✅ or `deploy-rs` ✅ become necessary the moment host number two exists.
 Neither matters today, both are worth knowing about before the second machine, because the
 choice shapes how `mkHost` evolves.
@@ -1099,7 +1099,7 @@ The genuine gaps:
   QML errors surface at runtime as a broken bar, which is exactly what a linter catches first.
 - ➕ **`statusline.sh` (231 lines) is the one unchecked script**, because CLAUDE.md links it
   out-of-store to the working tree so it never passes through `writeShellApplication`.
-- ➕ **The markdown style rules are enforced by hand.** §6 bans em dashes, §6.1 caps README
+- ➕ **The markdown style rules are enforced by hand.** The README bans em dashes and caps its own
   lines at 120 characters. Both are two lines of `rg` in a pre-commit hook beside the existing
   gitleaks gate, or `markdownlint-cli2` ✅ with a custom rule. `pre-commit` ✅ and
   `git-hooks.nix` were in the 2026-06-21 doc and are still unwired, and `.githooks/` already exists

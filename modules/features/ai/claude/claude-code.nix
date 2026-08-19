@@ -2,12 +2,12 @@
 # package, CLAUDE.md, the slash commands, the skills and the statusline script (all beside
 # this file), and the MCP server entries (URLs only, tokens stay per machine).
 # settings.json, session state, history, and credentials are left app-managed or out of Nix
-# entirely (README.md §6.3).
+# entirely.
 #
 # Policy bits ride the system managed-settings file instead
 # (/etc/claude-code/managed-settings.json, nixos block below): it MERGES over the user's
 # settings.json, so Nix pins the policy without freezing model/theme/permissions. That
-# split is why this is a cross-layer feature (README.md §5.3).
+# split is why this is a cross-layer feature.
 #
 # Gated on the cli role; HM reads it via osConfig, nixos via config.
 {
@@ -28,7 +28,7 @@
           # Declared MCP servers. The HM module bakes these into a generated plugin
           # (claude-code-home-manager) and links it into ~/.claude/skills/, where current
           # Claude Code discovers personal plugins; it never touches the app-managed
-          # ~/.claude.json (README.md §6.3). That link is also why the skills entries below
+          # ~/.claude.json. That link is also why the skills entries below
           # are per-skill symlinks, not one directory symlink. Only the server *entry* (URL,
           # transport) is declared: OAuth consent runs in-app per machine via /mcp and the
           # token stays in Claude Code's own state, never in Nix.
@@ -64,8 +64,8 @@
         # straight to the live repo file, so ~/.claude/CLAUDE.md -> the working tree and
         # edits take effect immediately, no rebuild. The whole flake is already backed up
         # and reproduced via git, so the file's content reproducibility riding on git
-        # (rather than the Nix store closure) matches how everything else here is handled;
-        # see the convention in README.md §6.3. Assumes this repo lives at ~/nixos.
+        # (rather than the Nix store closure) matches how everything else here is handled.
+        # Assumes this repo lives at ~/nixos.
         # Project-specific rules live in each repo's own CLAUDE.md (for this repo, README.md).
         # (home.file is defined once below: attribute paths and a computed attrset cannot
         # both define home.file in one literal, so the static entries and the generated
@@ -92,14 +92,14 @@
           #
           # Deliberately NOT the HM module's own `commands`/`commandsDir` options: both copy
           # into the store, so every wording tweak would need a rebuild, which is exactly what
-          # the CLAUDE.md note above rejects (README.md §6.3). `commandsDir` would also claim
+          # the CLAUDE.md note above rejects. `commandsDir` would also claim
           # this same path, so the two cannot coexist.
           ".claude/commands".source =
             config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/claude/commands";
         }
 
-        # Skills, same out-of-store treatment as CLAUDE.md (authored config we iterate on,
-        # README.md §6.3), but linked PER SKILL, not as one whole-directory symlink. The
+        # Skills, same out-of-store treatment as CLAUDE.md (authored config we iterate on),
+        # but linked PER SKILL, not as one whole-directory symlink. The
         # home-manager claude-code module (with claude-code >= 2.1.157) delivers each managed
         # plugin, including the generated claude-code-home-manager plugin that carries the
         # mcpServers above, as its own entry inside ~/.claude/skills/. A child entry cannot be
@@ -123,10 +123,10 @@
   # the managed file rather than the user's ~/.claude/settings.json on purpose: managed settings
   # MERGE and override only the keys they define (confirmed against the Claude Code docs), so
   # statusLine is fixed by Nix while theme/model/permissions stay app-managed and live in the
-  # user's own settings.json (preserving the README §6.3 decision). The command runs via a shell
+  # user's own settings.json (preserving that split). The command runs via a shell
   # with $HOME set and reads the session JSON on stdin; it targets the out-of-store-symlinked
   # script (homeManager block above), so edits to the repo script take effect with no rebuild.
-  # Cross-layer companion to the homeManager block (README.md §5.3).
+  # Cross-layer companion to the homeManager block.
   flake.modules.nixos.claude =
     {
       config,

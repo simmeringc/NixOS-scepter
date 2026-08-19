@@ -7,7 +7,7 @@ working in that repo.
 This file is managed by Home Manager from the nixos repo. Edit it at
 `modules/features/ai/claude/CLAUDE.md`; changes take effect immediately because
 `~/.claude/CLAUDE.md` is an out-of-store symlink straight to that working-tree file (no
-rebuild needed). Commit edits so the backup stays current. See README.md §6.3.
+rebuild needed). Commit edits so the backup stays current.
 
 ## Hard Operational Boundaries
 

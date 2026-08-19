@@ -74,7 +74,7 @@ country never touches them. Crossing into a different language region is a separ
 raise it, do not fold it in.
 
 Update the comment above each edit in the same pass if it names the old place. A comment that
-still says Boulder under Denver coordinates is a bug (README.md §6.1).
+still says Boulder under Denver coordinates is a bug.
 
 ## Step 3 - apply it in the order that avoids a lookup
 
@@ -139,7 +139,7 @@ app reads (see the header of `features/weather/mousam.nix`). Leave it manual and
 - **Auto-locate must stay off.** It is the IP path. The module pins it; if you find it true,
   something overwrote the pin, and that is the finding to report.
 - **Never re-add a geocode to "resolve" a name.** If coordinates are missing, ask.
-- **`stateVersion` is not a location setting.** Do not touch it (README.md §6).
+- **`stateVersion` is not a location setting.** Do not touch it.
 - A time zone change moves timestamps in every log you read afterward. Expect the jump rather
   than reading it as a fault.
 

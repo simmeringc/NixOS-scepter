@@ -17,7 +17,7 @@
 
 ## 1. File granularity: single-app files vs workflow files
 
-_Raised 2026-07-05, alongside the monitoring split and the README §6.2 rule._
+_Raised 2026-07-05, alongside the monitoring split and the one-tool-per-file rule._
 
 **Observation.** The tree has two shapes of feature file that look inconsistent side by
 side: files that define one app (`comms/discord.nix`, `monitoring/btop.nix`) and files that
@@ -29,7 +29,7 @@ like two competing patterns.
 rule, **one concern per file**, applied to concerns of different sizes. Sometimes a concern
 is one app; sometimes a concern is a capability that only works as a set of cooperating
 packages (drop satty and the screencapture flow is gutted). So there is nothing to unify at
-the mechanism level, only a boundary to state, which README §6.2 now does.
+the mechanism level, only a boundary to state, which the README now does.
 
 **The tiebreaker to apply per file.** One question decides every case: *would I ever want
 one of these packages present without the others in this file?*
@@ -73,7 +73,7 @@ header's first line states the capability and its parts in the "composed of A + 
 so the workflow-vs-app distinction is legible without reading the body. Nothing structural,
 just comment hygiene.
 
-**Status.** Rule codified in `README.md` §6.2. This entry is the fuller rationale; the
+**Status.** Rule codified in the README's file and folder conventions. This entry is the fuller rationale; the
 follow-up above is not yet done.
 
 ---

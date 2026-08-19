@@ -36,7 +36,7 @@ delete the rest, and stop producing new ones.
 
 Note what the primary already is: only `CLAUDE.md`, `commands/` and `scripts/` are declared
 and symlinked out of the store. Everything else in `~/.claude` is undeclared runtime state,
-including `settings.json` — which is deliberate (README §6.3: the app rewrites it, so policy
+including `settings.json` — which is deliberate (the app rewrites it, so policy
 is pinned in `/etc/claude-code/managed-settings.json` instead).
 
 ## The three categories, and what merging means for each

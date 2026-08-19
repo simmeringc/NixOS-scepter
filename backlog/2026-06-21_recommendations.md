@@ -126,7 +126,7 @@ worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools ga
 |---|---|---|
 | LUKS full-disk encryption | ⭐⭐ | Staged (`staged-rollout.md` step 5) but not done. Plaintext disk = a lost/stolen machine or pulled drive exposes all of `/home`, the `.kdbx`, SSH keys, tokens. If the machine ever travels, move this to the front. Pair with TPM unlock to avoid a passphrase every boot. |
 | SSH hardening + tailnet-only sshd | ⭐ | `PasswordAuthentication = false`, `PermitRootLogin = "no"`, key-only. Bind sshd to the Tailscale interface (or use Tailscale SSH) so it is unreachable on the public/LAN side. Removes us from internet SSH scanning, which makes fail2ban unnecessary. |
-| sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store (see `README.md` §6.3). The declarative-secrets backbone. |
+| sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store. The declarative-secrets backbone. |
 | restic backups | ⭐ | Also a security control: ransomware/corruption/`rm -rf` recovery. Encrypted, versioned, offsite. (Same as section 1.) |
 
 ### Sandboxing untrusted code
@@ -201,15 +201,15 @@ deprecated `flake.nixosModules` forms exist. What follows are the process and
 documentation improvements it surfaced. Unlike sections 1-7, these are about how the
 repo is maintained, not what to install._
 
-### Quick documentation fixes (bugs per README §6.1, not preferences)
+### Quick documentation fixes (bugs, not preferences)
 
 | Item | Priority | What / why |
 |---|---|---|
-| ~~Add `mac-keys.nix` to README §4~~ **DONE 2026-08-08** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and README §4 documents it. |
+| ~~Add `mac-keys.nix` to the README layout tree~~ **DONE 2026-08-08** | ⭐⭐ | Superseded by the input/ carve-out: the file is now `input/mac-keys.nix`, the option `my.input.macKeys.enable`, and the README documents it. |
 | Add `"niri"` to the §5.2 illustrative enum | ⭐ | The example enum reads `[ "gnome" "plasma" "headless" ]` while the real option (and the daily desktop) includes `niri`. The example is marked illustrative, but the fix is trivial and the current text hides the interesting reality. |
 | Workflow-file headers | ⭐ | The open follow-up from `future-considerations.md` §1: make `shell-tools`, `niri-screencapture`, `niri-session`, and `niri-clipboard` open with a "capability X, composed of A + B + C" first line, so the workflow-vs-app split is legible without reading the body. Comment hygiene only. |
 
-### Structural: slim the README §4 layout tree
+### Structural: slim the README layout tree
 
 ⭐ The mac-keys omission is a symptom, not the disease. The §4 tree has grown per-file
 paragraph documentation (the niri line is a single entry of roughly 2,000 characters),
@@ -224,7 +224,7 @@ shrinks the §6.1 sync burden that produced the drift in the first place.
 
 | Item | Priority | What / why |
 |---|---|---|
-| CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. README §6 mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
+| CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. The README mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
 | ~~Secret-scan pre-commit hook~~ **DONE 2026-08-08** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
 | Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
 | ~~Land or annotate step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; `staged-rollout.md` records step 2 as landed. |

@@ -29,7 +29,7 @@
 #   - Wayland is forced, not hinted, per the bitwarden/tradingview/claude-desktop precedent
 #     (--ozone-platform=auto picked x11 under niri when tested there).
 #   - Account and settings are app-managed under ~/.config/Grok Bot, so nothing here
-#     declares them (README.md §6.3).
+#     declares them.
 #
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
 {
