@@ -1,5 +1,5 @@
 # Raw scan findings, one dated directory per run. NOT committed: this repo is public
-# (README.md §6) and these files carry corpus paths, which are PII (client names,
+# and these files carry corpus paths, which are PII (client names,
 # personal directories) even when no finding value is attached.
 #
 # Each run's SUMMARY.md is written path-free and IS committed, so the record of what was

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secret gate for this repo (README.md §6): gitleaks scans the staged diff and
+# Secret gate for this repo: gitleaks scans the staged diff and
 # refuses the commit on any credential-shaped finding, so a pasted key can never
 # reach the public history. Versioned in-repo; git finds it because dev/git.nix
 # points core.hooksPath here for ~/nixos only (includeIf). Runs via nix shell so
