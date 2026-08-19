@@ -1056,10 +1056,19 @@ page. Work not yet started is the other thing entirely, and lives in `backlog/`.
 - `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
   - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
     the four module settings that each look trimmable and are not, and the evidence from
-    this machine (encoders, capture path, render nodes). **Built and running, unproven end
-    to end**: nothing has paired yet.
+    this machine (encoders, capture path, render nodes). **Verified end to end 2026-08-18**
+    on the DP-3 mirror interim; the DP-2 dedicated output waits on a dummy plug (§5
+    amendments).
   - `pairing-runbook.md`: the first-run procedure and troubleshooting. Undated, like the
     capture runbook, because Sunshine's web UI has already renamed one field under it.
+- `subsystems/display-management/` — the outputs: what panels exist, where they sit,
+  what they show, and who else is watching them.
+  - `2026-08-18_display-manager-design.md`: Display Manager, the fifth Quickshell
+    application. Outputs, placement, srgb-clamp state, DDC brightness, and Sunshine
+    stream monitoring in one window, over a `display-manager` CLI. Carries the
+    boundary against Workspace Layout (outputs versus windows) and color-management
+    (control versus measurement), and the DDC brightness-only rule. The day's
+    TV-hotplug incident is D6's founding case: an unknown output appearing is `warn`.
 - `subsystems/nixos-management/` — what this system is made of, and where it has been.
   - `2026-08-17_nixos-manager-plan.md`: NixOS Manager, the second homegrown application.
     Generations (all 333, cross-referenced against git so each row shows its commit
