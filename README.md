@@ -466,7 +466,7 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
 - **Never name a real module `default.nix`** — it is an entry point, not a module (*Repository layout*).
 - **Options namespace is `my.*`.** All custom options live under `my.` (for example
-  `my.desktop`, `my.dev`, `my.security`). Never invent a second namespace.
+  `my.desktop`, `my.storage`, `my.security`). Never invent a second namespace.
 - **One concern per file.** If a file does two unrelated things, split it.
 - **Organize folders by concern, never by module class** (*File and folder conventions*).
 - **Prefer a `programs.*` module over a bare package** when one exists, so config is
@@ -607,7 +607,7 @@ why it exists, and what they must not break, without reading the whole tree.
 **The naming rules are global and live in `~/.claude/CLAUDE.md`** (source:
 `modules/features/ai/claude/CLAUDE.md`), because they are not specific to this repo.
 In short: lowercase kebab-case for everything; ISO `YYYY-MM-DD` dates leading the
-filename (`subsystems/window-management/2026-08-15_niri-session-restore.md`); a date only on files that record a
+filename (`subsystems/recovery/2026-08-15_niri-session-restore.md`); a date only on files that record a
 moment, never on files meant to stay true. Read that file for the rule and its
 exceptions. What follows is what this repo adds.
 
