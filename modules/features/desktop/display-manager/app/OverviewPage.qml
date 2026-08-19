@@ -1,0 +1,81 @@
+// Overview: every output as a card, the page that answers "what is going on" in one
+// look. Identity from the compositor, the hardware's opinion beside it where they can
+// disagree (a connector "connected" with zero EDID bytes is a forced connector with
+// no sink), and the health story per output.
+import QtQuick
+import qs
+
+Flickable {
+  id: page
+  clip: true
+  boundsBehavior: Flickable.StopAtBounds
+  contentHeight: col.implicitHeight + Theme.pad
+
+  Column {
+    id: col
+    width: parent.width
+    spacing: Theme.pad
+
+    Text {
+      text: "Outputs"
+      color: Theme.text
+      font.pointSize: Theme.fontXL
+      font.bold: true
+    }
+
+    Card {
+      title: "No outputs"
+      visible: Store.outputList().length === 0
+      width: parent.width
+      Text {
+        text: (Store.overview.outputs && !Store.overview.outputs.available) ? ("Not collected: " + Store.overview.outputs.reason) : "Waiting for the first snapshot."
+        color: Theme.subtext
+        font.pointSize: Theme.fontM
+      }
+    }
+
+    Repeater {
+      model: Store.outputList()
+      delegate: Card {
+        id: card
+        required property var modelData
+        readonly property var drmRow: {
+          var l = ((Store.overview.drm || {}).list) || [];
+          for (var i = 0; i < l.length; i++)
+            if (l[i].connector.indexOf("-" + modelData.name) !== -1)
+              return l[i];
+          return null;
+        }
+        width: parent.width
+        title: (modelData.make !== "Unknown" ? (modelData.make + " " + modelData.model) : "No EDID") + " (" + modelData.name + ")"
+        dotState: modelData.role === "unknown" ? "warn" : modelData.fallback ? "warn" : "ok"
+        info: modelData.fallback ? "outputs.fallback" : "outputs.roles"
+
+        KVRow {
+          k: "Role"
+          v: modelData.role === "unknown" ? "unknown - this machine has no decision for this display" : modelData.role
+          vColor: modelData.role === "unknown" ? Theme.warn : Theme.text
+          info: "outputs.roles"
+        }
+        KVRow {
+          k: "Mode"
+          v: Store.fmtMode(modelData) + (modelData.fallback ? "  (no-EDID fallback; the real mode needs a sink)" : "")
+          vColor: modelData.fallback ? Theme.warn : Theme.text
+        }
+        KVRow {
+          k: "Logical"
+          v: Store.fmtLogical(modelData)
+        }
+        KVRow {
+          k: "Hardware"
+          v: card.drmRow ? (card.drmRow.status + ", EDID " + (card.drmRow.edidBytes > 0 ? card.drmRow.edidBytes + " bytes" : "absent")) : "connector not matched"
+          info: "outputs.fallback"
+        }
+        KVRow {
+          k: "VRR"
+          v: modelData.vrr ? "enabled" : "off"
+        }
+      }
+    }
+  }
+}
