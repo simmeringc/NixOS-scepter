@@ -122,15 +122,62 @@ Item {
   // and niri may process concurrent connections out of order (observed live: parked
   // lanes arriving interleaved, a focus action racing ahead of the parks and dragging
   // focus onto the hidden output). Every multi-step operation therefore executes as ONE
-  // `niri msg action a ; niri msg action b ; ...` shell chain: strictly sequential,
-  // each action applied before the next is sent.
+  // shell chain: strictly sequential, each action applied before the next is sent. A
+  // failed action does not stop the chain (the reconciler heals partial application),
+  // but it fails the batch and says which action niri rejected, with niri's own error.
+  // Before 2026-08-18 the exit status was ignored and child stderr went nowhere; worse,
+  // niri answers rc 0 for an action whose reference does not resolve, so the desk:2
+  // recreate loop ran at ~8 identical no-op batches a second for 22 minutes with
+  // nothing to see. Exit status catches the loud failures; the repeat guard below
+  // catches that silent class.
   property bool runnerBusy: false
+
+  // Two independent stuck signals, either of which pauses the runner. Both reset when
+  // a workspace event arrives: the model moved, so the next attempt starts from fresh
+  // evidence, and the liveness poll below guarantees that is at most one interval away.
+  //
+  // failStreak counts batches whose shell exited nonzero — a malformed action (rc 2),
+  // niri unreachable, the socket gone. But an action whose --reference does not resolve
+  // is rc 0 and prints NOTHING (verified against niri live: bad reference, bad index —
+  // silent no-ops), so exit status alone can never catch the observed runaway.
+  //
+  // repeatStreak is what catches it: the SAME batch issued back-to-back with no model
+  // movement in between. A batch that worked changes the model, which fires an event,
+  // which resets the streak — so identical-batch repetition without events IS the
+  // definition of acting on a model the compositor no longer feeds (the desk:2 recreate
+  // loop: one identical no-op batch at ~8Hz for 22 minutes, 4381 in the day).
+  property int runnerFailStreak: 0
+  readonly property int runnerFailLimit: 4
+  property string runnerLastBatch: ""
+  property int runnerRepeatStreak: 0
+  readonly property int runnerRepeatLimit: 6
+  readonly property bool runnerPaused: runnerFailStreak >= runnerFailLimit || runnerRepeatStreak >= runnerRepeatLimit
+
+  onRunnerPausedChanged: {
+    if (runnerPaused) {
+      Logger.w("NiriDesktops", "runner paused (fail streak " + runnerFailStreak + ", repeat streak " + runnerRepeatStreak + ")");
+      ToastService.showWarning("niri commands not landing (niri-desktops)",
+                               "Pausing until the workspace model moves. If the chip stays up, restart the shell: systemctl --user restart noctalia-shell.",
+                               8000);
+    } else {
+      Logger.i("NiriDesktops", "runner resumed");
+    }
+  }
 
   Process {
     id: actionRunner
     running: false
+    stdout: SplitParser {
+      onRead: line => Logger.w("NiriDesktops", String(line).trim())
+    }
     onExited: (exitCode, exitStatus) => {
       root.runnerBusy = false;
+      if (exitCode === 0)
+        root.runnerFailStreak = 0;
+      else {
+        root.runnerFailStreak++;
+        Logger.w("NiriDesktops", "batch failed rc " + exitCode + ", streak " + root.runnerFailStreak);
+      }
       if (root.switching)
         settleTimer.restart();
       else
@@ -146,9 +193,24 @@ Item {
   function runSerial(cmds) {
     if (cmds.length === 0 || runnerBusy)
       return false;
+    if (runnerPaused)
+      return false;
+    const batchStr = cmds.map(c => c.join(" ")).join(" | ");
+    if (batchStr === runnerLastBatch)
+      runnerRepeatStreak++;
+    else {
+      runnerLastBatch = batchStr;
+      runnerRepeatStreak = 1;
+    }
     runnerBusy = true;
-    Logger.i("NiriDesktops", "batch: " + cmds.map(c => c.join(" ")).join(" | "));
-    const script = cmds.map(c => "niri msg action " + c.map(a => root.shq(a)).join(" ")).join(" ; ");
+    Logger.i("NiriDesktops", "batch: " + batchStr);
+    // Per action: niri's stdout is noise (discarded), its stderr is the evidence -
+    // captured and re-emitted as one stdout line the SplitParser above hands to the
+    // logger. `2>&1 >/dev/null` inside $() keeps stderr and drops stdout.
+    const script = "rc=0\n" + cmds.map(c => {
+      const cmd = "niri msg action " + c.map(a => root.shq(a)).join(" ");
+      return "out=$(" + cmd + " 2>&1 >/dev/null) || { echo " + root.shq("rejected: " + c.join(" ") + " ::") + " \"$out\" ; rc=1 ; }";
+    }).join("\n") + "\nexit $rc";
     actionRunner.command = ["sh", "-c", script];
     actionRunner.running = true;
     return true;
@@ -174,12 +236,35 @@ Item {
 
   Component.onCompleted: reconcileSoon()
 
+  // Model liveness poll. niri disconnects an event-stream client that reads too slowly
+  // (observed 2026-08-18 21:09 under TV-hotplug load) and the C++ Niri module never
+  // reconnects, so CompositorService freezes for the rest of the shell's life: stuck
+  // bar highlight, and a reconciler acting on a dead model (the desk:2 recreate loop).
+  // The stream cannot be revived from QML, but the refresh methods query niri over
+  // fresh one-shot connections and feed the SAME central model every consumer reads,
+  // so this keeps the whole shell at most one interval stale. With a healthy stream
+  // it is an idempotent no-op refresh.
+  Timer {
+    interval: 10000
+    repeat: true
+    running: true
+    onTriggered: {
+      Niri.refreshWorkspaces();
+      Niri.refreshWindows();
+    }
+  }
+
   Connections {
     target: CompositorService
     function onWorkspaceChanged() {
       // Undebounced on purpose: the overview labels ride niri's own switch animation,
       // and the reconciler's 120ms settle would show as the labels lagging the lanes.
       root.refreshLaneStrip();
+      // The model moved: whatever the stuck batches were fighting, the next attempt
+      // starts from fresh evidence, so both stuck signals reset here.
+      root.runnerFailStreak = 0;
+      root.runnerRepeatStreak = 0;
+      root.runnerLastBatch = "";
       root.reconcileSoon();
     }
     function onOverviewActiveChanged() {
@@ -2576,6 +2661,48 @@ Item {
         id: softModeLabel
         anchors.centerIn: parent
         text: "Hidden desktops unavailable (soft mode)"
+        pointSize: Style.fontSizeM
+        color: Color.mOnSurface
+      }
+    }
+  }
+
+  // Runner-paused chip, the same shape as the soft-mode chip above and stacked under
+  // it when both apply. Visible while either stuck signal is at its limit; a workspace
+  // event retracts it (the liveness poll makes one at most an interval away whenever
+  // niri is actually reachable), so it only PERSISTS when niri stops answering.
+  PanelWindow {
+    screen: Quickshell.screens.filter(s => s.name !== root.parkOutput)[0] ?? null
+    visible: root.runnerPaused
+    color: "transparent"
+
+    anchors.top: true
+    anchors.right: true
+    margins.top: Style.marginM + (root.parkFailed ? softModeRect.implicitHeight + Style.marginM : 0)
+    margins.right: Style.marginM
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: 0
+
+    WlrLayershell.namespace: "noctalia-niri-desktops-runnerstuck"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    implicitWidth: runnerStuckRect.implicitWidth
+    implicitHeight: runnerStuckRect.implicitHeight
+
+    Rectangle {
+      id: runnerStuckRect
+      implicitWidth: runnerStuckLabel.implicitWidth + Style.margin2M * 2
+      implicitHeight: runnerStuckLabel.implicitHeight + Style.margin2M
+      radius: Style.radiusL
+      color: Color.mSurface
+      border.color: Color.mError
+      border.width: 1
+
+      NText {
+        id: runnerStuckLabel
+        anchors.centerIn: parent
+        text: "niri rejecting commands (niri-desktops paused)"
         pointSize: Style.fontSizeM
         color: Color.mOnSurface
       }
