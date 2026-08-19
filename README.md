@@ -18,9 +18,8 @@
 - **Structure and data are separated.** Features declare `options.my.*`; hosts are
   thin files that *flip options*. Reuse means "import the module, set the option,"
   never copy-paste between hosts.
-- **Staged rollout.** The advanced layers (disko, secrets, LUKS/TPM, lanzaboote,
-  impermanence) are stubbed and enabled **one at a time**, verifying boot between
-  each. We do not turn everything on at once on a fresh install.
+- **Staged rollout.** The advanced layers are stubbed and enabled **one at a time**,
+  verifying boot between each, never all at once on a fresh install (§7).
 
 If you only remember one rule: **add behavior by writing a feature module that
 declares an option, then enable that option in a host.** Don't inline machine-specific
@@ -45,10 +44,6 @@ list, it is the one that actually builds, and unlike a table it cannot go stale.
 before changing a feature (§10 rule 1); the hardware it points at is `hardware/nixos.nix`,
 generated and never hand-edited.
 
-The dendritic migration off the original inline `configuration.nix` is complete and
-preserved that machine's defaults. The refactor was **structural**; behavior changes only
-when a feature is added deliberately.
-
 ---
 
 ## 3. Why this paradigm
@@ -62,8 +57,9 @@ This config moved from a single inline `configuration.nix` to a modular flake be
 3. **AI ergonomics.** Small, single-concern modules with clear feature boundaries
    mean an agent can make a precise, low-risk edit with minimal context and a low
    hallucination surface. This is a primary design goal, not an afterthought.
-4. **Auditability and reproducibility.** Declarative storage (disko), declarative
-   secrets (sops-nix), and `nix flake check` make the whole system reviewable.
+4. **Auditability and reproducibility.** `nix flake check` makes the whole system
+   reviewable. Declarative secrets (sops-nix) landed; declarative storage (disko) is
+   staged and has not (§7).
 
 The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
 options namespace yields composable, movable, reusable building blocks.
@@ -87,10 +83,10 @@ consistently throughout this README and in the folder names:
   (§6.2). It is the unit the dendritic pattern moves around, and the thing a host
   enables with an option.
 
-**A subsystem is made of modules, usually more than one.** Window management spans 25
-files under `modules/features/desktop/niri/`; security spans 14 across sops, hardening,
-the Airlock suite, and the privacy indicator; storage spans two services; typography
-and color management span two each.
+**A subsystem is made of modules, usually more than one.** Window management spans dozens
+of files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
+suite and the privacy indicator. Counts are deliberately not given: they were, and they went
+stale within days.
 
 **But a subsystem may be exactly one module**, when one module is all its
 organizational obligation takes. The split is by concern, not by count: if a single file
@@ -100,8 +96,8 @@ can have *no* modules yet, which is what `subsystems/adjutant/` is today: a plan
 code under it.
 
 The distinction that matters: **a module is a unit of implementation, a subsystem is a
-unit of responsibility.** Modules get moved, split, and merged freely (§4, rules of the
-tree). A subsystem changes name only when what the machine is responsible for changes.
+unit of responsibility.** Modules get moved, split, and merged freely (rules of the tree,
+below). A subsystem changes name only when what the machine is responsible for changes.
 
 ```
 ~/nixos/
@@ -372,18 +368,13 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   commented in plain English. This is a hard rule, not a nicety. See §6.1.
 - **No em dashes** in code, comments, or docs. Use periods, colons, commas, or
   parentheses instead (mirrors the global writing-style rule).
-- **Store modules under `flake.modules.<class>.<name>`.** Use `flake.modules.nixos.*`
-  and `flake.modules.homeManager.*` (deferredModule storage from §5.1a), never the
-  bare `flake.nixosModules.*` / `flake.homeModules.*` outputs. Contribute to an
-  existing `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
-- **Entry points are not modules.** `flake.nix` and `default.nix` are entry points;
-  every other `.nix` is a module. Never name a real module `default.nix`.
+- **Store modules under `flake.modules.<class>.<name>`** (§5.1a). Contribute to an existing
+  `<name>` to merge into that aspect; pick a new `<name>` for a new aspect.
+- **Never name a real module `default.nix`** — it is an entry point, not a module (§4).
 - **Options namespace is `my.*`.** All custom options live under `my.` (for example
   `my.desktop`, `my.dev`, `my.security`). Never invent a second namespace.
 - **One concern per file.** If a file does two unrelated things, split it.
-- **Organize folders by concern, named for what they hold.** Use `audio/`, `dev/`,
-  `comms/`, `ai/`, not module-class names like `home/`. See §6.2 for the full layout
-  rules.
+- **Organize folders by concern, never by module class** (§6.2).
 - **Prefer a `programs.*` module over a bare package** when one exists, so config is
   declarative. Package-only is an acceptable starting scaffold. See §6.3.
 - **Keep user software at the user level.** Install user apps as
@@ -394,10 +385,9 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   `home.nix`. It seeds defaults while leaving KDE's System Settings editable, so it does not
   trip the read-only-symlink caveat in §6.3. The GNOME counterpart is plain `dconf.settings`
   (`desktop/gnome/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
-- **Default `osConfig` reads in Home Manager modules.** A homeManager module that reads a
-  system option beyond `my.roles` must use an `or` default
-  (`osConfig.my.desktop.environment or "gnome"`), or the standalone `homeConfigurations`
-  output (§5.4) fails to evaluate. The stub `osConfig` there only defines `my.roles`.
+- **Default `osConfig` reads beyond `my.roles`** with `or`, e.g.
+  `osConfig.my.desktop.environment or "gnome"`, or the standalone `homeConfigurations`
+  output stops evaluating (§5.4).
 - **Composition with `mkDefault` / `mkForce`.** Features set sane defaults with
   `lib.mkDefault`; hosts override with plain values; use `mkForce` only when you must
   and leave a comment saying why.
@@ -406,10 +396,9 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   relevant feature.
 - **Keep the entry point (`flake.nix`) thin.** No business logic; it only hands
   `modules/` to import-tree.
-- **Don't bump `system.stateVersion`.** It is `26.05` and pins state-format
-  compatibility; changing it is a migration, not a cleanup.
-- **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc`; the agent
-  workflow depends on it. It lives in the `base` config.
+- **Don't bump `system.stateVersion`** (§2). Changing it is a migration, not a cleanup.
+- **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc` (`base/users.nix`);
+  the agent workflow depends on it.
 - **Pin and root the toolchain of every project we own.** A project that depends on a
   specific tool version gets its own rev-pinned `flake.nix`, a committed `flake.lock`, an
   `.envrc`, and a one-time `direnv allow`. Without that last step the pin is inert. See
@@ -607,9 +596,9 @@ via `environment.etc`), not the user's `settings.json`: managed settings *merge*
 only the keys they define, so those are pinned while theme and the other live preferences
 stay app-managed. The pinned model sets what every new session starts as; `--model` on the
 command line still outranks it (verified), so scripted overrides and subagent model choices
-keep working, and changing the standing default is an edit here plus a rebuild. That is the general escape hatch for "declare the settings that should never drift
-without owning the whole app-rewritten file": pin policy there, leave volatile preferences
-app-managed.
+keep working, and changing the standing default is an edit here plus a rebuild. That is the
+general escape hatch for "declare the settings that should never drift without owning the
+whole app-rewritten file": pin policy there, leave volatile preferences app-managed.
 
 **Convention: authored config we iterate on is an out-of-store symlink to the repo, so
 edits are live.** For a declared file we edit often (the global `CLAUDE.md`), we link it
@@ -678,11 +667,13 @@ past it and the project keeps working offline and after any system bump.
 
 The allow writes to three places, none of which are hand-managed:
 
-| Location | Holds | In the backup |
-|---|---|---|
-| `~/.local/share/direnv/allow/<hash>` | the trust decision, one file per `.envrc`, keyed by its absolute path | yes, via the nightly `home` job. The `**/.direnv` exclude does not match this path |
-| `<project>/.direnv/` | the built profile and cached environment | no, excluded by `**/.direnv` (`services/restic.nix`) and gitignored |
-| `/nix/var/nix/gcroots/auto/` | root-owned symlinks back into `.direnv/` | no, system state, re-registered on the next `cd` |
+- **`~/.local/share/direnv/allow/<hash>`** — the trust decision, one file per `.envrc`,
+  keyed by its absolute path. *In the backup:* yes, via the nightly `home` job, because the
+  `**/.direnv` exclude does not match this path.
+- **`<project>/.direnv/`** — the built profile and cached environment. *In the backup:* no,
+  excluded by `**/.direnv` (`services/restic.nix`) and gitignored.
+- **`/nix/var/nix/gcroots/auto/`** — root-owned symlinks back into `.direnv/`. *In the
+  backup:* no, system state, re-registered on the next `cd`.
 
 Consequences worth knowing. Trust is keyed by the absolute path of the `.envrc`, so moving
 or renaming a project orphans both the trust record and the root; re-run `direnv allow` at
@@ -846,27 +837,25 @@ mouse-dpi-tool /dev/input/event12            # one mouse's absolute DPI (eDPI ma
 
 ## 10. For the agent editing this repo
 
-1. **Read this file**, then read the host file (`modules/hosts/nixos.nix`) to
-   see what's enabled before changing a feature.
-2. To add capability, **write or extend a feature module under
-   `flake.modules.nixos.<name>` (or `homeManager`) that declares a `my.*` option**,
-   then enable it in the host. Merge into an existing aspect name, or add a new one.
-   Do not inline it into a shared base.
+Every rule below is stated in full in the section named beside it. This is the order to
+apply them in, not a second copy of them.
+
+1. **Read this file**, then read the host file (`modules/hosts/nixos.nix`) to see what is
+   enabled before changing a feature.
+2. To add capability, **write or extend a feature module under `flake.modules.nixos.<name>`
+   (or `homeManager`) that declares a `my.*` option**, then enable that option in the host.
+   Merge into an existing aspect name, or pick a new one. Do not inline it into a shared base.
 3. Keep modules single-concern and small; that is what makes your edits safe.
-4. **Comment every file and every non-obvious line (§6.1).** A header on each module,
-   a `description` on each option, "why" not "what" inline, and update any comment you
-   make stale in the same edit. Undocumented code is an incomplete edit. But comments
-   have a ceiling as well as a floor: no history, no dates, no narrative (§6.1 rule 7).
-   Over-documenting is its own defect, and it is the one this repo has had.
-5. Respect the staged build order in §7. Do not enable disko/sops/luks/lanzaboote/
-   impermanence speculatively; each is a deliberate, verified step.
-6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success;
-   report failures with their output.
-7. Never edit a host's `hardware/<host>.nix` scan by hand or bump `stateVersion`.
-8. **Update this README and the affected `subsystems/` record in the same commit** whenever the change touches
-   anything they describe, especially structural changes (§6.1). Stale docs are bugs.
-9. **Scan the staged diff for secrets before committing (§6).** Never commit tokens, keys,
-   passwords, or credentials: the store is world-readable and this repo is public.
+4. Comment every file and every non-obvious line (§6.1) — which sets a ceiling as well as a
+   floor: no history, no dates, no narrative. Over-documenting is its own defect, and it is
+   the one this repo has had.
+5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (§7).
+6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success, and
+   report failures with their output (§6).
+7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion` (§4, §6).
+8. Update this README and the affected `subsystems/` record in the same commit (§6.1).
+9. Scan the staged diff for secrets before committing (§6). The store is world-readable and
+   this repo is public.
 
 ---
 
@@ -877,8 +866,10 @@ both are listed, and it is the only list of either.
 
 ### What each directory holds
 
-There are exactly three homes for prose in this repo, and every piece of writing belongs to
-one of them:
+There are three homes for writing *about* this repo and this machine, and every such piece
+belongs to one of them. Prose that is itself configuration — the global `CLAUDE.md`, the
+`SKILL.md` files — is none of these: it lives beside the module that installs it, because it
+is data the repo ships rather than documentation of the repo.
 
 - **`README.md`** — how the repo itself works. Maintained, undated, the source of truth.
   This file.
@@ -896,9 +887,9 @@ the repo rather than the machine — here.
 
 **Status appears in neither list below.** Every document opens with its own status block and
 that block is the only copy. A status repeated in an index is a status that goes stale while
-the document it describes stays correct; an annotated roster with per-document statuses lived
-in this section until 2026-08-19 and failed exactly that way, drifting behind the records it
-described while two subsystems went unlisted entirely.
+the document it describes stays correct. An annotated roster with per-document statuses lived
+in this section once and failed exactly that way, drifting behind the records it described
+while two subsystems went unlisted entirely.
 
 ### The subsystems
 
@@ -950,19 +941,25 @@ two documents describing one effort will disagree about what has been done.
 
 ### Keeping both lists true
 
-Rows are sorted the way `ls` sorts, so each list can be diffed against the directory it
-describes. Subsystem rows end in `/` and backlog rows in `.md`, which is what lets both live
-in one file. **A new subsystem directory, or a new backlog file, lands in the same commit as
-its row here.** Both of these must print nothing:
+Rows are sorted the way `LC_ALL=C ls` sorts, so each list can be diffed against the directory
+it describes. Subsystem rows end in `/` and backlog rows in `.md`, which is what lets both
+lists live in one file. **A new subsystem directory, or a new backlog file, lands in the same
+commit as its row here.** Both of these must print nothing:
 
 ```sh
-diff <(ls -d ~/nixos/subsystems/*/ | xargs -n1 basename) \
-     <(sed -n 's|^- `\([a-z-]*\)/`.*|\1|p' ~/nixos/README.md)
+cd ~/nixos
+diff <(LC_ALL=C ls -d subsystems/*/ | xargs -n1 basename) \
+     <(sed -n 's|^- `\([a-z-]*\)/`.*|\1|p' README.md)
 
-diff <(ls ~/nixos/backlog/*.md | xargs -n1 basename) \
-     <(sed -n 's|^- `\([a-z0-9_-]*\.md\)`.*|\1|p' ~/nixos/README.md)
+diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
+     <(sed -n 's|^- `\([a-z0-9_-]*\.md\)`.*|\1|p' README.md)
 ```
 
 Output means a directory or file with no row (the common one), or a row whose directory was
-renamed or removed. Fix this file, not the check. Naming and dating rules for everything
-under both directories are global, in `~/.claude/CLAUDE.md`.
+renamed or removed. Fix this file, not the check.
+
+The patterns match on line shape rather than on section, so **no bullet anywhere else in this
+README may begin with a backticked name ending in `/` or `.md`** — one would join a list it
+does not belong to. The failure is loud (a phantom row shows up in the diff) rather than
+silent, but it is a real constraint on how the rest of this file is written. Naming and dating
+rules for everything under both directories are global, in `~/.claude/CLAUDE.md`.
