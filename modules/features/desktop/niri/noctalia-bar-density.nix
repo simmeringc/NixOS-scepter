@@ -12,6 +12,11 @@
 #   (toOdd(25 * 0.75) = 19). Tried at 1.0 first — pills equal to the capsules —
 #   and rejected by eye (2026-08-18): the pills sitting 2px lighter than the icon
 #   capsules is the proportion that looks right, kept deliberately.
+# - capsuleOpacity 0.9 (stock 0.6): over a dark wallpaper the translucent capsules
+#   all but vanished, so a right-cluster item read as just its small glyph while a
+#   workspace pill read as a solid block. At 0.9 the capsules carry the same
+#   visual weight as the pills (2026-08-19). The glyph half of that fix is
+#   noctalia-bar-glyphs/, a patch, hence a separate module.
 #
 # Worth remembering why the mismatch was invisible in code: heights here are all
 # RATIOS of capsuleHeight, so any element with its own ratio (pillSize 0.75) or its
@@ -52,6 +57,7 @@
             if [ -f "$settings" ]; then
               if jq -e '
                     (.bar.density == "compact")
+                    and (.bar.capsuleOpacity == 0.9)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                            | map(select(.id == "Workspace")) | all(.pillSize == 0.9))
                   ' "$settings" >/dev/null 2>&1; then
@@ -61,6 +67,7 @@
               if jq '
                     def fix: map(if .id == "Workspace" then .pillSize = 0.9 else . end);
                     .bar.density = "compact"
+                    | .bar.capsuleOpacity = 0.9
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | fix)
                     | .bar.widgets.center = ((.bar.widgets.center // []) | fix)
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | fix)

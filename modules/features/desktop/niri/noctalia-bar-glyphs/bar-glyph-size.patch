@@ -1,0 +1,36 @@
+Restore the pre-compact glyph sizes under the compact bar.
+
+bar.density compact (noctalia-bar-density.nix) shrank capsuleHeight 25 -> 21, and
+the bar's glyphs shrank with it: BarPillHorizontal sizes the stock pill and circle
+icons at 0.48 * capsuleHeight (13pt -> 11pt) and the Tray draws its app icons at
+0.65 * capsuleHeight (17px -> 13px). The custom sc- plugin widgets draw NIcon at a
+fixed 13pt, so the density change left the right cluster with two icon sizes, both
+lighter than the workspace pills' visual weight.
+
+0.62 and 0.80 are 0.48 and 0.65 rescaled by 25/21: the glyphs render at exactly
+their old size (13pt / 17px) inside the smaller capsules, which also re-matches
+them to the fixed-size plugin icons. Only the horizontal pill is patched; the
+vertical bar variant is unused in this config.
+
+--- a/Modules/Bar/Extras/BarPillHorizontal.qml
++++ b/Modules/Bar/Extras/BarPillHorizontal.qml
+@@ -56,7 +56,7 @@
+   readonly property color iconFgColor: hovered ? Color.mOnHover : (customIconColor.a > 0) ? customIconColor : (customTextIconColor.a > 0) ? customTextIconColor : Color.mOnSurface
+   readonly property color textFgColor: hovered ? Color.mOnHover : (customTextColor.a > 0) ? customTextColor : (customTextIconColor.a > 0) ? customTextIconColor : Color.mOnSurface
+
+-  readonly property real iconSize: Style.toOdd(pillHeight * 0.48)
++  readonly property real iconSize: Style.toOdd(pillHeight * 0.62)
+
+   // Content width calculation (for implicit sizing)
+   readonly property real contentWidth: {
+--- a/Modules/Bar/Widgets/Tray.qml
++++ b/Modules/Bar/Widgets/Tray.qml
+@@ -61,7 +61,7 @@
+   readonly property real barHeight: Style.getBarHeightForScreen(screenName)
+   readonly property real capsuleHeight: Style.getCapsuleHeightForScreen(screenName)
+   readonly property bool density: Settings.data.bar.density
+-  readonly property int iconSize: Style.toOdd(capsuleHeight * 0.65)
++  readonly property int iconSize: Style.toOdd(capsuleHeight * 0.80)
+
+   property var blacklist: widgetSettings.blacklist || widgetMetadata.blacklist || [] // Read from settings
+   property var pinned: widgetSettings.pinned || widgetMetadata.pinned || [] // Pinned items (shown inline)
