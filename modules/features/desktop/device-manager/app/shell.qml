@@ -26,15 +26,18 @@ ShellRoot {
     // signal is `closed`; closing does not clear `visible`.
     onClosed: Qt.quit()
 
+    // Sidebar sections: the periphery grouped by kind. `group` starts a labeled
+    // section at the first page that carries a new value; Overview stands alone
+    // above them, being the whole app's rollup rather than any one kind's.
     readonly property var pages: [
-      { key: "overview", label: "Overview" },
-      { key: "layout", label: "Layout" },
-      { key: "color", label: "Color" },
-      { key: "brightness", label: "Brightness" },
-      { key: "sound", label: "Sound" },
-      { key: "microphone", label: "Microphone" },
-      { key: "bluetooth", label: "Bluetooth" },
-      { key: "streaming", label: "Streaming" }
+      { key: "overview", label: "Overview", group: "" },
+      { key: "layout", label: "Layout", group: "Video" },
+      { key: "color", label: "Color", group: "Video" },
+      { key: "brightness", label: "Brightness", group: "Video" },
+      { key: "streaming", label: "Streaming", group: "Video" },
+      { key: "sound", label: "Output", group: "Audio" },
+      { key: "microphone", label: "Input", group: "Audio" },
+      { key: "bluetooth", label: "Devices", group: "Bluetooth" }
     ]
 
     function pageFile(key) {
@@ -140,9 +143,30 @@ ShellRoot {
 
             Repeater {
               model: win.pages
-              delegate: Rectangle {
-                id: navItem
+              delegate: Column {
+                id: navEntry
                 required property var modelData
+                required property int index
+                // A section header above the first page of each new group.
+                readonly property bool startsGroup: modelData.group !== "" && (index === 0 || win.pages[index - 1].group !== modelData.group)
+                width: sidebar.width - Theme.pad * 2
+                spacing: 0
+
+                Text {
+                  visible: navEntry.startsGroup
+                  text: navEntry.modelData.group.toUpperCase()
+                  color: Theme.off
+                  font.pointSize: Theme.fontS
+                  font.bold: true
+                  font.letterSpacing: 1
+                  topPadding: Theme.padS + 2
+                  bottomPadding: 3
+                  leftPadding: Theme.padS + 4
+                }
+
+                Rectangle {
+                id: navItem
+                readonly property var modelData: navEntry.modelData
                 readonly property bool active: Nav.current === modelData.key
                 width: sidebar.width - Theme.pad * 2
                 height: navText.implicitHeight + Theme.padS * 1.9
@@ -185,7 +209,8 @@ ShellRoot {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: Nav.current = modelData.key
+                  onClicked: Nav.current = navItem.modelData.key
+                }
                 }
               }
             }

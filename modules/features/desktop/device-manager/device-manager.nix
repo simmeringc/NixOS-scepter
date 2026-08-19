@@ -1,6 +1,9 @@
-# Device Manager (subsystems/device-management/2026-08-18_device-manager-design.md):
-# the outputs. What panels exist, where they sit, what they show (color, brightness),
-# and who else is watching them (streams). The fifth Quickshell application.
+# Device Manager (subsystems/device-management/; displays in
+# 2026-08-18_display-manager-design.md, sound/mic/bluetooth in
+# 2026-08-19_device-manager-expansion.md): the session's peripherals. What you see
+# (outputs, color, brightness), what you hear (PipeWire sinks), what hears you
+# (sources, the voxtype dictation stack), what connects wirelessly (BlueZ), and who
+# else is watching (streams). The fifth Quickshell application.
 #
 # Three pieces, one concern, foldered together:
 #   - device-manager.sh + main.sh, the CLI (beside this file): owns every read and
@@ -34,19 +37,22 @@
           pkgs.gnugrep
           pkgs.gnused
           pkgs.ddcutil # brightness/contrast over I2C (VCP 0x10/0x12, nothing else)
+          pkgs.wireplumber # wpctl: the sinks/sources collector and every volume action
+          pkgs.bluez # bluetoothctl: the adapter/device collector and bt-* actions
         ];
-        # niri, systemctl, xdg-open and qs resolve from the ambient PATH on purpose:
-        # each belongs to the running session (niri's socket, the user's systemd, the
-        # desktop's opener, the HM-installed quickshell), and the CLI degrades
-        # honestly without them - collectors report "did not answer" rather than
-        # dying. Composition order matters: collectors + actions first, then main.sh
+        # niri, systemctl, xdg-open, qs, privacy-status, voxtype, pavucontrol and
+        # blueman-manager resolve from the ambient PATH on purpose: each belongs to
+        # the running session or is installed by this module below (the launchers) or
+        # by its own feature (voxtype, privacy-status), and the CLI degrades honestly
+        # without them - collectors report "did not answer" rather than dying.
+        # Composition order matters: collectors + actions first, then main.sh
         # (usage + dispatch, which must come last).
         text = builtins.readFile ./device-manager.sh + builtins.readFile ./main.sh;
       };
     in
     {
       options.my.desktop.deviceManager = {
-        enable = lib.mkEnableOption "Device Manager (outputs, color, brightness, streaming - the fifth Quickshell app)";
+        enable = lib.mkEnableOption "Device Manager (displays, sound, microphone, bluetooth, streaming - the fifth Quickshell app)";
 
         primary = lib.mkOption {
           type = lib.types.str;
@@ -109,7 +115,18 @@
       };
 
       config = lib.mkIf cfg.enable {
-        environment.systemPackages = [ deviceManager ];
+        environment.systemPackages = [
+          deviceManager
+          # The two canonical configurators the app launches (expansion doc D8).
+          # Installed system-wide, not only in runtimeInputs, because the app tells
+          # the operator to open them - the disk-manager Tools-page lesson: a tool in
+          # runtimeInputs resolves for the script and for nobody else.
+          pkgs.pavucontrol # the PipeWire mixer: per-app streams, ports, profiles, >100%
+        ];
+
+        # blueman the canonical way: the service ships the D-Bus machinery
+        # blueman-manager needs, not just the binary.
+        services.blueman.enable = true;
 
         # The declared display truth the CLI and app read, rendered at build so the
         # tool and the configuration cannot disagree. clampEnabled via attrByPath so
