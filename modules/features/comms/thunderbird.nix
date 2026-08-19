@@ -70,6 +70,38 @@
           };
           thunderbird.enable = true;
         };
+
+        # The remaining Google calendars, one per mail login above. URLs are copied
+        # verbatim from the in-app subscriptions these entries replaced (hence the %40
+        # encoding). Each reuses the OAuth token its mail account already holds.
+        accounts.calendar.accounts.work = {
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/work%40example.com/events/";
+            userName = "work@example.com";
+          };
+          thunderbird.enable = true;
+        };
+
+        accounts.calendar.accounts.alias1 = {
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/alias1%40example.com/events/";
+            userName = "alias1@example.com";
+          };
+          thunderbird.enable = true;
+        };
+
+        # Google's generated US-holidays calendar, subscribed under the work login: its
+        # "Calendar ID" is an opaque ...@virtual token rather than an address.
+        accounts.calendar.accounts.holidays-us = {
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/cln2stbjc4hmgrrcd5i62ua0ctp6utbg5pr2sor1dhimsp31e8n6errfctm6abj3dtmg%40virtual/events/";
+            userName = "work@example.com";
+          };
+          thunderbird.enable = true;
+        };
       };
     };
 }
