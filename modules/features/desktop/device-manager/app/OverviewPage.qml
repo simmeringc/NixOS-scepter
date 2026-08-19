@@ -34,6 +34,47 @@ Flickable {
       }
     }
 
+    // The rest of the periphery in one glance; each row's page carries the controls.
+    Card {
+      id: beyond
+      title: "Beyond the glass"
+      width: parent.width
+      readonly property var au: Store.overview.audio || {}
+      readonly property var mi: Store.overview.mic || {}
+      readonly property var bt: Store.overview.bluetooth || {}
+      readonly property var st: Store.overview.streaming || {}
+      readonly property var defSink: (au.sinks || []).find(s => s.default) || null
+      readonly property var micCap: (mi.capture || {}).mic || {}
+      visible: au.available !== undefined || bt.available !== undefined
+
+      KVRow {
+        k: "Sound"
+        v: beyond.defSink ? (beyond.defSink.name + " at " + Math.round(beyond.defSink.volume * 100) + "%" + (beyond.defSink.muted ? ", muted" : "")) : (beyond.au.available === false ? "PipeWire not answering" : "no default sink")
+        vColor: beyond.au.available === false ? Theme.error : Theme.text
+      }
+      KVRow {
+        k: "Microphone"
+        v: beyond.micCap.active ? ("capturing: " + ((beyond.micCap.apps || []).join(", ") || "unnamed app")) : "nothing listening"
+        vColor: beyond.micCap.active ? Theme.warn : Theme.text
+      }
+      KVRow {
+        k: "Bluetooth"
+        v: {
+          if (!beyond.bt.adapter)
+            return "no adapter";
+          if (!beyond.bt.adapter.powered)
+            return "radio off";
+          var conn = (beyond.bt.devices || []).filter(d => d.connected);
+          return conn.length > 0 ? ("on, connected: " + conn.map(d => d.name).join(", ")) : "on, nothing connected";
+        }
+      }
+      KVRow {
+        k: "Streaming"
+        v: ((beyond.st.session || {}).active ? "session live" : "idle") + " (" + (beyond.st.mode || "?") + ")"
+        vColor: (beyond.st.session || {}).active ? Theme.good : Theme.text
+      }
+    }
+
     Repeater {
       model: Store.outputList()
       delegate: Card {

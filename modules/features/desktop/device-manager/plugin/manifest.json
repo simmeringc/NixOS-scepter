@@ -6,7 +6,7 @@
   "author": "simmeringc",
   "license": "MIT",
   "repository": "https://github.com/simmeringc/NixOS-scepter",
-  "description": "Display state in the bar: output roles, unknown-display and missing-plug warnings, live stream sessions. Hover for the situation, click for the Device Manager app (all backed by the device-manager CLI).",
+  "description": "Device state in the bar: output roles, unknown-display and missing-plug warnings, live stream sessions. Hover for the situation, click for the Device Manager app - displays, sound, microphone, Bluetooth (all backed by the device-manager CLI).",
   "tags": [
     "System"
   ],

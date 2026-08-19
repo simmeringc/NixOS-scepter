@@ -62,6 +62,30 @@ Singleton {
       "streaming.paired": {
         title: "Paired clients",
         body: "Pairing is Moonlight's certificate exchange, done once per client through the web UI PIN page. The list here is read from Sunshine's own state file. Unpairing and everything else about client management stays in Sunshine's web UI, which this app opens but does not replace."
+      },
+      "sound.wpctl": {
+        title: "Audio through WirePlumber",
+        body: "Every sink and source here comes from one wpctl status read, and every set goes back through wpctl - the CLI that owns PipeWire's session policy. The asterisk WirePlumber shows as the default is what the green dot means: the device streams play to, or record from, unless an app picks its own.\n\nSteppers instead of a slider, deliberately: a slider drag would fire a wpctl call per pixel of travel. Volume stops at 100 percent here; amplifying past unity clips and belongs in the mixer, which shows the headroom while you do it."
+      },
+      "sound.mixer": {
+        title: "Where pavucontrol begins",
+        body: "This page carries the everyday actions: volume, mute, which device is default. The moment a task is per-application - moving one stream to another output, a program's own volume, ports and profiles, anything above 100 percent - it belongs in pavucontrol, the canonical PipeWire mixer.\n\nLaunched, never absorbed: rebuilding a mixer inside this app would trail the real one forever."
+      },
+      "mic.capture": {
+        title: "Who is listening",
+        body: "This reads privacy-status, the same collector behind the bar's privacy dot, so the two can never disagree. It walks the PipeWire graph for live capture streams and names the applications holding them.\n\nAmber means awareness, not alarm: dictation, a call, a recording you started - something is supposed to be listening most of the time it fires. The dot exists for the time it is not."
+      },
+      "mic.voxtype": {
+        title: "The dictation stack",
+        body: "Voxtype is three user units: the daemon that transcribes, the watcher that turns hold-to-talk triggers (middle mouse, Caps+Z) into recordings, and the ducking service that lowers other audio while you speak. Right Ctrl is the modmapped push-to-talk key and the only trigger that works in fullscreen games.\n\nAll three have to be active for dictation to work end to end, which is why any of them being down grades the surface amber. Model and device settings live in voxtype's own TUI, not here."
+      },
+      "bluetooth.power": {
+        title: "The radio, on and off",
+        body: "Powering off drops every connected Bluetooth device immediately. The mouse survives only if it is talking to its USB receiver rather than Bluetooth - this machine pairs it both ways.\n\nAn adapter deliberately off shows grey, not amber: a radio you turned off is a posture, not a degradation."
+      },
+      "bluetooth.blueman": {
+        title: "Where blueman begins",
+        body: "Connect and disconnect for known devices live here. Scanning, pairing, trust, audio profiles and file transfer live in blueman-manager, the canonical BlueZ front end, one button away.\n\nSame rule as the mixer: the real tool is launched, never rebuilt in miniature."
       }
     })
 }

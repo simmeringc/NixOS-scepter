@@ -129,6 +129,26 @@ Singleton {
     onTriggered: root.refresh()
   }
 
+  // PipeWire graph changes: a sink appearing, a default moving, a stream starting to
+  // capture - all are graph events, so the Sound and Microphone pages react within
+  // the debounce instead of a poll later. Same pw-mon fast path Airlock's privacy
+  // surface uses; stdbuf keeps it line-buffered through the pipe.
+  Process {
+    id: pwMonitor
+    running: true
+    command: ["sh", "-c", "exec stdbuf -oL pw-mon 2>/dev/null"]
+    stdout: SplitParser {
+      onRead: () => pwPoke.restart()
+    }
+  }
+
+  Timer {
+    id: pwPoke
+    interval: 600
+    repeat: false
+    onTriggered: root.refresh()
+  }
+
   // Follower revival is CAPPED (2026-08-17_style-guide.md: bound every retry). If udevadm cannot
   // listen on this machine, an unconditional revive would respawn it every tick
   // forever - the exact unbounded-execve shape Disk Manager's bar capsule was caught
@@ -136,6 +156,7 @@ Singleton {
   // 30 times is broken, not slow, and the 10s poll below covers what it watched.
   property int drmRevives: 0
   property int logRevives: 0
+  property int pwRevives: 0
 
   // The safety net, not the mechanism: catches silent state (a niri msg from a shell
   // moving an output, a service dying without logging) and revives dead followers.
@@ -152,6 +173,10 @@ Singleton {
       if (!sunshineMonitor.running && logRevives < 30) {
         logRevives++;
         sunshineMonitor.running = true;
+      }
+      if (!pwMonitor.running && pwRevives < 30) {
+        pwRevives++;
+        pwMonitor.running = true;
       }
       root.refresh();
       // Watchdog: every refresh path guards on `running`, so a wedged collector
@@ -225,6 +250,61 @@ Singleton {
     detach(["device-manager", "webui"]);
   }
 
+  // ---- sound / mic / bluetooth actions ---------------------------------------------
+
+  function setVolume(value, id) {
+    detach(["device-manager", "set-volume", String(value), "--id", String(id)]);
+  }
+
+  function setMicVolume(value, id) {
+    detach(["device-manager", "set-mic-volume", String(value), "--id", String(id)]);
+  }
+
+  function muteSink(id) {
+    detach(["device-manager", "mute", "--id", String(id)]);
+  }
+
+  function muteMic(id) {
+    detach(["device-manager", "mic-mute", "--id", String(id)]);
+  }
+
+  function defaultSink(id) {
+    detach(["device-manager", "default-sink", String(id)]);
+  }
+
+  function defaultSource(id) {
+    detach(["device-manager", "default-source", String(id)]);
+  }
+
+  function mixer() {
+    detach(["device-manager", "mixer"]);
+  }
+
+  function voxtypeRestart() {
+    detach(["device-manager", "voxtype-restart"]);
+  }
+
+  // A TUI wants a real terminal.
+  function voxtypeConfig() {
+    term("device-manager voxtype-config");
+  }
+
+  function btPower(state) {
+    detach(["device-manager", "bt-power", state]);
+  }
+
+  function btConnect(mac) {
+    detach(["device-manager", "bt-connect", mac]);
+  }
+
+  function btDisconnect(mac) {
+    detach(["device-manager", "bt-disconnect", mac]);
+  }
+
+  function btGui() {
+    detach(["device-manager", "bt-gui"]);
+  }
+
   // An action's effect lands when its command finishes, not when it launches.
   Timer {
     id: postAction
@@ -289,11 +369,52 @@ Singleton {
         return "warn";
       return "ok";
     }
+    case "sound": {
+      var a = o.audio;
+      if (!a)
+        return "off";
+      // wpctl not answering IS the session's audio being down.
+      if (!a.available)
+        return "bad";
+      var sinks = a.sinks || [];
+      if (!sinks.some(d => d.default))
+        return "warn";
+      // Muted is ok: muted is a choice.
+      return "ok";
+    }
+    case "microphone": {
+      var m = o.mic;
+      var au = o.audio;
+      if (!m || !m.available)
+        return "off";
+      // Something actively capturing wants awareness, not alarm - the same
+      // semantics as the security suite's privacy surface.
+      if (((m.capture || {}).mic || {}).active)
+        return "warn";
+      var vu = m.voxtypeUnits || [];
+      if (vu.length > 0 && vu.some(u => u.active !== "active"))
+        return "warn";
+      if (au && au.available && !(au.sources || []).some(d => d.default))
+        return "warn";
+      return "ok";
+    }
+    case "bluetooth": {
+      var bt = o.bluetooth;
+      if (!bt || !bt.available)
+        return "off";
+      // A radio deliberately off is a posture, not a degradation (expansion doc
+      // D11). Amber only for a powered adapter that cannot be read.
+      if (!bt.adapter)
+        return "off";
+      if (!bt.adapter.powered)
+        return "off";
+      return "ok";
+    }
     }
     return "off";
   }
 
-  readonly property var surfaces: ["outputs", "color", "brightness", "streaming"]
+  readonly property var surfaces: ["outputs", "color", "brightness", "sound", "microphone", "bluetooth", "streaming"]
 
   function worst() {
     var rank = {

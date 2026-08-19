@@ -1,5 +1,5 @@
 // Device Manager: one window over the glass (subsystems/device-management/
-// 2026-08-18_device-manager-design.md). Layout: sidebar of surfaces with live health
+// 2026-08-18_display-manager-design.md). Layout: sidebar of surfaces with live health
 // dots, content area loading one page per surface, and a modal layer above both for
 // explanations and confirmations. All data arrives through Store
 // (`device-manager overview --json`, plus event-driven fast paths); all actions
@@ -31,6 +31,9 @@ ShellRoot {
       { key: "layout", label: "Layout" },
       { key: "color", label: "Color" },
       { key: "brightness", label: "Brightness" },
+      { key: "sound", label: "Sound" },
+      { key: "microphone", label: "Microphone" },
+      { key: "bluetooth", label: "Bluetooth" },
       { key: "streaming", label: "Streaming" }
     ]
 
