@@ -9,11 +9,18 @@
 # api.noctalia.dev/geolocate to derive the city from the source IP
 # (Services/Location/LocationService.qml). Both are avoided, by declaring the coordinates:
 #
-#   1. The coordinates are seeded straight into Noctalia's location cache. Its geocode runs
-#      only when the cache has no coordinates or its cached name disagrees with the settings
-#      (updateLocation), so a cache that already agrees means the geocode never fires, on this
-#      machine or a fresh one. This unit therefore runs BEFORE noctalia-shell: that cache is
-#      read once at startup and is not watched for changes, unlike settings.json.
+#   1. The coordinates are seeded straight into Noctalia's location cache, and the city is
+#      written into settings.json in the same pass. Its geocode runs only when the cache has
+#      no coordinates or its cached name disagrees with the settings (updateLocation), so two
+#      files that already agree mean the geocode never fires, on this machine or a fresh one.
+#      This unit therefore runs BEFORE noctalia-shell: that cache is read once at startup and
+#      is not watched for changes, unlike settings.json.
+#
+#      That asymmetry is also why CHANGING the city needs a shell restart rather than a live
+#      write. A running shell holds the old cache in memory and will not re-read it, so a new
+#      name arriving in settings.json is read as a location change and geocoded. Stop the
+#      shell, switch, start it: this unit then re-seeds both files before anything compares
+#      them. The location-set skill drives exactly that order.
 #   2. The city name goes over IPC (`location set`) once the shell is up, the same
 #      push-on-login shape as the wallpaper and color scheme in niri-session.nix. It is what
 #      the weather card labels itself with, and it has to match the seeded cache name or the
@@ -101,24 +108,41 @@
         text = ''
           cache="''${XDG_CACHE_HOME:-$HOME/.cache}/noctalia"
           file="$cache/location.json"
+          settings="$HOME/.config/noctalia/settings.json"
           mkdir -p "$cache"
 
-          if [ -f "$file" ] \
-            && [ "$(jq -r '.name // ""' "$file" 2>/dev/null)" = "${city}" ] \
-            && [ -n "$(jq -r '.latitude // ""' "$file" 2>/dev/null)" ] \
-            && [ -n "$(jq -r '.longitude // ""' "$file" 2>/dev/null)" ]; then
-            exit 0
+          if [ ! -f "$file" ] \
+            || [ "$(jq -r '.name // ""' "$file" 2>/dev/null)" != "${city}" ] \
+            || [ -z "$(jq -r '.latitude // ""' "$file" 2>/dev/null)" ] \
+            || [ -z "$(jq -r '.longitude // ""' "$file" 2>/dev/null)" ]; then
+            # The five keys Noctalia's JsonAdapter declares for this file. weatherLastFetch 0
+            # and a null forecast mean "fetch on the next tick", which is what a new location
+            # should do.
+            tmp="$(mktemp "$file.XXXXXX")"
+            if jq -n --arg name "${city}" --arg lat "${latitude}" --arg lon "${longitude}" \
+                 '{name: $name, latitude: $lat, longitude: $lon, weatherLastFetch: 0, weather: null}' > "$tmp"; then
+              mv "$tmp" "$file"
+            else
+              rm -f "$tmp"
+            fi
           fi
 
-          # The five keys Noctalia's JsonAdapter declares for this file. weatherLastFetch 0
-          # and a null forecast mean "fetch on the next tick", which is what a new location
-          # should do.
-          tmp="$(mktemp "$file.XXXXXX")"
-          if jq -n --arg name "${city}" --arg lat "${latitude}" --arg lon "${longitude}" \
-               '{name: $name, latitude: $lat, longitude: $lon, weatherLastFetch: 0, weather: null}' > "$tmp"; then
-            mv "$tmp" "$file"
-          else
-            rm -f "$tmp"
+          # The settings copy of the city has to move in the SAME breath as the cache, and
+          # before the shell reads either. Noctalia compares the two at startup and treats a
+          # disagreement as its cue to geocode, so seeding coordinates under a settings file
+          # still naming the old city would send exactly the request this module exists to
+          # avoid. Skipped when the file does not exist yet, which is a first run: the shell
+          # writes it, and the post-start unit sets the city over IPC.
+          if [ -f "$settings" ]; then
+            if [ "$(jq -r '.location.name // ""' "$settings" 2>/dev/null)" != "${city}" ] \
+              || [ "$(jq -r '.location.autoLocate // false' "$settings" 2>/dev/null)" != "false" ]; then
+              tmp="$(mktemp "$settings.XXXXXX")"
+              if jq --arg name "${city}" '.location.name = $name | .location.autoLocate = false' "$settings" > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$settings"
+              else
+                rm -f "$tmp"
+              fi
+            fi
           fi
           exit 0
         '';
