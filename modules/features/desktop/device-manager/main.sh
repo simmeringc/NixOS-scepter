@@ -17,7 +17,8 @@ read (all user-level, all live):
   device-manager brightness [--json]   DDC read (slow; I2C)
   device-manager streaming [--json]    sunshine service / conf / live session
   device-manager audio [--json]        every sink and source, via wpctl
-  device-manager mic [--json]          who is listening + the voxtype stack
+  device-manager mic [--json]          who is listening + the voxtype units
+  device-manager dictation [--json]    voxtype daemon detail (slow; ~45 execs)
   device-manager bluetooth [--json]    adapter and devices, via bluetoothctl
   device-manager barstate [--json]     one small object for the bar capsule
 
@@ -74,6 +75,7 @@ case "${1:-}" in
   streaming) shift; cmd_streaming "$@" ;;
   audio | sound) shift; cmd_audio "$@" ;;
   mic) shift; cmd_mic "$@" ;;
+  dictation) shift; cmd_dictation "$@" ;;
   bluetooth | bt) shift; cmd_bluetooth "$@" ;;
   barstate) shift; cmd_barstate "$@" ;;
   place) shift; cmd_place "$@" ;;

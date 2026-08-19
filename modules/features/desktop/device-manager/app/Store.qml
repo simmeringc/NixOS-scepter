@@ -91,6 +91,21 @@ Singleton {
       ddcProc.running = true;
   }
 
+  // Voxtype daemon detail: `voxtype status` spawns ~45 processes of its own, so like
+  // DDC it is read when the Microphone page opens and never on the poll path.
+  Process {
+    id: dictationProc
+    command: ["device-manager", "overview", "--json", "--only", "dictation"]
+    stdout: StdioCollector {
+      onStreamFinished: root.mergeSnapshot(this.text)
+    }
+  }
+
+  function refreshDictation() {
+    if (!dictationProc.running)
+      dictationProc.running = true;
+  }
+
   // ---- event-driven triggers -------------------------------------------------------
 
   // DRM hotplug: a connector changing state is a udev event on the drm subsystem.

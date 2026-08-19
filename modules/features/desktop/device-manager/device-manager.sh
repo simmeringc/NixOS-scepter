@@ -295,7 +295,9 @@ collect_audio() {
     inaudio && / (Filters:|Streams:|Devices:|Clients:)/ { sec = ""; next }
     sec != "" && match($0, /[0-9]+\. /) {
       line = $0
-      def = (line ~ /\*/) ? "true" : "false"
+      # The default marker is the asterisk BEFORE the id; a name containing one
+      # must not read as default.
+      def = (substr(line, 1, RSTART - 1) ~ /\*/) ? "true" : "false"
       id = substr(line, RSTART, RLENGTH - 2)
       rest = substr(line, RSTART + RLENGTH)
       muted = (rest ~ /MUTED/) ? "true" : "false"
@@ -329,25 +331,43 @@ collect_mic() {
   capture="$(privacy-status 2>/dev/null || true)"
   jq -e . >/dev/null 2>&1 <<<"$capture" || capture='{"unavailable":true}'
 
+  # Blocks are separated by blank lines; flush per block rather than keying on any
+  # one property arriving last, because systemd does not promise property order.
   units="$(systemctl --user show voxtype voxtype-ptt-watcher voxtype-duck \
     --property=Id,ActiveState,SubState 2>/dev/null | awk '
+    function flush() {
+      if (unit == "") return
+      out = out (out == "" ? "" : ",") \
+        "{\"unit\":\"" unit "\",\"active\":\"" act "\",\"sub\":\"" sub_ "\"}"
+      unit = ""; act = ""; sub_ = ""
+    }
     /^Id=/          { unit = substr($0, 4) }
     /^ActiveState=/ { act = substr($0, 13) }
-    /^SubState=/    { sub_ = substr($0, 10)
-      out = out (out == "" ? "" : ",") \
-        "{\"unit\":\"" unit "\",\"active\":\"" act "\",\"sub\":\"" sub_ "\"}" }
-    END { printf "[%s]", out }' || echo '[]')"
+    /^SubState=/    { sub_ = substr($0, 10) }
+    /^$/            { flush() }
+    END { flush(); printf "[%s]", out }' || echo '[]')"
   jq -e . >/dev/null 2>&1 <<<"$units" || units='[]'
 
-  daemon='null'
+  jq -cn --argjson capture "$capture" --argjson units "$units" '
+    {available: true, reason: null,
+     capture: $capture, voxtypeUnits: $units}'
+}
+
+# The voxtype daemon's own status (model, device, backend, live state). A SEPARATE
+# section because `voxtype status` was measured spawning ~45 processes of its own
+# (strace, 2026-08-19) - it joins DDC in the expensive tier: read when the Microphone
+# page opens, never on the poll path. The units above stay cheap and carry the health
+# signal; this carries the detail.
+collect_dictation() {
+  local daemon='null'
   if have voxtype; then
     daemon="$(voxtype status --format json --extended 2>/dev/null || echo 'null')"
     jq -e . >/dev/null 2>&1 <<<"$daemon" || daemon='null'
   fi
-
-  jq -cn --argjson capture "$capture" --argjson units "$units" --argjson daemon "$daemon" '
-    {available: true, reason: null,
-     capture: $capture, voxtypeUnits: $units, voxtypeDaemon: $daemon}'
+  jq -cn --argjson daemon "$daemon" '
+    {available: (if $daemon == null then false else true end),
+     reason: (if $daemon == null then "voxtype did not answer" else null end),
+     daemon: $daemon}'
 }
 
 # What connects wirelessly: BlueZ through bluetoothctl, the canonical CLI. One call
@@ -377,8 +397,9 @@ collect_bluetooth() {
     ' <<<"$show" 2>/dev/null || echo 'null')"
   jq -e . >/dev/null 2>&1 <<<"$adapter" || adapter='null'
 
-  while IFS= read -r line; do
-    mac="$(awk '{print $2}' <<<"$line")"
+  local _dev mac _rest
+  while IFS=' ' read -r _dev mac _rest; do
+    [ "$_dev" = "Device" ] || continue
     [[ "$mac" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || continue
     info="$(bluetoothctl info "$mac" 2>/dev/null || true)"
     entry="$(awk -v mac="$mac" '
@@ -416,6 +437,7 @@ cmd_overview() {
         only="$1"
         ;;
       --ddc) only="$only,brightness" ;;
+      --dictation) only="$only,dictation" ;;
       *) die "overview: unknown flag $1" ;;
     esac
     shift
@@ -423,7 +445,7 @@ cmd_overview() {
   # Sections land in bash variables and merge in ONE jq, not one per section: the merge
   # jqs were a third of the overview's execve bill when it was first measured.
   local sec s_outputs=null s_drm=null s_color=null s_brightness=null s_streaming=null
-  local s_audio=null s_mic=null s_bluetooth=null
+  local s_audio=null s_mic=null s_bluetooth=null s_dictation=null
   for sec in ${only//,/ }; do
     case "$sec" in
       outputs) s_outputs="$(collect_outputs)" ;;
@@ -434,13 +456,15 @@ cmd_overview() {
       audio) s_audio="$(collect_audio)" ;;
       mic) s_mic="$(collect_mic)" ;;
       bluetooth) s_bluetooth="$(collect_bluetooth)" ;;
+      dictation) s_dictation="$(collect_dictation)" ;;
       *) die "overview: unknown section $sec" ;;
     esac
   done
   local out
   out="$(jq -cn --argjson o "$s_outputs" --argjson d "$s_drm" --argjson c "$s_color" \
     --argjson b "$s_brightness" --argjson s "$s_streaming" \
-    --argjson a "$s_audio" --argjson m "$s_mic" --argjson bt "$s_bluetooth" '
+    --argjson a "$s_audio" --argjson m "$s_mic" --argjson bt "$s_bluetooth" \
+    --argjson dic "$s_dictation" '
     {generated: (now | todate)}
     + (if $o != null then {outputs: $o} else {} end)
     + (if $d != null then {drm: $d} else {} end)
@@ -449,7 +473,8 @@ cmd_overview() {
     + (if $s != null then {streaming: $s} else {} end)
     + (if $a != null then {audio: $a} else {} end)
     + (if $m != null then {mic: $m} else {} end)
-    + (if $bt != null then {bluetooth: $bt} else {} end)')"
+    + (if $bt != null then {bluetooth: $bt} else {} end)
+    + (if $dic != null then {dictation: $dic} else {} end)')"
   if $json; then printf '%s\n' "$out"; else jq . <<<"$out"; fi
 }
 
@@ -461,6 +486,7 @@ cmd_streaming() { _section_cmd streaming "$@"; }
 cmd_audio() { _section_cmd audio "$@"; }
 cmd_mic() { _section_cmd mic "$@"; }
 cmd_bluetooth() { _section_cmd bluetooth "$@"; }
+cmd_dictation() { _section_cmd dictation "$@"; }
 
 _section_cmd() {
   local sec="$1"; shift

@@ -71,13 +71,16 @@ Three new surfaces join the rollup, graded conservatively like the rest:
 
 ## 4. Costs
 
-`wpctl status` is one process and milliseconds; it joins the default overview.
-`bluetoothctl` is one call for the adapter, one for the device list, one per paired
-device (one on this machine); it also joins. The mic section adds `privacy-status`,
-one `systemctl show` covering all three voxtype units, and one `voxtype status`. The
-overview stays under ~35 execve; the bar capsule keeps reading only outputs plus
-streaming and is unaffected. DDC remains the one collector kept off every path that
-polls.
+Measured (strace -f -c, 2026-08-19), per section: audio 5 execve (one wpctl, one awk,
+validation), bluetooth 11 (adapter + device list + one info per device), mic 8
+(privacy-status, one `systemctl show` covering all three voxtype units, validation).
+The default overview lands at 40.
+
+**`voxtype status` measured ~45 execve of its own** - the voxtype CLI shells out
+internally - so the daemon detail became its own `dictation` section in the DDC tier:
+read when the Microphone page opens, never on the poll path. The cheap `mic` section
+keeps the units, which carry the health signal. The bar capsule keeps reading only
+outputs plus streaming and is unaffected.
 
 ## 5. Rollout
 

@@ -15,7 +15,11 @@ Flickable {
   readonly property var a: Store.overview.audio || {}
   readonly property var m: Store.overview.mic || {}
   readonly property var cap: (page.m.capture || {}).mic || {}
-  readonly property var daemon: page.m.voxtypeDaemon || null
+  readonly property var daemon: (Store.overview.dictation || {}).daemon || null
+
+  // The daemon detail is the expensive read (the voxtype CLI spawns dozens of its
+  // own processes); on-open only, like the Brightness page's DDC.
+  Component.onCompleted: Store.refreshDictation()
 
   Column {
     id: col
