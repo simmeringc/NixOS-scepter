@@ -48,7 +48,7 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C, the one neighbor |
 | Mod+Alt+Shift+key | Move window to desktop 1-9 |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
-| Alt+key | Switchers (Tab, Shift+Tab since 2026-08-19; Grave freed that day) and the word-nav rewrites (arrows) |
+| Alt+key | Switchers (Tab, Shift+Tab since 2026-08-19), dictation (Grave holds, Shift+Grave latches until Escape - same day, replacing Caps+Z), and the word-nav rewrites (arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
 Free and reserved: Mod+C/V/Shift+V deliberately unbound (they are the paste layer),
@@ -219,4 +219,9 @@ that niri itself cannot (switcher-cycle/launcher-cycle-session.patch). Alt+Shift
 was unbound and fell through to apps before; now it is the reverse half of the cycle.
 
 Alt+Grave's visual previews are unbound, redundant next to Mod+Grave / Mod+Shift+Grave
-app cycling and the sessions above. Alt+Shift+Grave was never bound.
+app cycling and the sessions above. Later the same day both chords went to dictation:
+Alt+Grave holds to talk, Alt+Shift+Grave latches until a bare Escape, replacing Caps+Z
+and its Hyper+Z swallow (the watcher's exact-modifier check keeps them apart; the niri
+swallow binds keep them from the apps). The switcher also opens preselecting the
+neighbor of the focused window, so the first Tab of a held cycle already has somewhere
+to land.
