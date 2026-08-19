@@ -15,20 +15,24 @@ Flickable {
   clip: true
   boundsBehavior: Flickable.StopAtBounds
 
-  // A node in the flow: a titled box with up to two detail lines. Fixed height so the
-  // three nodes of a lane line up and the arrows can center between them.
+  // A node in the flow: a titled box with up to two detail lines. Its natural height is
+  // its content's; the lane row below levels all three nodes to the tallest, so a fixed
+  // height never clips a line under a different font metric or scale.
   component FlowNode: Rectangle {
     property string head: ""
     property string line1: ""
     property string line2: ""
-    height: 78
+    implicitHeight: nodeCol.implicitHeight + Theme.padS * 2
     radius: Theme.radius - 2
     color: Theme.bg
     border.color: Theme.outline
     border.width: 1
 
     Column {
-      anchors.fill: parent
+      id: nodeCol
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
       anchors.margins: Theme.padS
       spacing: 2
       Text {
@@ -62,7 +66,6 @@ Flickable {
   component FlowArrow: Item {
     property string label: ""
     property string sub: ""
-    height: 78
 
     Rectangle {
       id: shaft
@@ -178,31 +181,42 @@ Flickable {
 
             readonly property real nodeW: Math.floor((width - arrowW * 2) / 3)
             readonly property real arrowW: 118
+            // Level every piece of the lane to the tallest node, so the boxes read as one
+            // row and the arrows center on it whatever the font metrics do to the text.
+            readonly property real laneH: Math.max(srcNode.implicitHeight, jobNode.implicitHeight, bucketNode.implicitHeight)
 
             FlowNode {
+              id: srcNode
               width: parent.nodeW
-              head: lane.vaultLane ? "Vault  (" + Store.vault.mount + ")" : "NVMe  (/home + /srv)"
+              height: parent.laneH
+              head: lane.vaultLane ? "Vault  (" + Store.vault.mount + ")" : "NVMe"
               line1: lane.vaultLane ? "LUKS2 + btrfs, scrubbed " + (Store.conf.scrub_schedule || "monthly") : "ext4, unencrypted until the reinstall"
               line2: (lane.modelData.paths || []).join("  ")
             }
             FlowArrow {
               width: parent.arrowW
+              height: parent.laneH
               label: flick.cadence(lane.modelData.schedule)
               sub: lane.modelData.running ? "running now" : (lane.modelData.last ? "ran " + Store.fmtWhen(lane.modelData.last) : "never run")
             }
             FlowNode {
+              id: jobNode
               width: parent.nodeW
+              height: parent.laneH
               head: "restic  (" + lane.modelData.unit + ")"
               line1: lane.modelData.pruned ? "history: " + (lane.modelData.prune_opts || []).join("  ").replace(/--keep-within-/g, "") : "history: every snapshot, forever"
               line2: "encrypted on this machine first"
             }
             FlowArrow {
               width: parent.arrowW
+              height: parent.laneH
               label: "upload only"
               sub: "verified " + (lane.modelData.verify_schedule ? "monthly" : "never")
             }
             FlowNode {
+              id: bucketNode
               width: parent.nodeW
+              height: parent.laneH
               head: lane.modelData.bucket
               line1: "Backblaze B2  ·  " + (Store.conf.endpoint || "?")
               line2: lane.modelData.pruned ? "delete-less key  ·  90d lifecycle reaps prunes" : "delete-less key  ·  nothing ever hidden"

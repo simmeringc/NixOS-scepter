@@ -35,14 +35,17 @@
 #
 # COST. The root collector spawns one lsblk, one smartctl PER PHYSICAL DISK (five on this
 # machine), one cryptsetup, one lsblk for the vault's parent, one btrfs scrub status, one df
-# and ONE systemctl show covering every restic unit at once - plus a jq per assembly step.
+# and ONE systemctl show covering every restic unit at once - plus a jq per assembly step,
+# and one stat plus two jq per declared key file (six today; collect_keys).
 # It runs once every fifteen minutes. That per-unit systemctl call is the one worth guarding:
 # the naive shape is two forks per repo per tick and it is what the plan measured Airlock's
 # collectors at 437 execs per snapshot doing.
 #
-# The read path, which is what actually runs on a poll, is measured at the overlay_live
-# comment below: 15 execve warm, 43 cold. The collect path is not separately measured here
-# because it needs root; its shape is the list above.
+# The read path, which is what actually runs on a poll, was measured at the overlay_live
+# comment below: 15 execve warm, 43 cold, AS OF 2026-08-17. The config overlay added one
+# cat to the warm path and collect_keys added ~18 to the cold one (counted, not re-measured;
+# see each site). The collect path is not separately measured here because it needs root;
+# its shape is the list above.
 #
 # Read-only except the actions at the bottom, every one of which is a systemd unit start or
 # a cryptsetup call routed through a terminal that asks for a password. See cmd_scrub.
@@ -486,12 +489,14 @@ collect_keys() {
   while IFS='|' read -r id file; do
     [ -n "$id" ] || continue
     if [ -e "$file" ]; then
-      local mtime owner mode
-      mtime="$(stat -L -c %Y "$file" 2>/dev/null || echo null)"
-      owner="$(stat -L -c %U "$file" 2>/dev/null || echo '?')"
-      mode="$(stat -L -c %a "$file" 2>/dev/null || echo '?')"
+      # One stat carrying all three fields, not three: this runs per key on the root tick
+      # and once unprivileged on the cold fallback, and the exec budget is a stated design
+      # constraint here.
+      local statline mtime='' owner='' mode=''
+      statline="$(stat -L -c '%Y|%U|%a' "$file" 2>/dev/null || true)"
+      IFS='|' read -r mtime owner mode <<<"$statline"
       entry="$(jq -n -c --arg id "$id" --arg file "$file" \
-        --arg owner "$owner" --arg mode "$mode" --argjson mtime "${mtime:-null}" \
+        --arg owner "${owner:-?}" --arg mode "${mode:-?}" --argjson mtime "${mtime:-null}" \
         '{id:$id, file:$file, present:true, owner:$owner, mode:$mode, mtime:$mtime}')"
     elif is_root; then
       entry="$(jq -n -c --arg id "$id" --arg file "$file" \
@@ -587,8 +592,11 @@ health_json() {
 #   overview, collector file present (the steady state)   15 execve
 #   overview, no collector file yet (the cold fallback)   43 execve, because every collector
 #                                                         runs unprivileged instead
-# The cold number lasts until the first timer tick, two minutes after boot. Airlock's
-# collectors were once measured at 437 per snapshot, which is the shape being avoided.
+# Since then, counted rather than re-measured: the config overlay below adds one cat to the
+# steady state (16), and collect_keys adds a stat plus two jq per key file to the cold
+# fallback only (~61 with six keys). The cold number lasts until the first timer tick, two
+# minutes after boot. Airlock's collectors were once measured at 437 per snapshot, which is
+# the shape being avoided.
 overlay_live() {
   local json="$1" mapper mount unlocked=false mounted=false conf='{}'
 
@@ -1119,7 +1127,12 @@ cmd_barstate() {
         # on an hourly/daily schedule.
         ($jobs | map(select(.last == null or (.last < (now - 172800)))) | length),
         (if ($v.configured == true and $v.mounted == true and ($v.scrub.ever_run == false)) then 1 else 0 end),
-        (if ($v.scrub.corrected // 0) > 0 then 1 else 0 end)
+        (if ($v.scrub.corrected // 0) > 0 then 1 else 0 end),
+        # A declared key file that is GONE. Only an explicit false counts: the collector
+        # writes null for a file it could not see, and null must never grade. Same rule
+        # and same severity as Store.health("keys"), so the bar and the wordmark dot
+        # cannot disagree about the same file.
+        ((.keys.list // []) | map(select(.present == false)) | length)
       ] | add as $warn
 
     | {
