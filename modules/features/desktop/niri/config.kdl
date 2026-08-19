@@ -125,6 +125,23 @@ gestures {
 // overview switcher); a config-declared anchor would resurrect on every reload.
 
 binds {
+    // Each group below opens with a comment holding nothing but a hash and a quoted name.
+    // That is the section header the keybind cheatsheet renders
+    // (desktop/niri/noctalia-keybind-cheatsheet.nix).
+    //
+    // NEVER OPEN A COMMENT LINE WITH A QUOTED PHRASE anywhere in this block, and never
+    // write a comment marker directly in front of a quote mid-line either. The plugin's
+    // parser (Main.qml) scans each comment for a slash-slash followed by an optional hash
+    // and a quote, ANYWHERE in the line, and makes whatever is quoted the current section.
+    // The hash is optional and nothing else on the line matters. A sentence that began with
+    // a quoted CLI message therefore invented a section called `Function not found.` and
+    // swallowed every bind after it until the next real header. Quote mid-line, or use
+    // backticks, and the sections stay the ones declared here.
+    //
+    // Sections are membership, not just labels: a bind sits under the question it answers.
+    // Apps & Launchers opens something; Windows acts on the focused window; Focus & Move
+    // gets you to a different window; Overview & System is the session itself.
+
     // #"Apps & Launchers"
 
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
@@ -147,56 +164,29 @@ binds {
     // GUI file manager (desktop/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
 
-    // App launcher (program/command palette) and lock via Noctalia IPC. Every verb here is
-    // checked against `noctalia-shell ipc show` on the running 4.7.7. That check matters:
-    // a wrong verb is not an error you ever see. niri spawns the command, the CLI prints
-    // "Function not found." to a terminal nobody is reading and still exits 0, so the key
-    // is simply dead. lockScreen took "toggle" for exactly that reason - the target only
-    // has lock(), and Mod+L did nothing at all until 2026-08-10. Unlike lockScreen, the
+    // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
+    // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
+    // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
+    // prints a not-found line to a terminal nobody is reading and still exits 0, so the key
+    // is simply dead. Mod+L (lock, under Overview & System) took `toggle` for exactly that
+    // reason - the target only has lock(), and it did nothing at all until 2026-08-10. The
     // launcher target does have toggle().
+    //
     // Mod+Space is the searchable launcher (Spotlight-style); Mod+D is the niri overview
     // (under Overview & System below).
     Mod+Space hotkey-overlay-title="App Launcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
-    Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
     // Clipboard history popup (Maccy equivalent). Alt+Super+C by preference (moved off
     // Maccy's Cmd+Shift+C default chord). Backed by cliphist + wl-clipboard from
     // niri-clipboard.nix; enable it once in Noctalia Settings -> Launcher -> Clipboard,
     // or the popup opens empty. Safe from the mac-keys xremap layer: its Super+<key>
     // rules are exact_match, so the Alt variant passes through to the compositor.
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
-    // Window switcher, on Alt+Tab ONLY (macOS Cmd+Tab muscle memory): a searchable menu
-    // of open windows by title; type to filter, Enter to focus. Each idle shell's title
-    // is its directory (dev/shell/zsh.nix), so the list reads as a directory menu.
-    // Scoped to the CURRENT desktop via the niri-desktops plugin (its ">dwin" launcher
-    // provider skips windows parked on hidden desktops); type ">win" in the launcher for
-    // the global list. Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows
-    // on this desktop, compositor-side, no UI. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
-    // briefly duplicated the switcher and are deliberately unbound again.)
-    Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher"; }
-    // Visual app-window switcher (Alt+Grave), GNOME Alt+backtick semantics: live window
-    // PREVIEWS of the focused application's windows on this desktop, most-recent first.
-    // Each press advances the selection; it commits and closes shortly after the
-    // presses stop (niri cannot observe modifier release, so there is no
-    // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
-    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
-    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
     // Color picker (niri-colorpicker/), filed with the launchers rather than the
     // capture ladder (2026-08-18): it opens a tool, it is not a capture action. Its
     // pick notification ("Color picked, #hex copied") comes from the app itself over
     // D-Bus (the loupe patch), not from this bind or notify-send.
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
-
-    // Picture-in-picture size, one key that steps up the ladder and wraps back to the
-    // smallest, so there is nothing to remember and no way to get stuck at one end. It
-    // resizes the PLAYER wherever it is, without focusing it, which a plain resize bind
-    // could not do: the player is deliberately never the focused window. The ladder and
-    // the match rules live in desktop/niri/sticky-windows/, not here.
-    //
-    // This works whether or not the follow daemon is enabled: resizing is one IPC call and
-    // needs nothing running, so the module installs this command for any niri session and
-    // this bind cannot end up spawning a name that is not there.
-    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: cycle size [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
 
     // Voice dictation is push-to-talk on RIGHT CTRL and on ESCAPE, handled by Voxtype's own
     // evdev key listener (ai/voxtype/voxtype.nix grants input-device access and runs the
@@ -280,6 +270,18 @@ binds {
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
 
+    // Picture-in-picture size, one key that steps up the ladder and wraps back to the
+    // smallest, so there is nothing to remember and no way to get stuck at one end. Filed
+    // with the window actions rather than the launchers (2026-08-18): it resizes a window,
+    // it does not open anything. It resizes the PLAYER wherever it is, without focusing it,
+    // which a plain resize bind could not do: the player is deliberately never the focused
+    // window. The ladder and the match rules live in desktop/niri/sticky-windows/, not here.
+    //
+    // This works whether or not the follow daemon is enabled: resizing is one IPC call and
+    // needs nothing running, so the module installs this command for any niri session and
+    // this bind cannot end up spawning a name that is not there.
+    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: cycle size [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
+
     // #"Focus & Move"
 
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
@@ -298,6 +300,28 @@ binds {
     // This is the core scrolling-layout action: it builds and breaks up columns.
     Mod+BracketLeft  { consume-or-expel-window-left; }
     Mod+BracketRight { consume-or-expel-window-right; }
+
+    // The three switchers: the same job as the arrows above (reach a different window),
+    // by name or by picture instead of by direction, which is why they sit here rather
+    // than with the launchers. All three are scoped to the CURRENT desktop through the
+    // niri-desktops plugin, so none of them can drop you onto a hidden desktop.
+    //
+    // Window switcher, on Alt+Tab ONLY (macOS Cmd+Tab muscle memory): a searchable menu
+    // of open windows by title; type to filter, Enter to focus. Each idle shell's title
+    // is its directory (dev/shell/zsh.nix), so the list reads as a directory menu. The
+    // plugin's `>dwin` launcher provider skips windows parked on hidden desktops; type
+    // `>win` in the launcher for the global list. (Mod+Tab, Alt+Grave, and Alt+Apostrophe
+    // briefly duplicated the switcher and are deliberately unbound again.)
+    Alt+Tab repeat=false hotkey-overlay-title="Window Switcher (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher"; }
+    // Visual app-window switcher (Alt+Grave), GNOME Alt+backtick semantics: live window
+    // PREVIEWS of the focused application's windows on this desktop, most-recent first.
+    // Each press advances the selection; it commits and closes shortly after the
+    // presses stop (niri cannot observe modifier release, so there is no
+    // hold-to-keep-open). A quick tap toggles the app's two most recent windows.
+    Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
+    // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
+    // compositor-side, no UI.
+    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
     // #"Workspaces"
 
@@ -458,6 +482,12 @@ binds {
     XF86AudioRaiseVolume hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
     XF86AudioMute        hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+
+    // Lock the screen, over Noctalia IPC. Filed with the session actions rather than the
+    // launchers (2026-08-18): it ends a session, it does not open an app. The verb is
+    // `lock`, not `toggle` - see the App Launcher comment for why that distinction cost a
+    // dead key for two days.
+    Mod+L hotkey-overlay-title="Lock Screen" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
 
     // Exit the niri session.
     Mod+Shift+E { quit; }
