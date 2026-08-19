@@ -7,22 +7,30 @@
 # manual localStorage edits).
 #
 # The dictation loop under niri:
-#   1. Hotkey: voxtype's own evdev listener (hold RIGHT CTRL to record, release to
-#      transcribe and type). Same mechanism OpenWhispr used, same reason: niri fires binds
-#      on press only and cannot bind a bare modifier, so hold-to-talk cannot be a compositor
-#      bind. The listener reads /dev/input directly, which needs the "input" group. NOTE:
-#      input-group membership lets any user process read all key events (a keylogging
-#      surface); that is the accepted price of global hold-to-talk.
+#   1. Hotkey: voxtype's own evdev listener (hold RIGHT CTRL or ESCAPE to record, release
+#      to transcribe and type). Same mechanism OpenWhispr used, same reason: niri fires
+#      binds on press only and cannot bind a bare modifier, so hold-to-talk cannot be a
+#      compositor bind. The listener reads /dev/input directly, which needs the "input"
+#      group. NOTE: input-group membership lets any user process read all key events (a
+#      keylogging surface); that is the accepted price of global hold-to-talk.
 #
-#      The SIDE is the design. This listener only reads and never GRABS, so the trigger key
-#      keeps doing its old job too: a key that types would autorepeat its character through
-#      a hold, and LEFTCTRL (where this sat until 2026-08-18) made every Ctrl shortcut a
-#      micro-recording once Ctrl became the browser-shortcut hand. Right Ctrl is a bare
-#      modifier that nothing else on the machine produces, because input/mac-keys.nix emits
-#      Ctrl_L for every synthesized Cmd+C/V/X/A/Z and asserts LeftCtrl for Hyper. Flip
-#      either side and dictation fires on every paste. Two remaps were built and removed
-#      before landing here (Grave -> F13, then Esc -> F13); this one needs no remap at all.
-#      A second trigger: holding the MIDDLE MOUSE BUTTON for 0.25s (middle-mouse-ptt.py,
+#      The config names F13, not either of those keys, and the indirection is what makes
+#      them usable: the listener only reads and never GRABS, so a trigger key would keep
+#      doing its old job as well. xremap rewrites both physical keys to F13 first
+#      (input/mac-keys.nix job 6), which is absent from this keyboard and bound by nothing.
+#      Two keys rather than one because this config takes exactly one, so a second trigger
+#      has to arrive as the same keycode.
+#
+#      What each costs. Right Ctrl stops being a Ctrl modifier (shortcut Ctrl is the left
+#      one), and is remapped in games too, which is what lets dictation work inside one.
+#      Escape stops being Escape outside games - a real one is Hyper+Escape - and games are
+#      exempt so the menu key survives. This replaced LEFTCTRL on 2026-08-18, where the
+#      trigger was silent but every Ctrl shortcut was a micro-recording (harmless: the
+#      RNNoise source in audio/mic-denoise.nix gates out non-speech and the model returns
+#      empty) once Ctrl became the browser-shortcut hand.
+#
+#      A THIRD trigger, off the keyboard entirely: holding the MIDDLE MOUSE BUTTON for
+#      0.25s (middle-mouse-ptt.py,
 #      the voxtype-middle-ptt service; voxtype's own listener is keyboards-only and has
 #      no hold-threshold concept). Short middle clicks are untouched.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
@@ -279,7 +287,7 @@
         # stood here until 2026-08-18 is gone; see the note where its config was generated.
         systemd.user.services.voxtype = {
           Unit = {
-            Description = "Voxtype voice dictation daemon (hold Right Ctrl to talk)";
+            Description = "Voxtype voice dictation daemon (hold Right Ctrl or Escape to talk)";
             PartOf = [ "graphical-session.target" ];
             After = [ "graphical-session.target" ];
           };

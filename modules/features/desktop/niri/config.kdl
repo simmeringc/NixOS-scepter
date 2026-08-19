@@ -181,23 +181,21 @@ binds {
     Alt+Grave repeat=false hotkey-overlay-title="App Window Previews (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "visualSwitcher"; }
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
 
-    // Voice dictation is push-to-talk on RIGHT CTRL, handled by Voxtype's own evdev key
-    // listener (ai/voxtype/voxtype.nix grants input-device access and runs the daemon), NOT
-    // a niri keybind: niri fires binds on press only and never reports the release, so
-    // hold-to-talk cannot be a compositor bind. It therefore does not appear in the
-    // cheatsheet either, which parses this binds{} block; this comment is where it is
+    // Voice dictation is push-to-talk on RIGHT CTRL and on ESCAPE, handled by Voxtype's own
+    // evdev key listener (ai/voxtype/voxtype.nix grants input-device access and runs the
+    // daemon), NOT a niri keybind: niri fires binds on press only and never reports the
+    // release, so hold-to-talk cannot be a compositor bind. It therefore does not appear in
+    // the cheatsheet either, which parses this binds{} block; this comment is where it is
     // written down.
     //
-    // The SIDE matters and is not a detail: input/mac-keys.nix emits Ctrl_L for every
-    // synthesized Cmd chord and asserts LeftCtrl for Hyper, so a physical Right Ctrl is the
-    // only thing on the machine that starts dictation, and a physical Left Ctrl is an
-    // ordinary Ctrl. It works identically inside games and fullscreen apps, which is why
-    // there is no longer a separate fullscreen dictation key. Set it in
-    // ai/voxtype/config.toml.
+    // Both keys are rewritten to F13 by xremap before niri ever sees them (input/mac-keys.nix
+    // job 6), because voxtype takes exactly one key. Consequences worth knowing here:
     //
-    // HOLDING ESCAPE dictates as well (mac-keys.nix job 6 gives it a dual role: held it
-    // asserts RightCtrl, tapped it is still Escape). Games are exempt from that rule, so in
-    // a game Escape is only ever Escape and Right Ctrl is the trigger.
+    //   A REAL ESCAPE IS HYPER+ESCAPE. Plain Escape no longer cancels anything outside a
+    //   game, so niri's overview and every Noctalia popup close on the chord.
+    //   RIGHT CTRL IS NO LONGER A CTRL, anywhere. Shortcut Ctrl is the left one.
+    //   GAMES keep a bare Escape (the modmap exempts ^steam_app_) while Right Ctrl still
+    //   dictates there, which is why there is no separate fullscreen dictation key.
 
     // #"Screenshots & Capture"
 

@@ -20,24 +20,25 @@ model_type = "tdt"
 # Voxtype's own evdev listener: hold to record, release to transcribe and type. Needs the
 # "input" group (granted in voxtype.nix).
 #
-# RIGHT Ctrl, and the side is the whole design. This listener only READS /dev/input, it never
-# grabs, so the trigger key keeps doing its old job as well - which is why it cannot be a key
-# that types (a hold would autorepeat the character) and why LEFTCTRL, where this sat until
-# 2026-08-18, made every Ctrl shortcut a micro-recording once Ctrl became the browser-shortcut
-# hand. A bare modifier nothing else uses is the answer, and xremap is what makes Right Ctrl
-# into one: it emits Ctrl_L for every synthesized Cmd+C/V/X/A/Z and asserts LeftCtrl for
-# Hyper, so nothing on the machine produces a Right Ctrl except the physical key
-# (input/mac-keys.nix). Flip that and dictation fires on every paste.
+# F13 is not a key on this keyboard, and that is exactly why it is the one named here. This
+# listener only READS /dev/input and never GRABS, so a trigger key keeps doing its old job
+# too: a key that types would autorepeat its character through a hold, and LEFTCTRL (where
+# this sat until 2026-08-18) made every Ctrl shortcut a micro-recording once Ctrl became the
+# browser-shortcut hand. F13 does nothing anywhere, so a hold is silent.
 #
-# No modmap, no chord taken away, and it works inside games too, which is why there is no
-# longer a separate fullscreen dictation daemon.
+# TWO physical keys reach it, because this file takes exactly ONE key and two triggers means
+# two keys emitting the same one (input/mac-keys.nix job 6):
 #
-# ESCAPE IS A SECOND TRIGGER and needs no entry here, because this file takes exactly one
-# key. mac-keys.nix job 6 gives Escape a dual role: held, it asserts RightCtrl and lands on
-# the listener below; tapped, it is still Escape. So both keys dictate, and the only sign of
-# it in this file is that KEY_RIGHTCTRL now has two sources.
+#   RIGHT CTRL - remapped globally, games included, so dictation works inside a fullscreen
+#                game. It is no longer a Ctrl modifier at all; shortcut Ctrl is the left one.
+#   ESCAPE     - remapped everywhere except games, where it is the menu key. Elsewhere a
+#                real Escape is HYPER+ESCAPE, and that chord is consumed by a keymap rule so
+#                escaping never records.
+#
+# Change the key here and both modmap targets in mac-keys.nix TOGETHER, or dictation goes
+# dead with no error: a listener waiting on a key nothing emits simply never fires.
 enabled = true
-key = "RIGHTCTRL"
+key = "F13"
 mode = "push_to_talk"
 
 [audio]
