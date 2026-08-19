@@ -109,15 +109,14 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 ├── flake.lock
 ├── nix-init.sh                # bootstrap: regen hardware scan, rebuild (keep)
 ├── README.md                  # this file (architecture, conventions, agent + Claude guide)
-├── backlog/                   # candidate work: captured, deliberately not scheduled. Apps
-│                              #   to consider, architecture questions, the macOS gap map.
-│                              #   Nothing here is committed work; see §11.
+├── backlog/                   # candidate work: captured, deliberately not scheduled.
+│   └── README.md              #   its index, and the check that keeps it true
 ├── subsystems/                # one folder per subsystem (§4 defines the word). Its record,
 │   │                          #   not its code: the plans specify what the modules must do
 │   │                          #   and the outputs are evidence about this machine.
-│   │                          #   §11 has the annotated list.
-│   └── <name>/                #   one directory per subsystem, deliberately not listed
-│                              #   here: the directories are the list, §11 annotates each
+│   ├── README.md              #   the index: one line per subsystem, and the check that
+│   │                          #   proves it still matches the directories
+│   └── <name>/                #   one directory per subsystem, listed only in that README
 ├── .githooks/                 # pre-commit gitleaks gate (armed by dev/git.nix)
 ├── .sops.yaml                 # sops rules: the age PUBLIC key; private key never here
 ├── secrets/                   # sops-encrypted secrets, committed as ciphertext (safe by design; see security/sops.nix)
@@ -761,38 +760,20 @@ the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything el
 
 ## 7. Build order (staged; do not do these all at once)
 
-Each step is verified (boot, `nixos-rebuild switch`, reboot where relevant) before the
-next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
-**disabled features** so they can be toggled on individually.
+The advanced layers — disko, LUKS and TPM, lanzaboote, impermanence — are scaffolded as
+**disabled features** and enabled one at a time, verifying boot between each. Steps 1, 2
+and 4 have landed. Steps 3, 5 and 6 have not started.
 
-1. **Flake, Home Manager, and dendritic skeleton.** Reproduce today's behavior
-   exactly, just modularized. Stakes are low here, so get the structure right.
-2. **`mcp-nixos` wiring. LANDED 2026-08-08** (declared in
-   `ai/claude/claude-code.nix` beside the fastmail server, package from the pinned
-   nixpkgs): the NixOS/HM/nixpkgs option MCP server, so module edits stop
-   hallucinating option names.
-3. **Disko**, then a clean reinstall via **`nixos-anywhere`.** This both gives
-   declarative partitioning and *proves* the config is truly reproducible.
-4. **Secrets (`sops-nix`). LANDED 2026-08-08, deliberately ahead of step 3**, with a
-   standalone age key instead of one derived from the SSH host key: the backup layer
-   (restic, `subsystems/storage/2026-08-08_backup-encryption-plan.md`) needs credentials
-   *before* the step 3 disk wipe, and the key guarding the backups must survive that
-   reinstall (a host-key-derived key would not).
-5. **LUKS and TPM**, then **lanzaboote** (secure boot). One at a time, *verifying boot
-   between each*. Keep a USB rescue stick handy. This is the *root* disk only; the media
-   vault's LUKS is a separate, non-boot concern with its own order
-   (`subsystems/storage/2026-08-16_media-vault-plan.md`) and does not wait on this step.
+**The rule this section exists to enforce: never enable one of these speculatively.** Each
+is a deliberate, verified step, and each depends on the previous one's persisted state or
+on its proven reproducibility. Doing them together on a fresh install is how people end up
+reinstalling.
 
-   Since 2026-08-17 this step carries more than it did. The cloud backups are live, and the
-   age key that unlocks their credentials sits in plaintext on this unencrypted root disk.
-   Client-side AES-256 and delete-less keys are all real, and all of them rest on a drive
-   that anyone holding can read. This is the largest remaining hole in the design.
-6. **Impermanence, last.** Only once we actually know what needs persisting, learned
-   the easy way rather than by losing data.
-
-> Why this order: each layer depends on the previous one's persisted state or proven
-> reproducibility. Doing them simultaneously on a two-day-old install is how people end
-> up reinstalling.
+The steps themselves, the reasoning behind the order, and the flake inputs each one adds
+live in **`backlog/staged-rollout.md`**. They are unstarted work, which is what `backlog/`
+is for, and a plan that moves as it lands does not belong in a document meant to stay
+true. References anywhere in this repo to "§7 step N" mean the numbered steps in that
+file.
 
 ---
 
@@ -801,18 +782,6 @@ next. Keep a USB installer handy from step 5 onward. Layers are scaffolded as
 **Core:** flakes, the NixOS module system, `flake-parts`, `import-tree` (vic), the
 dendritic pattern, Home Manager (as a NixOS module), and `plasma-manager` (declarative
 KDE Plasma config; inert unless a host selects the plasma desktop).
-
-**Staged (not yet in `flake.nix`; added with `follows = "nixpkgs"` when its step lands,
-features start disabled):**
-
-| Concern | Tool | Enabled at step |
-|---|---|---|
-| Declarative disk | `disko` | 3 |
-| Remote install | `nixos-anywhere` | 3 |
-| Secure boot | `lanzaboote` | 5 |
-| Ephemeral root | `impermanence` | 6 |
-
-(Graduated 2026-08-08: `sops-nix`, landed ahead of step 3, see §7.4; `mcp-nixos`, see §7.2.)
 
 **Dev UX:** `direnv` with `nix-direnv`; `perSystem` devShells per project (pinned and
 GC-rooted per §6.5); LSP via `nixd`; lint via `statix` and `deadnix`; format via `nixfmt`;
@@ -966,18 +935,14 @@ with.
 
 ### The backlog (`backlog/`)
 
-Candidate work: captured so it is not lost, deliberately **not** scheduled. Nothing here
-is committed work, and an item sitting untouched for months is the expected outcome
-rather than a missed deadline — which is why this is a backlog and not a to-do list. When
-an item is picked up and grows a plan, it leaves for `subsystems/`.
+Candidate work: captured so it is not lost, and deliberately **not** scheduled. Nothing
+there is committed work, and an item sitting untouched for months is the expected outcome
+rather than a missed deadline. When an item is picked up and grows a plan, it *moves* to
+`subsystems/`; it is never copied.
 
-- `2026-06-21_recommendations.md`: apps, tooling, and hardening to consider. Dated,
-  because it is a snapshot of what looked worth doing that day; done items are struck
-  through in place rather than deleted.
-- `2026-08-13_macos-app-migration.md`: the macOS-to-Linux app and capability gap map,
-  one section per application with a verdict, the Linux answer, and the wiring.
-- `future-considerations.md`: architecture and organization questions to revisit.
-  Undated, because it is maintained rather than superseded.
+**`backlog/README.md` is its index**, on the same terms as the subsystem one: one row per
+file, next to the files it names, with the check that proves the two still agree. This
+section names no backlog item.
 
 ### The dendritic pattern (consulted when verifying this repo is to-spec)
 
@@ -1004,13 +969,4 @@ an item is picked up and grows a plan, it leaves for `subsystems/`.
   integrated as a NixOS module (§5.4).
 - [NixOS options search](https://search.nixos.org/options) and
   [Home Manager options search](https://home-manager-options.extranix.com/): verify
-  option names and paths instead of guessing (until `mcp-nixos` is wired, §7 step 2).
-
-### Staged layers (links for when each step lands, §7)
-
-- [mcp-nixos](https://github.com/utensils/mcp-nixos): AI option lookup (step 2)
-- [disko](https://github.com/nix-community/disko): declarative partitioning (step 3)
-- [nixos-anywhere](https://github.com/nix-community/nixos-anywhere): remote install (step 3)
-- [sops-nix](https://github.com/Mic92/sops-nix): secrets (step 4)
-- [lanzaboote](https://github.com/nix-community/lanzaboote): secure boot (step 5)
-- [impermanence](https://github.com/nix-community/impermanence): ephemeral root (step 6)
+  option names and paths instead of guessing; the `mcp-nixos` MCP server does this live.
