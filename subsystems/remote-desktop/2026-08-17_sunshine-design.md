@@ -291,3 +291,36 @@ hevc_nvenc at a client-set 83.8 Mbps, Opus audio, no capture errors. "Nothing ha
 paired / the end-to-end test is unrun" above is closed. What remains open is only the
 plug: seat it in DP-2, restore the two conf lines (runbook §3 keeps them verbatim),
 restart Sunshine.
+
+**Amendment 2026-08-18, plug spec: HBR3, not the cheap plug.** "4K dummy plug" is
+under-specified, and the two tiers differ in exactly the thing that matters. DP 1.2
+(HBR2) is 21.6 Gbps raw, which carries 3456x2234 at 60 Hz and nothing past it. DP 1.4
+(HBR3) is 32.4 Gbps raw, about 25.9 usable after 8b/10b coding, against roughly 23 Gbps
+for 3456x2234@120 at 8-bit. It fits with headroom, so the tier of a $10 part is what
+decides whether this is a 60 fps desktop or a 120 fps one. Buy HBR3, rated 4K120.
+
+140 Hz was asked about and is out on three independent grounds: the same timing needs
+about 27 Gbps, over HBR3 without DSC; the 16" MacBook Pro panel is ProMotion, capped at
+120; and Moonlight's fps ladder ends at 120. Any one of the three settles it, so the
+120 Hz target is the ceiling worth building toward.
+
+**What the plug buys, as arithmetic.** 3456x2234 at scale 2.0 is 1728x1117 logical, and
+1728x1117 is exactly the point space macOS runs by default on a 16" panel. Capture is
+3456x2234, the stream is 3456x2234, and Moonlight's full-panel native option maps it 1:1,
+so every stage of the chain is an integer and the result is genuine parity: UI arrives at
+the physical size it would have in macOS, not near it. The one client-side requirement is
+that the Mac stay on its Default display mode; a "More Space" mode makes macOS render
+3456 to 3840 and resample back to the panel, costing sharpness for no change in apparent
+size, because a fullscreen stream covers the panel either way.
+
+**The one residual the plug does not fix: XWayland.** xwayland-satellite is the XSettings
+manager for the X11 display and publishes a single global Xft/DPI derived from the
+smallest scale across all outputs (config.kdl:44-54). DP-2's 2.0 never wins that
+comparison against DP-3's 1.5, which is what keeps X11 apps correct at the desk, and the
+cost lands on the stream instead: an X11 client draws a 1.5x buffer that niri upscales by
+2.0 on this output, so it arrives the right physical size with soft edges. Native Wayland
+apps are unaffected and exact. The practical blast radius is one app, because Steam is the
+only X11-only client in this configuration (niri-xwayland.nix). Fixing it properly would
+mean per-output XSettings, which the protocol does not have; the per-launch lever is
+Steam's `-forcedesktopscaling 2`, untested here, and it would oversize Steam at the desk
+in exchange.
