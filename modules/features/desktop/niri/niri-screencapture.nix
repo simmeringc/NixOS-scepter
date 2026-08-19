@@ -93,6 +93,13 @@
       # save-to-file makes Enter write the file (never the clipboard) and --early-exit=save closes
       # satty once saved. No --copy-command is set, so nothing auto-copies; satty's manual copy
       # button still works (wl-clipboard is on PATH) if you ever want it.
+      #
+      # Every step announces itself (2026-08-18, by request): a cue when the region is
+      # captured (the gap between slurp closing and satty's window is otherwise silent),
+      # then a saved-or-discarded outcome when satty exits. The discard notice exists
+      # because closing satty without Enter used to be silent and read as the hotkey
+      # being broken. grim lands in a temp file so the cue can fire while satty starts
+      # instead of after it exits.
       shotRegionEdit = pkgs.writeShellApplication {
         name = "shot-region-edit";
         runtimeInputs = [
@@ -107,13 +114,18 @@
           mkdir -p "${shotDir}"
           region=$(slurp -d) || exit 0
           outfile="${shotDir}/shot-$(date +%Y%m%d-%H%M%S).png"
-          grim -g "$region" - \
-            | satty --filename - \
-                --output-filename "$outfile" \
-                --actions-on-enter save-to-file --early-exit=save
-          # Notify only when the file actually landed: closing satty without Enter is a
-          # deliberate discard, not an event.
-          [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+          tmpfile="${shotDir}/.shot-tmp-$$.png"
+          trap 'rm -f "$tmpfile"' EXIT
+          grim -g "$region" "$tmpfile"
+          notify-send -t 2000 "Screenshot" "Region captured, opening editor" || true
+          satty --filename "$tmpfile" \
+              --output-filename "$outfile" \
+              --actions-on-enter save-to-file --early-exit=save
+          if [ -f "$outfile" ]; then
+            notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+          else
+            notify-send "Screenshot" "Discarded, nothing saved" || true
+          fi
         '';
       };
 
@@ -152,7 +164,11 @@
           satty --filename "$tmpfile" \
               --output-filename "$outfile" \
               --actions-on-enter save-to-file --early-exit=save
-          [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+          if [ -f "$outfile" ]; then
+            notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+          else
+            notify-send "Screenshot" "Discarded, nothing saved" || true
+          fi
         '';
       };
 
@@ -200,7 +216,11 @@
                 | satty --filename - \
                     --output-filename "$outfile" \
                     --actions-on-enter save-to-file --early-exit=save
-              [ -f "$outfile" ] && notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+              if [ -f "$outfile" ]; then
+                notify-send "Screenshot" "Saved $(basename "$outfile")" || true
+              else
+                notify-send "Screenshot" "Discarded, nothing saved" || true
+              fi
               exit 0
             fi
             sleep 0.1
