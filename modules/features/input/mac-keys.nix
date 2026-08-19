@@ -33,10 +33,9 @@
 #      niri again - it now carries the desktop-level reopen (config.kdl Mod+Shift+T,
 #      wslayout undo), which this rewrite would otherwise swallow in every app but ghostty.
 #      The number stays so job 6's name keeps meaning job 6.
-#   6. TWO dictation keys, RIGHT CTRL and ESCAPE, both remapped to F13. voxtype's config
-#      takes exactly one key, so two triggers means two physical keys emitting the same
-#      one. F13 is that key: absent from this keyboard, bound by nothing, and silent when
-#      held. Plain 1:1 modmaps, never held/alone - `alone` waits out a timeout to classify
+#   6. ONE dictation key, RIGHT CTRL, remapped to F13. voxtype's config takes exactly one
+#      key; F13 is that key: absent from this keyboard, bound by nothing, and silent when
+#      held. A plain 1:1 modmap, never held/alone - `alone` waits out a timeout to classify
 #      the press, and dictation must start the instant the key goes down.
 #
 #      Right Ctrl is remapped globally, GAMES INCLUDED, which is what lets dictation work
@@ -44,16 +43,15 @@
 #      (desktop/niri/fullscreen-focus/). It is no longer usable as a Ctrl modifier at all;
 #      that is intended, since every shortcut Ctrl is a LEFT Ctrl.
 #
-#      Escape is remapped everywhere EXCEPT games, where it is the menu key. Elsewhere it
-#      stops being Escape: A REAL ESCAPE IS HYPER+ESCAPE, rebuilt by the keymap rule that
-#      consumes the F13 press (so escaping never records). The trade was made knowingly:
-#      a reflexive Escape now records a few milliseconds of nothing instead of cancelling
-#      anything, and every bare-Escape habit moves to the chord - Noctalia popups, leaving
-#      fullscreen video, niri's overview, TUIs.
-#
-#      A backtick version of this (Grave -> F13) was built and reverted first, because the
-#      backtick is the in-game console plus markdown and shell syntax. Escape survives that
-#      objection because the game exemption covers the console case.
+#      Two earlier attempts at a SECOND modmap trigger are history worth keeping. Grave ->
+#      F13 was reverted because the backtick is the in-game console plus markdown and shell
+#      syntax. Escape -> F13 (games exempted, a real Escape on Hyper+Escape) lasted one day,
+#      2026-08-18: taxing every bare-Escape habit - Noctalia popups, fullscreen video, the
+#      overview, TUIs - was the wrong trade. Caps+Z replaced it WITHOUT a remap
+#      (ai/voxtype/ptt-watcher.py calls `voxtype record`; a modmap sees single keys, never
+#      chords, and a keymap rule taps rather than holds). The rule that fell out of both:
+#      a modmap trigger is only right when the key's native meaning has to DIE, as Right
+#      Ctrl's did. A key anyone still needs stays normal and triggers via the watcher.
 #
 #
 # SYNTHETIC CTRL IS ALWAYS LEFT CTRL. Job 6 turns the physical RIGHT Ctrl into F13, so the
@@ -111,31 +109,21 @@
               "LeftMeta"
             ];
           }
-          # Job 6: TWO dictation keys, both funnelled into F13 (see header). voxtype's
-          # config takes exactly one key, so the way to have two triggers is to make two
-          # physical keys emit the same one. F13 is that key: this keyboard does not have
-          # it, nothing binds it, and holding it does nothing but record.
+          # Job 6: the dictation key, funnelled into F13 (see header). voxtype's config
+          # takes exactly one key; F13 is it: this keyboard does not have it, nothing
+          # binds it, and holding it does nothing but record.
           #
-          # Plain 1:1 remaps, no held/alone: `alone` waits out a timeout to decide whether a
-          # press was a tap, and dictation has to start the instant the key goes down.
+          # A plain 1:1 remap, no held/alone: `alone` waits out a timeout to decide whether
+          # a press was a tap, and dictation has to start the instant the key goes down.
           #
-          # Right Ctrl is remapped GLOBALLY, games included, so dictation works inside a
-          # fullscreen game (which is what retired the old Hyper+Space arrangement). It
-          # stops being usable as a Ctrl modifier, which is the point: it is a dedicated
-          # dictation key now, and every shortcut Ctrl is a LEFT Ctrl.
+          # Remapped GLOBALLY, games included, so dictation works inside a fullscreen game
+          # (which is what retired the old Hyper+Space arrangement). Right Ctrl stops being
+          # usable as a Ctrl modifier, which is the point: it is a dedicated dictation key
+          # now, and every shortcut Ctrl is a LEFT Ctrl. Escape fed F13 too for one day;
+          # see the header for why it is a plain Escape again.
           {
             name = "right-ctrl-to-dictation";
             remap.RightCtrl = "F13";
-          }
-          # Escape is remapped everywhere EXCEPT games, where it is the menu key and a chord
-          # is no substitute mid-fight. Elsewhere Escape stops being Escape outright: a real
-          # one is Hyper+Escape, restored by the keymap rule below. The cost is deliberate
-          # and was chosen with it in view - a reflexive Escape now records a few
-          # milliseconds of nothing instead of cancelling anything.
-          {
-            name = "escape-to-dictation";
-            application.not = [ "/^steam_app_/" ];
-            remap.Esc = "F13";
           }
         ];
         # Job 2: Super copy/paste/cut/select-all/undo, everywhere EXCEPT ghostty. exact_match keeps
@@ -186,23 +174,8 @@
             };
           }
           # Job 5 (mac-reopen-closed) lived here until 2026-08-18: see the header for why
-          # it went and where its chords ended up.
-          #
-          # Job 6b: a real Escape, on HYPER+ESCAPE. Job 6's modmap runs FIRST and rewrites
-          # the physical key before any modifier is considered, so the chord arrives here as
-          # Hyper+F13 - Hyper being Caps expanded by job 1 into all four modifiers. The
-          # emitted Esc goes straight to uinput without re-entering the modmap.
-          #
-          # Consuming the F13 press here is also what keeps escaping from recording: it
-          # never reaches the virtual device, so voxtype never sees it. Hyper+RightCtrl
-          # produces the same chord and therefore the same Escape, which is harmless.
-          {
-            name = "real-escape";
-            exact_match = true;
-            remap = {
-              "Super-Ctrl-Alt-Shift-F13" = "Esc";
-            };
-          }
+          # it went and where its chords ended up. A real-escape rule (Hyper+Escape -> Esc,
+          # job 6b) also lived here for the one day Escape fed F13.
         ];
       };
     in

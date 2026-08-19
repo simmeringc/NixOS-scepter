@@ -1,7 +1,7 @@
 """Hold-to-talk watcher for voxtype: the triggers xremap cannot express.
 
 Voxtype's own hotkey listener takes exactly ONE key (F13, fed by the Right
-Ctrl / Escape modmaps in input/mac-keys.nix). Every further trigger lands
+Ctrl modmap in input/mac-keys.nix). Every further trigger lands
 here instead, driving the daemon through its signal interface (`voxtype
 record start` / `stop`), which needs no key remapping at all:
 
@@ -17,12 +17,12 @@ record start` / `stop`), which needs no key remapping at all:
   a keymap rule taps its output rather than holding it, so a chord->F13
   rule would give push-to-talk a zero-length press.
 
-Why these are watcher triggers while Right Ctrl and Escape are modmaps:
-nothing here GRABS, so a trigger key keeps its native meaning during the
-hold. That is only acceptable when holding it is already a no-op. Holding
+Why these are watcher triggers while Right Ctrl is a modmap: nothing
+here GRABS, so a trigger key keeps its native meaning during the hold.
+That is only acceptable when holding it is already a no-op. Holding
 Hyper+Z asserts a chord nothing binds; holding an unremapped Right Ctrl
-would assert Ctrl in the focused app (and crouch in a game), so those two
-keys have to be destroyed at the modmap layer instead. The focused app
+would assert Ctrl in the focused app (and crouch in a game), so that key
+has to be destroyed at the modmap layer instead. The focused app
 does still see the Hyper+Z chord (unbound today; check with wev if an app
 misreads it as e.g. redo).
 
