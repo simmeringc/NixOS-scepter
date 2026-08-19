@@ -1,10 +1,19 @@
 # 2026-08-08_backup-encryption-plan.md: backup, sync, and encryption plan
 
-_Snapshot: 2026-08-08. Status: **Phases 0 and 1 LANDED 2026-08-17.** Both buckets exist
-with delete-less bucket-scoped keys, `my.services.restic.enable` is true, and the `ssd1`
-repository was created at 15:55 that day. Next action: finish the first upload, then
-**test-restore a file**, which is the only thing that turns this from an upload into a
-backup. Then vault M1. README §7.4 carries the amended order._
+_Snapshot: 2026-08-08. Status: **Phases 0 and 1 LANDED 2026-08-17, restore test passed
+the same day** (`2026-08-17_first-backup-log.md`), so Tier 1 is a real backup. The vault's
+M1–M3 landed 08-17/08-18 and **its first upload (vault M4) started 2026-08-18**, ~3 days
+at the measured rate. Next action: when it lands, test-restore a file out of the `hdd1`
+repo; the same rule that gated Tier 1. Then Phase 3. README §7.4 carries the amended
+order._
+
+_**Amended 2026-08-18: Phase 3 is sequenced, not started.** Decided today: the NVMe LUKS
+reinstall waits for the vault M4 restore test, for two reasons; the reinstall should not
+interrupt a multi-day upload running from this machine, and the disk wipe it performs is
+exactly what the backups exist to survive, so both repos must be proven restorable first
+(`ssd1` is; `hdd1` is not yet). The residual risk below (the age key in the clear on an
+unencrypted NVMe) stands until then. The one preparable piece is authoring the disko
+layout in the repo ahead of reinstall day._
 
 _**Amended 2026-08-17, on four counts, all of them things the plan got wrong rather than
 things that changed.** The repositories are reached over B2's **S3-compatible API**, not
@@ -247,7 +256,7 @@ model was written around a machine that travels; it does not.
 | Ransomware or a bad script | restic history; today cannot destroy last Tuesday, in **either** tier |
 | Malicious deletion with a stolen B2 key | delete-less scoped key + lifecycle-retained hidden versions |
 | B2 account compromise or Backblaze failure | the local originals; `restic copy` to a new backend |
-| Backup silently rotting | monthly `restic check` per repo. **Result surfaced nowhere yet (storage-health plan)** |
+| Backup silently rotting | monthly `restic check` per repo, results surfaced by Disk Manager since 2026-08-17 |
 | A file rotting on local disk | btrfs scrub on the vault; on the NVMe, restic history has the pre-rot version |
 
 **The 2026-08-08 accepted risk is now closed.** This plan used to sign off on: *"Tier 2
@@ -286,8 +295,9 @@ Two traps worth carrying forward, both of which cost time:
 
 **Phase 1: LANDED 2026-08-17 (035db09, 76e2a63, 66d7abc).** sops-nix with the standalone
 age key; restic feature module with the `ssd1` job and its check timer; repository created
-15:55. **The test-restore is still outstanding, and until it passes this is an upload, not
-a backup.** That rule has not moved. This pulls §7 step 4 ahead of step 3; README §7 is
+15:55. **The test-restore passed later that day**, files came back out of B2
+sha256-identical (`2026-08-17_first-backup-log.md`), which is what turned the upload into
+a backup. This pulls §7 step 4 ahead of step 3; README §7 is
 amended accordingly.
 
 **Phase 2 (migrate, kill Dropbox):** drain the Mac (rsync over Tailscale or USB once) and

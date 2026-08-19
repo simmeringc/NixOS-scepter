@@ -1,9 +1,11 @@
 # 2026-08-16_media-vault-plan.md: the local media vault
 
-_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 LANDED 2026-08-18. M4 is
-next and is the whole remaining job.** The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted
+_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 LANDED 2026-08-18. M4
+STARTED 2026-08-18 20:25: the first upload is running**, ~5 MB/s measured, on pace to land
+around 08-21. The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted
 at `/mnt/hdd-1`, unlocking itself from a sops keyfile, and now holds **151,841 files and
-1.30 TiB**, all verified against the source. It is **not backed up**: the only two copies
+1.30 TiB**, all verified against the source. Until the upload finishes **and a restore
+test passes**, it is still not backed up: the only two complete copies
 are this disk and the T7, in the same room. Full account of the migration, including three
 places these documents would have misled the next reader, in
 `2026-08-18_t7-migration-log.md`. Amends the Tier 2 direction in
@@ -395,13 +397,16 @@ entry rather than two identically-labelled ones.
 `smartd` did **not** ship with it. It watches every disk in the machine rather than this
 one, so it belongs to the storage-health plan's S0, and it is still not enabled.
 
-**The two-reboot verification has not happened.** It was replaced by a structural argument,
-because the operator cannot unplug an internal SATA disk without opening the case:
+**The disk-present half of the reboot verification landed 2026-08-18:** a clean boot
+(5.06s userspace, zero failed units), the automount armed at login, and the first access
+two minutes later triggered `systemd-cryptsetup@hdd1` to unlock from the sops keyfile and
+mount, exactly the deferred-until-touched behaviour the design wanted. The disk-absent
+half remains a structural argument, because the operator cannot unplug an internal SATA
+disk without opening the case:
 `vault.mount` has an empty `RequiredBy` and `WantedBy`, `systemd-cryptsetup@hdd1.service` is
 not pulled in by `cryptsetup.target`, and `local-fs.target` lists only the automount, under
 `Wants` rather than `Requires`. Nothing on the boot path touches the disk, so an absent one
-cannot hang or fail boot. That is stronger evidence than one successful reboot, but it is
-evidence about what systemd *will* do; the reboot itself is still owed.
+cannot hang or fail boot.
 
 **M3 (fill) — LANDED 2026-08-18.** 151,841 files and 1.30 TiB on the disk, 114,554 files
 and 131 GiB to `/home`, every directory verified by file count and byte total against the
@@ -449,12 +454,22 @@ disk that also holds the nix store and 36 GB of Steam.
 **Copy, do not move.** The T7 stays intact until M4 has succeeded, because until then it is
 the only second copy of that 1.54 TB.
 
-**M4 (copy it offsite):** the 08-08 Phase 0 credentials landed 2026-08-17, so the bucket and
-its key already exist and this phase now waits on nothing but the disk. Set
+**M4 (copy it offsite) — STARTED 2026-08-18.** The B2 daily cap was raised to $10 first,
+`hdd1Path` was set to `/mnt/hdd-1` (`7b2117a`), and the one option did prove to be the
+entire wiring: the switch started `restic-backups-hdd1.timer` and `restic-verify-hdd1.timer`
+and decrypted the `restic/b2-env-hdd1` secret. The unit was started by hand at 20:25; the
+pre-start created repository `c038984a76` in the bucket and the first upload is running at
+a measured ~5 MB/s, on pace for roughly three days. Interruptions are cheap: the daily
+03:30 timer no-ops while this run holds the lock, and a restarted run skips chunks the
+repo already has. What remains of this phase: **restore-test one file out of the repo**
+when the upload lands. Same rule as Tier 1: it is not a backup until a
+restore has succeeded.
+
+The original phase text follows.
+Set
 `my.services.restic.hdd1Path` to the mount, which is the entire wiring — the job, its
 timer and its verify timer all follow from that one option. Run the first upload, then
-**restore-test one file out of the repo**. Same rule as Tier 1: it is not a backup until a
-restore has succeeded.
+restore-test one file out of the repo.
 
 Check one thing explicitly at M4, because it is the failure that would not announce itself:
 confirm `systemctl cat restic-backups-hdd1.service` contains **no `forget`**. An empty
@@ -462,6 +477,11 @@ confirm `systemctl cat restic-backups-hdd1.service` contains **no `forget`**. An
 rather than trust the option. That check got more important on 2026-08-17, not less: with
 both buckets on the same 90-day lifecycle rule, this is one of only two things keeping the
 archive append-only, rather than one of three.
+
+**Checked 2026-08-18, before the first run: clean.** No `forget` or `prune` anywhere in
+the built unit, its pre-start, or its post-stop — and the ssd1 unit's own
+`restic forget --prune` line was read alongside as the positive control proving the check
+would have seen one.
 
 Budget the first upload properly. `ssd1` moved 88 GB at a steady 5.2 MB/s, so roughly
 1.1 TB of library is on the order of **two and a half days** of continuous upload. Raise the
