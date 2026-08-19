@@ -1107,6 +1107,10 @@ cmd_barstate() {
     | ((.usage // []) | map(select(.fstype != "vfat"))) as $fs
     | ((.repos.list // []) | map(select(.scheduled))) as $jobs
     | (.vault // {}) as $v
+    # Bound HERE, while . is still the root: past the first `add as`, . is the bad-array
+    # and a bare .keys there indexes an array and kills the whole program. Everything
+    # after the bindings must use $vars only.
+    | ((.keys.list // []) | map(select(.present == false)) | length) as $missing_keys
 
     # bad: something is failing right now.
     | [
@@ -1132,7 +1136,7 @@ cmd_barstate() {
         # writes null for a file it could not see, and null must never grade. Same rule
         # and same severity as Store.health("keys"), so the bar and the wordmark dot
         # cannot disagree about the same file.
-        ((.keys.list // []) | map(select(.present == false)) | length)
+        $missing_keys
       ] | add as $warn
 
     | {
