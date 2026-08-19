@@ -1,5 +1,5 @@
 # Disk Manager: collectors and actions. The brain behind the app
-# (subsystems/app-design/quickshell/style-guide.md: the CLI owns everything, the GUI is
+# (subsystems/app-design/quickshell/2026-08-17_style-guide.md: the CLI owns everything, the GUI is
 # a face). Composed by disk-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
 #
@@ -108,7 +108,7 @@ is_root() { [ "$(id -u)" -eq 0 ]; }
 
 # ----------------------------------------------------------------- collectors ---------
 #
-# Each collector below is INDEPENDENTLY FAILSAFE (style-guide.md). It can never emit
+# Each collector below is INDEPENDENTLY FAILSAFE (2026-08-17_style-guide.md). It can never emit
 # invalid JSON, because one empty collector would take the whole snapshot down with it, and
 # it degrades into a field that says exactly what is missing rather than into a plausible
 # default. A missing SMART section must read as "not collected", never as "this disk is
@@ -554,7 +554,7 @@ cmd_collect() {
 # its scrub history missing. The earlier version of this returned a hardcoded stub with
 # `configured: false`, which made the Vault page announce that no encrypted disk existed
 # during the two minutes between boot and the first collection. That is not a degraded
-# answer, it is a wrong one, and it is exactly the failure mode style-guide.md is about:
+# answer, it is a wrong one, and it is exactly the failure mode 2026-08-17_style-guide.md is about:
 # a missing section must say what is missing and never render as a plausible default.
 #
 # Costs a handful of forks, and only on the path where no file exists yet.
@@ -638,7 +638,7 @@ cmd_overview() {
 
   json="$(overlay_live "$(health_json)")"
 
-  # Partial refresh (style-guide.md): the app merges what comes back rather than
+  # Partial refresh (2026-08-17_style-guide.md): the app merges what comes back rather than
   # replacing its snapshot, so emitting a subset here is what lets a fast tick avoid paying
   # for the slow sections.
   if [ -n "$only" ]; then
@@ -945,7 +945,7 @@ EOF
 # button that does nothing is worse than no button."
 #
 # Answered the second way. Every action below is invoked from the app through
-# a terminal (a style-guide.md action shape), so it asks for a password in a window the operator
+# a terminal (a 2026-08-17_style-guide.md action shape), so it asks for a password in a window the operator
 # is looking at, prints what it did, and can never fail silently. A polkit rule would have
 # been a new standing privilege on this machine - one that lets any process in the session
 # start a system unit without a prompt - bought to save one password entry on something used
@@ -1084,7 +1084,7 @@ cmd_smart() {
 # would mean parsing several kilobytes of JSON in the shell process every tick to render one
 # icon.
 #
-# The grading follows style-guide.md's health semantics and is deliberately conservative. NEVER A FALSE GREEN: a
+# The grading follows 2026-08-17_style-guide.md's health semantics and is deliberately conservative. NEVER A FALSE GREEN: a
 # collector that has never run is "off", not "ok", and a filesystem that has never been
 # scrubbed reports as unscrubbed rather than as zero errors. Green here has to mean
 # something was actually checked.

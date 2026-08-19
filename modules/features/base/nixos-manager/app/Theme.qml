@@ -5,11 +5,11 @@
 // invisible.
 //
 // This file is a deliberate near-copy of Airlock's Theme.qml. Per
-// subsystems/app-design/quickshell/style-guide.md the two applications share a vocabulary and
+// subsystems/app-design/quickshell/2026-08-17_style-guide.md the two applications share a vocabulary and
 // not a library: token names and the scale MUST NOT diverge, because that is what makes the
 // two windows read as one system, but neither app may import from the other.
 //
-// No opening brace appears above the pragma below. See style-guide.md.
+// No opening brace appears above the pragma below. See 2026-08-17_style-guide.md.
 pragma Singleton
 import QtQuick
 import Quickshell

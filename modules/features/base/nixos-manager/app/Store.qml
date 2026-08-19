@@ -1,5 +1,5 @@
 // NixOS Manager data store: the single owner of everything the app knows. The app
-// is a face, not a brain (style-guide.md): every property below is a read of
+// is a face, not a brain (2026-08-17_style-guide.md): every property below is a read of
 // `nixos-manager <cmd> --json` and every action spawns the same command a terminal user
 // would type, with every gate enforced by the CLI in the terminal it opens.
 //
@@ -14,7 +14,7 @@
 //   generations --sizes                         3.1s, so it is fired ONCE, on demand,
 //                                               after the cheap list is already on screen
 //
-// No opening brace above the pragma. See style-guide.md.
+// No opening brace above the pragma. See 2026-08-17_style-guide.md.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -241,7 +241,7 @@ Singleton {
 
   // ---- health -------------------------------------------------------------------------
 
-  // Conservative, same semantics as the other app (style-guide.md): warn means the
+  // Conservative, same semantics as the other app (2026-08-17_style-guide.md): warn means the
   // surface wants a decision eventually, bad means something is failing now, off means no
   // data yet. Never a false green.
   function health(key) {

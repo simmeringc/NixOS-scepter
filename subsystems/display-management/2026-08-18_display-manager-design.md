@@ -7,7 +7,7 @@ proven and what is not is recorded per feature in the sections below._
 The fifth Quickshell application, and the subsystem for the concern it owns: the outputs.
 What panels exist, where they sit in the layout, what they show (color, brightness), and
 who else is watching them (streams). Built to the house style in
-`subsystems/app-design/quickshell/style-guide.md`; this document records what is specific
+`subsystems/app-design/quickshell/2026-08-17_style-guide.md`; this document records what is specific
 to this application, not what the guide already says.
 
 ## 1. Why this exists

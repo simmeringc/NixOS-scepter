@@ -1,6 +1,6 @@
 // The Disk Manager app: one window over every disk in this machine and the copies of them
 // that live elsewhere. Layout is the house shape
-// (subsystems/app-design/quickshell/style-guide.md): sidebar of pages with live health
+// (subsystems/app-design/quickshell/2026-08-17_style-guide.md): sidebar of pages with live health
 // dots, content area loading one page per surface, modal layer above both.
 //
 // All data arrives through Store (`disk-manager <cmd> --json`); all actions leave through
@@ -303,7 +303,7 @@ ShellRoot {
               }
             }
 
-            // A Loader that fails is silent unless you make it loud (style-guide.md).
+            // A Loader that fails is silent unless you make it loud (2026-08-17_style-guide.md).
             // The status handler is the difference between "that page is blank, odd" and a
             // red banner naming the file.
             Loader {

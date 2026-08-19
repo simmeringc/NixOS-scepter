@@ -8,7 +8,7 @@
 // folder. Finding a file in a directory tree is a solved problem on this machine and a
 // worse version of it is not worth writing.
 //
-// LISTVIEW, NOT REPEATER (style-guide.md). A Repeater instantiates every delegate, so a
+// LISTVIEW, NOT REPEATER (2026-08-17_style-guide.md). A Repeater instantiates every delegate, so a
 // repository with hundreds of snapshots would mean hundreds of live QML objects with their
 // own bindings before the window could paint. Laid out with anchors - header on top, list
 // filling the rest - rather than nesting a scrolling view inside a scrolling view.
@@ -223,7 +223,7 @@ Item {
       }
 
       // Per-row actions on hover, not on every row. Three buttons times three hundred rows
-      // is not a table, it is a wall (style-guide.md).
+      // is not a table, it is a wall (2026-08-17_style-guide.md).
       Row {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
@@ -255,7 +255,7 @@ Item {
       }
     }
 
-    // Empty states say what the expected state is (style-guide.md).
+    // Empty states say what the expected state is (2026-08-17_style-guide.md).
     Text {
       anchors.centerIn: parent
       width: parent.width * 0.7

@@ -53,7 +53,7 @@ the coupling.
 ## 3. Surfaces
 
 Five pages. Every one of them started as a CLI subcommand emitting JSON, per the style guide
-(`subsystems/app-design/quickshell/style-guide.md` §1).
+(`subsystems/app-design/quickshell/2026-08-17_style-guide.md` §1).
 
 ### Overview
 

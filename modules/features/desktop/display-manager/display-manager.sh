@@ -1,5 +1,5 @@
 # Display Manager: collectors and actions. The brain behind the app
-# (subsystems/app-design/quickshell/style-guide.md: the CLI owns everything, the GUI is
+# (subsystems/app-design/quickshell/2026-08-17_style-guide.md: the CLI owns everything, the GUI is
 # a face). Composed by display-manager.nix with main.sh (usage + dispatch) appended last,
 # so every cmd_* below is defined by the time its case runs.
 #
@@ -16,7 +16,7 @@
 # i2c group, and Sunshine is a user service with user-owned files. So there is no root
 # collector timer and no /run handoff: every read is live.
 #
-# COST (the LAUREL execve budget, style-guide.md). `overview` without --ddc measures 19
+# COST (the LAUREL execve budget, 2026-08-17_style-guide.md). `overview` without --ddc measures 19
 # execve (strace -f -c, 2026-08-18): one niri call, one wc across every EDID, two
 # systemctl shows, tail+awk over the log plus its jq validation, and one jq per
 # section plus the single merge jq. DDC is the expensive outlier - an I2C transaction measured in hundreds of
@@ -55,7 +55,7 @@ cfg_raw() {
 
 # ----------------------------------------------------------------- collectors ---------
 #
-# Each collector is INDEPENDENTLY FAILSAFE (style-guide.md): it can never emit invalid JSON,
+# Each collector is INDEPENDENTLY FAILSAFE (2026-08-17_style-guide.md): it can never emit invalid JSON,
 # and it degrades into a field naming what is missing, never into a plausible default.
 # "niri did not answer" must never render as "this machine has no displays".
 
@@ -229,7 +229,7 @@ collect_streaming() {
   # Every free-text field is escaped before it lands in the JSON (a log line owns its
   # content, including quotes and backslashes), and the result is still validated
   # below: this JSON is hand-built, and an invalid session object must degrade to
-  # null rather than take the whole snapshot down with it (style-guide.md).
+  # null rather than take the whole snapshot down with it (2026-08-17_style-guide.md).
   local sess='null'
   if [ -r "$SUNSHINE_LOG" ]; then
     sess="$(tail -n 1200 "$SUNSHINE_LOG" | awk '
@@ -328,7 +328,7 @@ _section_cmd() {
   esac
 }
 
-# One small object for the bar capsule, cheap by constitution (style-guide.md: a bar widget
+# One small object for the bar capsule, cheap by constitution (2026-08-17_style-guide.md: a bar widget
 # needs one glyph, not a snapshot): no DDC, no drm walk, and the phase precomputed so
 # the widget carries no policy. Phases, in rank order:
 #   bad       sunshine failed, or capture errors in the current session
@@ -467,7 +467,7 @@ cmd_color_mode() {
 # flipping to the mirror also re-parks DP-2 since no prep command will. Asks first -
 # this restarts Sunshine and drops any live session - and the DP-2 direction is gated
 # on the connector actually carrying its real mode, because the gate has to live HERE
-# (the CLI-first rule, style-guide.md), not only behind the app's disabled button: flipping to a fallback DP-2
+# (the CLI-first rule, 2026-08-17_style-guide.md), not only behind the app's disabled button: flipping to a fallback DP-2
 # ships a 512x384-logical smear, seen live.
 cmd_stream_output() {
   local target="" yes=false

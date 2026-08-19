@@ -618,8 +618,8 @@ why it exists, and what they must not break, without reading the whole tree.
 **The naming rules are global and live in `~/.claude/CLAUDE.md`** (source:
 `modules/features/ai/claude/CLAUDE.md`), because they are not specific to this repo.
 In short: lowercase kebab-case for everything; ISO `YYYY-MM-DD` dates leading the
-filename (`subsystems/recovery/2026-08-15_niri-session-restore.md`); a date only on files that record a
-moment, never on files meant to stay true. Read that file for the rule and its
+filename (`subsystems/recovery/2026-08-15_niri-session-restore.md`); a date on files that
+record a moment, never on files meant to stay true. Read that file for the rule and its
 exceptions. What follows is what this repo adds.
 
 **A leading `_` marks a non-module living inside `modules/`.** import-tree skips
@@ -638,13 +638,13 @@ spec in `skills/report-context/SKILL.md`, which is another organization's conven
 
 **Everything under `subsystems/` and `backlog/` carries a leading ISO date**: the date the
 file was first written, set once and never changed, however long it is amended afterward.
-Runbooks and roadmaps included; wearing its age is part of what makes a record a record,
-and an edited-in-place file simply keeps its original date while its content stays true.
-The one deliberate exception is `app-design/quickshell/style-guide.md`, which is binding
-house style rather than a record and reads as current the way this README does. Interface
-names (`README.md`, `SUMMARY.md`, `NOTES.md` inside a dated run directory) follow the
-global ALLCAPS rule and take no date of their own. Modules and this README are undated:
-they are edited to match reality, so a date would start lying on the first touch. The two
+Runbooks, roadmaps and the style guide included, with no exceptions; wearing its age is
+part of what makes a record a record, and an edited-in-place file simply keeps its
+original date while its content stays true. The only undated names are the ALLCAPS
+interface files, which are not documents of this rule's kind: tools read and write them by
+exact name (Airlock writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
+Modules and this README are undated: they are edited to match reality, so a date would
+start lying on the first touch. The two
 dated run directories are
 `subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
 both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the

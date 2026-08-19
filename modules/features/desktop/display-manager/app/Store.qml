@@ -129,7 +129,7 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  // Follower revival is CAPPED (style-guide.md: bound every retry). If udevadm cannot
+  // Follower revival is CAPPED (2026-08-17_style-guide.md: bound every retry). If udevadm cannot
   // listen on this machine, an unconditional revive would respawn it every tick
   // forever - the exact unbounded-execve shape Disk Manager's bar capsule was caught
   // in. A healthy follower stays running and never spends the budget; one that dies
@@ -212,7 +212,7 @@ Singleton {
   }
 
   // The plug-day switch runs in a terminal so the CLI's own confirmation asks again
-  // (style-guide.md: the app never enforces).
+  // (2026-08-17_style-guide.md: the app never enforces).
   function streamOutput(target) {
     term("display-manager stream-output " + target);
   }

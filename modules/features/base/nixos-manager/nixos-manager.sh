@@ -1,5 +1,5 @@
 # NixOS Manager: collectors and actions. The brain behind the app
-# (subsystems/app-design/quickshell/style-guide.md: the CLI owns everything, the GUI is a
+# (subsystems/app-design/quickshell/2026-08-17_style-guide.md: the CLI owns everything, the GUI is a
 # face). Composed by nixos-manager.nix with main.sh (usage + dispatch) appended last, so
 # every cmd_* below is defined by the time its case runs.
 #
@@ -455,7 +455,7 @@ cmd_diff() {
 
 # Both of these need root and both change what the machine boots into, so both confirm.
 # The app routes them through a terminal rather than running them itself, for exactly
-# this reason (style-guide.md).
+# this reason (2026-08-17_style-guide.md).
 switch_to() {
   local n="$1" mode="$2" verb="$3"
   local link
@@ -557,7 +557,7 @@ cmd_tree() {
 
 # ----------------------------------------------------------------- gui ----------------
 
-# Idempotent, for the style-guide.md reason: closing the window must end the
+# Idempotent, for the 2026-08-17_style-guide.md reason: closing the window must end the
 # process, and the running check must use Quickshell's own registry rather than pgrep,
 # which matches the shell running the check and makes the app look permanently open.
 # One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:

@@ -1,8 +1,8 @@
-# Quickshell app design
+# 2026-08-17_style-guide.md: Quickshell app design
 
-How the homegrown desktop applications in this repo are built. Undated on purpose: this
-file is edited to match reality rather than superseded, per the dating rule in
-`~/.claude/CLAUDE.md`.
+How the homegrown desktop applications in this repo are built. Dated by when it was first
+written, like everything under `subsystems/`, and edited in place to stay binding on all
+the applications it names.
 
 **Named for Quickshell rather than for QML or Qt, deliberately.** Roughly half of what
 follows is Quickshell's behavior and not the language's: `ShellRoot` and `FloatingWindow`

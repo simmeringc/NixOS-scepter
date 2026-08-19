@@ -32,9 +32,10 @@ it; the staged build order lives in `backlog/2026-08-19_staged-rollout.md` with 
 holding only the never-enable-speculatively rule.
 
 **S5. Everything under `subsystems/` and `backlog/` is dated** by first writing, never
-rewritten, the style guide alone excepted; five files were renamed to comply and every
-reference followed. Interface names (`README.md`, `SUMMARY.md`, `NOTES.md` in a dated run
-directory) stay undated.
+rewritten, with no exceptions: six files were renamed to comply (the style guide's
+exception was granted and then withdrawn the same day) and every reference followed, and
+the pre-commit hook now checks the names. The only undated files are the ALLCAPS
+interface names, which tools read and write by exact name.
 
 **S6. Module comments carry constraints, not chronicles.** The 121 lines of dated
 narrative are rewritten as present-tense rules: the second-dictation-daemon design is

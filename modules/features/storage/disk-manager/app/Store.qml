@@ -1,5 +1,5 @@
 // Disk Manager data store: the single owner of everything the app knows. The app is a
-// face, not a brain (style-guide.md): every property below is a read of
+// face, not a brain (2026-08-17_style-guide.md): every property below is a read of
 // `disk-manager <cmd> --json` and every action spawns the same command a terminal user
 // would type, with every gate enforced by the CLI in the terminal it opens.
 //
@@ -15,9 +15,9 @@
 //
 // The one rule that ties them together: the app NEVER hides the age of what it is showing.
 // A SMART verdict from a collector that last ran forty minutes ago is labelled as such, and
-// the sidebar says when the last read happened. See style-guide.md's watchdog note.
+// the sidebar says when the last read happened. See 2026-08-17_style-guide.md's watchdog note.
 //
-// No opening brace above the pragma. See style-guide.md.
+// No opening brace above the pragma. See 2026-08-17_style-guide.md.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -61,7 +61,7 @@ Singleton {
   }
 
   // Merge into a NEW object and reassign. Mutating a var in place does not re-evaluate
-  // bindings (style-guide.md), and a partial `--only` read that replaced the snapshot
+  // bindings (2026-08-17_style-guide.md), and a partial `--only` read that replaced the snapshot
   // would blank every page it did not cover for a frame.
   function merge(fresh) {
     var next = {};
@@ -131,7 +131,7 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  // The watchdog style-guide.md asks for. A collector wedged on a disk that will not
+  // The watchdog 2026-08-17_style-guide.md asks for. A collector wedged on a disk that will not
   // answer freezes this window silently otherwise, because every refresh path guards on
   // `running` and a stuck process never clears it.
   readonly property bool stalled: lastRefresh > 0 && (Date.now() - lastRefresh) > 300000
@@ -375,7 +375,7 @@ Singleton {
 
   // ---- health -------------------------------------------------------------------------
   //
-  // Conservative, same semantics as the sibling applications (style-guide.md). NEVER A
+  // Conservative, same semantics as the sibling applications (2026-08-17_style-guide.md). NEVER A
   // FALSE GREEN: a surface with no data is "off", not "ok", because green has to mean
   // something was actually checked. Every "off" branch below is a real state this machine
   // has been in, not defensive padding.

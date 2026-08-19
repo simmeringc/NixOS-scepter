@@ -44,7 +44,15 @@ if git grep --cached -nIE "§[0-9]" -- 'modules/' ; then
   fail "a staged module cites a section coordinate; state the claim, point at the file"
 fi
 
-# --- Gate 1d: README line cap -------------------------------------------------------
+# --- Gate 1d: every document under subsystems/ and backlog/ carries a date ----------
+# The only undated names allowed are the ALLCAPS interface files, which tools read and
+# write by exact name.
+UNDATED=$(find subsystems backlog -name '*.md' \
+  | grep -vE '/[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-z0-9-]+\.md$' \
+  | grep -vE '/[A-Z]+\.md$' | head -3 || true)
+[ -z "$UNDATED" ] || fail "undated document(s) under subsystems/ or backlog/: $UNDATED"
+
+# --- Gate 1e: README line cap -------------------------------------------------------
 LONG=$(awk 'BEGIN{f=0} /^```/{f=!f} !f && length($0)>120 {print NR}' README.md | head -3)
 [ -z "$LONG" ] || fail "README.md exceeds the 120-character cap at line(s): $LONG"
 
