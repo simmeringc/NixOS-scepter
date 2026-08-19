@@ -30,6 +30,8 @@
 #      api.noctalia.dev/geolocate every 30 minutes and assign the IP-derived city back over
 #      the declared one. Pinning it is what makes these coordinates authoritative rather than
 #      a default that a UI toggle can retire.
+#   4. The temperature unit rides the same merges, from my.desktop.location.units, so the bar
+#      and the Mousam app (weather/mousam.nix) cannot report one place in two systems.
 #
 # What still leaves the machine, with weather enabled: a forecast request to
 # api.open-meteo.com every 30 minutes carrying the coordinates below. That is not a lookup
@@ -43,44 +45,16 @@
 # Leaving latitude and longitude empty is supported and means the old behavior: the city name
 # is geocoded once, over the network, and cached.
 #
-# The rest of Noctalia's `location` settings block is unrelated preference state (temperature
-# unit, calendar layout, weather toggles) and stays app-managed.
+# The rest of Noctalia's `location` settings block is unrelated preference state (calendar
+# layout, weather toggles) and stays app-managed.
 #
-# The repo wins on every login: set the city here, not in Noctalia's Settings > Region panel,
+# The value itself lives in my.desktop.location (desktop/location.nix), not here: the Mousam
+# weather app reads the same option, so it is no longer Noctalia's to own.
+#
+# The repo wins on every login: set the city there, not in Noctalia's Settings > Region panel,
 # because a UI change is reasserted at the next login. Gated on the niri desktop; the osConfig
 # reads use `or` defaults for the standalone Home Manager path.
 {
-  flake.modules.nixos.desktop =
-    { lib, ... }:
-    {
-      # Declared here rather than in the desktop-neutral options.nix for the same reason as
-      # my.desktop.niri.colorScheme (niri.nix): only the Noctalia session consumes it.
-      options.my.desktop.niri.location = {
-        city = lib.mkOption {
-          type = lib.types.str;
-          default = "";
-          example = "Boulder, Colorado";
-          description = "City Noctalia labels the weather with, pushed over IPC on each niri login. Empty leaves Noctalia's location untouched.";
-        };
-
-        # Free text rather than a float: Noctalia stores these as strings, and a Nix float
-        # would arrive with its own formatting. Both must be set for the cache seed to happen.
-        latitude = lib.mkOption {
-          type = lib.types.str;
-          default = "";
-          example = "40.015";
-          description = "Latitude seeded into Noctalia's location cache, in decimal degrees, so the city name is never geocoded over the network. Empty falls back to geocoding.";
-        };
-
-        longitude = lib.mkOption {
-          type = lib.types.str;
-          default = "";
-          example = "-105.271";
-          description = "Longitude seeded into Noctalia's location cache, in decimal degrees, negative for west. Empty falls back to geocoding.";
-        };
-      };
-    };
-
   flake.modules.homeManager.niri =
     {
       osConfig,
@@ -90,10 +64,14 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
-      city = osConfig.my.desktop.niri.location.city or "";
-      latitude = osConfig.my.desktop.niri.location.latitude or "";
-      longitude = osConfig.my.desktop.niri.location.longitude or "";
+      location = osConfig.my.desktop.location or { };
+      city = location.city or "";
+      latitude = location.latitude or "";
+      longitude = location.longitude or "";
       coordinatesDeclared = latitude != "" && longitude != "";
+      # Noctalia's own key is a boolean, so the shared enum is translated here rather than
+      # leaking Noctalia's vocabulary into the option (concern 4).
+      fahrenheit = if (location.units or "metric") == "imperial" then "true" else "false";
 
       # Concern 1: put the coordinates in the cache before the shell reads it. Idempotent on
       # the NAME and on the coordinates being present, deliberately not on their values:
@@ -135,9 +113,12 @@
           # writes it, and the post-start unit sets the city over IPC.
           if [ -f "$settings" ]; then
             if [ "$(jq -r '.location.name // ""' "$settings" 2>/dev/null)" != "${city}" ] \
-              || [ "$(jq -r '.location.autoLocate // false' "$settings" 2>/dev/null)" != "false" ]; then
+              || [ "$(jq -r '.location.autoLocate // false' "$settings" 2>/dev/null)" != "false" ] \
+              || [ "$(jq -r '.location.useFahrenheit // false' "$settings" 2>/dev/null)" != "${fahrenheit}" ]; then
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq --arg name "${city}" '.location.name = $name | .location.autoLocate = false' "$settings" > "$tmp" 2>/dev/null; then
+              if jq --arg name "${city}" '.location.name = $name
+                   | .location.autoLocate = false
+                   | .location.useFahrenheit = ${fahrenheit}' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
               else
                 rm -f "$tmp"
@@ -159,18 +140,21 @@
         text = ''
           settings="$HOME/.config/noctalia/settings.json"
 
-          # Auto-locate off (concern 3). Same idempotent merge shape as noctalia-set-nightlight:
-          # wait up to 30s for Noctalia to create the file, stop early when it is already off,
-          # temp-file rename for atomicity, give up quietly if the file never appears. Noctalia
-          # watches settings.json and reloads, so this applies live. Done before the city is
-          # pushed, so the timer that could overwrite the city is stopped first.
+          # Auto-locate off and the temperature unit (concerns 3 and 4). Same idempotent merge
+          # shape as noctalia-set-nightlight: wait up to 30s for Noctalia to create the file,
+          # stop early when it is already correct, temp-file rename for atomicity, give up
+          # quietly if the file never appears. Noctalia watches settings.json and reloads, so
+          # this applies live. Done before the city is pushed, so the timer that could
+          # overwrite the city is stopped first.
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              if [ "$(jq -r '.location.autoLocate // false' "$settings" 2>/dev/null)" = "false" ]; then
+              if [ "$(jq -r '.location.autoLocate // false' "$settings" 2>/dev/null)" = "false" ] \
+                && [ "$(jq -r '.location.useFahrenheit // false' "$settings" 2>/dev/null)" = "${fahrenheit}" ]; then
                 break
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '.location.autoLocate = false' "$settings" > "$tmp" 2>/dev/null; then
+              if jq '.location.autoLocate = false
+                   | .location.useFahrenheit = ${fahrenheit}' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 break
               fi
@@ -203,7 +187,7 @@
           # wallpaper, color-scheme, night-light, dock, and clock syncs.
           noctalia-location = {
             Unit = {
-              Description = "Sync Noctalia location to my.desktop.niri.location (niri session)";
+              Description = "Sync Noctalia location to my.desktop.location (niri session)";
               PartOf = [ "noctalia-shell.service" ];
               After = [ "noctalia-shell.service" ];
               Requires = [ "noctalia-shell.service" ];

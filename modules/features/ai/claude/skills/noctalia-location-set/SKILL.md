@@ -9,17 +9,16 @@ user-invocable: true
 The user names a place; you change every declared thing that follows from it, in the repo,
 and apply it in the one order that does not trigger a location lookup.
 
-Four surfaces, two files:
+Everything is declared, in two files:
 
 | What | Where | Effect |
 |---|---|---|
-| City, latitude, longitude | `modules/hosts/nixos.nix` (`my.desktop.niri.location`) | Noctalia's weather card and its forecast coordinates |
+| City, latitude, longitude, units | `modules/hosts/nixos.nix` (`my.desktop.location`) | Noctalia's weather card, its forecast coordinates and its temperature unit, plus Mousam's city and unit system |
 | Time zone | `modules/features/base/locale.nix` (`time.timeZone`) | every clock: bar, lock screen, calendar, shell |
-| Weather units, 12/24h | Noctalia's own settings, app-managed | flag them, see step 5 |
-| Mousam's location | Mousam's own settings, app-managed | the weather app keeps forecasting the old city; see step 5 |
 
-The module behind the first row is `modules/features/desktop/niri/noctalia-location.nix`.
-Read its header before changing how any of this works; the ordering rules below come from it.
+The option is declared in `modules/features/desktop/location.nix`; its two consumers are
+`desktop/niri/noctalia-location.nix` and `weather/mousam.nix`. Read the first consumer's header
+before changing how any of this works; the ordering rules below come from it.
 
 ## The rule that shapes everything: nothing may ask where we are
 
@@ -58,16 +57,19 @@ Prefer the city center the geocoder returns over a home address.
 In `modules/hosts/nixos.nix`, the whole attribute set:
 
 ```nix
-my.desktop.niri.location = {
-  city      = "Boulder, Colorado";   # the label the weather card carries
+my.desktop.location = {
+  city      = "Boulder, Colorado";   # the label both weather surfaces carry
   latitude  = "40.015";
   longitude = "-105.271";
+  units     = "imperial";            # or "metric"; ask only when the country changes
 };
 ```
 
-Strings, not floats. `city` is free text and only ever a label, so write it the way the user
-says it. In `modules/features/base/locale.nix`, set `time.timeZone` to the IANA name from step
-1, verified against `timedatectl list-timezones`.
+Strings, not floats, and no trailing zero on a coordinate: Mousam matches its selected city
+against Python's repr of the parsed number, so `-105.2710` silently fails that match and the
+app falls back to UTC for the city's local time. `city` is free text and only ever a label, so
+write it the way the user says it. In `modules/features/base/locale.nix`, set `time.timeZone`
+to the IANA name from step 1, verified against `timedatectl list-timezones`.
 
 Leave `i18n.*` alone. Those are language and formatting, not location, and a move inside one
 country never touches them. Crossing into a different language region is a separate decision:
@@ -98,39 +100,36 @@ journalctl --user -u noctalia-shell --since "5 minutes ago" | grep -i geocod
 # what the shell actually believes
 noctalia-shell ipc call location get
 jq -c '{name,latitude,longitude}' ~/.cache/noctalia/location.json
-jq -c '.location | {name, autoLocate}' ~/.config/noctalia/settings.json
+jq -c '.location | {name, autoLocate, useFahrenheit}' ~/.config/noctalia/settings.json
+# the weather app
+dconf read /io/github/amit9838/mousam/added-cities
+dconf read /io/github/amit9838/mousam/selected-city
+dconf read /io/github/amit9838/mousam/unit
 # the clock
 timedatectl | grep "Time zone"
 ```
 
 Expected: no `Geocoded` line, one `Coordinates ready`, the cache carrying the declared
-coordinates (or the grid point the forecast service served, which is also correct), and
-`autoLocate: false`. A `Geocoded` line means the order in step 3 was not followed.
+coordinates (or the grid point the forecast service served, which is also correct),
+`autoLocate: false`, and the dconf keys naming the new city. A `Geocoded` line means the order
+in step 3 was not followed. `selected-city` must equal the two coordinates joined by a comma,
+or Mousam shows the city's local time in UTC.
 
 The weather card refreshes on its own within 30 minutes of the restart; open the calendar
 panel to confirm it names the new city. Do not add a lookup to hurry it.
 
-## Step 5 - what location implies but does not set
+## Step 5 - the one thing location does not set
 
-None of these is declared. The first two are one toggle each in Noctalia's
-Settings > Region:
+**12 vs 24 hour** in Noctalia (`location.use12hourFormat`, lock screen and calendar only) is
+app-managed and stays that way: it is a preference, not a fact about where the machine is, and
+moving house is no reason to change it. The *bar* clock is separate again and declared in
+`desktop/niri/noctalia-clock.nix`; change that one there, in the repo, never in the UI.
 
-- **Temperature unit** (`location.useFahrenheit`). Ask when the country changes across the
-  US border; do not assume a US expat wants Celsius.
-- **12 vs 24 hour** (`location.use12hourFormat`, lock screen and calendar only). The *bar*
-  clock is separate and declared in `desktop/niri/noctalia-clock.nix`; change that one there,
-  in the repo, never in the UI.
-- **Mousam's location**, if the host installs it (`features/weather/mousam.nix`). It is a
-  separate app holding a separate copy of the city, so a move leaves it forecasting the old
-  one indefinitely - nothing in step 3 touches it. Open Mousam, add the new city, delete the
-  old. Its search is one Open-Meteo geocoding request, the same one-off lookup of a *place* as
-  step 1; it still never asks where this machine is, so it does not violate the rule above.
-
-If the user wants the two Noctalia toggles pinned in the repo rather than toggled, that is a
-small addition to `noctalia-location.nix` (another key in the same jq merge) - offer it, do not
-build it unasked. Mousam is a deliberate exception: declaring its city would pull the
-coordinates out of the `my.desktop.niri.*` namespace they sit in today, for a value only one
-app reads (see the header of `features/weather/mousam.nix`). Leave it manual and say so.
+Mousam needs nothing by hand. Its city list and unit system are dconf settings written from
+the same option (`weather/mousam.nix`), reasserted at every activation, so a city typed into
+its settings panel is reverted on the next switch. If the app still shows the old place after
+step 3, the `dconf` write did not happen - check the value directly (step 4) rather than
+fixing it in the GUI.
 
 ## Gotchas
 

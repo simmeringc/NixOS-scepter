@@ -1,7 +1,8 @@
 # 2026-08-19_weather-surfaces.md: what this machine knows about the sky
 
-_Snapshot: 2026-08-19. Status: **the bar card is LIVE; Mousam is COMMITTED, NOT SWITCHED**
-(`49ebc7d`). Subjects: `modules/features/desktop/niri/noctalia-location.nix`,
+_Snapshot: 2026-08-19. Status: **the bar card is LIVE; Mousam and the shared location option
+are COMMITTED, NOT SWITCHED**. Subjects: `modules/features/desktop/location.nix`,
+`modules/features/desktop/niri/noctalia-location.nix`,
 `modules/features/weather/mousam.nix`, and the `noctalia-location-set` skill under
 `modules/features/ai/claude/skills/`. The coordinates themselves are host facts and live in
 `modules/hosts/nixos.nix`._
@@ -61,34 +62,35 @@ it does not go in.
 
 | Surface | Where it is configured | Declarative? |
 |---|---|---|
-| Noctalia bar / calendar weather card | `my.desktop.niri.location` in `modules/hosts/nixos.nix` | yes |
-| Mousam's city and units | Mousam's own settings | no, deliberately |
-| Temperature unit, 12/24h in Noctalia | Noctalia Settings > Region | no, not yet |
+| Noctalia bar / calendar weather card | `my.desktop.location` in `modules/hosts/nixos.nix` | yes |
+| Mousam's city and unit system | the same option, applied as dconf settings | yes |
+| Temperature unit, both surfaces | `my.desktop.location.units` | yes |
+| 12/24h clock in Noctalia | Noctalia Settings > Region | no, not a location fact |
 
-Moving the machine touches all three plus the system time zone. That procedure is the
-`noctalia-location-set` skill, which carries the ordering rule that keeps step 3 from
-triggering a geocode; it lists Mousam as the surface a move will silently leave behind.
+Moving the machine touches every row plus the system time zone. That procedure is the
+`noctalia-location-set` skill, which carries the ordering rule that keeps the apply step from
+triggering a geocode.
 
-## Why Mousam's location is not declared
+## Why the location moved out of the niri namespace
 
-It is the obvious next step and it is deliberately not taken.
+The coordinates were first declared at `my.desktop.niri.location`, on the stated grounds that
+only the Noctalia session consumed them. Mousam is the second consumer, which made that
+statement false, so the option moved to `my.desktop.location` (`desktop/location.nix`),
+desktop-neutral beside `my.desktop.wallpaper` and read by both. The migration is the cost this
+document predicted; it was paid on request rather than waiting for a third surface.
 
-The coordinates live at `my.desktop.niri.location`, declared inside the niri namespace
-because — as that module's header states — only the Noctalia session consumes them. Wiring a
-second app to the same option makes that statement false and forces the option out to a
-desktop-neutral home, so that a value typed once into a settings panel can be declared. The
-cost is a namespace migration and a second write target in the location skill; the benefit is
-not retyping one city on the day the machine moves.
+`units` came with it. The enum is the shared vocabulary (`metric` / `imperial`); each consumer
+translates it into its own key, because Noctalia stores a `useFahrenheit` boolean and Mousam
+stores the string plus a separate switch for precipitation. One value, so the bar and the app
+cannot report one place in two systems.
 
-Left manual, and the skill says so out loud rather than letting it rot silently. Revisit if a
-third surface ever needs the same coordinates — at three consumers the option genuinely is
-desktop-neutral and should move.
+The time zone deliberately did NOT move. It is `time.timeZone` in `base/locale.nix`, canonical
+for the whole system, and consumers that need a zone string read it from there. Mousam's city
+record carries one, and it is filled from that option rather than from a second copy.
 
 ## Open
 
-- **Not switched.** `mousam` is committed but no rebuild has run, so the app is not on PATH.
-- **Units are undeclared.** `location.useFahrenheit` and `location.use12hourFormat` are
-  app-managed toggles. Pinning them is a small addition to the same jq merge in
-  `noctalia-location.nix`; nobody has asked for it.
+- **Not switched.** Committed but no rebuild has run, so the app is not on PATH and the dconf
+  settings are not applied.
 - **No radar anywhere.** No native Linux application does precipitation radar well;
   `xygrib` is GRIB/marine forecasting and not this. Browser for now.

@@ -218,17 +218,18 @@
         # prior Mocha-with-blue-accent scheme, is still shipped and selectable.)
         my.desktop.niri.colorScheme = "Gunmetal";
 
-        # Where Noctalia thinks this machine is: the weather card in the calendar panel, and
-        # sunrise/sunset if the color scheme is ever put on location scheduling. The
-        # coordinates are declared, not looked up, so no service is ever asked where this
-        # machine is: not the IP geolocator (pinned off) and not the geocoder. These are
-        # Boulder's city center, which is the right precision for a weather grid point.
-        # The city name is only the label the weather card carries.
-        # See desktop/niri/noctalia-location.nix.
-        my.desktop.niri.location = {
+        # Where this machine is, for every consumer: the bar's weather card and the Mousam
+        # weather app both read this one option. The coordinates are declared, not looked up,
+        # so nothing is ever asked where this machine is: not the IP geolocator (pinned off),
+        # not a geocoder, not the app's city search. These are Boulder's city center, which is
+        # the right precision for a weather grid point; the name is only a label.
+        # The time zone is separate and canonical in base/locale.nix.
+        # See desktop/location.nix.
+        my.desktop.location = {
           city = "Boulder, Colorado";
           latitude = "40.015";
           longitude = "-105.271";
+          units = "imperial"; # degrees F, miles, inches, on every weather surface
         };
 
         # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
@@ -287,6 +288,15 @@
         # travels to another machine. See desktop/niri/noctalia-tray-order/.
         my.desktop.niri.trayOrder.enable = true;
 
+        # Bar glyphs back at their pre-compact size: the compact density shrank every
+        # capsuleHeight-derived icon while the sc- plugin icons stayed fixed 13pt.
+        # See desktop/niri/noctalia-bar-glyphs/.
+        my.desktop.niri.barGlyphs.enable = true;
+
+        # Notification toast aligned to the window grid: card top on the focused
+        # window's top line, side edge on the window gutter (16, niri's layout gap).
+        # See desktop/niri/noctalia-toast-align/.
+        my.desktop.niri.toastAlign.enable = true;
 
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.

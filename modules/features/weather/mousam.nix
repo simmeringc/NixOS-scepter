@@ -11,10 +11,17 @@
 # gnome-weather reads Met.no, and two models over one coordinate disagree by a degree or two
 # constantly, so the app and the bar would contradict each other all day.
 #
-# Package only. Its location and units stay app-managed: they are typed once
-# into a settings panel, and declaring them would drag the coordinates out of the niri
-# namespace they currently sit in for a value nothing else reads. The location skill flags it
-# as a manual surface instead (ai/claude/skills/noctalia-location-set/SKILL.md, step 5).
+# The city and the unit system come from my.desktop.location (desktop/location.nix), the same
+# option the bar's weather reads, so the two cannot drift apart. Mousam keeps them in dconf, so
+# they are declared as dconf settings and reasserted at every activation: a change made in the
+# app's own settings panel is reverted on the next switch. Set them in the host.
+#
+# Declaring the city is also what stops the app searching for one. Mousam's city picker
+# geocodes a typed name over the network; a city already in the list is never looked up, so
+# this is the same posture as the Noctalia module, reached a different way.
+#
+# Only those keys. Window geometry, the gradient background and the refresh interval are state
+# the app rewrites as it runs, so they stay its own; this is not a full settings dump.
 #
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
 {
@@ -25,9 +32,45 @@
       pkgs,
       ...
     }:
+    let
+      location = osConfig.my.desktop.location or { };
+      city = location.city or "";
+      latitude = location.latitude or "";
+      longitude = location.longitude or "";
+      imperial = (location.units or "metric") == "imperial";
+
+      # The city record Mousam stores, one stringified JSON object per city in a `as` list.
+      # Hand-built rather than passed through builtins.toJSON because the coordinates must
+      # appear as NUMBERS carrying exactly the digits written in the host: Mousam finds the
+      # selected city's time zone by comparing `selected-city` against Python's repr of these
+      # parsed numbers (CORE_Helpers.get_timezone_from_selected_city), and a mismatch there
+      # falls back to UTC without any error. toJSON would re-format a Nix float and break that
+      # match. The name is the label; only the coordinates are matched against.
+      #
+      # The zone is the system's, read from base/locale.nix rather than duplicated: this app
+      # shows the local time at the selected city, which is this machine's own zone whenever
+      # the declared city is where the machine is.
+      timeZone = osConfig.time.timeZone or "UTC";
+      cityRecord = ''{"name": "${city}", "latitude": ${latitude}, "longitude": ${longitude}, "timezone": "${timeZone}"}'';
+    in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         home.packages = [ pkgs.mousam ];
+
+        # Dropped when the host declares no coordinates, leaving the app's own settings alone.
+        dconf.settings = lib.mkIf (latitude != "" && longitude != "") {
+          "io/github/amit9838/mousam" = {
+            added-cities = [ cityRecord ];
+            # The app's own key for "which of the added cities is showing", formatted the way
+            # it formats it: "latitude,longitude".
+            selected-city = "${latitude},${longitude}";
+            # metric(km, degC) or imperial(mile, degF), the app's own vocabulary.
+            unit = if imperial then "imperial" else "metric";
+            # Precipitation is a separate switch and does not follow `unit`, so imperial would
+            # otherwise report inches of nothing and millimetres of rain.
+            use-inch-for-prec = imperial;
+          };
+        };
       };
     };
 }
