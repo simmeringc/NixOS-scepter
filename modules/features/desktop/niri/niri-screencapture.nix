@@ -1,5 +1,5 @@
 # CleanShot-X-style screenshot / screen-capture stack for the niri session, bound to the Caps
-# (Hyper) key 1-5 in config.kdl. Caps = Ctrl+Alt+Shift+Super (input/caps-hyper.nix), so the
+# (Hyper) key 1-6 in config.kdl. Caps = Ctrl+Alt+Shift+Super (input/caps-hyper.nix), so the
 # binds are Mod+Ctrl+Alt+Shift+<n>.
 #
 # macOS ships one unified app (CleanShot X). Wayland deliberately forbids any single app from
@@ -8,13 +8,15 @@
 # self-contained script, so config.kdl can call them by bare name with no nested-quote escaping in
 # KDL. The keybinds live in config.kdl; this file owns the tools + scripts.
 #
-# The five capture actions (script -> Caps binding -> behavior):
+# The six capture actions (script -> Caps binding -> behavior). Ladder order is by target
+# then destination (2026-08-18): 1-3 pick what, 4-5 open the editor, 6 records.
 #   shot-region-copy  Caps+1  region select -> PNG straight to the clipboard, no editor.
 #   shot-ocr          Caps+2  region select -> OCR (tesseract) -> recognized text to clipboard.
-#   shot-region-edit  Caps+3  region select -> satty annotation editor; Enter saves to disk and
+#   shot-window-copy  Caps+3  click a window -> that window to clipboard + saved file (niri).
+#   shot-region-edit  Caps+4  region select -> satty annotation editor; Enter saves to disk and
 #                             exits, the clipboard is left untouched.
-#   shot-screen-edit  Caps+4  whole screen -> satty editor; Enter saves to disk, no clipboard.
-#   screenrec-toggle  Caps+5  start/stop screen recording (gpu-screen-recorder, NVENC).
+#   shot-screen-edit  Caps+5  whole screen -> satty editor; Enter saves to disk, no clipboard.
+#   screenrec-toggle  Caps+6  start/stop screen recording (gpu-screen-recorder, NVENC).
 #
 # The pipeline tools:
 #   grim     capture raw pixels from the compositor.
@@ -85,7 +87,7 @@
         '';
       };
 
-      # Caps+3: region -> satty editor -> save to disk, no clipboard. --actions-on-enter
+      # Caps+4: region -> satty editor -> save to disk, no clipboard. --actions-on-enter
       # save-to-file makes Enter write the file (never the clipboard) and --early-exit=save closes
       # satty once saved. No --copy-command is set, so nothing auto-copies; satty's manual copy
       # button still works (wl-clipboard is on PATH) if you ever want it.
@@ -108,7 +110,7 @@
         '';
       };
 
-      # Caps+4: whole screen -> satty editor -> save to disk, no clipboard. Same
+      # Caps+5: whole screen -> satty editor -> save to disk, no clipboard. Same
       # save-not-copy behavior as Caps+3.
       #
       # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
@@ -137,7 +139,7 @@
         '';
       };
 
-      # Caps+6: pick a window with the mouse, capture exactly it (the CleanShot X
+      # Caps+3: pick a window with the mouse, capture exactly it (the CleanShot X
       # click-a-window capture). Both halves are niri built-ins: `pick-window` runs the
       # compositor's interactive picker (hover highlights, click chooses, Escape
       # cancels), `screenshot-window --id` then captures that window compositor-side --
@@ -162,7 +164,7 @@
         '';
       };
 
-      # Caps+5: screen-recording toggle. First press starts, second stops. gpu-screen-recorder uses
+      # Caps+6: screen-recording toggle. First press starts, second stops. gpu-screen-recorder uses
       # NVENC on the NVIDIA GPU and the xdg-desktop-portal screencast source (-w portal), the
       # universal Wayland path; -restore-portal-session yes reuses the picker choice so it only
       # prompts once. -a default_output records desktop audio. setsid -f fully detaches it so it
