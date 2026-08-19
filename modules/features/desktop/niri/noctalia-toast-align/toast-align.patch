@@ -1,0 +1,30 @@
+Align the notification toast with the window it floats over.
+
+Stock offsets the toast card marginM (9) from the bar and from the screen's side
+edge, tying it to neither the bar nor the compositor's spacing: it cut into the
+band between the bar and the focused window's top edge, starting nowhere in
+particular. 16 is niri's layout gap (the default, which this config runs), so the
+card's top lands exactly on the focused window's top line and its side edge sits
+on the same gutter the windows use. The bottom edge has no margin term upstream
+and is untouched; all three sided margins change together so top_left and bottom
+locations stay aligned too.
+
+The margins.* expressions subtract shadowPadding because the panel window is
+oversized by the shadow blur on every side; the visible card edge is at
+margins + shadowPadding, which is why the constant here maps 1:1 to the visual
+gap.
+
+--- a/Modules/Notification/Notification.qml
++++ b/Modules/Notification/Notification.qml
+@@ -143,8 +143,8 @@
+
+       // Margins for PanelWindow - only apply bar offset for the specific edge where the bar is
+-      margins.top: isTop ? barOffsetTop - shadowPadding + Style.marginM : 0
++      margins.top: isTop ? barOffsetTop - shadowPadding + 16 : 0
+       margins.bottom: isBottom ? barOffsetBottom - shadowPadding : 0
+-      margins.left: isLeft ? barOffsetLeft - shadowPadding + Style.marginM : 0
+-      margins.right: isRight ? barOffsetRight - shadowPadding + Style.marginM : 0
++      margins.left: isLeft ? barOffsetLeft - shadowPadding + 16 : 0
++      margins.right: isRight ? barOffsetRight - shadowPadding + 16 : 0
+
+       implicitWidth: notifWidth + shadowPadding * 2
