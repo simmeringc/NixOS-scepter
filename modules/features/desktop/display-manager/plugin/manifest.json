@@ -1,0 +1,23 @@
+{
+  "id": "sc-display-manager",
+  "name": "Display Manager",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "simmeringc",
+  "license": "MIT",
+  "repository": "https://github.com/simmeringc/NixOS-scepter",
+  "description": "Display state in the bar: output roles, unknown-display and missing-plug warnings, live stream sessions. Hover for the situation, click for the Display Manager app (all backed by the display-manager CLI).",
+  "tags": [
+    "System"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {}
+  }
+}

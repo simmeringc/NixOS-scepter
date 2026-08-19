@@ -75,6 +75,7 @@
         "Launcher"
         "plugin:sc-wslayout"
         "plugin:sc-nixos-manager"
+        "plugin:sc-display-manager"
         # The stock system-control run.
         "NotificationHistory"
         "Volume"
