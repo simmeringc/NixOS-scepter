@@ -38,6 +38,11 @@
 # No loop: the oneshot writes settings.json, which triggers the capture, which finds
 # the file already agrees and exits without writing.
 #
+# The group also LOOKS like one: plugin/GroupCapsule.qml, symlinked into every
+# member's plugin directory (below), reshapes each member's capsule so the run
+# renders as a single pill — the way the Tray draws one capsule behind however many
+# programs show an icon — instead of seven adjacent circles.
+#
 # Each app module still ensures its own PRESENCE (enable in plugins.json, exist
 # somewhere in the right cluster) so it reads whole on its own; this module owns
 # POSITION and ORDER, and runs After all of them plus the bar-order tail pin so the
@@ -185,8 +190,36 @@
     in
     {
       config = lib.mkIf onNiri {
-        xdg.configFile."noctalia/apps-group".source =
-          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-apps-group/state";
+        xdg.configFile =
+          {
+            "noctalia/apps-group".source =
+              config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-apps-group/state";
+          }
+          # The group's shared pill shape (plugin/GroupCapsule.qml), linked into
+          # every member's plugin directory: a Noctalia plugin resolves QML types
+          # only from its own directory, so seven links to one source file is what
+          # lets the members share the implementation. Declared HERE rather than in
+          # each member's module because the look belongs to the group, and because
+          # one list beside groupIds is easier to keep in step than seven scattered
+          # lines. Adding a member: groupIds above, memberIds in GroupCapsule.qml,
+          # and the plugin dir name here.
+          // builtins.listToAttrs (
+            map
+              (plugin: {
+                name = "noctalia/plugins/${plugin}/GroupCapsule.qml";
+                value.source =
+                  config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-apps-group/plugin/GroupCapsule.qml";
+              })
+              [
+                "sc-airlock"
+                "sc-disk-manager"
+                "sc-display-manager"
+                "sc-nixos-manager"
+                "sc-wslayout"
+                "sc-backup-status"
+                "sc-colorpicker-status"
+              ]
+          );
 
         systemd.user.services.noctalia-apps-group = {
           Unit = {

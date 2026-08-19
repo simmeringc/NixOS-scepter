@@ -46,6 +46,15 @@ Rectangle {
   border.color: Style.capsuleBorderColor
   border.width: Style.capsuleBorderWidth
 
+  // Reads as one pill with its in-group neighbours: GroupCapsule (symlinked beside
+  // this file by noctalia-apps-group.nix) squares the joined corners and bridges
+  // the widget gap.
+  GroupCapsule {
+    widgetId: root.widgetId
+    section: root.section
+    screenName: root.screen?.name ?? ""
+  }
+
   NIcon {
     id: icon
     anchors.centerIn: parent
