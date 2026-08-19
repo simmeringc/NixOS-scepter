@@ -28,7 +28,7 @@ costs and very different right answers around transient events:
        - A fullscreen window IN FRONT is the only thing making sound. Everything else is
          muted, whether another fullscreen window, a windowed app, or a background player.
        - A fullscreen window NOT in front is muted, full stop, even when nothing fullscreen
-         has focus. Mod+D to the overview, or moving to another workspace, silences it
+         has focus. Hyper+D to the overview, or moving to another workspace, silences it
          immediately: being fullscreen somewhere off-screen is not a reason to keep hearing
          it.
 
@@ -371,7 +371,7 @@ class FullscreenFocus:
         """The sealed window that is in front RIGHT NOW, with no holding of any kind.
 
         The overview counts as leaving, immediately and deliberately. It is the escape
-        hatch, so the desktop's own keys have to work while it is open, and pressing Mod+D
+        hatch, so the desktop's own keys have to work while it is open, and pressing Hyper+D
         must silence the fullscreen window you just left rather than leave it playing at
         you while you look around.
         """
@@ -653,7 +653,7 @@ class FullscreenFocus:
             #      else is muted, whether that is another fullscreen window, a windowed app
             #      or a background player.
             #   2. A fullscreen window that is NOT in front is muted, full stop, even when
-            #      nothing fullscreen has focus. Leaving one (Mod+D to the overview, or
+            #      nothing fullscreen has focus. Leaving one (Hyper+D to the overview, or
             #      moving to another workspace) silences it immediately, because being
             #      fullscreen somewhere off-screen is not a reason to keep hearing it.
             #

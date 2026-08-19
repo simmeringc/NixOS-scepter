@@ -181,10 +181,17 @@
             // pressing the key sometimes landed in the overview instead of just toggling.
             // Fullscreen must fullscreen. The overview is its own key, not a side effect.
             //
-            // Mod+D opens the overview, which never touches the window and always works;
+            // HYPER+D opens the overview, which never touches the window and always works;
             // it is the exit of last resort when an app re-asserts its own fullscreen.
-            Mod+Shift+F allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
-            Mod+D       allow-inhibiting=false hotkey-overlay-title="Overview" { toggle-overview; }
+            //
+            // Hyper here, not the desktop's plain Mod+D (2026-08-18). Mod+D is one modifier
+            // away from a movement key, and while sealed in, a bind that fires by accident
+            // throws you out of the game. Hyper is Caps expanded by xremap's modmap
+            // (input/mac-keys.nix) into Ctrl+Alt+Shift+Super, which nothing presses by
+            // mistake. The cost is deliberate: Mod+D is UNBOUND in this config, so desktop
+            // muscle memory does not work here and the chord passes through to the app.
+            Mod+Shift+F           allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
+            Mod+Ctrl+Alt+Shift+D  allow-inhibiting=false hotkey-overlay-title="Overview [Hyper+D]" { toggle-overview; }
 
             // Dictation needs NO BIND HERE, and that is the point. It is hold-to-talk on
             // RIGHT Ctrl, read straight off evdev by voxtype's own listener, which is below
