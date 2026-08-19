@@ -151,7 +151,6 @@ tree). A subsystem changes name only when what the machine is responsible for ch
 │   │   ├── comms/             # discord.nix + thunderbird.nix (mail + calendar)
 │   │   ├── media/             # vlc, loupe, papers, calibre, yt-dlp
 │   │   ├── notes/             # obsidian.nix
-│   │   ├── weather/           # mousam.nix (Open-Meteo, same service as the bar's card)
 │   │   ├── gaming/            # steam.nix (my.gaming.steam)
 │   │   ├── gamedev/           # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── trading/           # my.trading.enable: jvm contract, broker apps, tradingview
@@ -464,7 +463,7 @@ context.** Treat them as part of the code, not decoration.
    non-obvious *why*. One to three lines for an ordinary module. A module with real
    landmines may run longer, but only for the whys that stop someone breaking it, and
    never as narrative. If it wants paragraphs, it wants a
-   `subsystems/` record and a §11 entry.
+   `subsystems/` record and a row in `subsystems/README.md`.
    Look at the existing files for the house style:
    ```nix
    # Bootloader baseline: systemd-boot on UEFI.
@@ -510,14 +509,16 @@ source of truth; treat updating it as part of the change, not an afterthought. I
 - **Structural changes** (a new flake output, a new feature area or concern folder, a
   moved/renamed/deleted file, a new `my.*` option, a new convention, a new command) **must**
   be reflected in the affected sections: the §4 layout tree, the relevant §5 mechanics, §9
-  commands, §11 deep-dive list, and any `subsystems/` record covering that area. The
+  commands, and any `subsystems/` record covering that area; a *new* subsystem also adds its
+  row to `subsystems/README.md`, in the same commit as the directory. The
   standalone `homeConfigurations` work (§5.4) is the worked example: it touched §4, §5.4, §9,
   and the architecture page, all in one pass.
 - **The §4 tree is a tree, not a description.** A new file or folder adds a *line*: the
   path, and a label under 60 characters saying what it owns. Never append detail to an
   existing tree line. The detail belongs in that file's own header (rule 1 above), and
   duplicating it here is how this section grew to a single 9,000-character line. If a
-  concern genuinely needs explaining at length, it gets a `subsystems/` record and a §11 entry.
+  concern genuinely needs explaining at length, it gets a `subsystems/` record, indexed in
+  `subsystems/README.md`.
 - **No line in this README may exceed 120 characters** outside fenced code blocks.
   That cap is the backstop for every rule above it.
 - **Smaller changes** still get a doc touch wherever they affect anything documented (an
@@ -947,159 +948,21 @@ nix-store --optimise                               # one-off dedupe of the exist
 
 ### The subsystem record (`subsystems/`)
 
-One folder per subsystem, in the sense §4 defines it: one coherent piece of this machine
-owning a concern end to end. This directory is its *record*; the code is in
-`modules/features/`. Top level, and not commentary: these are not
-commentary on the config: the plans specify what the modules must do, the outputs and
-measurements are evidence about this hardware, and both are read and written by tooling
-rather than only by people.
+One folder per subsystem: the plans that specify what its modules must do, the results of
+building them, and the evidence gathered from this hardware. The code is in
+`modules/features/`.
 
-A topic graduates here when the work outlives a single writeup — when it accumulates a
-plan, then results, then evidence, and a reader needs the whole thread rather than one
-page. Work not yet started is the other thing entirely, and lives in `backlog/`.
+**`subsystems/README.md` is the index, and the only one.** It defines what a subsystem is,
+what belongs there rather than in this file or `backlog/`, names every subsystem, and carries
+the check that keeps that list true. Read it there; this section deliberately describes no
+individual subsystem.
 
-- `subsystems/security/` — the endpoint security posture, in four parts.
-  - `plans/2026-08-08_endpoint-security-plan.md`: part 1, the endpoint posture (threat model, layers 1-6).
-  - `plans/2026-08-08_os-update-security-plan.md`: part 2, the OS update lifecycle (Airlock).
-  - `plans/2026-08-11_ingest-security-plan.md`: part 3, the data ingest door (I0 + I2 landed).
-  - `plans/2026-08-16_app-sandboxing-plan.md`: part 4, application confinement, including the
-    clipboard (planned; only S0's restic exclude has landed).
-  - `outputs/<YYYY-MM-DD>/`: one directory per scan run. Contents are gitignored: findings
-    carry corpus paths, and corpus paths are PII in a public repo. Each run's `SUMMARY.md`
-    is path-free and is the only committed artifact.
-  - `outputs/airlock/`: the update pipeline's own committed candidate reviews. Airlock
-    reads and writes this path by name (`security/airlock/airlock.nix`).
-- `subsystems/color-management/` — display color on the wide-gamut panel.
-  - `2026-06-22_srgb-clamp-design.md`: the design doc. Theory, panel primaries, the
-    compositor options, and the §8 gamut matrix derivation. Status lives in the results doc.
-  - `2026-07-05_srgb-clamp-results.md`: the running log, appended to rather than rewritten.
-    Built and verified at scanout (§1-§12), turned **off** 2026-08-12 because one fixed CTM
-    cannot keep wide-gamut content (§13), restarted 2026-08-15 around the colorimeter and
-    the MacBook deadline (§14). Read §13 then §14 for current truth.
-  - `measurements/<YYYY-MM-DD>/<display>/`: one directory per session. Committed, unlike
-    `subsystems/security/outputs/`: no paths, no PII, and unrepeatable once the reference
-    machine is gone. Conventions in its README.
-- `subsystems/window-management/` — the niri desktop, which is the largest feature area in
-  `modules/` and the one that generates the most findings.
-  - `2026-06-22_niri-layout-experiments.md`: tabbed columns and `layout {}` tuning.
-  - `2026-08-10_niri-desktop-performance.md`: desktop-switch latency and idle CPU, with the deferred items.
-  - `2026-08-13_gaming-keybind-isolation.md`: fullscreen-focus (binds, audio, dictation) and why gamescope was dropped.
-  - `2026-08-14_niri-workspace-improvements.md`: making lanes deliberate: walk limits and Hyper+N (planned).
-  - `2026-08-17_nvidia-primary-render-plan.md`: moving niri's rendering to the RTX 5080 without
-    losing hard isolation; the measured PCIe copy tax, the vkms constraint, and the
-    parking-output migration that unlocks NVENC. Planned, no code.
-  - `2026-08-17_media-pip-across-workspaces.md`: the macOS PiP behaviour on niri: Firefox's
-    and Chrome's picture-in-picture windows, opened floating by a window rule and kept on
-    the focused lane by `desktop/niri/sticky-windows/`, because niri 26.04 has no sticky
-    window. Built 2026-08-17 with the measurements folded in; needs a switch to activate.
-- `subsystems/keybinds/` — every layer between a keypress and an action: xremap's grab,
-  niri's binds, the read-only dictation listeners beside them, and the cheatsheet that
-  renders it all.
-  - `2026-08-18_keybind-stack.md`: the founding map, which no single module header holds.
-    The chord namespace by modifier layer, the modmap-versus-watcher rule three dead
-    trigger candidates paid for (a modmap trigger is only right when the key's native
-    meaning has to die), what fullscreen changes, and the cheatsheet's comment-parsing
-    trap. All live. Also why a chord the watcher never grabs still has to be SWALLOWED at
-    the compositor: Caps holds a real Ctrl, so a loose matcher reads Hyper+Z as Ctrl+Z, and
-    only niri can hide a key from every app while leaving the evdev tap beneath it intact.
-- `subsystems/recovery/` — carrying a session across a reboot. Three layers, and this
-  subsystem builds only the first: the **compositor** layer (which window on which lane),
-  the **application** layer (tabs and buffers, which every app keeps itself), and the
-  **work** layer (`claude --resume`, git, files). Split out of `window-management/` on
-  2026-08-16 when the first real reboot showed it is its own concern. **The compositor
-  layer restores the shape and not the contents**: the wslayout session snapshot is off
-  (`my.desktop.niri.sessionRecovery.enable = false`), so no window comes back, but since
-  2026-08-18 niri-desktops rebuilds the desktops and their lanes empty at every niri start,
-  and Mod+Shift+T reopens the last closed window again (`my.desktop.niri.reopenClosed.enable`,
-  the tracker split out of the snapshot gate). The other two layers are unaffected by any
-  of that and always were.
-  - `2026-08-15_niri-session-restore.md`: what was built and why, and the four traps found
-    landing it. Superseded as a status page, still the reference for the traps.
-  - `2026-08-16_session-recovery-plan.md`: what the first reboot proved, five verified
-    defects, and the seven candidate improvements to pick from. Planned, no code. Read this
-    one first for the compositor layer.
-  - `2026-08-17_application-session-recovery.md`: the application layer, written after an
-    incident that blamed the wrong one. Where Firefox keeps its session store and how to
-    read it, the tab-versus-window undo stacks, and the `Mod+Shift+T` collision that now
-    makes the plan's turn-it-back-on instructions wrong.
-  - `2026-08-18_desktop-scaffold-restore.md`: **landed**, the compositor layer as it stands.
-    Desktops and their lanes come back empty at every niri start, out of the niri-desktops
-    plugin's own settings rather than a snapshot, with the scaffold exemption that stops
-    empty lanes evaporating before they can be refilled. Unverified across a real restart.
-- `subsystems/storage/` — where the data lives, how it is encrypted, and what copies exist.
-  - `2026-08-08_backup-encryption-plan.md`: the two-tier design and the phase order.
-    **Phases 0 and 1 landed 2026-08-17**; see §7. Amended twice on 2026-08-16 (Tier 2 went
-    local-first, then restic became the only tool) and four times on 2026-08-17, all
-    corrections rather than changes. Carries the measurements that decided it (an 11.1 GB
-    mbox, an 88 GB home) and the properties the design rests on.
-  - `2026-08-17_first-backup-log.md`: the day the backups started, and the four things that
-    went wrong doing it. Read this before the next repository is created: it is where the
-    B2 native-API incompatibility, the dollars-per-day cap that stops uploads dead, and the
-    "never filter secrets with a regex" lesson are written down.
-  - `2026-08-16_media-vault-plan.md`: the media vault, a LUKS + btrfs disk at `/vault` that
-    makes Tier 2 local-first. Planned, no code, but no longer blocked on anything external.
-    Carries the SMR rule (never a restic repo on that disk), why
-    `fileSystems.<name>.encrypted` is the wrong option for it, and the never-prune rule for
-    the `hdd1` repo.
-  - `2026-08-16_storage-health-plan.md`: answering "is my data okay?" in one native place.
-    **S0 to S3 all landed 2026-08-17, as the Disk Manager
-    (`modules/features/storage/disk-manager/`), and not in the shape this plan
-    specified.** Both sensors now exist (smartd here, btrfs scrub already in the vault
-    module), and the surface is a fourth Quickshell application rather than an Airlock page
-    — an override the plan records against its own argument, along with the answer to the
-    polkit question it left open (no polkit; every action opens a terminal and asks).
-    **Built, not switched, and S2 is not proven**: `disk-manager browse` exists but no file
-    has been restored through it, which by this subsystem's own rule means there is not yet
-    a restore path.
-  - `2026-08-18_wd-blue-smart-baseline.md`: the vault drive's first SMART reading, taken
-    to answer "does any power saving sacrifice this hardware?" Healthy, wear modest, APM
-    absent, nothing here spins it down. Holds the baseline counters and the delta
-    procedure for deciding whether a standby timer is ever needed.
-- `subsystems/remote-desktop/` — driving this desktop from the MacBook, over the tailnet.
-  - `2026-08-17_sunshine-design.md`: why Sunshine and not wayvnc, waypipe or X11 forwarding,
-    the four module settings that each look trimmable and are not, and the evidence from
-    this machine (encoders, capture path, render nodes). **Verified end to end 2026-08-18**
-    on the DP-3 mirror interim; the DP-2 dedicated output waits on a dummy plug (§5
-    amendments).
-  - `pairing-runbook.md`: the first-run procedure and troubleshooting. Undated, like the
-    capture runbook, because Sunshine's web UI has already renamed one field under it.
-- `subsystems/display-management/` — the outputs: what panels exist, where they sit,
-  what they show, and who else is watching them.
-  - `2026-08-18_display-manager-design.md`: Display Manager, the fifth Quickshell
-    application. Outputs, placement, srgb-clamp state, DDC brightness, and Sunshine
-    stream monitoring in one window, over a `display-manager` CLI. Carries the
-    boundary against Workspace Layout (outputs versus windows) and color-management
-    (control versus measurement), and the DDC brightness-only rule. The day's
-    TV-hotplug incident is D6's founding case: an unknown output appearing is `warn`.
-- `subsystems/nixos-management/` — what this system is made of, and where it has been.
-  - `2026-08-17_nixos-manager-plan.md`: NixOS Manager, the second homegrown application.
-    Generations (all 333, cross-referenced against git so each row shows its commit
-    subject), store and pruning, flake pins, and package lookup. **Built and verified
-    2026-08-17**; no rollback or prune has been driven through it yet. Carries the Airlock
-    boundary that defines it: Airlock owns change that has not happened, this owns state
-    that already exists.
-- `subsystems/boot/` — how this machine starts, and how the menu that starts it is read.
-  - `2026-08-18_boot-menu-readability.md`: the generation menu on a 4K text console. Why
-    the font is the firmware's and the console mode is the only lever, why `"auto"` is a
-    no-op on exactly this fault, and why the entry count is free (generations share their
-    kernel and initrd by store path, so the 40 newest are one 41 MiB pair on a 1022 MiB
-    ESP). **Changed 2026-08-18, unverified**: mode 2 is OEM-defined and cannot be seen from
-    a running system. Read §7 before rebooting — it is written to cost one reboot rather
-    than a cycle of them, using the menu's own `r` key instead of a rebuild per guess.
-- `subsystems/app-design/` — the house style for the desktop applications written here,
-  one directory per stack.
-  - `quickshell/style-guide.md`: undated, because it is maintained rather than superseded.
-    Derived from Airlock and now binding on all four Quickshell applications (Airlock,
-    NixOS Manager, Disk Manager, Workspace Layout): the CLI-is-the-brain rule, the token
-    scale, the component vocabulary, health semantics, the collector cost budget, and the
-    traps that produce no error message. Named for Quickshell and not for QML or Qt because
-    about half of it — including three of the seven traps — is Quickshell's behavior rather
-    than the language's, and looking those up in Qt's documentation finds nothing. The four
-    applications share this document and deliberately share no code.
-- `subsystems/adjutant/2026-08-13_adjutant-plan.md`: the Adjutant, a resident system AI
-  (voice, face, mind). Planned, no code.
-- `subsystems/typography/2026-08-15_font-improvements.md`: web UI font substitution, what
-  shipped and what is left (partly done).
+An annotated roster of all of them lived here until 2026-08-19 and was removed because it
+failed in both directions at once: two subsystems had existed for a day with no entry, and
+every entry that did exist repeated a status the document itself already stated, so landing a
+change meant updating the fact in two places and the root README drifted behind the record it
+was describing. Status now lives in exactly one place — the status block each document opens
+with.
 
 ### The backlog (`backlog/`)
 
