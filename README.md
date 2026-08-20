@@ -138,7 +138,7 @@ consistently throughout this README and in the folder names:
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
-│   ├── recovery/                 # carrying a session across a reboot, in three layers
+│   ├── recovery/                 # a session across a reboot, and the machine across a loss
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
 │   ├── security/                 # the endpoint posture in four parts, plus the scan outputs
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
