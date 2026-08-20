@@ -3,7 +3,9 @@
 _Snapshot: 2026-08-18, amended 2026-08-19. Status: **lock moved to `Mod+Shift+L`, LIVE and
 verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the
 Escape restore LIVE and verified after the switch (a3009c0, 676d200); Hyper+Z now SWALLOWED by
-a niri bind so no app sees the chord (1c127e8), after it backgrounded terminals for a day.**
+a niri bind so no app sees the chord (1c127e8), after it backgrounded terminals for a day.
+The sheet is COMPLETE as of 2026-08-19: the keys that are not niri binds are documented in
+`keybinds-below-niri.kdl`, verified in the panel, and the whole stack now has one window.**
 Subject:
 `input/mac-keys.nix`, `desktop/niri/config.kdl` `binds{}`,
 `ai/voxtype/` (`config.toml`, `ptt-watcher.py`),
@@ -164,15 +166,41 @@ move):
 - **The parser trap**: any comment in `binds{}` containing `//` + optional `#` + a
   quoted phrase becomes a section header — a sentence quoting a CLI message birthed a
   phantom "Function not found." section holding eight binds. Never open a comment with
-  a quote; use backticks. The trap and the seven real headers are documented at the top
+  a quote; use backticks. The trap and the eight real headers are documented at the top
   of `binds{}`, and `Mod+Ctrl+Shift+Slash` keeps niri's flat overlay as the
   zero-dependency fallback.
 
-Push-to-talk holds cannot appear in the sheet, because they are not binds — with one
-accident: the Hyper+Z swallow *is* a bind, so it carries
-`hotkey-overlay-title="Dictation: hold to talk [Hyper+Z]"` and puts that one trigger in the
-sheet for free. Right Ctrl and the middle-mouse hold still cannot appear; the dictation
-comment in `binds{}` is where those are written down.
+### Everything that is not a niri bind, listed anyway (2026-08-19)
+
+A key that is not in a `binds{}` block could not appear in the sheet at all, and most of
+this stack is not: push-to-talk is a hold, the mac layer is rewritten by xremap before
+niri sees the chord, and the fullscreen exits live in a config swapped in at runtime.
+Two of them arrived by accident — the Alt+Grave and Alt+Shift+Grave swallows *are* binds,
+so their `hotkey-overlay-title` puts those triggers in the sheet for free — and the rest
+were simply missing.
+
+`desktop/niri/keybinds-below-niri.kdl` now documents them: an ordinary `binds{}` block
+that niri never loads, holding Right Ctrl, the middle-mouse hold, the Escape that stops
+the latch, all thirteen mac-layer chords, Caps→Hyper, and the two fullscreen exits. The
+plugin finds it without an include and without a line in `config.kdl`: after parsing
+`config.kdl` it also tries `keybindings.common.kdl` beside it and skips it silently when
+absent, so `noctalia-keybind-cheatsheet.nix` symlinks the repo file to that name. niri
+loads exactly one file, `config.kdl`, so nothing in it can reach the compositor.
+
+Two properties are the reason it is shaped this way rather than as no-op binds in
+`config.kdl`, which was the obvious alternative:
+
+- **Zero behavioral cost.** Inert `Mod+C` binds would be dead keys the moment xremap
+  stopped, and neither a bare Right Ctrl nor a 0.25s middle-mouse hold can be written as
+  a niri bind at any price.
+- **Sections merge by name across files.** `config.kdl` gained a `Dictation` header over
+  the two Grave swallows, and the five dictation keys now render as one section from two
+  files. That makes eight headers in `config.kdl`, not seven.
+
+Nothing checks that a line in it still matches the layer that implements it. A rule
+changed in `input/mac-keys.nix`, `ai/voxtype/` or `fullscreen-focus/` has to be changed
+there too, or the sheet starts lying with no error anywhere — the same failure mode as
+the parse cache above, one layer up.
 
 ## Testing keybinds
 

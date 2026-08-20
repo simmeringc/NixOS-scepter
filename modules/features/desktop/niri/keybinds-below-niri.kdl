@@ -1,0 +1,92 @@
+// The keys this machine has that niri does not: everything handled BELOW the compositor,
+// plus the binds that exist only while a fullscreen window is focused. niri never reads
+// this file; the keybind cheatsheet does, and that is the whole point of it. The sheet is
+// built by parsing binds{} blocks, so a key that is not a niri bind could never appear in
+// it, and Right Ctrl, middle-mouse dictation and the entire mac layer were invisible.
+//
+// HOW THE PLUGIN FINDS IT: having parsed ~/.config/niri/config.kdl it also tries
+// <that dir>/keybindings.common.kdl and keybindings.noctalia.kdl, skipping whichever is
+// absent (Main.qml auto-discovers "standard Noctalia/common keybind files"). The
+// cheatsheet module symlinks this file to the first of those names, so the repo file can
+// say what it holds while the deployed name stays the one the plugin looks for. niri
+// loads exactly one file, config.kdl, so nothing written here reaches the compositor.
+//
+// EVERY BIND HERE IS DOCUMENTATION AND NOTHING ELSE. The `spawn "true"` body is there
+// because the parser needs one; the key token and the hotkey-overlay-title carry all the
+// meaning. That buys the listing at zero behavioral cost, which the obvious alternative
+// does not: no-op binds in config.kdl would turn Super+C and its siblings into dead keys
+// the moment xremap stopped, and neither a bare Right Ctrl nor a 0.25s middle-mouse hold
+// can be expressed as a niri bind at all.
+//
+// KEEP IT TRUE. Nothing enforces the match between a line here and the layer that
+// implements it, so a rule changed in input/mac-keys.nix, ai/voxtype/ or
+// desktop/niri/fullscreen-focus/ has to be changed here as well or the sheet starts
+// lying. Section headers work exactly as they do in config.kdl: a comment holding a hash
+// and a quoted name opens a section, and no other comment line in this block may begin
+// with a quoted phrase.
+binds {
+    // #"Dictation"
+
+    // Push-to-talk, none of it niri's: niri fires binds on press and never reports the
+    // release, so hold-to-talk cannot be a compositor bind (ai/voxtype/). Right Ctrl
+    // arrives at voxtype's listener as F13, which input/mac-keys.nix job 6 modmaps it
+    // into; the other two are read straight off evdev by ptt-watcher.py. Alt+Grave and
+    // Alt+Shift+Grave are deliberately NOT repeated here - they are real binds in
+    // config.kdl, the ones that swallow the chord from apps, and the sheet already
+    // lists them from there.
+    //
+    // Titles stay short because the panel truncates a description to roughly the width of
+    // its column; the reasoning lives in these comments, not in the sheet.
+    RightCtrl   hotkey-overlay-title="Dictation: hold to talk, games included" { spawn "true"; }
+    MouseMiddle hotkey-overlay-title="Dictation: hold 0.25s to talk, off in fullscreen" { spawn "true"; }
+    Escape      hotkey-overlay-title="Dictation: stops the Alt+Shift+` latch" { spawn "true"; }
+
+    // #"Mac Keys"
+
+    // xremap (input/mac-keys.nix) rewrites these at the evdev layer, so niri never sees
+    // the chord you press: it sees the Ctrl one xremap emits in its place. Every entry
+    // below is therefore a key that works, is worth looking up, and cannot be a bind.
+    CapsLock hotkey-overlay-title="Hyper: hold for Ctrl+Alt+Shift+Super, tap does nothing" { spawn "true"; }
+
+    // Edit keys, everywhere EXCEPT ghostty: in a terminal Ctrl+C is SIGINT and Ctrl+Z
+    // suspends, so ghostty is exempted by app-id and binds Super+C/V/Shift+V itself
+    // (dev/shell/ghostty.nix).
+    Mod+C       hotkey-overlay-title="Copy (Cmd+C). Ghostty binds this itself" { spawn "true"; }
+    Mod+V       hotkey-overlay-title="Paste (Cmd+V). Ghostty binds this itself" { spawn "true"; }
+    Mod+Shift+V hotkey-overlay-title="Paste and match style (Cmd+Shift+V). Ghostty binds this itself" { spawn "true"; }
+    Mod+X       hotkey-overlay-title="Cut (Cmd+X). Not in Ghostty" { spawn "true"; }
+    Mod+A       hotkey-overlay-title="Select all (Cmd+A). Not in Ghostty" { spawn "true"; }
+    Mod+Z       hotkey-overlay-title="Undo (Cmd+Z). Not in Ghostty" { spawn "true"; }
+    Mod+Shift+Z hotkey-overlay-title="Redo (Cmd+Shift+Z). Not in Ghostty" { spawn "true"; }
+
+    // Text navigation, global including ghostty: the targets are the Linux nav chords
+    // every shell and TUI already understands. macOS puts line jumps on Cmd+arrow, but
+    // Super+Left/Right is niri's column focus, so they sit on Alt+Shift here.
+    Alt+Left        hotkey-overlay-title="Word left (Option+Left). Sends Ctrl+Left" { spawn "true"; }
+    Alt+Right       hotkey-overlay-title="Word right (Option+Right). Sends Ctrl+Right" { spawn "true"; }
+    Alt+Shift+Left  hotkey-overlay-title="Start of line. Sends Home" { spawn "true"; }
+    Alt+Shift+Right hotkey-overlay-title="End of line. Sends End" { spawn "true"; }
+
+    // Browser back/forward, scoped to Firefox and Chrome by app-id. Everywhere else the
+    // same chord reaches niri as consume-or-expel, which is why it is listed twice in
+    // this sheet: to move a browser window in or out of a column, focus its neighbour
+    // and use the opposite direction.
+    Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+    Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+
+    // #"Fullscreen (nothing else fires)"
+
+    // While a fullscreen window is focused, fullscreen-focus swaps niri onto a cut-down
+    // config and every other bind in this sheet stops firing
+    // (desktop/niri/fullscreen-focus/). These two are the way out, and there are two of
+    // them because niri can consider a window fullscreen while the app's own UI does
+    // not. Both carry allow-inhibiting=false there, so an app that grabs shortcuts still
+    // cannot take them. The volume keys survive too, unchanged from the desktop set.
+    //
+    // Hyper+D, not the desktop's plain Mod+D: sealed in, a bind one modifier away from a
+    // movement key throws you out of the game when it fires by accident. Mod+D is
+    // deliberately unbound in the fullscreen config, so desktop muscle memory does
+    // nothing and the chord passes through to the app.
+    Mod+Shift+F          hotkey-overlay-title="Exit fullscreen. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+D hotkey-overlay-title="Overview [Hyper+D]. The exit of last resort" { spawn "true"; }
+}

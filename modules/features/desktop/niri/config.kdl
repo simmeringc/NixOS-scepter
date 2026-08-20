@@ -191,6 +191,13 @@ binds {
     // D-Bus (the loupe patch), not from this bind or notify-send.
     Mod+Ctrl+Alt+Shift+E hotkey-overlay-title="Color picker: Eyedropper loupe [Hyper+E]" { spawn "eyedropper" "--pick"; }
 
+    // #"Dictation"
+
+    // This header exists for the cheatsheet, and the section it opens is finished by the
+    // next header two binds below. The keys that fill the rest of that section are not
+    // here to be found: they are documentation-only binds in keybinds-below-niri.kdl,
+    // which the sheet merges into this same section by name.
+
     // Voice dictation is push-to-talk, handled below niri, NOT by a niri keybind: niri
     // fires binds on press only and never reports the release, so hold-to-talk cannot be
     // a compositor bind. The triggers:
@@ -210,8 +217,10 @@ binds {
     // niri and NOT bound here: binding bare Escape would steal it from every app.
     //
     // The two binds below are not the triggers, they are the SWALLOWS, and they are the
-    // only reason the chords reach the cheatsheet at all (Right Ctrl and middle mouse
-    // still do not; this comment is where those are written down). The watcher never
+    // only reason these two chords reach the cheatsheet at all. Right Ctrl and middle
+    // mouse have no bind to be read from, so they are documented instead, in
+    // keybinds-below-niri.kdl: binds the cheatsheet parses and niri never loads. The
+    // watcher never
     // grabs, so without them every app ALSO receives the chord: Ghostty once encoded
     // Hyper+Z as CSI 122;16u, which an app reading that as a plain Ctrl+Z acts on, and
     // dictating into a terminal backgrounded whatever was running there. niri consumes

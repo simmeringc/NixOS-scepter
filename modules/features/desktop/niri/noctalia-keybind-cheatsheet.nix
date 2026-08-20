@@ -3,6 +3,15 @@
 # noctalia-plugins repo). It auto-detects niri, parses THIS repo's config.kdl (following include
 # directives), and renders the binds grouped into sections, themed with the active color scheme.
 #
+# It parses a SECOND file, and that file exists only because of how the sheet is built. Sections
+# come from binds{} blocks, so a key that is not a niri bind cannot appear at all: Right Ctrl and
+# middle-mouse dictation (below the compositor), the whole xremap mac layer (rewritten before niri
+# sees it) and the fullscreen-only exits (in a config swapped in at runtime) were all missing.
+# keybinds-below-niri.kdl documents them as ordinary binds that niri never reads, deployed below
+# under keybindings.common.kdl because the plugin looks for that name beside config.kdl of its own
+# accord. Its header holds the reasoning and the rule for keeping it honest; the alternative,
+# no-op binds in config.kdl, would have changed real behavior to win a listing.
+#
 # Why the plugin over niri's built-in hotkey overlay (still bound to Mod+Shift+Slash as a
 # zero-dependency fallback): niri's overlay is a flat list with no real sections and only limited
 # ordering control. The plugin gives true sections (via the `// #"Category"` header comments in
@@ -43,6 +52,7 @@
 {
   flake.modules.homeManager.niri =
     {
+      config,
       osConfig,
       pkgs,
       lib,
@@ -166,6 +176,14 @@
         # symlinks the one plugin subdir into that dir (Noctalia keeps managing plugins.json itself).
         xdg.configFile."noctalia/plugins/keybind-cheatsheet".source =
           "${noctaliaPlugins}/keybind-cheatsheet";
+
+        # The keys the sheet cannot see, as documentation-only binds (see header). The name
+        # is the plugin's, not ours: it tries <config.kdl's dir>/keybindings.common.kdl after
+        # config.kdl and skips it silently when absent, so this needs no include and no line
+        # in config.kdl. Out-of-store like config.kdl itself, so an edit is live and shows up
+        # on `noctalia-shell ipc call plugin:keybind-cheatsheet refresh`, with no rebuild.
+        xdg.configFile."niri/keybindings.common.kdl".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/keybinds-below-niri.kdl";
 
         # Login oneshot bound to noctalia-shell (same shape as the wallpaper/color/nightlight syncs
         # in niri-session.nix / noctalia-nightlight.nix): runs once the shell is up, re-runs on restart.
