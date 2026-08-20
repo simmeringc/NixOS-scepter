@@ -131,9 +131,9 @@
             # bind it by default, so without this line dictating into the terminal
             # produced nothing.
             #
-            # There is deliberately NO Hyper+Z entry here. voxtype's push-to-talk chord is
-            # swallowed once, globally, by a niri bind (desktop/niri/config.kdl,
-            # Mod+Ctrl+Alt+Shift+Z); a per-app copy here is rejected.
+            # There is deliberately NO dictation entry here. voxtype's watcher chords are
+            # swallowed once, globally, by niri binds (desktop/niri/config.kdl, Alt+Grave
+            # and Alt+Shift+Grave); a per-app copy here is rejected.
             # The gap it would cover is a FULLSCREEN terminal, where fullscreen-focus
             # swaps niri onto a cut-down bind set: that set is meant to stay small, and a
             # terminal exception is not worth widening it for.

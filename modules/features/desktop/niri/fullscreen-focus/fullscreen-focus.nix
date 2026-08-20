@@ -20,13 +20,17 @@
 #     (input/mac-keys.nix keeps every synthetic Ctrl on the left), so dictation inside a
 #     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
 #     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The WATCHER
-#     triggers (middle mouse, Caps+Z; ai/voxtype/ptt-watcher.py) are still stopped
+#     triggers (middle mouse, Alt+Grave; ai/voxtype/ptt-watcher.py) are still stopped
 #     (pauseUnits): a button has no left and right side to separate, its 0.25s hold has
 #     no movement-cancel, and the unconsumed chord would reach the game, so a melee bind
 #     or a drag would dictate into it.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
-#     alone deliberately: Caps stays Hyper everywhere, so the Hyper screenshot chords keep
-#     working inside a sealed app.
+#     alone deliberately, but note what that does and does not buy: Caps still asserts the
+#     four modifiers inside a sealed app, and NOTHING listens for them, because the Hyper
+#     screenshot chords are niri binds and the cut-down set below does not carry them. The
+#     one Hyper chord that fires while sealed in is the Hyper+D written into that set. What
+#     leaving the rewrites alone actually protects is the layer below: Alt+arrow keeps
+#     editing text the mac way in a game's own chat box.
 #
 # There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
 # window is focused, is it fullscreen, is the overview open) IS the state, so any number of
@@ -135,8 +139,9 @@
             middle-mouse trigger is a 0.25s hold with no movement-cancel, so a melee bind
             held a beat too long, or any middle-drag, would start dictation, duck the game's
             audio and type the transcript into it (a mouse button cannot be given a side the
-            way Ctrl can), and its Caps+Z chord is not consumed, so the game would see it
-            while dictation ran.
+            way Ctrl can), and its Alt+Grave chords are not consumed while sealed in (the
+            swallow binds live in config.kdl, which is exactly what this daemon strips), so
+            the game would see them while dictation ran.
           '';
         };
       };

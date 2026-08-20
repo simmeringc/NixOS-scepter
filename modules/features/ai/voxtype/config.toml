@@ -29,13 +29,14 @@ model_type = "tdt"
 # ONE physical key reaches it: RIGHT CTRL, remapped to F13 globally, games included
 # (input/mac-keys.nix job 6), so dictation works inside a fullscreen game. It is no longer
 # a Ctrl modifier at all; shortcut Ctrl is the left one. (Escape fed F13 too for one day,
-# 2026-08-18, and is a plain Escape again; Caps+Z replaced it via ptt-watcher.py.)
+# 2026-08-18, and is a plain Escape again; the watcher chords in ptt-watcher.py replaced it.)
 #
 # Change the key here and the modmap target in mac-keys.nix TOGETHER, or dictation goes
 # dead with no error: a listener waiting on a key nothing emits simply never fires.
 #
-# The OTHER two triggers (middle mouse held 0.25s, Caps+Z) never touch this key: they live
-# in ptt-watcher.py beside this file and drive the daemon via `voxtype record start/stop`.
+# The OTHER triggers (middle mouse held 0.25s, Alt+Grave, the Alt+Shift+Grave latch) never
+# touch this key: they live in ptt-watcher.py beside this file and drive the daemon via
+# `voxtype record start/stop`.
 enabled = true
 key = "F13"
 mode = "push_to_talk"

@@ -10,6 +10,9 @@
 // cheatsheet module symlinks this file to the first of those names, so the repo file can
 // say what it holds while the deployed name stays the one the plugin looks for. niri
 // loads exactly one file, config.kdl, so nothing written here reaches the compositor.
+// That discovery is the plugin's behavior, not a contract: a rev bump that drops it takes
+// these three sections out of the sheet with no error anywhere, which is why the pin in
+// noctalia-keybind-cheatsheet.nix says to open the panel and look after bumping.
 //
 // EVERY BIND HERE IS DOCUMENTATION AND NOTHING ELSE. The `spawn "true"` body is there
 // because the parser needs one; the key token and the hotkey-overlay-title carry all the
@@ -74,7 +77,7 @@ binds {
     Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
     Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
 
-    // #"Fullscreen (nothing else fires)"
+    // #"Fullscreen (only these and volume)"
 
     // While a fullscreen window is focused, fullscreen-focus swaps niri onto a cut-down
     // config and every other bind in this sheet stops firing

@@ -219,10 +219,10 @@
       # movement-cancel, and the grave chord would reach the game (the fullscreen bind set
       # is deliberately tiny and does not swallow it).
 
-      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.25s or Caps+Z to
-      # dictate. A python-evdev watcher because voxtype's listener takes one keyboard key
-      # and nothing off the shelf does "only when held past a threshold" or "only this
-      # chord". Caveats in the .py header.
+      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.25s or Alt+Grave to
+      # dictate, or tap Alt+Shift+Grave to latch. A python-evdev watcher because voxtype's
+      # listener takes one keyboard key and nothing off the shelf does "only when held past
+      # a threshold" or "only this chord". Caveats in the .py header.
       pttWatcher = pkgs.writeShellApplication {
         name = "voxtype-ptt-watcher";
         runtimeInputs = [
@@ -246,7 +246,7 @@
 
         systemd.user.services.voxtype-ptt-watcher = {
           Unit = {
-            Description = "Hold-to-talk triggers for voxtype (middle mouse, Caps+Z)";
+            Description = "Hold-to-talk triggers for voxtype (middle mouse, Alt+Grave)";
             PartOf = [ "graphical-session.target" ];
             # graphical-session.target must be listed explicitly: without an ordering
             # between this unit and the target, systemd implicitly orders the target

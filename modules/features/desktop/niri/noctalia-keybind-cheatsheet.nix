@@ -63,6 +63,12 @@
 
       # Pinned plugin source. Requires Noctalia >= 3.6.0 (this host runs 4.7.7). rev is the
       # noctalia-plugins repo commit; hash covers the whole repo, we use only keybind-cheatsheet/.
+      #
+      # After a rev bump, OPEN THE PANEL AND LOOK. Two things this repo depends on are the
+      # plugin's behavior rather than its contract, and both fail silently: the contrast
+      # patch below stops applying loudly (a failed build), but the auto-discovery of
+      # keybindings.common.kdl beside config.kdl just takes the Dictation, Mac Keys and
+      # Fullscreen sections out of the sheet with no error at all.
       pluginsSrc = pkgs.fetchFromGitHub {
         owner = "noctalia-dev";
         repo = "noctalia-plugins";
