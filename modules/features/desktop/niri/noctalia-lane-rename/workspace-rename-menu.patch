@@ -28,11 +28,14 @@ of the wash, whose on-empty text colour is chosen for a full-strength fill and m
 3.6:1 under a label. The fill must be effectively opaque: this bar runs
 backgroundOpacity 0, so a low-alpha fill makes the wallpaper the pill's interior colour
 and two vacant pills in the same state render as two different states. Unnamed lanes
-keep both stock rules. An occupied named lane fills with the muted tertiary rather than
-the occupiedColor setting: that setting defaults to secondary, pure white on this scheme,
-the right weight for a dot and the loudest thing on the bar as a wide labeled pill - it
-read as the selection while the real selection sat beside it in gold. Named-pill state
-weights run vacant capsule < tertiary occupied < gold focused; dots keep the setting.
+keep both stock rules. An occupied LABELED pill fills with the muted tertiary rather
+than the occupiedColor setting: that setting defaults to secondary, pure white on this
+scheme, the right weight for a dot and the loudest thing on the bar as a wide labeled
+pill - it read as the selection while the real selection sat beside it in gold. Keyed on
+the label being drawn, not on the lane having a name: showLabelsOnlyWhenOccupied labels
+every occupied pill with at least its index, and keying on the name rendered two
+occupied lanes side by side in two different colours. Labeled-pill state weights run
+vacant capsule < tertiary occupied < gold focused; true dots keep the setting.
 
 This is what made session recovery look like it had failed: the niri-desktops scaffold
 restore brings the shape back deliberately EMPTY, so a session that came back with six
@@ -181,7 +184,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,25 +174,56 @@
+@@ -81,25 +174,61 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -200,16 +203,21 @@ when the plugin is absent.
          return Color.resolveColorKey(focusedColor);
        if (workspace.isUrgent)
          return Color.mError;
-+      // Patched in by nixos noctalia-lane-rename: a NAMED occupied lane takes the muted
-+      // tertiary, not the occupiedColor setting. That setting defaults to secondary —
-+      // pure white on this scheme — which is the right weight for a small dot and the
-+      // loudest thing on the bar as a wide labeled pill: "6 - QML" in white read as the
-+      // selection while the actual selection sat beside it in gold. State weights on
-+      // named pills run vacant capsule < tertiary occupied < gold focused. Unnamed
-+      // pills are still dots and keep the stock setting untouched.
++      // Patched in by nixos noctalia-lane-rename: an occupied LABELED pill takes the
++      // muted tertiary, not the occupiedColor setting. That setting defaults to
++      // secondary — pure white on this scheme — the right weight for a small dot and
++      // the loudest thing on the bar as a wide labeled pill: it read as the selection
++      // while the actual selection sat beside it in gold. Keyed on the label being
++      // drawn, NOT on the lane having a name: showLabelsOnlyWhenOccupied labels every
++      // occupied pill with at least its index, so an occupied unnamed lane is just as
++      // much a labeled pill — keying on the name rendered two occupied lanes side by
++      // side in two different colours ("6 - QML" tertiary, "7" white), which reads as
++      // exactly the kind of glitch this exists to remove. State weights on labeled
++      // pills run vacant capsule < tertiary occupied < gold focused. True dots (no
++      // label drawn, or no plugin) keep the stock setting untouched.
        if (workspace.isOccupied)
 -        return Color.resolveColorKey(occupiedColor);
-+        return pillContainer.laneHasName ? Color.mTertiary : Color.resolveColorKey(occupiedColor);
++        return pillContainer.laneText !== "" ? Color.mTertiary : Color.resolveColorKey(occupiedColor);
 +      // Patched in by nixos noctalia-lane-rename: a named empty lane is an outline over
 +      // the bar's own capsule fill. The fill must be effectively opaque: this bar runs
 +      // backgroundOpacity 0, so a low-alpha fill makes the WALLPAPER the pill's
@@ -240,7 +248,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +243,10 @@
+@@ -119,7 +248,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -252,12 +260,12 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -132,7 +259,12 @@
+@@ -132,7 +264,12 @@
              if (workspace.isUrgent)
                return Color.mOnError;
              if (workspace.isOccupied)
 -              return Color.resolveOnColorKey(occupiedColor);
-+              return pillContainer.laneHasName ? Color.mOnTertiary : Color.resolveOnColorKey(occupiedColor);
++              return pillContainer.laneText !== "" ? Color.mOnTertiary : Color.resolveOnColorKey(occupiedColor);
 +            // Patched in by nixos noctalia-lane-rename: the outline treatment has no
 +            // plate under the text, so the label takes the bar's own foreground. The
 +            // on-empty colour is the right answer only for a filled pill.
@@ -266,7 +274,7 @@ when the plugin is absent.
              return Color.resolveOnColorKey(emptyColor);
            }
  
-@@ -147,6 +279,82 @@
+@@ -147,6 +284,82 @@
        }
      }
  
@@ -349,7 +357,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +412,30 @@
+@@ -204,9 +417,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
