@@ -86,6 +86,14 @@ Item {
   property string activeDeskLabel: ""
   property string activePillText: ""
 
+  // The vacant resting tone, shared by every capsule surface that speaks the tone map
+  // (the bar's WorkspacePill reads it through the plugin instance, the overview strip
+  // and lane labels read it here). Qt.lighter of mOutline rather than mOutline itself:
+  // plain mOutline sat too close to the occupied capsuleColor to tell apart at a
+  // glance, and the next scheme step up (mTertiary) is light enough to need dark
+  // text. At 1.15 the fill measures 4.7:1 under the shared mOnSurface white text.
+  readonly property color vacantTone: Qt.lighter(Color.mOutline, 1.15)
+
 
   // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
@@ -2811,7 +2819,7 @@ Item {
               // the BAR's own tone mapping (2026-08-19): capsule tone for a desktop
               // holding windows, the lighter mOutline slate for an empty one, gold for
               // the active one — the strip and the bar are one design.
-              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : Color.mOutline)))
+              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : root.vacantTone)))
               border.color: editing ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent")
               border.width: editing ? 1 : (pill.modelData.urgent ? 2 : 0)
 
@@ -3649,7 +3657,7 @@ Item {
               return Color.mError;
             if (lanePill.isOccupied)
               return Style.capsuleColor;
-            return Color.mOutline;
+            return root.vacantTone;
           }
           border.color: editing ? Color.mPrimary : "transparent"
           border.width: editing ? 1 : 0

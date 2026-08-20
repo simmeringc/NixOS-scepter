@@ -28,9 +28,11 @@ back deliberately empty, so without this a restored session rendered as anonymou
 dots and read as a failed restore. With the plugin loaded the widget's shared background
 capsule is not painted, and each labeled pill floats as its own capsule instead: a
 lane with windows takes the same tone as the desktop capsule heading the strip
-(Style.capsuleColor, mOnSurface text), an empty lane the slate one step lighter
-(mOutline fill, same white text - 5.7:1, where the fuller tertiary slate drops it to
-2.2:1); focused gold and urgent red stay stock. The slab had to go with the pills widening - under wide labeled pills it
+(Style.capsuleColor, mOnSurface text), an empty lane a lighter slate (the plugin's
+shared vacantTone, Qt.lighter(mOutline, 1.15): plain mOutline sat too close to the
+occupied tone to tell apart, and the next scheme step needs dark text - lightened it
+still measures 4.7:1 under the same white text); focused gold and urgent red stay
+stock. The slab had to go with the pills widening - under wide labeled pills it
 doubled every fill and its rounded left end read as an overlapping stray shape beside
 the first pill; the rectangle itself stays in the tree because it hosts the widget's
 right-click menu. Without the plugin the slab and every stock colour return exactly.
@@ -184,7 +186,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,25 +181,49 @@
+@@ -81,25 +181,50 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -205,16 +207,17 @@ when the plugin is absent.
          return Color.mError;
 +      // Patched (nixos noctalia-lane-rename): a labeled pill with windows takes the
 +      // Main-capsule tone — settled, anchored, the same surface as the desktop capsule
-+      // heading the strip — and an empty labeled pill sits one step lighter in the
-+      // scheme's slate (mOutline), reading as an open slot. Both carry the same white
-+      // text as every other pill; mOutline keeps it readable (5.7:1) where the fuller
-+      // mTertiary slate drops it to 2.2:1. Stock's white occupied fill and 30% wash
-+      // stay for unlabeled dots only.
++      // heading the strip — and an empty labeled pill sits lighter, reading as an open
++      // slot. The vacant tone comes from the niri-desktops plugin (vacantTone, one
++      // definition for every surface speaking this map); laneText is non-empty only
++      // when laneEditor exists, so the read is safe. Both tones carry the same white
++      // text as every other pill. Stock's white occupied fill and 30% wash stay for
++      // unlabeled dots only.
        if (workspace.isOccupied)
 -        return Color.resolveColorKey(occupiedColor);
 +        return pillContainer.laneText !== "" ? Style.capsuleColor : Color.resolveColorKey(occupiedColor);
 +      if (pillContainer.laneText !== "")
-+        return Color.mOutline;
++        return pillContainer.laneEditor.vacantTone;
        return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
      }
  
@@ -236,7 +239,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +243,10 @@
+@@ -119,7 +244,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -248,7 +251,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -131,6 +258,11 @@
+@@ -131,6 +259,11 @@
                return Color.resolveOnColorKey(focusedColor);
              if (workspace.isUrgent)
                return Color.mOnError;
@@ -260,7 +263,7 @@ when the plugin is absent.
              if (workspace.isOccupied)
                return Color.resolveOnColorKey(occupiedColor);
              return Color.resolveOnColorKey(emptyColor);
-@@ -147,6 +279,82 @@
+@@ -147,6 +280,82 @@
        }
      }
  
@@ -343,7 +346,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +412,30 @@
+@@ -204,9 +413,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
