@@ -25,8 +25,9 @@ back deliberately empty, so without this a restored session rendered as anonymou
 dots and read as a failed restore. With the plugin loaded the widget's shared background
 capsule is not painted, and each labeled pill floats as its own capsule instead: an
 empty lane takes the same tone as the desktop capsule heading the strip
-(Style.capsuleColor, mOnSurface text), has-windows white, focused gold and urgent red
-stay stock. The slab had to go with the pills widening - under wide labeled pills it
+(Style.capsuleColor, mOnSurface text), a lane with windows is slate (mOutline fill, one
+step lighter, the same white text - 5.7:1, where the fuller tertiary slate drops it to
+2.2:1), focused gold and urgent red stay stock. The slab had to go with the pills widening - under wide labeled pills it
 doubled every fill and its rounded left end read as an overlapping stray shape beside
 the first pill; the rectangle itself stays in the tree because it hosts the widget's
 right-click menu. Without the plugin the slab and every stock colour return exactly.
@@ -46,7 +47,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,84 @@
+@@ -9,6 +9,86 @@
    required property var workspace
    required property bool isVertical
  
@@ -88,13 +89,15 @@ when the plugin is absent.
 +
 +  // Pill colours: an empty labeled pill is a capsule in the SAME tone as the desktop
 +  // capsule heading the strip (Style.capsuleColor + mOnSurface text — "like what Main
-+  // is"); has-windows white, focused gold, urgent red are stock. This pairs with the
-+  // Workspace patch dropping the row's shared background slab when the plugin is
-+  // loaded: each pill floats as its own capsule on the bare bar, which is what makes
-+  // an own capsuleColor fill correct — over the slab the same fill doubled the tone
-+  // and the slab's rounded end read as an overlapping stray shape beside the first
-+  // pill. Stock's 30% wash stays only for unlabeled dots; under a label it was an
-+  // illegible mid-grey plate (3.6:1). Occupancy keeps stock white by request.
++  // is"); a labeled pill with windows is slate (mOutline fill, one step lighter, same
++  // white text); focused gold and urgent red are stock. This pairs with the Workspace
++  // patch dropping the row's shared background slab when the plugin is loaded: each
++  // pill floats as its own capsule on the bare bar, which is what makes an own
++  // capsuleColor fill correct — over the slab the same fill doubled the tone and the
++  // slab's rounded end read as an overlapping stray shape beside the first pill.
++  // Stock's 30% wash and white occupied fill stay only for unlabeled dots; under a
++  // label the wash was an illegible mid-grey plate (3.6:1) and the white out-shouted
++  // the gold focused pill.
 +
 +  // Measured, not stock's characters × approximate-advance guess: long lane names are
 +  // the point of this feature, and the pill has to be exactly as wide as what it draws.
@@ -131,7 +134,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +109,36 @@
+@@ -31,22 +111,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -172,7 +175,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +173,15 @@
+@@ -81,25 +175,49 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -188,10 +191,17 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -91,15 +190,27 @@
+         return Color.resolveColorKey(focusedColor);
+       if (workspace.isUrgent)
          return Color.mError;
++      // Patched (nixos noctalia-lane-rename): an occupied labeled pill is slate — one
++      // step lighter than the empty capsule tone, with the SAME white text as every
++      // other pill. mOutline is the scheme's slate and the step that keeps that text
++      // readable (5.7:1); the fuller mTertiary slate drops the same text to 2.2:1.
++      // Stock's white occupied fill stays for unlabeled dots only.
        if (workspace.isOccupied)
-         return Color.resolveColorKey(occupiedColor);
+-        return Color.resolveColorKey(occupiedColor);
++        return pillContainer.laneText !== "" ? Color.mOutline : Color.resolveColorKey(occupiedColor);
 +      // Patched (nixos noctalia-lane-rename): empty labeled pill = the Main-capsule
 +      // tone; the wash below is for unlabeled dots only (see the colour note above).
 +      if (pillContainer.laneText !== "")
@@ -217,7 +227,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +230,10 @@
+@@ -119,7 +237,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -229,18 +239,19 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -133,6 +247,10 @@
+@@ -131,6 +252,11 @@
+               return Color.resolveOnColorKey(focusedColor);
+             if (workspace.isUrgent)
                return Color.mOnError;
-             if (workspace.isOccupied)
-               return Color.resolveOnColorKey(occupiedColor);
-+            // Patched (nixos noctalia-lane-rename): the capsule-tone pill takes the
-+            // capsule's own text colour, same as the desktop capsule beside it.
++            // Patched (nixos noctalia-lane-rename): every labeled pill — empty capsule
++            // tone or occupied slate — carries the same mOnSurface text as the desktop
++            // capsule beside the strip; the stock on-colours are for dots only.
 +            if (pillContainer.laneText !== "")
 +              return Color.mOnSurface;
+             if (workspace.isOccupied)
+               return Color.resolveOnColorKey(occupiedColor);
              return Color.resolveOnColorKey(emptyColor);
-           }
- 
-@@ -147,6 +265,82 @@
+@@ -147,6 +273,82 @@
        }
      }
  
@@ -323,7 +334,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +398,30 @@
+@@ -204,9 +406,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
