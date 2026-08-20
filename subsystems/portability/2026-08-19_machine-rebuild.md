@@ -11,16 +11,16 @@ lands. The `hdd1` restore test is still owed (vault M4 upload in flight since
 
 ## Scope
 
-This is the recovery layer below everything else in this directory. The other three
-records here bring a *session* back after a reboot; this one brings the *machine* back
-after losing it: a dead root disk, a dead computer, a stolen computer, or the deliberate
+Portability's other record costs the road away from NixOS; this one is portability in
+the plainer sense: the *hardware* is replaceable. It brings the machine back after
+losing it: a dead root disk, a dead computer, a stolen computer, or the deliberate
 Phase 3 wipe-and-reinstall. The premise is the backup plan's goal sentence: the machine
 is disposable, because everything that matters lives in the git repo (the system) and in
 two restic repositories on B2 (the data).
 
 Not covered here: restoring one file (Disk Manager's snapshot browser over
-`restic mount`), and anything about sessions or window layout (the rest of this
-directory).
+`restic mount`), and bringing a *session* back across an ordinary reboot
+(`subsystems/recovery/`).
 
 ## The dependency chain
 
