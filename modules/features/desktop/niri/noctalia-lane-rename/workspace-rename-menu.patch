@@ -22,11 +22,14 @@ desk:1·2 plumbing into the bar.
 right for a bare index and wrong for a name - on an empty lane the name is the only
 thing identifying it, and the niri-desktops scaffold restore brings a session's shape
 back deliberately empty, so without this a restored session rendered as anonymous grey
-dots and read as a failed restore. Pill COLOURS stay fully stock, labeled or not: grey
-wash = no windows, occupiedColor (white) = has windows, focusedColor (gold) = focused,
-red = urgent. Every restyle tried here was reverted by request (outline rings, an opaque
-capsule fill that doubled the widget's own background capsule, a muted occupied tone) -
-a labeled pill in a nonstock colour reads as a glitch, not as information.
+dots and read as a failed restore. With the plugin loaded the widget's shared background
+capsule is not painted, and each labeled pill floats as its own capsule instead: an
+empty lane takes the same tone as the desktop capsule heading the strip
+(Style.capsuleColor, mOnSurface text), has-windows white, focused gold and urgent red
+stay stock. The slab had to go with the pills widening - under wide labeled pills it
+doubled every fill and its rounded left end read as an overlapping stray shape beside
+the first pill; the rectangle itself stays in the tree because it hosts the widget's
+right-click menu. Without the plugin the slab and every stock colour return exactly.
 
 4. The editor, inside the pill. While the plugin has a lane edit open for a pill's
 workspace, the pill recesses and renders the index followed by a readOnly mirror of
@@ -43,7 +46,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,82 @@
+@@ -9,6 +9,84 @@
    required property var workspace
    required property bool isVertical
  
@@ -83,13 +86,15 @@ when the plugin is absent.
 +    return isVertical ? idx + laneName.substring(0, 1) : idx + " - " + laneName;
 +  }
 +
-+  // Pill COLOURS are deliberately stock, labeled or not: 30%-alpha wash = no windows,
-+  // occupiedColor (white) = has windows, focusedColor (gold) = where you are, mError =
-+  // urgent, all on the widget's own background capsule. Every restyle tried here died
-+  // by request — outline rings, an opaque capsule fill (capsule-in-capsule over the
-+  // widget slab), a muted occupied tone — because a labeled pill in a nonstock colour
-+  // reads as a glitch, not as information. The label is the feature; the colours are
-+  // the widget's.
++  // Pill colours: an empty labeled pill is a capsule in the SAME tone as the desktop
++  // capsule heading the strip (Style.capsuleColor + mOnSurface text — "like what Main
++  // is"); has-windows white, focused gold, urgent red are stock. This pairs with the
++  // Workspace patch dropping the row's shared background slab when the plugin is
++  // loaded: each pill floats as its own capsule on the bare bar, which is what makes
++  // an own capsuleColor fill correct — over the slab the same fill doubled the tone
++  // and the slab's rounded end read as an overlapping stray shape beside the first
++  // pill. Stock's 30% wash stays only for unlabeled dots; under a label it was an
++  // illegible mid-grey plate (3.6:1). Occupancy keeps stock white by request.
 +
 +  // Measured, not stock's characters × approximate-advance guess: long lane names are
 +  // the point of this feature, and the pill has to be exactly as wide as what it draws.
@@ -126,7 +131,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +107,36 @@
+@@ -31,22 +109,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -167,7 +172,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,8 +171,15 @@
+@@ -81,8 +173,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -183,7 +188,15 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-@@ -95,11 +192,19 @@
+@@ -91,15 +190,27 @@
+         return Color.mError;
+       if (workspace.isOccupied)
+         return Color.resolveColorKey(occupiedColor);
++      // Patched (nixos noctalia-lane-rename): empty labeled pill = the Main-capsule
++      // tone; the wash below is for unlabeled dots only (see the colour note above).
++      if (pillContainer.laneText !== "")
++        return Style.capsuleColor;
+       return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
      }
  
      Loader {
@@ -204,7 +217,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +224,10 @@
+@@ -119,7 +230,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -216,7 +229,18 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -147,6 +255,82 @@
+@@ -133,6 +247,10 @@
+               return Color.mOnError;
+             if (workspace.isOccupied)
+               return Color.resolveOnColorKey(occupiedColor);
++            // Patched (nixos noctalia-lane-rename): the capsule-tone pill takes the
++            // capsule's own text colour, same as the desktop capsule beside it.
++            if (pillContainer.laneText !== "")
++              return Color.mOnSurface;
+             return Color.resolveOnColorKey(emptyColor);
+           }
+ 
+@@ -147,6 +265,82 @@
        }
      }
  
@@ -299,7 +323,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +388,30 @@
+@@ -204,9 +398,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
@@ -417,7 +441,27 @@ when the plugin is absent.
                   }
    }
  
-@@ -548,6 +597,7 @@
+@@ -536,9 +585,16 @@
+     width: isVertical ? capsuleHeight : parent.width
+     height: isVertical ? parent.height : capsuleHeight
+     radius: Style.radiusM
+-    color: Style.capsuleColor
+-    border.color: Style.capsuleBorderColor
+-    border.width: Style.capsuleBorderWidth
++    // Patched (nixos noctalia-lane-rename): with the plugin loaded the row's shared
++    // background capsule is not painted - each labeled pill carries its own capsule
++    // fill instead (WorkspacePill), so every pill floats like the desktop capsule
++    // beside the strip. The slab under wide labeled pills doubled every pill fill and
++    // its rounded left end read as an overlapping stray shape beside the first pill.
++    // The rectangle stays in the tree because it hosts the widget's right-click menu;
++    // only its paint is dropped. Without the plugin: stock slab, stock everything.
++    color: root.laneEditorInstance !== null ? "transparent" : Style.capsuleColor
++    border.color: root.laneEditorInstance !== null ? "transparent" : Style.capsuleBorderColor
++    border.width: root.laneEditorInstance !== null ? 0 : Style.capsuleBorderWidth
+ 
+     x: isVertical ? Style.pixelAlignCenter(parent.width, width) : 0
+     y: isVertical ? 0 : Style.pixelAlignCenter(parent.height, height)
+@@ -548,6 +604,7 @@
        acceptedButtons: Qt.RightButton
        onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
@@ -425,7 +469,7 @@ when the plugin is absent.
                       PanelService.showContextMenu(contextMenu, workspaceBackground, screen);
                     }
                   }
-@@ -636,6 +686,7 @@
+@@ -636,6 +693,7 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
@@ -433,7 +477,7 @@ when the plugin is absent.
        }
      }
    }
-@@ -679,6 +730,7 @@
+@@ -679,6 +737,7 @@
          effectColor: root.effectColor
          getWorkspaceWidth: root.getWorkspaceWidth
          getWorkspaceHeight: root.getWorkspaceHeight
@@ -441,7 +485,7 @@ when the plugin is absent.
        }
      }
    }
-@@ -760,6 +812,7 @@
+@@ -760,6 +819,7 @@
                          TooltipService.hide();
                          root.selectedWindowId = "";
                          root.selectedAppId = "";
@@ -449,7 +493,7 @@ when the plugin is absent.
                          openGroupedContextMenu(groupedContainer);
                        }
                      }
-@@ -841,6 +894,7 @@
+@@ -841,6 +901,7 @@
                                TooltipService.hide();
                                root.selectedWindowId = modelData.id || modelData.address || "";
                                root.selectedAppId = modelData.appId;
