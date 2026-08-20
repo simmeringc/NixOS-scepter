@@ -1,4 +1,4 @@
-# NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md): what this
+# NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md): what this
 # system is made of, and how to move between the states it has already been in.
 #
 # The boundary that defines it: Airlock owns change that has not happened yet (the flake

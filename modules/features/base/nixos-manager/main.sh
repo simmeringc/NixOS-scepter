@@ -4,7 +4,7 @@
 usage() {
   cat <<'EOF'
 nixos-manager: what this system is made of, and where it has been
-  (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md)
+  (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md)
 
 read:
   nixos-manager overview [--json]         the rollup the app's first page renders

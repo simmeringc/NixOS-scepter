@@ -6,7 +6,7 @@
 # Scope, and the boundary that matters: this tool answers "what is my system made of, and
 # where has it been". It never updates anything. Bumping the flake lock belongs to Airlock,
 # which puts a candidate branch, a CVE scan and a quarantine clock in front of that moment.
-# See subsystems/nixos-management/2026-08-17_nixos-manager-plan.md.
+# See subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md.
 #
 # Cost, measured on this machine 2026-08-17 with 338 generations:
 #   generation list, everything but sizes    ~12 forks, under 100ms

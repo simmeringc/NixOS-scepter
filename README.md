@@ -136,8 +136,7 @@ consistently throughout this README and in the folder names:
 │   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
-│   ├── nixos-management/         # what this system is made of: generations, store, pins, GC roots
-│   ├── nixos-operations/         # how Nix itself works: the store, channels, Hydra, who maintains it
+│   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
@@ -787,7 +786,7 @@ allow` registers the devshell profile as a real GC root and ends the coincidence
 
 What that command writes, which of those paths the backup keeps, why a restic restore needs
 no re-allow but a clone does, and why bumping the pinned rev is the moment cheap rollback
-ends: `subsystems/nixos-management/2026-08-19_direnv-gc-roots.md`.
+ends: `subsystems/nixos-operations/reference/2026-08-19_direnv-gc-roots.md`.
 
 **Scope this to our own repos.** `direnv allow` grants a directory the right to execute its
 `.envrc` on every `cd`, and `.envrc` is arbitrary shell controlled by whoever wrote the

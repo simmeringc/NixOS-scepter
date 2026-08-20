@@ -186,7 +186,7 @@
         # slot change requires - update this path then).
         my.storage.diskManager.luksHeaderBackup = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
 
-        # NixOS Manager (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md):
+        # NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window
         # and on the CLI. It is the counterpart to Airlock and not an extension of it:
         # Airlock owns change that has not happened yet, this owns state that already

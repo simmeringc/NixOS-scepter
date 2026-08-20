@@ -5,10 +5,11 @@ measured on this machine or queried live on the date in the heading; the mechani
 change, the measurements will. Subject: `base/nix.nix` (GC and dedup policy), `flake.nix`
 (which channel we follow), and the five hand-packaged modules listed near the end._
 
-This is the **how Nix works** document, written to self-educate as we go. It is deliberately
-separate from `subsystems/nixos-management/`, which records what *this machine* is made of —
-its generations, its pins, its GC roots. When in doubt: mechanism and ecosystem here, the
-state of this box there.
+This is the **how Nix works** document, written to self-educate as we go. It sits in
+`reference/`, which holds durable explanations of how something behaves — this one for Nix
+itself, `direnv-gc-roots` for what keeps a pinned toolchain alive. Beside it, `plans/` holds
+designs for what we build here, starting with NixOS Manager. The split is by what a document
+*is*, not by subject: **explains live behaviour → `reference/`, proposes work → `plans/`.**
 
 ## 1. Three names that are not the same thing
 
