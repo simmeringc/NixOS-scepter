@@ -18,24 +18,15 @@ character-count approximation), so a long name widens the pill instead of clippi
 This overrides labelMode for lanes on purpose - "index+name" would paint raw
 desk:1·2 plumbing into the bar.
 
-3. A named lane stays legible while it is empty, and a labeled pill at rest paints no
-fill of its own. Stock drops an empty pill's label (showLabelsOnlyWhenOccupied) and
-washes its fill to 30% alpha - right for a bare index dot, wrong for a name, which on an
-empty lane is the only thing identifying it. A named lane therefore always labels
-itself. At rest (not focused, not urgent) a labeled pill is an mOutline ring with
-mOnSurface text over the widget's own background capsule, which already gives the row
-its grey. Two fills died getting here: the 30% wash put full-fill text colour on a
-translucent plate (3.6:1, washed out), and an own capsuleColor fill repainted the slab's
-tone inside each pill - capsule-in-capsule, the slab's rounded end reading as an
-overlapping stray shape beside the first pill. Occupancy is deliberately not a colour on
-labeled pills (a bright occupied pill out-shouted the gold focused one and read as the
-selection); focused gold and urgent red are the only painted states. Unnamed lanes keep
-all stock rules, and true dots keep the occupiedColor/emptyColor settings.
-
-This is what made session recovery look like it had failed: the niri-desktops scaffold
-restore brings the shape back deliberately EMPTY, so a session that came back with six
-named lanes rendered as six anonymous grey dots, with nothing on the bar to say the
-restore had run.
+3. A named lane always labels itself, even empty. Stock's showLabelsOnlyWhenOccupied is
+right for a bare index and wrong for a name - on an empty lane the name is the only
+thing identifying it, and the niri-desktops scaffold restore brings a session's shape
+back deliberately empty, so without this a restored session rendered as anonymous grey
+dots and read as a failed restore. Pill COLOURS stay fully stock, labeled or not: grey
+wash = no windows, occupiedColor (white) = has windows, focusedColor (gold) = focused,
+red = urgent. Every restyle tried here was reverted by request (outline rings, an opaque
+capsule fill that doubled the widget's own background capsule, a muted occupied tone) -
+a labeled pill in a nonstock colour reads as a glitch, not as information.
 
 4. The editor, inside the pill. While the plugin has a lane edit open for a pill's
 workspace, the pill recesses and renders the index followed by a readOnly mirror of
@@ -52,7 +43,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,88 @@
+@@ -9,6 +9,82 @@
    required property var workspace
    required property bool isVertical
  
@@ -92,19 +83,13 @@ when the plugin is absent.
 +    return isVertical ? idx + laneName.substring(0, 1) : idx + " - " + laneName;
 +  }
 +
-+  // A labeled pill at rest — not focused, not urgent — paints NO fill of its own: an
-+  // mOutline ring and surface-coloured text over the widget's own background capsule
-+  // (workspaceBackground, Style.capsuleColor), which already gives the whole row its
-+  // grey. Two designs died here first: stock's 30%-alpha wash put its full-fill text
-+  // colour on a translucent plate (measured 3.6:1, washed out), and an own capsuleColor
-+  // fill repainted the slab's tone inside each pill — capsule-in-capsule, with the ring
-+  // floating between the two layers and the slab's rounded end reading as an
-+  // overlapping stray shape beside the first pill. Occupancy is deliberately NOT a
-+  // colour: focused gold and urgent red are the only states loud enough to paint, and a
-+  // labeled row where some pills are bright reads as a glitch, not as information.
-+  // Yields to hover and to the editor, both of which paint the pill themselves.
-+  readonly property bool laneResting: laneText !== "" && !workspace.isFocused && !workspace.isUrgent
-+  readonly property bool laneRestingIdle: laneResting && !editing && !pillMouseArea.containsMouse
++  // Pill COLOURS are deliberately stock, labeled or not: 30%-alpha wash = no windows,
++  // occupiedColor (white) = has windows, focusedColor (gold) = where you are, mError =
++  // urgent, all on the widget's own background capsule. Every restyle tried here died
++  // by request — outline rings, an opaque capsule fill (capsule-in-capsule over the
++  // widget slab), a muted occupied tone — because a labeled pill in a nonstock colour
++  // reads as a glitch, not as information. The label is the feature; the colours are
++  // the widget's.
 +
 +  // Measured, not stock's characters × approximate-advance guess: long lane names are
 +  // the point of this feature, and the pill has to be exactly as wide as what it draws.
@@ -141,7 +126,7 @@ when the plugin is absent.
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +113,36 @@
+@@ -31,22 +107,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -182,15 +167,15 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,25 +177,46 @@
+@@ -81,8 +171,15 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
 +    // Patched in by nixos noctalia-lane-rename: while editing the pill reads as a
 +    // text field — recessed surface + accent ring, same treatment as the plugin's
 +    // desktop pill editors.
-+    border.color: pillContainer.editing ? Color.mPrimary : (pillContainer.laneRestingIdle ? Color.mOutline : "transparent")
-+    border.width: (pillContainer.editing || pillContainer.laneRestingIdle) ? 1 : 0
++    border.color: pillContainer.editing ? Color.mPrimary : "transparent"
++    border.width: pillContainer.editing ? 1 : 0
  
      color: {
 +      if (pillContainer.editing)
@@ -198,18 +183,7 @@ when the plugin is absent.
        if (pillMouseArea.containsMouse)
          return Color.mHover;
        if (workspace.isFocused)
-         return Color.resolveColorKey(focusedColor);
-       if (workspace.isUrgent)
-         return Color.mError;
-+      // Patched in by nixos noctalia-lane-rename: a labeled pill at rest is ring and
-+      // text only — the widget's background capsule is its fill (see laneResting).
-+      // Occupied or empty makes no difference; only true dots fall through to the
-+      // stock occupied/empty paints below.
-+      if (pillContainer.laneRestingIdle)
-+        return "transparent";
-       if (workspace.isOccupied)
-         return Color.resolveColorKey(occupiedColor);
-       return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
+@@ -95,11 +192,19 @@
      }
  
      Loader {
@@ -230,7 +204,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +236,10 @@
+@@ -119,7 +224,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -242,20 +216,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -131,6 +251,12 @@
-               return Color.resolveOnColorKey(focusedColor);
-             if (workspace.isUrgent)
-               return Color.mOnError;
-+            // Patched in by nixos noctalia-lane-rename: a resting labeled pill has no
-+            // plate of its own under the text, so the label takes the bar's own
-+            // foreground; the stock occupied/on-empty colours are the right answers
-+            // only for a filled dot.
-+            if (pillContainer.laneRestingIdle)
-+              return Color.mOnSurface;
-             if (workspace.isOccupied)
-               return Color.resolveOnColorKey(occupiedColor);
-             return Color.resolveOnColorKey(emptyColor);
-@@ -147,6 +273,82 @@
+@@ -147,6 +255,82 @@
        }
      }
  
@@ -338,7 +299,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +406,30 @@
+@@ -204,9 +388,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
