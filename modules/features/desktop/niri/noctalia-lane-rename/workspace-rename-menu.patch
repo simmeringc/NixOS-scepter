@@ -16,7 +16,10 @@ a display name and draws "<index> - <name>", or the bare index when the lane has
 user name. Width is measured off the drawn text (TextMetrics, not stock's
 character-count approximation), so a long name widens the pill instead of clipping.
 This overrides labelMode for lanes on purpose - "index+name" would paint raw
-desk:1·2 plumbing into the bar.
+desk:1·2 plumbing into the bar. A labeled pill has ONE width, resting or active: stock's
+2.2x active-width floor with its OutBack overshoot bounced the whole row on every lane
+switch, where the switch should read like the desktop capsule - the gold crossfades
+across a static row.
 
 3. A named lane always labels itself, even empty. Stock's showLabelsOnlyWhenOccupied is
 right for a bare index and wrong for a name - on an empty lane the name is the only
@@ -47,7 +50,7 @@ when the plugin is absent.
 
 --- a/Modules/Bar/Extras/WorkspacePill.qml
 +++ b/Modules/Bar/Extras/WorkspacePill.qml
-@@ -9,6 +9,86 @@
+@@ -9,6 +9,92 @@
    required property var workspace
    required property bool isVertical
  
@@ -128,13 +131,19 @@ when the plugin is absent.
 +  // overview strip pill, each label + Style.margin2M). Same token here means a named
 +  // lane and the desktop capsule beside it are padded identically instead of by
 +  // coincidence.
++  // One width, resting or active. Stock widens the active pill to a 2.2x floor with
++  // an OutBack overshoot, which bounces every pill to its right on each lane switch;
++  // a labeled pill is already text-sized, so the switch should read as the desktop
++  // capsule does - the gold crossfades from pill to pill across a STATIC row (the
++  // same fixed-slots rule the overview lane labels follow). Width still eases when a
++  // label itself changes (rename), which is the only time a labeled pill's width
++  // moves.
 +  readonly property real laneWidthInactive: Style.toOdd(Math.max(laneDim, laneMetrics.implicitWidth + Style.margin2M))
-+  readonly property real laneWidthActive: Style.toOdd(Math.max(laneDim * 2.2, laneMetrics.implicitWidth + Style.margin2M))
 +
    // These must be provided by the parent Workspace widget
    required property real baseDimensionRatio
    required property real capsuleHeight
-@@ -31,22 +111,36 @@
+@@ -31,22 +117,36 @@
    readonly property real fixedDimension: Style.toOdd(capsuleHeight * baseDimensionRatio)
  
    // Animated pill dimensions (for visual pill, not container)
@@ -168,14 +177,14 @@ when the plugin is absent.
        PropertyChanges {
          target: pillContainer
 -        width: isVertical ? barHeight : getWorkspaceWidth(workspace, true)
-+        width: isVertical ? barHeight : (laneText !== "" ? laneWidthActive : getWorkspaceWidth(workspace, true))
++        width: isVertical ? barHeight : (laneText !== "" ? laneWidthInactive : getWorkspaceWidth(workspace, true))
          height: isVertical ? getWorkspaceHeight(workspace, true) : barHeight
 -        pillWidth: isVertical ? fixedDimension : getWorkspaceWidth(workspace, true)
-+        pillWidth: isVertical ? fixedDimension : (laneText !== "" ? laneWidthActive : getWorkspaceWidth(workspace, true))
++        pillWidth: isVertical ? fixedDimension : (laneText !== "" ? laneWidthInactive : getWorkspaceWidth(workspace, true))
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,25 +175,49 @@
+@@ -81,25 +181,49 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -227,7 +236,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +237,10 @@
+@@ -119,7 +243,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -239,7 +248,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -131,6 +252,11 @@
+@@ -131,6 +258,11 @@
                return Color.resolveOnColorKey(focusedColor);
              if (workspace.isUrgent)
                return Color.mOnError;
@@ -251,7 +260,7 @@ when the plugin is absent.
              if (workspace.isOccupied)
                return Color.resolveOnColorKey(occupiedColor);
              return Color.resolveOnColorKey(emptyColor);
-@@ -147,6 +273,82 @@
+@@ -147,6 +279,82 @@
        }
      }
  
@@ -334,7 +343,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +406,30 @@
+@@ -204,9 +412,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
