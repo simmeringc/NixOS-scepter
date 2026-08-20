@@ -59,6 +59,23 @@ That last row is a real hole: the sheet should also carry the two B2 application
 
 ## What comes back, what is re-done, what is gone
 
+The everyday answer first, because it is the reason this repo exists: **every program
+and every setting comes back, and none of it is reinstalled or reconfigured by hand.**
+The day-to-day machine returns from two places, and knowing which is which is most of
+understanding the runbook:
+
+| Layer | Where it lives | Comes back at |
+|---|---|---|
+| every installed program, desktop to CLI | the repo: the host file flips the options | the R3 rebuild |
+| every declared setting: niri, keybinds, bar, theme, fonts, gamut clamp, git, zsh, ghostty | the repo: the feature modules | the R3 rebuild |
+| state apps manage themselves: browser profiles and logins, notes, projects, shell history, Steam installs, editor state | the `ssd1` repo: all of `/home`, hourly | the R4 restore |
+| the media library | the `hdd1` repo: append-only | R5 |
+
+The split is the README's application-config convention: config the repo declares is
+rebuilt from the modules; state an app owns lives in `/home` and rides the backup. And
+the rebuild is not "reinstall the latest of everything": `flake.lock` is committed, so
+R3 reproduces the exact program versions the machine ran as of its last push.
+
 **Restored by the `ssd1` repo:** all of `/home/simmeringc` (this repo's working tree,
 dotfiles, projects, Steam installs, speech models, browser profiles, `~/.claude`, the
 vault's LUKS header backup image) plus `/srv/immich` with its nightly Postgres dumps.
