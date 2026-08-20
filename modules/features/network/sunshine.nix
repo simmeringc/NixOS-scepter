@@ -44,19 +44,22 @@
           openFirewall = false;
         };
 
-        # The streamed output: DP-2, an unused connector on the RTX 5080, forced connected
-        # at boot the same way the desktops parking output is (niri-desktops.nix). Sunshine
-        # streams THIS output instead of mirroring DP-3 (output_name = DP-2 in
-        # sunshine.conf), so a session never resizes the LG and the stream has no bars on
-        # the client. 3456x2234@60 is the 16" MacBook Pro's FULL panel, notch rows
-        # included (deliberate: more space, and the notch only occludes the top-center
-        # strip): the kernel builds a CVT mode for it, giving Moonlight 1:1 pixels
-        # fullscreen. config.kdl gives it scale 2.0 and parks it out of pointer
-        # reach; the prep command in sunshine.conf snaps it adjacent to DP-3 per session.
-        # 'e' = forced connected+enabled regardless of detection; a real monitor plugged
-        # into the physical port would still get its EDID read but come up parked, so use
-        # HDMI-A-2 for a real second display instead.
-        boot.kernelParams = [ "video=DP-2:3456x2234@60e" ];
+        # The streamed output: HDMI-A-2, the 5080's HDMI port, carrying a WOIEYEK 4K120
+        # dummy plug whose EDID EEPROM was reflashed on 2026-08-20 so that 3456x2234@60
+        # (CVT-RB, 498.5 MHz) is its preferred mode — the 16" MacBook Pro's FULL panel,
+        # notch rows included (deliberate: more space, and the notch only occludes the
+        # top-center strip), giving Moonlight 1:1 pixels fullscreen. Sunshine streams THIS
+        # output instead of mirroring DP-3 (output_name = HDMI-A-2 in sunshine.conf), so a
+        # session never resizes the LG and the stream has no bars on the client.
+        # config.kdl gives it scale 2.0 and parks it out of pointer reach; the prep
+        # command in sunshine.conf snaps it adjacent to DP-3 per session.
+        #
+        # No video= force and no drm.edid_firmware: nvidia-drm rejects EVERY mode absent
+        # from the sink's EDID (custom modelines, cmdline modes, all of it — verified live
+        # 2026-08-20, a 71 MHz test mode failed the same way as 3456x2234), so the mode
+        # lives in the plug itself. The flasher and both EDID images (factory backup and
+        # patched) are subsystems/remote-desktop/2026-08-20_flash-plug-edid.py and the
+        # .bin files beside it. If the plug is ever replaced, reflash the new one.
 
         # Capture has to allocate on the SAME GPU niri renders on. That is
         # the RTX 5080 (config.kdl pins render-drm-device to PCI 01:00.0), so the NVIDIA GBM

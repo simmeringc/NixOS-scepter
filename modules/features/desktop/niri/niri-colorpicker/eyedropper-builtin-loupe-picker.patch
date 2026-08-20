@@ -527,7 +527,7 @@ index 0000000..ddd8ef0
 +        .find(|(i, _)| {
 +            state.output_names[*i]
 +                .as_deref()
-+                .is_some_and(|name| name != "DP-1" && name != "DP-2")
++                .is_some_and(|name| name != "DP-1" && name != "HDMI-A-2")
 +        })
 +        .map(|(_, output)| output)
 +        .unwrap_or(&outputs[0]);

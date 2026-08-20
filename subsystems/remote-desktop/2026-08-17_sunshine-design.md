@@ -5,9 +5,10 @@ single forwarded window. Built 2026-08-17. Code is
 [`modules/features/network/sunshine.nix`](../../modules/features/network/sunshine.nix);
 the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-08-17_pairing-runbook.md).
 
-**Status: verified end to end 2026-08-18** on the DP-3 mirror interim: a Moonlight client
-connected over the tailnet and streamed. The dedicated Mac-shaped output moved to HDMI-A-1
-the same evening and waits on its 4K120 dummy plug; the dated amendments below supersede
+**Status: plug day executed 2026-08-20** — the dedicated Mac-shaped output is live on the
+5080's HDMI port (enumerating `HDMI-A-2`, not the HDMI-A-1 recorded below) at
+3456x2234@60 from a reflashed plug EDID, and Sunshine captures it. The final amendment
+tells that story; the dated amendments below supersede
 the paragraphs they follow, so read them before acting on anything above them. The
 paragraph that follows describes the pre-verification state this document was born in.
 Frames actually flowing was
@@ -372,3 +373,44 @@ sunshine.nix, config.kdl, the desktops plugin, a screencapture comment, the colo
 patch's invisible-output skip (added 2026-08-19 after the picker regressed to capturing
 the stream output), and the display-manager tool another session was still writing that
 day.
+
+**Amendment 2026-08-20, plug day: executed, working, and two premises above died on
+contact with the hardware.**
+
+Both parts arrived and everything connected on the first try — the TV on DP-2 through
+the active adapter (real modes, mangled identity strings), the plug on the 5080's HDMI
+port, no DP-1 trap. Then the assumptions fell.
+
+**First: the 5080's HDMI port is `HDMI-A-2` this boot, not HDMI-A-1.** The iGPU's
+motherboard HDMI took HDMI-A-1. Cross-card HDMI numbering follows driver registration
+order, which is not boot-stable — the same class of instability §3 records for render
+node numbers, now observed for connector names. Every "HDMI-A-1" in the amendments above
+is that stale assumption; the configs and runbook say HDMI-A-2 and carry the warning.
+
+**Second: "with a live link the bandwidth check passes" was wrong, twice.** With the plug
+seated and running 3840x2160@60 at 594 MHz, `TestFailed(crtc)` still met 3456x2234 at
+both 120 and 60 — and then met a deliberately tiny 1280x800 custom modeline at 71 MHz,
+which settled it: **nvidia-drm rejects every mode absent from the sink's EDID,
+bandwidth notwithstanding.** Custom modelines, `custom-mode`, and cmdline `video=` modes
+are all the same dead end (this also retroactively explains the DP-2 cmdline fallback,
+which was never only about sinklessness). An EDID-listed 2560x1440@119.998 switched
+fine. The Windows-world fix — NVIDIA Control Panel / CRU overrides — has no KMS
+equivalent, and `debugfs=off` in the hardening config closed the kernel's per-connector
+override without a reboot. So the mode went into the plug itself: its EDID EEPROM was
+reflashed over DDC i2c with DTD1 swapped from 3840x2160@60 to 3456x2234@60 CVT-RB.
+Tooling and both images (factory backup is the recovery path) live beside the runbook as
+`2026-08-20_flash-plug-edid.py` and the two `.bin` files. A software reprobe updated the
+kernel's EDID copy but not NVIDIA's mode list; a physical reseat did. The mode then
+committed cleanly and Sunshine selects `HDMI-A-2` with NVENC.
+
+**Third, the bandwidth arithmetic that picked this plug ignored blanking.** "3456x2234@60
+is about 11.5 Gbps" counted pixels only; a standard CVT timing needs a 664 MHz clock,
+over the 600 MHz TMDS ceiling. Reduced blanking (498.5 MHz) is what actually fits. And
+the plug's "4K120" is VIC 118 at 4:2:0: its HF-VSDB advertises `Max_FRL_Rate = 0`, so
+120 Hz at 3456x2234 (about 1000 MHz, needing a DisplayID extension block since classic
+DTDs cap at 655.35 MHz) can never traverse this plug directly. The surviving 120 route,
+untested and with zero Linux evidence, is the reflashed plug behind an 8K-class active
+DP-to-HDMI adapter (Cable Matters 102101 identified; HBR3 + DSC confirmed on an RTX
+5080 by reviews) on a DP port — with the open risk that the driver validates against
+the branch device's downstream TMDS cap and refuses anyway. 60 Hz parity is the built,
+verified state.
