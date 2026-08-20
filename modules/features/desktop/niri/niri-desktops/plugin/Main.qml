@@ -1522,11 +1522,26 @@ Item {
   // keybind because the spare's index slides as lanes come and go, so no fixed Mod+<n>
   // can point at it. If the last lane is somehow occupied, focusing it is still the
   // closest sane answer.
+  //
+  // A fresh one-shot per press, the same pattern as cycleSameAppScript, and for the
+  // same reason: this dispatches by INDEX, and indexes renumber under every park and
+  // unpark, so a model snapshot is exactly the wrong source during and just after a
+  // switch or a session restore — the stale last-index pointed at a mid-flight lane
+  // (or nothing) and the key read as dead precisely when the user had just recovered
+  // a session. The spare is the max index on the focused output, queried from niri at
+  // the moment of the press.
+  readonly property string newLaneScript: `
+    ws=$(niri msg --json workspaces) || exit 0
+    idx=$(jq -rn --argjson ws "$ws" '
+      ($ws | map(select(.is_focused)) | first) as $fws
+      | if $fws == null then empty
+        else ($ws | map(select(.output == $fws.output)) | max_by(.idx) | .idx) end
+    ')
+    [ -n "$idx" ] && exec niri msg action focus-workspace "$idx"
+  `
+
   function newLane() {
-    const m = readModel();
-    if (m.real.length === 0)
-      return;
-    Niri.dispatch(["focus-workspace", String(m.real[m.real.length - 1].idx)]);
+    Quickshell.execDetached(["sh", "-c", newLaneScript, "new-lane"]);
   }
 
   // Apps prompting about unsaved state or running processes do so INVISIBLY on a
