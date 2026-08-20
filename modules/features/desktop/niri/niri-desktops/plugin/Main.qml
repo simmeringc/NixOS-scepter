@@ -2756,8 +2756,9 @@ Item {
         implicitHeight: pillRow.implicitHeight + Style.margin2S
         radius: Style.radiusL
         color: Color.mSurface
-        border.color: Color.mOutline
-        border.width: 1
+        // No outline, by request (2026-08-19): the pills inside carry the tone
+        // language; a ring around the row read as one more box.
+        border.width: 0
 
         Row {
           id: pillRow
@@ -2806,8 +2807,11 @@ Item {
               // split the lane-label header describes. Snapping costs one reconfigure per
               // hover and reads as instant, which is what a hover affordance should be.
               // While editing the pill reads as a text field: recessed surface + accent
-              // ring, same treatment as the bar pill's editor.
-              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : Color.mSurfaceVariant))
+              // ring, same treatment as the bar pill's editor. At rest the pill takes
+              // the BAR's own tone mapping (2026-08-19): capsule tone for a desktop
+              // holding windows, the lighter mOutline slate for an empty one, gold for
+              // the active one — the strip and the bar are one design.
+              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : Color.mOutline)))
               border.color: editing ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent")
               border.width: editing ? 1 : (pill.modelData.urgent ? 2 : 0)
 
@@ -3628,9 +3632,12 @@ Item {
             }
           }
 
-          // Same roles as the bar's WorkspacePill, so both surfaces read as one thing:
-          // primary for the selected lane, secondary for the rest. While editing the
-          // pill becomes a text field, matching the bar and strip editors.
+          // Same tones as the bar's WorkspacePill, so both surfaces read as one thing:
+          // capsule tone for a lane with windows, mOutline slate for an empty one,
+          // primary for the selected lane (2026-08-19; stock's white occupied /
+          // 30%-wash empty pair was the last surface still speaking the old language).
+          // While editing the pill becomes a text field, matching the bar and strip
+          // editors.
           color: {
             if (editing)
               return Color.mSurface;
@@ -3641,8 +3648,8 @@ Item {
             if (lanePill.isUrgent)
               return Color.mError;
             if (lanePill.isOccupied)
-              return Color.mSecondary;
-            return Qt.alpha(Color.mSecondary, 0.3);
+              return Style.capsuleColor;
+            return Color.mOutline;
           }
           border.color: editing ? Color.mPrimary : "transparent"
           border.width: editing ? 1 : 0
@@ -3656,10 +3663,11 @@ Item {
               return Color.mOnPrimary;
             if (lanePill.isUrgent)
               return Color.mOnError;
-            return Color.mOnSecondary;
+            // Both resting tones are dark surfaces now; one white text, same as the bar.
+            return Color.mOnSurface;
           }
 
-          // The white -> primary crossfade as the selection scrolls through the lanes.
+          // The tone -> primary crossfade as the selection scrolls through the lanes.
           Behavior on color {
             enabled: !Color.isTransitioning
             ColorAnimation {

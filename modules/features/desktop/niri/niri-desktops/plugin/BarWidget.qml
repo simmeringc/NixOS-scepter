@@ -43,14 +43,13 @@ Rectangle {
   // The capsule is an INNER rectangle, vertically centred: the bar's loader
   // stretches every widget root to the full bar height for click area, so painting
   // the root itself (this widget's old shape) rendered a bar-height capsule flush
-  // with the screen edge. Height is 0.9 of capsuleHeight — the WORKSPACE PILL
-  // ratio (bar-density's pillSize; keep the two in step), not the capsule's own —
-  // because this is a text pill heading the workspace strip, and it should read as
-  // that family, not as the icon capsules on the right (2026-08-19).
+  // with the screen edge. Full capsuleHeight, the same as every capsule on the bar:
+  // the 0.9 workspace-pill ratio went with bar-density's pillSize move to 1.0 —
+  // one capsule height across the whole bar, by request (2026-08-19).
   Rectangle {
     anchors.verticalCenter: parent.verticalCenter
     width: parent.width
-    height: Style.toOdd(root.implicitHeight * 0.9)
+    height: root.implicitHeight
     radius: Style.radiusL
     // While editing the capsule reads as a text field: recessed surface + accent ring.
     color: root.editing ? Color.mSurface : (hoverArea.containsMouse ? Color.mHover : Style.capsuleColor)

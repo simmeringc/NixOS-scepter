@@ -7,16 +7,14 @@
 # - bar.density = "compact": bar 25 logical, every capsuleHeight-derived element 21.
 #   Chosen because it lands within 2px of the workspace pills' size (19), which is
 #   the size that read right; everything else came DOWN to meet them.
-# - The Workspace widget's pillSize = 0.9: under compact this renders the pills at
-#   toOdd(21 * 0.9) = 19, exactly the height they had before the density change
-#   (toOdd(25 * 0.75) = 19). Tried at 1.0 first — pills equal to the capsules —
-#   and rejected by eye: the pills sitting 2px lighter than the icon
-#   capsules is the proportion that looks right, kept deliberately.
-# - capsuleOpacity 0.9 (stock 0.6): over a dark wallpaper the translucent capsules
-#   all but vanished, so a right-cluster item read as just its small glyph while a
-#   workspace pill read as a solid block. At 0.9 the capsules carry the same
-#   visual weight as the pills. The glyph half of that fix is
-#   noctalia-bar-glyphs/, a patch, hence a separate module.
+# - The Workspace widget's pillSize = 1.0: pills exactly equal to the icon capsules,
+#   one capsule height across the whole bar. 0.9 (pills 2px lighter) had a run first
+#   and was overturned by request 2026-08-19: with labeled capsule-toned pills the
+#   2px step read as a size mismatch rather than a proportion.
+# - capsuleOpacity 1.0 (stock 0.6): fully opaque, by request. Translucent capsules
+#   let the wallpaper tint each capsule differently — the same defect that forced
+#   the workspace pills off low-alpha fills. The glyph half of the original weight
+#   fix is noctalia-bar-glyphs/, a patch, hence a separate module.
 #
 # Worth remembering why the mismatch was invisible in code: heights here are all
 # RATIOS of capsuleHeight, so any element with its own ratio (pillSize 0.75) or its
@@ -57,17 +55,17 @@
             if [ -f "$settings" ]; then
               if jq -e '
                     (.bar.density == "compact")
-                    and (.bar.capsuleOpacity == 0.9)
+                    and (.bar.capsuleOpacity == 1.0)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                           | map(select(.id == "Workspace")) | all(.pillSize == 0.9))
+                           | map(select(.id == "Workspace")) | all(.pillSize == 1.0))
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq '
-                    def fix: map(if .id == "Workspace" then .pillSize = 0.9 else . end);
+                    def fix: map(if .id == "Workspace" then .pillSize = 1.0 else . end);
                     .bar.density = "compact"
-                    | .bar.capsuleOpacity = 0.9
+                    | .bar.capsuleOpacity = 1.0
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | fix)
                     | .bar.widgets.center = ((.bar.widgets.center // []) | fix)
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | fix)
