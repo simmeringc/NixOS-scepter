@@ -137,6 +137,7 @@ consistently throughout this README and in the folder names:
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── nixos-management/         # what this system is made of: generations, store, pins, GC roots
+│   ├── nixos-operations/         # how Nix itself works: the store, channels, Hydra, who maintains it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
