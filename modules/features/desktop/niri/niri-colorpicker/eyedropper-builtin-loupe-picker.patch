@@ -482,8 +482,8 @@ index 0000000..ddd8ef0
 +wayland_client::delegate_noop!(CaptureState: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 +
 +/// Capture one output's pixels via wlr-screencopy into shared memory: the hyprpicker
-+/// path. No PNG round trip, no file, and per-output, so invisible auxiliary outputs
-+/// (the niri-desktops parking output) never contaminate the frame.
++/// path. No PNG round trip, no file, and per-output, so the invisible outputs
++/// (desktops parking, Sunshine stream) never contaminate the frame.
 +fn capture_output_frame() -> Result<Capture, String> {
 +    let conn = Connection::connect_to_env().map_err(|err| err.to_string())?;
 +    let (globals, mut queue) =
@@ -497,7 +497,7 @@ index 0000000..ddd8ef0
 +    let shm: wl_shm::WlShm = globals.bind(&qh, 1..=1, ()).map_err(|err| err.to_string())?;
 +
 +    // Bind every advertised output (v4 for the name event) so the real monitor can be
-+    // told apart from virtual ones.
++    // told apart from the invisible ones.
 +    let registry = globals.registry();
 +    let mut outputs = Vec::new();
 +    globals.contents().with_list(|list| {
@@ -519,15 +519,15 @@ index 0000000..ddd8ef0
 +    }
 +    queue.roundtrip(&mut state).map_err(|err| err.to_string())?;
 +
-+    // Skip the desktops parking output — capturing its hidden-workspace composite
-+    // was the original bug. Must match my.desktop.niri.parkingOutput (niri.nix).
++    // Skip the invisible outputs: desktops parking (my.desktop.niri.parkingOutput,
++    // niri.nix) and the Sunshine stream (sunshine.nix). Exact names; renamed on plug day.
 +    let output = outputs
 +        .iter()
 +        .enumerate()
 +        .find(|(i, _)| {
 +            state.output_names[*i]
 +                .as_deref()
-+                .is_some_and(|name| name != "DP-1" && !name.starts_with("Virtual"))
++                .is_some_and(|name| name != "DP-1" && name != "DP-2")
 +        })
 +        .map(|(_, output)| output)
 +        .unwrap_or(&outputs[0]);

@@ -302,6 +302,11 @@ connector `niri-desktops.nix` forces.
      position and scale unchanged, plus a block for the TV on its new name if it wants one
    - `niri-desktops/plugin/Main.qml` — the `streamOutput` property
    - `niri-screencapture.nix` — the comment naming the parked outputs
+   - `niri-colorpicker/eyedropper-builtin-loupe-picker.patch` — the capture filter
+     skips the invisible outputs by exact name (`DP-1`, `DP-2`); the stream name
+     becomes HDMI-A-1 and the TV's DP name must NOT be skipped. Missing DP-2 here is
+     exactly how the picker regressed to capturing the stream output on 2026-08-19.
+     A code-only patch edit leaves the cargo-vendor hash alone, but needs a rebuild.
    - `display-manager` — its roles map, `expectedModes`, parking coordinates and
      `stream-output` subcommand all name DP-2. That tool was still being written on
      2026-08-18, so let it settle before renaming inside it.

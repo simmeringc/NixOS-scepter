@@ -368,5 +368,7 @@ DP-2 stops being forced on plug day and becomes the TV's connector, DP-1 stays t
 output, and the trap is that the TV claims whichever DP name its physical port enumerates
 as. If that is DP-1, the desktops plugin would begin parking hidden workspaces on a
 television. Runbook §3d carries the check and the full rename list, which now spans
-sunshine.nix, config.kdl, the desktops plugin, a screencapture comment, and the
-display-manager tool another session was still writing that day.
+sunshine.nix, config.kdl, the desktops plugin, a screencapture comment, the colorpicker
+patch's invisible-output skip (added 2026-08-19 after the picker regressed to capturing
+the stream output), and the display-manager tool another session was still writing that
+day.
