@@ -115,6 +115,19 @@ gestures {
     }
 }
 
+// Lane switches CUT, they do not slide. The desktop switch (niri-desktops plugin) is
+// an instant swap by design, and the two gestures are one family - a spring on one and
+// a hard cut on the other read as two different systems. Only workspace-switch is
+// disabled; every other niri default animation (window open/close, overview zoom)
+// stays. The plugin's overview lane labels already snap rather than glide for the
+// same reason, so this also removes the one moment where a still label sat over a
+// lane still springing into place.
+animations {
+    workspace-switch {
+        off
+    }
+}
+
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, NOT spawned here (see header); this file
 // spawns nothing at startup and declares no workspaces. (No mail-workspace preset
