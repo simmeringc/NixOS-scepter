@@ -98,6 +98,7 @@ def main():
                     help="seconds between patch shown and reading fired")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("-y", dest="dtype", default="l", help="spotread display type")
+    ap.add_argument("--ccss", help="spectral correction .ccss (overrides -y)")
     ap.add_argument("--avg", default="a", help="spotread -Y averaging; '' to disable")
     args = ap.parse_args()
 
@@ -131,7 +132,7 @@ def main():
     print(f"  Page connected. Set '{args.set}', {len(order)} patches, "
           f"{args.settle}s settle.\n")
 
-    meter = Meter(spotread_argv(args.out, args.dtype, args.avg),
+    meter = Meter(spotread_argv(args.out, args.dtype, args.avg, args.ccss),
                   args.out + ".spotread-log")
     interrupted = False
 

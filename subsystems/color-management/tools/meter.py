@@ -15,8 +15,11 @@ PROMPT = re.compile(r"any other key to take a reading:")
 RESULT = re.compile(r"Result is XYZ:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)")
 
 
-def spotread_argv(out, dtype="l", avg="a"):
-    argv = ["spotread", "-e", "-x", "-y", dtype]
+def spotread_argv(out, dtype="l", avg="a", ccss=None):
+    # -X <file> and -y are alternatives: a spectral correction replaces the
+    # generic display type
+    argv = ["spotread", "-e", "-x"]
+    argv += ["-X", ccss] if ccss else ["-y", dtype]
     if avg:
         argv += ["-Y", avg]
     argv.append(out)

@@ -264,6 +264,8 @@ def main():
     ap.add_argument("--settle", type=float, default=2.0)
     ap.add_argument("--port", type=int, default=8753)
     ap.add_argument("-y", dest="dtype", default="l")
+    ap.add_argument("--ccss", default=None,
+                    help="spectral correction .ccss (overrides -y)")
     args = ap.parse_args()
 
     out_dir = args.out_dir or os.path.join(
@@ -289,10 +291,12 @@ def main():
             url = f"http://127.0.0.1:{args.port}/{page}?drive=1"
 
             say(f"set '{name}' -> {os.path.basename(out)}", "==")
-            server = subprocess.Popen(
-                [sys.executable, os.path.join(HERE, "measure-server.py"),
-                 "--out", out, "--set", name, "--settle", str(args.settle),
-                 "--port", str(args.port), "-y", args.dtype])
+            cmd = [sys.executable, os.path.join(HERE, "measure-server.py"),
+                   "--out", out, "--set", name, "--settle", str(args.settle),
+                   "--port", str(args.port), "-y", args.dtype]
+            if args.ccss:
+                cmd += ["--ccss", os.path.abspath(args.ccss)]
+            server = subprocess.Popen(cmd)
             time.sleep(2)  # let it bind before the browser asks for the page
             browser = launch_browser(url)
             rc = server.wait()

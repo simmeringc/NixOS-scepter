@@ -35,6 +35,7 @@ def main():
     ap.add_argument("--settle", type=float, default=3.0,
                     help="seconds to wait after you advance, before reading")
     ap.add_argument("-y", dest="dtype", default="l")
+    ap.add_argument("--ccss", help="spectral correction .ccss (overrides -y)")
     ap.add_argument("--avg", default="a")
     args = ap.parse_args()
 
@@ -55,7 +56,8 @@ def main():
     print(f"  Put the page on patch 1 of {len(order)} ({names[order[0]]}) and")
     input("  press Enter here to start. ")
 
-    meter = Meter(spotread_argv(out, args.dtype, args.avg), out + ".spotread-log")
+    meter = Meter(spotread_argv(out, args.dtype, args.avg, args.ccss),
+                  out + ".spotread-log")
     interrupted = False
 
     def on_sigint(sig, frm):

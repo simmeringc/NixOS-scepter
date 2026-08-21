@@ -57,8 +57,18 @@ vs mini-LED), so the errors do not cancel and the LG-vs-Mac comparison carries t
    — community CCSS/CCMX by display model. Search for the LG (27" wide-gamut IPS,
    `LG HDR 4K 0x0006359D`, 27UP850 / 27UN880 class) and for the MacBook Pro mini-LED.
    A CCSS is display-side spectral data and the i1d3 supplies its own sensitivity curves
-   from firmware, so one contributed from a *different* i1d3 unit works on ours. The site
-   blocks scripted fetches, so use a browser.
+   from firmware, so one contributed from a *different* i1d3 unit works on ours. The
+   site's HTML blocks scripted fetches, but the app endpoint answers them
+   (found 2026-08-20):
+
+   ```
+   curl -A "DisplayCAL/3.9.19" \
+     'https://colorimetercorrections.displaycal.net/?get&type=ccss&manufacturer_id=GSM'
+   ```
+
+   returns every LG CCSS concatenated; split on lines beginning `CCSS` and pick by
+   `DESCRIPTOR`. The capture tools all take `--ccss <file>` and hand it to spotread
+   as `-X`, replacing `-y`.
 2. **The vendor `.edr` set** via `oeminst`, if the database comes up empty. Needs a
    `my.xrite.com` account; no direct download link exists. Take it from X-Rite or
    Calibrite only, never a third-party mirror: a tampered EDR silently corrupts the
