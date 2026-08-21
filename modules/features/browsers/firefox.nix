@@ -48,6 +48,30 @@
             Status = "default";
           };
 
+          # Drop the least-recently-used tab when the system is short on memory, instead
+          # of holding every tab's renderer forever. Clicking a dropped tab reloads it,
+          # keeping scroll position and form state; a few web apps reset instead, which
+          # is the whole cost of this.
+          #
+          # Firefox ships this true on Windows and macOS and false on Linux (checked
+          # against 153.0.3: the preprocessed greprefs for this build carry
+          # browser.tabs.unloadOnLowMemory = false). That difference is why the same
+          # tab count behaves so much better on a Mac, and it is the single reason this
+          # machine's Firefox held 25 live content processes at 4.6 GB.
+          #
+          # It works here: the Linux implementation drives unloading off PSI
+          # (nsIAvailableMemoryWatcherTestingLinux / setPSIPathForTesting in libxul),
+          # reading the same /proc/pressure/memory this kernel already exposes. A tab
+          # must also be idle for browser.tabs.min_inactive_duration_before_unload,
+          # which is 10 minutes and left at its default: shorter would start dropping
+          # tabs that are still part of what you are actively doing.
+          #
+          # Default, not locked, for the same reason as the prefs above.
+          policies.Preferences."browser.tabs.unloadOnLowMemory" = {
+            Value = true;
+            Status = "default";
+          };
+
           # Downloads land in ~/inbox, the same tray yt-dlp writes to (media/yt-dlp.nix),
           # instead of ~/Downloads. ${home} is expanded by the policy engine, not by Nix.
           #
