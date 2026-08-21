@@ -158,12 +158,35 @@
               #   yt audio <url>    mp3, no video
               yt() {
                 local h
-                case $1 in
-                  audio|mp3) shift; yt-dlp -x --audio-format mp3 "$@" ;;
-                  max|best)  shift; yt-dlp --format-sort-reset "$@" ;;
-                  <->)       h=$1; shift; yt-dlp -S "res:$h" "$@" ;;
-                  *)         yt-dlp "$@" ;;
-                esac
+                # The PO token provider (media/bgutil-pot.nix) is what makes an anonymous
+                # YouTube download work at all, and it has no business listening on a port
+                # the rest of the time, so it runs only for the length of a download. The
+                # marker files count invocations in flight: two terminals downloading at
+                # once must not stop the server out from under each other, so the last one
+                # out turns off the light. They live under XDG_RUNTIME_DIR so a shell that
+                # dies without cleaning up cannot strand the service past logout.
+                local potdir="''${XDG_RUNTIME_DIR:-/tmp}/yt-pot"
+                local marker="$potdir/$$"
+                mkdir -p "$potdir" && : > "$marker"
+                if ! systemctl --user start bgutil-pot.service; then
+                  rm -f "$marker"
+                  print -u2 "yt: PO token provider would not start; YouTube will 403"
+                  return 1
+                fi
+                {
+                  case $1 in
+                    audio|mp3) shift; yt-dlp -x --audio-format mp3 "$@" ;;
+                    max|best)  shift; yt-dlp --format-sort-reset "$@" ;;
+                    <->)       h=$1; shift; yt-dlp -S "res:$h" "$@" ;;
+                    *)         yt-dlp "$@" ;;
+                  esac
+                } always {
+                  # `always` so a Ctrl-C mid-download still shuts the provider down.
+                  rm -f "$marker"
+                  if [[ -z $(print -rn -- "$potdir"/*(N)) ]]; then
+                    systemctl --user stop bgutil-pot.service
+                  fi
+                }
               }
             ''
             (lib.mkAfter ''
