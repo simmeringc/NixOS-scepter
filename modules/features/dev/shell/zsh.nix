@@ -96,6 +96,10 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
+            # yt-dlp shorthands. A plain alias is enough: the URL is always the last arg.
+            # Output path, metadata embedding and format live in media/yt-dlp.nix.
+            yt = "yt-dlp"; # best available video+audio, lands in ~/Downloads
+            yta = "yt-dlp -x --audio-format mp3"; # audio only
             # Rebuild this machine, then restart the bar so the login oneshots re-run
             # against the new generation. && on purpose: a failed build must not
             # restart the shell into a half-deployed state.
