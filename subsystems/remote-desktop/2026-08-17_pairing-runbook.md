@@ -378,6 +378,15 @@ correctly does not bring it back. Start it again with `systemctl --user start su
 
 **Blank or tiny screen.** The display pick reverted or never saved. Redo §3.
 
+**Moonlight shows the wrong desktop after a monitor blinked.** A hotplug ripple (a TV
+powering on, a link retrain) can disconnect the stream output for a couple of seconds
+mid-session. Sunshine's capture fails, it re-enumerates, and with `HDMI-A-2` momentarily
+absent the name match falls through to the first connected output — the invisible DP-1
+parking output (the machine's standing first-hit trap; this is its fifth catch, seen
+live 2026-08-20). The stream keeps running, showing the wrong or an empty desktop, and
+never recovers on its own. Fix: `systemctl --user restart sunshine`, reconnect the
+client.
+
 **Stream is soft, blocky, or stutters.** Check the log says `Screencasting with Wayland's
 protocol` and that an `nvenc` encoder was chosen. If it fell back to software encoding, that
 is the CUDA build being lost, which means the package override in the module is not in
