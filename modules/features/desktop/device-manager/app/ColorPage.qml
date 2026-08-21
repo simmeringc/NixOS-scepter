@@ -1,7 +1,12 @@
-// Color: the srgb-clamp posture. Reads the runtime mode file and the revive unit;
-// switching modes goes through the CLI, which also re-arms scanout (the blink is the
-// modeset landing - Docs: color.mode). Measurement is deliberately absent: this is a
-// control panel, not an instrument (the design doc's boundary).
+// Color: the two layers that move what colour the glass shows, kept apart because they
+// are not the same kind of thing. The warm layer is a preference and gets dials. The
+// calibration is correctness and gets a switch with a warning on it. The panel's own
+// brightness is the third layer and lives on its own page; the stack card at the top
+// names all three so the seam between them is visible rather than implied.
+//
+// Every value here is read from `device-manager warmth` and `device-manager color`, and
+// every button spawns the same CLI a terminal user would type. Measurement is
+// deliberately absent: this is a control panel, not an instrument.
 import QtQuick
 import qs
 
@@ -12,6 +17,11 @@ Flickable {
   contentHeight: col.implicitHeight + Theme.pad
 
   readonly property var c: Store.overview.color || {}
+  readonly property var w: Store.overview.warmth || {}
+  readonly property var mult: (page.w.multipliers) || {}
+  readonly property var ref: (page.w.reference) || {}
+  readonly property bool onGamma: page.w.requested === "gamma-hold"
+  readonly property bool onNight: page.w.requested === "night-light"
 
   Column {
     id: col
@@ -25,9 +35,316 @@ Flickable {
       font.bold: true
     }
 
+    // The whole stack in four lines. Which layer is doing what, and where each one is
+    // controlled - the question that used to need three shells to answer.
+    Card {
+      title: "What is touching the glass"
+      info: "color.stack"
+      width: parent.width
+
+      KVRow {
+        k: "Panel"
+        v: {
+          var l = ((Store.overview.brightness || {}).list) || [];
+          for (var i = 0; i < l.length; i++)
+            if (l[i].supported)
+              return "brightness " + l[i].brightness.value + ", contrast " + l[i].contrast.value + "  (Brightness page)";
+          return "not read yet  (Brightness page)";
+        }
+      }
+      KVRow {
+        k: "Warm layer"
+        v: {
+          if (page.w.available === undefined)
+            return "not collected yet";
+          if (page.w.engine === "gamma-hold")
+            return "gamma-hold  " + (page.mult.red || "?") + " / " + (page.mult.green || "?") + " / " + (page.mult.blue || "?");
+          if (page.w.engine === "night-light")
+            return "night light  " + (page.w.temp || "?") + "K in (wlsunset)";
+          return "off - the calibrated base alone";
+        }
+        vColor: page.w.engine === "off" ? Theme.subtext : Theme.text
+      }
+      KVRow {
+        k: "Calibration"
+        v: page.c.effective === "clamp" ? "sRGB clamp on, measured gamut matrix" : (page.c.effective || "not collected yet")
+        vColor: page.c.effective === "clamp" ? Theme.text : Theme.warn
+      }
+      Text {
+        width: parent.width
+        text: "Layers compose bottom to top: the panel sets how much light there is, the calibration makes the colour correct, the warm layer then moves the white where you want it. Only the top one is a preference - turning the calibration off does not give you a neutral screen, it gives you an uncorrected one."
+        color: Theme.subtext
+        font.pointSize: Theme.fontS
+        wrapMode: Text.Wrap
+      }
+    }
+
+    // ---- the warm layer ------------------------------------------------------------
+    Card {
+      title: "Screen warmth (gamma ramps)"
+      dotState: Store.health("warmth")
+      info: "color.warmth"
+      width: parent.width
+
+      KVRow {
+        k: "Engine"
+        v: {
+          if (page.w.available === undefined)
+            return "not collected yet";
+          if (page.w.requested !== page.w.engine)
+            return page.w.engine + " is holding the ramps, but " + page.w.requested + " was asked for";
+          return page.w.engine === "gamma-hold" ? "gamma-hold (per-channel, two axes)" : page.w.engine === "night-light" ? "night light (wlsunset, one axis)" : "off";
+        }
+        vColor: page.w.requested !== page.w.engine ? Theme.warn : Theme.text
+        info: "color.engines"
+      }
+      KVRow {
+        k: "Survives login"
+        v: {
+          if (page.w.unmanaged)
+            return "no - a gamma-hold nobody manages is holding the ramps; it dies at logout";
+          if (page.w.stateFile === "absent")
+            return "yes - no state file, so the measured default is restored";
+          return "yes - " + page.w.stateFile;
+        }
+        vColor: page.w.unmanaged ? Theme.warn : Theme.text
+        mono: !page.w.unmanaged && page.w.stateFile !== "absent"
+      }
+      Text {
+        visible: page.w.unmanaged === true
+        width: parent.width
+        text: "Click gamma-hold above to hand the ramps to the managed service. Nothing on screen will change; the difference is that the white then comes back after a logout instead of reverting to whatever the login units decide."
+        color: Theme.warn
+        font.pointSize: Theme.fontS
+        wrapMode: Text.Wrap
+      }
+
+      Row {
+        spacing: Theme.padS
+        topPadding: Theme.padS
+
+        AButton {
+          label: "gamma-hold"
+          accent: page.w.requested === "gamma-hold"
+          // Still clickable while an unmanaged gamma-hold owns the ramps: that is
+          // exactly the state this button fixes, by handing them to the service.
+          enabled_: (page.w.requested !== "gamma-hold" || page.w.unmanaged === true) && page.w.moduleEnabled === true
+          disabledReason: page.w.moduleEnabled !== true ? "The warm-layer module is not in the running system; enabling it is a rebuild, not a runtime switch." : "gamma-hold is already the engine."
+          onClicked: Modals.confirm({
+            title: "Hold the warm white with gamma-hold",
+            body: "Switches off the night light, waits for wlsunset to let go of the ramps, and starts gamma-hold at the multipliers below. Only one client can hold an output's gamma, which is why this is a swap and not an addition.",
+            actionLabel: "Switch",
+            run: function () {
+              Store.warmthEngine("gamma-hold");
+            }
+          })
+        }
+        AButton {
+          label: "Night light"
+          accent: page.w.requested === "night-light"
+          enabled_: page.w.requested !== "night-light"
+          disabledReason: "The night light is already the engine."
+          onClicked: Modals.confirm({
+            title: "Hand the ramps to the night light",
+            body: "Stops gamma-hold and enables Noctalia's night light, which runs wlsunset at the temperature below. One axis only: the closest it got to the measured white still reads slightly green beside it. Kept because temperature is what most software means by warmth.",
+            actionLabel: "Switch",
+            run: function () {
+              Store.warmthEngine("night-light");
+            }
+          })
+        }
+        AButton {
+          label: "Off"
+          danger: true
+          enabled_: page.w.requested !== "off"
+          disabledReason: "The warm layer is already off."
+          onClicked: Modals.confirm({
+            title: "Turn the warm layer off",
+            body: "Stops both engines and leaves the calibrated base alone - the state to inspect a photo in. The calibration stays on, so colour stays correct; only the evening warmth goes. This survives a relogin, so remember to come back.",
+            actionLabel: "Turn off",
+            danger: true,
+            run: function () {
+              Store.warmthEngine("off");
+            }
+          })
+        }
+      }
+
+      // Per-channel dials. Visible for the gamma-hold engine only, because a
+      // multiplier means nothing to wlsunset.
+      Column {
+        visible: page.onGamma
+        width: parent.width
+        spacing: Theme.padS
+        topPadding: Theme.padS
+
+        Repeater {
+          model: [
+            { key: "red", label: "Red" },
+            { key: "green", label: "Green" },
+            { key: "blue", label: "Blue" }
+          ]
+          delegate: Row {
+            id: chan
+            required property var modelData
+            readonly property real val: parseFloat(page.mult[modelData.key] || "1")
+            readonly property real refVal: parseFloat(page.ref[modelData.key] || "1")
+            spacing: Theme.pad
+            width: parent.width
+
+            Text {
+              text: chan.modelData.label
+              color: Theme.subtext
+              font.pointSize: Theme.fontM
+              width: Theme.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            // The meter, with a tick where the measured value sits, so a hand-tuned
+            // white always shows how far it has drifted from the one that was verified.
+            Rectangle {
+              width: 220
+              height: 10
+              radius: 5
+              color: Theme.bgDeep
+              border.color: Theme.outline
+              border.width: 1
+              anchors.verticalCenter: parent.verticalCenter
+              Rectangle {
+                width: Math.max(4, parent.width * Math.min(1, chan.val))
+                height: parent.height
+                radius: 5
+                color: Theme.accent
+              }
+              Rectangle {
+                width: 2
+                height: parent.height + 6
+                y: -3
+                x: parent.width * Math.min(1, chan.refVal) - 1
+                color: Theme.text
+                opacity: 0.55
+              }
+            }
+
+            Text {
+              text: chan.val.toFixed(4)
+              color: Math.abs(chan.val - chan.refVal) < 0.00005 ? Theme.text : Theme.warn
+              font.pointSize: Theme.fontM
+              font.family: "monospace"
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Row {
+              spacing: 4
+              anchors.verticalCenter: parent.verticalCenter
+              Repeater {
+                model: [-0.01, -0.001, 0.001, 0.01]
+                delegate: AButton {
+                  required property var modelData
+                  label: (modelData > 0 ? "+" : "") + modelData.toFixed(3)
+                  enabled_: chan.val + modelData >= 0.05 && chan.val + modelData <= 1.0
+                  disabledReason: "Multipliers are bounded to 0.05 through 1.0. Above one the ramp clips; below 0.05 the screen is effectively black, and this value survives a relogin."
+                  onClicked: Store.warmthNudge(chan.modelData.key, modelData)
+                }
+              }
+            }
+          }
+        }
+
+        Row {
+          spacing: Theme.padS
+          topPadding: Theme.padS
+
+          AButton {
+            label: "Lived white (measured)"
+            accent: true
+            enabled_: page.w.atReference !== true
+            disabledReason: "Already at the measured multipliers."
+            onClicked: Store.warmthReset()
+          }
+          Text {
+            text: (page.ref.red || "?") + " / " + (page.ref.green || "?") + " / " + (page.ref.blue || "?")
+            color: Theme.subtext
+            font.pointSize: Theme.fontM
+            font.family: "monospace"
+            anchors.verticalCenter: parent.verticalCenter
+          }
+        }
+
+        Text {
+          width: parent.width
+          text: "These three were solved against a colorimeter on 2026-08-20 and match the MacBook's lived white - True Tone plus f.lux - to within instrument noise on both axes. The meter has been returned, so a value moved off them cannot be verified again on this hardware; the measured set is one click away for that reason."
+          color: Theme.subtext
+          font.pointSize: Theme.fontS
+          wrapMode: Text.Wrap
+        }
+      }
+
+      // The night light's one dial.
+      Column {
+        visible: page.onNight
+        width: parent.width
+        spacing: Theme.padS
+        topPadding: Theme.padS
+
+        Row {
+          spacing: Theme.pad
+          width: parent.width
+
+          Text {
+            text: "Temperature"
+            color: Theme.subtext
+            font.pointSize: Theme.fontM
+            width: Theme.labelWidth
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Text {
+            text: (page.w.temp || "?") + " K in"
+            color: Theme.text
+            font.pointSize: Theme.fontM
+            font.family: "monospace"
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Row {
+            spacing: 4
+            anchors.verticalCenter: parent.verticalCenter
+            Repeater {
+              model: [-200, -50, 50, 200]
+              delegate: AButton {
+                required property var modelData
+                readonly property int cur: parseInt(page.w.temp || "3144")
+                label: (modelData > 0 ? "+" : "") + modelData
+                enabled_: cur + modelData >= 1000 && cur + modelData <= 10000
+                disabledReason: "wlsunset is useful between 1000 and 10000 K."
+                onClicked: Store.warmthTemp(cur + modelData)
+              }
+            }
+          }
+        }
+
+        Text {
+          width: parent.width
+          text: "Kelvin here is what wlsunset is told, not what the panel emits: 3144 in measured about 2760 K out on this calibrated base. The whole dial is nominal, on every machine - f.lux set to 3100 measured 2762 K on the MacBook. Treat the number as a position, not a temperature."
+          color: Theme.subtext
+          font.pointSize: Theme.fontS
+          wrapMode: Text.Wrap
+        }
+      }
+
+      Text {
+        visible: page.w.requested === "off"
+        width: parent.width
+        text: "No warm layer. The calibrated base alone - the state to judge a photo in, and the state a screenshot has always been in, since a gamma ramp never reaches the framebuffer."
+        color: Theme.subtext
+        font.pointSize: Theme.fontS
+        wrapMode: Text.Wrap
+      }
+    }
+
+    // ---- the calibration -----------------------------------------------------------
     Card {
       title: "sRGB clamp (niri patch)"
-      dotState: Store.health("color")
+      dotState: Store.health("clamp")
       info: "color.clamp"
       width: parent.width
 
@@ -70,11 +387,12 @@ Flickable {
         }
         AButton {
           label: "Clamp off"
+          danger: true
           enabled_: page.c.effective === "clamp"
           disabledReason: "The clamp is not currently on."
           onClicked: Modals.confirm({
             title: "Switch the clamp off",
-            body: "Wide-gamut scanout returns: untagged sRGB content will oversaturate on the LG. Same one-blink apply.",
+            body: "This is not the way to a neutral screen - that is the warm layer's Off button above. Switching the clamp off removes the measured gamut correction, so wide-gamut scanout returns and untagged sRGB content oversaturates on the LG. Useful only for judging wide-gamut content in software that manages colour itself. Same one-blink apply.",
             actionLabel: "Switch off",
             danger: true,
             run: function () {
@@ -117,7 +435,7 @@ Flickable {
       width: parent.width
       Text {
         width: parent.width
-        text: "The gamut matrix was measured against the MacBook reference at delta E00 1.26 (subsystems/color-management). The meter, the patches and the calibration pipeline stay there: a stream or a screenshot is never a measurement, and neither is this app."
+        text: "The gamut matrix was measured against the MacBook reference at delta E00 1.26, and the warm layer's multipliers against its lived white a month later (subsystems/color-management). The meter, the patches and the calibration pipeline stay there: a stream or a screenshot is never a measurement, and neither is this app."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.Wrap

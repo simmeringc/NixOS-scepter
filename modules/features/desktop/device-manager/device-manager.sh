@@ -10,9 +10,20 @@
 # (2026-08-19_device-manager-expansion.md), both under subsystems/device-management/.
 # The inputs: niri's IPC for what the compositor believes, /sys/class/drm for what the
 # hardware believes (the two disagree exactly when something is wrong), the srgb-clamp
-# runtime mode file, DDC for panel brightness, Sunshine's service/conf/log triple for
-# who else is watching, wpctl for every sink and source, privacy-status plus the
-# voxtype units for who is listening, and bluetoothctl for what connects wirelessly.
+# runtime mode file, the warm-layer state file plus its two engines, DDC for panel
+# brightness, Sunshine's service/conf/log triple for who else is watching, wpctl for
+# every sink and source, privacy-status plus the voxtype units for who is listening, and
+# bluetoothctl for what connects wirelessly.
+#
+# THREE LAYERS TOUCH THE GLASS AND THIS TOOL KEEPS THEM APART, because they fail
+# differently and only one of them is a preference:
+#
+#   panel        DDC VCP 0x10/0x12, resident in the monitor, survives everything
+#   warm layer   wlr gamma ramps, one client at a time, held by gamma-hold or wlsunset
+#   calibration  DEGAMMA -> CTM -> GAMMA inside the patched niri; correctness, not taste
+#
+# The warm layer's model, its state file and both engines are warm-layer.nix's; this tool
+# reads and writes them and owns no policy of its own.
 #
 # NO ROOT ANYWHERE. Unlike Disk Manager, every collector here is user-level: the niri
 # socket is the user's, /sys/class/drm is world-readable, ddcutil reaches i2c via the
@@ -26,13 +37,34 @@
 # milliseconds - so brightness is NOT in the default overview; the app reads it on page
 # open and after a set, never on a timer.
 #
+# `warmth` joined the default set on 2026-08-21, taking the default overview from 43 to
+# 49 execve (measured, same method): a systemctl show and its jq, the Noctalia settings
+# read, one pgrep covering both engines, the config read, and the assembly jq. It earns
+# the six because it is state a person changes by hand and expects the window to already
+# know about. The state file is read with a bash builtin and both engines share one
+# pgrep for the same reason - the naive shape of this collector measured 9.
+#
+# `ddcutil detect` is worse than DDC itself - ~9 seconds, because it probes buses that
+# will never answer - so connector-to-bus discovery runs once per session and caches
+# (see _ddc_scan).
+#
 # DDC IS BRIGHTNESS AND CONTRAST ONLY, BY CONSTRUCTION (design doc D2). DDC *color*
 # writes on the LG do not commit and corrupt the panel state until a modeset (found
 # during calibration). There is deliberately no generic setvcp passthrough
 # in this file; the two cmd_set_* below name their VCP codes and nothing else can.
+# Screen colour moves on the warm layer and the calibration instead, which is why those
+# two exist as separate surfaces rather than as more VCP codes.
 
 DM_CONFIG=/etc/device-manager/config.json
 CLAMP_MODE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/niri/srgb-clamp-mode"
+# The warm layer's seam, owned by warm-layer.nix: one line reading `off`, `night-light
+# [kelvin]`, or three gamma multipliers. Missing means the measured default. The login
+# units read it, so anything written here survives a relogin.
+WARM_STATE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/niri/warm-layer"
+NOCTALIA_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/settings.json"
+# Connector -> i2c bus, discovered once per session. In XDG_RUNTIME_DIR because the
+# mapping is only true for as long as the current driver state is (see _ddc_scan).
+DDC_CACHE="${XDG_RUNTIME_DIR:-/tmp}/device-manager/ddc-buses.json"
 SUNSHINE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sunshine"
 SUNSHINE_CONF="$SUNSHINE_DIR/sunshine.conf"
 SUNSHINE_LOG="$SUNSHINE_DIR/sunshine.log"
@@ -156,22 +188,120 @@ collect_color() {
      revive: $unit}'
 }
 
-# DDC brightness and contrast for the displays declared to answer it (the LG on bus 8;
-# the VIZIO does not answer DDC at all and is reported unsupported by its absence from
-# the config, not probed - probing a mute display costs seconds of I2C retries).
-# THE EXPENSIVE COLLECTOR: not part of the default overview, see the cost note up top.
-collect_brightness() {
-  local ddc entry name bus out b c
-  ddc="$(cfg_raw ddcDisplays '{"DP-3":8}')"
-  if ! have ddcutil; then
-    printf '{"available":false,"reason":"ddcutil not installed","list":[]}'
+# ---- DDC bus resolution --------------------------------------------------------------
+#
+# A CONNECTOR NAME IS STABLE; ITS I2C BUS NUMBER IS NOT. The NVIDIA driver hands out
+# /dev/i2c-N in whatever order it enumerates, and that order moves - the LG sat on bus 8
+# when this tool was written and answers on bus 9 today, which silently pointed the
+# Brightness page at the VIZIO's mute bus and rendered the panel as "does not answer DDC".
+# A wrong-but-plausible number is the worst failure shape there is, so the configuration
+# now names CONNECTORS and the bus is discovered.
+#
+# `ddcutil detect` is the only thing that can answer this and it costs ~9 seconds, because
+# it probes every bus including the ones that will never reply. So it runs once per
+# session, is cached in XDG_RUNTIME_DIR (which dies with the login, exactly the lifetime
+# of a driver's bus numbering), and is re-run on demand: on a miss, on a read failure, and
+# whenever `ddc-rescan` asks.
+
+_ddc_scan() {
+  local raw
+  raw="$(ddcutil detect --brief 2>/dev/null || true)"
+  if [ -z "$raw" ]; then
+    printf '{}'
     return 0
   fi
+  # Blocks are separated by their unindented header. "Invalid display" blocks carry a bus
+  # and a connector too - that is the VIZIO, which enumerates but never answers - so only
+  # a real "Display N" block contributes a mapping.
+  awk '
+    function flush() {
+      if (valid && conn != "" && bus != "")
+        out = out (out == "" ? "" : ",") "\"" conn "\":" bus
+      valid = 0; conn = ""; bus = ""
+    }
+    /^Display [0-9]+/  { flush(); valid = 1; next }
+    /^[^[:space:]]/    { flush(); next }
+    /I2C bus:/         { bus = $NF; sub(/.*i2c-/, "", bus) }
+    /DRM connector:/   { conn = $NF; sub(/^card[0-9]+-/, "", conn) }
+    END { flush(); printf "{%s}", out }
+  ' <<<"$raw" 2>/dev/null || printf '{}'
+}
+
+_ddc_refresh_cache() {
+  local scanned dir tmp
+  scanned="$(_ddc_scan)"
+  jq -e . >/dev/null 2>&1 <<<"$scanned" || return 1
+  dir="${DDC_CACHE%/*}"
+  mkdir -p "$dir" 2>/dev/null || return 1
+  tmp="$(mktemp "$DDC_CACHE.XXXXXX")" || return 1
+  if printf '%s\n' "$scanned" >"$tmp"; then
+    mv "$tmp" "$DDC_CACHE"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+# The bus for one connector, scanning first if the cache cannot answer. Empty means no
+# display on that connector answers DDC at all, which is a fact, not a failure.
+_ddc_bus() {
+  local name="$1" bus=""
+  if [ -r "$DDC_CACHE" ]; then
+    bus="$(jq -r --arg n "$name" '.[$n] // empty' "$DDC_CACHE" 2>/dev/null || true)"
+  fi
+  if [ -z "$bus" ]; then
+    _ddc_refresh_cache || true
+    [ -r "$DDC_CACHE" ] &&
+      bus="$(jq -r --arg n "$name" '.[$n] // empty' "$DDC_CACHE" 2>/dev/null || true)"
+  fi
+  printf '%s' "$bus"
+}
+
+cmd_ddc_rescan() {
+  have ddcutil || die "ddcutil not installed"
+  _ddc_refresh_cache || die "ddcutil detect did not answer"
+  echo "device-manager: i2c buses rescanned -> $(jq -c . "$DDC_CACHE")"
+}
+
+# DDC brightness and contrast for the connectors declared to answer it (the LG; the VIZIO
+# and the TV do not answer DDC and are excluded by the configuration, not probed - probing
+# a mute display costs seconds of I2C retries).
+# THE EXPENSIVE COLLECTOR: not part of the default overview, see the cost note up top.
+collect_brightness() {
+  local ddc entry name bus out b c presets
+  ddc="$(cfg_raw ddcDisplays '["DP-3"]')"
+  presets="$(cfg_raw brightnessPresets '[]')"
+  if ! have ddcutil; then
+    printf '{"available":false,"reason":"ddcutil not installed","list":[],"presets":[]}'
+    return 0
+  fi
+  [ "${1:-}" = "--rescan" ] && _ddc_refresh_cache
   local list='[]'
-  while IFS=$'\t' read -r name bus; do
+  while IFS= read -r name; do
     [ -n "$name" ] || continue
+    bus="$(_ddc_bus "$name")"
+    if [ -z "$bus" ]; then
+      entry="$(jq -cn --arg n "$name" \
+        '{name: $n, bus: null, supported: false,
+          reason: "no i2c bus answers on this connector"}')"
+      list="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$list")"
+      continue
+    fi
     out="$(ddcutil getvcp 10 12 --bus "$bus" --brief 2>/dev/null || true)"
     b="$(awk '$2 == "10" {print $4"\t"$5}' <<<"$out")"
+    if [ -z "$b" ]; then
+      # A cached bus that stops answering is what a renumbering looks like from here.
+      # Rescan once and retry before calling the panel dead: reporting a live monitor as
+      # DDC-less is the exact wrong answer this collector used to give.
+      _ddc_refresh_cache || true
+      local rebus
+      rebus="$(_ddc_bus "$name")"
+      if [ -n "$rebus" ] && [ "$rebus" != "$bus" ]; then
+        bus="$rebus"
+        out="$(ddcutil getvcp 10 12 --bus "$bus" --brief 2>/dev/null || true)"
+        b="$(awk '$2 == "10" {print $4"\t"$5}' <<<"$out")"
+      fi
+    fi
     c="$(awk '$2 == "12" {print $4"\t"$5}' <<<"$out")"
     if [ -z "$b" ]; then
       entry="$(jq -cn --arg n "$name" --argjson bus "$bus" \
@@ -188,8 +318,85 @@ collect_brightness() {
           brightness: {value: $bv, max: $bm}, contrast: {value: $cv, max: $cm}}')"
     fi
     list="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$list")"
-  done < <(jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$ddc")
-  jq -cn --argjson l "$list" '{available: true, reason: null, list: $l}'
+  done < <(jq -r '.[]' <<<"$ddc")
+  jq -cn --argjson l "$list" --argjson p "$presets" \
+    '{available: true, reason: null, list: $l, presets: $p}'
+}
+
+# The warm layer: which of the two gamma engines owns the output ramps, at what values,
+# and whether that matches what was asked for (warm-layer.nix owns the model). REQUESTED
+# comes from the state file, EFFECTIVE from the machine - the unit that is actually up and
+# Noctalia's actually-written setting. They disagree exactly when something went wrong,
+# which on this layer means the other engine got to the ramps first, and that disagreement
+# is the whole reason this collector reports both.
+#
+# Cheap enough for the poll path: one systemctl show, one pgrep, two file reads.
+collect_warmth() {
+  local state="absent" ref unit night running=false holding=false procs=""
+  if [ -r "$WARM_STATE_FILE" ]; then
+    # Builtin read, not head|tr: this collector is on the poll path and two forks to
+    # look at one short line is two forks in the flight recorder every ten seconds.
+    read -r state <"$WARM_STATE_FILE" || true
+    state="${state//$'\r'/}"
+    [ -n "$state" ] || state="absent"
+  fi
+  ref="$(cfg_raw warmLayer \
+    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144"}')"
+
+  # No `jq -e .` validation on either of these, unlike the hand-built JSON elsewhere in
+  # this file: both are jq's own output, so they are valid by construction, and the `||`
+  # fallback covers the only other outcome. Two saved forks on the poll path.
+  unit="$(systemctl --user show gamma-hold \
+    --property=LoadState,ActiveState,SubState,Result 2>/dev/null |
+    jq -cRn '[inputs | split("=") | {(.[0]): (.[1:] | join("="))}] | add' || echo 'null')"
+  [ -n "$unit" ] || unit='null'
+
+  night="$(jq -c '.nightLight // null' "$NOCTALIA_SETTINGS" 2>/dev/null || echo 'null')"
+  [ -n "$night" ] || night='null'
+
+  # Both engines are checked as PROCESSES, not only as units. A gamma-hold started by
+  # hand - a systemd-run one-off while A/B testing a white, which is how this layer was
+  # tuned in the first place - holds the ramps just as hard as the service does, and a
+  # collector that only knew about the unit would report "off" at a screen that is
+  # visibly warm.
+  # One pgrep for both engines rather than one each, same reason as the read above.
+  procs="$(pgrep -xl 'wlsunset|gamma-hold' 2>/dev/null || true)"
+  case "$procs" in *wlsunset*) running=true ;; esac
+  case "$procs" in *gamma-hold*) holding=true ;; esac
+
+  jq -cn --arg state "$state" --argjson ref "$ref" --argjson unit "$unit" \
+    --argjson night "$night" --argjson wlsunset "$running" --argjson holding "$holding" '
+    ($state | split(" ") | map(select(length > 0))) as $tok
+    | ($ref.red + " " + $ref.green + " " + $ref.blue) as $refmult
+    | (if $state == "absent" then $refmult
+       elif $tok[0] == "off" or $tok[0] == "night-light" then $refmult
+       else $state end) as $multstr
+    | ($multstr | split(" ")) as $m
+    | {available: true, reason: null,
+       moduleEnabled: ($ref.enabled // false),
+       stateFile: $state,
+       # What the state file asks for. Missing file means the measured default, the same
+       # "absent is the good state" rule the clamp mode file uses.
+       requested: (if $state == "absent" then "gamma-hold"
+                   elif $tok[0] == "off" then "off"
+                   elif $tok[0] == "night-light" then "night-light"
+                   else "gamma-hold" end),
+       # What is actually holding the ramps right now.
+       engine: (if ($unit.ActiveState // "") == "active" or $holding then "gamma-hold"
+                elif ($night.enabled // false) or $wlsunset then "night-light"
+                else "off" end),
+       # Set when a gamma-hold is up but not the one this module manages: a hand-started
+       # one-off, which will not survive a logout the way the unit does.
+       unmanaged: ($holding and ($unit.ActiveState // "") != "active"),
+       multipliers: {red: ($m[0] // null), green: ($m[1] // null), blue: ($m[2] // null)},
+       atReference: ($multstr == $refmult),
+       reference: {red: $ref.red, green: $ref.green, blue: $ref.blue,
+                   nightTemp: $ref.nightTemp},
+       temp: (if $tok[0] == "night-light" and ($tok[1] // "") != "" then $tok[1]
+              else ($night.nightTemp // $ref.nightTemp) end),
+       unit: $unit,
+       nightLight: $night,
+       wlsunsetRunning: $wlsunset}'
 }
 
 # The Sunshine triple: the unit (is it running), the conf (what it WOULD stream), and
@@ -427,7 +634,7 @@ collect_bluetooth() {
 # The full snapshot, or named sections. `brightness` joins only when asked for, per the
 # cost note: everything else is cheap enough to poll, DDC is not.
 cmd_overview() {
-  local json=false only="outputs,drm,color,streaming,audio,mic,bluetooth"
+  local json=false only="outputs,drm,color,warmth,streaming,audio,mic,bluetooth"
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=true ;;
@@ -445,12 +652,13 @@ cmd_overview() {
   # Sections land in bash variables and merge in ONE jq, not one per section: the merge
   # jqs were a third of the overview's execve bill when it was first measured.
   local sec s_outputs=null s_drm=null s_color=null s_brightness=null s_streaming=null
-  local s_audio=null s_mic=null s_bluetooth=null s_dictation=null
+  local s_audio=null s_mic=null s_bluetooth=null s_dictation=null s_warmth=null
   for sec in ${only//,/ }; do
     case "$sec" in
       outputs) s_outputs="$(collect_outputs)" ;;
       drm) s_drm="$(collect_drm)" ;;
       color) s_color="$(collect_color)" ;;
+      warmth) s_warmth="$(collect_warmth)" ;;
       brightness) s_brightness="$(collect_brightness)" ;;
       streaming) s_streaming="$(collect_streaming)" ;;
       audio) s_audio="$(collect_audio)" ;;
@@ -464,11 +672,12 @@ cmd_overview() {
   out="$(jq -cn --argjson o "$s_outputs" --argjson d "$s_drm" --argjson c "$s_color" \
     --argjson b "$s_brightness" --argjson s "$s_streaming" \
     --argjson a "$s_audio" --argjson m "$s_mic" --argjson bt "$s_bluetooth" \
-    --argjson dic "$s_dictation" '
+    --argjson dic "$s_dictation" --argjson w "$s_warmth" '
     {generated: (now | todate)}
     + (if $o != null then {outputs: $o} else {} end)
     + (if $d != null then {drm: $d} else {} end)
     + (if $c != null then {color: $c} else {} end)
+    + (if $w != null then {warmth: $w} else {} end)
     + (if $b != null then {brightness: $b} else {} end)
     + (if $s != null then {streaming: $s} else {} end)
     + (if $a != null then {audio: $a} else {} end)
@@ -481,6 +690,7 @@ cmd_overview() {
 cmd_outputs() { _section_cmd outputs "$@"; }
 cmd_drm() { _section_cmd drm "$@"; }
 cmd_color() { _section_cmd color "$@"; }
+cmd_warmth() { _section_cmd warmth "$@"; }
 cmd_brightness() { _section_cmd brightness "$@"; }
 cmd_streaming() { _section_cmd streaming "$@"; }
 cmd_audio() { _section_cmd audio "$@"; }
@@ -488,13 +698,20 @@ cmd_mic() { _section_cmd mic "$@"; }
 cmd_bluetooth() { _section_cmd bluetooth "$@"; }
 cmd_dictation() { _section_cmd dictation "$@"; }
 
+# --json selects the output shape; everything else is forwarded to the collector, which
+# is how `brightness --rescan` reaches the bus discovery.
 _section_cmd() {
   local sec="$1"; shift
-  local out; out="$("collect_$sec")"
-  case "${1:-}" in
-    --json) printf '%s\n' "$out" ;;
-    *) jq . <<<"$out" ;;
-  esac
+  local json=false a
+  local args=()
+  for a in "$@"; do
+    case "$a" in
+      --json) json=true ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  local out; out="$("collect_$sec" "${args[@]}")"
+  if $json; then printf '%s\n' "$out"; else jq . <<<"$out"; fi
 }
 
 # One small object for the bar capsule, cheap by constitution (2026-08-17_style-guide.md: a bar widget
@@ -591,12 +808,183 @@ _ddc_set() {
   case "$value" in *[!0-9]*) die "$what must be a number 0-100" ;; esac
   [ "$value" -le 100 ] || die "$what must be 0-100"
   local ddc bus
-  ddc="$(cfg_raw ddcDisplays '{"DP-3":8}')"
-  [ -n "$output" ] || output="$(jq -r 'keys[0]' <<<"$ddc")"
-  bus="$(jq -r --arg n "$output" '.[$n] // empty' <<<"$ddc")"
-  [ -n "$bus" ] || die "$output is not a DDC display (declared: $(jq -r 'keys | join(", ")' <<<"$ddc"))"
+  ddc="$(cfg_raw ddcDisplays '["DP-3"]')"
+  [ -n "$output" ] || output="$(jq -r '.[0] // empty' <<<"$ddc")"
+  jq -e --arg n "$output" 'index($n) != null' >/dev/null 2>&1 <<<"$ddc" ||
+    die "$output is not a declared DDC display (declared: $(jq -r 'join(", ")' <<<"$ddc"))"
+  bus="$(_ddc_bus "$output")"
+  [ -n "$bus" ] || die "no i2c bus answers on $output; try: device-manager ddc-rescan"
   ddcutil setvcp "$vcp" "$value" --bus "$bus" || die "DDC write failed on bus $bus"
   echo "device-manager: $output $what -> $value"
+}
+
+# ---- warm-layer actions ---------------------------------------------------------------
+#
+# ONE GAMMA CLIENT PER OUTPUT, so every engine switch is stop-then-start and never the
+# reverse. Each writes the state file first, because the file is what a relogin replays:
+# an engine chosen here and not written there would silently revert at the next login,
+# which is the trap the old always-on night-light seed used to spring.
+
+_warm_write() {
+  mkdir -p "${WARM_STATE_FILE%/*}" 2>/dev/null || true
+  printf '%s\n' "$1" >"$WARM_STATE_FILE" ||
+    die "cannot write $WARM_STATE_FILE"
+}
+
+_warm_ref() {
+  cfg_raw warmLayer \
+    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144"}'
+}
+
+# Set Noctalia's night light, live. A merge, never a rewrite: settings.json is Noctalia's
+# own file and carries ~two dozen keys this tool knows nothing about. Atomic rename, and
+# Noctalia reloads on the watch.
+_noctalia_nightlight() {
+  local want="$1" temp="$2" tmp
+  [ -f "$NOCTALIA_SETTINGS" ] || {
+    echo "device-manager: no Noctalia settings.json; night light left alone" >&2
+    return 1
+  }
+  tmp="$(mktemp "$NOCTALIA_SETTINGS.XXXXXX")" || return 1
+  if jq --argjson w "$want" --arg t "$temp" '
+        .nightLight.enabled = $w
+      | .nightLight.forced = true
+      | .nightLight.autoSchedule = false
+      | .nightLight.nightTemp = $t' "$NOCTALIA_SETTINGS" >"$tmp" 2>/dev/null; then
+    mv "$tmp" "$NOCTALIA_SETTINGS"
+    return 0
+  fi
+  rm -f "$tmp"
+  echo "device-manager: could not merge into Noctalia settings.json" >&2
+  return 1
+}
+
+# Noctalia kills wlsunset when the night light goes off, but it does so on its own file
+# watch, which is not instant. Starting gamma-hold into a still-live wlsunset is the one
+# way this switch fails, so wait for the process to actually go.
+_wait_wlsunset_gone() {
+  for _ in $(seq 1 20); do
+    pgrep -x wlsunset >/dev/null 2>&1 || return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+# Clear every gamma-hold, managed or not, before anything else takes the ramps. The unit
+# goes down cleanly; a hand-started one-off is signalled, because whether a second client
+# can take gamma control from the first is compositor POLICY - the protocol allows both
+# "the newcomer fails" and "control transfers and the incumbent fails" - and a handover
+# that depends on which reading niri implements is not a handover. Ramps revert on exit,
+# so this costs one unwarmed frame.
+_gamma_release() {
+  systemctl --user stop gamma-hold 2>/dev/null || true
+  pkill -x gamma-hold 2>/dev/null || true
+}
+
+cmd_warmth_engine() {
+  local engine="${1:-}" ref temp mult state
+  ref="$(_warm_ref)"
+  temp="$(jq -r '.nightTemp' <<<"$ref")"
+  case "$engine" in
+    gamma-hold)
+      # Keep whatever multipliers the file already names; switching engines is not a
+      # reason to lose a hand-tuned white.
+      state=""
+      [ -r "$WARM_STATE_FILE" ] && state="$(head -n1 "$WARM_STATE_FILE" | tr -d '\r')"
+      case "$state" in
+        "" | off | night-light*) mult="$(jq -r '.red + " " + .green + " " + .blue' <<<"$ref")" ;;
+        *) mult="$state" ;;
+      esac
+      _warm_write "$mult"
+      _noctalia_nightlight false "$temp" || true
+      _wait_wlsunset_gone ||
+        echo "device-manager: wlsunset is still up; gamma-hold will retry until it lets go of the ramps" >&2
+      _gamma_release
+      systemctl --user start gamma-hold ||
+        die "gamma-hold unit did not start; is my.desktop.niri.warmLayer.enable on in this generation?"
+      echo "device-manager: warm layer -> gamma-hold $mult"
+      ;;
+    night-light)
+      # The temperature the file already carries wins over the declared default, same
+      # reason as the multipliers above.
+      state=""
+      [ -r "$WARM_STATE_FILE" ] && state="$(head -n1 "$WARM_STATE_FILE" | tr -d '\r')"
+      case "$state" in
+        "night-light "*) temp="${state#night-light }" ;;
+      esac
+      _warm_write "night-light $temp"
+      _gamma_release
+      _noctalia_nightlight true "$temp" || die "could not enable Noctalia's night light"
+      echo "device-manager: warm layer -> night light, wlsunset input ${temp}K (nominal; ~$((temp - 350))K on glass)"
+      ;;
+    off)
+      _warm_write off
+      _gamma_release
+      _noctalia_nightlight false "$temp" || true
+      echo "device-manager: warm layer -> off (the calibrated base alone)"
+      ;;
+    "") cmd_warmth; return 0 ;;
+    *) die "usage: device-manager warmth-engine <gamma-hold|night-light|off>" ;;
+  esac
+}
+
+# Per-channel multipliers, the two-axis dial. Bounded [0.05, 1.0] per channel: above 1 the
+# ramp clips and below 0.05 the screen is effectively black, and this value survives a
+# relogin, so an unusable one would need a TTY and a text editor to undo.
+cmd_warmth_set() {
+  [ $# -eq 3 ] || die "usage: device-manager warmth-set <red> <green> <blue>   (each 0.05-1.0)"
+  local v
+  for v in "$@"; do
+    case "$v" in
+      *[!0-9.]* | "" | *.*.*) die "multipliers are decimals like 0.7013, not '$v'" ;;
+    esac
+    awk -v x="$v" 'BEGIN { exit !(x + 0 >= 0.05 && x + 0 <= 1.0) }' ||
+      die "$v is outside 0.05-1.0: above one the ramp clips, below 0.05 the screen is effectively black, and this value survives a relogin"
+  done
+  _warm_write "$1 $2 $3"
+  local temp
+  temp="$(jq -r '.nightTemp' <<<"$(_warm_ref)")"
+  _noctalia_nightlight false "$temp" || true
+  _wait_wlsunset_gone || true
+  _gamma_release
+  systemctl --user start gamma-hold ||
+    die "gamma-hold unit did not start; is my.desktop.niri.warmLayer.enable on in this generation?"
+  echo "device-manager: warm layer -> gamma-hold $1 $2 $3"
+}
+
+# Back to the meter-derived white. The values come from the declared configuration, not
+# from a constant in this script, so the module stays the one place they are written down.
+cmd_warmth_reset() {
+  local ref
+  ref="$(_warm_ref)"
+  cmd_warmth_set "$(jq -r .red <<<"$ref")" "$(jq -r .green <<<"$ref")" "$(jq -r .blue <<<"$ref")"
+}
+
+# The night-light engine's one dial. Kelvin here is wlsunset INPUT: nominal, and about
+# 300-400K above what the glass actually shows at the warm end.
+cmd_warmth_temp() {
+  local temp="${1:-}"
+  case "$temp" in
+    "" | *[!0-9]*) die "usage: device-manager warmth-temp <kelvin>   (1000-10000)" ;;
+  esac
+  [ "$temp" -ge 1000 ] && [ "$temp" -le 10000 ] ||
+    die "$temp K is outside wlsunset's useful range (1000-10000)"
+  local state=""
+  [ -r "$WARM_STATE_FILE" ] && state="$(head -n1 "$WARM_STATE_FILE" | tr -d '\r')"
+  case "$state" in
+    night-light*)
+      _warm_write "night-light $temp"
+      _noctalia_nightlight true "$temp" || die "could not write Noctalia's night light"
+      echo "device-manager: night light -> ${temp}K input (~$((temp - 350))K on glass)"
+      ;;
+    *)
+      # Refused rather than stored. The state file carries one engine and its parameters,
+      # so a temperature set while gamma-hold owns the ramps would live only in Noctalia's
+      # settings and be overwritten by the login sync - a setting that silently forgets
+      # itself is worse than one that says no.
+      die "the night light is not the current engine; run: device-manager warmth-engine night-light"
+      ;;
+  esac
 }
 
 # Switch the clamp mode file and re-arm scanout. Writing the file alone changes nothing

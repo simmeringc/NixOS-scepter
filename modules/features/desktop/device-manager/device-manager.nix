@@ -39,6 +39,7 @@
           pkgs.ddcutil # brightness/contrast over I2C (VCP 0x10/0x12, nothing else)
           pkgs.wireplumber # wpctl: the sinks/sources collector and every volume action
           pkgs.bluez # bluetoothctl: the adapter/device collector and bt-* actions
+          pkgs.procps # pgrep -x wlsunset: which gamma engine actually holds the ramps
         ];
         # niri, systemctl, xdg-open, qs, privacy-status, voxtype, pavucontrol and
         # blueman-manager resolve from the ambient PATH on purpose: each belongs to
@@ -103,13 +104,41 @@
         };
 
         ddcDisplays = lib.mkOption {
-          type = lib.types.attrsOf lib.types.int;
-          default = {
-            "DP-3" = 8;
-          };
+          type = lib.types.listOf lib.types.str;
+          default = [ "DP-3" ];
           description = ''
-            Outputs that answer DDC, by I2C bus number (ddcutil detect). Only these
-            are ever probed: a mute display costs seconds of retries per attempt.
+            Connectors that answer DDC. Only these are ever probed: a mute display
+            costs seconds of I2C retries per attempt.
+
+            Connectors, not bus numbers. This used to be an attrset pinning DP-3 to
+            i2c bus 8; the NVIDIA driver later renumbered it to 9, and the tool went
+            on confidently reading the VIZIO's mute bus and reporting the LG as a
+            display that does not answer DDC. The CLI discovers the bus per session
+            and re-discovers it when a read fails.
+          '';
+        };
+
+        brightnessPresets = lib.mkOption {
+          type = lib.types.listOf (lib.types.attrsOf lib.types.str);
+          default = [
+            {
+              label = "warm-matched";
+              value = "21";
+              note = "77.4 cd/m2 base, 41.7 on glass under the warm layer";
+            }
+            {
+              label = "clean-matched";
+              value = "18";
+              note = "69.9 cd/m2, the no-warm-layer pair";
+            }
+          ];
+          description = ''
+            Named DDC brightness values with what they measured, offered as one click
+            on the Brightness page. From the brightness ladder in the lived-white doc; the
+            meter that produced them has left, so these are not re-derivable.
+
+            Deliberately NOT coupled to the warm layer: brightness and warmth are
+            separate dials that happen to have been measured as a pair.
           '';
         };
       };
@@ -129,8 +158,13 @@
         services.blueman.enable = true;
 
         # The declared display truth the CLI and app read, rendered at build so the
-        # tool and the configuration cannot disagree. clampEnabled via attrByPath so
-        # a host without the srgb-clamp module still evaluates.
+        # tool and the configuration cannot disagree. clampEnabled and warmLayer via
+        # attrByPath so a host without the srgb-clamp or warm-layer module still
+        # evaluates.
+        #
+        # The warm layer's constants are COPIED here rather than re-typed: warm-layer.nix
+        # is where they are decided, this is only how the CLI learns them, so a retune
+        # there moves the app's "measured" reference in the same rebuild.
         environment.etc."device-manager/config.json".text = builtins.toJSON {
           inherit (cfg)
             primary
@@ -138,8 +172,20 @@
             expectedModes
             parking
             ddcDisplays
+            brightnessPresets
             ;
           clampEnabled = lib.attrByPath [ "my" "desktop" "niri" "srgbClamp" "enable" ] false config;
+          warmLayer =
+            let
+              w = lib.attrByPath [ "my" "desktop" "niri" "warmLayer" ] { } config;
+            in
+            {
+              enabled = w.enable or false;
+              red = w.red or "1.0000";
+              green = w.green or "0.7013";
+              blue = w.blue or "0.4337";
+              nightTemp = w.nightTemp or "3144";
+            };
         };
       };
     };

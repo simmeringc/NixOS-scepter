@@ -14,7 +14,9 @@ read (all user-level, all live):
   device-manager outputs [--json]      what the compositor believes
   device-manager drm [--json]          what the hardware believes
   device-manager color [--json]        srgb-clamp mode and revive state
+  device-manager warmth [--json]       which gamma engine holds the ramps, at what values
   device-manager brightness [--json]   DDC read (slow; I2C)
+                            --rescan   rediscover which i2c bus each connector is on
   device-manager streaming [--json]    sunshine service / conf / live session
   device-manager audio [--json]        every sink and source, via wpctl
   device-manager mic [--json]          who is listening + the voxtype units
@@ -27,9 +29,20 @@ place (niri msg; session-temporary, never writes config.kdl):
   device-manager snap <output>           put it against the primary's right edge
   device-manager park <output>           return it to its far-corner parking spot
 
-displays (the only writers):
+displays (the only writers). Three layers stack on the glass and each has its own dial:
+
+  panel, resident in the monitor over DDC:
   device-manager set-brightness <0-100> [--output NAME]   DDC VCP 0x10
   device-manager set-contrast <0-100> [--output NAME]     DDC VCP 0x12
+  device-manager ddc-rescan            remap connectors to i2c buses (they renumber)
+
+  warm layer, one gamma client at a time (~/.config/niri/warm-layer):
+  device-manager warmth-engine <gamma-hold|night-light|off>   no arg = report
+  device-manager warmth-set <r> <g> <b>  per-channel multipliers, each 0.05-1.0
+  device-manager warmth-reset            back to the meter-derived lived white
+  device-manager warmth-temp <kelvin>    the night-light engine's one dial (input K)
+
+  calibration, in the patched niri:
   device-manager color-mode [clamp|off] [--no-apply]      write the mode file and
                                         re-arm scanout (one blink); no arg = report
   device-manager stream-output <DP-2|DP-3> [--yes]        the plug-day switch:
@@ -62,7 +75,8 @@ bluetooth (bluetoothctl):
 
 There is deliberately no generic DDC passthrough: DDC color writes corrupt the LG's
 state until a modeset (design doc D2). Brightness and contrast are the whole DDC
-surface. Colorimetry lives in subsystems/color-management/tools/, not here.
+surface, and screen colour is moved on the two layers above it instead. Colorimetry
+lives in subsystems/color-management/tools/, not here.
 EOF
 }
 
@@ -71,6 +85,7 @@ case "${1:-}" in
   outputs) shift; cmd_outputs "$@" ;;
   drm) shift; cmd_drm "$@" ;;
   color) shift; cmd_color "$@" ;;
+  warmth) shift; cmd_warmth "$@" ;;
   brightness) shift; cmd_brightness "$@" ;;
   streaming) shift; cmd_streaming "$@" ;;
   audio | sound) shift; cmd_audio "$@" ;;
@@ -83,6 +98,11 @@ case "${1:-}" in
   park) shift; cmd_park "$@" ;;
   set-brightness) shift; cmd_set_brightness "$@" ;;
   set-contrast) shift; cmd_set_contrast "$@" ;;
+  ddc-rescan) shift; cmd_ddc_rescan "$@" ;;
+  warmth-engine) shift; cmd_warmth_engine "$@" ;;
+  warmth-set) shift; cmd_warmth_set "$@" ;;
+  warmth-reset) shift; cmd_warmth_reset "$@" ;;
+  warmth-temp) shift; cmd_warmth_temp "$@" ;;
   color-mode) shift; cmd_color_mode "$@" ;;
   stream-output) shift; cmd_stream_output "$@" ;;
   stream-restart) shift; cmd_stream_restart "$@" ;;

@@ -1,7 +1,12 @@
-// Brightness: DDC for the displays that answer it. The read happens when this page
-// opens and after every set - never on a timer, because each is a real I2C
-// transaction (Docs: brightness.ddc). Steppers rather than a live slider for the same
-// reason: a slider drag would fire a bus write per pixel of travel.
+// Brightness: the panel layer. DDC for the displays that answer it, which on this
+// machine is the LG alone. The read happens when this page opens and after every set -
+// never on a timer, because each is a real I2C transaction (Docs: brightness.ddc).
+// Steppers rather than a live slider for the same reason: a slider drag would fire a bus
+// write per pixel of travel.
+//
+// This layer is independent of the warm layer on the Color page. The two named presets
+// below were measured as a pair with it, and are offered as values, not as a mode: moving
+// brightness never moves the white and moving the white never moves brightness.
 import QtQuick
 import qs
 
@@ -45,7 +50,7 @@ Flickable {
         required property var modelData
         readonly property var out: Store.outputByName(modelData.name)
         width: parent.width
-        title: (card.out && card.out.make !== "Unknown" ? card.out.make + " " + card.out.model : modelData.name) + " (DDC bus " + modelData.bus + ")"
+        title: (card.out && card.out.make !== "Unknown" ? card.out.make + " " + card.out.model : modelData.name) + (modelData.bus !== null && modelData.bus !== undefined ? " (DDC bus " + modelData.bus + ")" : " (no bus)")
         dotState: modelData.supported ? "ok" : "off"
         info: "brightness.ddc"
 
@@ -124,6 +129,51 @@ Flickable {
             }
           }
 
+          // The measured pair. Values, not a mode: clicking one moves brightness and
+          // nothing else (Docs: brightness.presets).
+          Row {
+            visible: (page.b.presets || []).length > 0
+            spacing: Theme.padS
+            topPadding: Theme.padS
+            width: parent.width
+
+            Text {
+              text: "Measured"
+              color: Theme.subtext
+              font.pointSize: Theme.fontM
+              width: Theme.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Repeater {
+              model: page.b.presets || []
+              delegate: AButton {
+                required property var modelData
+                label: modelData.value + "  " + modelData.label
+                enabled_: String((card.modelData.brightness || {}).value) !== modelData.value
+                disabledReason: "Already at that value."
+                onClicked: Store.setBrightness(parseInt(modelData.value), card.modelData.name)
+              }
+            }
+
+            InfoDot {
+              topic: "brightness.presets"
+              anchors.verticalCenter: parent.verticalCenter
+            }
+          }
+
+          Repeater {
+            model: page.b.presets || []
+            delegate: Text {
+              required property var modelData
+              width: parent.width
+              text: modelData.value + " → " + modelData.note
+              color: Theme.subtext
+              font.pointSize: Theme.fontS
+              wrapMode: Text.Wrap
+            }
+          }
+
           Text {
             text: "Sets are written to the panel over the video cable and read back after a beat to confirm they took."
             color: Theme.subtext
@@ -133,15 +183,32 @@ Flickable {
       }
     }
 
+    // Bus numbers move. This card exists because they moved once already and the page
+    // said the LG did not answer DDC rather than saying it had gone looking.
     Card {
-      title: "Displays without DDC"
+      title: "Bus discovery (ddcutil detect)"
       width: parent.width
       visible: (page.b.list || []).length > 0
+      info: "brightness.buses"
+
       Text {
         width: parent.width
-        text: "Only displays declared to answer DDC are listed; anything else (the TV) ignores the protocol entirely and its own remote is the only brightness control it has. Probing a mute display costs seconds of I2C retries per attempt, so it is not attempted."
+        text: "The configuration names connectors; the i2c bus behind each one is discovered on first use and cached for the session. The NVIDIA driver renumbers those buses between boots, so a pinned number goes stale silently and points reads at a different monitor. A failed read triggers one rescan automatically before anything is called unsupported."
         color: Theme.subtext
         font.pointSize: Theme.fontM
+        wrapMode: Text.Wrap
+      }
+
+      AButton {
+        label: "Rescan buses"
+        onClicked: Store.ddcRescan()
+      }
+
+      Text {
+        width: parent.width
+        text: "Takes about nine seconds: detect probes every bus, including the ones that will never answer. Only displays declared to answer DDC are ever read - the TV ignores the protocol entirely and its own remote is the only brightness control it has."
+        color: Theme.subtext
+        font.pointSize: Theme.fontS
         wrapMode: Text.Wrap
       }
     }

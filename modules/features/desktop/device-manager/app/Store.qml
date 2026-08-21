@@ -15,7 +15,12 @@
 //                 state (a niri-side position change, a service dying quietly).
 //   ON DEMAND     DDC brightness: an I2C transaction measured in hundreds of
 //                 milliseconds. Read when the Brightness page opens and after a set,
-//                 NEVER on a timer.
+//                 NEVER on a timer. Bus discovery is worse again (~9s) and runs only
+//                 when a read fails or the operator asks.
+//
+// The warm layer rides the cheap snapshot: a unit state, a state file and Noctalia's
+// settings are all cheap, and it is state a person changes by hand and expects the
+// window to already know about.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -30,7 +35,7 @@ Singleton {
   property double lastRefresh: 0
   property double lastFullRefresh: 0
   property string lastError: ""
-  readonly property bool refreshing: fullProc.running || ddcProc.running
+  readonly property bool refreshing: fullProc.running || ddcProc.running || rescanProc.running
 
   function mergeSnapshot(txt) {
     var j;
@@ -247,8 +252,70 @@ Singleton {
     onTriggered: root.refreshDdc()
   }
 
+  // Bus discovery is ~9s of I2C probing, so it runs as a tracked Process rather than a
+  // detach: the liveness dot has to say something is happening for that long, and the
+  // DDC re-read has to wait for the new map rather than for a guessed timeout.
+  Process {
+    id: rescanProc
+    command: ["device-manager", "ddc-rescan"]
+    onExited: root.refreshDdc()
+  }
+
+  function ddcRescan() {
+    if (!rescanProc.running)
+      rescanProc.running = true;
+  }
+
   function colorMode(mode) {
     detach(["device-manager", "color-mode", mode]);
+  }
+
+  // ---- warm layer ------------------------------------------------------------------
+  //
+  // Every one of these writes the state file through the CLI, which is what makes the
+  // choice survive a relogin. The app never touches ~/.config/niri/warm-layer itself.
+
+  function warmthEngine(engine) {
+    detach(["device-manager", "warmth-engine", engine]);
+    warmPoke.restart();
+  }
+
+  function warmthSet(r, g, b) {
+    detach(["device-manager", "warmth-set", String(r), String(g), String(b)]);
+    warmPoke.restart();
+  }
+
+  // One channel by one step, from whatever is current. The clamp mirrors the CLI's
+  // bounds rather than replacing them: the gate is in the CLI, this only keeps the
+  // button from sending a value that would be refused.
+  function warmthNudge(channel, delta) {
+    var m = (overview.warmth || {}).multipliers || {};
+    var v = {
+      red: parseFloat(m.red || "1"),
+      green: parseFloat(m.green || "1"),
+      blue: parseFloat(m.blue || "1")
+    };
+    v[channel] = Math.min(1, Math.max(0.05, v[channel] + delta));
+    warmthSet(v.red.toFixed(4), v.green.toFixed(4), v.blue.toFixed(4));
+  }
+
+  function warmthReset() {
+    detach(["device-manager", "warmth-reset"]);
+    warmPoke.restart();
+  }
+
+  function warmthTemp(kelvin) {
+    detach(["device-manager", "warmth-temp", String(kelvin)]);
+    warmPoke.restart();
+  }
+
+  // A unit restart and a settings-file watch both land in well under a second, and the
+  // dials should follow the screen rather than the 4s postAction tick.
+  Timer {
+    id: warmPoke
+    interval: 900
+    repeat: false
+    onTriggered: root.refresh()
   }
 
   // The plug-day switch runs in a terminal so the CLI's own confirmation asks again
@@ -349,7 +416,12 @@ Singleton {
       }
       return "ok";
     }
-    case "color": {
+    // The sidebar's Color entry covers both layers that page owns; each card carries
+    // its own dot below. Rolled up here rather than in the page so the sidebar cannot
+    // read green while a card on it reads amber.
+    case "color":
+      return worstOf(health("clamp"), health("warmth"));
+    case "clamp": {
       var c = o.color;
       if (!c || !c.available)
         return "off";
@@ -360,6 +432,30 @@ Singleton {
       if (c.effective === "off")
         return "warn";
       if (c.revive && c.revive.Result && c.revive.Result !== "success")
+        return "warn";
+      return "ok";
+    }
+    case "warmth": {
+      var w = o.warmth;
+      if (!w || !w.available)
+        return "off";
+      if (!w.moduleEnabled)
+        return "off";
+      // The state file asked for one engine and a different one holds the ramps.
+      // On this layer that means the swap did not complete - the other client never
+      // let go - and the screen is a colour nobody chose. Always worth a decision.
+      if (w.requested !== w.engine)
+        return "warn";
+      // Ramps held by a gamma-hold nobody manages: it dies at logout and takes the
+      // white with it, which is the state this layer spent a week in before the unit
+      // existed. Not broken now, wrong tomorrow - exactly what amber is for.
+      if (w.unmanaged)
+        return "warn";
+      // A warm layer deliberately off is a posture, not a degradation, same rule as
+      // the Bluetooth radio. Grey, never amber.
+      if (w.engine === "off")
+        return "off";
+      if (w.engine === "gamma-hold" && (w.unit || {}).Result && w.unit.Result !== "success")
         return "warn";
       return "ok";
     }
@@ -431,19 +527,21 @@ Singleton {
 
   readonly property var surfaces: ["outputs", "color", "brightness", "sound", "microphone", "bluetooth", "streaming"]
 
-  function worst() {
-    var rank = {
+  readonly property var healthRank: ({
       bad: 3,
       warn: 2,
       ok: 1,
       off: 0
-    };
+    })
+
+  function worstOf(a, b) {
+    return healthRank[b] > healthRank[a] ? b : a;
+  }
+
+  function worst() {
     var w = "ok";
-    for (var i = 0; i < surfaces.length; i++) {
-      var h = health(surfaces[i]);
-      if (rank[h] > rank[w])
-        w = h;
-    }
+    for (var i = 0; i < surfaces.length; i++)
+      w = worstOf(w, health(surfaces[i]));
     return w;
   }
 

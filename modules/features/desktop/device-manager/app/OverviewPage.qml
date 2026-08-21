@@ -34,6 +34,38 @@ Flickable {
       }
     }
 
+    // What is currently modifying the picture, which is state a person changes by hand
+    // and then forgets. The Color page carries the dials and the full layer story.
+    Card {
+      id: screen
+      title: "Screen"
+      dotState: Store.health("color")
+      info: "color.stack"
+      width: parent.width
+      readonly property var w: Store.overview.warmth || {}
+      readonly property var c: Store.overview.color || {}
+      visible: screen.w.available !== undefined || screen.c.available !== undefined
+
+      KVRow {
+        k: "Warm layer"
+        v: {
+          if (screen.w.available === undefined)
+            return "not collected yet";
+          if (screen.w.engine === "gamma-hold")
+            return "gamma-hold " + ((screen.w.multipliers || {}).red || "?") + " / " + ((screen.w.multipliers || {}).green || "?") + " / " + ((screen.w.multipliers || {}).blue || "?") + (screen.w.atReference ? "  (the measured white)" : "  (moved off the measured white)");
+          if (screen.w.engine === "night-light")
+            return "night light, " + (screen.w.temp || "?") + "K in";
+          return "off - no warmth, the calibrated base alone";
+        }
+        vColor: screen.w.requested !== screen.w.engine ? Theme.warn : Theme.text
+      }
+      KVRow {
+        k: "Calibration"
+        v: screen.c.effective === "clamp" ? "sRGB clamp on" : (screen.c.effective || "not collected yet")
+        vColor: screen.c.effective === "clamp" ? Theme.text : Theme.warn
+      }
+    }
+
     // The rest of the periphery in one glance; each row's page carries the controls.
     Card {
       id: beyond
