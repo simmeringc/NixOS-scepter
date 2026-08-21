@@ -1714,3 +1714,21 @@ nothing a side-by-side against spec flags above threshold.
   move) was researched and decided the same day:
   [`2026-08-20_compositor-color-landscape.md`](./2026-08-20_compositor-color-landscape.md)
   — stay on niri, with the three reopen conditions recorded there.
+
+### §18.6 The lived warmth, derived (2026-08-20, same evening)
+
+The operator's actual reference was never the Mac's clean state — it was the Mac as
+lived with: True Tone on (f.lux too, unmeasured). The 05-truetone run captured that
+white at **(0.3430, 0.3614), ~5100 K, 63.9 cd/m²**, so the night light — the layer that
+plays True Tone's role here — was retuned to land the composite white (calibrated base
++ ramp) on it, closed-loop through the live ramp: wlsunset input 5100 read x +0.0087,
+5600 read −0.0071, **5376 read (0.3429, 0.3569) at 65.7 cd/m²** — x exact, y −0.0045
+(True Tone's white sits slightly greener than wlsunset's temperature curve reaches),
+Δu'v' ≈ 0.003 total, luminance within 3 %. Two lessons for the record: **wlsunset's
+Kelvin is an input knob, not the panel's output CCT** (5376 in ≈ 5100 out on this
+base), and the f.lux share of the lived warmth is unmeasured — if the desktop still
+reads cooler than memory, warm from 5376 by preference, and note it beside the number.
+
+Persisted declaratively: `noctalia-nightlight.nix` (which reseeds the value at every
+login) and the GNOME dconf equivalent both moved 3100 → 5376, with the derivation in
+the module header. The old 3100 was never derived from anything.
