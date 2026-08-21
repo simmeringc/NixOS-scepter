@@ -1702,3 +1702,7 @@ nothing a side-by-side against spec flags above threshold.
   is the one mistake left available.
 - Open, optional: the §17.5 measured-response LUTs, worth roughly half the remaining
   green/yellow residual, at the cost of a rebuild and relogin.
+- The compositor question (Hyprland / Omarchy / KDE, and whether the tiling should
+  move) was researched and decided the same day:
+  [`2026-08-20_compositor-color-landscape.md`](./2026-08-20_compositor-color-landscape.md)
+  — stay on niri, with the three reopen conditions recorded there.
