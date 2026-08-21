@@ -31,6 +31,17 @@
               "alias3"
             ];
           };
+
+          # New-mail notifications off, for every account and every profile. On Linux
+          # these two prefs are the whole surface: MailNotificationManager gates the
+          # desktop alert on show_alert and the sound on play_sound, and there is no
+          # per-account toggle behind either. The show_badge and show_tray_icon_always
+          # prefs sitting beside them are read only on Windows and animate_dock_icon
+          # only on macOS, so setting them here would be dead weight.
+          settings = {
+            "mail.biff.show_alert" = false;
+            "mail.biff.play_sound" = false;
+          };
         };
 
         accounts.email.accounts.gmail = {
