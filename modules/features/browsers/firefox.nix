@@ -12,11 +12,11 @@
 # and unremovable from the Firefox UI, which is the declarative intent (switch to
 # normal_installed to allow toggling it off).
 #
-# The picture-in-picture pref below rides the same policy engine rather than a declared
-# profile: Firefox's Preferences policy accepts any pref under a fixed prefix allowlist,
-# and "media." is on it (allowedPrefixes in browser/omni.ja, checked against 153.0.3).
-# Declaring programs.firefox.profiles just to set one pref would put this module in charge
-# of profiles.ini and the whole profile directory, which is a much larger claim than one
+# The prefs below ride the same policy engine rather than a declared profile: Firefox's
+# Preferences policy accepts any pref under a fixed prefix allowlist, and both "media." and
+# "browser." are on it (allowedPrefixes in browser/omni.ja, checked against 153.0.3).
+# Declaring programs.firefox.profiles just to set a couple of prefs would put this module in
+# charge of profiles.ini and the whole profile directory, which is a much larger claim than a
 # default is worth. See subsystems/window-management/2026-08-17_media-pip-across-workspaces.md.
 {
   flake.modules.homeManager.firefox =
@@ -45,6 +45,22 @@
           # desktop/niri/sticky-windows/ keeps it on the lane you are looking at.
           policies.Preferences."media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled" = {
             Value = true;
+            Status = "default";
+          };
+
+          # Downloads land in ~/inbox, the same tray yt-dlp writes to (media/yt-dlp.nix),
+          # instead of ~/Downloads. ${home} is expanded by the policy engine, not by Nix.
+          #
+          # Both halves are needed. DefaultDownloadDirectory only seeds browser.download.dir,
+          # and Firefox reads that pref only when browser.download.folderList is 2 ("custom");
+          # it ships as 1, meaning the XDG downloads directory
+          # (DownloadIntegration.getPreferredDownloadsDirectory, checked against 153.0.3).
+          #
+          # Defaults, not the DownloadDirectory policy: that one locks the path and greys out
+          # the picker in Settings. Same default-vs-locked reasoning as the pref above.
+          policies.DefaultDownloadDirectory = "\${home}/inbox";
+          policies.Preferences."browser.download.folderList" = {
+            Value = 2;
             Status = "default";
           };
         };
