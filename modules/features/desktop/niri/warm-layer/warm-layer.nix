@@ -1,0 +1,221 @@
+# The warm layer: the evening white this desktop actually runs at, held on the output
+# gamma ramps above the calibrated base. Derivation and every measured constant live in
+# subsystems/color-management/2026-08-21_lived-white-match.md; this module is that
+# document's rebuild list - package the holder, ship the toggle - made real.
+#
+# THREE LAYERS TOUCH THE GLASS AND THEY ARE NOT THE SAME THING:
+#
+#   panel        DDC VCP 0x10/0x12, resident in the monitor  -> device-manager
+#   warm layer   wlr gamma ramps, one client at a time       -> THIS MODULE
+#   calibration  DEGAMMA -> CTM -> GAMMA in the patched niri -> srgb-clamp/
+#
+# The calibration is what makes color CORRECT and is not a preference. The warm layer is
+# the preference, and it is the only one of the three that had no control surface until
+# now: it lived in a hand-typed systemd-run against a binary in a scratch directory.
+#
+# TWO ENGINES, ONE HOLDER. zwlr_gamma_control_v1 admits exactly one client per output, so
+# gamma-hold and wlsunset can never both run:
+#
+#   gamma-hold   per-channel multipliers R/G/B. Two axes, so it can hold a white that is
+#                both warm and untinted. Meter-exact against the MacBook's lived white
+#                (True Tone + f.lux) at 1.0000 / 0.7013 / 0.4337.
+#   wlsunset     one temperature dial, driven by Noctalia's night light
+#                (noctalia-nightlight.nix). One axis, so its best match still misses y by
+#                +0.0072 - a green tint, visible in a side-by-side of whites. Kept as the
+#                fallback engine because it is what every other machine understands.
+#
+# THE STATE FILE IS THE SEAM. ~/.config/niri/warm-layer holds one line:
+#
+#   off            no warm layer; the calibrated base alone
+#   night-light    wlsunset, at the temperature this module declares
+#   <r> <g> <b>    gamma-hold with those multipliers
+#   (missing)      the measured default below - same "missing means the good state" rule
+#                  the srgb-clamp mode file uses
+#
+# device-manager writes it and switches engines; the two login units below read it and
+# reproduce whatever it says. So a relogin no longer resets the white, which is what
+# the lived-white doc had to warn about.
+#
+# The meter (Calibrite Display Pro HL) is going back. The defaults here cannot be
+# re-measured on this hardware - change them by dead reckoning along the ladders in the
+# results doc, never by picking round numbers.
+{
+  flake.modules.nixos.warm-layer =
+    { lib, ... }:
+    {
+      options.my.desktop.niri.warmLayer = {
+        enable = lib.mkEnableOption "the warm layer (gamma-hold ramps, with Noctalia's wlsunset night light as the fallback engine)";
+
+        # Strings, not floats: these are measured constants and their trailing digits are
+        # meaningful. Nix would render 0.7013 as 0.701300, which reads like precision
+        # nobody measured.
+        red = lib.mkOption {
+          type = lib.types.str;
+          default = "1.0000";
+          description = "Red multiplier held on the encoded ramp. Red is the anchor and stays at unity.";
+        };
+
+        green = lib.mkOption {
+          type = lib.types.str;
+          default = "0.7013";
+          description = "Green multiplier. Meter-derived 2026-08-20; the measured anchors are tabulated in the lived-white doc.";
+        };
+
+        blue = lib.mkOption {
+          type = lib.types.str;
+          default = "0.4337";
+          description = "Blue multiplier. Meter-derived 2026-08-20; the measured anchors are tabulated in the lived-white doc.";
+        };
+
+        nightTemp = lib.mkOption {
+          type = lib.types.str;
+          default = "3144";
+          description = ''
+            wlsunset INPUT temperature for the fallback engine, in Kelvin. Nominal, not
+            panel output: 3144 in measures ~2760 K out on this calibrated base. The
+            closest one axis gets to the lived white.
+          '';
+        };
+      };
+    };
+
+  flake.modules.homeManager.warm-layer =
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      # `or` defaults for the standalone Home Manager path, like the other niri modules.
+      cfg = osConfig.my.desktop.niri.warmLayer or { };
+      enabled = cfg.enable or false;
+
+      # gamma-hold: a zwlr_gamma_control_manager_v1 client that holds per-channel
+      # multipliers on every output and reverts them by exiting. Written for the
+      # calibration work and packaged here so it stops living in a scratch directory.
+      # The protocol XML is wlroots', not wayland-protocols'; wayland-scanner turns it
+      # into the header the source includes plus the glue that defines the interface
+      # symbols, so both invocations are required.
+      gammaHold = pkgs.stdenv.mkDerivation {
+        pname = "gamma-hold";
+        version = "1.0.0";
+
+        dontUnpack = true;
+
+        nativeBuildInputs = [
+          pkgs.pkg-config
+          pkgs.wayland-scanner
+        ];
+        buildInputs = [ pkgs.wayland ];
+
+        buildPhase = ''
+          runHook preBuild
+          xml=${pkgs.wlr-protocols}/share/wlr-protocols/unstable/wlr-gamma-control-unstable-v1.xml
+          wayland-scanner client-header "$xml" wlr-gamma-control-unstable-v1-client-protocol.h
+          wayland-scanner private-code  "$xml" wlr-gamma-control-unstable-v1-protocol.c
+          # -I. so the source's quoted include finds the header generated here rather
+          # than beside the .c, which lives read-only in the store.
+          $CC -O2 -Wall -Wextra -o gamma-hold \
+            ${./gamma-hold.c} wlr-gamma-control-unstable-v1-protocol.c \
+            -I. $(pkg-config --cflags --libs wayland-client)
+          runHook postBuild
+        '';
+
+        installPhase = ''
+          runHook preInstall
+          install -Dm755 gamma-hold "$out/bin/gamma-hold"
+          runHook postInstall
+        '';
+
+        meta = {
+          description = "Hold per-channel gamma multipliers on every Wayland output";
+          mainProgram = "gamma-hold";
+          platforms = lib.platforms.linux;
+        };
+      };
+
+      # Read the state file, decide whether this engine holds anything, and exec into
+      # gamma-hold if it does. Runs at login and again on every `systemctl --user restart
+      # gamma-hold`, which is how device-manager applies a new value.
+      #
+      # Validation is not decoration. This file survives relogins, so a state file of
+      # zeros would hold a black screen through every future login with no way back that
+      # does not involve a text editor in a TTY. Anything that does not parse as three
+      # multipliers in [0.05, 1.0] loses to the measured default.
+      holdScript = pkgs.writeShellApplication {
+        name = "warm-layer-hold";
+        runtimeInputs = [
+          gammaHold
+          pkgs.coreutils
+          pkgs.gawk
+        ];
+        text = ''
+          fallback="${cfg.red or "1.0000"} ${cfg.green or "0.7013"} ${cfg.blue or "0.4337"}"
+          state="''${XDG_CONFIG_HOME:-$HOME/.config}/niri/warm-layer"
+
+          want="$fallback"
+          [ -r "$state" ] && want="$(head -n1 "$state" | tr -d '\r')"
+
+          case "$want" in
+            off | night-light)
+              echo "warm-layer: engine is $want; gamma-hold holds nothing" >&2
+              exit 0
+              ;;
+          esac
+
+          parsed="$(awk -v s="$want" 'BEGIN {
+            n = split(s, a, /[ \t]+/)
+            if (n != 3) exit 1
+            for (i = 1; i <= 3; i++) {
+              if (a[i] !~ /^[0-9]+(\.[0-9]+)?$/) exit 1
+              if (a[i] + 0 > 1.0) a[i] = 1.0
+              if (a[i] + 0 < 0.05) exit 1
+            }
+            printf "%s %s %s", a[1], a[2], a[3]
+          }')" || parsed=""
+
+          if [ -z "$parsed" ]; then
+            echo "warm-layer: $state does not name three multipliers in [0.05, 1.0]; holding the measured default instead" >&2
+            parsed="$fallback"
+          fi
+
+          read -r r g b <<<"$parsed"
+          exec gamma-hold "$r" "$g" "$b"
+        '';
+      };
+    in
+    {
+      config = lib.mkIf enabled {
+        # On PATH as well as in the unit: the operator A/B tests a white by running two
+        # of these by hand, and a tool only in runtimeInputs resolves for the script and
+        # for nobody else, which the quickshell style guide records as a trap paid for twice.
+        home.packages = [ gammaHold ];
+
+        # graphical-session.target, not noctalia-shell: this needs the Wayland socket and
+        # nothing else. Same binding as the scanout revive oneshot next door.
+        #
+        # gamma-hold exits non-zero when no output accepts ramps, which is what "started
+        # a beat before the compositor" looks like, so it retries - but bounded, per the
+        # style guide's rule on retries. Ten tries in a minute is a slow session; the
+        # eleventh would be a broken one, and a broken one should stay stopped and
+        # visible in the app rather than respawn forever.
+        systemd.user.services.gamma-hold = {
+          Unit = {
+            Description = "Hold the measured warm-white gamma ramps (gamma-hold, niri session)";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "graphical-session.target" ];
+            StartLimitIntervalSec = 60;
+            StartLimitBurst = 10;
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            Type = "simple";
+            ExecStart = "${holdScript}/bin/warm-layer-hold";
+            Restart = "on-failure";
+            RestartSec = 3;
+          };
+        };
+      };
+    };
+}

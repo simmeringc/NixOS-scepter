@@ -245,6 +245,16 @@
         # and white pass through untouched and this cannot fight the DDC white-point fix.
         my.desktop.niri.srgbClamp.enable = true;
 
+        # The warm layer above that calibration: per-channel gamma multipliers held by
+        # gamma-hold, meter-matched 2026-08-20 to the MacBook's lived white (True Tone +
+        # f.lux) to within instrument noise on both axes. Retires the always-on wlsunset
+        # night light, which could only move one axis and left a +0.0072 green cast;
+        # wlsunset stays as the selectable fallback engine. Defaults carry the measured
+        # multipliers, and the meter has been returned, so they cannot be re-derived.
+        # Device Manager's Color page is the control surface. See
+        # desktop/niri/warm-layer/ and subsystems/color-management/2026-08-21_lived-white-match.md.
+        my.desktop.niri.warmLayer.enable = true;
+
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
         # plugin). See desktop/niri/noctalia-lane-rename/.
