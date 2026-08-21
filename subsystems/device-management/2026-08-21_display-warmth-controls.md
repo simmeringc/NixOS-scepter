@@ -168,3 +168,34 @@ order the questions get asked in.
 Until the next rebuild the dial's buttons spawn a CLI verb the installed store path
 does not know yet; the QML is live (out-of-store), the verb is not. Both land together
 with the switch that carries the fixes above.
+
+## 9. Per-monitor warmth, and the pipeline drawn (2026-08-21, later still)
+
+The operator asked for three things: per-monitor warmth, a diagram of what touches the
+glass, and a card that leads with controls instead of measurements. All three landed.
+
+**Per-monitor.** The state file grew a second dimension: lines after the first are
+`<output> <r> <g> <b>` overrides, preserved across engine switches, validated by the
+hold script the same way as the default (a bad line is dropped, never fatal).
+gamma-hold now binds wl_output at version 4 for connector names and takes
+`NAME:r:g:b` arguments; each output resolves its own triple, hotplug included, and the
+name-arrives-after-size race re-applies from whichever event lands last. Verified live
+before commit: a DP-1:1:1:1 override held identity on the parking output while the
+other three took the default. CLI: `--output NAME` on `warmth-set`, `warmth-level`,
+and `warmth-reset`; level 0 per-output means "this monitor unwarmed" (identity), not
+"kill the layer". The collector reports `overrides` beside `multipliers`.
+
+**The diagram.** "What is touching the glass" now draws the pipeline for every output
+actually plugged in, parking excluded: app buffer → sRGB clamp → warm layer → panel →
+glass. The clamp box appears on every output because the KMS patch programs every CRTC
+niri drives — the matrix was measured on the primary and the sub-labels say so. The
+warm box reads the per-output truth. The footnote states the capture rule: screenshots
+and streams tap the app buffer, which is why they never show either layer.
+
+**The card.** Order is now: the warmth dial, the per-monitor rows, the engine buttons,
+then a Fine-tune disclosure holding the engine status rows, the channel dials, the
+measured set, and the provenance prose — everything kept, one click down.
+
+Liveness split, same as §8: the QML is live at next launch; gamma-hold, the hold
+script, and the CLI verbs ride the next rebuild, and the per-monitor buttons spawn a
+CLI that refuses them until it lands.

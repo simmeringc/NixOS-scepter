@@ -337,6 +337,17 @@ Singleton {
     warmPoke.restart();
   }
 
+  // Per-output: one monitor pinned to its own level while the rest follow the dial.
+  function warmthLevelFor(name, pct) {
+    detach(["device-manager", "warmth-level", "--output", name, String(pct)]);
+    warmPoke.restart();
+  }
+
+  function warmthResetFor(name) {
+    detach(["device-manager", "warmth-reset", "--output", name]);
+    warmPoke.restart();
+  }
+
   function warmthTemp(kelvin) {
     detach(["device-manager", "warmth-temp", String(kelvin)]);
     warmPoke.restart();

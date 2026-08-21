@@ -367,8 +367,21 @@ collect_warmth() {
   case "$procs" in *wlsunset*) running=true ;; esac
   case "$procs" in *gamma-hold*) holding=true ;; esac
 
+  # Per-output override lines (2+ of the state file). Shape mirrors what the hold
+  # script accepts; a malformed line simply does not appear here, same as it does not
+  # reach the ramps.
+  local ov='[]'
+  if [ -r "$WARM_STATE_FILE" ]; then
+    ov="$(tail -n +2 "$WARM_STATE_FILE" 2>/dev/null | tr -d '\r' |
+      jq -cRn '[inputs | select(length > 0) | split(" ") | map(select(length > 0))
+                | select(length == 4)
+                | {name: .[0], red: .[1], green: .[2], blue: .[3]}]' || echo '[]')"
+    [ -n "$ov" ] || ov='[]'
+  fi
+
   jq -cn --arg state "$state" --argjson ref "$ref" --argjson unit "$unit" \
-    --argjson night "$night" --argjson wlsunset "$running" --argjson holding "$holding" '
+    --argjson night "$night" --argjson wlsunset "$running" --argjson holding "$holding" \
+    --argjson ov "$ov" '
     ($state | split(" ") | map(select(length > 0))) as $tok
     | ($ref.red + " " + $ref.green + " " + $ref.blue) as $refmult
     | (if $state == "absent" then $refmult
@@ -392,6 +405,7 @@ collect_warmth() {
        # one-off, which will not survive a logout the way the unit does.
        unmanaged: ($holding and ($unit.ActiveState // "") != "active"),
        multipliers: {red: ($m[0] // null), green: ($m[1] // null), blue: ($m[2] // null)},
+       overrides: $ov,
        atReference: ($multstr == $refmult),
        reference: {red: $ref.red, green: $ref.green, blue: $ref.blue,
                    nightTemp: $ref.nightTemp},
@@ -828,10 +842,46 @@ _ddc_set() {
 # an engine chosen here and not written there would silently revert at the next login,
 # which is the trap the old always-on night-light seed used to spring.
 
+# First line = the engine and its default. Lines 2+ = per-output overrides
+# ("<output> <r> <g> <b>"), preserved across every first-line change so switching
+# engines never forgets a hand-tuned monitor - they simply lie dormant while an
+# engine that cannot use them runs.
 _warm_write() {
+  local rest=""
+  [ -r "$WARM_STATE_FILE" ] && rest="$(tail -n +2 "$WARM_STATE_FILE" 2>/dev/null || true)"
   mkdir -p "${WARM_STATE_FILE%/*}" 2>/dev/null || true
-  printf '%s\n' "$1" >"$WARM_STATE_FILE" ||
+  {
+    printf '%s\n' "$1"
+    [ -n "$rest" ] && printf '%s\n' "$rest"
+  } >"$WARM_STATE_FILE" ||
     die "cannot write $WARM_STATE_FILE"
+}
+
+# Set or clear one output's override line; first line and other overrides untouched.
+# An empty value clears. Connector names are [A-Za-z0-9-], so the grep needs no quoting
+# gymnastics.
+_warm_override() {
+  local name="$1" value="$2" first="" rest=""
+  if [ -r "$WARM_STATE_FILE" ]; then
+    first="$(head -n1 "$WARM_STATE_FILE" | tr -d '\r')"
+    rest="$(tail -n +2 "$WARM_STATE_FILE" 2>/dev/null | command grep -v "^$name " || true)"
+  fi
+  [ -n "$first" ] ||
+    first="$(jq -r '.red + " " + .green + " " + .blue' <<<"$(_warm_ref)")"
+  mkdir -p "${WARM_STATE_FILE%/*}" 2>/dev/null || true
+  {
+    printf '%s\n' "$first"
+    [ -n "$rest" ] && printf '%s\n' "$rest"
+    [ -n "$value" ] && printf '%s %s\n' "$name" "$value"
+  } >"$WARM_STATE_FILE" ||
+    die "cannot write $WARM_STATE_FILE"
+}
+
+# A per-output verb needs a real connector: a typo'd name would sit in the state file
+# doing nothing forever, which is worse than an error now.
+_warm_check_output() {
+  niri msg -j outputs 2>/dev/null | jq -e --arg n "$1" 'has($n)' >/dev/null 2>&1 ||
+    die "$1 is not a connected output (see: device-manager outputs)"
 }
 
 _warm_ref() {
@@ -935,7 +985,13 @@ cmd_warmth_engine() {
 # ramp clips and below 0.05 the screen is effectively black, and this value survives a
 # relogin, so an unusable one would need a TTY and a text editor to undo.
 cmd_warmth_set() {
-  [ $# -eq 3 ] || die "usage: device-manager warmth-set <red> <green> <blue>   (each 0.05-1.0)"
+  local out=""
+  if [ "${1:-}" = "--output" ]; then
+    out="${2:-}"
+    [ -n "$out" ] || die "--output needs a connector name"
+    shift 2
+  fi
+  [ $# -eq 3 ] || die "usage: device-manager warmth-set [--output NAME] <red> <green> <blue>   (each 0.05-1.0)"
   local v
   for v in "$@"; do
     case "$v" in
@@ -944,7 +1000,20 @@ cmd_warmth_set() {
     awk -v x="$v" 'BEGIN { exit !(x + 0 >= 0.05 && x + 0 <= 1.0) }' ||
       die "$v is outside 0.05-1.0: above one the ramp clips, below 0.05 the screen is effectively black, and this value survives a relogin"
   done
-  _warm_write "$1 $2 $3"
+  if [ -n "$out" ]; then
+    _warm_check_output "$out"
+    # A per-output value means nothing to wlsunset and nothing when the layer is off,
+    # and silently storing it for later would be a setting that lies about the screen.
+    local state=""
+    [ -r "$WARM_STATE_FILE" ] && state="$(head -n1 "$WARM_STATE_FILE" | tr -d '\r')"
+    case "$state" in
+      off | "off "* | night-light | "night-light "*)
+        die "per-output warmth needs the gamma-hold engine; run: device-manager warmth-engine gamma-hold" ;;
+    esac
+    _warm_override "$out" "$1 $2 $3"
+  else
+    _warm_write "$1 $2 $3"
+  fi
   local temp
   temp="$(jq -r '.nightTemp' <<<"$(_warm_ref)")"
   _noctalia_nightlight false "$temp" || true
@@ -952,12 +1021,21 @@ cmd_warmth_set() {
   _gamma_release
   systemctl --user start gamma-hold ||
     die "gamma-hold unit did not start; is my.desktop.niri.warmLayer.enable on in this generation?"
-  echo "device-manager: warm layer -> gamma-hold $1 $2 $3"
+  echo "device-manager: warm layer -> gamma-hold${out:+ [$out]} $1 $2 $3"
 }
 
 # Back to the meter-derived white. The values come from the declared configuration, not
 # from a constant in this script, so the module stays the one place they are written down.
 cmd_warmth_reset() {
+  if [ "${1:-}" = "--output" ]; then
+    local name="${2:-}"
+    [ -n "$name" ] || die "usage: device-manager warmth-reset [--output NAME]"
+    _warm_override "$name" ""
+    _gamma_release
+    systemctl --user start gamma-hold || true
+    echo "device-manager: $name follows the default warmth again"
+    return 0
+  fi
   local ref
   ref="$(_warm_ref)"
   cmd_warmth_set "$(jq -r .red <<<"$ref")" "$(jq -r .green <<<"$ref")" "$(jq -r .blue <<<"$ref")"
@@ -971,18 +1049,34 @@ cmd_warmth_reset() {
 # at 125 where the blue floor starts to matter. The per-channel dials stay for tint work;
 # this is the control for "a bit warmer" said at speed.
 cmd_warmth_level() {
+  local out=""
+  if [ "${1:-}" = "--output" ]; then
+    out="${2:-}"
+    [ -n "$out" ] || die "--output needs a connector name"
+    shift 2
+  fi
   local pct="${1:-}" r g b
   case "$pct" in
-    "" | *[!0-9]*) die "usage: device-manager warmth-level <0-125>   (100 = the measured lived white)" ;;
+    "" | *[!0-9]*) die "usage: device-manager warmth-level [--output NAME] <0-125>   (100 = the measured lived white)" ;;
   esac
   [ "$pct" -le 125 ] || die "$pct is past 125; beyond that the curve leaves the validated range"
   if [ "$pct" -eq 0 ]; then
-    cmd_warmth_engine off
+    if [ -n "$out" ]; then
+      # Level 0 on one output means "this monitor unwarmed", not "kill the layer":
+      # identity multipliers, engine untouched.
+      cmd_warmth_set --output "$out" 1.0 1.0 1.0
+    else
+      cmd_warmth_engine off
+    fi
     return 0
   fi
   read -r r g b <<<"$(jq -r '.red + " " + .green + " " + .blue' <<<"$(_warm_ref)" |
     awk -v t="$pct" '{ printf "%.4f %.4f %.4f", ($1 + 0) ^ (t / 100), ($2 + 0) ^ (t / 100), ($3 + 0) ^ (t / 100) }')"
-  cmd_warmth_set "$r" "$g" "$b"
+  if [ -n "$out" ]; then
+    cmd_warmth_set --output "$out" "$r" "$g" "$b"
+  else
+    cmd_warmth_set "$r" "$g" "$b"
+  fi
 }
 
 # The night-light engine's one dial. Kelvin here is wlsunset INPUT: nominal, and about

@@ -39,6 +39,76 @@ Flickable {
     return Math.round(tg * 100);
   }
 
+  // Fine-tune disclosure: the channel dials and status rows are all still here, one
+  // click down, so the card leads with the controls that get touched and not the
+  // ones that got measured once.
+  property bool fineTune: false
+
+  function ovrFor(name) {
+    var l = page.w.overrides || [];
+    for (var i = 0; i < l.length; i++)
+      if (l[i].name === name)
+        return l[i];
+    return null;
+  }
+
+  // Level along the measured curve for a green/blue pair; -1 when the pair is off the
+  // curve (hand-tuned tint) and no single number describes it honestly.
+  function levelOfMult(g, b) {
+    var gr = parseFloat(ref.green || "0"), br = parseFloat(ref.blue || "0");
+    if (!(gr > 0 && gr < 1 && br > 0 && br < 1))
+      return -1;
+    var tg = Math.log(Math.max(g, 0.0001)) / Math.log(gr);
+    var tb = Math.log(Math.max(b, 0.0001)) / Math.log(br);
+    if (!isFinite(tg) || !isFinite(tb) || Math.abs(tg - tb) > 0.06)
+      return -1;
+    return Math.round(tg * 100);
+  }
+
+  // What the warm layer does to one named output, as a short label for the pipeline
+  // diagram and the per-monitor rows.
+  function warmLabelFor(name) {
+    if (page.w.engine === "off")
+      return "off";
+    if (page.w.engine === "night-light")
+      return (page.w.temp || "?") + " K in (all outputs)";
+    var o = ovrFor(name);
+    if (o === null)
+      return page.level === null ? "default (custom)" : "default " + (page.level === 0 ? "0%" : page.level + "%");
+    var lv = levelOfMult(parseFloat(o.green), parseFloat(o.blue));
+    return lv === -1 ? o.red + "/" + o.green + "/" + o.blue : (lv === 0 ? "unwarmed (0%)" : lv + "%");
+  }
+
+  // One box of the pipeline diagram.
+  component PipeBox: Rectangle {
+    property string label: ""
+    property string sub: ""
+    property bool active: true
+    color: "transparent"
+    border.color: active ? Theme.accent : Theme.outline
+    border.width: 1
+    radius: 4
+    implicitWidth: pbCol.implicitWidth + 16
+    implicitHeight: pbCol.implicitHeight + 10
+    Column {
+      id: pbCol
+      anchors.centerIn: parent
+      Text {
+        text: parent.parent.label
+        color: parent.parent.active ? Theme.text : Theme.subtext
+        font.pointSize: Theme.fontS
+        anchors.horizontalCenter: parent.horizontalCenter
+      }
+      Text {
+        visible: text.length > 0
+        text: parent.parent.sub
+        color: Theme.subtext
+        font.pointSize: Theme.fontS - 1
+        anchors.horizontalCenter: parent.horizontalCenter
+      }
+    }
+  }
+
   Column {
     id: col
     width: parent.width
@@ -57,6 +127,75 @@ Flickable {
       title: "What is touching the glass"
       info: "color.stack"
       width: parent.width
+
+      // The pipeline, one row per visible output, built from what is actually plugged
+      // in. Boxes light up when their layer is active on that output. The clamp box
+      // appears on every output because the KMS patch programs every CRTC niri drives -
+      // the matrix was measured on the primary, and that asymmetry is worth seeing.
+      Column {
+        width: parent.width
+        spacing: Theme.padS
+        topPadding: 2
+
+        Repeater {
+          model: Store.outputList().filter(function (o) { return o.role !== "parking"; })
+          delegate: Flow {
+            id: pipe
+            required property var modelData
+            readonly property bool clampOn: {
+              var m = (Store.overview.color || {}).mode;
+              return m === "clamp" || m === "absent"; // missing file = clamp, the patch's own rule
+            }
+            width: parent.width
+            spacing: 6
+
+            Text {
+              text: pipe.modelData.name + (pipe.modelData.role !== "unknown" ? "  (" + pipe.modelData.role + ")" : "")
+              color: Theme.text
+              font.pointSize: Theme.fontS
+              font.bold: true
+              width: Theme.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            PipeBox {
+              label: "app buffer"
+              sub: "sRGB content"
+              active: false
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text { text: "→"; color: Theme.subtext; anchors.verticalCenter: parent.verticalCenter }
+            PipeBox {
+              label: "sRGB clamp"
+              sub: pipe.clampOn ? (pipe.modelData.role === "primary" ? "KMS matrix, measured here" : "the primary's matrix") : "off"
+              active: pipe.clampOn
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text { text: "→"; color: Theme.subtext; anchors.verticalCenter: parent.verticalCenter }
+            PipeBox {
+              label: "warm layer"
+              sub: page.warmLabelFor(pipe.modelData.name)
+              active: page.w.engine !== "off"
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text { text: "→"; color: Theme.subtext; anchors.verticalCenter: parent.verticalCenter }
+            PipeBox {
+              label: "panel"
+              sub: pipe.modelData.role === "primary" ? "brightness via DDC" : "its own controls"
+              active: true
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text { text: "→  glass"; color: Theme.text; font.pointSize: Theme.fontS; anchors.verticalCenter: parent.verticalCenter }
+          }
+        }
+
+        Text {
+          width: parent.width
+          text: "The parking output is omitted: it exists so hidden desktops have somewhere to live, and nothing it shows ever reaches an eye. Screenshots and streams tap the app buffer at the far left, which is why a capture never shows the clamp or the warmth."
+          color: Theme.subtext
+          font.pointSize: Theme.fontS
+          wrapMode: Text.Wrap
+        }
+      }
 
       KVRow {
         k: "Panel"
@@ -168,7 +307,78 @@ Flickable {
         }
       }
 
+      // Per-monitor: the dial above warms every output; a row here pins one monitor to
+      // its own level (a TV that should stay neutral) while the rest follow. Built from
+      // whatever is plugged in; parking is skipped because nothing it shows is seen.
+      Column {
+        visible: page.onGamma
+        width: parent.width
+        spacing: 4
+        topPadding: Theme.padS
+
+        Repeater {
+          model: Store.outputList().filter(function (o) { return o.role !== "parking"; })
+          delegate: Row {
+            id: mon
+            required property var modelData
+            readonly property var ovr: page.ovrFor(modelData.name)
+            readonly property int monLevel: ovr === null ? -2 : page.levelOfMult(parseFloat(ovr.green), parseFloat(ovr.blue))
+            spacing: Theme.pad
+            width: parent.width
+
+            Text {
+              text: mon.modelData.name
+              color: Theme.subtext
+              font.pointSize: Theme.fontM
+              width: Theme.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+              text: mon.ovr === null ? "follows the dial"
+                    : mon.monLevel === -1 ? (mon.ovr.red + "/" + mon.ovr.green + "/" + mon.ovr.blue + " (custom)")
+                    : mon.monLevel === 0 ? "unwarmed (0%)" : mon.monLevel + "%"
+              color: mon.ovr === null ? Theme.subtext : Theme.text
+              font.pointSize: Theme.fontM
+              font.family: "monospace"
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Row {
+              spacing: 4
+              anchors.verticalCenter: parent.verticalCenter
+              Repeater {
+                model: [-10, 10]
+                delegate: AButton {
+                  required property var modelData
+                  readonly property int base: mon.ovr === null
+                    ? (page.level === null || page.level < 0 ? 100 : page.level)
+                    : (mon.monLevel < 0 ? 100 : mon.monLevel)
+                  readonly property int target: Math.max(0, Math.min(125, base + modelData))
+                  label: (modelData > 0 ? "+" : "") + modelData
+                  enabled_: page.w.moduleEnabled === true
+                  disabledReason: "The warm-layer module is not in the running system; enabling it is a rebuild, not a runtime switch."
+                  onClicked: Store.warmthLevelFor(mon.modelData.name, target)
+                }
+              }
+              AButton {
+                label: "0%"
+                enabled_: page.w.moduleEnabled === true && mon.monLevel !== 0
+                disabledReason: page.w.moduleEnabled !== true ? "The warm-layer module is not in the running system." : "Already unwarmed."
+                onClicked: Store.warmthLevelFor(mon.modelData.name, 0)
+              }
+              AButton {
+                visible: mon.ovr !== null
+                label: "follow the dial"
+                enabled_: page.w.moduleEnabled === true
+                disabledReason: "The warm-layer module is not in the running system."
+                onClicked: Store.warmthResetFor(mon.modelData.name)
+              }
+            }
+          }
+        }
+      }
+
       KVRow {
+        visible: page.fineTune
         k: "Engine"
         v: {
           if (page.w.available === undefined)
@@ -181,6 +391,7 @@ Flickable {
         info: "color.engines"
       }
       KVRow {
+        visible: page.fineTune
         k: "Survives login"
         v: {
           if (page.w.unmanaged)
@@ -252,10 +463,28 @@ Flickable {
         }
       }
 
+      // The disclosure: everything below got measured once and gets read rarely.
+      Row {
+        spacing: Theme.padS
+        topPadding: Theme.padS
+
+        AButton {
+          label: page.fineTune ? "Fine-tune ▾" : "Fine-tune ▸"
+          onClicked: page.fineTune = !page.fineTune
+        }
+        Text {
+          visible: !page.fineTune
+          text: "engine status, per-channel dials, the measured set"
+          color: Theme.subtext
+          font.pointSize: Theme.fontS
+          anchors.verticalCenter: parent.verticalCenter
+        }
+      }
+
       // Per-channel dials. Visible for the gamma-hold engine only, because a
       // multiplier means nothing to wlsunset.
       Column {
-        visible: page.onGamma
+        visible: page.onGamma && page.fineTune
         width: parent.width
         spacing: Theme.padS
         topPadding: Theme.padS
