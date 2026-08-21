@@ -1,0 +1,207 @@
+The media panel grows a session list: Chrome's media hub, not a blind name dropdown.
+
+Stock MediaPlayerPanel controls exactly one player - MediaService.currentPlayer - and
+its only nod to a second one is a text dropdown of player names in the header. With
+two things playing at once (a Firefox tab and a local player, say) you had to
+blind-switch by name before you could pause anything.
+
+A new box under the main card lists every live MPRIS session: album art (disc glyph
+until art loads), app identity, track - artist, and play/pause plus prev/next where
+the player supports them, each acting directly on THAT player's control target
+without touching which player the big card follows. Clicking a row promotes it to
+the card, same as the dropdown entry always did; the dropdown stays. Playing
+sessions sort first; the order is captured per recompute (players appearing or
+vanishing) rather than live, so rows do not reshuffle under the pointer, while each
+row's state binds through _stateSource to the real player object and stays live.
+Hidden entirely with zero or one player, when it would only repeat the card.
+
+Dead players are deliberately absent. MPRIS cannot control a player that quit - the
+bus name is gone - so "recently played" rows could only relaunch an app, and a row
+of buttons that do nothing is worse than no row. A paused player stays registered
+indefinitely, which covers the real switch-back-and-pause case this exists for.
+
+Written against noctalia-shell 4.7.7, the same overlay-with-patch shape as
+noctalia-lane-rename/. A bump that breaks it fails the build loudly; rollback is the
+option flip.
+
+--- a/Modules/Panels/Media/MediaPlayerPanel.qml
++++ b/Modules/Panels/Media/MediaPlayerPanel.qml
+@@ -3,6 +3,7 @@
+ import QtQuick.Effects
+ import QtQuick.Layouts
+ import Quickshell
++import Quickshell.Services.Mpris
+ import qs.Commons
+ import qs.Modules.MainScreen
+ import qs.Services.Media
+@@ -76,6 +77,33 @@
+ 
+     property real contentPreferredHeight: mainLayout.implicitHeight + Style.margin2L
+ 
++    // Patched in by nixos noctalia-media-sessions: every live MPRIS session, playing
++    // first. Recomputed when players come and go; row STATE (the play/pause icon)
++    // binds through _stateSource to the real player object, so it stays live without
++    // recomputing the list. Order is captured per recompute on purpose - rows that
++    // reshuffle themselves mid-click are worse than a stale sort.
++    property var sessionPlayers: []
++
++    function refreshSessions() {
++      let ps = MediaService.getAvailablePlayers();
++      ps.sort(function (a, b) {
++        const ap = ((a._stateSource || a).isPlaying) ? 0 : 1;
++        const bp = ((b._stateSource || b).isPlaying) ? 0 : 1;
++        return ap - bp;
++      });
++      playerContent.sessionPlayers = ps;
++    }
++
++    Component.onCompleted: refreshSessions()
++
++    Connections {
++      target: Mpris.players
++
++      function onValuesChanged() {
++        playerContent.refreshSessions();
++      }
++    }
++
+     property Component visualizerSource: {
+       switch (root.visualizerType) {
+       case "linear":
+@@ -521,6 +549,136 @@
+               }
+             }
+           }
++        }
++      }
++
++      // Patched in by nixos noctalia-media-sessions: the session list - Chrome's media
++      // hub rather than stock's blind name dropdown (which stays, in the header). One
++      // row per live MPRIS player, each controllable IN PLACE: play/pause (and
++      // prev/next where the player supports them) act on THAT player's control target
++      // without touching which player the big card follows; clicking the row itself is
++      // what promotes it to the card, exactly like the dropdown entry. Hidden with a
++      // single player, when it would only repeat the card above it. Dead players are
++      // deliberately absent: MPRIS cannot control a player that quit, and a row whose
++      // buttons do nothing is worse than no row.
++      NBox {
++        visible: playerContent.sessionPlayers.length > 1
++        Layout.fillWidth: true
++        Layout.preferredHeight: sessionsColumn.implicitHeight + Style.margin2M
++
++        ColumnLayout {
++          id: sessionsColumn
++          anchors.fill: parent
++          anchors.margins: Style.marginM
++          spacing: Style.marginXS
++
++          Repeater {
++            model: playerContent.sessionPlayers
++
++            delegate: Rectangle {
++              id: sessionRow
++
++              required property var modelData
++
++              // Virtual browser players are plain JS snapshots; their live state and
++              // their control surface are the two real player objects behind them.
++              readonly property var st: modelData._stateSource || modelData
++              readonly property var ct: modelData._controlTarget || modelData
++              readonly property bool isCurrent: MediaService.currentPlayer !== null && MediaService.currentPlayer.identity === modelData.identity
++
++              Layout.fillWidth: true
++              implicitHeight: Math.round(Style.baseWidgetSize * 1.35)
++              radius: Style.radiusS
++              color: rowMouse.containsMouse ? Color.mHover : (isCurrent ? Color.mSurfaceVariant : "transparent")
++
++              MouseArea {
++                id: rowMouse
++                anchors.fill: parent
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                onClicked: MediaService.currentPlayer = sessionRow.modelData
++              }
++
++              RowLayout {
++                anchors.fill: parent
++                anchors.leftMargin: Style.marginS
++                anchors.rightMargin: Style.marginS
++                spacing: Style.marginS
++
++                Rectangle {
++                  Layout.preferredWidth: Math.round(Style.baseWidgetSize)
++                  Layout.preferredHeight: Math.round(Style.baseWidgetSize)
++                  radius: Style.radiusXS
++                  color: Color.mSurface
++                  clip: true
++
++                  NIcon {
++                    anchors.centerIn: parent
++                    icon: "disc"
++                    pointSize: Style.fontSizeM
++                    color: Color.mOnSurfaceVariant
++                  }
++
++                  Image {
++                    anchors.fill: parent
++                    source: sessionRow.st.trackArtUrl || ""
++                    fillMode: Image.PreserveAspectCrop
++                    visible: status === Image.Ready
++                  }
++                }
++
++                ColumnLayout {
++                  Layout.fillWidth: true
++                  spacing: 0
++
++                  NText {
++                    Layout.fillWidth: true
++                    text: sessionRow.modelData.identity || ""
++                    pointSize: Style.fontSizeXS
++                    color: rowMouse.containsMouse ? Color.mOnHover : Color.mOnSurfaceVariant
++                    elide: Text.ElideRight
++                  }
++
++                  NText {
++                    Layout.fillWidth: true
++                    text: {
++                      const t = sessionRow.st.trackTitle || "";
++                      const a = sessionRow.st.trackArtist || "";
++                      return t === "" ? (a === "" ? "Nothing playing" : a) : (a === "" ? t : t + " - " + a);
++                    }
++                    pointSize: Style.fontSizeS
++                    color: rowMouse.containsMouse ? Color.mOnHover : Color.mOnSurface
++                    elide: Text.ElideRight
++                  }
++                }
++
++                NIconButton {
++                  icon: "media-prev"
++                  baseSize: Style.baseWidgetSize * 0.8
++                  visible: sessionRow.st.canGoPrevious || false
++                  onClicked: sessionRow.ct.previous()
++                }
++
++                NIconButton {
++                  icon: sessionRow.st.isPlaying ? "media-pause" : "media-play"
++                  baseSize: Style.baseWidgetSize * 0.8
++                  onClicked: {
++                    if (sessionRow.st.isPlaying)
++                      sessionRow.ct.pause();
++                    else
++                      sessionRow.ct.play();
++                  }
++                }
++
++                NIconButton {
++                  icon: "media-next"
++                  baseSize: Style.baseWidgetSize * 0.8
++                  visible: sessionRow.st.canGoNext || false
++                  onClicked: sessionRow.ct.next()
++                }
++              }
++            }
++          }
+         }
+       }
+     }

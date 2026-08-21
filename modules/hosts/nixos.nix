@@ -284,6 +284,11 @@
         # See desktop/niri/hide-spare-lane/.
         my.desktop.niri.hideSpareLane.enable = true;
 
+        # Every live MPRIS player as a controllable row in the media panel (patches
+        # noctalia-shell) - pause one thing and resume another without blind-switching
+        # by name first. See desktop/niri/noctalia-media-sessions/.
+        my.desktop.niri.mediaSessions.enable = true;
+
         # Reconnect the shell's niri event stream after a kick (patches noctalia-qs).
         # niri drops readers that fall behind and the stock module never re-dialed, so
         # one kick froze every pill, focus and overview state at kick-time values for
