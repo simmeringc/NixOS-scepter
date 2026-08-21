@@ -335,7 +335,12 @@ As executed, and as it would run again for a replacement plug:
 
 Verified after execution: `Selected monitor [PNP(LLV) - WOIEYEK 4K120 - HDMI-A-2]` in the
 log, mode 3456x2234@59.991 committed live, a 1728x1117-logical desktop, NVENC encoders,
-no GBM or capture errors.
+no GBM or capture errors. Client-verified the same day: a Moonlight session from the
+MacBook at native full-panel resolution looks native — exact point parity, no bars.
+
+A 120 Hz experiment is scheduled (adapter ordered 2026-08-20); its gates, wiring cost,
+and second EDID reflash are in the design doc's final amendment. Until it runs, 60 is
+the intended state, not a compromise left by accident.
 
 ## 4. Pair the client
 

@@ -5,11 +5,12 @@ single forwarded window. Built 2026-08-17. Code is
 [`modules/features/network/sunshine.nix`](../../modules/features/network/sunshine.nix);
 the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-08-17_pairing-runbook.md).
 
-**Status: plug day executed 2026-08-20** — the dedicated Mac-shaped output is live on the
-5080's HDMI port (enumerating `HDMI-A-2`, not the HDMI-A-1 recorded below) at
-3456x2234@60 from a reflashed plug EDID, and Sunshine captures it. The final amendment
-tells that story; the dated amendments below supersede
-the paragraphs they follow, so read them before acting on anything above them. The
+**Status: built and verified end to end 2026-08-20** — the dedicated Mac-shaped output is
+live on the 5080's HDMI port (enumerating `HDMI-A-2`, not the HDMI-A-1 recorded below) at
+3456x2234@60 from a reflashed plug EDID, Sunshine captures it, and a Moonlight session
+from the MacBook confirmed the goal: native-looking, exact point parity. The final
+amendments tell that story and the planned 120 Hz experiment; the dated amendments below
+supersede the paragraphs they follow, so read them before acting on anything above them. The
 paragraph that follows describes the pre-verification state this document was born in.
 Frames actually flowing was
 the test that has not been run.
@@ -408,9 +409,34 @@ is about 11.5 Gbps" counted pixels only; a standard CVT timing needs a 664 MHz c
 over the 600 MHz TMDS ceiling. Reduced blanking (498.5 MHz) is what actually fits. And
 the plug's "4K120" is VIC 118 at 4:2:0: its HF-VSDB advertises `Max_FRL_Rate = 0`, so
 120 Hz at 3456x2234 (about 1000 MHz, needing a DisplayID extension block since classic
-DTDs cap at 655.35 MHz) can never traverse this plug directly. The surviving 120 route,
-untested and with zero Linux evidence, is the reflashed plug behind an 8K-class active
-DP-to-HDMI adapter (Cable Matters 102101 identified; HBR3 + DSC confirmed on an RTX
-5080 by reviews) on a DP port — with the open risk that the driver validates against
-the branch device's downstream TMDS cap and refuses anyway. 60 Hz parity is the built,
-verified state.
+DTDs cap at 655.35 MHz) can never traverse this plug directly. 60 Hz parity is the
+built, verified state — same day, a Moonlight session from the MacBook confirmed it end
+to end: native-looking, exact point size, no bars.
+
+**Amendment 2026-08-20, later: the 120 Hz experiment is scheduled.** A Cable Matters
+102101 (8K-class active DP 1.4 to HDMI 2.1: HBR3 + DSC passthrough, RTX 5080 confirmed
+by reviews) is ordered. The chain to test: reflashed plug behind the adapter on a DP
+port, with a second EDID reflash first — the mode goes in a DisplayID extension, and
+since the plug's EEPROM is exactly 256 bytes, that block REPLACES the CTA extension
+(acceptable: behind a DP connection the HF-VSDB's TMDS/SCDC declarations and HDMI audio
+caps stop mattering; keep the 3456x2234@60 DTD in the base block as the fallback).
+
+Three untested gates, any one of which ends the experiment at the current 60:
+
+1. The adapter must forward the reflashed EDID unmodified — Cable Matters firmware is
+   known to rewrite sink EDIDs (their VRR-stripping update did exactly that).
+2. nvidia-drm must not clamp against the branch device's reported downstream TMDS
+   ceiling, which a TMDS-only sink may pin at 600 MHz. The Reddit-documented successes
+   with this exact trick (including 3456x2234@120) were all Windows, where the NVIDIA
+   control panel bypasses validation; there is no Linux equivalent and zero Linux
+   evidence.
+3. The adapter's HDMI side must tolerate carrying a mode its sink cannot train — for a
+   dummy sink nobody needs real pixels, but the adapter may refuse or drop HPD.
+
+The wiring cost is a full repeat of plug day's rename: all four 5080 connectors are
+occupied, so the TV moves to the HDMI port natively (freeing its DP adapter and DP-2),
+the plug+adapter chain takes DP-2, and every name in sunshine.conf, config.kdl, the
+desktops plugin and the colorpicker patch moves again — plus a revert if a gate fails.
+The adapter goes back inside its 30-day window in that case. Expectation-setting: the
+only gain is motion smoothness on the stream; sharpness and latency class are unchanged,
+so failure leaves nothing missing for desktop work.
