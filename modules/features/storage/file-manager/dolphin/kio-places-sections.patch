@@ -1,0 +1,54 @@
+Let a Places bookmark name its own sidebar section, and call the built-in one System.
+
+Dolphin's sidebar sections are not configurable. KFilePlacesItem::setBookmark picks a
+KFilePlacesModel::GroupType from the URL scheme - every local file:// folder is PlacesType -
+and then hardcodes that type's label through i18nc. There is no per-bookmark group field, so
+user-places.xbel cannot rename a section or open a new one.
+
+Two changes, both in that one function. The first renames the local-folder section from
+"Places" to "System". The second lets a bookmark carry a GroupName metadata item that
+replaces the label the group type produced.
+
+An override of the NAME is enough to add a section because the view decides where a header
+goes by comparing the group name of two adjacent rows
+(KFilePlacesViewDelegate::indexIsSectionHeader), not by counting group types. The GroupType
+enum is untouched, so the order of the built-in sections - Places, Remote, Recent, Search
+For, Devices, Removable Devices, Tags - is exactly as it was; a renamed item stays inside
+PlacesType and keeps its position in the xbel, which means it must be placed after the last
+plain PlacesType bookmark to open a section below System rather than splitting it in two.
+
+The one behaviour that follows the type rather than the name is section hiding:
+KFilePlacesModel::isGroupHidden takes a GroupType, so the "Hide Section" context menu on a
+renamed item hides every PlacesType item with it. Nothing in this config hides sections.
+
+Written against kio 6.28.0. Dolphin's PlacesPanel is a KFilePlacesView subclass, so it
+inherits all of this from the framework rather than implementing its own sidebar.
+
+--- a/src/filewidgets/kfileplacesitem.cpp
++++ b/src/filewidgets/kfileplacesitem.cpp
+@@ -218,7 +218,7 @@
+ 
+     switch (m_groupType) {
+     case KFilePlacesModel::PlacesType:
+-        m_groupName = i18nc("@item", "Places");
++        m_groupName = i18nc("@item", "System");
+         break;
+     case KFilePlacesModel::RemoteType:
+         m_groupName = i18nc("@item", "Remote");
+@@ -242,6 +242,16 @@
+         Q_UNREACHABLE();
+         break;
+     }
++
++    // A bookmark may name its own section with a GroupName metadata item, which then
++    // replaces the label derived from the group type above. The view opens a new section
++    // wherever the group name of two adjacent rows differs
++    // (KFilePlacesViewDelegate::indexIsSectionHeader), so an override is enough to add a
++    // section without touching the GroupType enum or the order the built-in ones appear in.
++    const QString customGroupName = bookmark.metaDataItem(QStringLiteral("GroupName"));
++    if (!customGroupName.isEmpty()) {
++        m_groupName = customGroupName;
++    }
+ }
+ 
+ Solid::Device KFilePlacesItem::device() const

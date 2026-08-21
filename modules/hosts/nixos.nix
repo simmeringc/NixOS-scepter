@@ -186,6 +186,18 @@
         # slot change requires - update this path then).
         my.storage.diskManager.luksHeaderBackup = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
 
+        # Dolphin's Places sidebar in two sections: System for the folders KDE puts there,
+        # Areas below it for ~/inbox. Neither the rename nor the second section is a setting
+        # in KDE - the labels are compiled into kio - so this patches kio and rebuilds every
+        # KDE package on the host from source. See storage/file-manager/dolphin/.
+        #
+        # OFF because that rebuild is the whole cost and it has not been paid: the daemon
+        # builds sixteen packages at once here and earlyoom kills it every time. Turning this
+        # on arms that build for the next switch, so it stays off until the job cap is in
+        # place. The ~/inbox bookmark works either way, as a plain Places entry.
+        # See subsystems/file-management/2026-08-21_places-sidebar-sections.md.
+        my.storage.dolphin.placesSections.enable = false;
+
         # NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window
         # and on the CLI. It is the counterpart to Airlock and not an extension of it:

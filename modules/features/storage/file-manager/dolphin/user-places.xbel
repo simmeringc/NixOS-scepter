@@ -220,4 +220,16 @@
    </metadata>
   </info>
  </bookmark>
+ <bookmark href="file:///home/simmeringc/inbox">
+  <title>inbox</title>
+  <info>
+   <metadata owner="http://freedesktop.org">
+    <bookmark:icon name="mail-folder-inbox"/>
+   </metadata>
+   <metadata owner="http://www.kde.org">
+    <ID>1787299486/0</ID>
+    <GroupName>Areas</GroupName>
+   </metadata>
+  </info>
+ </bookmark>
 </xbel>

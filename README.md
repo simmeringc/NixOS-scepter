@@ -135,6 +135,7 @@ consistently throughout this README and in the folder names:
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
+│   ├── file-management/          # the file manager and the sidebar that gets you around it
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
