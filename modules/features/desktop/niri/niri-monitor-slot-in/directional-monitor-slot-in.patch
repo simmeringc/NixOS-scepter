@@ -1,0 +1,171 @@
+diff --color -ruN a/src/input/mod.rs b/src/input/mod.rs
+--- a/src/input/mod.rs	2026-08-20 22:20:31.978183730 -0600
++++ b/src/input/mod.rs	2026-08-20 22:21:01.175774068 -0600
+@@ -1872,7 +1872,9 @@
+                         self.niri.screenshot_ui.move_to_output(target_output);
+                     }
+                 } else if let Some(output) = self.niri.output_left() {
+-                    self.niri.layout.move_column_to_output(&output, None, true);
++                    self.niri
++                        .layout
++                        .move_column_to_output_at(&output, None, true, Some(usize::MAX));
+                     self.niri.layout.focus_output(&output);
+                     if !self.maybe_warp_cursor_to_focus_centered() {
+                         self.move_cursor_to_output(&output);
+@@ -1886,7 +1888,9 @@
+                         self.niri.screenshot_ui.move_to_output(target_output);
+                     }
+                 } else if let Some(output) = self.niri.output_right() {
+-                    self.niri.layout.move_column_to_output(&output, None, true);
++                    self.niri
++                        .layout
++                        .move_column_to_output_at(&output, None, true, Some(0));
+                     self.niri.layout.focus_output(&output);
+                     if !self.maybe_warp_cursor_to_focus_centered() {
+                         self.move_cursor_to_output(&output);
+diff --color -ruN a/src/layout/mod.rs b/src/layout/mod.rs
+--- a/src/layout/mod.rs	2026-08-20 22:20:31.978686311 -0600
++++ b/src/layout/mod.rs	2026-08-20 22:21:01.175114157 -0600
+@@ -905,6 +905,17 @@
+         column: Column<W>,
+         activate: bool,
+     ) {
++        self.add_column_at_by_idx(monitor_idx, workspace_idx, column, activate, None);
++    }
++
++    pub fn add_column_at_by_idx(
++        &mut self,
++        monitor_idx: usize,
++        workspace_idx: usize,
++        column: Column<W>,
++        activate: bool,
++        col_idx: Option<usize>,
++    ) {
+         let MonitorSet::Normal {
+             monitors,
+             active_monitor_idx,
+@@ -914,7 +925,7 @@
+             panic!()
+         };
+ 
+-        monitors[monitor_idx].add_column(workspace_idx, column, activate);
++        monitors[monitor_idx].add_column_at(workspace_idx, column, activate, col_idx);
+ 
+         if activate {
+             *active_monitor_idx = monitor_idx;
+@@ -1823,7 +1834,7 @@
+             }
+         }
+ 
+-        self.move_column_to_output(output, None, true);
++        self.move_column_to_output_at(output, None, true, Some(usize::MAX));
+         true
+     }
+ 
+@@ -1834,7 +1845,7 @@
+             }
+         }
+ 
+-        self.move_column_to_output(output, None, true);
++        self.move_column_to_output_at(output, None, true, Some(0));
+         true
+     }
+ 
+@@ -3388,6 +3399,16 @@
+         target_ws_idx: Option<usize>,
+         activate: bool,
+     ) {
++        self.move_column_to_output_at(output, target_ws_idx, activate, None);
++    }
++
++    pub fn move_column_to_output_at(
++        &mut self,
++        output: &Output,
++        target_ws_idx: Option<usize>,
++        activate: bool,
++        col_idx: Option<usize>,
++    ) {
+         if let MonitorSet::Normal {
+             monitors,
+             active_monitor_idx,
+@@ -3414,7 +3435,7 @@
+             let workspace_idx = target_ws_idx
+                 .unwrap_or(monitors[new_idx].active_workspace_idx)
+                 .min(monitors[new_idx].workspaces.len() - 1);
+-            self.add_column_by_idx(new_idx, workspace_idx, column, activate);
++            self.add_column_at_by_idx(new_idx, workspace_idx, column, activate, col_idx);
+         }
+     }
+ 
+diff --color -ruN a/src/layout/monitor.rs b/src/layout/monitor.rs
+--- a/src/layout/monitor.rs	2026-08-20 22:20:31.978718231 -0600
++++ b/src/layout/monitor.rs	2026-08-20 22:21:01.173679375 -0600
+@@ -534,10 +534,20 @@
+         );
+     }
+ 
+-    pub fn add_column(&mut self, mut workspace_idx: usize, column: Column<W>, activate: bool) {
++    pub fn add_column(&mut self, workspace_idx: usize, column: Column<W>, activate: bool) {
++        self.add_column_at(workspace_idx, column, activate, None);
++    }
++
++    pub fn add_column_at(
++        &mut self,
++        mut workspace_idx: usize,
++        column: Column<W>,
++        activate: bool,
++        col_idx: Option<usize>,
++    ) {
+         let workspace = &mut self.workspaces[workspace_idx];
+ 
+-        workspace.add_column(column, activate);
++        workspace.add_column_at(col_idx, column, activate);
+ 
+         // After adding a new window, workspace becomes this output's own.
+         if workspace.name().is_none() {
+diff --color -ruN a/src/layout/scrolling.rs b/src/layout/scrolling.rs
+--- a/src/layout/scrolling.rs	2026-08-20 22:20:31.978745501 -0600
++++ b/src/layout/scrolling.rs	2026-08-20 22:21:01.172855532 -0600
+@@ -969,13 +969,15 @@
+     ) {
+         let was_empty = self.columns.is_empty();
+ 
+-        let idx = idx.unwrap_or_else(|| {
+-            if was_empty {
+-                0
+-            } else {
+-                self.active_column_idx + 1
+-            }
+-        });
++        let idx = idx
++            .unwrap_or_else(|| {
++                if was_empty {
++                    0
++                } else {
++                    self.active_column_idx + 1
++                }
++            })
++            .min(self.columns.len());
+ 
+         column.update_config(
+             self.view_size,
+diff --color -ruN a/src/layout/workspace.rs b/src/layout/workspace.rs
+--- a/src/layout/workspace.rs	2026-08-20 22:20:31.978882281 -0600
++++ b/src/layout/workspace.rs	2026-08-20 22:21:01.173522374 -0600
+@@ -709,11 +709,15 @@
+     }
+ 
+     pub fn add_column(&mut self, column: Column<W>, activate: bool) {
++        self.add_column_at(None, column, activate);
++    }
++
++    pub fn add_column_at(&mut self, idx: Option<usize>, column: Column<W>, activate: bool) {
+         for (tile, _) in column.tiles() {
+             self.enter_output_for_window(tile.window());
+         }
+ 
+-        self.scrolling.add_column(None, column, activate, None);
++        self.scrolling.add_column(idx, column, activate, None);
+ 
+         if activate {
+             self.floating_is_active = FloatingActive::No;
