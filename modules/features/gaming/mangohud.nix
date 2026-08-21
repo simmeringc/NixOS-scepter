@@ -79,9 +79,23 @@
           cpu_temp
           ram
 
-          ## Right Shift + F12 hides and shows it in game. F12 alone stays Steam's
-          ## screenshot key, which is why the default carries a modifier.
+          ## Keys, in game. Right Shift drives what is on screen, Left Shift drives
+          ## recording — MangoHud's own split, kept rather than reinvented. Written out
+          ## even where a line matches the built-in default, so the whole set is visible
+          ## in one place and any single one can be moved without learning the rest.
+          ##
+          ## Safe as bound: niri binds nothing on F9-F12, and Steam's screenshot key is a
+          ## bare F12, so every combination below reaches the game untouched.
           toggle_hud=Shift_R+F12
+          toggle_hud_position=Shift_R+F11
+          toggle_preset=Shift_R+F10
+          reload_cfg=Shift_L+F4
+          toggle_logging=Shift_L+F2
+
+          ## Cycles the frame cap. Inert until fps_limit is given values to cycle
+          ## through (e.g. fps_limit=0,60,30 — 0 means uncapped); bound now so the key
+          ## is reserved and the dial is one line away.
+          toggle_fps_limit=Shift_L+F1
         '';
       };
     };
