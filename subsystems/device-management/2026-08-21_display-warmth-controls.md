@@ -135,3 +135,36 @@ The QML is an out-of-store symlink and is already live on the next launch; the C
 4. A channel stepper moves the white and the value goes amber; **Lived white** puts it back.
 5. Log out and back in. The white returns to whatever was last chosen — the point of the
    whole state file.
+
+## 8. The one dial, and the review that added it (2026-08-21, later)
+
+A clear-eyes pass over §1–§7's implementation found and fixed three things:
+
+1. **The night-light state with a kelvin (`night-light 3300`) broke the login split.**
+   `warm-layer-hold` matched the engine word against the whole line, so that form fell
+   through to the multiplier parse, failed it, and held the *default* ramps while the
+   night-light sync simultaneously started wlsunset — two clients fighting for the
+   ramps. The case now matches the engine word.
+2. **Hotplug held nothing.** gamma-hold applied ramps once in `main()`; an output that
+   appeared mid-session (plug day's whole scenario) stayed unwarmed until a service
+   restart. Ramps now apply from the `gamma_size` event, which is also the path a
+   mode-change re-size takes.
+3. **The §7 handoff had not happened.** The switch installed the service while the
+   scratch-directory holder still owned the ramps, so the unit burned its start
+   limit and sat `failed` overnight. Stopping the transient and starting the service
+   completed it; the screen did not change, which was the point.
+
+And one addition, from the operator's own use: three channel steppers are the wrong
+speed for "a bit warmer". **`device-manager warmth-level <0-125>`** is the one dial —
+every reference multiplier raised to level/100, an exponent that passes cleanly through
+the ramp encoding, so every level sits on the lived white's own hue path and no level
+can introduce a cast. 0 is engine-off, 100 is the meter-exact lived white, 125 the cap.
+The Color page leads with it (steppers and presets: off / 60 / 80 / 100 / 110); the
+channel dials remain below for deliberate tint work, and when they leave the curve the
+dial honestly reads "custom" rather than pretending one number describes a hand-tuned
+white. Brightness now sits before Color in the nav — how bright, then how warm, is the
+order the questions get asked in.
+
+Until the next rebuild the dial's buttons spawn a CLI verb the installed store path
+does not know yet; the QML is live (out-of-store), the verb is not. Both land together
+with the switch that carries the fixes above.

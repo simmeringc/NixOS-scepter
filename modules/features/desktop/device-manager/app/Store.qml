@@ -304,6 +304,13 @@ Singleton {
     warmPoke.restart();
   }
 
+  // The one dial: percent along the measured curve. The CLI does the channel math so
+  // the exponent lives in exactly one place.
+  function warmthLevel(pct) {
+    detach(["device-manager", "warmth-level", String(pct)]);
+    warmPoke.restart();
+  }
+
   function warmthTemp(kelvin) {
     detach(["device-manager", "warmth-temp", String(kelvin)]);
     warmPoke.restart();

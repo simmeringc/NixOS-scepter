@@ -39,6 +39,7 @@ displays (the only writers). Three layers stack on the glass and each has its ow
   warm layer, one gamma client at a time (~/.config/niri/warm-layer):
   device-manager warmth-engine <gamma-hold|night-light|off>   no arg = report
   device-manager warmth-set <r> <g> <b>  per-channel multipliers, each 0.05-1.0
+  device-manager warmth-level <0-125>    one dial along the measured curve; 100 = lived white
   device-manager warmth-reset            back to the meter-derived lived white
   device-manager warmth-temp <kelvin>    the night-light engine's one dial (input K)
 
@@ -101,6 +102,7 @@ case "${1:-}" in
   ddc-rescan) shift; cmd_ddc_rescan "$@" ;;
   warmth-engine) shift; cmd_warmth_engine "$@" ;;
   warmth-set) shift; cmd_warmth_set "$@" ;;
+  warmth-level) shift; cmd_warmth_level "$@" ;;
   warmth-reset) shift; cmd_warmth_reset "$@" ;;
   warmth-temp) shift; cmd_warmth_temp "$@" ;;
   color-mode) shift; cmd_color_mode "$@" ;;

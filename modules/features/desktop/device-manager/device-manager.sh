@@ -960,6 +960,28 @@ cmd_warmth_reset() {
   cmd_warmth_set "$(jq -r .red <<<"$ref")" "$(jq -r .green <<<"$ref")" "$(jq -r .blue <<<"$ref")"
 }
 
+# The one dial, f.lux-speed: level% slides every channel along the measured curve by
+# raising each reference multiplier to the level/100 power. Exponentiation commutes
+# through the ramp encoding, so the hue path holds at every level — the same warm, never
+# the green cast the temperature dial had. 0 is the calibrated base (engine off), 100 IS
+# the meter-exact lived white, above 100 extrapolates warmer along the same path, capped
+# at 125 where the blue floor starts to matter. The per-channel dials stay for tint work;
+# this is the control for "a bit warmer" said at speed.
+cmd_warmth_level() {
+  local pct="${1:-}" r g b
+  case "$pct" in
+    "" | *[!0-9]*) die "usage: device-manager warmth-level <0-125>   (100 = the measured lived white)" ;;
+  esac
+  [ "$pct" -le 125 ] || die "$pct is past 125; beyond that the curve leaves the validated range"
+  if [ "$pct" -eq 0 ]; then
+    cmd_warmth_engine off
+    return 0
+  fi
+  read -r r g b <<<"$(jq -r '.red + " " + .green + " " + .blue' <<<"$(_warm_ref)" |
+    awk -v t="$pct" '{ printf "%.4f %.4f %.4f", ($1 + 0) ^ (t / 100), ($2 + 0) ^ (t / 100), ($3 + 0) ^ (t / 100) }')"
+  cmd_warmth_set "$r" "$g" "$b"
+}
+
 # The night-light engine's one dial. Kelvin here is wlsunset INPUT: nominal, and about
 # 300-400K above what the glass actually shows at the warm end.
 cmd_warmth_temp() {

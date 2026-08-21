@@ -23,6 +23,22 @@ Flickable {
   readonly property bool onGamma: page.w.requested === "gamma-hold"
   readonly property bool onNight: page.w.requested === "night-light"
 
+  // Where the current multipliers sit along the measured curve: the level t that solves
+  // green = greenRef^t, cross-checked against blue. Off the curve (hand-tuned tint)
+  // there is no honest single number, so null - the channel dials own that state.
+  readonly property var level: {
+    if (!onGamma)
+      return page.w.requested === "off" ? 0 : null;
+    var gr = parseFloat(ref.green || "0"), br = parseFloat(ref.blue || "0");
+    if (!(gr > 0 && gr < 1 && br > 0 && br < 1))
+      return null;
+    var tg = Math.log(Math.max(parseFloat(mult.green || "1"), 0.0001)) / Math.log(gr);
+    var tb = Math.log(Math.max(parseFloat(mult.blue || "1"), 0.0001)) / Math.log(br);
+    if (!isFinite(tg) || !isFinite(tb) || Math.abs(tg - tb) > 0.06)
+      return null;
+    return Math.round(tg * 100);
+  }
+
   Column {
     id: col
     width: parent.width
@@ -85,6 +101,72 @@ Flickable {
       dotState: Store.health("warmth")
       info: "color.warmth"
       width: parent.width
+
+      // The dial that answers "warmer / less warm" at f.lux speed: one number along
+      // the measured curve, hue held to the lived white's own path so no level can
+      // introduce a cast. Deliberately above the engine cards - this is the control
+      // that gets touched weekly; the engines are the control that gets touched once.
+      Column {
+        width: parent.width
+        spacing: Theme.padS
+
+        Row {
+          spacing: Theme.pad
+
+          Text {
+            text: "Warmth"
+            color: Theme.subtext
+            font.pointSize: Theme.fontM
+            width: Theme.labelWidth
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          InfoDot {
+            topic: "color.warmthLevel"
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Text {
+            text: page.level === null
+                    ? (page.onNight ? "set by the night-light engine below" : "custom (off the curve; channel dials own this)")
+                    : page.level === 0 ? "off" : page.level + "%" + (page.level === 100 ? " = the lived white" : "")
+            color: page.level === null && !page.onNight ? Theme.warn : Theme.text
+            font.pointSize: Theme.fontM
+            font.family: "monospace"
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Row {
+            spacing: 4
+            anchors.verticalCenter: parent.verticalCenter
+            Repeater {
+              model: [-10, -5, 5, 10]
+              delegate: AButton {
+                required property var modelData
+                readonly property int target: Math.max(0, Math.min(125, (page.level === null ? 100 : page.level) + modelData))
+                label: (modelData > 0 ? "+" : "") + modelData
+                enabled_: page.w.moduleEnabled === true && target !== page.level
+                disabledReason: page.w.moduleEnabled !== true ? "The warm-layer module is not in the running system; enabling it is a rebuild, not a runtime switch." : "Already at that level."
+                onClicked: Store.warmthLevel(target)
+              }
+            }
+          }
+        }
+
+        Row {
+          spacing: 4
+          leftPadding: Theme.labelWidth + Theme.pad
+
+          Repeater {
+            model: [0, 60, 80, 100, 110]
+            delegate: AButton {
+              required property var modelData
+              label: modelData === 0 ? "off" : modelData === 100 ? "100% (lived)" : modelData + "%"
+              accent: modelData === 100 && page.level === 100
+              enabled_: page.w.moduleEnabled === true && page.level !== modelData
+              disabledReason: page.w.moduleEnabled !== true ? "The warm-layer module is not in the running system; enabling it is a rebuild, not a runtime switch." : "Already at that level."
+              onClicked: Store.warmthLevel(modelData)
+            }
+          }
+        }
+      }
 
       KVRow {
         k: "Engine"
