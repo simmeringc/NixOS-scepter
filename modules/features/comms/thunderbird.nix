@@ -10,6 +10,29 @@
 {
   flake.modules.homeManager.thunderbird =
     { osConfig, lib, ... }:
+    let
+      # Every Fastmail calendar sits under the one me@example.com login and
+      # differs only by the collection UUID in its DAV path, so they are generated
+      # rather than spelled out seven times over. Fastmail wants an app password,
+      # which Thunderbird prompts for once and keeps in the profile, not in Nix.
+      fastmailCalendar =
+        {
+          collection,
+          color,
+          readOnly ? false,
+        }:
+        {
+          remote = {
+            type = "caldav";
+            url = "https://caldav.fastmail.com/dav/calendars/user/me@example.com/${collection}/";
+            userName = "me@example.com";
+          };
+          thunderbird = {
+            enable = true;
+            inherit color readOnly;
+          };
+        };
+    in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.thunderbird = {
@@ -169,6 +192,62 @@
             type = "caldav";
             url = "https://apidata.googleusercontent.com/caldav/v2/cln2stbjc4hmgrrcd5i62ua0ctp6utbg5pr2sor1dhimsp31e8n6errfctm6abj3dtmg%40virtual/events/";
             userName = "work@example.com";
+          };
+          thunderbird.enable = true;
+        };
+
+        # Fastmail's calendars. Collection UUIDs and colors are copied from the in-app
+        # subscriptions these replace; the attribute name is what shows in the calendar
+        # list, so it carries the display name rather than a slug.
+        accounts.calendar.accounts."Internal Events" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000002";
+          color = "#FFCC00";
+        };
+
+        accounts.calendar.accounts."Internal Recurring" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000003";
+          color = "#f57c00";
+        };
+
+        accounts.calendar.accounts."External Events" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000004";
+          color = "#02c1fe";
+        };
+
+        accounts.calendar.accounts."External Recurring" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000005";
+          color = "#0088FF";
+        };
+
+        accounts.calendar.accounts."Studio Calendar" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000006";
+          color = "#5a7a89";
+        };
+
+        accounts.calendar.accounts."US Holidays" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000007";
+          color = "#cc73e1";
+          readOnly = true;
+        };
+
+        # Fastmail's default task collection. Its DAV display name arrives as the
+        # literal string DEFAULT_TASK_CALENDAR_NAME, an upstream l10n leak, so it is
+        # given a real name here.
+        accounts.calendar.accounts."Tasks" = fastmailCalendar {
+          collection = "00000000-0000-0000-0000-000000000008";
+          color = "#007AFF";
+        };
+
+        # Fastmail's address book over CardDAV. Thunderbird keeps a carddav.token
+        # beside this entry; that is live sync state rather than configuration, so it
+        # is deliberately not declared. Named for the provider because Thunderbird
+        # already ships a built-in book called Personal Address Book.
+        accounts.contact.basePath = ".contacts"; # required by accounts.contact; only used for local (non-Thunderbird) storage
+        accounts.contact.accounts.Fastmail = {
+          remote = {
+            type = "carddav";
+            url = "https://carddav.fastmail.com/dav/addressbooks/user/me@example.com/Default/";
+            userName = "me@example.com";
           };
           thunderbird.enable = true;
         };
