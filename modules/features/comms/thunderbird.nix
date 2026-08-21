@@ -33,6 +33,15 @@
           };
         };
 
+      # Folder-pane label for an account. Home Manager pins
+      # accounts.email.accounts.<name>.name to the attribute name and derives the
+      # account id from it as sha256(name), so renaming the attribute to relabel an
+      # inbox would mint a whole new account: fresh OAuth, fresh mail directory, full
+      # re-download. Writing the label pref directly reaches the same place in the UI
+      # at none of that cost, which is why the attribute names below stay as slugs and
+      # do not match what Thunderbird shows.
+      folderName = label: id: { "mail.server.server_${id}.name" = label; };
+
       # Google's CardDAV path is identical for every login, so the address books are
       # generated the same way. Nothing sets carddav.vcard3 here even though the
       # profile grows one: CardDAVDirectory recognises the googleapis.com prefix on
@@ -89,7 +98,10 @@
           # The browser consent flow runs in-app on first sync; the token lands in the
           # profile, not in Nix.
           flavor = "gmail.com";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "Gmail";
+          };
         };
 
         # Google Workspace domain, i.e. Gmail under the hood: same preset applies.
@@ -97,7 +109,10 @@
           address = "work@example.com";
           realName = "Conner Simmering";
           flavor = "gmail.com";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "Work";
+          };
         };
 
         # The remaining accounts send under the alias that matches the address
@@ -106,21 +121,30 @@
           address = "alias1@example.com";
           realName = "Alias1";
           flavor = "gmail.com";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "Alias1";
+          };
         };
 
         accounts.email.accounts.alias2 = {
           address = "alias2@example.com";
           realName = "Alias Two";
           flavor = "gmail.com";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "Spare";
+          };
         };
 
         accounts.email.accounts.alias3 = {
           address = "alias3@example.com";
           realName = "Alias Three";
           flavor = "gmail.com";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "Copy";
+          };
         };
 
         # iCloud has no HM flavor, so the servers are spelled out. The values match
@@ -146,9 +170,12 @@
           };
           thunderbird = {
             enable = true;
-            settings = id: {
-              "mail.smtpserver.smtp_${id}.username" = "icloud@example.com";
-            };
+            settings =
+              id:
+              folderName "iCloud" id
+              // {
+                "mail.smtpserver.smtp_${id}.username" = "icloud@example.com";
+              };
           };
         };
 
@@ -159,7 +186,10 @@
           address = "school@example.edu";
           realName = "Conner Simmering";
           flavor = "outlook.office365.com-ews";
-          thunderbird.enable = true;
+          thunderbird = {
+            enable = true;
+            settings = folderName "CU";
+          };
         };
 
         # Google Calendar as CalDAV: Thunderbird has no native google_calendar type
