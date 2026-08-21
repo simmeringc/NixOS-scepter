@@ -137,6 +137,7 @@ consistently throughout this README and in the folder names:
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── file-management/          # the file manager and the sidebar that gets you around it
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
+│   ├── memory-management/        # what this box does when RAM runs out: the tiers, the tuning, the evidence
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── portability/              # rebuilding from bare metal, and what leaving Nix would cost
