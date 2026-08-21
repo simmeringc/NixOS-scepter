@@ -46,6 +46,9 @@ Rectangle {
     id: icon
     anchors.centerIn: parent
     icon: root.main ? root.main.glyph : "cloud-off"
+    // One glyph formula bar-wide: the same 0.68-of-capsule the patched
+    // BarPillHorizontal circles use, instead of NIcon's fixed 13pt default.
+    pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
     color: hoverArea.containsMouse ? Color.mOnHover : root.severity === "failed" ? Color.mError : root.severity === "running" ? Color.mPrimary : root.severity === "off" ? Color.mOnSurfaceVariant : Color.mOnSurface
     opacity: root.severity === "off" ? 0.6 : 1
   }

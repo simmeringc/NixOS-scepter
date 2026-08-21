@@ -62,6 +62,9 @@ Rectangle {
     id: icon
     anchors.centerIn: parent
     icon: root.glyph
+    // One glyph formula bar-wide: the same 0.68-of-capsule the patched
+    // BarPillHorizontal circles use, instead of NIcon's fixed 13pt default.
+    pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
     // A niri that has stopped answering is the one thing worth colouring; everything else
     // rides the liveness weight.
     color: hoverArea.containsMouse ? Color.mOnHover : root.severity === "down" ? Color.mError : root.appRunning ? Color.mOnSurface : Color.mOnSurfaceVariant

@@ -21,6 +21,7 @@ Rectangle {
   readonly property var main: pluginApi ? pluginApi.mainInstance : null
   readonly property bool active: main !== null && main.anyActive
 
+
   visible: active
   implicitWidth: visible ? row.implicitWidth + Style.marginM * 2 : 0
   implicitHeight: Style.getCapsuleHeightForScreen(screen?.name)
@@ -51,14 +52,14 @@ Rectangle {
       icon: "microphone"
       visible: root.main !== null && root.main.micActive
       color: Color.mError
-      pointSize: Style.fontSizeM
+      pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
       anchors.verticalCenter: parent.verticalCenter
     }
     NIcon {
       icon: "camera"
       visible: root.main !== null && root.main.camActive
       color: Color.mError
-      pointSize: Style.fontSizeM
+      pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
       anchors.verticalCenter: parent.verticalCenter
     }
   }

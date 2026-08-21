@@ -58,6 +58,9 @@ Rectangle {
     id: icon
     anchors.centerIn: parent
     icon: root.glyph
+    // One glyph formula bar-wide: the same 0.68-of-capsule the patched
+    // BarPillHorizontal circles use, instead of NIcon's fixed 13pt default.
+    pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
     color: hoverArea.containsMouse ? Color.mOnHover : root.phase === "bad" ? Color.mError : root.phase === "attention" ? root.warnColor : root.phase === "streaming" ? Color.mPrimary : Color.mOnSurfaceVariant
     opacity: root.phase === "idle" ? 0.6 : 1
   }

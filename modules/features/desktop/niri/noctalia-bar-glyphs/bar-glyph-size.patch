@@ -7,10 +7,13 @@ icons at 0.48 * capsuleHeight (13pt -> 11pt) and the Tray draws its app icons at
 fixed 13pt, so the density change left the right cluster with two icon sizes, both
 lighter than the workspace pills' visual weight.
 
-0.62 and 0.80 are 0.48 and 0.65 rescaled by 25/21: the glyphs render at exactly
-their old size (13pt / 17px) inside the smaller capsules, which also re-matches
-them to the fixed-size plugin icons. Only the horizontal pill is patched; the
-vertical bar variant is unused in this config.
+0.80 is 0.65 rescaled by 25/21: the tray app icons render at exactly their old
+size (17px) inside the smaller capsules. The circle glyphs run one step above the
+straight rescale (0.68 -> 15pt, where 0.62 was the parity value): measured against
+the workspace pills' 16px text band, the 13pt glyphs left the small shapes (bell)
+at 12px of ink and the whole cluster reading lighter than the labeled pills beside
+it. The sc- plugin widgets carry the same 0.68 formula in their own QML. Only the
+horizontal pill is patched; the vertical bar variant is unused in this config.
 
 --- a/Modules/Bar/Extras/BarPillHorizontal.qml
 +++ b/Modules/Bar/Extras/BarPillHorizontal.qml
@@ -19,7 +22,7 @@ vertical bar variant is unused in this config.
    readonly property color textFgColor: hovered ? Color.mOnHover : (customTextColor.a > 0) ? customTextColor : (customTextIconColor.a > 0) ? customTextIconColor : Color.mOnSurface
 
 -  readonly property real iconSize: Style.toOdd(pillHeight * 0.48)
-+  readonly property real iconSize: Style.toOdd(pillHeight * 0.62)
++  readonly property real iconSize: Style.toOdd(pillHeight * 0.68)
 
    // Content width calculation (for implicit sizing)
    readonly property real contentWidth: {

@@ -15,6 +15,11 @@
 #   let the wallpaper tint each capsule differently — the same defect that forced
 #   the workspace pills off low-alpha fills. The glyph half of the original weight
 #   fix is noctalia-bar-glyphs/, a patch, hence a separate module.
+# - fontScale 0.84: barFontSize drives every stock right-cluster text (clock, media,
+#   system monitor), and at 1.0 those rendered ~19px of digit ink against the
+#   workspace pills' 16px caps (pills size text explicitly at 0.50 * capsuleHeight
+#   and ignore this knob). 0.84 is 16/19, measured; one knob normalizes every
+#   barFontSize consumer to the pill band.
 #
 # Worth remembering why the mismatch was invisible in code: heights here are all
 # RATIOS of capsuleHeight, so any element with its own ratio (pillSize 0.75) or its
@@ -56,6 +61,7 @@
               if jq -e '
                     (.bar.density == "compact")
                     and (.bar.capsuleOpacity == 1.0)
+                    and (.bar.fontScale == 0.84)
                     and ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
                            | map(select(.id == "Workspace")) | all(.pillSize == 1.0))
                   ' "$settings" >/dev/null 2>&1; then
@@ -66,6 +72,7 @@
                     def fix: map(if .id == "Workspace" then .pillSize = 1.0 else . end);
                     .bar.density = "compact"
                     | .bar.capsuleOpacity = 1.0
+                    | .bar.fontScale = 0.84
                     | .bar.widgets.left   = ((.bar.widgets.left   // []) | fix)
                     | .bar.widgets.center = ((.bar.widgets.center // []) | fix)
                     | .bar.widgets.right  = ((.bar.widgets.right  // []) | fix)
