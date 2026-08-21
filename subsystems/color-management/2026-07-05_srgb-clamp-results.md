@@ -1732,3 +1732,19 @@ reads cooler than memory, warm from 5376 by preference, and note it beside the n
 Persisted declaratively: `noctalia-nightlight.nix` (which reseeds the value at every
 login) and the GNOME dconf equivalent both moved 3100 → 5376, with the derivation in
 the module header. The old 3100 was never derived from anything.
+
+**Superseded within the hour: f.lux measured, final answer 3144.** The 05 run was
+True Tone only, and the operator's actual evenings also ran f.lux. Sensor on the Mac
+in its real lived state (True Tone + f.lux, normal evening): generic `-y l` read
+(0.4507, 0.4176) at 41.6 cd/m²; with an Apple mini-LED CCSS from the same database
+("MacBook Pro 14 inch M1 2021 - Mini Led", ColorMunki reference) —
+**(0.4557, 0.4108), ~2760 K, 41.8 cd/m²**. f.lux dominates the lived warmth; 5376 had
+matched only the True Tone half. Retuned through the live ramp: input 3000 read
+x +0.0108, 3300 read −0.0116, **3144 read (0.4552, 0.4180) at 41.1 cd/m²** — x
+−0.0005, luminance −2 %, y +0.0072 (wlsunset's locus runs slightly greener than
+f.lux's at this depth; not reachable by the temperature knob). Two notes worth the
+ink: the deep ramp attenuates the pinned 74.4 cd/m² base to the Mac's lived ~42
+essentially for free, so the brightness pin needed no change — and the operator's
+years-old eyeballed 3100 landed 44 K from the instrument's answer. Both modules moved
+5376 → 3144 the same evening; the lived-state Mac captures are in
+`measurements/2026-08-20/` alongside the LG session.
