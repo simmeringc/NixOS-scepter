@@ -32,8 +32,8 @@ ShellRoot {
     readonly property var pages: [
       { key: "overview", label: "Overview", group: "" },
       { key: "layout", label: "Layout", group: "Video" },
-      { key: "color", label: "Color", group: "Video" },
       { key: "brightness", label: "Brightness", group: "Video" },
+      { key: "color", label: "Color", group: "Video" },
       { key: "streaming", label: "Streaming", group: "Video" },
       { key: "sound", label: "Output", group: "Audio" },
       { key: "microphone", label: "Input", group: "Audio" },
