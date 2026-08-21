@@ -266,12 +266,22 @@
               "graphical-session.target"
               "voxtype.service"
             ];
+            # NEVER GIVE UP RESTARTING. systemd's default is to stop trying after 5 failures
+            # in 10s, and every second this is not running is a second the desktop's binds
+            # are live under a fullscreen game, silently and for the rest of the session.
+            # A daemon whose whole job is to keep the keys away from a game is one that has
+            # to come back every time; the failure it is protecting against is precisely a
+            # repeated one.
+            StartLimitIntervalSec = 0;
           };
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
             ExecStart = "${fullscreenFocus}/bin/fullscreen-focus ${args}";
             Restart = "on-failure";
-            RestartSec = 3;
+            # The gap here is UNSEALED TIME: exiting restores the desktop config (see
+            # ExecStopPost) so a crash cannot lock the session, and the replacement reseals
+            # about a second after it starts. 3s was long enough to notice mid-game.
+            RestartSec = 1;
             # Belt and braces on top of the daemon's own restore path, for a SIGKILL that
             # skips teardown entirely. Restoring the config is the important one: without
             # it a hard kill during fullscreen leaves niri on the cut-down bind set with

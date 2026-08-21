@@ -82,16 +82,21 @@ import argparse
 import json
 import logging
 import os
+import queue
 import re
-import select
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 # Idle sweep, armed only while something is sealed. Catches a playback stream that starts
 # after its window lost focus, which no niri event announces.
 SWEEP_SECONDS = 2.0
+
+# Pause before reopening a dropped event stream. Short enough that a real drop is invisible,
+# long enough not to spin against a niri that is refusing connections.
+RECONNECT_SECONDS = 0.5
 
 # How long the sealed state must hold before the dictation daemons are swapped. Covers
 # flicking through fullscreen windows, and the transient unfocused moment while niri
@@ -254,6 +259,26 @@ def strip_binds_block(config: str) -> str | None:
             if depth <= 0:
                 depth = None
     return "".join(kept) if found else None
+
+
+def drain(stdout, events: queue.Queue) -> None:
+    """Move event lines off niri's socket as fast as they arrive, and do nothing else.
+
+    This is the ONLY thing on its thread, deliberately. niri DISCONNECTS an event-stream
+    client that stops reading ("disconnecting IPC event stream client because it is reading
+    events too slowly"), and every job this daemon does shells out: load-config-file, a wpctl
+    per stream, systemctl. Handling events on the reading thread meant a config swap stopped
+    the reads for as long as those took, while the reload itself made niri emit the burst
+    that overflowed the client. niri dropped us mid-game, roughly 25ms after each swap.
+
+    The None is the end-of-stream sentinel, in a finally so it is sent on any exit path: the
+    consumer would otherwise wait forever on a socket that is already closed.
+    """
+    try:
+        for line in iter(stdout.readline, ""):
+            events.put(line)
+    finally:
+        events.put(None)
 
 
 class FullscreenFocus:
@@ -833,29 +858,43 @@ class FullscreenFocus:
                 continue
             self.reconcile()
 
-    def run_forever(self) -> int:
-        proc = subprocess.Popen(
-            ["niri", "msg", "--json", "event-stream"],
-            stdout=subprocess.PIPE,
-            text=True,
-            bufsize=1,
-        )
-        assert proc.stdout is not None
+    def follow_events(self) -> bool:
+        """Follow one connection to niri's event stream until it ends.
+
+        True if it ended while niri is still up, i.e. the socket dropped and we should
+        reconnect; False if niri itself is gone and there is nothing left to watch.
+        """
         try:
-            while proc.poll() is None:
+            proc = subprocess.Popen(
+                ["niri", "msg", "--json", "event-stream"],
+                stdout=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.error("cannot open the event stream: %s", exc)
+            return False
+        assert proc.stdout is not None
+
+        # Reading happens on its own thread (see drain) so that no reconcile step can stall
+        # it. daemon=True because it blocks in readline() and must never hold up exit.
+        events: queue.Queue = queue.Queue()
+        threading.Thread(target=drain, args=(proc.stdout, events), daemon=True).start()
+        try:
+            while True:
                 # The sweep is armed while something is sealed (to catch a late-starting
                 # audio stream) or while a debounced swap is pending. Otherwise this blocks
                 # purely on the event stream, so the daemon costs nothing to leave resident.
                 timeout = None
                 if self.muted_nodes or self.any_sealed() or self.units_deadline is not None:
                     timeout = SWEEP_SECONDS
-                ready, _, _ = select.select([proc.stdout], [], [], timeout)
-                if not ready:
+                try:
+                    line = events.get(timeout=timeout)
+                except queue.Empty:
                     self.reconcile_audio()
                     self.reconcile_units()
                     continue
-                line = proc.stdout.readline()
-                if not line:
+                if line is None:
                     break
                 try:
                     self.handle(json.loads(line))
@@ -863,9 +902,29 @@ class FullscreenFocus:
                     log.warning("unparseable event: %s", line.strip())
         finally:
             proc.terminate()
+        # A niri that still answers means the SOCKET went, not the session.
+        return run("niri", "msg", "version") is not None
+
+    def run_forever(self) -> int:
+        try:
+            while True:
+                if not self.follow_events():
+                    log.error("niri is gone; exiting")
+                    return 1
+                # RECONNECT WITHOUT UNSEALING, and that is the point of this loop. restore()
+                # is deliberately not called here: it hands the desktop's whole keymap back,
+                # and a dropped IPC socket is not a reason to do that to a fullscreen game.
+                # Losing the stream used to mean exiting, which unsealed the session for the
+                # ~3s until systemd restarted us and it resealed - the binds leaked into the
+                # game every time (six times in one session on 2026-08-21).
+                #
+                # Nothing niri holds changed while we were away, so config_applied still
+                # describes it and the binds stay put; a fresh stream opens with a full state
+                # dump, which resyncs the windows for anything missed in the gap.
+                log.warning("event stream dropped; reconnecting")
+                time.sleep(RECONNECT_SECONDS)
+        finally:
             self.restore()
-        log.error("niri event stream ended")
-        return 1
 
 
 def main() -> int:
