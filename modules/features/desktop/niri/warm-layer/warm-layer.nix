@@ -24,13 +24,19 @@
 #                +0.0072 - a green tint, visible in a side-by-side of whites. Kept as the
 #                fallback engine because it is what every other machine understands.
 #
-# THE STATE FILE IS THE SEAM. ~/.config/niri/warm-layer holds one line:
+# THE STATE FILE IS THE SEAM. ~/.config/niri/warm-layer: the FIRST line names the
+# engine and its default:
 #
 #   off            no warm layer; the calibrated base alone
 #   night-light    wlsunset, at the temperature this module declares
 #   <r> <g> <b>    gamma-hold with those multipliers
 #   (missing)      the measured default below - same "missing means the good state" rule
 #                  the srgb-clamp mode file uses
+#
+# Lines after the first are PER-OUTPUT overrides, `<output> <r> <g> <b>` (e.g.
+# `HDMI-A-2 1.0 1.0 1.0` to leave the TV unwarmed). They apply only under the
+# gamma-hold engine, are preserved across engine switches, and a malformed one is
+# dropped with a warning rather than taking the login down.
 #
 # device-manager writes it and switches engines; the two login units below read it and
 # reproduce whatever it says. So a relogin no longer resets the white, which is what
@@ -185,8 +191,29 @@
             parsed="$fallback"
           fi
 
+          # Per-output override lines (2+): validated like the default, one bad line is
+          # dropped rather than fatal - an override must never cost the whole layer.
+          args=()
+          if [ -r "$state" ]; then
+            while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              ovr="$(awk -v s="$line" 'BEGIN {
+                n = split(s, a, /[ \t]+/)
+                if (n != 4) exit 1
+                if (a[1] !~ /^[A-Za-z0-9-]+$/) exit 1
+                for (i = 2; i <= 4; i++) {
+                  if (a[i] !~ /^[0-9]+(\.[0-9]+)?$/) exit 1
+                  if (a[i] + 0 > 1.0) a[i] = 1.0
+                  if (a[i] + 0 < 0.05) exit 1
+                }
+                printf "%s:%s:%s:%s", a[1], a[2], a[3], a[4]
+              }')" || { echo "warm-layer: ignoring bad override line: $line" >&2; continue; }
+              args+=("$ovr")
+            done < <(tail -n +2 "$state" | tr -d '\r')
+          fi
+
           read -r r g b <<<"$parsed"
-          exec gamma-hold "$r" "$g" "$b"
+          exec gamma-hold "$r" "$g" "$b" "''${args[@]}"
         '';
       };
     in
