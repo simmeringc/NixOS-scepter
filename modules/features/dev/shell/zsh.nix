@@ -96,6 +96,14 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
+            # Strip globbing from the yt line. A bare URL is a glob to zsh: the ? in
+            # "watch?v=..." matches no file, and NOMATCH makes that a hard error before
+            # yt ever runs. noglob turns it off for this command only, so URLs need no
+            # quoting. This must stay an alias rather than move into the function: the
+            # expansion happens in the caller, before the function is entered. Home
+            # Manager emits shellAliases after initContent, so this is defined after
+            # yt() is parsed; the reverse order would eat the function definition.
+            yt = "noglob yt";
             # Rebuild this machine, then restart the bar so the login oneshots re-run
             # against the new generation. && on purpose: a failed build must not
             # restart the shell into a half-deployed state.
