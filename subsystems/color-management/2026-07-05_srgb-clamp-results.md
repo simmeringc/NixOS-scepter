@@ -1748,3 +1748,42 @@ essentially for free, so the brightness pin needed no change — and the operato
 years-old eyeballed 3100 landed 44 K from the instrument's answer. Both modules moved
 5376 → 3144 the same evening; the lived-state Mac captures are in
 `measurements/2026-08-20/` alongside the LG session.
+
+### §18.7 The exact lived white: wlsunset retired (2026-08-21, after midnight)
+
+The 3144 match was x-exact but sat y +0.0072 green, and the operator saw it
+immediately in a side-by-side of the two whites. That residual is structural to
+wlsunset: a temperature dial moves along one fixed curve, and the miss was
+perpendicular to it (tint). No Kelvin value can fix a tint error.
+
+So the dial is gone. `tools/gamma-hold.c` (~150 lines, zwlr-gamma-control-v1, the
+same protocol wlsunset used, so they are mutually exclusive) holds explicit
+per-channel multipliers on every output — two axes instead of one. Derivation:
+light-domain scales solved from the §18 measured primaries gave encoded multipliers
+(1.0, 0.689, 0.378), predicted on-target; the glass read +0.014 off (the encoded→
+light exponent through DEGAMMA→CTM→GAMMA is not a clean 2.2), and a meter loop
+refined it in three steps to **R 1.0000 / G 0.7013 / B 0.4337**:
+
+| | x | y | Y cd/m² |
+|---|---|---|---|
+| Mac lived (TT + f.lux) | 0.4557 | 0.4108 | 41.8 |
+| LG composite, final | **0.4553** | **0.4102** | 40.1 |
+
+Δxy ≤ 0.0006 on both axes — meter-noise exact, tint included. Luminance −4 %
+(red has no headroom above 1.0; the fix, if ever wanted, is the brightness pin
+20 → 21, which computes to ~41.6). Loop readings:
+`measurements/2026-08-20/lg-dp3/11-lived-white-exact.txt`. One methodological
+lesson for the record: the first refinement pass multiplied the white-balance
+coefficients into the corrected scales (they only build the contribution matrix),
+which diverged to a green screen in one step — a solver that feeds back on glass
+needs a best-point restore and a divergence guard, which the loop now has.
+
+**Runtime state, and what a relogin does:** the multipliers are held by a transient
+user unit (`gamma-lived`) running a session-built binary, and Noctalia's night light
+is disabled (`enabled=false`) so wlsunset stays away. None of this survives a
+relogin: `noctalia-nightlight.nix` still seeds forced-3144 wlsunset at login, which
+is the sane fallback (x-exact, the visible y tint back) until the real module lands.
+**Logout-day work, now three items:** the §17.5 green LUTs, packaging `gamma-hold`
+as a proper module with a user service, and retiring the wlsunset seed in
+`noctalia-nightlight.nix` (its header now says so). Do not touch Noctalia's night
+light UI while `gamma-lived` runs — two gamma clients per output cannot coexist.

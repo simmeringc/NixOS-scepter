@@ -38,6 +38,14 @@
 # The repo wins on every login: set the warmth here, not in Noctalia's UI (a UI change is
 # reasserted next login). Gated on the niri desktop; the osConfig read uses an `or` default
 # for the standalone Home Manager path, like the other niri modules.
+#
+# SUPERSEDED IN SPIRIT 2026-08-21, kept as the login fallback: wlsunset's one-axis dial
+# cannot fix the measured y +0.0072 tint miss, so the lived white is now held by
+# gamma-hold (color-management tools, per-channel multipliers R 1.0 / G 0.7013 /
+# B 0.4337, meter-exact vs the Mac). That runs as a transient unit tonight and dies at
+# logout; THIS seed then restores forced-3144 wlsunset, which is the close-but-tinted
+# fallback. The replacement module (package gamma-hold + user service + retire this
+# seed) is queued for the next rebuild day alongside the green LUT patch.
 {
   flake.modules.homeManager.niri =
     {
