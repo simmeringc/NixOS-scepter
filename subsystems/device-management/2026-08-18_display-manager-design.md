@@ -55,13 +55,23 @@ Five, in sidebar order:
   Layout's lane map: real outputs near the origin, parked outputs in their far corner,
   with the gap between them visible instead of implied. Placement actions live here:
   snap an output adjacent to DP-3, park it, or apply a named arrangement.
-- **Color** — the srgb-clamp state: runtime mode (`~/.config/niri/srgb-clamp-mode`,
-  missing file = full clamp), whether the module is enabled in the running system, the
-  revive oneshot's last run, and a mode switch action. Facts, including the measured
-  ΔE00 from the results doc, come from `Docs`, not recomputation.
-- **Brightness** — DDC brightness (and contrast) for displays that answer it. On this
-  machine that is the LG alone; the VIZIO does not answer DDC and renders as
-  unsupported, honestly, rather than as a dead slider.
+- **Color** — the two layers that decide what colour the glass shows, kept apart because
+  only one of them is a preference. The srgb-clamp state: runtime mode
+  (`~/.config/niri/srgb-clamp-mode`, missing file = full clamp), whether the module is
+  enabled in the running system, the revive oneshot's last run, and a mode switch action.
+  And, since 2026-08-21, the **warm layer**: which gamma engine holds the output ramps,
+  per-channel multipliers with the measured set one click away, and the night light's
+  temperature dial when that engine is chosen — see
+  [`2026-08-21_display-warmth-controls.md`](./2026-08-21_display-warmth-controls.md),
+  which owns the layer model. A stack card at the top of the page names all three layers
+  and where each is controlled. Facts, including the measured ΔE00 from the results doc,
+  come from `Docs`, not recomputation.
+- **Brightness** — DDC brightness (and contrast) for displays that answer it, plus the
+  two measured values from the brightness ladder offered as one click each. On this
+  machine the only DDC display is the LG; the VIZIO does not answer and renders as
+  unsupported, honestly, rather than as a dead slider. Displays are configured by
+  connector and the i2c bus is discovered per session — pinning the number was wrong by
+  2026-08-21 and wrong silently (D17).
 - **Streaming** — Sunshine: service state, live session (client, encoder, bitrate,
   capture output), which output the conf streams, paired clients, and the tail of
   capture errors. Actions: restart the service, flip the stream output between the DP-3
@@ -77,7 +87,8 @@ Five, in sidebar order:
 - **D2 — DDC writes are brightness and contrast only (VCP 0x10, 0x12), never color.**
   DDC color writes on the LG do not commit and corrupt the panel state until a modeset
   (found during calibration, 2026-08-18). The CLI refuses other VCPs by construction:
-  there is no generic `setvcp` passthrough.
+  there is no generic `setvcp` passthrough. Screen colour moves on the two layers above
+  the panel instead, which is why those are separate surfaces rather than more VCP codes.
 - **D3 — placement goes through `niri msg output`, always session-temporary.** The app
   never writes `config.kdl`. A bad arrangement cannot outlive a niri restart, the same
   safety property the pairing runbook leans on. Declarative positions stay where they
@@ -102,11 +113,14 @@ Per the guide's semantics, graded conservatively:
 - **outputs** — `ok` when every known output is at its expected mode and position;
   `warn` when DP-2 sits at its 1024x768 fallback (plug missing — expected until seated,
   still not final) or an unknown output has appeared; `bad` when a known output is gone.
-- **color** — `ok` when the clamp mode file and the scanout state agree; `warn` when the
-  mode is `off`; `off` when the module is disabled. The "zero change scare" of
-  2026-08-18 was a mode file silently `off` — that state must never render green.
+- **color** — the worse of the clamp and the warm layer, so the sidebar entry cannot read
+  green while a card on the page reads amber. The clamp alone is `ok` when the mode file
+  and the scanout state agree, `warn` when the mode is `off`, `off` when the module is
+  disabled. The "zero change scare" of 2026-08-18 was a mode file silently `off` — that
+  state must never render green. Warm-layer grading is in the warmth-controls doc §5.
 - **brightness** — `ok` when the last DDC read succeeded; `off` for displays that do not
-  answer DDC. Never `bad`: a TV that ignores DDC is not a failure.
+  answer DDC. Never `bad`: a TV that ignores DDC is not a failure. A read that fails on
+  a cached bus rescans once before grading, because a renumbered bus is not a dead panel.
 - **streaming** — `ok` idle or streaming clean; `warn` when the conf's output does not
   match the current interim decision or a session is disconnected-but-alive; `bad` on
   service failure or capture errors in the log tail.
