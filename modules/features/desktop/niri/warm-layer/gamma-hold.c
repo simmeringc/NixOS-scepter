@@ -32,11 +32,25 @@ struct output {
 static struct zwlr_gamma_control_manager_v1 *manager;
 static struct output *outputs;
 static double mult[3];
+static int applied;
+
+static int set_ramps(struct output *o);
 
 static void control_gamma_size(void *data, struct zwlr_gamma_control_v1 *c,
                                uint32_t size) {
     (void)c;
-    ((struct output *)data)->size = size;
+    struct output *o = data;
+    o->size = size;
+    /* Ramps go on the moment the size is known — this handler, not main(), is
+     * where holding happens. That makes hotplug work: an output that appears
+     * mid-session (plug day) announces its size here long after main()'s two
+     * roundtrips, and a set-once-in-main shape would leave it unwarmed until a
+     * service restart. A repeated gamma_size (mode change) re-applies, which is
+     * also correct: the old ramp is the wrong length for the new mode. */
+    if (size > 0 && !o->failed && set_ramps(o) == 0) {
+        applied++;
+        fprintf(stderr, "gamma-hold: holding on an output (ramp size %u)\n", size);
+    }
 }
 
 static void control_failed(void *data, struct zwlr_gamma_control_v1 *c) {
@@ -50,6 +64,12 @@ static const struct zwlr_gamma_control_v1_listener control_listener = {
     .failed = control_failed,
 };
 
+static void setup_control(struct output *o) {
+    o->control = zwlr_gamma_control_manager_v1_get_gamma_control(manager,
+                                                                 o->wl_output);
+    zwlr_gamma_control_v1_add_listener(o->control, &control_listener, o);
+}
+
 static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
                             const char *iface, uint32_t ver) {
     (void)data; (void)ver;
@@ -58,6 +78,11 @@ static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
         o->wl_output = wl_registry_bind(reg, name, &wl_output_interface, 1);
         o->next = outputs;
         outputs = o;
+        /* NULL during the first roundtrip when outputs announce before the
+         * manager (main() sweeps those up); non-NULL forever after, so a
+         * hotplugged output gets its control here, in the dispatch loop. */
+        if (manager)
+            setup_control(o);
     } else if (strcmp(iface, zwlr_gamma_control_manager_v1_interface.name) == 0) {
         manager = wl_registry_bind(reg, name,
                                    &zwlr_gamma_control_manager_v1_interface, 1);
@@ -65,6 +90,9 @@ static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
 }
 
 static void registry_global_remove(void *d, struct wl_registry *r, uint32_t n) {
+    /* An unplugged output's entry goes stale in the list; its control fires no
+     * further events and the few bytes leak until exit. Tracking registry names
+     * to reap entries buys nothing for a process this small. */
     (void)d; (void)r; (void)n;
 }
 
@@ -108,20 +136,13 @@ int main(int argc, char **argv) {
     wl_display_roundtrip(display);
     if (!manager) { fprintf(stderr, "no zwlr_gamma_control_manager_v1\n"); return 1; }
 
-    for (struct output *o = outputs; o; o = o->next) {
-        o->control = zwlr_gamma_control_manager_v1_get_gamma_control(
-            manager, o->wl_output);
-        zwlr_gamma_control_v1_add_listener(o->control, &control_listener, o);
-    }
+    /* Outputs that announced before the manager did have no control yet. */
+    for (struct output *o = outputs; o; o = o->next)
+        if (!o->control)
+            setup_control(o);
     wl_display_roundtrip(display);
 
-    int applied = 0;
-    for (struct output *o = outputs; o; o = o->next) {
-        if (o->failed || o->size == 0) continue;
-        if (set_ramps(o) == 0) applied++;
-    }
     if (!applied) { fprintf(stderr, "no output accepted ramps\n"); return 1; }
-    wl_display_flush(display);
     fprintf(stderr, "gamma-hold: %.4f %.4f %.4f on %d output(s)\n",
             mult[0], mult[1], mult[2], applied);
 
