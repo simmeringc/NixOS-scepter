@@ -72,11 +72,31 @@ class Meter:
     def close(self):
         try:
             os.write(self.fd, b"q\n")
-            time.sleep(1.5)
         except OSError:
             pass
+        # Reap for real. The old single WNOHANG raced spotread's exit: a
+        # still-dying spotread keeps the i1d3's USB interface claimed and the
+        # next session fails 'Claiming USB port ... after detach with -1'.
+        deadline = time.time() + 8
+        reaped = False
+        while time.time() < deadline:
+            try:
+                pid, _ = os.waitpid(self.pid, os.WNOHANG)
+            except OSError:
+                reaped = True
+                break
+            if pid:
+                reaped = True
+                break
+            time.sleep(0.2)
+        if not reaped:
+            try:
+                os.kill(self.pid, 15)
+                os.waitpid(self.pid, 0)
+            except OSError:
+                pass
         try:
-            os.waitpid(self.pid, os.WNOHANG)
+            os.close(self.fd)
         except OSError:
             pass
         self.debug.close()
