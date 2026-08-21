@@ -28,7 +28,15 @@
             # download. A -S on the command line is prepended to this one rather than
             # replacing it, so the per-call value takes priority; the `yt` shell
             # function in dev/shell/zsh.nix is the front end for that.
-            format-sort = "res:360";
+            format-sort = "res:360,ext";
+            # Container preference when the picked video and audio have to be merged.
+            # mp4 first, then webm, with mkv as the terminal fallback because mkv
+            # accepts any codec pair and so can never fail. The `ext` term appended to
+            # format-sort above does the other half: at whatever resolution won, it
+            # prefers mp4/m4a streams (its order is mp4 > mov > webm > flv), so the
+            # merge usually has nothing to fall back from. `yt max` resets the sort
+            # and drops that preference, but this container order still applies.
+            merge-output-format = "mp4/webm/mkv";
             # Write title/uploader/source-URL tags into the media file.
             embed-metadata = true;
             # mtime = download time, not upload date; keeps ~/inbox recency-sorted.
