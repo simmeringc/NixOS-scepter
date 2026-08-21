@@ -73,8 +73,9 @@ If the stream ever comes up wrong after a reboot, check where each HDMI name liv
 the full rename list is §3d step 5.
 
 It is a separate desktop, not a mirror: pull work over with
-`niri msg action move-workspace-to-monitor-right`, or slide the pointer across DP-3's
-right edge during a session.
+`niri msg action move-workspace-to-monitor-left`, or slide the pointer across DP-3's
+LEFT edge during a session — the MacBook physically sits left of the LG, and since
+2026-08-20 the session snap matches the desk.
 
 **HDMI-A-2 must have the dummy plug seated in the physical port, and the plug's EDID is
 load-bearing (§3d).** The mode question turned out to be harder than "a plug provides
@@ -172,7 +173,7 @@ plug day 2026-08-20:
 output_name = HDMI-A-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 2560 0","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1728 0","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 20000 22000"}]
 capture = wlr
 ```
 
@@ -221,8 +222,9 @@ comparison), so X11 apps are unaffected.
 What remains session-scoped is *position*. Moonlight sends relative pointer motion, so the
 cursor can only enter it by sliding across a shared edge — but an always-adjacent
 invisible output would eat the cursor at the desk. The one `global_prep_cmd` in
-`sunshine.conf` snaps it adjacent to DP-3 (2560,0) when a session starts and re-parks it
-(20000,22000) on quit. Same caveat as ever: the undo fires on **app quit**, not on
+`sunshine.conf` snaps it to DP-3's left edge (-1728,0 — the Mac's physical side; the
+`--` before the negative x is required or niri parses it as a flag) when a session
+starts and re-parks it (20000,22000) on quit. Same caveat as ever: the undo fires on **app quit**, not on
 disconnect — a session left merely disconnected keeps it adjacent, which is invisible
 and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
 a mirror session positions nothing.
