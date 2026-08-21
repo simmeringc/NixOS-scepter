@@ -16,7 +16,21 @@
           enable = true;
           # At least one profile must exist for account wiring. Accounts below leave
           # thunderbird.profiles empty, which means "every declared profile", i.e. this one.
-          profiles.default.isDefault = true;
+          profiles.default = {
+            isDefault = true;
+            # Folder-pane order, named by the attribute names below (not addresses).
+            # Local Folders is deliberately absent: unlisted entries land after these,
+            # and naming it would hardcode Thunderbird's generated "account1" key.
+            accountsOrder = [
+              "gmail"
+              "icloud"
+              "work"
+              "colorado"
+              "alias1"
+              "alias2"
+              "alias3"
+            ];
+          };
         };
 
         accounts.email.accounts.gmail = {
@@ -39,11 +53,56 @@
           thunderbird.enable = true;
         };
 
+        # The remaining accounts send under the alias that matches the address
+        # rather than under my own name.
         accounts.email.accounts.alias1 = {
           address = "alias1@example.com";
-          realName = "Conner Simmering";
+          realName = "Alias1";
           flavor = "gmail.com";
           thunderbird.enable = true;
+        };
+
+        accounts.email.accounts.alias2 = {
+          address = "alias2@example.com";
+          realName = "Alias Two";
+          flavor = "gmail.com";
+          thunderbird.enable = true;
+        };
+
+        accounts.email.accounts.alias3 = {
+          address = "alias3@example.com";
+          realName = "Alias Three";
+          flavor = "gmail.com";
+          thunderbird.enable = true;
+        };
+
+        # iCloud has no HM flavor, so the servers are spelled out. The values match
+        # what Thunderbird's own autoconfig produced when this account was added
+        # in-app: IMAP over TLS on 993, SMTP over STARTTLS on 587 with a normal
+        # password. iCloud requires an app-specific password, which Thunderbird
+        # prompts for and stores in the profile.
+        accounts.email.accounts.icloud = {
+          address = "icloud@example.com";
+          realName = "Conner Simmering";
+          # iCloud's IMAP takes the bare Apple ID while its SMTP wants the full
+          # address. Home Manager has one userName for both, so IMAP gets the option
+          # and the SMTP username is corrected in thunderbird.settings below.
+          userName = "personal";
+          imap = {
+            host = "imap.mail.me.com";
+            port = 993;
+          };
+          smtp = {
+            host = "smtp.mail.me.com";
+            port = 587;
+            tls.useStartTls = true;
+          };
+          thunderbird = {
+            enable = true;
+            settings = id: {
+              "mail.smtpserver.smtp_${id}.username" = "icloud@example.com";
+            };
+          };
         };
 
         # CU Boulder is Office365 via Thunderbird's native Exchange support, not IMAP:
