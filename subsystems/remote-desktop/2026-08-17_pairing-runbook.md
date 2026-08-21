@@ -173,7 +173,7 @@ plug day 2026-08-20:
 output_name = HDMI-A-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -3648 0","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1920 0"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1728 0","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -3648 180","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1920 180"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 20000 22000"}]
 capture = wlr
 ```
 
@@ -224,10 +224,16 @@ cursor can only enter it by sliding across a shared edge — but an always-adjac
 invisible output would eat the cursor at the desk. The `global_prep_cmd` in
 `sunshine.conf` arranges the room's physical order, TV / MacBook / LG left to right
 (the `--` before a negative x is required or niri parses it as a flag). Session start:
-the TV (DP-2, pinned at DP-3's left edge -1920,0 by config.kdl so it is
-pointer-reachable at the desk) slides one slot further left to -3648,0, and the stream
-output takes the adjacent spot at -1728,0. Quit: the stream re-parks (20000,22000) and
-the TV returns to the LG's edge. Same caveat as ever: the undo fires on **app quit**, not on
+the TV (DP-2, pinned at DP-3's left edge -1920,180 by config.kdl so it is
+pointer-reachable at the desk) slides one slot further left to -3648,180, and the stream
+output takes the adjacent spot at -1728,161. Quit: the stream re-parks (20000,22000) and
+the TV returns to the LG's edge.
+
+The y offsets are vertical centering, and they are what makes crossing feel right: the
+Mac (1117 logical rows) and the TV (1080) are both shorter than the LG (1440), and
+top-aligned at y=0 the pointer hit a wall anywhere in the LG's bottom quarter. Centered,
+the crossing band is the whole middle of the screen; only the LG's extreme top and
+bottom strips stay walled, which no alignment can avoid against a shorter neighbor. Same caveat as ever: the undo fires on **app quit**, not on
 disconnect — a session left merely disconnected keeps it adjacent, which is invisible
 and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
 a mirror session positions nothing.
