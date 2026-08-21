@@ -5,8 +5,8 @@
 # --cookies-from-browser <browser> ad hoc; no credentials live in this config.
 #
 # Via the programs.yt-dlp HM module, which renders settings into
-# ~/.config/yt-dlp/config. Format and output template stay at yt-dlp's defaults
-# (best quality, "%(title)s [%(id)s].%(ext)s").
+# ~/.config/yt-dlp/config. The output template stays at yt-dlp's default
+# ("%(title)s [%(id)s].%(ext)s"); the format is sorted to prefer 360p (below).
 #
 # Gated on the cli role; reads it via osConfig. See modules/features/profiles/profiles.nix.
 {
@@ -21,11 +21,17 @@
         programs.yt-dlp = {
           enable = true;
           settings = {
-            # Land downloads in ~/Downloads instead of whatever cwd the shell is in.
-            paths = "~/Downloads";
+            # Land downloads in ~/inbox instead of whatever cwd the shell is in.
+            paths = "~/inbox";
+            # Default to 360p. res:360 takes the best format at or below 360p and only
+            # climbs higher when a site offers nothing smaller, so it never fails a
+            # download. A -S on the command line is prepended to this one rather than
+            # replacing it, so the per-call value takes priority; the `yt` shell
+            # function in dev/shell/zsh.nix is the front end for that.
+            format-sort = "res:360";
             # Write title/uploader/source-URL tags into the media file.
             embed-metadata = true;
-            # mtime = download time, not upload date; keeps ~/Downloads recency-sorted.
+            # mtime = download time, not upload date; keeps ~/inbox recency-sorted.
             mtime = false;
           };
         };
