@@ -1787,3 +1787,14 @@ is the sane fallback (x-exact, the visible y tint back) until the real module la
 as a proper module with a user service, and retiring the wlsunset seed in
 `noctalia-nightlight.nix` (its header now says so). Do not touch Noctalia's night
 light UI while `gamma-lived` runs — two gamma clients per output cannot coexist.
+
+**Brightness became mode-coupled (same night, on request):** the warm layer
+transmits 53.9 % of base luminance, so no single OSD value matches the Mac in both
+states — 69.9 × 0.539 = 37.7, not 41.8. The pair, both from tonight's measured
+ladder: **warm mode (the 24/7 state) = OSD 21** (77.4 base → 41.7 on glass vs the
+Mac's lived 41.8), **clean mode = OSD 18** (69.9 vs the Mac's clean 69.8). This
+supersedes the single §18.5 pin at 20. Mode switch = stop/start `gamma-lived` plus
+one `ddcutil setvcp 10 21|18` (brightness is the one safe DDC write); scripting
+that pair into a single toggle joins the rebuild-day module. Chromaticity is
+unaffected by the backlight level (held within 0.001 across 18–32 tonight), so
+neither mode disturbs the calibration.
