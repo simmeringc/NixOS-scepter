@@ -1769,7 +1769,10 @@ refined it in three steps to **R 1.0000 / G 0.7013 / B 0.4337**:
 | Mac lived (TT + f.lux) | 0.4557 | 0.4108 | 41.8 |
 | LG composite, final | **0.4553** | **0.4102** | 40.1 |
 
-Δxy ≤ 0.0006 on both axes — meter-noise exact, tint included. Luminance −4 %
+Δxy ≤ 0.0006 on both axes — meter-noise exact, tint included. Cross-checked
+same-minute at the end of the night, one instrument moved between the two panels
+(`12-lived-white-crosscheck.txt` / `macbook/02-lived-white-crosscheck.txt`): LG
+(0.4551, 0.4104) 41.7, Mac (0.4552, 0.4107) 42.1 — Δ(0.0001, 0.0003), ΔY 1 %. Luminance −4 %
 (red has no headroom above 1.0; the fix, if ever wanted, is the brightness pin
 20 → 21, which computes to ~41.6). Loop readings:
 `measurements/2026-08-20/lg-dp3/11-lived-white-exact.txt`. One methodological
