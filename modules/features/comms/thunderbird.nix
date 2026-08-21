@@ -75,6 +75,32 @@
               "alias2"
               "alias3"
             ];
+
+            # userChrome.css is inert unless this is on; Home Manager writes the file
+            # but does not flip the pref.
+            settings."toolkit.legacyUserProfileCustomizations.stylesheets" = true;
+
+            # Three-pane proportions. about3Pane.css lays the window out as a CSS grid
+            # and sizes it from two variables, defaulting to 18em and 54em, with the
+            # thread pane between them taking 1fr. On a wide window that 1fr swallows
+            # every spare pixel, which is why the message list ends up dwarfing both
+            # neighbours. Overriding the variables is the same lever Thunderbird's own
+            # splitters pull when dragged.
+            #
+            # Two independent dials, in em so they track mail.uifontsize. The thread
+            # pane is simply whatever is left, so raising either one shrinks it:
+            #   folder pane  - the account tray down the left side
+            #   message pane - the reading pane on the right
+            #
+            # !important is not optional here. Dragging a splitter writes these as
+            # inline styles on body, and only a user-origin !important outranks that.
+            userChrome = ''
+              /* about:3pane */
+              body {
+                --folderPaneSplitter-width: 22em !important;
+                --messagePaneSplitter-width: 84em !important;
+              }
+            '';
           };
 
           # New-mail notifications off, for every account and every profile. On Linux
