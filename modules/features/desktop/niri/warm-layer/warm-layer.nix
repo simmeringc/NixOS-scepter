@@ -157,9 +157,14 @@
           want="$fallback"
           [ -r "$state" ] && want="$(head -n1 "$state" | tr -d '\r')"
 
+          # Match the ENGINE WORD, not the whole line: `night-light 3300` carries its
+          # kelvin (device-manager writes that form so a runtime temperature survives
+          # relogin), and a whole-line match would fall through to the multiplier
+          # parse, hold the default ramps, and fight the wlsunset that the night-light
+          # sync is simultaneously starting.
           case "$want" in
-            off | night-light)
-              echo "warm-layer: engine is $want; gamma-hold holds nothing" >&2
+            off | "off "* | night-light | "night-light "*)
+              echo "warm-layer: engine is ''${want%% *}; gamma-hold holds nothing" >&2
               exit 0
               ;;
           esac
