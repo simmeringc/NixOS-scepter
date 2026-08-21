@@ -96,10 +96,6 @@
             cat = "bat --paging=never";
             lg = "lazygit"; # git TUI (dev/lazygit.nix)
             dc = "docker compose"; # carried over from the macOS config
-            # yt-dlp shorthands. A plain alias is enough: the URL is always the last arg.
-            # Output path, metadata embedding and format live in media/yt-dlp.nix.
-            yt = "yt-dlp"; # best available video+audio, lands in ~/Downloads
-            yta = "yt-dlp -x --audio-format mp3"; # audio only
             # Rebuild this machine, then restart the bar so the login oneshots re-run
             # against the new generation. && on purpose: a failed build must not
             # restart the shell into a half-deployed state.
@@ -142,6 +138,25 @@
               setopt AUTO_CD          # `foo` with no command cds into ./foo
               setopt INTERACTIVE_COMMENTS  # allow # comments when typing interactively
               zstyle ':bracketed-paste-magic' active-widgets '.self-*'
+
+              # yt: yt-dlp with an optional quality word in front of the URL. A plain
+              # alias could not do this (the token has to be read, not just prefixed),
+              # and the low default makes overriding a per-call habit. Everything else
+              # (output directory, 360p default, metadata) is config, not flags: see
+              # modules/features/media/yt-dlp.nix. Any other args pass straight through.
+              #   yt <url>          360p, the configured default
+              #   yt 1080 <url>     that height instead; any number works
+              #   yt max <url>      best available (resets the sort to yt-dlp's own)
+              #   yt audio <url>    mp3, no video
+              yt() {
+                local h
+                case $1 in
+                  audio|mp3) shift; yt-dlp -x --audio-format mp3 "$@" ;;
+                  max|best)  shift; yt-dlp --format-sort-reset "$@" ;;
+                  <->)       h=$1; shift; yt-dlp -S "res:$h" "$@" ;;
+                  *)         yt-dlp "$@" ;;
+                esac
+              }
             ''
             (lib.mkAfter ''
               # Window/tab title = the current directory, so each shell is identifiable by its
