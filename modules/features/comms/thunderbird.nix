@@ -267,8 +267,9 @@
         # a different shard for contacts below) tied to the numeric account id in the
         # path. Apple can move an account between shards, at which point these URLs
         # stop resolving and have to be re-read from a freshly connected profile.
-        # Both entries carry the display name from iCloud; the warning sign in the
-        # second is U+26A0 plus variation selector U+FE0F, exactly as set there.
+        # The second calendar is named Reminders in iCloud with a trailing U+26A0
+        # warning sign; that is dropped here, so this name deliberately differs from
+        # what the server reports.
         accounts.calendar.accounts.icloud = {
           remote = {
             type = "caldav";
@@ -281,7 +282,7 @@
           };
         };
 
-        accounts.calendar.accounts."Reminders ⚠️" = {
+        accounts.calendar.accounts.Reminders = {
           remote = {
             type = "caldav";
             url = "https://p42-caldav.icloud.com/0000000000/calendars/00000000-0000-0000-0000-000000000001/";
