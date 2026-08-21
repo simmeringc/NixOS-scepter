@@ -32,6 +32,19 @@
             inherit color readOnly;
           };
         };
+
+      # Google's CardDAV path is identical for every login, so the address books are
+      # generated the same way. Nothing sets carddav.vcard3 here even though the
+      # profile grows one: CardDAVDirectory recognises the googleapis.com prefix on
+      # first sync and writes that pref itself.
+      googleContacts = address: {
+        remote = {
+          type = "carddav";
+          url = "https://www.googleapis.com/carddav/v1/principals/${address}/lists/default/";
+          userName = address;
+        };
+        thunderbird.enable = true;
+      };
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
@@ -185,6 +198,30 @@
           thunderbird.enable = true;
         };
 
+        accounts.calendar.accounts.alias2 = {
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/alias2%40example.com/events/";
+            userName = "alias2@example.com";
+          };
+          thunderbird = {
+            enable = true;
+            color = "#9FE1E7";
+          };
+        };
+
+        accounts.calendar.accounts.alias3 = {
+          remote = {
+            type = "caldav";
+            url = "https://apidata.googleusercontent.com/caldav/v2/alias3%40example.com/events/";
+            userName = "alias3@example.com";
+          };
+          thunderbird = {
+            enable = true;
+            color = "#9FE1E7";
+          };
+        };
+
         # Google's generated US-holidays calendar, subscribed under the work login: its
         # "Calendar ID" is an opaque ...@virtual token rather than an address.
         accounts.calendar.accounts.holidays-us = {
@@ -194,6 +231,36 @@
             userName = "work@example.com";
           };
           thunderbird.enable = true;
+        };
+
+        # iCloud calendars. Apple hands out per-shard hostnames (p42-caldav here, and
+        # a different shard for contacts below) tied to the numeric account id in the
+        # path. Apple can move an account between shards, at which point these URLs
+        # stop resolving and have to be re-read from a freshly connected profile.
+        # Both entries carry the display name from iCloud; the warning sign in the
+        # second is U+26A0 plus variation selector U+FE0F, exactly as set there.
+        accounts.calendar.accounts.icloud = {
+          remote = {
+            type = "caldav";
+            url = "https://p42-caldav.icloud.com/0000000000/calendars/home/";
+            userName = "icloud@example.com";
+          };
+          thunderbird = {
+            enable = true;
+            color = "#1BADF8";
+          };
+        };
+
+        accounts.calendar.accounts."Reminders ⚠️" = {
+          remote = {
+            type = "caldav";
+            url = "https://p42-caldav.icloud.com/0000000000/calendars/00000000-0000-0000-0000-000000000001/";
+            userName = "icloud@example.com";
+          };
+          thunderbird = {
+            enable = true;
+            color = "#B14BC9";
+          };
         };
 
         # Fastmail's calendars. Collection UUIDs and colors are copied from the in-app
@@ -238,16 +305,34 @@
           color = "#007AFF";
         };
 
-        # Fastmail's address book over CardDAV. Thunderbird keeps a carddav.token
-        # beside this entry; that is live sync state rather than configuration, so it
-        # is deliberately not declared. Named for the provider because Thunderbird
-        # already ships a built-in book called Personal Address Book.
+        # Address books. Every one of these arrived in-app named either "Address Book"
+        # or "card", which is useless once there are seven of them, so each is named
+        # for the account it belongs to instead. Thunderbird keeps a carddav.token
+        # beside each entry; that is live sync state rather than configuration and is
+        # deliberately not declared.
         accounts.contact.basePath = ".contacts"; # required by accounts.contact; only used for local (non-Thunderbird) storage
-        accounts.contact.accounts.Fastmail = {
+        accounts.contact.accounts.gmail = googleContacts "personal@example.com";
+        accounts.contact.accounts.work = googleContacts "work@example.com";
+        accounts.contact.accounts.alias1 = googleContacts "alias1@example.com";
+        accounts.contact.accounts.alias2 = googleContacts "alias2@example.com";
+        accounts.contact.accounts.alias3 = googleContacts "alias3@example.com";
+
+        accounts.contact.accounts.fastmail = {
           remote = {
             type = "carddav";
             url = "https://carddav.fastmail.com/dav/addressbooks/user/me@example.com/Default/";
             userName = "me@example.com";
+          };
+          thunderbird.enable = true;
+        };
+
+        # Same per-shard hostname caveat as the iCloud calendars above, on a different
+        # shard: contacts answer on p127 where the calendars answer on p42.
+        accounts.contact.accounts.icloud = {
+          remote = {
+            type = "carddav";
+            url = "https://p127-contacts.icloud.com/0000000000/carddavhome/card/";
+            userName = "icloud@example.com";
           };
           thunderbird.enable = true;
         };
