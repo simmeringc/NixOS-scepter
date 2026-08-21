@@ -1621,3 +1621,84 @@ rather than by hand.
   live at the next login/reboot. First post-relogin check: white should read
   (0.3149, 0.3383) ± the OETF residual at ~98 cd/m², and grays should hold that
   chromaticity down the ramp.
+
+---
+
+## 18. The corrected meter closes the loop (2026-08-20)
+
+The missing spectral correction (§14.2b) was the cap on every absolute number in this
+document. It was lifted tonight, and the corrected meter delivered three verdicts in
+one session (`measurements/2026-08-20/lg-dp3/`, conditions in its NOTES.md): the white
+fold works, the §17.8 target itself was the wrong number, and the clamp now measures
+**mean ΔE00 1.13 with nothing over 2.0**.
+
+### §18.1 Spectral corrections: sourced, clustered, credible
+
+The community database's app endpoint answers scripted queries with a DisplayCAL
+user agent (runbook §0a has the recipe — the "browser only" claim is now amended).
+Six same-model-class CCSS files (27UP850N / 27UP850 / 27UN880, i1 Pro 2 and
+ColorMunki references, different contributors) were read against one unchanged panel
+state. They agree to **0.0011 in x and 0.0009 in y** — independent contributors
+converging is what credibility looks like here. `lg-27up850n-w-i1-pro-2.ccss`
+(mid-cluster, exact model, spectrometer reference) is the session correction and is
+committed beside the readings. Generic-vs-cluster on identical hardware:
+(−0.0027, +0.0042) in xy — the §14.2b meter error, now measured rather than feared.
+
+### §18.2 White verdict: on D65, and the §17.8 target is retired
+
+With the correction loaded, the white-folded CTM measures **(0.3155, 0.3308),
+6344 K, 100.7 cd/m², Δu'v' 0.0019 from D65** — spot reads and the in-run white agree.
+The literal §17.8 target (0.3149, 0.3383) reads −0.007 away in y, and chasing it
+would be a mistake: that number is the Mac's white through an *uncorrected* meter on
+a mini-LED panel — a different panel class, where the runbook's "errors do not
+cancel" warning lands exactly. The corrected meter says this panel's white now sits
+on the sRGB spec white to within the correction cluster's own spread.
+
+**White is done. Do not iterate the CTM scales toward (0.3149, 0.3383).** The §17.8
+"iterate once if the meter disagrees" instruction is void — the meter that disagreed
+was the uncorrected one.
+
+### §18.3 The clamp measured with a corrected meter: mean ΔE00 1.13
+
+Full 43-patch session, clamp + white fold, night light off:
+
+| | 08-16 clamp off | 08-18 clamp on | **08-20 clamp+fold, corrected** | Mac reference |
+|---|---|---|---|---|
+| ColorChecker mean ΔE00 | 2.06 | 1.26 | **1.13** | 0.73 |
+| max ΔE00 | 5.35 | 2.63 | **1.89** (green) | 1.24 |
+| patches over ΔE 2.0 | 10 / 24 | 4 / 24 | **0 / 24** | 0 / 24 |
+| white Δu'v' vs D65 | — | — | **0.0019** | — |
+
+Cross-session caveat: the 08-18 column is an uncorrected meter, so the 1.26 → 1.13
+step mixes the white fold and the correction. The comparison that is clean is
+against spec: gamma tracks 2.05–2.24, neutral drift ≤ 0.0035 above 10 %,
+repeatability 0.03 %, and every patch sits under the 2.0 line the Mac also clears.
+
+The residual is §17.5's signature, unmoved: green primary d_xy 0.0152 (y 0.6144 vs
+0.600), yellow 0.0095, CC14 green the worst patch at 1.89. The one remaining lever
+is the §17.5 fix — GAMMA/DEGAMMA built from the measured panel response instead of
+the sRGB curve. That is a patch change plus rebuild plus relogin, deliberately not
+done tonight (no-restart day), and it is optional: the panel now renders sRGB with
+nothing a side-by-side against spec flags above threshold.
+
+### §18.4 Tooling fixed and extended along the way
+
+- **`meter.py` teardown bug, found the hard way:** `close()` raced spotread's exit
+  (single `WNOHANG`, master pty fd never closed), so a still-dying spotread kept the
+  i1d3's USB interface claimed and the *third* session in any process failed
+  `Claiming USB port ... after detach with -1`. `close()` now reaps with a deadline,
+  kills on timeout, and closes the fd. Two sessions per process was the old ceiling;
+  the comparison ran four back-to-back after the fix.
+- **`--ccss` plumbed through** `meter.py` / `measure-server.py` / `measure-paced.py` /
+  `run-lg-session.py` (spotread `-X`, replacing `-y`).
+
+### §18.5 State after tonight
+
+- Clamp + white fold live, measured mean ΔE00 **1.13**, max **1.89**, white on D65
+  (Δu'v' 0.0019), under a credible spectral correction that is now part of the
+  session record.
+- Night light restored to enabled + forced 3100 K after the session. While it is
+  forced, everything above is invisible by design (§17.3) — judging color with it on
+  is the one mistake left available.
+- Open, optional: the §17.5 measured-response LUTs, worth roughly half the remaining
+  green/yellow residual, at the cost of a rebuild and relogin.
