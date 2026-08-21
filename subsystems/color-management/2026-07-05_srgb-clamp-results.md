@@ -1700,6 +1700,11 @@ nothing a side-by-side against spec flags above threshold.
 - Night light restored to enabled + forced 3100 K after the session. While it is
   forced, everything above is invisible by design (§17.3) — judging color with it on
   is the one mistake left available.
+- **Brightness lowered 32 → 18/100 the same evening** (closed loop over VCP `0x10`,
+  the writable one): white 100.9 → **69.9 cd/m²** against the Mac's 69.8, chromaticity
+  held to 0.001. §14.6.4 item 2 closes. The 43-patch readings above were taken at
+  32/100; the setting lives in the panel, not in Nix, and the OSD or
+  `ddcutil setvcp 10 32` puts it back.
 - Open, optional: the §17.5 measured-response LUTs, worth roughly half the remaining
   green/yellow residual, at the cost of a rebuild and relogin.
 - The compositor question (Hyprland / Omarchy / KDE, and whether the tiling should

@@ -48,7 +48,12 @@ held still for the comparison.
 - **Night light OFF for the session** (Noctalia `nightLight.enabled=false`),
   restored to enabled+forced 3100 K afterwards.
 - Brightness 32/100, contrast 70, preset 6500 K, gains 50/50/50 (unchanged
-  from 08-18; read-only — **no DDC writes this session**, per §17.6).
+  from 08-18; read-only — **no color DDC writes this session**, per §17.6).
+- **After the session, same evening: brightness lowered 32 → 18/100** to match
+  the Mac's viewing level, closed-loop over VCP `0x10` (the one write this panel
+  accepts): 32=100.9, 20=74.3, 18=**69.9 cd/m²** (target 69.8). White held
+  (0.3152, 0.3298) vs (0.3153, 0.3306) at 32 — chromaticity unaffected. All
+  patch readings in this directory are at 32/100.
 - Browser: Chrome app mode, throwaway profile, `--force-color-profile=srgb`,
   fullscreen on DP-3. Room evening, panel on all day.
 
