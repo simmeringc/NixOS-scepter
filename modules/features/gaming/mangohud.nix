@@ -79,16 +79,26 @@
           cpu_temp
           ram
 
-          ## Keys, in game. Right Shift drives what is on screen, Left Shift drives
-          ## recording — MangoHud's own split, kept rather than reinvented. Written out
-          ## even where a line matches the built-in default, so the whole set is visible
-          ## in one place and any single one can be moved without learning the rest.
+          ## Keys, in game. Hyper drives what is on screen; Left Shift drives recording,
+          ## left at MangoHud's defaults. Written out even where a line matches the
+          ## built-in default, so the whole set is visible in one place and any single
+          ## one can move without first discovering what the others are.
           ##
-          ## Safe as bound: niri binds nothing on F9-F12, and Steam's screenshot key is a
-          ## bare F12, so every combination below reaches the game untouched.
-          toggle_hud=Shift_R+F12
-          toggle_hud_position=Shift_R+F11
-          toggle_preset=Shift_R+F10
+          ## HYPER IS SPELLED OUT BECAUSE IT IS FOUR KEYS. Caps is a modmap to LeftCtrl +
+          ## LeftAlt + LeftShift + LeftMeta (input/mac-keys.nix), and MangoHud resolves
+          ## keysym names through XStringToKeysym — there is no "Hyper" keysym to name,
+          ## so the four are listed and all four must be down. Change the modmap and
+          ## these three lines have to follow it.
+          ##
+          ## Two things fall out of that, both cheap to know and expensive to discover.
+          ## MangoHud asks "are all of these down", never "are ONLY these down", so
+          ## Hyper+F2 also fires toggle_logging — Shift_L is inside Hyper. And the game
+          ## itself sees Ctrl and Shift go down for the length of the chord, which in a
+          ## shooter is crouch and sprint: expect a twitch on every toggle. The stock
+          ## Shift_R+F12 had neither problem and is one line away if the twitch annoys.
+          toggle_hud=Control_L+Alt_L+Shift_L+Super_L+F12
+          toggle_hud_position=Control_L+Alt_L+Shift_L+Super_L+F11
+          toggle_preset=Control_L+Alt_L+Shift_L+Super_L+F10
           reload_cfg=Shift_L+F4
           toggle_logging=Shift_L+F2
 
