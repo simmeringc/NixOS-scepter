@@ -123,7 +123,10 @@ collect_outputs() {
                     else (.modes[.current_mode]
                           | (.width != $e[0] or .height != $e[1]))
                     end)
-     }]}' <<<"$raw" 2>/dev/null ||
+     }]
+     # Deterministic order: niri serializes its outputs from a map with no stable key
+     # order, and unsorted cards reshuffle on every poll. Primary first, parking last.
+     | sort_by([({"primary": 0, "stream": 1, "unknown": 2, "parking": 3}[.role] // 2), .name])}' <<<"$raw" 2>/dev/null ||
     printf '{"available":false,"reason":"unexpected niri JSON shape","list":[]}'
 }
 

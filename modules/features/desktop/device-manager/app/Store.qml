@@ -37,6 +37,24 @@ Singleton {
   property string lastError: ""
   readonly property bool refreshing: fullProc.running || ddcProc.running || rescanProc.running
 
+  // "updating" that flashes on every routine poll is churn, not information. This goes
+  // true only when a refresh has been running long enough to mean something is actually
+  // slow (a DDC read, a rescan) - the pill stays a steady "live" otherwise.
+  property bool slowRefresh: false
+  onRefreshingChanged: {
+    if (refreshing) {
+      slowTimer.restart();
+    } else {
+      slowTimer.stop();
+      slowRefresh = false;
+    }
+  }
+  Timer {
+    id: slowTimer
+    interval: 1500
+    onTriggered: root.slowRefresh = true
+  }
+
   function mergeSnapshot(txt) {
     var j;
     try {
@@ -55,10 +73,18 @@ Singleton {
       merged[k] = overview[k];
     for (var n in j)
       merged[n] = j[n];
-    overview = merged;
+    // But only when something actually changed. An unconditional reassign makes every
+    // Repeater rebuild its delegates on every poll - ten-second whole-page churn that
+    // reads as flip-flopping when nothing moved. Stringify is a few KB every 10s.
+    var snap = JSON.stringify(merged);
     lastRefresh = Date.now();
     lastError = "";
+    if (snap === _lastSnap)
+      return;
+    _lastSnap = snap;
+    overview = merged;
   }
+  property string _lastSnap: ""
 
   Process {
     id: fullProc
@@ -554,8 +580,20 @@ Singleton {
 
   // ---- lookups the pages share -----------------------------------------------------
 
+  // Sorted, always: niri's outputs object carries no stable key order, so raw collector
+  // order can differ on every poll and the cards visibly reshuffle (the same unstable-
+  // model-order bug the Noctalia switcher had). Primary first, parking last, name as the
+  // tiebreak. The collector sorts too from the next rebuild; this keeps sessions on the
+  // older CLI stable as well.
   function outputList() {
-    return ((overview.outputs || {}).list) || [];
+    var l = (((overview.outputs || {}).list) || []).slice();
+    var rank = { primary: 0, stream: 1, unknown: 2, parking: 3 };
+    l.sort(function (a, b) {
+      var ra = rank[a.role] !== undefined ? rank[a.role] : 2;
+      var rb = rank[b.role] !== undefined ? rank[b.role] : 2;
+      return ra !== rb ? ra - rb : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+    return l;
   }
 
   function outputByName(name) {

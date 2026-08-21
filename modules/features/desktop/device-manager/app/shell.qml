@@ -229,8 +229,8 @@ ShellRoot {
                 height: 7
                 radius: 3.5
                 anchors.verticalCenter: parent.verticalCenter
-                color: Store.refreshing ? Theme.accent : Theme.good
-                opacity: Store.refreshing ? 1 : 0.75
+                color: Store.slowRefresh ? Theme.accent : Theme.good
+                opacity: Store.slowRefresh ? 1 : 0.75
                 Behavior on color {
                   ColorAnimation {
                     duration: 200
@@ -238,7 +238,7 @@ ShellRoot {
                 }
               }
               Text {
-                text: Store.refreshing ? "updating" : "live"
+                text: Store.slowRefresh ? "updating" : "live"
                 color: Theme.subtext
                 font.pointSize: Theme.fontS
               }
