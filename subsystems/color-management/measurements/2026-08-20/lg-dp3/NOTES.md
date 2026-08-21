@@ -64,8 +64,11 @@ held still for the comparison.
 | `00-srgb-patches.txt` | 43 readings, sRGB set, clamp+white-fold, corrected meter. |
 | `lg-27up850n-w-i1-pro-2.ccss` | The exact correction applied, for the record. |
 
-The white-comparison readings ran as throwaway spotread sessions; the table
-above is their record.
+The white-comparison table above is the record of those readings; the raw logs
+that survived the session's overwrites are archived as
+`13-white-ccss-comparison-raw.txt` (four of the eight configurations) and
+`14-brightness-loop-75-raw.txt` (the 75-target loop; the earlier 69.8 loop
+reused the same log path and was overwritten).
 
 ## Headline findings
 

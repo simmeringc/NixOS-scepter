@@ -1,0 +1,163 @@
+# 2026-08-21_lived-white-match.md: the lived white, held exactly
+
+The record of one night (2026-08-20 evening into 08-21): the desktop's warm evening
+state was matched to the MacBook's actual lived look — True Tone plus f.lux — to
+within meter noise on both color axes and 1 % in brightness, verified by moving one
+instrument between the two panels a minute apart. Along the way the night light's
+temperature dial was retired for a per-channel gamma holder, and brightness became a
+two-mode setting. Derivation narratives live in
+[`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md) §18.5–§18.7;
+this document is the operational record: every constant, every measured anchor, and
+what is and is not possible after the meter leaves.
+
+**The meter (Calibrite Display Pro HL) is being returned.** Everything below is
+written for that future: these numbers can never be re-measured on this hardware.
+
+---
+
+## 1. The state, and the constants that define it
+
+Live as of 2026-08-21, all meter-verified:
+
+| Layer | Value | Where it lives |
+|---|---|---|
+| Base calibration | §16.4 matrix × §17.8 white scales (CTM) + sRGB DEGAMMA/GAMMA | patched niri binary |
+| Warm layer | gamma-hold multipliers **R 1.0000 / G 0.7013 / B 0.4337** (encoded, wlr ramp) | user unit `gamma-hold` |
+| Brightness, warm mode | OSD `0x10` = **21** → base 77.4 cd/m², on-glass **41.7** | panel-resident |
+| Brightness, clean mode | OSD `0x10` = **18** → **69.9** cd/m² | panel-resident |
+| Warm-layer transmission | **0.539** of base luminance | derived, stable across OSD levels |
+| Noctalia night light | `enabled` follows the warm-layer state file | settings.json |
+
+**Superseded 2026-08-21 by the packaged module.** The transient `gamma-lived` unit and the
+two-command mode switch below are gone; §4's rebuild list is done. `gamma-hold` is a real
+package and a login-bound user service in
+[`modules/features/desktop/niri/warm-layer/`](../../modules/features/desktop/niri/warm-layer/),
+driven from Device Manager's Color page, and the choice is persisted in
+`~/.config/niri/warm-layer` so a relogin reproduces it. Design:
+[`device-management/2026-08-21_display-warmth-controls.md`](../device-management/2026-08-21_display-warmth-controls.md).
+
+What the switch is now:
+
+```
+device-manager warmth-engine off | gamma-hold | night-light
+device-manager warmth-set 1.0000 0.7013 0.4337     # per channel, bounded [0.05, 1.0]
+device-manager warmth-reset                        # back to the measured set
+device-manager set-brightness 18|21                # independent, never moved by the above
+```
+
+What it was, kept because it is what to type when the app is not available:
+
+```
+clean:  systemctl --user stop gamma-hold && ddcutil setvcp 10 18 --bus 9
+warm:   ddcutil setvcp 10 21 --bus 9 && systemctl --user start gamma-hold
+```
+
+`gamma-hold` source: [`gamma-hold.c`](../../modules/features/desktop/niri/warm-layer/gamma-hold.c),
+built by the module beside it (a copy still sits in `tools/`, where it was written).
+Ramps revert when the process exits, and only one gamma client can hold an output — the
+CLI releases the incumbent before acquiring, because which client wins is compositor
+policy rather than protocol.
+
+**The i2c bus is 9, not 8.** The driver renumbered it between 2026-08-18 and 08-21; use
+`ddcutil detect` rather than a remembered number, or `device-manager`, which discovers it.
+
+## 2. The measured anchors (the data escrow)
+
+Every white this work rests on, with the correction used — these are the numbers a
+future without the meter must trust:
+
+| State | x | y | cd/m² | Correction | Evidence |
+|---|---|---|---|---|---|
+| Mac clean (TT/f.lux off) | 0.3149 | 0.3383 | 69.8 | none (`-y l`) | `measurements/2026-08-16/macbook/00` |
+| Mac True Tone only | 0.3430 | 0.3614 | 63.9 | none | `2026-08-16/macbook/05` |
+| **Mac lived (TT + f.lux)** | **0.4557** | **0.4108** | **41.8** | Apple mini-LED ccss | `2026-08-20/macbook/01` |
+| LG clean composite (OSD 20) | 0.3155 | 0.3308 | 74.4 | LG ccss | `2026-08-20/lg-dp3/00` |
+| **LG warm final (OSD 21)** | **0.4551** | **0.4104** | **41.7** | LG ccss | `2026-08-20/lg-dp3/12` |
+| Mac lived, same minute | 0.4552 | 0.4107 | 42.1 | Apple ccss | `2026-08-20/macbook/02` |
+
+The last two rows are the closing cross-check: one instrument, both panels, sixty
+seconds apart — Δ(0.0001, 0.0003), ΔY 1 %.
+
+Supporting ladders and dial truths, all measured 2026-08-20/21:
+
+- **LG brightness ladder** (OSD `0x10` → clean-state cd/m²): 18 = 69.9, 20 = 74.4,
+  21 = 77.4, 32 = 100.9. Chromaticity holds within 0.001 across the ladder, so
+  brightness moves are calibration-safe. `0x10` is the ONE DDC write this panel
+  accepts (§17.6: color VCP writes corrupt the panel until a modeset).
+- **Dials are nominal, everywhere.** f.lux set to "3100" measured 2762 K on the Mac.
+  wlsunset input → LG glass: 3000 → (0.4665, 0.4205), 3144 → (0.4552, 0.4180),
+  3300 → (0.4441, 0.4150), 5100 → (0.3517, 0.3637), 5376 → (0.3429, 0.3569),
+  5600 → (0.3359, 0.3507). Roughly: output CCT ≈ input − 300–400 K at the warm end.
+- **gamma-hold multiplier → glass** (encoded multipliers on the calibrated base,
+  OSD 20): (1.0, 0.6890, 0.3784) → (0.4698, 0.4208) 38.9 cd/m²;
+  (1.0, 0.7020, 0.4542) → (0.4506, 0.4049) 40.2; (1.0, 0.7019, 0.4251) →
+  (0.4570, 0.4126) 40.1; final (1.0, 0.7013, 0.4337) → (0.4553, 0.4102) 40.1.
+  The encoded→light exponent through DEGAMMA→CTM→GAMMA is not a clean 2.2 — a
+  first-principles prediction missed by +0.014 in x and the meter loop closed it.
+- **Spectral corrections**: the LG's (`2026-08-20/lg-dp3/lg-27up850n-w-i1-pro-2.ccss`)
+  and the Mac's (`2026-08-20/macbook/apple-mbp14-m1-miniled.ccss`) are both committed.
+  Six same-model LG candidates clustered to 0.0011 in xy (table in that session's
+  NOTES); uncorrected-vs-corrected error on the LG: (−0.0027, +0.0042).
+
+## 3. Why the dial died: the two-axis lesson
+
+wlsunset's best (input 3144) matched x exactly and missed y by +0.0072 — a green
+tint, visible in a side-by-side of whites, and structural: a temperature dial moves
+along one fixed curve, and tint is perpendicular to it. The fix was per-channel
+multipliers (two axes), solved from the §18 measured primaries and locked by a meter
+loop. The loop's first refinement pass diverged to a green screen in one step — the
+white-balance coefficients belong in the contribution matrix only, never multiplied
+into the corrected scales — and any future glass-feedback solver should keep the
+best-point restore and divergence guard the final loop has.
+
+## 4. What a relogin does, and the rebuild-day list
+
+**No longer true as of 2026-08-21.** A relogin used to kill the transient `gamma-lived`
+and let `noctalia-nightlight.nix` reseed forced-3144 wlsunset — the close-but-tinted
+fallback — leaving the screen ~5 % brighter than the matched state until the modules
+landed. The modules have landed: `gamma-hold` is a login-bound user service and the night
+light now *follows* the warm-layer state file instead of forcing itself on, so a relogin
+reproduces the last choice. OSD brightness is panel-resident and never moved.
+
+Rebuild-day work, in order:
+
+1. **§17.5 green LUTs** in the niri patch (the last content-color lever). ***Still open.***
+2. ~~**gamma-hold as a real module**: package the binary, permanent user service with
+   the multipliers, retire the wlsunset seed in `noctalia-nightlight.nix`.~~
+   **Done 2026-08-21** — `modules/features/desktop/niri/warm-layer/`.
+3. ~~**The mode toggle**: one command wrapping `gamma-lived` stop/start + the OSD pair.~~
+   **Done 2026-08-21**, and deliberately not as one command: brightness and warmth are
+   separate dials because the ladder showed they do not interact (chromaticity within
+   0.001 across it). `device-manager warmth-engine` and `set-brightness`, both on the
+   Device Manager pages.
+
+## 5. What the meter's return closes, and what it does not
+
+Once the sensor ships back:
+
+- **Impossible forever**: re-measuring any anchor above; verifying the green-LUT fix
+  on glass; retuning to any *new* target (a different panel, a changed preference).
+  The §17.5 fix will land on derivation alone — its inputs (the §18 gray ramp and
+  primaries) are committed, but its result will be checked by eye, not instrument.
+- **Still possible**: reconstructing the exact current state from this document
+  (every constant is here); dead-reckoning small adjustments along the recorded
+  ladders (brightness by OSD step, warmth by multiplier ratio); a fresh calibration
+  later by renting or re-buying an i1d3-class meter, for which both ccss files are
+  already in the tree.
+
+If the return date can slip past logout day, one final session (relogin with the
+green LUTs, one 43-patch run, one white check) would close the entire project with
+every change instrument-verified. That is the single highest-value hour left in the
+sensor.
+
+## 6. File map
+
+| File | Contents |
+|---|---|
+| `2026-07-05_srgb-clamp-results.md` §18.5–§18.7 | full derivations and narrative |
+| `measurements/2026-08-20/lg-dp3/10..14` | retune loops, exact-white loop, cross-check, ccss comparison raws, brightness loop |
+| `measurements/2026-08-20/macbook/` | lived-white captures + Apple ccss + cross-check |
+| `modules/features/desktop/niri/warm-layer/` | the packaged holder, its login service, and the layer model |
+| `tools/gamma-hold.c` | where the holder was written; the module carries the built copy |
+| `modules/features/desktop/niri/noctalia-nightlight.nix` | the wlsunset engine, now following the state file rather than forcing itself on |
+| `subsystems/device-management/2026-08-21_display-warmth-controls.md` | the control surface: dials, seams, health, costs |
