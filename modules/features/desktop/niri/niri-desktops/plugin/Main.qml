@@ -1934,6 +1934,10 @@ Item {
       return root.sendWindowTo(window, desktop);
     }
 
+    function newLaneFor(window: string): string {
+      return root.newLaneFor(window);
+    }
+
     function closeDesktop(desktop: string): void {
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
@@ -3373,6 +3377,52 @@ Item {
         dest = anchorPrefix + desktopLabel;
     }
     if (!runSerial([["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", dest]]))
+      return "busy";
+    return "ok";
+  }
+
+  // Send a window to a FRESH lane of the active desktop (the map's new-lane drop
+  // zone). The spare is unnamed, so it can only be addressed by index — and an
+  // index resolves on the focused monitor, so when focus sits elsewhere the batch
+  // pins it with focus-monitor first (a no-op when the user is already there,
+  // which is the drag-in-the-window case). The spare is named into the active
+  // desktop and the window moved to that NAME, all in one serial batch, so the
+  // reconciler never sees the intermediate.
+  function newLaneFor(windowIdStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    const wid = parseInt(windowIdStr, 10);
+    if (isNaN(wid))
+      return "refused: bad window id";
+    if (sentCloseIds[wid])
+      return "refused: that window was asked to close";
+    var win = null;
+    const wins = CompositorService.windows;
+    for (var i = 0; i < wins.count; i++) {
+      if (wins.get(i).id === wid)
+        win = wins.get(i);
+    }
+    if (win === null)
+      return "refused: no such window";
+    const m = readModel();
+    if (m.real.length === 0)
+      return "refused: no session strip";
+    const spare = m.real[m.real.length - 1];
+    if (!isSpare(m.real, spare))
+      return "refused: the strip has no spare yet";
+    const labels = allLabels(m);
+    const active = activeLabel(m, labels);
+    if (active === null)
+      return "refused: no active desktop";
+    pendingNames = [];
+    const name = freshLaneName(m, active);
+    var cmds = [];
+    if (!m.focused || m.focused.output !== m.realName)
+      cmds.push(["focus-monitor", m.realName]);
+    cmds.push(["set-workspace-name", name, "--workspace", String(spare.idx)]);
+    cmds.push(["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", name]);
+    if (!runSerial(cmds))
       return "busy";
     return "ok";
   }
