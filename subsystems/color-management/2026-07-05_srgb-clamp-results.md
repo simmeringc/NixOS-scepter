@@ -1836,10 +1836,14 @@ actually land (linear 0.027 and 0.034 for sRGB green) is **5 % and 3 %, not 15 %
 
 ### §19.2 What the mismatch really costs: shadow neutrality
 
-Luminance is untouched — for the G channel the shipped pipeline emits `P(s)` and so does
-the fix, exactly. The damage is in the *ratio* between channels, which is the white
-point. The CTM wants R:G:B held at 0.9308 : 1 : 0.7885 at every level; the sRGB re-encode
-does not deliver that low down:
+The G channel is untouched at every level — the shipped pipeline emits `P(s)` there and so
+does the fix, exactly, because G's white scale is 1.0 and the two stages are inverses
+either way. Total luminance is not quite untouched: restoring the deficient R and B lifts
+Y by about 1 % at the darkest steps, falling to nothing by code 64.
+
+The damage is in the *ratio* between channels, which is the white point. The CTM wants
+R:G:B held at 0.9308 : 1 : 0.7885 at every level; the sRGB re-encode does not deliver that
+low down:
 
 | code | R error | B error |
 |---|---|---|
@@ -1910,9 +1914,23 @@ sits above code 52, where both curves agree within 3 %. Running only that would 
 
 The measurement that shows this change is a **fine low-end gray ramp, codes 8–64**,
 checking Δu'v' from white per step, under `srgb-clamp-response` = `srgb` then `measured`,
-in one session, one panel state, nothing else touched. Prediction to falsify: the
-`measured` arm holds neutral across the whole ramp while the `srgb` arm drifts warm below
-code 48, reaching roughly −15 % blue by code 16.
+in one session, one panel state, nothing else touched. That is `tools/patch-display.html`'s
+new `shadow` set (`run-lg-session.py --sets shadow`), scored by `tools/analyze-shadow.py`,
+which also diffs the two arms.
+
+**Black-subtract the chromaticities, or this session will read as a failure.** Found on a
+synthetic dry run of the analyzer before the real one: this panel's 0.1409 cd/m² leak is
+*bluish*, and the shipped pipeline is blue-*deficient* in the signal at exactly these
+codes. The two partly cancel, so raw composite Δu'v' makes the shipped curve look **better**
+than the fix below code 32 while the emitted signal is in fact further off neutral.
+Subtracting black measures the signal the pipeline controls; not subtracting it measures a
+coincidence. `analyze-shadow.py` subtracts. This is §16.3's lesson — black-subtract before
+judging a panel with a real black floor — moved from the tone axis to the color axis.
+
+Prediction to falsify, black-subtracted: the `measured` arm holds neutral across the whole
+ramp while the `srgb` arm drifts warm below code 48, reaching Δu'v' ≈ 0.016 by code 8. Total
+Y should rise ~1 % at the darkest steps and be flat by code 64; anything else means
+something other than the transfer curve moved.
 
 Secondary, cheap while set up: green primary d_xy (predicted to improve ~0.001, i.e.
 barely), the 43-patch run for the record, and one warm-layer white check against §19.5.

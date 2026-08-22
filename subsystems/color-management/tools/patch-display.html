@@ -108,8 +108,30 @@ function p3Set() {
   return p;
 }
 
-const SETS = { srgb: srgbSet(), p3: p3Set() };
-const SET_ORDER = ["srgb", "p3"];
+// The shadow set: a fine gray ramp across the codes where the clamp's two 1-D
+// stages disagree with each other. The 43-patch sRGB set cannot see that — its
+// gray ramp steps by 26 and every ColorChecker patch sits above code 52, where
+// the curves agree within 3%. Below code 48 they do not, and what drifts is the
+// ratio between channels, i.e. the white point, so the quantity to watch here is
+// delta u'v' from white per step rather than luminance (which is untouched).
+//
+// Bounded below at 8 on purpose: this panel leaks 0.1409 cd/m2 at black against a
+// 103.3 cd/m2 white, so signal equals leakage around code 11 and anything under
+// that measures the leak. White is read at both ends as the repeatability check.
+const SHADOW_STEPS = [8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64];
+
+function shadowSet() {
+  const p = [];
+  const add = (r, g, b, name) => p.push({ r, g, b, name, space: "srgb" });
+  add(255, 255, 255, "white 100%");
+  add(0, 0, 0, "black");
+  SHADOW_STEPS.forEach((v) => add(v, v, v, "shadow " + v));
+  add(255, 255, 255, "white 100% (repeat)");
+  return p;
+}
+
+const SETS = { srgb: srgbSet(), p3: p3Set(), shadow: shadowSet() };
+const SET_ORDER = ["srgb", "p3", "shadow"];
 
 // Driven mode: measure-server.py advances the patch and fires the meter, so the
 // page takes orders instead of keypresses. Opt in with ?drive=1. Manual mode is
