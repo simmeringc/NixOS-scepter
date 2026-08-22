@@ -193,7 +193,20 @@ collect_disks() {
               # A drive asleep behind -n standby. Deliberately NOT an error and NOT data:
               # the honest answer is that nothing was checked, because checking would have
               # cost the spin-up the flag exists to avoid.
-              elif ($s.power_mode? // "" | ascii_downcase | test("standby|sleep")) then
+              #
+              # `tostring` is the whole fix for the bug that hid the vault disk for days.
+              # This read `$s.power_mode? // "" | ascii_downcase`, and `//` only substitutes
+              # for null and false - so a power_mode that is PRESENT but not a string passes
+              # straight through to ascii_downcase, which throws "explode input must be a
+              # string", which failed the whole row. smartctl emits no power_mode for NVMe,
+              # so the three NVMe drives never reached this line and the one SATA drive in
+              # the machine - the 4 TB archive - was the only one that did, and the only one
+              # that vanished. A guard that fires on exactly one disk is a guard that gets
+              # tested in production.
+              #
+              # tostring cannot throw on any JSON value, and an object still matches on its
+              # rendered text, so a STANDBY in any shape smartctl chooses is still caught.
+              elif ((($s.power_mode? // "") | tostring | ascii_downcase) | test("standby|sleep")) then
                 {available: false, asleep: true,
                  reason: "the drive is asleep; it was not woken to check it"}
               # NO smart_status AT ALL is the case that must never grade green. It happens on a
