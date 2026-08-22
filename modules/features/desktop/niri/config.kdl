@@ -208,6 +208,28 @@ binds {
 
     // GUI file manager (desktop/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
+
+    // Mail and calendar (comms/thunderbird.nix), through focus-app (niri-focus-app.nix)
+    // rather than a bare spawn. Thunderbird is single-instance: relaunching it hands off
+    // to the running process, which never tells the compositor, so a plain spawn would
+    // look like a dead key whenever Thunderbird is already open on another desktop.
+    // focus-app goes to the window first and then runs the command, which is what
+    // cold-starts it when there is no window to travel to. app_id is "thunderbird",
+    // matching StartupWMClass in the upstream desktop entry; the match is
+    // case-insensitive. repeat=false because a held key would only queue relaunches
+    // that each hand off and exit.
+    Mod+Shift+M repeat=false hotkey-overlay-title="Open Mail (Thunderbird)" { spawn "focus-app" "thunderbird" "thunderbird"; }
+
+    // Fastmail (comms/fastmail.nix), the same chord one modifier further out because it is
+    // the same job in the other mailbox. It is a Chrome app window, not an app: the command
+    // is the desktop entry's Exec verbatim, --class included, which is the only reason the
+    // app_id is a stable "fastmail" instead of the URL-derived name Chrome would invent.
+    //
+    // --no-relaunch is required here and not on Thunderbird above. Chrome does not hand a
+    // repeat launch off to its existing window, it opens a second one, so without the flag
+    // this key would answer "go to Fastmail" with another Fastmail every press.
+    Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "fastmail" "google-chrome-stable" "--app=https://app.fastmail.com" "--class=fastmail"; }
+
     // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI

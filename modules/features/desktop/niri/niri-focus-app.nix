@@ -54,6 +54,13 @@
 # the command and nothing else. Cold start needs no help: with no window to travel to, the
 # command runs and niri opens the new window on the workspace you are already on.
 #
+# --no-relaunch turns that last part off for apps where a second launch is not a hand-off
+# but a second window. Chrome app windows are the case that forced it: the niri keybind for
+# Fastmail (desktop/niri/config.kdl) opens `google-chrome-stable --app=...`, and running
+# that again next to a live Fastmail window opens another one rather than raising it. The
+# desktop entries above deliberately do NOT pass it, because their whole job is to carry a
+# steam:// URL or a mailto: to the client that is already running.
+#
 # Lives here rather than in comms/discord.nix and gaming/steam.nix because the reason it
 # exists is niri, not those apps: leave niri and the whole file should go, not two overrides
 # scattered across unrelated features. Those modules stay package-only.
@@ -77,7 +84,24 @@
         ];
         text = ''
           if [ "$#" -lt 1 ]; then
-            echo "usage: focus-app <app-id> [command [args...]]" >&2
+            echo "usage: focus-app [--no-relaunch] <app-id> [command [args...]]" >&2
+            exit 2
+          fi
+
+          # --no-relaunch makes the command the COLD START ONLY, never a second call
+          # alongside a window that was found. Discord and Steam do not need it: a second
+          # launch hands off to the running process and exits. A Chrome app window does,
+          # because `google-chrome-stable --app=<url>` hands the command line to the
+          # running browser and that browser answers by opening ANOTHER app window. Without
+          # this flag, "take me to Fastmail" would produce a second Fastmail every time.
+          relaunch=1
+          if [ "$1" = "--no-relaunch" ]; then
+            relaunch=0
+            shift
+          fi
+
+          if [ "$#" -lt 1 ]; then
+            echo "usage: focus-app [--no-relaunch] <app-id> [command [args...]]" >&2
             exit 2
           fi
           app_id="$1"
@@ -103,6 +127,9 @@
 
           if [ -n "$wid" ]; then
             niri msg action focus-window --id "$wid" >/dev/null 2>&1 || true
+            if [ "$relaunch" -eq 0 ]; then
+              exit 0
+            fi
           fi
 
           run "$@"
