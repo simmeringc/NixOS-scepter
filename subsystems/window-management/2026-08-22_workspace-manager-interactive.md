@@ -1,0 +1,170 @@
+# Feature: the workspace manager becomes interactive
+
+## Metadata
+- timestamp: `2026-08-22T16.45.00`
+- spec_type: `feature`
+- spec_number: `002`
+- description: `workspace-manager-interactive`
+- status: implemented; plugin verbs live-verified 2026-08-22 over IPC (results at the
+  end of this file); in-window drag gestures pending a hands-on pass
+- subject: `modules/features/desktop/niri/workspace-layout/` (app, CLI) and
+  `modules/features/desktop/niri/niri-desktops/plugin/Main.qml` (mutation verbs)
+
+## Problem Statement
+
+The Workspace Layout window was a read-only observer. The session's actual
+arrangement — which desktop sits at which position, which workspace belongs to
+which desktop, which window sits where — could only be changed through keybinds
+and per-pill gestures, one hop at a time. There was no escape hatch: no place to
+see the whole topography and rearrange it directly, no way to reorder desktops at
+all, and the position-is-label invariant (labels exactly 1..N in strip order,
+2026-08-22_desktop-create-delete-integrity.md) had create and delete but not move.
+The window also predated the app-suite conventions: stock Qt controls, no health
+dot, no error bar, and a refresh scheduler that silently dropped requests landing
+while a read was in flight — the observed staleness.
+
+## Solution Statement
+
+Split by ownership, which is what makes it safe:
+
+- **The desktops plugin grows a manager-verb IPC surface** — it owns every label,
+  order and membership mutation, and its settings.json tolerates no external
+  writer. Verbs return `ok` / `busy` / `refused: <reason>` so callers report
+  honestly; `ok` means dispatched, and the caller confirms against its next model
+  read (a name reference can stop resolving between build and execution, and niri
+  answers rc 0 either way).
+- **The wslayout CLI wraps the verbs** (`desktop move`, `lane move`, `lane order`,
+  `window send`, `window newlane`) so they are scriptable and testable from a
+  terminal, and gains `restore --plan` (the restore preview as JSON) plus parallel
+  model reads (~30ms). Free-text IPC arguments are URI-encoded at this boundary:
+  the ipc transport mangles brackets and splits on spaces (measured); the plugin
+  decodes with a raw fallback.
+- **The window drives the verbs by drag**: desktops reorder by grip between rows,
+  workspaces reorder within a desktop and move across desktops (gaps carry the
+  arrival position), window tiles drop on workspaces, on a new-workspace zone, or
+  on desktop bodies. Suite chrome throughout; the layouts rail gains mini-map
+  previews, Restore/Preview/Place-only behind confirmations, and host-mismatch
+  badges.
+
+### The verbs, and what protects them
+
+- `moveDesktop(from, to)` — one serial batch rotates the labels between the two
+  positions through the temp label `mv`, then `migrateLabels` rewrites every
+  label-keyed structure. The temp is letter-initial on purpose: a numeric temp
+  sorts ahead of the strip while it exists, and a lingering `0` would send
+  `removeDesktop("0")`'s shift arithmetic renumbering the whole strip. The temp is
+  tombstoned for the one stale-model pass, and `switching` fences the batch so
+  queued Tab switches drain against post-rotation pills.
+- `reorderLanes(desktop, order)` — physical `move-workspace-to-index` chain for
+  the active desktop (ascending assignment to final positions), settings-only
+  `laneOrder` for hidden desktops (park order is meaningless; switch-in applies
+  it). Validates set equality against a fresh model.
+- `moveLane(name, desktop, position)` — bookkeeping before dispatch, the
+  commitLaneRename ordering: foreignMembers, laneOrder both sides, scaffold key
+  and strike list, and `lastFocused[source]` deleted (never rewritten) when it
+  named the moved lane. Plugin-named lanes rename into the target's namespace;
+  foreign lanes keep their name. The lane is located on ANY output and lands on
+  the output its new desktop lives on. An EMPTY moved lane gets a scaffold mark —
+  a deliberate drag is intent, and without the mark the culls evaporate it within
+  a pass. Moving the lane the user is standing on steps focus off by name first.
+- `sendWindowTo(windowId, desktop)` / `newLaneFor(windowId)` — the destination
+  ladder with an active-target branch that never seeds the active desktop's
+  anchor (that hides the window until a switch round-trip), and the new-lane path
+  pins index resolution with `focus-monitor` before naming the spare, because an
+  index reference resolves on the focused monitor.
+
+Shared fixes the verbs exposed, applied to the existing paths too:
+
+- **Every relabel scan covers every output.** `removeDesktop`'s rename/unname
+  sweep read only the real and parking strips; a desk-named lane stranded on any
+  other output (observed live: `desk:1·1` on the TV) outlived the removal and
+  resurrected its desktop through `inferredLabels`. `relabelCmds(steps, scan)` is
+  the one chain builder both paths use, scanning the raw workspace list, tracking
+  working names so a lane renamed by one step is found by a later one.
+- **Cull holdoff.** For one reconcile pass after any rename batch, the two
+  empty-lane culls stand down: the settle-time pass can read a model the event
+  stream has not caught up with, where the old names are still visible, their
+  scaffold marks have already migrated, and the cull would unset a name that by
+  then belongs to an occupied renamed lane — an unnamed occupied park workspace no
+  pass rescues.
+- **`migrateLabels` migrates label-keyed transient state** (`pendingClose`, the
+  quit confirmation target, the open rename editor), and close arming is refused
+  while `switching`, so a close recorded against pre-rotation numbering cannot
+  close the wrong desktop.
+
+### The window
+
+Map-first, one surface (the style guide's own call for this app): the topography
+fills the window, the layouts rail docks right so the map visibly reacts while a
+layout restores. Store fixes: pending-refresh flag (requests landing mid-read are
+rerun, not dropped), stringify-skip (identical model JSON never rebuilds
+delegates), drag freeze (model application queues while a gesture is in flight),
+a 30s watchdog into the error bar, and suite health (`niri` / `stream` /
+`presets`, never a false green). Mutations are honest rather than optimistic: at
+~30ms model reads, refresh confirmation beats local reordering fakery, so a drop
+shows "working…" and the map lands the truth inside a second.
+
+## Relevant Files
+
+- `modules/features/desktop/niri/niri-desktops/plugin/Main.qml` — verbs,
+  `relabelCmds`, cull holdoff, `ipcText` decode, transient-state migration.
+- `modules/features/desktop/niri/workspace-layout/wslayout.sh` — verb wrappers,
+  `restore --plan`, parallel `live_model`, `list --json` shape field.
+- `modules/features/desktop/niri/workspace-layout/app/` — the window: suite
+  chrome (`shell.qml`), Store rework, drag machinery (`DragController`,
+  `DragHandle`, `DeskGap`, `DeskRow` gaps), rail (`Rail`, `PresetCard`,
+  `MiniMap`), modals (`confirm`, plan preview), Docs topics.
+- `subsystems/app-design/quickshell/2026-08-17_style-guide.md` — recorded
+  divergence updated (the app now carries AButton/StatusDot/confirm alongside its
+  map marks).
+
+## Known limits, recorded not hidden
+
+- The ipc transport constraint (URI-encoding at the boundary) applies to every
+  free-text argument; `renameDesktop` decodes with a raw fallback so single-word
+  callers keep working.
+- A workspace with no name yet (just created; the reconciler names occupied ones
+  within a pass) cannot be dragged or dropped on — there is no stable reference.
+  The window says "settling" instead of guessing by index.
+- In-lane column reordering stays on niri's own keys, deliberately: this window
+  moves windows BETWEEN workspaces; ordering WITHIN one is visible live where it
+  happens.
+- The cross-output stray class is treated symptom-side (every-output scans). The
+  suspected cause — `readModel`'s realName following focus onto the TV, letting
+  healing passes target the wrong strip — is untouched here; pinning realName to
+  the session output is the cause-side follow-up.
+- The plugin-named-empty-lane scaffold-marking branch of `moveLane` is
+  review-verified only (deterministically producing that state needs a relogin
+  window); the foreign-empty and occupied cases are live-verified.
+
+## Results (2026-08-22, live session, appended as verified)
+
+Verb surface over IPC, scratch desktops 3+ only, settings.json snapshotted first
+and byte-identical afterwards (foreignMembers gained one sticky probe entry, by
+design):
+
+- Guard paths: out-of-range, same-position, non-numeric, bad JSON, no-such-lane,
+  anchor-as-lane, no-such-window, bad window id — all refused with the right
+  reason; `busy` returned when fired into a switch in flight, and the queued
+  switch was not dropped.
+- `moveDesktop` 3↔4 both directions with an occupied anchor riding; with a lane
+  riding the temp chain (renamed twice, `desk:4·1 → mv·1 → desk:3·1`);
+  `laneOrder`/`lastFocused` migrated keys and values.
+- `moveLane` park→park occupied plugin-named (renamed, orders migrated);
+  foreign empty lane real→park→real round trip (`foreignMembers` retargeted,
+  survived two reconcile passes parked, arrival index appended).
+- `sendWindowTo` anchor-seed onto an empty hidden desktop; active-target branch
+  landed on the last-focused real-strip lane, never the anchor; repeat refused
+  "already there".
+- `removeDesktop` middle-of-strip through the shared chain renumbered 4→3 with
+  labels contiguous after; emptied lanes culled normally once the holdoff pass
+  passed.
+- Transport: bracket JSON and a space-containing rename proven mangled raw and
+  intact URI-encoded (`Trading Probe` round trip).
+- The window: renders the live session (2 desktops, 10 lanes, 25 windows) with
+  suite chrome, health green, live indicator, proportional strips and focused
+  highlights correct; `--plan` previews 18/18 placeable on a self-capture.
+
+Pending a hands-on pass: the drag gestures end to end (grip → gap → verb), the
+plan modal and confirmations under a pointer, and the drag-freeze behavior while
+windows churn.

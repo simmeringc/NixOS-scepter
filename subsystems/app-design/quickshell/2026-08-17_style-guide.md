@@ -160,9 +160,12 @@ for tables and event lists that genuinely want the width.
 ## 5. The component vocabulary
 
 Airlock, NixOS Manager and Disk Manager implement all of these and **each owns its own
-copy** (see §11). Workspace Layout implements only `Theme`, `Store`, `Docs`, `Modals` and
-`InfoDot`: it draws a spatial map, so it has `LaneMap` and `WinTile` where the others have
-`Card` and `KVRow`. That is the recorded divergence, not drift.
+copy** (see §11). Workspace Layout carries `Theme`, `Store`, `Docs`, `Modals`, `InfoDot`,
+`AButton` and `StatusDot`, and draws a spatial map instead of listing facts: `LaneMap`,
+`WinTile` and the drag machinery (`DragHandle`, `DragController`, drop gaps) where the
+others have `Card` and `KVRow`; `Card` appears only as the saved-layout card. Its modal
+stack adds a `plan` kind (the restore preview). That is the recorded divergence, not
+drift.
 
 Disk Manager's recorded divergence is smaller and lives on `Theme`: `duration`, `temp` and
 `pctColor`, because a disk surface formats hours, degrees and fill levels and no other
