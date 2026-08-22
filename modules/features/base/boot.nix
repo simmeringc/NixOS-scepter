@@ -47,7 +47,8 @@
     # built-in 8x16, upscaled to fill the panel), then nvidia-drm takes fb0 about 7s
     # in and the console becomes a 128x48 island -- exactly 1024x768, DP-1's
     # video=-forced mode; how nvidia picks the console size across heads is not
-    # pinned down (it rejects DP-2's forced 3456x2234 in the same log) -- drawn 1:1
+    # pinned down (it rejected DP-2's then-forced 3456x2234 in the same log; that
+    # video= force is gone since plug day 2026-08-20) -- drawn 1:1
     # in the corner of the 4K panel. That island is the "tiny text top-left": the
     # font never changed, the surface under it did.
     #
