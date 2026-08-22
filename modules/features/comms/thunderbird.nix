@@ -59,43 +59,61 @@
         };
         thunderbird.enable = true;
       };
+
+      # The two pane dials for the 3pane grid override below (see the package
+      # comment). Each is a CSS grid track cap, clamp(min, proportion, max), so the
+      # pane tracks the window between fixed bounds. The reading pane has no dial:
+      # it is the flexible track and takes whatever is left.
+      folderPaneWidth = "clamp(14rem, 16%, 19rem)";
+      messageListWidth = "clamp(24rem, 30%, 38rem)";
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.thunderbird = {
           enable = true;
 
-          # Three-pane proportions, attempt three, the one with receipts. about3Pane.css
-          # sizes the window grid from --folderPaneSplitter-width and
-          # --messagePaneSplitter-width, but nothing profile-side can reach that
-          # document: userChrome.css and userContent.css were both tried and verified
-          # dead against about:3pane, and the XUL store only holds pixels, which are
-          # right at one window width and wrong at every other.
+          # Three-pane proportions, attempt four: same injection, inverted policy.
+          # Attempt three's own log proved the mechanism works: the sheets
+          # registered and the computed variables on <body> came back as the
+          # injected clamp() expressions. What was wrong was the policy. about3Pane
+          # lays <body> out as a CSS grid in which the message list is the 1fr
+          # track, so capping the folder and reading panes sent the entire surplus
+          # to the list: full screen on the LG gave it ~1900px (the "tremendous"
+          # middle column) while a narrow niri column squeezed it to ~500px. The
+          # two panes the variables named held their clamps exactly; the leftover
+          # pane was the one that swung.
           #
-          # So the override is injected at the platform layer instead. extraAutoConfig
-          # adds a default pref that turns off the AutoConfig sandbox, and extraPrefs
-          # appends startup JS to the wrapper's mozilla.cfg that registers the rule
-          # through nsIStyleSheetService as both an agent sheet and a user sheet.
-          # Agent sheets reach chrome documents, and in the cascade a UA-origin
-          # !important outranks everything inline, including the widths PaneLayout
-          # restores from the XUL store. The rule is deliberately unscoped: if
-          # about:3pane reports its underlying chrome:// URL, a @-moz-document URL
-          # filter never matches, and these custom properties are inert on every
-          # other document, so scoping buys nothing. This is the CCK2-era
-          # customization mechanism; the sandbox being off only exposes this cfg
-          # file, which Nix owns and ships read-only in the store.
+          # So the sheet now re-plumbs the vertical-layout grid template itself:
+          # the folder pane and the message list are the capped dials (values in
+          # the let above), and the reading pane is the flexible track that
+          # absorbs the window, which is how mail clients normally behave:
+          #   folder pane   (account tray)   14rem <= 16% <= 19rem
+          #   message list  (inbox column)   24rem <= 30% <= 38rem
+          #   reading pane: the remainder.
+          # Splitter drags still write pixels to the XUL store, but this sheet
+          # outranks what PaneLayout restores from it, so every start lands on
+          # these values: static by design, and dragging a splitter does nothing.
           #
-          # The cfg also writes diagnostics to thunderbird-pane-autoconfig.log in
-          # the system temp directory: whether the sheets registered at startup,
-          # then the 3pane's document URI and the computed variable values once the
-          # mail window is up. That file is the ground truth for whether this works.
+          # Two guards keep stock behavior reachable. Hiding a pane (View >
+          # Layout, F8 for the reading pane) works by setting that pane's inline
+          # variable to 0px, which an unconditional !important would override
+          # into a blank strip, so each rule skips itself via :has() while its
+          # pane carries .collapsed-by-splitter. And Account Central swaps in its
+          # own grid template, so the re-plumbed template excludes
+          # body.account-central.
           #
-          # The two dials, both clamp(min, proportion, max) so they track the window
-          # between those bounds; the message list takes the remainder, so at full
-          # screen the surplus goes to the list, not the reading pane:
-          #   folder pane  (account tray)  14rem <= 16% <= 19rem
-          #   message pane (reading pane)  26rem <= 40% <= 52rem
-          # Errors surface in the Error Console (Ctrl+Shift+J), not silently.
+          # Mechanics unchanged: extraAutoConfig turns off the AutoConfig sandbox,
+          # and extraPrefs appends startup JS to the wrapper's mozilla.cfg that
+          # registers the rule through nsIStyleSheetService as both an agent sheet
+          # and a user sheet; in the cascade their !important outranks the inline
+          # widths PaneLayout restores. The sandbox being off only exposes this
+          # cfg file, which Nix owns and ships read-only in the store. The cfg
+          # logs to thunderbird-pane-autoconfig.log in the system temp dir:
+          # registration at startup, then the 3pane's URI and computed grid
+          # columns once the mail window is up. That gridCols line (five tracks:
+          # folder, splitter, list, splitter, reading) is the ground truth for
+          # whether the dials applied. Errors surface in the Error Console
+          # (Ctrl+Shift+J), not silently.
           package = pkgs.thunderbird.override {
             extraAutoConfig = ''
               pref("general.config.sandbox_enabled", false);
@@ -122,9 +140,15 @@
                 var paneIo = paneCc["@mozilla.org/network/io-service;1"]
                   .getService(paneCi.nsIIOService);
                 var paneCss =
-                  "body {" +
-                  " --folderPaneSplitter-width: clamp(14rem, 16%, 19rem) !important;" +
-                  " --messagePaneSplitter-width: clamp(26rem, 40%, 52rem) !important;" +
+                  "body:not(:has(#folderPane.collapsed-by-splitter)) {" +
+                  " --folderPaneSplitter-width: ${folderPaneWidth} !important;" +
+                  " }" +
+                  " body.layout-vertical:not(.account-central):not(:has(#messagePane.collapsed-by-splitter)) {" +
+                  " grid-template:" +
+                  " 'folders folderPaneSplitter threads messagePaneSplitter message' auto" +
+                  " / minmax(auto, var(--folderPaneSplitter-width)) min-content" +
+                  " minmax(auto, ${messageListWidth}) min-content" +
+                  " minmax(auto, 1fr) !important;" +
                   " }";
                 var paneUri = paneIo.newURI(
                   "data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null);
@@ -148,8 +172,7 @@
                             var cs = win.getComputedStyle(doc.body);
                             paneLog("diag: uri=" + doc.documentURI
                               + " class=" + doc.body.className
-                              + " folderVar=" + cs.getPropertyValue("--folderPaneSplitter-width")
-                              + " msgVar=" + cs.getPropertyValue("--messagePaneSplitter-width")
+                              + " gridCols=" + cs.getPropertyValue("grid-template-columns")
                               + " bodyWidth=" + doc.body.clientWidth);
                           } catch (e) { paneLog("diag error: " + e); }
                         }, 4000);
