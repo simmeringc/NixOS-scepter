@@ -74,12 +74,21 @@
           #
           # So the override is injected at the platform layer instead. extraAutoConfig
           # adds a default pref that turns off the AutoConfig sandbox, and extraPrefs
-          # appends startup JS to the wrapper's mozilla.cfg that registers a USER_SHEET
-          # via nsIStyleSheetService. User sheets reach every document in the process,
-          # about:3pane included, and a user-origin !important outranks the inline
-          # widths PaneLayout restores from the XUL store. This is the CCK2-era
-          # customization mechanism; the sandbox being off only exposes this cfg file,
-          # which Nix owns and ships read-only in the store.
+          # appends startup JS to the wrapper's mozilla.cfg that registers the rule
+          # through nsIStyleSheetService as both an agent sheet and a user sheet.
+          # Agent sheets reach chrome documents, and in the cascade a UA-origin
+          # !important outranks everything inline, including the widths PaneLayout
+          # restores from the XUL store. The rule is deliberately unscoped: if
+          # about:3pane reports its underlying chrome:// URL, a @-moz-document URL
+          # filter never matches, and these custom properties are inert on every
+          # other document, so scoping buys nothing. This is the CCK2-era
+          # customization mechanism; the sandbox being off only exposes this cfg
+          # file, which Nix owns and ships read-only in the store.
+          #
+          # The cfg also writes diagnostics to thunderbird-pane-autoconfig.log in
+          # the system temp directory: whether the sheets registered at startup,
+          # then the 3pane's document URI and the computed variable values once the
+          # mail window is up. That file is the ground truth for whether this works.
           #
           # The two dials, both clamp(min, proportion, max) so they track the window
           # between those bounds; the message list takes the remainder, so at full
@@ -93,21 +102,62 @@
             '';
             extraPrefs = ''
               try {
-                var paneSss = Components.classes["@mozilla.org/content/style-sheet-service;1"]
-                  .getService(Components.interfaces.nsIStyleSheetService);
-                var paneIo = Components.classes["@mozilla.org/network/io-service;1"]
-                  .getService(Components.interfaces.nsIIOService);
+                var paneCc = Components.classes;
+                var paneCi = Components.interfaces;
+                var paneLog = function (line) {
+                  try {
+                    var f = paneCc["@mozilla.org/file/directory_service;1"]
+                      .getService(paneCi.nsIProperties).get("TmpD", paneCi.nsIFile);
+                    f.append("thunderbird-pane-autoconfig.log");
+                    var s = paneCc["@mozilla.org/network/file-output-stream;1"]
+                      .createInstance(paneCi.nsIFileOutputStream);
+                    s.init(f, 0x02 | 0x08 | 0x10, 384, 0);
+                    var msg = line + "\n";
+                    s.write(msg, msg.length);
+                    s.close();
+                  } catch (e) {}
+                };
+                var paneSss = paneCc["@mozilla.org/content/style-sheet-service;1"]
+                  .getService(paneCi.nsIStyleSheetService);
+                var paneIo = paneCc["@mozilla.org/network/io-service;1"]
+                  .getService(paneCi.nsIIOService);
                 var paneCss =
-                  '@-moz-document url-prefix("about:3pane") { body {' +
-                  ' --folderPaneSplitter-width: clamp(14rem, 16%, 19rem) !important;' +
-                  ' --messagePaneSplitter-width: clamp(26rem, 40%, 52rem) !important;' +
-                  ' } }';
-                paneSss.loadAndRegisterSheet(
-                  paneIo.newURI("data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null),
-                  paneSss.USER_SHEET
-                );
+                  "body {" +
+                  " --folderPaneSplitter-width: clamp(14rem, 16%, 19rem) !important;" +
+                  " --messagePaneSplitter-width: clamp(26rem, 40%, 52rem) !important;" +
+                  " }";
+                var paneUri = paneIo.newURI(
+                  "data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null);
+                paneSss.loadAndRegisterSheet(paneUri, paneSss.AGENT_SHEET);
+                paneSss.loadAndRegisterSheet(paneUri, paneSss.USER_SHEET);
+                paneLog("cfg ran: agent=" + paneSss.sheetRegistered(paneUri, paneSss.AGENT_SHEET)
+                  + " user=" + paneSss.sheetRegistered(paneUri, paneSss.USER_SHEET));
+                paneCc["@mozilla.org/observer-service;1"]
+                  .getService(paneCi.nsIObserverService)
+                  .addObserver({
+                    observe: function () {
+                      try {
+                        var wm = paneCc["@mozilla.org/appshell/window-mediator;1"]
+                          .getService(paneCi.nsIWindowMediator);
+                        var win = wm.getMostRecentWindow("mail:3pane");
+                        if (!win) { paneLog("diag: no mail:3pane window"); return; }
+                        win.setTimeout(function () {
+                          try {
+                            var doc = win.document.getElementById("tabmail")
+                              .currentTabInfo.chromeBrowser.contentDocument;
+                            var cs = win.getComputedStyle(doc.body);
+                            paneLog("diag: uri=" + doc.documentURI
+                              + " class=" + doc.body.className
+                              + " folderVar=" + cs.getPropertyValue("--folderPaneSplitter-width")
+                              + " msgVar=" + cs.getPropertyValue("--messagePaneSplitter-width")
+                              + " bodyWidth=" + doc.body.clientWidth);
+                          } catch (e) { paneLog("diag error: " + e); }
+                        }, 4000);
+                      } catch (e) { paneLog("observe error: " + e); }
+                    }
+                  }, "mail-startup-done", false);
               } catch (e) {
-                Components.utils.reportError(e);
+                try { Components.utils.reportError(e); } catch (e2) {}
               }
             '';
           };
