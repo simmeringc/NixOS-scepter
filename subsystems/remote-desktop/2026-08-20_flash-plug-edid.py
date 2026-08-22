@@ -2,7 +2,9 @@
 """Flash the WOIEYEK 4K120 dummy plug's EDID EEPROM over its DDC i2c bus.
 
 Usage (root): flash-plug-edid.py <target-edid.bin>
-  target = 2026-08-21_plug-edid-3456x2234-120.bin for the DisplayID 120 Hz image,
+  target = 2026-08-21_plug-edid-3456x2234-120-60.bin, the recommended image: both
+             Mac-shaped timings in DisplayID, which the adapter cannot strip,
+           2026-08-21_plug-edid-3456x2234-120.bin for the 120-only DisplayID image,
            2026-08-20_plug-edid-3456x2234.bin for the 60-only CTA image,
            2026-08-20_plug-edid-original.bin to restore factory content.
 

@@ -25,7 +25,7 @@ Singleton {
       },
       "outputs.fallback": {
         title: "Why an output sits at 1024x768",
-        body: "1024x768 is the mode the NVIDIA driver grants a forced connector with nothing plugged into it. Anything higher requires a real sink: DisplayPort link training and an EDID both need a device that answers, and a bare connector answers nothing.\n\nFor DP-2, the stream output, this means the 3456x2234 Mac-shaped mode only exists once a 4K dummy plug is seated in the physical port. Until then a session on DP-2 is a tiny desktop smeared across the client, and streaming should use the DP-3 mirror instead. The Streaming page has the switch."
+        body: "1024x768 is the mode the NVIDIA driver grants a forced connector with nothing plugged into it - DP-1, the parking output, runs there by design. Anything higher requires a real sink: link training and an EDID both need a device that answers, and a bare connector answers nothing.\n\nFor DP-2, the stream output, the Mac-shaped modes live in the dummy plug's EDID behind its DP-to-HDMI adapter. With the plug missing or unflashed the connector disappears or sits at 1920x1080, the adapter's synthesized preferred - either way the fallback flag raises and a session on it is wrong-sized on the client. Streaming should then use the DP-3 mirror; the Streaming page has the switch."
       },
       "layout.plane": {
         title: "The output coordinate plane",

@@ -443,6 +443,14 @@ three of the design doc's gates passed (the EDID-listed 3840x2160@119.88 committ
 link, not the sink's TMDS declaration). The output now scans out at 120 permanently;
 a session at 60 simply captures every other frame.
 
+**The recommended image for the NEXT flash is the two-timing one**,
+`2026-08-21_plug-edid-3456x2234-120-60.bin`: the same @120 plus the original @60
+CVT-RB DTD as a second DisplayID timing, restoring a Mac-shaped fallback the adapter
+cannot strip (it rewrites only what it parses, and it does not parse DisplayID). Built
+and committed; not yet flashed — the plug currently carries the 120-only image, and
+flashing requires the direct-HDMI seating dance above, so it waits for the next time
+the plug is out anyway.
+
 ## 4. Pair the client
 
 1. In Moonlight on the Mac, add this host by its `100.x` Tailscale address. mDNS discovery
