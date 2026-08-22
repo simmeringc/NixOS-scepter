@@ -101,7 +101,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── browsers/             # firefox + chrome
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
 │   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime), then one folder per DE
-│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh and ghostty
+│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty, herdr
 │   │   ├── gamedev/              # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── gaming/               # steam (my.gaming.steam)
 │   │   ├── hardware/             # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*)
