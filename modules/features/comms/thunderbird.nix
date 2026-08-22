@@ -9,7 +9,12 @@
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
 {
   flake.modules.homeManager.thunderbird =
-    { osConfig, lib, ... }:
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       # Every Fastmail calendar sits under the one me@example.com login and
       # differs only by the collection UUID in its DAV path, so they are generated
@@ -76,31 +81,6 @@
               "alias3"
             ];
 
-            # userChrome.css is inert unless this is on; Home Manager writes the file
-            # but does not flip the pref.
-            settings."toolkit.legacyUserProfileCustomizations.stylesheets" = true;
-
-            # Three-pane proportions. about3Pane.css lays the window out as a CSS grid
-            # and sizes it from two variables, defaulting to 18em and 54em, with the
-            # thread pane between them taking 1fr. On a wide window that 1fr swallows
-            # every spare pixel, which is why the message list ends up dwarfing both
-            # neighbours. Overriding the variables is the same lever Thunderbird's own
-            # splitters pull when dragged.
-            #
-            # Two independent dials, in em so they track mail.uifontsize. The thread
-            # pane is simply whatever is left, so raising either one shrinks it:
-            #   folder pane  - the account tray down the left side
-            #   message pane - the reading pane on the right
-            #
-            # !important is not optional here. Dragging a splitter writes these as
-            # inline styles on body, and only a user-origin !important outranks that.
-            userChrome = ''
-              /* about:3pane */
-              body {
-                --folderPaneSplitter-width: 22em !important;
-                --messagePaneSplitter-width: 84em !important;
-              }
-            '';
           };
 
           # New-mail notifications off, for every account and every profile. On Linux
@@ -114,6 +94,41 @@
             "mail.biff.play_sound" = false;
           };
         };
+
+        # Three-pane proportions. These are not a pref and not stylable: about3Pane.css
+        # sizes the grid from --folderPaneSplitter-width and --messagePaneSplitter-width,
+        # but userChrome.css never reaches the about:3pane document, so overriding them
+        # there does nothing. PaneLayout is the real owner - on splitter-resized it
+        # writes the pixel width into the XUL store under doc "messenger", keys
+        # folderPaneBox and messagepaneboxwrapper, and reads them back on load.
+        #
+        # Thunderbird rewrites xulstore.json on exit, so Nix cannot own that file. This
+        # seeds the two widths only when folderPaneBox has none, then never touches them
+        # again: a fresh profile starts out proportioned, and dragging a splitter later
+        # still sticks. Two independent dials in pixels; the message list is whatever is
+        # left over, so raising either shrinks it.
+        #
+        # Skipped while Thunderbird is running, because it would overwrite the file from
+        # memory on exit. Re-running the activation after quitting picks it up.
+        home.activation.thunderbirdPaneWidths = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          store="$HOME/.thunderbird/default/xulstore.json"
+          doc="chrome://messenger/content/messenger.xhtml"
+          if [ ! -e "$store" ]; then
+            echo "thunderbird: no xulstore.json yet, leaving pane widths to first run"
+          elif ${pkgs.procps}/bin/pgrep -f 'lib/thunderbird/thunderbird' >/dev/null; then
+            echo "thunderbird: running, not touching pane widths"
+          elif ${pkgs.jq}/bin/jq -e --arg d "$doc" \
+                 'getpath([$d, "folderPaneBox", "width"])' "$store" >/dev/null 2>&1; then
+            echo "thunderbird: pane widths already set, leaving them"
+          else
+            tmp="$(mktemp)"
+            ${pkgs.jq}/bin/jq --arg d "$doc" \
+              '.[$d].folderPaneBox.width = "290"
+               | .[$d].messagepaneboxwrapper.width = "1100"' \
+              "$store" > "$tmp" && mv "$tmp" "$store"
+            echo "thunderbird: seeded pane widths"
+          fi
+        '';
 
         accounts.email.accounts.gmail = {
           primary = true;
