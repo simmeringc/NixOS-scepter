@@ -149,15 +149,29 @@ binds {
 
     // #"Apps & Launchers"
 
-    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix).
+    // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), opened
+    // straight into herdr (dev/shell/herdr/) rather than a bare shell, so a terminal is
+    // always a herdr client and the agent panes are one keypress away.
+    //
+    // Every window runs bare `herdr`, which attaches to the one persistent `default`
+    // session. Focus is server-side and session-wide (`herdr api snapshot` carries a
+    // single focused_workspace_id for the whole session), so a second window is a second
+    // VIEW of the same panes, not a second place to work: both show the same workspace,
+    // tab and cursor. Two views is what putting the session on two monitors needs. Two
+    // different workspaces side by side is not something herdr answers at the window
+    // level at all. Its own unit for that is a workspace inside the session
+    // (prefix+shift+N), shown in the sidebar.
+    //
     // --gtk-single-instance=false gives every terminal window its own process, and it is
-    // load-bearing for session restore and for reopening a closed window
-    // (workspace-layout/). A single-instance ghostty serves every window from one
-    // process, so all of them report one pid and one argv: nothing can tell which window
-    // was in which directory, and each one restores as an empty shell. Separate
-    // processes cost memory, roughly 350MB at ten terminals against 30GB, which buys
-    // terminals that come back where they were.
-    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "--gtk-single-instance=false"; }
+    // required for session restore and for reopening a closed window (workspace-layout/).
+    // A single-instance ghostty serves every window from one process, so all of them
+    // report one pid and one argv: nothing can tell which window was in which directory,
+    // and each one restores as an empty shell. Separate processes cost memory, roughly
+    // 350MB at ten terminals against 30GB, which buys terminals that come back where they
+    // were. Restore replays this argv, so a restored window comes back attached to the
+    // same session. wslayout inserts --working-directory after argv[0], never after `-e`,
+    // which would otherwise make it an argument to herdr rather than a flag to ghostty.
+    Mod+Return hotkey-overlay-title="Open Terminal (herdr)" { spawn "ghostty" "--gtk-single-instance=false" "-e" "herdr"; }
 
     // Web browser: firefox by name, not xdg-open (which needs a URL and cannot open a
     // blank window). google-chrome-stable is also installed, so the choice is deliberate.
