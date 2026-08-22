@@ -1,6 +1,7 @@
 # Microphone processing: a PipeWire filter-chain wrapping the mic in a virtual source
-# ("rnnoise_source", media.class Audio/Source) that high-passes the input and then runs
-# librnnoise's LADSPA noise suppressor. It carries a priority.session above the ALSA
+# ("rnnoise_source", media.class Audio/Source) that high-passes the input, runs
+# librnnoise's LADSPA noise suppressor, then puts back the level that suppressor costs.
+# It carries a priority.session above the ALSA
 # source's, so it is the system default microphone and every consumer gets the processed
 # signal without configuring anything. The raw ALSA source stays selectable for the cases
 # RNNoise is wrong for, which is anything that is not speech: it is a speech-trained
@@ -116,14 +117,36 @@
                         "VAD Grace Period (ms)" = 200;
                       };
                     }
+                    {
+                      # Makes up two separate losses. RNNoise costs a steady 6-7 dB on
+                      # speech, flat to within 1.5 dB from 100 Hz to 8 kHz, so it is a
+                      # level drop rather than a change in timbre; and the capture level
+                      # is set ~5 dB low on purpose to keep converter headroom
+                      # (audio/mic-gain.nix). Mult 3.5 is +10.9 dB, which covers both and
+                      # lands speech peaks near -9 dBFS. Raising it does not buy loudness
+                      # so much as eat that headroom back, since the clipping it protects
+                      # against happens upstream at the converter, where this cannot
+                      # reach. The gain sits after the suppressor, so it costs no noise.
+                      type = "builtin";
+                      name = "makeup";
+                      label = "linear";
+                      control = {
+                        "Mult" = 3.5;
+                        "Add" = 0.0;
+                      };
+                    }
                   ];
                   # With more than one node the graph needs explicit links; the ports left
-                  # unconnected here (highpass:In, rnnoise:Output) become the filter's own
+                  # unconnected here (highpass:In, makeup:Out) become the filter's own
                   # capture and playback ports.
                   links = [
                     {
                       output = "highpass:Out";
                       input = "rnnoise:Input";
+                    }
+                    {
+                      output = "rnnoise:Output";
+                      input = "makeup:In";
                     }
                   ];
                 };

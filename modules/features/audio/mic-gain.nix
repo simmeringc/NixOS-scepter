@@ -13,8 +13,16 @@
 # sets one low value instead of trying to split the two elements.
 #
 # The value is LINEAR. wpctl's scale is cubic, so do not paste a wpctl number in here:
-# WirePlumber's own sink default of 0.064 is 0.4 cubed, and this 0.015625 is 0.25 cubed.
-# It measures as +23 dB total analog gain (Capture +23.25 dB, Mic Boost 0 dB).
+# WirePlumber's own sink default of 0.064 is 0.4 cubed, and this 0.008 is 0.2 cubed.
+# It measures as +18 dB total analog gain (Capture +18.00 dB, Mic Boost 0 dB).
+#
+# That is deliberately ~5 dB below the level at which speech sits nicely, to leave
+# the converter headroom for a shout: at +23 dB a single plosive already touched
+# full scale, and clipping happens here, ahead of anything software can undo. The
+# 5 dB comes back as digital makeup after the suppressor (audio/mic-denoise.nix),
+# which is free: noise on this input tracks gain 1:1, so it originates in the mic
+# and preamp rather than the converter, and moving gain across the converter
+# changes the signal-to-noise ratio not at all.
 #
 # This is a default, not a lock. It applies to an input route with no saved state, and a
 # level set by hand afterwards is remembered as usual.
@@ -33,7 +41,7 @@
               # (the GPU HDMI codecs) the property is simply never read.
               matches = [ { "device.name" = "~alsa_card\\.pci-.*"; } ];
               actions.update-props = {
-                "device.routes.default-source-volume" = 0.015625;
+                "device.routes.default-source-volume" = 0.008;
               };
             }
           ];
