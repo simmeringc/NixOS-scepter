@@ -66,6 +66,62 @@
       # it is the flexible track and takes whatever is left.
       folderPaneWidth = "clamp(14rem, 16%, 19rem)";
       messageListWidth = "clamp(24rem, 30%, 38rem)";
+
+      # Layout Thunderbird keeps in the profile's xulstore.json instead of in prefs,
+      # which is why programs.thunderbird.settings cannot reach any of it and why a
+      # reinstall used to mean redoing it by hand: the unified toolbar's per-space
+      # item list, and the calendar's Find Events (unifinder) pane. Declared here as
+      # element id -> attribute -> value under the main window document, and
+      # re-asserted at every start by the cfg below, so a fresh profile lands on this
+      # layout. The trade-off is that in-app changes to these exact keys revert on the
+      # next start; change them here instead. Every other key in xulstore.json (window
+      # geometry, tree column widths, pane heights) is untouched and still persists.
+      #
+      # Values are the literal attribute strings Thunderbird itself would store.
+      # "-moz-missing\n" is its sentinel for "attribute absent" (see XULStore.sys.mjs
+      # and the MailMigrator calls using the same literal); since XUL booleans are
+      # absent-means-off, hidden = absent is how a pane is declared visible.
+      attributeAbsent = "-moz-missing\n";
+      xulstore = {
+        # Unified toolbar, calendar space only: the Find Events toggle and a search
+        # bar, centred between two spacers. Spaces absent from this JSON keep their
+        # stock toolbar, so mail is left alone.
+        unifiedToolbar.state = builtins.toJSON {
+          calendar = [
+            "spacer"
+            "search-bar"
+            "unifinder"
+            "spacer"
+          ];
+        };
+
+        # Find Events pane showing, with its splitter. The View menu item and the
+        # toolbar button both mirror the pane through one command, and the toggle
+        # writes all four of these together, so all four are declared together.
+        "bottom-events-box".hidden = attributeAbsent;
+        "calendar-view-splitter".hidden = attributeAbsent;
+        "calendar_show_unifinder_command".checked = "";
+        "calShowUnifinder".checked = "";
+
+        # The range dropdown left of the search box. Stock is P7D, which is why a
+        # search for anything beyond a week out comes back empty; "all" is +-100 years
+        # (Thunderbird bounds it deliberately, for recurring-event performance).
+        "event-filter-menulist".value = "all";
+      };
+
+      # The above, flattened into the calls the cfg makes. builtins.toJSON emits a
+      # correctly escaped JS string literal, which matters for the \n in the sentinel.
+      xulstoreCalls = lib.concatStrings (
+        lib.mapAttrsToList (
+          id: attrs:
+          lib.concatStrings (
+            lib.mapAttrsToList (
+              attr: value:
+              "                        xulSet(${builtins.toJSON id}, ${builtins.toJSON attr}, ${builtins.toJSON value});\n"
+            ) attrs
+          )
+        ) xulstore
+      );
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
@@ -179,6 +235,47 @@
                       } catch (e) { paneLog("observe error: " + e); }
                     }
                   }, "mail-startup-done", false);
+              } catch (e) {
+                try { Components.utils.reportError(e); } catch (e2) {}
+              }
+
+              // Second, independent block: assert the xulstore entries declared in the
+              // let above. This runs on final-ui-startup rather than mail-startup-done
+              // because most of these are XUL persisted attributes, which the main
+              // window applies once while its document is built; by mail-startup-done
+              // that has already happened and a write would only take effect next
+              // start. final-ui-startup is the last topic before the window is opened
+              // and the profile is fully up, so nsIXULStore resolves its file. It
+              // reuses paneLog from the block above rather than opening the log twice,
+              // and degrades to silence if that block threw before defining it.
+              try {
+                var xulCc = Components.classes;
+                var xulCi = Components.interfaces;
+                var xulLog = typeof paneLog === "function" ? paneLog : function () {};
+                xulCc["@mozilla.org/observer-service;1"]
+                  .getService(xulCi.nsIObserverService)
+                  .addObserver({
+                    observe: function () {
+                      try {
+                        var xulDoc = "chrome://messenger/content/messenger.xhtml";
+                        var xulStore = xulCc["@mozilla.org/xul/xulstore;1"]
+                          .getService(xulCi.nsIXULStore);
+                        var xulWrote = [];
+                        // hasValue as well as getValue: an absent key also reads back
+                        // as "", which is a value we legitimately declare.
+                        var xulSet = function (id, attr, value) {
+                          if (xulStore.hasValue(xulDoc, id, attr)
+                              && xulStore.getValue(xulDoc, id, attr) === value) {
+                            return;
+                          }
+                          xulStore.setValue(xulDoc, id, attr, value);
+                          xulWrote.push(id + "@" + attr);
+                        };
+${xulstoreCalls}                        xulLog("xulstore: "
+                          + (xulWrote.length ? "wrote " + xulWrote.join(", ") : "already declared"));
+                      } catch (e) { xulLog("xulstore error: " + e); }
+                    }
+                  }, "final-ui-startup", false);
               } catch (e) {
                 try { Components.utils.reportError(e); } catch (e2) {}
               }
