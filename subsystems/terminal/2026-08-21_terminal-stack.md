@@ -115,11 +115,18 @@ Settings that are set, and the reasoning:
 
 - `[theme] name = "terminal"` — herdr's chrome reads the host terminal's ANSI palette, so
   ghostty's Afterglow-custom is the only palette on screen instead of two that drift.
-- `[experimental] pane_history = true` — a pane restored after a server restart shows its
-  recent contents instead of coming back blank. **Enabled deliberately against upstream's
-  default**, which is off because it writes pane output to `session-history.json` in
-  plaintext. Whatever scrolled past a pane lands there: tokens, prompts, command output.
-  Treat `~/.config/herdr` as shell history, not as config.
+- `[experimental] pane_history = false` — left at upstream's default. On, it writes pane
+  output to `session-history.json` in plaintext: whatever scrolled past a pane lands on
+  disk, tokens and prompts included. **There is no encrypted or redacted middle setting** —
+  `herdr --default-config` carries exactly one history key and nothing beside it for
+  retention or protection. It also buys less than it appears to: for a pane herdr can
+  restore natively it resumes the agent session *instead of* replaying saved history, so
+  the plaintext copy would only ever cover plain shell panes, which come back as fresh
+  shells in their saved directory either way.
+- `[ui] agent_panel_sort = "spaces"` — set through herdr's own settings UI and carried into
+  the repo file, because activation moves the config herdr wrote aside to
+  `config.toml.backup` and links the repo copy in its place. A live setting not carried
+  across is a setting that silently reverts on the next switch.
 
 ## Where this sits in the keybind stack
 
@@ -153,6 +160,12 @@ Checked against the built closure on 2026-08-21, before any switch:
 ## Open
 
 **Switch.** Nothing here is live. The build is clean and GC-rooted through `~/nixos/result`.
+
+**A server is already running** from the store path, started by hand before any switch. It
+survives activation, and it reads `config.toml` once at start, so the linked config reaches
+it only after `herdr server reload-config` or a server restart. The agent hooks land per
+`SessionStart`, so panes already running an agent keep reporting nothing until that agent
+is restarted.
 
 **`dev/shell/ghostty.nix` is uncommitted.** `window-decoration = "none"` is applied in the
 working tree and builds, but another session holds a staged edit to that same file which
