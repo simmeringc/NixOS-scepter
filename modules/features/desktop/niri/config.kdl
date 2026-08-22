@@ -64,22 +64,54 @@ output "DP-1" {
     scale 1.5
 }
 
-// Streamed output for Sunshine (network/sunshine.nix): DP-2, another unused connector on
-// the RTX 5080, forced connected from the kernel cmdline at 3456x2234@60 — the 16"
-// MacBook Pro's FULL panel, notch rows included (deliberate: the notch only occludes the
-// top-center strip), so a Moonlight session is 1:1 pixels with zero letterboxing and the
-// LG is never touched. Scale 2.0 makes it 1728x1117 logical, exactly the Mac's native
-// point size. xwayland's global DPI still follows the SMALLEST scale across outputs (see
-// DP-1 above), which stays DP-3's 1.5.
+// Streamed output for Sunshine (network/sunshine.nix): HDMI-A-2, the 5080's HDMI port,
+// holding a dummy plug whose EDID was reflashed (2026-08-20) to prefer 3456x2234@60 — the
+// 16" MacBook Pro's FULL panel, notch rows included (deliberate: the notch only occludes
+// the top-center strip), so a Moonlight session is 1:1 pixels with zero letterboxing and
+// the LG is never touched. The mode comes from the plug's EDID, not from here or the
+// cmdline: nvidia-drm refuses any non-EDID mode. Scale 2.0 makes it 1728x1117 logical,
+// exactly the Mac's native point size. xwayland's global DPI still follows the SMALLEST
+// scale across outputs (see DP-1 above), which stays DP-3's 1.5.
 //
 // Parked out of pointer reach by default: Moonlight sends relative pointer motion, so the
 // cursor can only enter this output by sliding across a shared edge. Sunshine's
-// global_prep_cmd snaps it adjacent to DP-3 (2560,0) for the session and re-parks it on
-// quit, so an idle desk never loses the cursor to an invisible monitor. The desktops
-// plugin ignores this output entirely (Main.qml streamOutput).
-output "DP-2" {
+// global_prep_cmd snaps it to DP-3's LEFT edge (-1728,0) for the session — the MacBook
+// physically sits left of the LG, so the pointer crosses the way the desk looks — and
+// re-parks it on quit, so an idle desk never loses the cursor to an invisible monitor.
+// The desktops plugin ignores this output entirely (Main.qml streamOutput).
+//
+// The VIZIO TV sits on DP-2 through the active DP-to-HDMI adapter since plug day
+// (2026-08-20), pinned to DP-3's left edge so the pointer can reach it at the desk —
+// the physical order of the room is TV, MacBook, LG, left to right. During a Moonlight
+// session the prep command slides it one slot further left (-3648,0) so the stream
+// output can take the adjacent spot, and the undo returns it here; the logical order
+// then matches the desk exactly. 1080p.
+//
+// Its scale must MATCH DP-3 for exactly the reason DP-1's must (see above): satellite
+// hands every X11 client the SMALLEST scale across outputs, and the TV is cmdline-forced
+// connected (video=DP-2, sunshine.nix) so it is in that comparison even with the TV off.
+// At its natural 1.0 it pinned all of X11 to 1x and Steam rendered at 2/3 size on the LG
+// (found 2026-08-21). 1.5 costs the TV logical room — 1280x720 — which is the right
+// trade at couch distance, and the desk is what has to be correct.
+// Beware the connector-name instability
+// recorded in the runbook: the two HDMI names swapped cards between boots once, so if
+// the stream output ever comes up wrong after a reboot, check `niri msg outputs` before
+// suspecting the plug.
+// Matched by EDID identity, not connector name, deliberately: the two HDMI connector
+// names have already swapped cards between boots once (the runbook), and identity
+// matching keeps the plug parked at the right scale no matter what the port is called.
+// The name-based consumers (sunshine.conf output_name and prep, Main.qml streamOutput,
+// the colorpicker patch) would still need their four-line rename after a flip — but the
+// failure mode becomes "stream doesn't start" instead of "invisible 2x monitor sitting
+// in the middle of the desk".
+output "PNP(LLV) WOIEYEK 4K120 0x03F92F10" {
     position x=20000 y=22000
     scale 2.0
+}
+
+output "DP-2" {
+    position x=-1920 y=180
+    scale 1.5
 }
 
 // Pin rendering to the RTX 5080 (PCI 01:00.0). Without a pin, niri's primary-GPU pick
@@ -335,14 +367,18 @@ binds {
     // #"Focus & Move"
 
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
-    Mod+Left        { focus-column-left; }
-    Mod+Right       { focus-column-right; }
+    // The -or-monitor variants continue onto the adjacent output when the pointer of
+    // focus hits the workspace edge, which is what makes the TV / Mac-stream / LG row
+    // (2026-08-20) feel like one desk: keep pressing left and focus walks off the LG
+    // onto the stream, then the TV. Same keys, no new chords to learn.
+    Mod+Left        { focus-column-or-monitor-left; }
+    Mod+Right       { focus-column-or-monitor-right; }
     Mod+Home        { focus-column-first; }
     Mod+End         { focus-column-last; }
     Mod+Up          { focus-window-up; }
     Mod+Down        { focus-window-down; }
-    Mod+Shift+Left  { move-column-left; }
-    Mod+Shift+Right { move-column-right; }
+    Mod+Shift+Left  { move-column-left-or-to-monitor-left; }
+    Mod+Shift+Right { move-column-right-or-to-monitor-right; }
     Mod+Shift+Up    { move-window-up; }
     Mod+Shift+Down  { move-window-down; }
 
@@ -584,9 +620,25 @@ binds {
 // fullscreen-focus daemon (desktop/niri/fullscreen-focus/) keys off to strip these binds
 // down and mute the app when it loses focus, so this rule is what puts a game into that
 // state on launch. Verify a new game's app-id with `niri msg --json windows` if it does not
-// take effect.
+// take effect. (Verified 2026-08-21 on WARDOGS: the app-id really is steam_app_<appid>
+// through xwayland-satellite, which the keybind-isolation notes had left as an assumption.)
+//
+// open-on-output pins the game to the real display, and it is here to kill a measured
+// bug rather than on principle. An event-stream recording of a WARDOGS launch caught the
+// window opening at 2560x1440, being resized to 682x512, then settling back — and 682x512
+// is DP-1, the parking output, to the pixel. A game that opens onto a workspace the
+// desktops plugin has parked there is fullscreened to a 1024x768 invisible monitor for a
+// frame, which is the flash on every launch, and is how a windowed game comes to SAVE a
+// tiny resolution (the Tyr case, 2026-08-15).
+//
+// DP-1 cannot simply be made bigger: it is an EDID-less forced connector, so nvidia-drm
+// offers nothing above 1024x768, and its scale is pinned to 1.5 by the XWayland DPI rule
+// (see the DP-1 output block). Naming the output at open time is the lever that is left.
+// The connector name is a known-unstable identifier here, so if games start opening on
+// the wrong screen after a reboot, check `niri msg outputs` before suspecting this rule.
 window-rule {
     match app-id="^steam_app_"
+    open-on-output "DP-3"
     open-fullscreen true
 }
 

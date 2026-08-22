@@ -54,16 +54,18 @@ Item {
 
   // Must match my.desktop.niri.parkingOutput (niri.nix) and DesktopWindowsProvider.qml.
   readonly property string parkOutput: "DP-1"
-  // The Sunshine streamed output (config.kdl, sunshine.nix). Never the "real" output:
-  // readModel() picks realName from the focused workspace, and a Moonlight session
-  // focusing DP-2 must not flip the plugin's notion of where the session lives, or the
-  // healing passes would start migrating lanes onto the invisible stream display.
-  // Workspaces on DP-2 belong to neither strip; the plugin ignores them entirely.
-  readonly property string streamOutput: "DP-2"
+  // The Sunshine streamed output (config.kdl, sunshine.nix): the dummy plug on the
+  // 5080's HDMI port since plug day 2026-08-20 (DP-2 before that, now the TV's
+  // connector). Never the "real" output: readModel() picks realName from the focused
+  // workspace, and a Moonlight session focusing the stream output must not flip the
+  // plugin's notion of where the session lives, or the healing passes would start
+  // migrating lanes onto the invisible stream display. Workspaces on the stream
+  // output belong to neither strip; the plugin ignores them entirely.
+  readonly property string streamOutput: "HDMI-A-2"
   // The screen holding the user's session, for single-instance surfaces that must
   // sit where the keyboard is: an exclusive-grab layer only receives keys on the
   // focused output, and "first screen that is not the parking output" started
-  // answering DP-2 once the TV brought the machine to four outputs — the rename
+  // answering the stream output once the TV brought the machine to four outputs — the rename
   // capture then holds its grab on the headless stream display and typing goes
   // nowhere. Tracked from readModel's realName by reconcile; the
   // fallback keeps park and stream out until the first model lands.
