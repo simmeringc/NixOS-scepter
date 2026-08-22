@@ -235,9 +235,20 @@ readonly MODEL_JQ='
 live_model() {
   need_niri
   local ws wins outs cfg
-  ws=$(niri msg --json workspaces) || die "could not read workspaces"
-  wins=$(niri msg --json windows) || die "could not read windows"
-  outs=$(niri msg --json outputs) || die "could not read outputs"
+  # The three reads run in parallel: the window refreshes on every event burst, and
+  # serial reads made the whole model cost ~240ms per refresh; parallel is roughly
+  # half that. Files rather than command substitution so `wait` can report failure.
+  local d
+  d=$(mktemp -d)
+  niri msg --json workspaces > "$d/ws" &
+  niri msg --json windows > "$d/wins" &
+  niri msg --json outputs > "$d/outs" &
+  wait || { rm -rf "$d"; die "could not read the niri model"; }
+  ws=$(cat "$d/ws")
+  wins=$(cat "$d/wins")
+  outs=$(cat "$d/outs")
+  rm -rf "$d"
+  [ -n "$ws" ] && [ -n "$wins" ] && [ -n "$outs" ] || die "could not read the niri model"
   cfg=$(cat "$DESK_SETTINGS" 2>/dev/null) || cfg=""
   [ -n "$cfg" ] || cfg='{}'
   # A corrupt or half-written plugin settings file must not take the observer down
@@ -603,7 +614,14 @@ cmd_list() {
       one=$(jq -c '{
         preset, scope, saved, host,
         windows: ([.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length),
-        lanes: ([.desktops[].lanes[], .loose[]] | length)
+        lanes: ([.desktops[].lanes[], .loose[]] | length),
+        # The layout at a glance for the window'\''s mini-map: column counts per
+        # lane per desktop, nothing more — enough to recognize a shape without
+        # shipping every window record twice.
+        shape: {
+          desktops: [.desktops[] | {label, lanes: [.lanes[] | (.columns | length)]}],
+          loose: [.loose[] | (.columns | length)]
+        }
       }' "$f" 2>/dev/null) || continue
       out=$(echo "$out" | jq --argjson o "$one" '. + [$o]')
     done
@@ -676,12 +694,13 @@ flush_actions() {
 # window. Heuristic on purpose. The alternative is refusing to restore anything whose
 # title drifted since capture, which for a terminal or a browser is always.
 cmd_restore() {
-  local name="" spawn=1
+  local name="" spawn=1 plan=0
   DRY=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --no-spawn) spawn=0 ;;
       --dry-run) DRY=1 ;;
+      --plan) plan=1 ;;
       -*) die "unknown flag for restore: $1" ;;
       *) if [ -z "$name" ]; then name="$1"; else die "restore takes one name"; fi ;;
     esac
@@ -800,6 +819,41 @@ cmd_restore() {
 
   local nmissing
   nmissing=$(echo "$missing" | jq 'length')
+
+  # --plan: say what a plain restore would do, as JSON, and stop before anything
+  # moves. The placement preview runs the SAME greedy assignment as the real
+  # restore over the windows open right now, so the preview names exactly what
+  # would be touched; `spawn` is the missing set that has a launch command, and
+  # `unmatched` the remainder a restore would report rather than fake.
+  if [ "$plan" = 1 ]; then
+    jq -n --argjson t "$targets" --argjson missing "$missing" --argjson w "$live" \
+      --argjson pre "$pre_ids" --argjson onLane "$on_lane" '
+      reduce ($t[]) as $x ({used: [], place: []};
+        .used as $used
+        | ( [$w[] | select((.app_id // "?") == $x.app)
+                  | select(.id as $wid | ($used | index($wid)) == null)
+                  | select((.id as $i | ($pre | index($i)) == null)
+                           or ($onLane[(.id | tostring)] == true)
+                           or ((.title // "") == $x.title))] ) as $pool
+        | ( ([$pool[] | select((.title // "") == $x.title)] | .[0]) // ($pool | .[0]) ) as $hit
+        | if $hit == null then .
+          else .used += [$hit.id]
+             | .place += [{id: $hit.id, app: $x.app, title: ($hit.title // ""),
+                           to: ($x.lane // ($x.laneIdx | tostring)),
+                           col: $x.col, row: $x.row, floating: $x.floating}]
+          end)
+      | {
+          place: .place,
+          spawn: [$missing[] | select((.launch.argv // .launch.exec // .launch.desktop // null) != null)
+                             | {app, title,
+                                argv: (.launch.argv // .launch.exec // ["gtk-launch", .launch.desktop]),
+                                to: (.lane // (.laneIdx | tostring)), col, row}],
+          unmatched: [$missing[] | select((.launch.argv // .launch.exec // .launch.desktop // null) == null)
+                                 | {app, title}],
+          total: ($t | length)
+        }'
+    return 0
+  fi
 
   # Windows spawned for a target, as tix -> window id. Populated only for applications
   # this restore opens more than once.
@@ -1471,6 +1525,96 @@ cmd_undo() {
     "$([ "$follow" = "false" ] && printf ' (a hidden desktop; it is waiting there)' || true)"
 }
 
+# ---------------------------------------------------------------- desktop bookkeeping
+
+# Thin pass-throughs to the desktops plugin's manager verbs (niri-desktops/plugin/
+# Main.qml, the IpcHandler). The plugin owns every label, order and membership
+# mutation; these wrappers exist so the verbs are scriptable and testable from a
+# terminal, and so the window (Store.qml) has one spelling for them. Free-text
+# arguments are URI-encoded here because the ipc transport splits an argument on
+# spaces and mangles brackets; the plugin decodes with a raw fallback.
+#
+# The plugin answers one line: "ok", "busy", or "refused: <reason>". It is echoed
+# verbatim and only "ok" exits 0, so a caller can branch without parsing.
+#
+# noctalia-shell resolves from the ambient PATH on purpose (it is the session's
+# shell binary, not a runtime input); without a Noctalia session there is no
+# desktops plugin to talk to and the die says so.
+
+ipc_verb() {
+  command -v noctalia-shell >/dev/null 2>&1 || die "noctalia-shell not on PATH (is this a Noctalia session?)"
+  local out
+  out=$(noctalia-shell ipc call plugin:sc-niri-desktops "$@" 2>/dev/null) || out=""
+  [ -n "$out" ] || die "no answer from the desktops plugin (is it enabled?)"
+  printf '%s\n' "$out"
+  [ "$out" = "ok" ]
+}
+
+uri_arg() {
+  jq -rn --arg s "$1" '$s|@uri'
+}
+
+cmd_desktop() {
+  case "${1:-}" in
+    move)
+      shift
+      [ $# -eq 2 ] || die "usage: wslayout desktop move <from> <to>"
+      ipc_verb moveDesktop "$1" "$2"
+      ;;
+    *) die "desktop takes: move <from> <to>" ;;
+  esac
+}
+
+cmd_lane() {
+  case "${1:-}" in
+    move)
+      shift
+      local lname="" ldesk="" lpos=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --position) shift; lpos="${1:-}" ;;
+          -*) die "unknown flag for lane move: $1" ;;
+          *)
+            if [ -z "$lname" ]; then lname="$1"
+            elif [ -z "$ldesk" ]; then ldesk="$1"
+            else die "lane move takes <workspace-name> <desktop> [--position N]"
+            fi
+            ;;
+        esac
+        shift
+      done
+      [ -n "$lname" ] && [ -n "$ldesk" ] || die "usage: wslayout lane move <workspace-name> <desktop> [--position N]"
+      ipc_verb moveLane "$(uri_arg "$lname")" "$ldesk" "$lpos"
+      ;;
+    order)
+      shift
+      local odesk="${1:-}"
+      shift || true
+      [ -n "$odesk" ] && [ $# -gt 0 ] || die "usage: wslayout lane order <desktop> <workspace-name>..."
+      local ojson
+      ojson=$(printf '%s\n' "$@" | jq -R . | jq -sc .)
+      ipc_verb reorderLanes "$odesk" "$(uri_arg "$ojson")"
+      ;;
+    *) die "lane takes: move <workspace-name> <desktop> [--position N] | order <desktop> <name>..." ;;
+  esac
+}
+
+cmd_window() {
+  case "${1:-}" in
+    send)
+      shift
+      [ $# -eq 2 ] || die "usage: wslayout window send <window-id> <desktop>"
+      ipc_verb sendWindowTo "$1" "$2"
+      ;;
+    newlane)
+      shift
+      [ $# -eq 1 ] || die "usage: wslayout window newlane <window-id>"
+      ipc_verb newLaneFor "$1"
+      ;;
+    *) die "window takes: send <window-id> <desktop> | newlane <window-id>" ;;
+  esac
+}
+
 # ---------------------------------------------------------------- gui
 
 # Idempotent, same contract as `airlock gui`: raise the app if one is already
@@ -1546,7 +1690,18 @@ wslayout - observe and replay niri workspace layouts
   wslayout list [--json]              list saved layouts
   wslayout restore <name> [--dry-run] put a saved layout back
                           [--no-spawn]  place only what is already open
+                          [--plan]      print what a restore would do, as JSON
   wslayout delete <name>              remove a saved layout
+
+  wslayout desktop move <from> <to>   reorder a desktop; labels renumber to match
+  wslayout lane move <name> <desktop> move a workspace to another desktop
+                     [--position N]
+  wslayout lane order <desktop> <name>...  set a desktop's workspace order
+  wslayout window send <id> <desktop> send a window to a desktop
+  wslayout window newlane <id>        send a window to a fresh workspace here
+
+  The four verbs above go through the desktops plugin, which owns the bookkeeping.
+  They answer ok, busy (retry), or refused: <reason>; only ok exits 0.
   wslayout gui                        open the observer window (raises an existing one)
   wslayout barstate                   one line for the bar capsule; see the function
 
@@ -1586,6 +1741,9 @@ case "${1:-show}" in
   list)    shift; cmd_list "$@" ;;
   restore) shift; cmd_restore "$@" ;;
   delete)  shift; cmd_delete "$@" ;;
+  desktop) shift; cmd_desktop "$@" ;;
+  lane)    shift; cmd_lane "$@" ;;
+  window)  shift; cmd_window "$@" ;;
   session)
     shift || true
     case "${1:-}" in
