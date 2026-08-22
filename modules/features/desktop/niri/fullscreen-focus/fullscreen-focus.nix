@@ -32,8 +32,9 @@
 #     own chat box.
 #
 # There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
-# window is focused, is it fullscreen, is the overview open) IS the state, so any number of
-# fullscreen windows needs no special casing.
+# window is in front, is it fullscreen, is the overview open) IS the state, so any number of
+# fullscreen windows needs no special casing. In front is not the same as holding the
+# keyboard, which is what fullscreen-focus.py's effective_focus exists to sort out.
 #
 # See fullscreen-focus.py for the mechanism and subsystems/window-management/2026-08-13_gaming-keybind-isolation.md for
 # the evidence behind the design.
@@ -228,10 +229,13 @@
             // whole ladder back, and a bind set that stops working inside a grab is no
             // better than not having it.
             //
-            // The capture tools are desktop/niri/niri-screencapture.nix; each opens its own
-            // surface (slurp's overlay, satty's window), which takes focus off the sealed
-            // window and hands the desktop bind set back for as long as it is up. That is
-            // the existing focus rule doing its job, not a special case.
+            // The capture tools are desktop/niri/niri-screencapture.nix, and the two
+            // surfaces they open are treated differently, correctly and for one reason.
+            // SLURP, the region picker every one of these opens first, is a layer surface:
+            // it takes the keyboard without taking the window, so the seal holds and the
+            // game keeps its audio while you drag out a region (effective_focus in
+            // fullscreen-focus.py). SATTY is a real window, so opening the editor is
+            // leaving, and the desktop bind set comes back for as long as it is up.
             Mod+Ctrl+Alt+Shift+1 allow-inhibiting=false hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
             Mod+Ctrl+Alt+Shift+2 allow-inhibiting=false hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+2]" { spawn "shot-region-edit"; }
             Mod+Ctrl+Alt+Shift+3 allow-inhibiting=false hotkey-overlay-title="OCR region to clipboard [Hyper+3]" { spawn "shot-ocr"; }

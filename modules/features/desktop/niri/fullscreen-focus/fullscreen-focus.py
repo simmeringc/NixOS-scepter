@@ -1,9 +1,14 @@
 """Scope niri's binds, per-app audio, and dictation to a focused fullscreen window.
 
 Driven entirely by niri's event stream. There is deliberately no "fullscreen mode" flag: the
-desktop's own state (which window is focused, is it fullscreen, is the overview open) IS the
+desktop's own state (which window is in front, is it fullscreen, is the overview open) IS the
 state, so the two can never disagree and any number of fullscreen windows needs no special
 casing.
+
+IN FRONT is not the same as holding the keyboard, and the difference is a whole class of bug:
+a layer surface (the capture picker, the launcher, the notification centre) takes input and
+niri reports no focused window at all, which read literally says the fullscreen window was
+left. See effective_focus for how that is resolved and why it needs no timer.
 
 What counts as sealed off is ANY FULLSCREEN WINDOW, plus anything matching the configured
 app-ids (which covers a game that runs windowed). niri's IPC has no is_fullscreen field, so
@@ -308,6 +313,11 @@ class FullscreenFocus:
         self.overview_open = False
         self.last_sealed: int | None = None
         self.focus_lost_at: float = 0.0
+        # Which window each workspace considers active, and which workspace is focused.
+        # Together they answer "what is on screen" when no window holds the keyboard,
+        # which is what effective_focus is for.
+        self.workspace_active: dict[int, int | None] = {}
+        self.focused_workspace: int | None = None
 
         # Our own state, i.e. everything we must undo.
         self.muted_nodes: set[int] = set()
@@ -392,17 +402,46 @@ class FullscreenFocus:
             self.isolate_fullscreen and self.is_fullscreen(window_id)
         )
 
+    def effective_focus(self) -> int | None:
+        """The window that is IN FRONT, which is not always the one holding the keyboard.
+
+        A LAYER SURFACE TAKING THE KEYBOARD IS NOT LEAVING, and niri gives no way to say so
+        directly: when slurp, the launcher or the notification centre grabs input, niri
+        emits WindowFocusChanged{id:null} and that is the whole story. Read literally it
+        says the fullscreen window was left, which is how the capture ladder came to unseal
+        the session it was invoked from: every one of Hyper+1..6 opens slurp first, so the
+        picker alone dropped the binds and unmuted the game still filling the screen.
+
+        The focused workspace's active window is the signal that survives it. Verified on
+        the live event stream: opening slurp over a fullscreen window emits the null focus
+        and NO WorkspaceActiveWindowChanged, so the workspace still names the window that
+        is on screen. Focusing a real window emits both, so a window that genuinely takes
+        over is still seen as taking over.
+
+        THE FALLBACK NEEDS NO TIMER because it cannot get stuck the way an unfocused hold
+        can (see sealed_window). Its bound is niri's own state: switching to an empty
+        workspace makes the active window None, which resolves to None here, so the
+        stranded-and-muted-forever case that comment warns about resolves itself.
+        """
+        if self.focused is not None:
+            return self.focused
+        active = self.workspace_active.get(self.focused_workspace)
+        return active if active in self.windows else None
+
     def focused_sealed(self) -> int | None:
         """The sealed window that is in front RIGHT NOW, with no holding of any kind.
 
         The overview counts as leaving, immediately and deliberately. It is the escape
         hatch, so the desktop's own keys have to work while it is open, and pressing Hyper+D
         must silence the fullscreen window you just left rather than leave it playing at
-        you while you look around.
+        you while you look around. Checked FIRST, before the effective_focus fallback,
+        because the overview also nulls the focus and its workspace still names the window
+        underneath: without the ordering, the fallback would seal the escape hatch shut.
         """
-        if self.overview_open or not self.should_isolate(self.focused):
+        focus = self.effective_focus()
+        if self.overview_open or not self.should_isolate(focus):
             return None
-        return self.focused
+        return focus
 
     def sealed_window(self) -> int | None:
         """Like focused_sealed but holding state across the overview and a focus-loss BLIP.
@@ -414,22 +453,29 @@ class FullscreenFocus:
         OverviewOpenedOrClosed{is_open:true}. A check that only honoured the flag would
         already have dropped the state one event earlier.
 
-        THE HOLD ON UNFOCUSED IS TIME-BOUNDED, and that bound is load-bearing. "No window
-        focused" is not only a blip on this desktop: switching desktops leaves a workspace
-        with no active window, so focus sits at None indefinitely. An unbounded hold treats
-        that as "the fullscreen window is still in front" forever, which strands every other
-        app muted with nothing on screen to explain why. That is the worst bug this daemon
-        can have, and it is exactly what a session that "randomly lost audio" looks like.
+        It reads focus through effective_focus for the same reason focused_sealed does: a
+        layer surface holding the keyboard is not leaving, and the dictation watcher should
+        stay stopped while a capture picker is up rather than come back mid-drag.
+
+        THE HOLD ON UNFOCUSED IS TIME-BOUNDED, and dropping that bound would be the worst
+        bug this daemon can have. "No window focused" is not only a blip on this desktop:
+        switching desktops leaves a workspace with no active window, so focus sits at None
+        indefinitely. An unbounded hold treats that as "the fullscreen window is still in
+        front" forever, which strands every other app muted with nothing on screen to
+        explain why, and presents as a session that randomly lost its audio. The bound is
+        still needed with effective_focus in front of it: that fallback resolves the cases
+        where the workspace names a window, and hands this one the cases where it does not.
         """
         if self.overview_open:
             return self.last_sealed if self.last_sealed in self.windows else None
-        if self.focused is None:
+        focus = self.effective_focus()
+        if focus is None:
             blip = time.monotonic() - self.focus_lost_at < FOCUS_GRACE_SECONDS
             if blip:
                 return self.last_sealed if self.last_sealed in self.windows else None
             self.last_sealed = None
             return None
-        self.last_sealed = self.focused if self.should_isolate(self.focused) else None
+        self.last_sealed = focus if self.should_isolate(focus) else None
         return self.last_sealed
 
     def any_sealed(self) -> bool:
@@ -821,10 +867,30 @@ class FullscreenFocus:
                 # Which output a workspace sits on is how a window's size is judged against
                 # the right display: the desktops plugin parks most workspaces on the
                 # invisible DP-1 parking output, with its own (much smaller) logical size.
+                workspaces = payload.get("workspaces", [])
                 self.workspace_output = {
-                    w["id"]: w["output"] for w in payload.get("workspaces", []) if w.get("output")
+                    w["id"]: w["output"] for w in workspaces if w.get("output")
                 }
+                # The full-state event, so it reseeds what effective_focus reads rather
+                # than merging: a workspace that has gone away must not leave its old
+                # active window behind to be resolved later.
+                self.workspace_active = {w["id"]: w.get("active_window_id") for w in workspaces}
+                self.focused_workspace = next(
+                    (w["id"] for w in workspaces if w.get("is_focused")), self.focused_workspace
+                )
                 self.refresh_outputs()
+            elif kind == "WorkspaceActiveWindowChanged":
+                # The incremental half of the above, and the event that does NOT fire when
+                # a layer surface takes the keyboard. That silence is the whole signal
+                # effective_focus depends on.
+                ws = payload.get("workspace_id")
+                if ws is not None:
+                    self.workspace_active[ws] = payload.get("active_window_id")
+            elif kind == "WorkspaceActivated":
+                # focused=false is an output's active workspace changing without the
+                # keyboard following it, which must not move what effective_focus reads.
+                if payload.get("focused"):
+                    self.focused_workspace = payload.get("id")
             elif kind == "WindowsChanged":
                 self.windows = {w["id"]: w for w in payload.get("windows", [])}
                 self.set_focus(

@@ -17,6 +17,24 @@ config from the LIVE one with the `binds` block swapped for a minimal set, valid
 loads it. Leaving fullscreen loads the real config back. No keyboard grab, no inhibitor, no
 cooperation from the application.
 
+**"In front" is not "holds the keyboard", and reading niri literally gets this wrong.** When
+a layer surface takes input — the capture picker, the launcher, the notification centre —
+niri emits `WindowFocusChanged{id:null}` and nothing else. Taken at face value that says the
+fullscreen window was left, so the binds were restored and the game unmuted while it was
+still filling the screen. The signal that survives is the focused workspace's
+`active_window_id`: verified on the live event stream, opening slurp over a fullscreen window
+emits the null focus and **no** `WorkspaceActiveWindowChanged`, while focusing a real window
+emits both. So `effective_focus` falls back to the workspace's active window whenever nothing
+holds the keyboard, and needs no timer to do it — switching to an empty workspace makes that
+active window `None` on its own, which is exactly the stranded-and-muted-forever case a
+timer would otherwise be guarding.
+
+This is why a screenshot taken inside a game does not break the seal: every `Hyper+1..6`
+opens slurp first, so before this the ladder unsealed the session it was invoked from. A real
+window taking focus (satty, the annotation editor) still counts as leaving, deliberately —
+the daemon cannot tell it from a browser you tabbed to, and muting a fullscreen video you
+tabbed away from is the daemon's main job.
+
 **A fullscreen bind set MUST contain a way out of fullscreen.** This was learned the hard
 way: `Mod+Shift+F` fullscreened a Firefox window, niri considered it fullscreen while
 YouTube's own player did not, the binds stripped, and the only listed exit was an overview
