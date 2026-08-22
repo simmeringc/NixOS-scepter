@@ -108,7 +108,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── home-manager/         # the Home Manager baseline (stateVersion, self-management)
 │   │   ├── input/                # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── media/                # vlc, loupe, papers, calibre, yt-dlp
-│   │   ├── monitoring/           # btop, nvtop, lm-sensors, bandwhich, gdu, filelight, ram-alert
+│   │   ├── monitoring/           # btop, tmog, nvtop, lm-sensors, bandwhich, gdu, filelight, fastfetch, ram-alert
 │   │   ├── network/              # tailscale, mosh, syncthing, sunshine
 │   │   ├── notes/                # obsidian
 │   │   ├── office/               # libreoffice
@@ -140,6 +140,7 @@ consistently throughout this README and in the folder names:
 │   ├── file-management/          # the file manager and the sidebar that gets you around it
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── memory-management/        # what this box does when RAM runs out: the tiers, the tuning, the evidence
+│   ├── monitoring/               # the tools that say what this machine is doing, what they cost, what they miss
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── portability/              # rebuilding from bare metal, and what leaving Nix would cost
