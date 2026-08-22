@@ -5,15 +5,14 @@ single forwarded window. Built 2026-08-17. Code is
 [`modules/features/network/sunshine.nix`](../../modules/features/network/sunshine.nix);
 the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-08-17_pairing-runbook.md).
 
-**Status: built and verified end to end 2026-08-20** — the dedicated Mac-shaped output is
-live on the 5080's HDMI port (enumerating `HDMI-A-2`, not the HDMI-A-1 recorded below) at
-3456x2234@60 from a reflashed plug EDID, Sunshine captures it, and a Moonlight session
-from the MacBook confirmed the goal: native-looking, exact point parity. The final
-amendments tell that story and the planned 120 Hz experiment; the dated amendments below
-supersede the paragraphs they follow, so read them before acting on anything above them. The
-paragraph that follows describes the pre-verification state this document was born in.
-Frames actually flowing was
-the test that has not been run.
+**Status: live at 120 Hz since 2026-08-21** — the dedicated Mac-shaped output runs
+3456x2234@120 on DP-2, the reflashed dummy plug behind an active DP-to-HDMI 2.1
+adapter, from a DisplayID timing in the plug's EDID; the 5080's HDMI port carries the
+TV. Sunshine captures it with NVENC; the 2026-08-20 Moonlight session verified point
+parity end to end at 60, and a client session at 120 fps is the one test still owed.
+The dated amendments below supersede the paragraphs they follow, so read them before
+acting on anything above them. The paragraph that follows describes the
+pre-verification state this document was born in.
 
 ---
 
@@ -440,3 +439,39 @@ desktops plugin and the colorpicker patch moves again — plus a revert if a gat
 The adapter goes back inside its 30-day window in that case. Expectation-setting: the
 only gain is motion smoothness on the stream; sharpness and latency class are unchanged,
 so failure leaves nothing missing for desktop work.
+
+**Amendment 2026-08-21, dongle-swap day: executed, and the experiment won —
+3456x2234@120 scans out through the adapter.** The runbook's §3e is the mechanical
+record; what belongs here is how each gate resolved, because two of the three resolved
+differently than predicted.
+
+Gate 2 (driver clamps against the branch's downstream TMDS ceiling) turned out not to
+exist: before any reflash, the plug's own EDID-listed 3840x2160@119.88 committed on
+DP-2 at 1186.81 MHz — 587 MHz past the sink's declared 600 MHz TMDS limit. Behind
+this adapter nvidia-drm validates against the DP link, and HBR3 carries the 1003.52
+MHz target with room. The Windows-only evidence generalized to KMS after all.
+
+Gate 1 (adapter forwards EDID unmodified) split in half. With the CTA image the
+passthrough was byte-exact. With the DisplayID image the adapter rewrote the base
+block — no HDMI VSDB means it treats the sink as DVI-class and strips every DTD over
+165 MHz, synthesizing a 1920x1080@60 preferred — while passing the DisplayID
+extension it does not parse untouched. The mode that mattered survived precisely
+because the adapter is ignorant of where it lives. Consequence: the @60 Mac-shaped
+fallback DTD is dead through this adapter, and config.kdl pins the 120 mode by name
+against a 1080p preferred.
+
+Gate 3 (adapter refuses to carry a mode its sink cannot train) never fired — for a
+dummy sink nobody needs real pixels, and HPD stayed stable across commits, replugs
+and a Sunshine restart.
+
+One new constraint surfaced: the adapter NAKs DDC writes (EIO at the first byte), so
+any future reflash means seating the plug directly in an HDMI port — the flasher now
+says so when it hits the bridge. And the plug's EEPROM being 256 bytes stays the
+binding budget: the DisplayID extension replaced CTA entirely, which is what invited
+the base-block rewrite above.
+
+Verdict on the purchase: worth it. The chain delivers the full target — 1728x1117
+logical at 120 Hz, integer-exact against the MacBook panel — for the cost of one
+adapter, one extra reflash, and a rename that the EDID-identity output blocks in
+config.kdl absorbed without edits. The remaining test is subjective: a Moonlight
+session at 120 fps / ~100 Mbps from the couch.

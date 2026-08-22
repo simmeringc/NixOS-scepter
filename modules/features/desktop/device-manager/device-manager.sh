@@ -106,7 +106,7 @@ collect_outputs() {
     printf '{"available":false,"reason":"niri IPC did not answer","list":[]}'
     return 0
   fi
-  roles="$(cfg_raw roles '{"DP-3":"primary","DP-1":"parking","DP-2":"stream"}')"
+  roles="$(cfg_raw roles '{"DP-3":"primary","DP-1":"parking","DP-2":"stream","HDMI-A-2":"tv"}')"
   expected="$(cfg_raw expectedModes '{"DP-2":[3456,2234]}')"
   jq -c --argjson roles "$roles" --argjson exp "$expected" '
     {available: true, reason: null,
@@ -1172,7 +1172,11 @@ cmd_stream_output() {
   fi
   local prep
   if [ "$target" = "DP-2" ]; then
-    prep='[{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set 2560 0","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
+    # The room's physical order, TV / MacBook / LG left to right: the TV slides one
+    # slot further left so the stream output can take the spot adjacent to DP-3, and
+    # the undo returns both. Must match sunshine.conf and the config.kdl blocks (the
+    # resting coordinates repeat in all three; the pairing runbook is the ledger).
+    prep='[{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
   else
     prep='[]'
   fi
@@ -1189,7 +1193,12 @@ cmd_stream_output() {
     echo "global_prep_cmd = $prep"
   } >>"$tmp"
   mv "$tmp" "$SUNSHINE_CONF"
-  [ "$target" = "DP-3" ] && cmd_park DP-2 >/dev/null 2>&1 || true
+  if [ "$target" = "DP-3" ]; then
+    # The emptied prep never runs an undo, so a session that died mid-stream leaves
+    # the stream adjacent and the TV slid left; put both back.
+    cmd_park DP-2 >/dev/null 2>&1 || true
+    niri msg output HDMI-A-2 position set -- -1280 360 >/dev/null 2>&1 || true
+  fi
   systemctl --user restart sunshine
   echo "device-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"
 }

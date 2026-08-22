@@ -51,43 +51,49 @@ Set a username and password on first visit. These are Sunshine's own credentials
 
 ## 3. Pick the display — required, and the step that gets skipped
 
-**Configuration → Audio/Video → "Display Id" → set it to the string `HDMI-A-2`.**
+**Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`.**
 
 Not a number, despite what the field's help text says. The reasoning is in the design doc
 §4; the short version is that the help text is stale X11 boilerplate and the wayland
 grabber matches by output name first.
 
-`HDMI-A-2` is the dedicated stream output, shaped 3456x2234 — the 16" MacBook Pro's full
+`DP-2` is the dedicated stream output, shaped 3456x2234 — the 16" MacBook Pro's full
 panel, notch rows included, so a session is 1:1 pixels with no letterboxing and never
 touches the LG. The physical notch occludes the streamed desktop's top-center strip
-(Noctalia's center bar widgets); accepted for the extra space. The same output was built
-on DP-2 earlier on 2026-08-18 and moved to the 5080's HDMI port that evening, because the
-only 4K120 dummy plugs made are HDMI 2.1 (§3d).
+(Noctalia's center bar widgets); accepted for the extra space. The output has moved
+twice: built on DP-2 2026-08-18, moved to the 5080's HDMI port on plug day 2026-08-20
+(HDMI plugs were the only 4K120 emulators), and back to DP-2 on 2026-08-21 behind an
+active DP-to-HDMI 2.1 adapter for the 120 Hz chain (§3e). The 5080's HDMI port now
+carries the VIZIO on a plain cable.
 
-**The name is HDMI-A-2, not the HDMI-A-1 this file said until plug day.** On 2026-08-20
-the 5080's HDMI port enumerated as `HDMI-A-2` and the AMD iGPU's motherboard HDMI as
-`HDMI-A-1` — the reverse of what the 2026-08-18 record assumed. HDMI connector numbering
-is assigned across cards in driver registration order, which is not stable across boots.
-If the stream ever comes up wrong after a reboot, check where each HDMI name lives
-(`readlink /sys/class/drm/card*/device` against PCI `01:00.0`) before touching anything;
-the full rename list is §3d step 5.
+**Connector names here are not boot-stable.** On 2026-08-20 the 5080's HDMI port
+enumerated as `HDMI-A-2` and the AMD iGPU's motherboard HDMI as `HDMI-A-1` — the reverse
+of what the 2026-08-18 record assumed; HDMI numbering is assigned across cards in driver
+registration order. config.kdl copes by matching the plug and the TV by EDID identity
+rather than connector name, so their scale and parking survive a flip — but this field,
+the prep commands, and the other name-based consumers (§3d step 5) do not. If the stream
+ever comes up wrong after a reboot, check where each name lives (`niri msg outputs`,
+`readlink /sys/class/drm/card*/device` against PCI `01:00.0`) before touching anything.
 
 It is a separate desktop, not a mirror: pull work over with
 `niri msg action move-workspace-to-monitor-left`, or slide the pointer across DP-3's
 LEFT edge during a session — the MacBook physically sits left of the LG, and since
 2026-08-20 the session snap matches the desk.
 
-**HDMI-A-2 must have the dummy plug seated in the physical port, and the plug's EDID is
+**DP-2 must have the dummy plug seated behind the adapter, and the plug's EDID is
 load-bearing (§3d).** The mode question turned out to be harder than "a plug provides
 link endpoints": nvidia-drm refuses EVERY mode absent from the sink's EDID — custom
 modelines, `niri msg output custom-mode`, and cmdline `video=` modes all fail the atomic
 test identically, even a 71 MHz toy mode on a healthy link (verified live 2026-08-20).
-So 3456x2234@60 was flashed into the plug's own EEPROM as its preferred timing
+So the modes live in the plug's own EEPROM: 3456x2234@60 as the preferred DTD
 (CVT reduced-blanking, 498.5 MHz — standard CVT needs 664 MHz, over the plug's 600 MHz
-TMDS ceiling). Tooling and both EDID images: `2026-08-20_flash-plug-edid.py` beside this
-file, factory backup committed. A replacement plug must be reflashed the same way.
-If the stream output reads 1024x768 or 3840x2160 in `niri msg outputs`, the plug is
-missing, unseated, or unflashed; a session on it is wrong-sized on the Mac panel.
+TMDS ceiling), and since 2026-08-21 also 3456x2234@120 in a DisplayID extension
+(CVT-RB2, 1003.52 MHz; §3e). Tooling and all three EDID images:
+`2026-08-20_flash-plug-edid.py` beside this file, factory backup committed. A
+replacement plug must be reflashed the same way.
+If the stream output reads 1024x768, 1920x1080 or 3840x2160 in `niri msg outputs`, the
+plug is missing, unseated, or unflashed (1920x1080 is the adapter's synthesized
+preferred, §3e); a session on it is wrong-sized on the Mac panel.
 
 **The DP-3 mirror interim is closed** (was live 2026-08-18 → 2026-08-20). If it is ever
 needed again: `output_name = DP-3` and `global_prep_cmd = []`, keep Moonlight at native
@@ -162,20 +168,23 @@ Confirm it took:
 journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|encoder'
 ```
 
-Expected: `Selected monitor [PNP(LLV) - WOIEYEK 4K120 - HDMI-A-2]` (seen live
-2026-08-20), three `nvenc` encoders, and **no GBM errors**. If it says `DP-1` (or
+Expected: `Selected monitor [PNP(LLV) - WOIEYEK 4K120 - DP-2]` (seen live
+2026-08-21), three `nvenc` encoders, and **no GBM errors**. If it says `DP-1` (or
 `Virtual-1` historically), §3 did not save.
 
 Both settings live in `~/.config/sunshine/sunshine.conf`. The live, verified state since
-plug day 2026-08-20:
+the dongle swap 2026-08-21:
 
 ```
-output_name = HDMI-A-2
+output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -3648 180","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1920 180"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
 capture = wlr
 ```
+
+`device-manager stream-output DP-2` writes the same two lines; the three copies of the
+resting coordinates (config.kdl, this prep, device-manager.sh) must move together.
 
 `capture = wlr` pins the wlr-screencopy grabber. Without it Sunshine probes every capture
 backend at each startup, and the xdg-desktop-portal probe pops a "Share Screen" consent
@@ -200,10 +209,12 @@ In Moonlight on the Mac:
 - **Bitrate: 80-100 Mbps.** The default negotiated 7.3 Mbps, which is what "the resolution is
   bad" actually looks like. Sunshine's own `Maximum Bitrate` is 0, so the client is the only
   limiter.
-- **FPS: 60. Codec: HEVC.** AV1 became available when encoding moved to the 5080's NVENC
+- **FPS: 120 since the dongle swap (§3e); the output scans out at 120 permanently.**
+  Codec: HEVC. AV1 became available when encoding moved to the 5080's NVENC
   (2026-08-18); the iGPU's VCN had no AV1 encode entrypoint. HEVC remains the tested
-  default. 120 is available after plug day if the HDMI plug trains FRL (§3d), and the
-  bitrate goes up with it: Moonlight estimates about 100 Mbps at 3456x2234@120.
+  default. The bitrate goes up with the rate: Moonlight estimates about 100 Mbps at
+  3456x2234@120, and the client-side slider is the only limiter. A 60 fps session
+  against the 120 Hz output also works; nothing needs flipping for it.
 - **macOS display setting: Default (1728x1117), not a "More Space" mode.** This is the
   Mac side, not Moonlight's. Default is a true 2x of the panel, so the stream lands 1:1;
   a More Space mode makes macOS render 3456 -> 3840 and resample back down to the panel,
@@ -224,16 +235,19 @@ cursor can only enter it by sliding across a shared edge — but an always-adjac
 invisible output would eat the cursor at the desk. The `global_prep_cmd` in
 `sunshine.conf` arranges the room's physical order, TV / MacBook / LG left to right
 (the `--` before a negative x is required or niri parses it as a flag). Session start:
-the TV (DP-2, pinned at DP-3's left edge -1920,180 by config.kdl so it is
-pointer-reachable at the desk) slides one slot further left to -3648,180, and the stream
-output takes the adjacent spot at -1728,161. Quit: the stream re-parks (20000,22000) and
-the TV returns to the LG's edge.
+the TV (HDMI-A-2, resting flush against DP-3's left edge at -1280,360 by config.kdl so
+it is pointer-reachable at the desk) slides one slot further left to -3008,360, and the
+stream output takes the adjacent spot at -1728,161. Quit: the stream re-parks
+(20000,22000) and the TV returns to the LG's edge.
 
-The y offsets are vertical centering, and they are what makes crossing feel right: the
-Mac (1117 logical rows) and the TV (1080) are both shorter than the LG (1440), and
-top-aligned at y=0 the pointer hit a wall anywhere in the LG's bottom quarter. Centered,
-the crossing band is the whole middle of the screen; only the LG's extreme top and
-bottom strips stay walled, which no alignment can avoid against a shorter neighbor. Same caveat as ever: the undo fires on **app quit**, not on
+The TV's numbers follow from its scale: 1.5 (it must never be the smallest scale across
+outputs, or satellite pins every X11 app to 1x), which makes 1920x1080 into 1280x720
+logical — so edge-flush is -1280, not the -1920 of its native size. The y offsets are
+vertical centering, and they are what makes crossing feel right: the Mac (1117 logical
+rows) and the TV (720) are both shorter than the LG (1440), and top-aligned at y=0 the
+pointer hit a wall anywhere in the LG's bottom half. Centered, the crossing band is the
+whole middle of the screen; only the LG's extreme top and bottom strips stay walled,
+which no alignment can avoid against a shorter neighbor. Same caveat as ever: the undo fires on **app quit**, not on
 disconnect — a session left merely disconnected keeps it adjacent, which is invisible
 and harmless, unlike the old scale flip. In the mirror interim this command is emptied:
 a mirror session positions nothing.
@@ -349,9 +363,85 @@ log, mode 3456x2234@59.991 committed live, a 1728x1117-logical desktop, NVENC en
 no GBM or capture errors. Client-verified the same day: a Moonlight session from the
 MacBook at native full-panel resolution looks native — exact point parity, no bars.
 
-A 120 Hz experiment is scheduled (adapter ordered 2026-08-20); its gates, wiring cost,
-and second EDID reflash are in the design doc's final amendment. Until it runs, 60 is
-the intended state, not a compromise left by accident.
+The topology this section built lasted one day: §3e moved the plug behind a DP adapter
+for the 120 Hz experiment and gave this HDMI port to the TV. The procedure above stays
+correct for a replacement plug; only the port names shift per §3e's map.
+
+## 3e. Dongle-swap day — executed 2026-08-21
+
+The 120 Hz experiment from the design doc's final amendment. The Cable Matters 102101
+(8K-class active DP 1.4 → HDMI 2.1, HBR3 + DSC passthrough) arrived; the plug went
+behind it on DP-2, and the TV took the 5080's HDMI port back on a plain cable — its
+Plugable DP-to-HDMI adapter is freed entirely.
+
+**The port map after the swap**, all four connectors on the 5080:
+
+| Connector | What | Mode source |
+|---|---|---|
+| `DP-1` | parking output for hidden desktops | cmdline force, 1024x768 |
+| `DP-2` | dummy plug behind the Cable Matters adapter, stream output | the plug's reflashed EDID |
+| `DP-3` | the LG | its EDID |
+| `HDMI-A-2` | the VIZIO, plain HDMI cable | its EDID |
+
+No naming trap fired: the plug chain claimed the TV's old DP-2, so the parking output
+was never contested, and the TV's native EDID identity (`VIZIO, Inc E550i-B2
+0x01010101`) arrived clean — the old adapter used to mangle it to Unknown.
+
+**config.kdl needed no stream-block rename, by design.** The stream block matches the
+plug by EDID identity (`PNP(LLV) WOIEYEK 4K120 0x03F92F10`), so scale 2.0 and the park
+followed the plug from HDMI-A-2 to DP-2 with zero edits — the identity-matching bet
+paid out on its first topology change. The TV block was renamed to identity matching
+the same day, and its resting position corrected: its scale-1.5 change had left the
+old -1920 x-offset from its native-width days, which put a 640-px dead gap between the
+TV and the LG (see §3c for the numbers that replaced it).
+
+**The name-based consumers all renamed** (the §3d step-5 list): `output_name` and both
+prep halves in sunshine.conf, `Main.qml` `streamOutput`, the colorpicker patch's skip
+list (now `DP-1`/`DP-2`; the TV's HDMI-A-2 must NOT be skipped), the
+niri-screencapture and niri-desktops comments, and — closing the debt §3d recorded —
+device-manager: its roles/expectedModes/parking already said DP-2 and became true
+again, its `stream-output` prep was rewritten to the current two-command room
+arrangement, and the TV gained a `tv` role so it stops grading amber.
+
+**Gate 1 (adapter forwards the reflashed EDID) passed byte-exact:**
+`/sys/class/drm/card1-DP-2/edid` compares identical to
+`2026-08-20_plug-edid-3456x2234.bin`, and Sunshine selects
+`[PNP(LLV) - WOIEYEK 4K120 - DP-2]` with NVENC encoders and no GBM errors.
+
+**Gate 2's feared clamp does not exist here.** Before any reflash, the EDID's own
+`3840x2160@119.880` committed on DP-2 — niri picked the full CEA 4:4:4 timing at
+1186.81 MHz, 587 MHz past the plug's declared 600 MHz TMDS ceiling, with no
+`TestFailed`. Behind this adapter nvidia-drm validates against the DP link, not the
+downstream TMDS declaration, and the target 3456x2234@120 needs only 1003.52 MHz.
+
+**The second reflash** puts 3456x2234@120 in a DisplayID 1.3 extension
+(`2026-08-21_plug-edid-3456x2234-120.bin`: CVT-RB2, 3536x2365 total, VFP 117 /
+VSync 8 / VBP 6, hsync+/vsync−, 1003.52 MHz), replacing the CTA extension — behind DP
+the HF-VSDB and HDMI audio caps it carried stop mattering. The intent was for the @60
+DTD to stay the preferred timing in the base block; the adapter had other ideas (below).
+
+**The adapter refuses DDC writes, so flashing means seating the plug directly in an
+HDMI port.** Through the adapter, EDID reads pass to the plug's EEPROM but the write
+probe dies with EIO — the AUX-to-DDC bridge NAKs write transactions. The procedure
+that worked (2026-08-21): TV cable out of the 5080's HDMI port, plug in, flash
+(84 bytes, verified), plug back behind the adapter, TV back. The restore replug is
+itself the real hotplug the driver needs to re-read the EDID.
+
+**The adapter rewrites the base block when the CTA extension is absent.** With the
+DisplayID image flashed, the EDID arriving at the driver is no longer byte-exact:
+lacking an HDMI VSDB the adapter treats the sink as DVI-class (165 MHz TMDS), replaces
+the 498.5 MHz @60 DTD with a synthesized 1920x1080@60 preferred, and zeroes the
+2560x1440 DTD — while forwarding the DisplayID extension it does not parse untouched.
+Net: the @60 Mac-shaped mode is gone, 1920x1080 is the connector's preferred, and
+3456x2234@120 survives. This is why config.kdl pins the stream block's mode by name.
+
+**Result: 3456x2234@120.000 committed live** — niri picked the exact RB2 timing
+(1003520 kHz), no `TestFailed`, the mode held across a Sunshine restart, and Sunshine
+selects `[PNP(LLV) - WOIEYEK 4K120 - DP-2]` with NVENC and no capture errors. All
+three of the design doc's gates passed (the EDID-listed 3840x2160@119.88 committing at
+1186.81 MHz before the reflash had already shown the driver validates against the DP
+link, not the sink's TMDS declaration). The output now scans out at 120 permanently;
+a session at 60 simply captures every other frame.
 
 ## 4. Pair the client
 
@@ -380,7 +470,7 @@ correctly does not bring it back. Start it again with `systemctl --user start su
 
 **Moonlight shows the wrong desktop after a monitor blinked.** A hotplug ripple (a TV
 powering on, a link retrain) can disconnect the stream output for a couple of seconds
-mid-session. Sunshine's capture fails, it re-enumerates, and with `HDMI-A-2` momentarily
+mid-session. Sunshine's capture fails, it re-enumerates, and with `DP-2` momentarily
 absent the name match falls through to the first connected output — the invisible DP-1
 parking output (the machine's standing first-hit trap; this is its fifth catch, seen
 live 2026-08-20). The stream keeps running, showing the wrong or an empty desktop, and

@@ -303,7 +303,7 @@ new file mode 100644
 index 0000000..ddd8ef0
 --- /dev/null
 +++ b/src/widgets/screen_picker.rs
-@@ -0,0 +1,700 @@
+@@ -0,0 +1,701 @@
 +use futures::channel::oneshot;
 +use gtk::gdk;
 +use gtk::glib;
@@ -520,14 +520,15 @@ index 0000000..ddd8ef0
 +    queue.roundtrip(&mut state).map_err(|err| err.to_string())?;
 +
 +    // Skip the invisible outputs: desktops parking (my.desktop.niri.parkingOutput,
-+    // niri.nix) and the Sunshine stream (sunshine.nix). Exact names; renamed on plug day.
++    // niri.nix) and the Sunshine stream (sunshine.nix). Exact names; they move with
++    // the stream plug's connector, so re-check them on every topology change.
 +    let output = outputs
 +        .iter()
 +        .enumerate()
 +        .find(|(i, _)| {
 +            state.output_names[*i]
 +                .as_deref()
-+                .is_some_and(|name| name != "DP-1" && name != "HDMI-A-2")
++                .is_some_and(|name| name != "DP-1" && name != "DP-2")
 +        })
 +        .map(|(_, output)| output)
 +        .unwrap_or(&outputs[0]);

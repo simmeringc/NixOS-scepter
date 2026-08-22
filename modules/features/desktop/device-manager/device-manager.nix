@@ -67,6 +67,7 @@
             "DP-3" = "primary";
             "DP-1" = "parking";
             "DP-2" = "stream";
+            "HDMI-A-2" = "tv";
           };
           description = ''
             What each connector is for. An output not in this list renders as

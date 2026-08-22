@@ -44,12 +44,13 @@
           openFirewall = false;
         };
 
-        # The streamed output: HDMI-A-2, the 5080's HDMI port, carrying a WOIEYEK 4K120
-        # dummy plug whose EDID EEPROM was reflashed on 2026-08-20 so that 3456x2234@60
+        # The streamed output: DP-2, carrying a WOIEYEK 4K120 dummy plug behind an active
+        # DP-to-HDMI 2.1 adapter (the 120 Hz chain; the 5080's HDMI port carries the TV).
+        # The plug's EDID EEPROM was reflashed on 2026-08-20 so that 3456x2234@60
         # (CVT-RB, 498.5 MHz) is its preferred mode — the 16" MacBook Pro's FULL panel,
         # notch rows included (deliberate: more space, and the notch only occludes the
         # top-center strip), giving Moonlight 1:1 pixels fullscreen. Sunshine streams THIS
-        # output instead of mirroring DP-3 (output_name = HDMI-A-2 in sunshine.conf), so a
+        # output instead of mirroring DP-3 (output_name = DP-2 in sunshine.conf), so a
         # session never resizes the LG and the stream has no bars on the client.
         # config.kdl gives it scale 2.0 and parks it out of pointer reach; the prep
         # command in sunshine.conf snaps it adjacent to DP-3 per session.

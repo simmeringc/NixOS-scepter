@@ -133,7 +133,7 @@
       # save-not-copy behavior as Caps+2.
       #
       # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
-      # -g grim composites the entire layout, and this layout parks DP-1/HDMI-A-2 (desktops
+      # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (desktops
       # parking, Sunshine) at 20000+. The resulting ~22000x22500 canvas made grim
       # segfault outright (exit 139), which presents as Caps+4 doing
       # nothing. niri is deliberately not in runtimeInputs: the script only runs inside

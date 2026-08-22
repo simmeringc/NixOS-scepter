@@ -2,7 +2,8 @@
 """Flash the WOIEYEK 4K120 dummy plug's EDID EEPROM over its DDC i2c bus.
 
 Usage (root): flash-plug-edid.py <target-edid.bin>
-  target = 2026-08-20_plug-edid-3456x2234.bin to apply the patch,
+  target = 2026-08-21_plug-edid-3456x2234-120.bin for the DisplayID 120 Hz image,
+           2026-08-20_plug-edid-3456x2234.bin for the 60-only CTA image,
            2026-08-20_plug-edid-original.bin to restore factory content.
 
 Written 2026-08-20 because nvidia-drm rejects any mode not present in the
@@ -47,7 +48,8 @@ def read_edid(fd, length=256):
     return out
 
 def reprobe(original, target):
-    for c in glob.glob("/sys/class/drm/card*-HDMI-A-*"):
+    # The plug has lived on an HDMI port and behind a DP adapter; match both.
+    for c in glob.glob("/sys/class/drm/card*-HDMI-A-*") + glob.glob("/sys/class/drm/card*-DP-*"):
         try:
             edid = open(os.path.join(c, "edid"), "rb").read()
             if edid[0:128] in (original[0:128], target[0:128]):
@@ -108,9 +110,16 @@ def main():
         return
     print(f"flashing {len(diffs)} bytes on i2c-{n}: {diffs}")
 
-    # writability probe on one differing byte before committing to the rest
+    # writability probe on one differing byte before committing to the rest. Behind the
+    # DP-to-HDMI adapter the bridge NAKs writes outright (EIO) while passing reads, so
+    # a thrown write means the same thing a silently-dropped one does: seat the plug
+    # directly in an HDMI port to flash it.
     probe = diffs[-1]
-    os.write(fd, bytes([probe, target[probe]]))
+    try:
+        os.write(fd, bytes([probe, target[probe]]))
+    except OSError as e:
+        sys.exit(f"probe write failed ({e}): bus does not carry writes to the EEPROM; "
+                 "nothing changed. Flash with the plug seated directly in an HDMI port.")
     time.sleep(0.02)
     if read_block(fd, probe, 1)[0] != target[probe]:
         sys.exit(f"byte {probe} did not take: EEPROM is write-protected; nothing changed")

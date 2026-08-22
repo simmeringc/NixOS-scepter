@@ -49,8 +49,8 @@
         # detection. The name is unambiguous cmdline-wide: the iGPU exposes no DP
         # connectors. A real monitor plugged into this physical port still gets its
         # EDID read; it would just come up parked at 20000,20000 (config.kdl), so use
-        # the card's other ports instead — though since plug day 2026-08-20 all four
-        # are taken: DP-3 the LG, DP-2 the TV, HDMI-A-2 the Sunshine stream plug.
+        # the card's other ports instead — though all four are taken: DP-3 the LG,
+        # HDMI-A-2 the TV, DP-2 the Sunshine stream plug behind its DP-to-HDMI adapter.
         boot.kernelParams = [
           "video=${config.my.desktop.niri.parkingOutput}:1024x768@60e"
         ];

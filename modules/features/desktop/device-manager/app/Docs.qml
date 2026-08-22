@@ -21,7 +21,7 @@ Singleton {
       },
       "outputs.roles": {
         title: "Known outputs and their roles",
-        body: "The configuration declares what each connector is for. DP-3 is the primary, the LG on the desk. DP-1 is the parking output, an invisible 1024x768 desktop the window-management plugin parks windows on. DP-2 is the stream output, a Mac-shaped desktop that exists for Moonlight sessions.\n\nAn output not in that list is 'unknown' and grades amber. That is deliberate: the founding case was a TV powering on and silently becoming a fourth desktop, with a bar and empty workspace, unreachable by the pointer. Unknown does not mean broken; it means this machine has a display nobody decided about."
+        body: "The configuration declares what each connector is for. DP-3 is the primary, the LG on the desk. DP-1 is the parking output, an invisible 1024x768 desktop the window-management plugin parks windows on. DP-2 is the stream output, a Mac-shaped desktop that exists for Moonlight sessions, a dummy plug behind a DP-to-HDMI adapter. HDMI-A-2 is the tv, the VIZIO left of the desk.\n\nAn output not in that list is 'unknown' and grades amber. That is deliberate: the founding case was a TV powering on and silently becoming a fourth desktop, with a bar and empty workspace, unreachable by the pointer. Unknown does not mean broken; it means this machine has a display nobody decided about."
       },
       "outputs.fallback": {
         title: "Why an output sits at 1024x768",
