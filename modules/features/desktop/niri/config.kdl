@@ -208,7 +208,6 @@ binds {
 
     // GUI file manager (desktop/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
-
     // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
@@ -228,6 +227,15 @@ binds {
     // rules are exact_match, so the Alt variant passes through to the compositor.
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
 
+    // Clipboard walk: no popup, no look. Each press puts the next entry back on the
+    // clipboard so Cmd+V pastes it, Cmd+Alt+Shift+C unwinds an overshoot, and the walk
+    // resets itself the moment anything else copies. Copies with wl-copy --sensitive so
+    // cliphist's watcher does not record the walk and reorder the history that is being
+    // walked; see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
+    // would fire the walk faster than the toast can be read.
+    Mod+Shift+C     repeat=false hotkey-overlay-title="Clipboard: back one entry" { spawn "clip-step" "back"; }
+    Mod+Alt+Shift+C repeat=false hotkey-overlay-title="Clipboard: forward one entry" { spawn "clip-step" "forward"; }
+
     // Color picker (niri-colorpicker/), filed with the launchers rather than the
     // capture ladder: it opens a tool, it is not a capture action. Its
     // pick notification ("Color picked, #hex copied") comes from the app itself over
@@ -239,15 +247,6 @@ binds {
     // This header exists for the cheatsheet, and the section it opens is finished by the
     // next header two binds below. The keys that fill the rest of that section are not
     // here to be found: they are documentation-only binds in keybinds-below-niri.kdl,
-    // Clipboard walk: no popup, no look. Each press puts the next entry back on the
-    // clipboard so Cmd+V pastes it, Cmd+Alt+Shift+C unwinds an overshoot, and the walk
-    // resets itself the moment anything else copies. Copies with wl-copy --sensitive so
-    // cliphist's watcher does not record the walk and reorder the history that is being
-    // walked; see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
-    // would fire the walk faster than the toast can be read.
-    Mod+Shift+C     repeat=false hotkey-overlay-title="Clipboard: back one entry" { spawn "clip-step" "back"; }
-    Mod+Alt+Shift+C repeat=false hotkey-overlay-title="Clipboard: forward one entry" { spawn "clip-step" "forward"; }
-
     // which the sheet merges into this same section by name.
 
     // Voice dictation is push-to-talk, handled below niri, NOT by a niri keybind: niri
