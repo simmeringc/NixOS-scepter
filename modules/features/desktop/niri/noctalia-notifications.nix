@@ -1,4 +1,5 @@
-# What the Noctalia notification popup is pinned to: its lifetime and its size.
+# What the Noctalia notification popup is pinned to: its lifetime, its size and the
+# screen it appears on.
 #
 # - respectExpireTimeout = true. The notification contract (subsystems/notifications/)
 #   hangs prompts' lifetimes on the `-t` expire timeout: a quit confirmation lives
@@ -12,8 +13,17 @@
 #   compact drops the X button and the action buttons. Dismissal survives (right-click
 #   and swipe are on the card itself, not the full-size layout), and no notification
 #   this repo sends carries actions, so nothing here loses a reachable control.
+# - monitors = [ the desk output ]. Noctalia's default is the empty list, which it reads
+#   as "every screen": Notification.qml runs a Variants over the unfiltered screen list, so
+#   one notification drew four cards on this host -- the desk display, the parked DP-1, the
+#   streaming plug on DP-2 and the TV -- including over whatever the stream or the TV was
+#   showing. The filter matches connector names, and the name comes from
+#   my.desktop.deviceManager.primary so the desk output is declared in one place. A named
+#   output that is not connected filters to nothing and Noctalia falls back to all screens,
+#   so an unplugged desk display degrades to the old behaviour rather than to silence.
+#   Toasts (battery, keyboard layout) read the same key and follow it.
 #
-# Both keys sit in the `notifications` subtree, so one writer owns them: a second
+# All three keys sit in the `notifications` subtree, so one writer owns them: a second
 # oneshot jq-rewriting the same file would race this one's temp-and-rename.
 #
 # Same jq-merge login oneshot as noctalia-nightlight.nix: idempotent,
@@ -32,6 +42,8 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
+      primary = osConfig.my.desktop.deviceManager.primary or "DP-3";
+
       setNoctaliaNotifications = pkgs.writeShellApplication {
         name = "noctalia-set-notifications";
         runtimeInputs = [
@@ -40,18 +52,21 @@
         ];
         text = ''
           settings="$HOME/.config/noctalia/settings.json"
+          primary=${lib.escapeShellArg primary}
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              if jq -e '
+              if jq -e --arg primary "$primary" '
                     (.notifications.respectExpireTimeout == true)
                     and (.notifications.density == "compact")
+                    and (.notifications.monitors == [ $primary ])
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '
+              if jq --arg primary "$primary" '
                     .notifications.respectExpireTimeout = true
                     | .notifications.density = "compact"
+                    | .notifications.monitors = [ $primary ]
                   ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
@@ -68,7 +83,7 @@
       config = lib.mkIf onNiri {
         systemd.user.services.noctalia-notifications = {
           Unit = {
-            Description = "Pin Noctalia notification lifetime and density (niri session)";
+            Description = "Pin Noctalia notification lifetime, density and screen (niri session)";
             PartOf = [ "noctalia-shell.service" ];
             After = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
