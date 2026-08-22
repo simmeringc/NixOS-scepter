@@ -4,7 +4,9 @@ _Snapshot: 2026-08-22. Status: **SURVEYED AND MEASURED, TWO DEFECTS OPEN.** Eigh
 in `modules/features/monitoring/`, every one installed and running. Every claim below was
 taken from this hardware today with `strace`, `/proc`, and the binaries themselves, not
 from documentation. Two defects are open and neither is fixed here: btop's GPU support is
-compiled in and dead on this box, and TMOG costs about 200x btop to run. Subject:
+compiled in and dead on this box, and energy is unreadable by any tool. TMOG, packaged
+today, costs about 200x btop to run and exited on its own twice without explanation.
+Subject:
 `monitoring/btop.nix`, `nvtop.nix`, `lm-sensors.nix`, `bandwhich.nix`, `gdu.nix`,
 `filelight.nix`, `fastfetch.nix`, `ram-alert.nix`, `tmog.nix`._
 
@@ -95,6 +97,17 @@ btop    0.25% of one core     8 MB RSS
 That is roughly 200x the CPU and 60x the memory. Part is Qt compositing animated graphs
 rather than collection, and part is the 4x sample rate with no caching, but the ratio is
 the ratio.
+
+The spot measurement holds over a long run. systemd's own accounting for an 18-minute
+session, idle on the Summary page the whole time:
+
+```
+tmog.service: Consumed 12min 8.488s CPU time over 18min 4.700s wall clock time,
+              288.4M memory peak, 151.2M memory swap peak.
+```
+
+12m8s of CPU in 18m5s of wall clock is 67% of one core, sustained, doing nothing but
+drawing its own summary. It also swapped 151 MB.
 
 ## Defect 1: btop's GPU support is dead on this box
 
@@ -192,11 +205,22 @@ packaged:
 curl -sI https://tmog.org/downloads/TMOG-Task-Manager-Linux-x86_64.AppImage | grep -i last-modified
 ```
 
-**Stability is not established.** It ran 100+ seconds clean as a transient systemd unit, and
-separately exited on its own with status 0 during a session where a second instance was
-launched. Single-instance handoff is the likely explanation and it was not chased. Nothing
-in the Processes or Performance pages was driven, because that means clicking around a live
-desktop.
+**It exits on its own, and nothing says why.** Twice in one afternoon, from an idle window
+on the Summary page. The second time was an 18-minute transient unit that ended with no
+error line, no signal, and no core dump (`coredumpctl` is empty); systemd recorded the run
+as normal and the last thing the app logged, four and a half minutes before it went, was
+its own integrity guard firing:
+
+```
+tmog: snapshot dropped (snapshot failed the coherence check); 1 so far
+```
+
+A second instance had been launched during the first occurrence, which would explain that
+one as single-instance handoff. Nothing explains the second. Treat it as an application you
+open rather than one you leave running, until it survives a long unattended session.
+
+Nothing in the Processes or Performance pages was driven, because that means clicking around
+a live desktop.
 
 ## Gaps
 
