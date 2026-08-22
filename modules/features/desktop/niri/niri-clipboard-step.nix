@@ -20,13 +20,27 @@
 # does. Trade-off, and it is the intended one: the history stays a record of what was
 # COPIED, not of what was re-pasted.
 #
-# WALK STATE, and why there is no timer. Three files under $XDG_RUNTIME_DIR (tmpfs,
-# user-only, gone at logout): the snapshot of `cliphist list` taken when the walk began, the
-# index into it, and a hash of the clipboard as it read back after the last step. A press
-# continues the current walk when the clipboard still holds what the walk put there, and
-# starts a fresh one when it does not. That single test covers every way a walk ends -
-# copying something new, a password manager writing the clipboard, a reboot - with no
-# timeout to tune and no way to be caught mid-expiry.
+# WALK STATE. Four files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the
+# snapshot of `cliphist list` taken when the walk began, the index into it, a hash of the
+# clipboard as it read back after the last step, and the time of that step. A press
+# continues the current walk when the clipboard still holds what the walk put there, OR
+# when the last step was within CLIP_STEP_WINDOW seconds; anything else starts a fresh
+# walk.
+#
+# The window is there because "the clipboard changed, so the user copied something" is
+# FALSE on this machine, and that made the walk feel stuck in exactly the way it was built
+# to prevent. Voxtype dictates in paste mode (ai/voxtype/config.toml): every transcription
+# is written to the clipboard and pasted with a keystroke. Dictate a sentence mid-walk and
+# the clipboard has changed without a copy, so the walk reset and the next press landed on
+# one-back again, forever. Anything that writes the clipboard as a side effect does this -
+# dictation, shot-region-copy, the OCR bind, the eyedropper.
+#
+# The snapshot is frozen, so continuing across such a write is exactly right: the walk
+# stays on the list as it was when it started and never renumbers under a new head. The
+# cost is the reverse case - copy something deliberately, press within the window, and the
+# old walk continues instead of starting from the new copy. Unwind it with the forward key
+# or wait the window out. Set CLIP_STEP_WINDOW=0 in the niri session env to get the strict
+# clipboard-only rule back.
 #
 # The snapshot is what makes the walk stable rather than the live list, and it also absorbs
 # entries rotating out underneath it (max-items 750): a line whose id no longer decodes is
@@ -80,7 +94,12 @@
           snapshot="$dir/snapshot"
           indexf="$dir/index"
           hashf="$dir/hash"
+          stampf="$dir/stamp"
           notif="$dir/notif-id"
+
+          # How long a walk survives a clipboard write it did not make (see the header).
+          # 0 restores the strict rule: only an untouched clipboard continues a walk.
+          window="''${CLIP_STEP_WINDOW:-30}"
 
           # Two presses arriving together must not interleave two walks over one state
           # file. Each run is milliseconds, so the wait is invisible. The -w is a
@@ -116,8 +135,12 @@
           # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
           # normalises a trailing newline on text, so hashing the source file and hashing
           # the clipboard would disagree on any entry that ends in one.
+          # Empty on failure rather than the hash of no bytes: an unreadable or empty
+          # clipboard must not compare equal to a stored hash of the same nothing.
           clip_hash() {
-            wl-paste --no-newline 2>/dev/null | sha256sum | cut -d' ' -f1
+            local out
+            out="$(wl-paste --no-newline 2>/dev/null | sha256sum | cut -d' ' -f1)" || return 1
+            printf '%s' "$out"
           }
 
           # cliphist renders a non-text entry as `[[ binary data 25 KiB png 800x600 ]]`,
@@ -168,13 +191,29 @@
           saved=""
           if [ -f "$hashf" ]; then saved="$(<"$hashf")"; fi
 
-          # Continue the walk only while the clipboard still holds what the walk put there.
+          # Seconds since the last step, and a number even when there has never been one.
+          now="$(date +%s)"
+          age=$((window + 1))
+          if [ -f "$stampf" ]; then age=$((now - $(<"$stampf"))); fi
+
+          # A walk continues on either signal: the clipboard is untouched since the last
+          # step, or that step was recent enough that a write by something else (dictation
+          # above all) should not count as the user copying. See the header.
           walking=0
           index=1
-          if [ -n "$cur" ] && [ "$cur" = "$saved" ] && [ -s "$snapshot" ]; then
+          # The window test is guarded on window > 0 so that 0 is a real off switch and not
+          # "within the same second", which is what a bare age <= 0 would mean.
+          if [ -s "$snapshot" ] && {
+            { [ -n "$cur" ] && [ "$cur" = "$saved" ]; } ||
+              { [ "$window" -gt 0 ] && [ "$age" -le "$window" ]; }
+          }; then
             walking=1
             index="$(<"$indexf")"
           fi
+
+          # Every press is walk activity, including the ones that only toast (end of
+          # history, nothing to unwind), so a run of presses cannot age out mid-sequence.
+          printf '%s' "$now" > "$stampf"
 
           if [ "$step" = "forward" ]; then
             # Nothing to unwind: either no walk is running or it is already back at the
@@ -242,8 +281,11 @@
           printf '%s' "$target" > "$indexf"
 
           # cliphist's preview is already single-line and capped at preview-width; trim it
-          # to what the toast can show and drop any control byte that survived.
-          preview="$(printf '%s' "$line" | cut -f2- | tr -d '\000-\037' | cut -c1-48)"
+          # to what the toast can show and drop any control byte that survived. The trim is
+          # bash substring, not `cut -c`: GNU cut counts BYTES there and would halve a
+          # multi-byte character at the boundary, leaving invalid UTF-8 in the toast.
+          preview="$(printf '%s' "$line" | cut -f2- | tr -d '\000-\037')"
+          preview="''${preview:0:48}"
           if [ "$target" -le 1 ]; then
             toast "Clipboard - newest" "$preview"
           else
