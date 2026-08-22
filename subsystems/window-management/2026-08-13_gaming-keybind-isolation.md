@@ -196,8 +196,11 @@ hatch is the niri bind above, which is strictly more reliable.
 ## Decisions
 
 - **Caps stays remapped to Hyper globally, including in games.** User's call. The cost is that
-  Caps is not available as a game key and the `Hyper+1..5` screenshot binds are suppressed
-  while a game holds the grab.
+  Caps is not available as a game key. It has since become the payoff too: the
+  `Hyper+1..6` capture ladder is carried in the fullscreen bind set with
+  `allow-inhibiting=false` (`desktop/niri/fullscreen-focus/`), so screenshots, OCR and
+  recording all fire inside a game and a keyboard grab cannot take them back. Superseded:
+  this decision originally recorded the ladder as suppressed while a game holds the grab.
 - **voxtype stays at the evdev layer.** Moving it to a niri bind was considered and rejected on
   Verified (6): it would trade hold-to-talk for a press/press toggle, and would break
   `voxtype-middle-ptt` the same way. Stopping the two services while a game is focused costs

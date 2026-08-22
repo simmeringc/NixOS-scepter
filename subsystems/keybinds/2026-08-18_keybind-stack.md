@@ -139,8 +139,13 @@ One honest signal (window = its output's logical size, or `^steam_app_`), three 
 no mode flag to desync (`desktop/niri/fullscreen-focus/`):
 
 - niri swaps to the cut-down bind set: exit fullscreen, overview on **Hyper+D** (not
-  Mod+D), the three volume keys. No capture inside a game — and no Hyper+Z swallow, which
-  is the accepted gap above.
+  Mod+D), the three volume keys, and the whole **Hyper+1..6 capture ladder**. The ladder
+  was added because a game or a video is the case you most want capture for, and it does
+  not widen the set in the way the set is kept small against: Hyper is four modifiers no
+  game binds, and every capture bind is a bare `spawn` that never touches the window's
+  state, so a stray press costs a notification rather than the game. Anything added here
+  has to clear both tests. The dictation swallow still does not — that is the accepted gap
+  above.
 - `pauseUnits` stops `voxtype-ptt-watcher.service` — both watcher triggers die.
 - The audio rule mutes the unfocused. Right Ctrl keeps dictating; it needs no unit.
 

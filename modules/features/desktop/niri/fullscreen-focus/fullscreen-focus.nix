@@ -25,12 +25,11 @@
 #     no movement-cancel, and the unconsumed chord would reach the game, so a melee bind
 #     or a drag would dictate into it.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
-#     alone deliberately, but note what that does and does not buy: Caps still asserts the
-#     four modifiers inside a sealed app, and NOTHING listens for them, because the Hyper
-#     screenshot chords are niri binds and the cut-down set below does not carry them. The
-#     one Hyper chord that fires while sealed in is the Hyper+D written into that set. What
-#     leaving the rewrites alone actually protects is the layer below: Alt+arrow keeps
-#     editing text the mac way in a game's own chat box.
+#     alone deliberately, and what that buys is the Hyper layer: Caps asserts the four
+#     modifiers inside a sealed app, and the cut-down set below listens for them, so
+#     Hyper+D and the whole Hyper+1..6 capture ladder fire while sealed in. It also
+#     protects the layer below, where Alt+arrow keeps editing text the mac way in a game's
+#     own chat box.
 #
 # There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
 # window is focused, is it fullscreen, is the overview open) IS the state, so any number of
@@ -207,6 +206,38 @@
             XF86AudioRaiseVolume allow-inhibiting=false hotkey-overlay-title="Volume Up"   { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
             XF86AudioLowerVolume allow-inhibiting=false hotkey-overlay-title="Volume Down" { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
             XF86AudioMute        allow-inhibiting=false hotkey-overlay-title="Mute Audio"  { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+
+            // #"Screenshots & Capture"
+
+            // The full Hyper capture ladder from config.kdl, carried into the fullscreen set
+            // unchanged. Capturing a game or a video is the case you most want it for, and
+            // before this the whole ladder went dead exactly there: the chords fell through
+            // to the app, which is neither a capture nor a no-op.
+            //
+            // These are safe in a set that is otherwise kept small, and the two reasons are
+            // separate. Hyper is Caps expanded to Ctrl+Alt+Shift+Super
+            // (input/mac-keys.nix), which no game binds and nothing presses by accident, so
+            // they cost the app no keys. And every one is a bare `spawn`: unlike the desktop
+            // binds this set exists to strip, none of them touches the window's state, so a
+            // stray press costs a notification, never the game. That is the line for adding
+            // anything else here.
+            //
+            // allow-inhibiting=false is REQUIRED here and is the one difference from the
+            // config.kdl copies, which carry the flag's default. Sealed in, a client holding
+            // a shortcut grab (a VM, gamescope, an RDP viewer) would otherwise take the
+            // whole ladder back, and a bind set that stops working inside a grab is no
+            // better than not having it.
+            //
+            // The capture tools are desktop/niri/niri-screencapture.nix; each opens its own
+            // surface (slurp's overlay, satty's window), which takes focus off the sealed
+            // window and hands the desktop bind set back for as long as it is up. That is
+            // the existing focus rule doing its job, not a special case.
+            Mod+Ctrl+Alt+Shift+1 allow-inhibiting=false hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
+            Mod+Ctrl+Alt+Shift+2 allow-inhibiting=false hotkey-overlay-title="Screenshot: region to editor, saves no clipboard [Hyper+2]" { spawn "shot-region-edit"; }
+            Mod+Ctrl+Alt+Shift+3 allow-inhibiting=false hotkey-overlay-title="OCR region to clipboard [Hyper+3]" { spawn "shot-ocr"; }
+            Mod+Ctrl+Alt+Shift+4 allow-inhibiting=false hotkey-overlay-title="Screenshot: pick window to editor [Hyper+4]" { spawn "shot-window-edit"; }
+            Mod+Ctrl+Alt+Shift+5 allow-inhibiting=false hotkey-overlay-title="Screenshot: whole screen to editor, saves no clipboard [Hyper+5]" { spawn "shot-screen-edit"; }
+            Mod+Ctrl+Alt+Shift+6 allow-inhibiting=false hotkey-overlay-title="Screen recording: start/stop [Hyper+6]" { spawn "screenrec-toggle"; }
         }
       '';
 

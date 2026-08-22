@@ -77,14 +77,15 @@ binds {
     Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
     Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
 
-    // #"Fullscreen (only these and volume)"
+    // #"Fullscreen (only these, volume, and capture)"
 
     // While a fullscreen window is focused, fullscreen-focus swaps niri onto a cut-down
     // config and every other bind in this sheet stops firing
-    // (desktop/niri/fullscreen-focus/). These two are the way out, and there are two of
-    // them because niri can consider a window fullscreen while the app's own UI does
-    // not. Both carry allow-inhibiting=false there, so an app that grabs shortcuts still
-    // cannot take them. The volume keys survive too, unchanged from the desktop set.
+    // (desktop/niri/fullscreen-focus/). The first two are the way out, and there are two
+    // of them because niri can consider a window fullscreen while the app's own UI does
+    // not. Everything here carries allow-inhibiting=false in that config, so an app that
+    // grabs shortcuts still cannot take any of it. The volume keys survive too, unchanged
+    // from the desktop set.
     //
     // Hyper+D, not the desktop's plain Mod+D: sealed in, a bind one modifier away from a
     // movement key throws you out of the game when it fires by accident. Mod+D is
@@ -92,4 +93,16 @@ binds {
     // nothing and the chord passes through to the app.
     Mod+Shift+F          hotkey-overlay-title="Exit fullscreen. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+D hotkey-overlay-title="Overview [Hyper+D]. The exit of last resort" { spawn "true"; }
+
+    // The whole Hyper capture ladder survives as well, listed here because a sheet that
+    // shows the fullscreen section without it reads as capture being dead in a game,
+    // which is the case you most want it for. Same keys, same scripts, same behavior as
+    // the Screenshots & Capture section above; each opens a surface that takes focus, so
+    // the desktop binds come back for as long as slurp or satty is up.
+    Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="Screenshot: region to editor [Hyper+2]. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="OCR region to clipboard [Hyper+3]. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: pick window to editor [Hyper+4]. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screenshot: whole screen to editor [Hyper+5]. Works while sealed in" { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Screen recording: start/stop [Hyper+6]. Works while sealed in" { spawn "true"; }
 }
