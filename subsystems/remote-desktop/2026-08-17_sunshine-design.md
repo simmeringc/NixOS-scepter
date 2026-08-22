@@ -9,7 +9,8 @@ the mechanical first-run procedure is [`2026-08-17_pairing-runbook.md`](./2026-0
 3456x2234@120 on DP-2, the reflashed dummy plug behind an active DP-to-HDMI 2.1
 adapter, from a DisplayID timing in the plug's EDID; the 5080's HDMI port carries the
 TV. Sunshine captures it with NVENC; the 2026-08-20 Moonlight session verified point
-parity end to end at 60, and a client session at 120 fps is the one test still owed.
+parity end to end at 60, and a 120 fps client session verified the full chain the
+night of the swap (`Requested frame rate [120fps]`, no capture or encode errors).
 The dated amendments below supersede the paragraphs they follow, so read them before
 acting on anything above them. The paragraph that follows describes the
 pre-verification state this document was born in.
