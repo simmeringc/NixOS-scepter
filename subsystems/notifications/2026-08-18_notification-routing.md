@@ -18,6 +18,16 @@ which is ambient and worthless two seconds later. Quit confirmations used to rid
 pill and were moved off it by explicit preference 2026-08-18: **no toasts for quitting
 operations.**
 
+## The popup's shape
+
+The card runs Noctalia's compact density (`noctalia-notifications.nix` pins it beside
+respectExpireTimeout): 320 logical px wide instead of 440, one row of 24px icon plus a
+one-line summary, body elided at two lines. Compact has no X button and no action
+buttons, which costs nothing here — right-click and swipe dismiss the card either way,
+and every sender in this repo is `notify-send`/`gio::Notification` with no actions
+attached. A future notification that wants a clickable action is the one thing that
+would force this back to default density.
+
 ## The daemon, verified
 
 - `org.freedesktop.Notifications` is owned by noctalia-shell (checked with `busctl

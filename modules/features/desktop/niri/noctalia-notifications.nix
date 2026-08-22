@@ -1,17 +1,25 @@
-# Make Noctalia honor notification expire timeouts (respectExpireTimeout = true).
+# What the Noctalia notification popup is pinned to: its lifetime and its size.
 #
-# The notification contract (subsystems/notifications/) hangs prompts' lifetimes on the
-# `-t` expire timeout: a quit confirmation lives exactly its 2.5s double-press window, a
-# capture pick exactly its 10s timeout. Noctalia's DEFAULT is respectExpireTimeout =
-# false, which substitutes its own per-urgency durations (normal = 8s) and makes every
-# timed prompt lie about its window -- found live when the quit prompt
-# outlived the gate by 5.5s. Notifications that pass no -t are unaffected: the daemon's
-# per-urgency defaults still apply to them.
+# - respectExpireTimeout = true. The notification contract (subsystems/notifications/)
+#   hangs prompts' lifetimes on the `-t` expire timeout: a quit confirmation lives
+#   exactly its 2.5s double-press window, a capture pick exactly its 10s timeout.
+#   Noctalia's DEFAULT is false, which substitutes its own per-urgency durations
+#   (normal = 8s) and makes every timed prompt lie about its window -- found live when
+#   the quit prompt outlived the gate by 5.5s. Notifications that pass no -t are
+#   unaffected: the daemon's per-urgency defaults still apply to them.
+# - density = "compact". Narrows the card 440 -> 320 logical px and collapses it to one
+#   row: 24px icon, one-line summary, body elided at 2 lines. The trade-off is that
+#   compact drops the X button and the action buttons. Dismissal survives (right-click
+#   and swipe are on the card itself, not the full-size layout), and no notification
+#   this repo sends carries actions, so nothing here loses a reachable control.
+#
+# Both keys sit in the `notifications` subtree, so one writer owns them: a second
+# oneshot jq-rewriting the same file would race this one's temp-and-rename.
 #
 # Same jq-merge login oneshot as noctalia-nightlight.nix: idempotent,
 # atomic, merge-only, retries while Noctalia creates the file, gives up quietly.
 # Noctalia watches settings.json, so the change applies live. The repo wins on every
-# login: set this here, not in Noctalia's UI. Gated on the niri desktop; the osConfig
+# login: set these here, not in Noctalia's UI. Gated on the niri desktop; the osConfig
 # read uses an `or` default for the standalone Home Manager path.
 {
   flake.modules.homeManager.niri =
@@ -34,11 +42,17 @@
           settings="$HOME/.config/noctalia/settings.json"
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              if [ "$(jq -r '.notifications.respectExpireTimeout // false' "$settings" 2>/dev/null)" = "true" ]; then
+              if jq -e '
+                    (.notifications.respectExpireTimeout == true)
+                    and (.notifications.density == "compact")
+                  ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '.notifications.respectExpireTimeout = true' "$settings" > "$tmp" 2>/dev/null; then
+              if jq '
+                    .notifications.respectExpireTimeout = true
+                    | .notifications.density = "compact"
+                  ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
               fi
@@ -54,7 +68,7 @@
       config = lib.mkIf onNiri {
         systemd.user.services.noctalia-notifications = {
           Unit = {
-            Description = "Make Noctalia honor notification expire timeouts (niri session)";
+            Description = "Pin Noctalia notification lifetime and density (niri session)";
             PartOf = [ "noctalia-shell.service" ];
             After = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
