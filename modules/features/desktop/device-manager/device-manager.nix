@@ -186,6 +186,7 @@
               green = w.green or "0.7013";
               blue = w.blue or "0.4337";
               nightTemp = w.nightTemp or "3144";
+              outputDefaults = w.outputDefaults or { };
             };
         };
       };

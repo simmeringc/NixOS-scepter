@@ -199,3 +199,25 @@ measured set, and the provenance prose — everything kept, one click down.
 Liveness split, same as §8: the QML is live at next launch; gamma-hold, the hold
 script, and the CLI verbs ride the next rebuild, and the per-monitor buttons spawn a
 CLI that refuses them until it lands.
+
+## 10. Declared resting states, and the write that lied (2026-08-21, night)
+
+Two changes from the first real day of per-monitor use.
+
+**The bug.** `_warm_write` and `_warm_override` ended their write groups with
+`[ -n ... ] && printf`, so the group's exit status was the last test's — and a false
+test fired the `cannot write` die after a successful write. Clearing an override
+("follow the dial") always hit it: the state file lost the line, the die aborted the
+holder restart, and the glass kept the override the file no longer had. The same
+pattern broke the global dial whenever the state file had no override lines. Both
+groups now use `if`, so the die means what it says.
+
+**Declared resting states.** The operator's HDMI-A-2 rule — external panels stay
+unwarmed unless dialed by hand — was a runtime override, which is one state-file loss
+away from gone. `warmLayer.outputDefaults` (connector name → `"r g b"`) now declares
+it: the hold script applies a declared triple wherever the state file names no
+override, through the same validator as the runtime lines. A runtime override always
+wins, so the per-output dial still works; clearing it returns the connector to its
+declared state, and the button says "declared default" instead of "follow the dial"
+when that is where it goes. The collector reports `defaults` beside `overrides`, and
+the per-monitor row labels a declared value `(declared)`.

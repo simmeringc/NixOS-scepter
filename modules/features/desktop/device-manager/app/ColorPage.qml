@@ -52,6 +52,16 @@ Flickable {
     return null;
   }
 
+  // Declared resting state (module outputDefaults) for one output: what the holder
+  // applies when no runtime override names it. Same shape as an override.
+  function defFor(name) {
+    var l = page.w.defaults || [];
+    for (var i = 0; i < l.length; i++)
+      if (l[i].name === name)
+        return l[i];
+    return null;
+  }
+
   // Level along the measured curve for a green/blue pair; -1 when the pair is off the
   // curve (hand-tuned tint) and no single number describes it honestly.
   function levelOfMult(g, b) {
@@ -73,10 +83,15 @@ Flickable {
     if (page.w.engine === "night-light")
       return (page.w.temp || "?") + " K in (all outputs)";
     var o = ovrFor(name);
+    var tag = "";
+    if (o === null) {
+      o = defFor(name);
+      tag = o === null ? "" : " (declared)";
+    }
     if (o === null)
       return page.level === null ? "default (custom)" : "default " + (page.level === 0 ? "0%" : page.level + "%");
     var lv = levelOfMult(parseFloat(o.green), parseFloat(o.blue));
-    return lv === -1 ? o.red + "/" + o.green + "/" + o.blue : (lv === 0 ? "unwarmed (0%)" : lv + "%");
+    return (lv === -1 ? o.red + "/" + o.green + "/" + o.blue : (lv === 0 ? "unwarmed (0%)" : lv + "%")) + tag;
   }
 
   // One box of the pipeline diagram.
@@ -322,7 +337,11 @@ Flickable {
             id: mon
             required property var modelData
             readonly property var ovr: page.ovrFor(modelData.name)
-            readonly property int monLevel: ovr === null ? -2 : page.levelOfMult(parseFloat(ovr.green), parseFloat(ovr.blue))
+            readonly property var dflt: page.defFor(modelData.name)
+            // What the holder actually applies here: runtime override first, declared
+            // resting state second, null when the output follows the global dial.
+            readonly property var eff: ovr !== null ? ovr : dflt
+            readonly property int monLevel: eff === null ? -2 : page.levelOfMult(parseFloat(eff.green), parseFloat(eff.blue))
             spacing: Theme.pad
             width: parent.width
 
@@ -334,10 +353,11 @@ Flickable {
               anchors.verticalCenter: parent.verticalCenter
             }
             Text {
-              text: mon.ovr === null ? "follows the dial"
-                    : mon.monLevel === -1 ? (mon.ovr.red + "/" + mon.ovr.green + "/" + mon.ovr.blue + " (custom)")
-                    : mon.monLevel === 0 ? "unwarmed (0%)" : mon.monLevel + "%"
-              color: mon.ovr === null ? Theme.subtext : Theme.text
+              text: mon.eff === null ? "follows the dial"
+                    : (mon.monLevel === -1 ? (mon.eff.red + "/" + mon.eff.green + "/" + mon.eff.blue + " (custom)")
+                       : mon.monLevel === 0 ? "unwarmed (0%)" : mon.monLevel + "%")
+                      + (mon.ovr === null ? " (declared)" : "")
+              color: mon.eff === null ? Theme.subtext : Theme.text
               font.pointSize: Theme.fontM
               font.family: "monospace"
               anchors.verticalCenter: parent.verticalCenter
@@ -349,7 +369,7 @@ Flickable {
                 model: [-10, 10]
                 delegate: AButton {
                   required property var modelData
-                  readonly property int base: mon.ovr === null
+                  readonly property int base: mon.eff === null
                     ? (page.level === null || page.level < 0 ? 100 : page.level)
                     : (mon.monLevel < 0 ? 100 : mon.monLevel)
                   readonly property int target: Math.max(0, Math.min(125, base + modelData))
@@ -367,7 +387,9 @@ Flickable {
               }
               AButton {
                 visible: mon.ovr !== null
-                label: "follow the dial"
+                // With a declared resting state, clearing the override lands there,
+                // not on the dial - say where the button actually goes.
+                label: mon.dflt === null ? "follow the dial" : "declared default"
                 enabled_: page.w.moduleEnabled === true
                 disabledReason: "The warm-layer module is not in the running system."
                 onClicked: Store.warmthResetFor(mon.modelData.name)

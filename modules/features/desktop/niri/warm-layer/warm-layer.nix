@@ -38,6 +38,12 @@
 # gamma-hold engine, are preserved across engine switches, and a malformed one is
 # dropped with a warning rather than taking the login down.
 #
+# A connector named in `outputDefaults` below has a DECLARED resting state: when the
+# state file carries no override line for it, it holds the declared multipliers
+# instead of following the global default. A runtime override always wins, so the
+# per-output dial still works on these outputs; "follow the dial" returns them to
+# the declared state, not to the global warmth.
+#
 # device-manager writes it and switches engines; the two login units below read it and
 # reproduce whatever it says. So a relogin no longer resets the white, which is what
 # the lived-white doc had to warn about.
@@ -82,6 +88,23 @@
             closest one axis gets to the lived white.
           '';
         };
+
+        outputDefaults = lib.mkOption {
+          type = lib.types.attrsOf (
+            lib.types.strMatching "[0-9]+(\\.[0-9]+)? [0-9]+(\\.[0-9]+)? [0-9]+(\\.[0-9]+)?"
+          );
+          default = { };
+          example = {
+            "HDMI-A-2" = "1.0 1.0 1.0";
+          };
+          description = ''
+            Declared per-output resting multipliers, `"<r> <g> <b>"` by connector name.
+            A connector listed here holds these values whenever the state file has no
+            override line for it, instead of following the global default above. Runtime
+            overrides (device-manager warmth-* --output) always win; "follow the dial"
+            returns the connector here.
+          '';
+        };
       };
     };
 
@@ -96,6 +119,12 @@
       # `or` defaults for the standalone Home Manager path, like the other niri modules.
       cfg = osConfig.my.desktop.niri.warmLayer or { };
       enabled = cfg.enable or false;
+
+      # Declared per-output defaults, rendered as state-file-shaped lines so the hold
+      # script pushes them through the same validator as runtime override lines.
+      declaredDefaults = lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (n: v: "${n} ${v}") (cfg.outputDefaults or { })
+      );
 
       # gamma-hold: a zwlr_gamma_control_manager_v1 client that holds per-channel
       # multipliers on every output and reverts them by exiting. Written for the
@@ -191,26 +220,46 @@
             parsed="$fallback"
           fi
 
+          # One validator for every override-shaped line, state-file and declared
+          # alike: `<output> <r> <g> <b>`, multipliers in [0.05, 1.0], rendered as
+          # the NAME:r:g:b argument gamma-hold takes.
+          validate_ovr() {
+            awk -v s="$1" 'BEGIN {
+              n = split(s, a, /[ \t]+/)
+              if (n != 4) exit 1
+              if (a[1] !~ /^[A-Za-z0-9-]+$/) exit 1
+              for (i = 2; i <= 4; i++) {
+                if (a[i] !~ /^[0-9]+(\.[0-9]+)?$/) exit 1
+                if (a[i] + 0 > 1.0) a[i] = 1.0
+                if (a[i] + 0 < 0.05) exit 1
+              }
+              printf "%s:%s:%s:%s", a[1], a[2], a[3], a[4]
+            }'
+          }
+
           # Per-output override lines (2+): validated like the default, one bad line is
           # dropped rather than fatal - an override must never cost the whole layer.
           args=()
           if [ -r "$state" ]; then
             while IFS= read -r line; do
               [ -n "$line" ] || continue
-              ovr="$(awk -v s="$line" 'BEGIN {
-                n = split(s, a, /[ \t]+/)
-                if (n != 4) exit 1
-                if (a[1] !~ /^[A-Za-z0-9-]+$/) exit 1
-                for (i = 2; i <= 4; i++) {
-                  if (a[i] !~ /^[0-9]+(\.[0-9]+)?$/) exit 1
-                  if (a[i] + 0 > 1.0) a[i] = 1.0
-                  if (a[i] + 0 < 0.05) exit 1
-                }
-                printf "%s:%s:%s:%s", a[1], a[2], a[3], a[4]
-              }')" || { echo "warm-layer: ignoring bad override line: $line" >&2; continue; }
+              ovr="$(validate_ovr "$line")" ||
+                { echo "warm-layer: ignoring bad override line: $line" >&2; continue; }
               args+=("$ovr")
             done < <(tail -n +2 "$state" | tr -d '\r')
           fi
+
+          # Declared resting states (outputDefaults): applied only to connectors the
+          # state file does not already override - the runtime dial always wins.
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            for a in "''${args[@]}"; do
+              case "$a" in "''${line%% *}":*) continue 2 ;; esac
+            done
+            ovr="$(validate_ovr "$line")" ||
+              { echo "warm-layer: ignoring bad declared default: $line" >&2; continue; }
+            args+=("$ovr")
+          done <<<"${declaredDefaults}"
 
           read -r r g b <<<"$parsed"
           exec gamma-hold "$r" "$g" "$b" "''${args[@]}"

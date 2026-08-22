@@ -344,7 +344,7 @@ collect_warmth() {
     [ -n "$state" ] || state="absent"
   fi
   ref="$(cfg_raw warmLayer \
-    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144"}')"
+    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144","outputDefaults":{}}')"
 
   # No `jq -e .` validation on either of these, unlike the hand-built JSON elsewhere in
   # this file: both are jq's own output, so they are valid by construction, and the `||`
@@ -406,6 +406,12 @@ collect_warmth() {
        unmanaged: ($holding and ($unit.ActiveState // "") != "active"),
        multipliers: {red: ($m[0] // null), green: ($m[1] // null), blue: ($m[2] // null)},
        overrides: $ov,
+       # Declared resting states (module outputDefaults), same shape as overrides.
+       # The hold script applies these only where no override line names the
+       # connector, and the app labels them as declared rather than dialed.
+       defaults: (($ref.outputDefaults // {}) | to_entries
+                  | map((.value | split(" ")) as $p
+                        | {name: .key, red: $p[0], green: $p[1], blue: $p[2]})),
        atReference: ($multstr == $refmult),
        reference: {red: $ref.red, green: $ref.green, blue: $ref.blue,
                    nightTemp: $ref.nightTemp},
@@ -891,7 +897,7 @@ _warm_check_output() {
 
 _warm_ref() {
   cfg_raw warmLayer \
-    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144"}'
+    '{"enabled":false,"red":"1.0000","green":"0.7013","blue":"0.4337","nightTemp":"3144","outputDefaults":{}}'
 }
 
 # Set Noctalia's night light, live. A merge, never a rewrite: settings.json is Noctalia's

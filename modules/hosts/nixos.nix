@@ -267,6 +267,10 @@
         # desktop/niri/warm-layer/ and subsystems/color-management/2026-08-21_lived-white-match.md.
         my.desktop.niri.warmLayer.enable = true;
 
+        # External HDMI panels rest unwarmed: the lived white was measured for the LG,
+        # and a guest panel should show the calibrated base until dialed by hand.
+        my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
+
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
         # plugin). See desktop/niri/noctalia-lane-rename/.
