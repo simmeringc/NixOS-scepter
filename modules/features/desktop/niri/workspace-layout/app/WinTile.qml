@@ -12,8 +12,6 @@ Rectangle {
 
   property var win: ({})
   property bool parked: false
-  // The shell's overlay, threaded down for the drag ghost.
-  property Item overlay: null
 
   readonly property string app: {
     var a = (win && win.app) ? String(win.app) : "?";
@@ -83,6 +81,38 @@ Rectangle {
     color: Theme.accent
   }
 
+  // The drag affordance, revealed on hover: the same grip glyph every draggable
+  // in this app carries, so one visual means one thing. The whole tile is still
+  // the handle (the smallest tiles have no room for a grip target); this only
+  // says so.
+  Column {
+    visible: hover.containsMouse || hover.drag.active
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    anchors.margins: 5
+    spacing: 2
+    opacity: 0.6
+
+    Repeater {
+      model: 2
+
+      delegate: Row {
+        spacing: 2
+
+        Repeater {
+          model: 2
+
+          delegate: Rectangle {
+            width: 2.5
+            height: 2.5
+            radius: 1.25
+            color: Theme.subtext
+          }
+        }
+      }
+    }
+  }
+
   Item {
     id: proxy
     width: 1
@@ -124,8 +154,8 @@ Rectangle {
     }
 
     onPositionChanged: mouse => {
-      if (drag.active && root.overlay !== null) {
-        const p = root.mapToItem(root.overlay, mouse.x, mouse.y);
+      if (drag.active && DragController.overlayItem !== null) {
+        const p = root.mapToItem(DragController.overlayItem, mouse.x, mouse.y);
         DragController.x = p.x;
         DragController.y = p.y;
       }

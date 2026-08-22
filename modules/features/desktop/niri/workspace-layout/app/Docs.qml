@@ -23,17 +23,17 @@ Singleton {
   readonly property var topics: ({
       "app": {
         title: "What this window shows",
-        body: "A live picture of how your windows are arranged, and the controls to rearrange it: drag desktops to reorder them, drag workspaces between desktops, drag windows between workspaces, and save or restore whole arrangements.\n\nIt is a view, not a second source of truth. Everything here comes from asking niri directly, and every change goes through the same machinery a keybind would use. The same information is available in a terminal with `wslayout show`, and every action here has a wslayout command.\n\nIt updates itself as you move windows around, so you can leave it open and watch."
+        body: "A live picture of how your windows are arranged, and the controls to rearrange it. The sidebar lists your desktops — one page each, so nothing is one long scroll — plus the saved layouts. Drag things by their grips; drop them on gaps, on workspaces, or straight onto a desktop in the sidebar.\n\nIt is a view, not a second source of truth. Everything here comes from asking niri directly, and every change goes through the same machinery a keybind would use. The same information is available in a terminal with `wslayout show`, and every action here has a wslayout command.\n\nIt updates itself as you move windows around, and the shown page follows the desktop you are on until you pick one by hand."
       },
 
       "desktop": {
         title: "Desktops",
-        body: "A desktop is a group of workspaces, the way Spaces work on a Mac. Only one desktop is on screen at a time; the rest are parked off-screen until you switch to one.\n\nThis is not a niri feature. It comes from the desktops plugin in the bar, which is why desktops have names and numbers of their own, separate from workspace numbers.\n\nWritten as \"index - name\", like everything else here. The index leads because it is the number you press to get there, and it is always true: reordering desktops renumbers them so position and number never disagree.\n\nClick a desktop's name to switch to it. Double-click to rename it; you type the name, the index stays in front. Drag the grip at the left of its header to reorder."
+        body: "A desktop is a group of workspaces, the way Spaces work on a Mac. Only one desktop is on screen at a time; the rest are parked off-screen until you switch to one.\n\nThis is not a niri feature. It comes from the desktops plugin in the bar, which is why desktops have names and numbers of their own, separate from workspace numbers.\n\nWritten as \"index - name\", like everything else here. The index leads because it is the number you press to get there, and it is always true: reordering desktops renumbers them so position and number never disagree.\n\nTwo different acts, kept apart on purpose: clicking a desktop in the sidebar shows its page here, and the Switch button on that page moves your actual screen there. The gold dot in the sidebar marks the desktop that is on screen right now. Double-click the page's name to rename; drag the sidebar grip to reorder."
       },
 
       "drag": {
         title: "Rearranging by drag",
-        body: "Three levels, one gesture.\n\nDrag a desktop's grip up or down to reorder desktops. The numbering follows the move: whatever lands in position one becomes desktop 1, and the keyboard shortcuts follow, because the number IS the position.\n\nDrag a workspace by its grip to reorder it within its desktop, or drop it on another desktop to move it there, windows and all. Moving an empty workspace keeps it: a deliberate drag is treated as intent, so it will not evaporate before you fill it.\n\nDrag a window tile onto any workspace to move that window, onto \"new workspace\" to give it a fresh one here, or onto another desktop to send it there. Column order inside a workspace stays niri's business: arrange that with the window keys, where you can see it happen.\n\nEverything applies live. If the plugin is mid-switch it answers \"busy\" and the window retries; a refusal is reported in the bar above, never swallowed."
+        body: "Three levels, one gesture: the grip. Anything with a grip drags; window tiles show theirs when you hover.\n\nDrag a desktop's grip in the sidebar to reorder desktops. The numbering follows the move: whatever lands in position one becomes desktop 1, and the keyboard shortcuts follow, because the number IS the position.\n\nDrag a workspace by its grip to reorder it within its desktop, drop it on a desktop in the sidebar to move it there — windows and all — or drop it on another desktop's page. Moving an empty workspace keeps it: a deliberate drag is treated as intent, so it will not evaporate before you fill it.\n\nDrag a window tile onto any workspace, onto \"new workspace\" on the on-screen desktop's page, or onto a desktop in the sidebar. Column order inside a workspace stays niri's business: arrange that with the window keys, where you can see it happen.\n\nEverything applies live. If the plugin is mid-switch it answers \"busy\" and the window retries; a refusal is reported in the error bar, never swallowed."
       },
 
       "workspace": {
@@ -68,7 +68,7 @@ Singleton {
 
       "focus": {
         title: "The highlighted window",
-        body: "The window with the accent outline is the one that currently has focus, and the workspace outlined the same way is the one you are on.\n\nClick any window here to jump to it. Click a workspace name to switch to that workspace. Click a desktop name to switch to that desktop."
+        body: "The window with the accent outline is the one that currently has focus, and the workspace outlined the same way is the one you are on.\n\nClick any window here to jump to it. Click a workspace name to switch to that workspace. Switching desktops is the button on the desktop's page — sidebar clicks only change what this window shows."
       },
 
       "health": {

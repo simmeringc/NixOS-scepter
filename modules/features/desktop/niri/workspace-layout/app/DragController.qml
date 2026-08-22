@@ -20,6 +20,9 @@ Singleton {
   property string kind: "" // "desktop" | "lane" | "window"
   property var payload: null
   property string label: ""
+  // The shell's ghost layer, set once at startup; draggables map their pointer
+  // into it rather than threading an overlay reference through every component.
+  property Item overlayItem: null
   // Ghost position, in the overlay's coordinates; the draggable updates it.
   property real x: 0
   property real y: 0

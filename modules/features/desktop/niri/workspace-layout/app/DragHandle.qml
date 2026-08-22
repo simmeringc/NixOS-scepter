@@ -15,8 +15,6 @@ Item {
   property var payload: null
   property string dragLabel: ""
   property bool enabled_: true
-  // The item the ghost coordinates map into (the shell's overlay).
-  property Item overlay: null
 
   implicitWidth: 14
   implicitHeight: 18
@@ -87,8 +85,8 @@ Item {
     }
 
     onPositionChanged: mouse => {
-      if (drag.active && root.overlay !== null) {
-        const p = root.mapToItem(root.overlay, mouse.x, mouse.y);
+      if (drag.active && DragController.overlayItem !== null) {
+        const p = root.mapToItem(DragController.overlayItem, mouse.x, mouse.y);
         DragController.x = p.x;
         DragController.y = p.y;
       }

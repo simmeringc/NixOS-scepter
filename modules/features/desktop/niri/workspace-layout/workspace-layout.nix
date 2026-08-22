@@ -44,7 +44,8 @@
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
 #   - app/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
-#     the full map, proportionally drawn and directly rearrangeable, plus preset
+#     a suite-shaped sidebar of desktops — one page each, entries are drop targets —
+#     with proportionally drawn, directly rearrangeable strips, plus preset
 #     management with previews.
 #   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
 #     (desktops, lanes, windows, parked lanes) in its tooltip.

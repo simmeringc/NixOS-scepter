@@ -1,19 +1,19 @@
-// The workspace layout manager. One surface: the live topography on the left —
-// desktops as rows, workspaces as proportional strips, windows as tiles, all of it
-// draggable — and the saved-layouts rail on the right, so the map visibly reacts
-// while a layout restores. Suite chrome throughout (header health dot, error bar,
-// keyboard contract); the single-surface shape is the style guide's own call for
-// this app ("a sidebar listing one page is furniture").
+// The workspace layout manager, in the suite shape: sidebar of pages on the left,
+// one page on the right, modal layer above both. The sidebar's pages are DYNAMIC —
+// one entry per desktop, plus the saved layouts and, when any exist, the loose
+// workspaces — so the map is never one long scroll: each desktop is its own page,
+// and cross-desktop drags land on the sidebar entries themselves.
 //
-// Everything it shows comes from `wslayout show --json` and everything it does
-// leaves through the wslayout CLI or the desktops plugin's IPC (Store.qml), so the
-// window is a view and never a second source of truth.
+// Selection follows the session: when the active desktop changes (a chord, a
+// switch from this window), the shown page snaps to it; picking a page by hand
+// holds until the next external switch. The gold dot on an entry is "on screen",
+// which is a different fact from "selected here".
 //
-// Launch with `wslayout gui` (idempotent: raises an open window rather than
-// starting a second) or the desktop entry. QML edits go live on next launch, no
-// rebuild: the config dir is an out-of-store symlink into ~/nixos.
+// Everything shown comes from `wslayout show --json` and every action leaves
+// through the wslayout CLI or the desktops plugin's IPC (Store.qml): the window is
+// a view, never a second source of truth. Launch with `wslayout gui` (idempotent)
+// or the desktop entry; QML edits go live on next launch, no rebuild.
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import qs
 
@@ -27,13 +27,67 @@ ShellRoot {
     minimumSize.height: 600
     color: Theme.bgDeep
 
-    // Closing the window ends the process. Quickshell does NOT do this for you: the
-    // instance keeps running with no window, and `wslayout gui` asks that same
+    // Closing the window ends the process. Quickshell does NOT do this for you:
+    // the instance keeps running with no window, and `wslayout gui` asks that
     // registry whether an app is open, so it would report "already running" and
-    // raise nothing. The signal is `closed`, not a visibility change, and it is
-    // Qt.quit(): QuickshellGlobal has no quit method in 0.3.0 and the call fails
-    // silently in a signal handler.
+    // raise nothing. The signal is `closed`; Qt.quit(), because QuickshellGlobal
+    // has no quit method in 0.3.0 and the call fails silently in a handler.
     onClosed: Qt.quit()
+
+    // The page roster, in sidebar order. Desktops lead; loose only exists while
+    // niri holds workspaces outside the desktop system; layouts is always last.
+    readonly property var pageKeys: {
+      var keys = [];
+      for (var i = 0; i < Store.desktops.length; i++)
+        keys.push("desktop:" + Store.desktops[i].label);
+      if (Store.loose.length > 0)
+        keys.push("loose");
+      keys.push("layouts");
+      return keys;
+    }
+
+    function stepPage(delta) {
+      const keys = pageKeys;
+      var ix = keys.indexOf(Nav.current);
+      if (ix === -1)
+        ix = 0;
+      ix = ((ix + delta) % keys.length + keys.length) % keys.length;
+      Nav.current = keys[ix];
+    }
+
+    // Follow the session's active desktop; hand-picked pages hold until the next
+    // external switch. Also the validity net: a page whose desktop vanished, or a
+    // loose page with nothing loose, falls back to the active desktop.
+    property string lastActive: ""
+
+    Connections {
+      target: Store
+
+      function onModelChanged() {
+        const act = Store.model && Store.model.activeDesktop ? String(Store.model.activeDesktop) : "";
+        if (act !== "" && act !== win.lastActive) {
+          win.lastActive = act;
+          Nav.current = "desktop:" + act;
+          return;
+        }
+        if (Nav.current === "" && act !== "") {
+          Nav.current = "desktop:" + act;
+          return;
+        }
+        if (Nav.current.indexOf("desktop:") === 0) {
+          const l = Nav.current.slice(8);
+          var found = false;
+          for (var i = 0; i < Store.desktops.length; i++) {
+            if (String(Store.desktops[i].label) === l)
+              found = true;
+          }
+          if (!found)
+            Nav.current = act !== "" ? "desktop:" + act : "layouts";
+        } else if (Nav.current === "loose" && Store.loose.length === 0) {
+          Nav.current = act !== "" ? "desktop:" + act : "layouts";
+        }
+      }
+    }
 
     Item {
       id: keys
@@ -60,264 +114,263 @@ ShellRoot {
           Store.refresh();
           Store.refreshPresets();
           event.accepted = true;
+        } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
+          win.stepPage(1);
+          event.accepted = true;
+        } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
+          win.stepPage(-1);
+          event.accepted = true;
         } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-          // The map-first reading of the suite's digit row: digits address
-          // desktops here (there are no pages), mirroring the global chords.
+          // Digits jump to page N, the suite contract — here that is the Nth
+          // desktop's page. Switching the SESSION stays an explicit act on the
+          // page, so a browse can never yank the screen.
           const n = event.key - Qt.Key_0;
           if (n <= Store.desktops.length) {
-            Store.switchToDesktop(n);
+            Nav.current = "desktop:" + Store.desktops[n - 1].label;
             event.accepted = true;
           }
         }
       }
 
-      Column {
+      Row {
         anchors.fill: parent
-        spacing: 0
 
-        // ---- header ---------------------------------------------------------
+        // ---- sidebar ---------------------------------------------------------
         Rectangle {
-          width: parent.width
-          height: 52
+          id: sidebar
+          width: 210
+          height: parent.height
           color: Theme.bgDeep
 
-          Row {
+          Column {
+            id: sidebarTop
             anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Theme.pad
-            spacing: Theme.pad
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.padS
+            spacing: 3
 
-            Text {
-              text: "Workspace Layout"
-              color: Theme.text
-              font.pointSize: Theme.fontXL
-              font.bold: true
-              anchors.verticalCenter: parent.verticalCenter
-            }
+            Row {
+              spacing: Theme.padS
+              leftPadding: 4
+              topPadding: 4
 
-            StatusDot {
-              state_: Store.worst()
-              anchors.verticalCenter: parent.verticalCenter
+              Text {
+                // fontM, not the page-title size: the name plus its two dots must
+                // fit the 210px rail, and the pane title already carries the big
+                // type.
+                text: "Workspace Layout"
+                color: Theme.text
+                font.pointSize: Theme.fontM
+                font.bold: true
+                anchors.verticalCenter: parent.verticalCenter
+              }
 
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Modals.info("health")
+              StatusDot {
+                state_: Store.worst()
+                anchors.verticalCenter: parent.verticalCenter
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: Modals.info("health")
+                }
+              }
+
+              InfoDot {
+                topic: "app"
+                size: 13
+                anchors.verticalCenter: parent.verticalCenter
               }
             }
 
-            InfoDot {
-              topic: "app"
-              size: 16
-              anchors.verticalCenter: parent.verticalCenter
-            }
-
             Text {
-              // Widest container first, narrowing left to right: desktops hold
-              // workspaces hold windows. Same order and wording as the footer of
-              // `wslayout show`, so the two readouts of one machine agree.
+              // Same order and wording as the footer of `wslayout show`.
+              leftPadding: 4
+              width: parent.width
               text: {
                 var s = Store.stats;
                 var d = s.desktops || 0;
                 return d + (d === 1 ? " desktop · " : " desktops · ")
-                  + s.lanes + (s.lanes === 1 ? " workspace · " : " workspaces · ")
+                  + s.lanes + (s.lanes === 1 ? " workspace" : " workspaces") + "\n"
                   + s.windows + (s.windows === 1 ? " window" : " windows")
                   + (s.parked > 0 ? " · " + s.parked + " off-screen" : "");
               }
               color: Theme.subtext
-              font.pointSize: Theme.fontM
-              anchors.verticalCenter: parent.verticalCenter
-            }
-          }
-
-          Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: Theme.pad
-            spacing: Theme.padS
-
-            Text {
-              text: Store.busy ? "working…" : Store.notice
-              color: Store.busy ? Theme.accent : Theme.subtext
               font.pointSize: Theme.fontS
-              anchors.verticalCenter: parent.verticalCenter
-              elide: Text.ElideRight
-              width: Math.min(implicitWidth, 300)
             }
 
-            Text {
-              text: Store.health("stream") === "ok" ? "live" : "polling"
-              color: Store.health("stream") === "ok" ? Theme.good : Theme.warn
-              font.pointSize: Theme.fontS
-              anchors.verticalCenter: parent.verticalCenter
+            Item {
+              width: 1
+              height: Theme.padS
             }
 
-            AButton {
-              label: "Refresh"
-              anchors.verticalCenter: parent.verticalCenter
-              onClicked: {
-                Store.refresh();
-                Store.refreshPresets();
-              }
+            DeskGap {
+              gapIndex: 1
+              width: sidebarTop.width
             }
-          }
-        }
 
-        // ---- error bar ------------------------------------------------------
-        Rectangle {
-          width: parent.width
-          height: visible ? errText.implicitHeight + Theme.padS * 2 : 0
-          visible: Store.lastError !== ""
-          color: Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.14)
+            Repeater {
+              model: Store.desktops
 
-          Text {
-            id: errText
-            anchors.left: parent.left
-            anchors.right: dismiss.left
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Theme.pad
-            text: Store.lastError
-            color: Theme.error
-            font.pointSize: Theme.fontS
-            wrapMode: Text.Wrap
-          }
+              delegate: Column {
+                id: entryWrap
+                required property var modelData
+                required property int index
+                width: sidebarTop.width
+                spacing: 3
 
-          Text {
-            id: dismiss
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: "dismiss"
-            color: Theme.subtext
-            font.pointSize: Theme.fontS
-
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: Store.lastError = ""
-            }
-          }
-        }
-
-        // ---- body -----------------------------------------------------------
-        Row {
-          width: parent.width
-          height: parent.height - 52 - (Store.lastError !== "" ? errText.implicitHeight + Theme.padS * 2 : 0)
-          spacing: 0
-
-          // The live map. Width comes from the ScrollView's own availableWidth
-          // (the viewport minus whatever the scrollbar is taking) rather than from
-          // walking up parents: ScrollView inserts a Flickable between itself and
-          // its content, so `parent.parent` is not the row.
-          Rectangle {
-            width: parent.width - 300
-            height: parent.height
-            color: Theme.bg
-            topRightRadius: Theme.radius
-
-            ScrollView {
-              id: mapScroll
-              anchors.fill: parent
-              contentWidth: availableWidth
-              clip: true
-
-              // Divide the height between the strips rather than fixing it. Each
-              // strip also costs a header row and margins, and each desktop costs
-              // a heading plus its drop zones, so those come off the top before
-              // dividing. Floored at 110 so a session with many workspaces scrolls
-              // instead of collapsing to slivers, and capped at 420 so two
-              // workspaces on a tall screen do not become billboards.
-              readonly property int stripHeight: {
-                var n = Math.max(1, Store.laneCount);
-                var overhead = n * 56 + Store.desktops.length * 76 + Theme.pad * 2;
-                return Math.max(110, Math.min(420, (height - overhead) / n));
-              }
-
-              Column {
-                id: mapCol
-                width: mapScroll.availableWidth - Theme.pad * 2
-                x: Theme.pad
-                y: Theme.pad
-                spacing: 2
-
-                Text {
-                  visible: !Store.ready
-                  text: "reading layout…"
-                  color: Theme.subtext
-                  font.pointSize: Theme.fontM
-                }
-
-                Repeater {
-                  model: Store.desktops
-
-                  delegate: Column {
-                    id: deskWrap
-                    required property var modelData
-                    required property int index
-                    width: mapCol.width
-                    spacing: 2
-
-                    DeskGap {
-                      gapIndex: deskWrap.index + 1
-                      width: mapCol.width
-                    }
-
-                    DeskRow {
-                      desk: deskWrap.modelData
-                      width: mapCol.width
-                      firstRow: deskWrap.index === 0
-                      stripHeight: mapScroll.stripHeight
-                      overlay: ghostLayer
-                    }
-                  }
+                DeskEntry {
+                  desk: entryWrap.modelData
+                  width: entryWrap.width
                 }
 
                 DeskGap {
-                  gapIndex: Store.desktops.length + 1
-                  width: mapCol.width
-                  visible: Store.desktops.length > 0
-                }
-
-                // Workspaces belonging to no desktop. Only rendered when there are
-                // some, so the heading never sits above nothing. Their strips drag
-                // (dropping one on a desktop adopts it) but nothing drops here.
-                Row {
-                  visible: Store.loose.length > 0
-                  spacing: Theme.padS
-
-                  Text {
-                    text: "Not in a desktop"
-                    color: Theme.text
-                    font.pointSize: Theme.fontL
-                    font.bold: true
-                    anchors.verticalCenter: parent.verticalCenter
-                  }
-
-                  InfoDot {
-                    topic: "desktop"
-                    anchors.verticalCenter: parent.verticalCenter
-                  }
-                }
-
-                Repeater {
-                  model: Store.loose
-
-                  delegate: LaneMap {
-                    required property var modelData
-                    lane: modelData
-                    desktopLabel: ""
-                    width: mapCol.width
-                    stripHeight: mapScroll.stripHeight
-                    overlay: ghostLayer
-                  }
+                  gapIndex: entryWrap.index + 2
+                  width: entryWrap.width
                 }
               }
             }
+
+            NavRow {
+              visible: Store.loose.length > 0
+              label: "Not in a desktop"
+              pageKey: "loose"
+              width: sidebarTop.width
+            }
+
+            Item {
+              width: 1
+              height: Theme.padS
+            }
+
+            Rectangle {
+              width: sidebarTop.width
+              height: 1
+              color: Theme.outline
+              opacity: 0.5
+            }
+
+            Item {
+              width: 1
+              height: Theme.padS
+            }
+
+            NavRow {
+              label: "Layouts"
+              pageKey: "layouts"
+              width: sidebarTop.width
+            }
           }
 
-          Rail {
-            width: 300
-            height: parent.height
+          // The liveness footer, the suite shape: how fresh the picture is, then
+          // the keys. No Refresh button — refresh is event-driven, and a control
+          // that big for a fallback path read as a primary action.
+          Column {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Theme.pad
+            spacing: 3
+
+            Text {
+              width: parent.width
+              visible: Store.busy || Store.notice !== ""
+              text: Store.busy ? "working…" : Store.notice
+              color: Store.busy ? Theme.accent : Theme.subtext
+              font.pointSize: Theme.fontS
+              elide: Text.ElideRight
+            }
+
+            Row {
+              spacing: 6
+
+              Rectangle {
+                width: 7
+                height: 7
+                radius: 3.5
+                color: Store.health("stream") === "ok" ? Theme.good : Theme.warn
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              Text {
+                text: Store.health("stream") === "ok" ? "live" : "polling — up to 10s behind"
+                color: Theme.subtext
+                font.pointSize: Theme.fontS
+                anchors.verticalCenter: parent.verticalCenter
+              }
+            }
+
+            Text {
+              text: "1-9 pages · j/k step · Ctrl+R refresh · Esc close"
+              color: Theme.disabledText
+              font.pointSize: Theme.fontS - 1
+              width: parent.width
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+
+        // ---- content ---------------------------------------------------------
+        Rectangle {
+          width: parent.width - sidebar.width
+          height: parent.height
+          color: Theme.bg
+          topLeftRadius: Theme.radius
+
+          Column {
+            anchors.fill: parent
+            anchors.margins: Theme.pad
+            spacing: Theme.padS
+
+            Rectangle {
+              id: errBar
+              width: parent.width
+              height: visible ? errText.implicitHeight + Theme.padS * 2 : 0
+              visible: Store.lastError !== ""
+              radius: Theme.radius - 4
+              color: Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.14)
+
+              Text {
+                id: errText
+                anchors.left: parent.left
+                anchors.right: dismiss.left
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Theme.padS
+                text: Store.lastError
+                color: Theme.error
+                font.pointSize: Theme.fontS
+                wrapMode: Text.Wrap
+              }
+
+              Text {
+                id: dismiss
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.padS
+                anchors.verticalCenter: parent.verticalCenter
+                text: "dismiss"
+                color: Theme.subtext
+                font.pointSize: Theme.fontS
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: Store.lastError = ""
+                }
+              }
+            }
+
+            Loader {
+              id: pageLoader
+              width: parent.width
+              height: parent.height - (errBar.visible ? errBar.height + Theme.padS : 0)
+              source: Nav.current === "layouts" ? "LayoutsPage.qml" : (Nav.current === "loose" ? "LoosePage.qml" : "DesktopPage.qml")
+
+              onStatusChanged: {
+                if (status === Loader.Error)
+                  Store.lastError = "page failed to load: " + source;
+              }
+            }
           }
         }
       }
@@ -330,8 +383,8 @@ ShellRoot {
     }
 
     // The drag ghost: a small pill following the pointer with the name of what is
-    // being carried. Above the modal layer is deliberate — a drag cannot start
-    // while a modal is open, so the only time both exist is never.
+    // being carried. A drag cannot start while a modal is open, so the layers
+    // never actually stack.
     Item {
       id: ghostLayer
       anchors.fill: parent
@@ -360,5 +413,49 @@ ShellRoot {
       }
     }
 
+    Component.onCompleted: DragController.overlayItem = ghostLayer
+  }
+
+  // A plain page entry (loose, layouts): same selection language as the desktop
+  // entries — accent edge bar and selection fill — minus their grip and drops.
+  component NavRow: Rectangle {
+    id: navRow
+    property string label: ""
+    property string pageKey: ""
+    readonly property bool selected: Nav.current === pageKey
+
+    height: 30
+    radius: Theme.radius - 4
+    color: selected ? Theme.selection : (navMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
+
+    Rectangle {
+      visible: navRow.selected
+      anchors.left: parent.left
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.topMargin: 5
+      anchors.bottomMargin: 5
+      width: 3
+      radius: 1.5
+      color: Theme.accent
+    }
+
+    Text {
+      anchors.left: parent.left
+      anchors.leftMargin: 10
+      anchors.verticalCenter: parent.verticalCenter
+      text: navRow.label
+      color: navRow.selected ? Theme.text : Theme.subtext
+      font.pointSize: Theme.fontM
+      font.bold: navRow.selected
+    }
+
+    MouseArea {
+      id: navMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: Nav.current = navRow.pageKey
+    }
   }
 }

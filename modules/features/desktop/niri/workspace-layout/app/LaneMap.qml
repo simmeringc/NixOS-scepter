@@ -29,9 +29,11 @@ Rectangle {
   // Height of the strip itself; the header sits above it. Set by the page from the
   // space actually available.
   property int stripHeight: 150
-  // Set on the first workspace of the page so the column explainer appears once.
+  // Set on the first workspace of the page so the explainers appear once instead
+  // of on every strip: the column explainer inside, and the workspace/display
+  // info dots on the header. Repetition was noise pretending to be help.
   property bool showColumnHelp: false
-  property Item overlay: null
+  property bool showLaneHelp: false
 
   readonly property var columns: (lane && lane.columns) ? lane.columns : []
   readonly property var floats: (lane && lane.floats) ? lane.floats : []
@@ -96,7 +98,6 @@ Rectangle {
                     "desktop": root.desktopLabel
                   })
         dragLabel: root.lane ? String(root.lane.display || "") : ""
-        overlay: root.overlay
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -120,6 +121,7 @@ Rectangle {
       }
 
       InfoDot {
+        visible: root.showLaneHelp
         topic: "workspace"
         anchors.verticalCenter: parent.verticalCenter
       }
@@ -132,6 +134,7 @@ Rectangle {
       }
 
       InfoDot {
+        visible: root.showLaneHelp
         topic: "display"
         size: 13
         anchors.verticalCenter: parent.verticalCenter
@@ -245,7 +248,6 @@ Rectangle {
 
                   win: modelData
                   parked: root.parked
-                  overlay: root.overlay
                   width: colItem.width
                   height: Math.max(26, (colItem.height - 17 - (colItem.wins.length - 1) * 3)
                                        * ((typeof modelData.h === "number" && modelData.h > 0) ? modelData.h : 100)
@@ -272,7 +274,6 @@ Rectangle {
           required property var modelData
           win: modelData
           parked: root.parked
-          overlay: root.overlay
           width: 190
           height: 46
         }
