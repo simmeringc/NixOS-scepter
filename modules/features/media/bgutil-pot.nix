@@ -98,11 +98,18 @@
         '';
       };
 
-      # The yt-dlp side: plain Python, nothing to compile. yt-dlp scans the directory named
-      # by --plugin-dirs for a yt_dlp_plugins/ package, so hand it exactly that shape.
+      # The yt-dlp side: plain Python, nothing to compile.
+      #
+      # The nesting is the part to get right. --plugin-dirs names a directory holding
+      # plugin *packages*, not a package itself: candidate_plugin_paths() in yt_dlp's
+      # plugins.py iterates the children of what it is given and looks for yt_dlp_plugins/
+      # inside each one. Point it straight at a directory that *is* yt_dlp_plugins/ and it
+      # looks for yt_dlp_plugins/yt_dlp_plugins/, finds nothing, and reports "Plugin
+      # directories: none" with no warning that a path it was handed came up empty. So the
+      # package gets its own subdirectory and $out is the container.
       plugin = pkgs.runCommand "bgutil-ytdlp-plugin-${version}" { } ''
-        mkdir -p $out
-        cp -r ${src}/plugin/yt_dlp_plugins $out/
+        mkdir -p $out/bgutil
+        cp -r ${src}/plugin/yt_dlp_plugins $out/bgutil/
       '';
     in
     {
@@ -111,19 +118,20 @@
           # Where the plugin lives. A store path, so it changes with the pin and never
           # goes stale in the home directory.
           plugin-dirs = "${plugin}";
-          # No player_client pin here on purpose, and this is the unfinished edge of this
-          # module. Left alone, yt-dlp mints a token for web_safari but then selects
-          # android_vr streams; the token does not apply to those and the download 403s
-          # exactly as it did with no provider at all. The obvious answers were both
-          # measured and both failed: player_client=web_safari returned no usable formats
-          # at all on two different videos, and -android_vr strips the only client still
-          # offering real format URLs, leaving nothing selectable. A pin did work once
-          # early on, which is why this looked solved for a while; it stopped, and the
-          # difference tracks time rather than configuration, so the likely cause is
-          # YouTube throttling the many probe requests this took rather than any setting.
+          # Pin the client, because the token and the stream URLs have to come from the
+          # same one. Left to its own devices yt-dlp mints a token for web_safari and then
+          # picks android_vr streams, which that token does not cover, so every download
+          # 403s exactly as it did with no provider at all. mweb is the client that both
+          # accepts a bgutil token and still hands out real https URLs: it offers the whole
+          # ladder from 144p to 2160p plus the audio-only formats, so `yt`, `yt 1080`,
+          # `yt max` and `yt audio` are all served from it.
           #
-          # So this ships the provider without guessing the last step. When it is known,
-          # the fix is one extractor-args line here and nothing else changes.
+          # The alternatives were measured on the same video and none survive: web_safari
+          # and web are SABR-only and expose no usable formats, tv answers "the page needs
+          # to be reloaded", and -android_vr leaves nothing selectable. Without the token
+          # mweb keeps only format 18, the 360p muxed stream, so the server below is
+          # required for anything above 360p rather than an optimisation.
+          extractor-args = "youtube:player_client=mweb";
         };
 
         systemd.user.services.bgutil-pot = {
