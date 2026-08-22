@@ -1,12 +1,13 @@
 # 2026-08-18_notification-routing.md: one funnel for every notification
 
-_Snapshot: 2026-08-18. Status: **CONVERGED AND SHIPPED, partially verified.** Every
+_Snapshot: 2026-08-22. Status: **CONVERGED AND SHIPPED, partially verified.** Every
 user-facing event on this desktop goes through the Noctalia notification area — the
 freedesktop daemon — and nothing user-facing rides a toast except the desktop-switch name
-pill. The quit-prompt migration and the capture-flow announcements shipped today; what is
-still owed is listed under Open. Subject: `desktop/niri/niri-screencapture.nix`,
-`desktop/niri/niri-desktops/` (plugin `Main.qml` + `niri-desktops.nix`),
-`desktop/niri/niri-colorpicker/`._
+pill. The funnel now has two lifetimes rather than one: expiring, and stays-until-dismissed
+for patterns the repo names. What is still owed is listed under Open. Subject:
+`desktop/niri/niri-screencapture.nix`, `desktop/niri/niri-desktops/` (plugin `Main.qml` +
+`niri-desktops.nix`), `desktop/niri/niri-colorpicker/`,
+`desktop/niri/noctalia-sticky-notifications.nix`._
 
 ## The rule
 
@@ -62,6 +63,58 @@ that action can land, one source of truth for both:
 Outcome notices that invite nothing ("Close canceled ... kept N windows", "Saved
 shot-*.png") use flat short timeouts.
 
+## The other lifetime: notifications that wait for a hand
+
+Everything above expires. So does urgency 2: Noctalia gives critical
+`criticalUrgencyDuration` (15 s here) rather than the freedesktop "must persist", so a
+message worth acting on and one worth ignoring both leave the screen on a timer.
+
+The one escape upstream ships belongs to the SENDER. `calculateDuration()` returns -1 for
+`expireTimeout == 0`, and `updateAllProgress()` skips every card whose duration is -1, so
+`notify-send -t 0` stays until dismissed and nothing else does. That leaves the decision
+with each program, which is the wrong owner: the programs that most need to interrupt are
+the ones least likely to have asked.
+
+`noctalia-sticky-notifications.nix` moves the decision to the repo. It patches
+`calculateDuration()` with a pattern list from
+`my.desktop.niri.stickyNotifications.patterns`, tested against "appName summary body", and
+returns -1 on match. **The test runs ahead of the expire-timeout branch**, so a listed
+pattern beats the sender's own `-t` rather than losing to it. Pattern syntax is Noctalia's
+own (`/regex/`, `*glob*`, plain case-insensitive substring), so a pattern worked out in the
+rules editor means the same thing here; the module header records why the glob branch is
+reimplemented rather than copied.
+
+Dismissal is unchanged and matters more here than anywhere else, because a sticky card is
+the one card that will not leave on its own: right-click, or swipe. Compact density has no
+X button (see *The popup's shape*), and a sticky notification is the case that would force
+that trade-off to be revisited.
+
+## Thunderbird calendar alarms do not reach the funnel
+
+They are the obvious first customer for the tier above and they cannot use it yet. State
+that plainly, because the symptom looks like a broken notification rather than an absent
+one. `CalAlarmMonitor.onAlarm()` handles a DISPLAY alarm by opening
+`chrome://calendar/content/calendar-alarm-dialog.xhtml` and nothing else, gated only on
+`calendar.alarms.show`. There is no pref that routes it to `org.freedesktop.Notifications`,
+so no rule, filter or duration in Noctalia can see it. Turning `calendar.alarms.show` off
+does not redirect the alarm, it deletes it.
+
+A separate path does reach the daemon: `CalAlarmService` fires `onNotification` on a
+schedule read from `calendar.notifications.times` (global pref, or a per-calendar
+`notifications.times` override), and `CalAlarmMonitor.onNotification()` sends it through
+`nsIAlertsService`, which on this machine lands in Noctalia like any other alert. It is
+unset, so it fires for nothing. Setting it is what would make the Thunderbird entry in
+`stickyNotifications.patterns` match anything. It also does not set `requireInteraction`,
+which is exactly why the sticky tier is a receiver-side dial rather than a sender-side one.
+
+The dialog itself is not the funnel's business, with one exception recorded here because it
+reads as a rendering bug: Thunderbird persists that window's geometry in the profile
+(`xulstore.json`, key `chrome://calendar/content/calendar-alarm-dialog.xhtml`), and a
+persisted size overrides the `width="600" height="300"` the XHTML declares. Stuck at
+1256x1384 it drew one alarm row at the top of a near-empty full-height window. Deleting the
+key restores the declared size. Thunderbird rewrites the file on exit, so the edit only
+sticks with Thunderbird closed.
+
 ## Every step announces itself (capture flows)
 
 Silence must mean "the chord did not fire", nothing else. Each Hyper 1-6 flow notifies at
@@ -83,5 +136,14 @@ map in `niri-screencapture.nix`'s header.
   noctalia-shell restart since the edit" is the first question when a plugin
   notification is missing. The desktops plugin now logs every quit arm and every
   no-active-desktop bail for exactly this diagnosis.
+- **Sticky tier built, not yet seen fire.** The patch is in the running shell (the QML
+  loads clean, `stickyPatterns` reads `["Thunderbird"]`) and no notification has matched
+  it yet, because the only listed sender cannot reach the daemon. `notify-send -a
+  Thunderbird test` is the one-command check.
+- **`calendar.notifications.times` is the open decision**, and it is the whole reason the
+  Thunderbird pattern currently matches nothing. Setting it makes calendar reminders
+  arrive as real notifications and the sticky tier makes them wait. Not set here yet.
 - Later additions to this system land here first: the rule ("notification area, never a
-  toast, expiry = interaction window") is the contract new features inherit.
+  toast, expiry = interaction window") is the contract new features inherit. The tier
+  above widens the second clause rather than breaking it: expiry still equals the
+  interaction window, and a sticky notification is one whose window does not close.
