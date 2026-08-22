@@ -20,6 +20,20 @@ name = "terminal"
 # to config.toml.backup and links this file in its place.
 agent_panel_sort = "spaces"
 
+# Second agent row carries the session's own name instead of the word "claude". herdr
+# already tracks it as terminal_title_stripped (the raw title leads with claude's spinner
+# glyph); the stock rows are [state_icon, workspace, tab] then [agent], so two claude panes
+# in one repo both read "nixos / claude" and nothing tells them apart.
+#
+# Scoped per-agent rather than set on [ui.sidebar.agents] rows, because an agent that never
+# writes a title would render the row empty. Add other agents here as they are seen to
+# report one.
+[ui.sidebar.agents.rows_by_agent]
+claude = [
+  [ "state_icon", "workspace", "tab" ],
+  [ "terminal_title_stripped" ],
+]
+
 [experimental]
 # Recent pane contents after a full server restart. OFF, which is upstream's default, and
 # the reasoning belongs at the toggle rather than in the record.
