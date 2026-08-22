@@ -443,13 +443,14 @@ three of the design doc's gates passed (the EDID-listed 3840x2160@119.88 committ
 link, not the sink's TMDS declaration). The output now scans out at 120 permanently;
 a session at 60 simply captures every other frame.
 
-**The recommended image for the NEXT flash is the two-timing one**,
-`2026-08-21_plug-edid-3456x2234-120-60.bin`: the same @120 plus the original @60
-CVT-RB DTD as a second DisplayID timing, restoring a Mac-shaped fallback the adapter
-cannot strip (it rewrites only what it parses, and it does not parse DisplayID). Built
-and committed; not yet flashed — the plug currently carries the 120-only image, and
-flashing requires the direct-HDMI seating dance above, so it waits for the next time
-the plug is out anyway.
+**The recommended image for the NEXT flash is the three-timing one**,
+`2026-08-21_plug-edid-120-60-4k60.bin`: the @120, the original Mac-shaped @60 CVT-RB
+DTD, and the factory 3840x2160@60 (594 MHz CEA, taken verbatim from the original
+EDID), all as DisplayID timings the adapter cannot strip (it rewrites only what it
+parses, and it does not parse DisplayID). The Mac @60 is the fallback if @120 ever
+stops committing; the 4K60 keeps the plug useful as a plain 4K dummy anywhere, on
+either side of the 600 MHz TMDS line. Flashing requires the direct-HDMI seating
+dance above.
 
 ## 4. Pair the client
 
