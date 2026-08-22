@@ -175,3 +175,37 @@ design):
 Pending a hands-on pass: the drag gestures end to end (grip → gap → verb), the
 plan modal and confirmations under a pointer, and the drag-freeze behavior while
 windows churn.
+
+## Design revision, same day: the suite sidebar
+
+A second UX pass, on request, moved the window from one scrolling map to the
+suite shape — and the suite shape turned out to fit better than the map-first
+argument predicted:
+
+- **Sidebar of desktops, one page each.** The page list is a MODEL: entries
+  appear, vanish and reorder with the session (plus Layouts, and the loose page
+  only while loose workspaces exist). No more endless scroll; a desktop's page
+  divides its height among ITS strips only.
+- **Sidebar entries are drop targets.** Dropping a workspace or window on an
+  entry sends it to that desktop (the plugin's ladder), which is what makes
+  subject-per-page navigation compatible with cross-desktop drag at all.
+  Desktop reorder is the entry grips plus the gaps between entries.
+- **Selection is not session state.** Clicking an entry shows the page;
+  switching the session is an explicit button on the page; the gold entry dot
+  marks the on-screen desktop. The shown page follows the session's active
+  desktop until a page is picked by hand, and snaps back to following on the
+  next external switch. In-app digits select pages and never switch the
+  session.
+- **The live/Refresh pair is gone.** Liveness is a footer fact ("live" /
+  "polling — up to 10s behind"); Ctrl+R remains the manual override. The
+  affordance language is unified: the six-dot grip means draggable, everywhere,
+  with window tiles revealing theirs on hover; the repeated per-strip info dots
+  collapsed to first-strip-only.
+
+The style guide now carries all of it as binding rules: the dynamic-pages
+variant in §2/§3, the drag/drop/mutation vocabulary as §14, and the
+inline-component scope trap in §12. Verified by screenshot on the live session:
+sidebar shape, per-desktop pages (Main and Trading, including the off-screen
+chip, Switch button and washed parked strip), follow-active selection, and
+keyboard page-stepping's first press; the pointer pass above still stands as
+the remaining check.

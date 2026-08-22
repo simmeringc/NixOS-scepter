@@ -7,7 +7,7 @@ the applications it names.
 **Named for Quickshell rather than for QML or Qt, deliberately.** Roughly half of what
 follows is Quickshell's behavior and not the language's: `ShellRoot` and `FloatingWindow`
 (§2), singletons registering without a `qmldir` (§3), `Process` and `StdioCollector` (§8),
-`execDetached` (§9), the packaging in §13, and three of the seven traps in §12. Someone
+`execDetached` (§9), the packaging in §13, and several of the traps in §12. Someone
 who reads those as QML problems will search Qt's documentation and find nothing, because
 Qt does not have them. What would survive a rewrite in another toolkit is the architecture
 — §1, §6, §7, §11, and the scale in §4. Everything else here is this stack's.
@@ -51,10 +51,17 @@ page is written against that JSON afterward. Never the other way around.
 One `FloatingWindow`. Sidebar of pages on the left, content on the right, modal layer above
 both.
 
-**Unless there is only one surface.** Workspace Layout has no sidebar, no `Loader` and no
-`Nav`, because it shows a single live map and there is nothing to navigate between. A
-sidebar listing one page is furniture. Take the rest of this section as the shape for an
-application with several surfaces, and skip to §3 for one that has a single surface.
+**Unless there is only one surface.** A sidebar listing one page is furniture: an
+application with a single live surface drops the sidebar, the `Loader` and `Nav`, and
+takes only §3 onward. No current application is in that state, but the rule stands for
+the next one that is.
+
+**And pages may be a model, not a roster.** Workspace Layout's sidebar lists one entry
+per *desktop* — entries appear, vanish and reorder as the session changes — plus its
+fixed pages (Layouts, and the loose-workspaces page only while any exist). The shape is
+this section's shape; only the page list is data. What that costs and buys is §14's
+subject, including the rule that made it work: sidebar entries are themselves drop
+targets, so cross-page drags never require the destination page to be open.
 
 ```
 ShellRoot
@@ -106,7 +113,9 @@ nothing else**. A page that computes a value inline is fine; a page that spawns 
 a bug.
 
 A single-surface application drops `Nav`, because there is nothing to navigate between.
-Workspace Layout has the other four and no more.
+With dynamic pages, `Nav.current` holds a KEY (`"desktop:3"`, `"layouts"`), not a
+filename; the shell resolves keys to pages, and validity is re-checked on every model
+refresh (a page whose subject vanished falls back to a page that exists).
 
 Quickshell registers singletons in the config directory automatically. Import them with
 `import qs`. There is no `qmldir`.
@@ -160,12 +169,13 @@ for tables and event lists that genuinely want the width.
 ## 5. The component vocabulary
 
 Airlock, NixOS Manager and Disk Manager implement all of these and **each owns its own
-copy** (see §11). Workspace Layout carries `Theme`, `Store`, `Docs`, `Modals`, `InfoDot`,
-`AButton` and `StatusDot`, and draws a spatial map instead of listing facts: `LaneMap`,
-`WinTile` and the drag machinery (`DragHandle`, `DragController`, drop gaps) where the
-others have `Card` and `KVRow`; `Card` appears only as the saved-layout card. Its modal
-stack adds a `plan` kind (the restore preview). That is the recorded divergence, not
-drift.
+copy** (see §11). Workspace Layout carries `Theme`, `Nav`, `Store`, `Docs`, `Modals`,
+`InfoDot`, `AButton` and `StatusDot`, and draws a spatial map instead of listing facts:
+`LaneMap`, `WinTile` and the drag machinery of §14 (`DragHandle`, `DragController`,
+drop gaps, sidebar entries as drop targets) where the others have `Card` and `KVRow`.
+Its pages are a model (one per desktop), its modal stack adds a `plan` kind (the
+restore preview), and its saved-layout card is the one `Card`-shaped thing it owns.
+That is the recorded divergence, not drift.
 
 Disk Manager's recorded divergence is smaller and lives on `Theme`: `duration`, `temp` and
 `pctColor`, because a disk surface formats hours, degrees and fill levels and no other
@@ -302,6 +312,11 @@ Esc        peel one modal, or quit when nothing is open
 q          quit
 ```
 
+Dynamic pages change nothing here: digits address the page list positionally whatever
+it currently contains. What digits must NOT do is mutate the system — in Workspace
+Layout they select a desktop's page and never switch the session, because a browse
+that yanks the screen is a browse nobody repeats.
+
 While a modal is open, navigation belongs to the page underneath and the handler returns
 early. Escape **quits** rather than hides, for the reason in §12.
 
@@ -386,6 +401,78 @@ Use Quickshell's own registry: `qs -c <name> list | grep -q 'Process ID:'`.
 
 **Reassign, do not mutate.** Mutating a `var` object in place does not re-evaluate bindings.
 Build a new object and assign it.
+
+**Inline components cannot see outer ids.** `component Foo: Item` is its own scope: a
+reference to an id from the surrounding file resolves to nothing at runtime, silently
+for properties and loudly only when a function call fails. Pass everything an inline
+component needs as properties, and declare it as a direct child of the file's root
+object — nested deeper it does not parse. Cost a rewrite of both drop-gap components,
+2026-08-22.
+
+## 14. Interactive surfaces: drag, drop, and live mutation
+
+Workspace Layout is the first application here whose surface *changes the machine by
+direct manipulation*, and these are the rules that made that safe on top of a model
+that refreshes underneath the pointer. They bind any future surface of the same kind.
+
+**One affordance: the grip.** Anything draggable carries the same drawn six-dot grip
+(two columns of three, drawn rectangles — same reasoning as the InfoDot glyph).
+Elements too small to spend the width (window tiles) reveal the grip on hover and keep
+the whole element as the handle. Nothing is secretly draggable: if it has no grip, it
+does not drag.
+
+**Mechanics: proxy items, not moving delegates.** The visible delegate never moves.
+The drag moves an invisible 1×1 proxy child carrying `Drag.active` and `Drag.keys`;
+`DropArea`s answer by key. Seed the proxy at the press point in ITS PARENT's
+coordinates (the press position is already in them). A singleton (`DragController`)
+holds what is being dragged — kind, payload, ghost label — so a `DropArea` reads the
+payload at drop time instead of smuggling it through mime data, plus the one overlay
+Item reference every draggable maps its pointer into.
+
+**The ghost is a label, not a picture.** A small accent-bordered pill naming what is
+carried follows the pointer in a window-topmost layer. Dragging a picture of the thing
+invites pixel-perfect docking expectations the drop targets do not have.
+
+**Freeze the model while a gesture is in flight.** A live surface refreshes on events;
+a refresh that rebuilds delegates mid-drag destroys the DropArea under the pointer.
+The Store queues model application while a drag is active and applies the newest
+snapshot on release (`Store.setFrozen`). This is the load-bearing rule; the rest is
+styling.
+
+**Drop targets say so, in one language.** Insertion gaps are invisible until a
+compatible drag hovers them, then a 2px accent line. Container targets (a workspace
+strip, a sidebar entry) fill with `Theme.selection` and take a 1px accent border, and
+where there is room they say what the drop will do ("send window to this desktop").
+Targets disable while `Store.busy` — a queue of half-applied gestures is how state
+diverges.
+
+**Sidebar entries are drop targets.** With one page per subject, the destination of a
+cross-page drag is usually not on screen; the entry stands in for the page. This is
+what makes subject-per-page navigation compatible with drag-and-drop at all.
+
+**Mutations answer, and the answer is shown.** Every mutating verb returns a status
+line: `ok`, `busy`, or `refused: <reason>`. `busy` retries briefly (a compositor
+settle is ~250ms); `refused` lands in the error bar VERBATIM — the refusing side wrote
+the reason, the window does not paraphrase it. `ok` means *dispatched*, and the next
+model read is the confirmation.
+
+**Honest refresh beats optimistic UI — measure before faking.** With the model read at
+~30ms, dispatching, showing "working…", and letting the refresh land the truth is
+faster than local reordering fakery and can never disagree with reality. Optimistic
+application is a last resort for slow backends, not a default.
+
+**No Refresh button when refresh is event-driven.** A prominent Refresh next to a
+"live" badge reads as two controls for one job. Liveness lives in the sidebar footer —
+a small dot plus "live" or "polling — up to 10s behind" — and `Ctrl+R` remains the
+manual override. A visible refresh control is only justified when the surface has no
+event source at all.
+
+**Selection is not session state.** Choosing what the window SHOWS (sidebar
+selection) and changing what the SESSION IS (switching desktops) are different acts
+with different affordances: click selects, an explicit button switches, and the gold
+dot marks the session fact. The shown page follows the session's own changes until
+the user picks a page by hand; it snaps back to following on the next external
+change.
 
 ## 13. Packaging
 
