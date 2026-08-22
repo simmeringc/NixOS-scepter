@@ -340,7 +340,7 @@
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
 
-        # Clipboard history (Mod+Shift+C) pastes on Enter instead of only copying, and the
+        # Clipboard history (Mod+Alt+C) pastes on Enter instead of only copying, and the
         # paste chord is chosen from the focused window: Ctrl+Shift+V into a terminal,
         # Ctrl+V into a GTK/Qt field. Without this the stock hardcoded Ctrl+Shift+V pastes
         # into shells and browsers and silently does nothing in native text entries.

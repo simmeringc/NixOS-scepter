@@ -239,6 +239,15 @@ binds {
     // This header exists for the cheatsheet, and the section it opens is finished by the
     // next header two binds below. The keys that fill the rest of that section are not
     // here to be found: they are documentation-only binds in keybinds-below-niri.kdl,
+    // Clipboard walk: no popup, no look. Each press puts the next entry back on the
+    // clipboard so Cmd+V pastes it, Cmd+Alt+Shift+C unwinds an overshoot, and the walk
+    // resets itself the moment anything else copies. Copies with wl-copy --sensitive so
+    // cliphist's watcher does not record the walk and reorder the history that is being
+    // walked; see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
+    // would fire the walk faster than the toast can be read.
+    Mod+Shift+C     repeat=false hotkey-overlay-title="Clipboard: back one entry" { spawn "clip-step" "back"; }
+    Mod+Alt+Shift+C repeat=false hotkey-overlay-title="Clipboard: forward one entry" { spawn "clip-step" "forward"; }
+
     // which the sheet merges into this same section by name.
 
     // Voice dictation is push-to-talk, handled below niri, NOT by a niri keybind: niri

@@ -1,0 +1,265 @@
+# Step backwards through the clipboard history without opening a popup: Cmd+Shift+C walks
+# one entry further back per press, Cmd+Alt+Shift+C walks forward again, and Cmd+V pastes
+# whatever the walk has landed on. The searchable popup (Mod+Alt+C, niri-clipboard.nix)
+# stays what it is; this is the no-look path for "I want the thing I copied before this
+# one", which is the common case and is not worth a launcher round trip.
+#
+# THE WHOLE PROBLEM IS THAT COPYING IS WATCHED. Noctalia auto-starts two capture watchers
+# (`wl-paste --type text --watch cliphist store` and the image twin), so a plain wl-copy of
+# an old entry is seen as a fresh copy: cliphist's dedupe finds the original within
+# max-dedupe-search, deletes it, and re-inserts at the top. Walking back five entries that
+# way rewrites the top five in reverse-recency order, so the second walk reads nothing like
+# the first and the history is churned by merely LOOKING at it.
+#
+# `wl-copy --sensitive` is the way out. It offers the x-kde-passwordManagerHint mime type
+# alongside the real content; wl-paste --watch reports that offer as CLIPBOARD_STATE=
+# sensitive, and cliphist 0.7.0 stores nothing for it. Verified live: a --sensitive copy
+# lands on the clipboard, pastes normally everywhere, and adds no row to `cliphist list`.
+# So the walk leaves the database byte-identical to how it found it, including the entry
+# the walk stops on: picking an old entry does NOT promote it to the top the way the popup
+# does. Trade-off, and it is the intended one: the history stays a record of what was
+# COPIED, not of what was re-pasted.
+#
+# WALK STATE, and why there is no timer. Three files under $XDG_RUNTIME_DIR (tmpfs,
+# user-only, gone at logout): the snapshot of `cliphist list` taken when the walk began, the
+# index into it, and a hash of the clipboard as it read back after the last step. A press
+# continues the current walk when the clipboard still holds what the walk put there, and
+# starts a fresh one when it does not. That single test covers every way a walk ends -
+# copying something new, a password manager writing the clipboard, a reboot - with no
+# timeout to tune and no way to be caught mid-expiry.
+#
+# The snapshot is what makes the walk stable rather than the live list, and it also absorbs
+# entries rotating out underneath it (max-items 750): a line whose id no longer decodes is
+# skipped, and the walk carries on in the same direction.
+#
+# THE TOAST IS TRANSIENT ON PURPOSE. Walking blind is unusable - you cannot tell three back
+# from five - but the preview of an entry may be a password, and Noctalia persists its
+# notification history to ~/.cache/noctalia/notifications.json (last 100, on disk, visible
+# in the history panel until cleared). NotificationService.qml's trySaveToHistory() returns
+# early on the freedesktop `transient` hint, BEFORE it consults saveToHistory, so
+# --hint=boolean:transient:true means the toast shows and is never written down. With
+# respectExpireTimeout pinned true (noctalia-notifications.nix) the -t 1500 is honoured
+# exactly, and -r replaces the previous toast in place so a fast walk shows one card that
+# counts rather than a stack. Net exposure of a secret is 1.5s on the local screen and
+# nothing on disk.
+#
+# Images ride along: an entry cliphist previews as `[[ binary data ... png ... ]]` is copied
+# with an explicit image mime type, for the same reason shot-region-copy sets one - without
+# it wl-copy offers the bytes as text and no paste target treats them as an image.
+#
+# Gated on the niri desktop, matching the other niri session modules; the osConfig read
+# takes an `or` default for the standalone Home Manager path.
+{
+  flake.modules.homeManager.niri =
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+
+      clipStep = pkgs.writeShellApplication {
+        name = "clip-step";
+        runtimeInputs = [
+          pkgs.cliphist
+          pkgs.wl-clipboard
+          pkgs.libnotify
+          pkgs.coreutils
+          pkgs.gnused
+          pkgs.util-linux # flock
+        ];
+        text = ''
+          # $XDG_RUNTIME_DIR is tmpfs and 0700, which is where the decoded entry passes
+          # through on its way to wl-copy. Named files only, never a glob delete.
+          dir="''${XDG_RUNTIME_DIR:-/tmp}/clip-step"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+
+          snapshot="$dir/snapshot"
+          indexf="$dir/index"
+          hashf="$dir/hash"
+          notif="$dir/notif-id"
+
+          # Two presses arriving together must not interleave two walks over one state
+          # file. Each run is milliseconds, so the wait is invisible. The -w is a
+          # backstop, not a design: proceeding unserialised beats a dead key if the lock
+          # is ever held by something that outlives its script (which wl-copy did, see
+          # the 9>&- on the copies below).
+          exec 9>"$dir/lock"
+          flock -w 2 9 || true
+
+          # Exactly two verbs, and anything else is an error rather than a default:
+          # `clip-step --help` fell through to "back" and silently moved the clipboard.
+          step="''${1:-back}"
+          case "$step" in
+            back | forward) ;;
+            *)
+              echo "usage: clip-step [back|forward]" >&2
+              exit 2
+              ;;
+          esac
+
+          # One toast that rewrites itself: -r replaces the previous card, -p hands back
+          # the new id to replace next time. transient keeps it out of the notification
+          # history file; see the header. A notify-send failure must never break the walk.
+          toast() {
+            local prev id
+            prev=0
+            if [ -f "$notif" ]; then prev="$(<"$notif")"; fi
+            id="$(notify-send -a Clipboard -u low -t 1500 \
+                    --hint=boolean:transient:true -p -r "$prev" -- "$1" "$2" 2>/dev/null)" || return 0
+            printf '%s' "$id" > "$notif"
+          }
+
+          # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
+          # normalises a trailing newline on text, so hashing the source file and hashing
+          # the clipboard would disagree on any entry that ends in one.
+          clip_hash() {
+            wl-paste --no-newline 2>/dev/null | sha256sum | cut -d' ' -f1
+          }
+
+          # cliphist renders a non-text entry as `[[ binary data 25 KiB png 800x600 ]]`,
+          # which is the only place the type survives; the database itself is untyped.
+          entry_mime() {
+            case "$1" in
+              *"[[ binary data"*)
+                case "$1" in
+                  *" png "*) printf 'image/png' ;;
+                  *" jpeg "* | *" jpg "*) printf 'image/jpeg' ;;
+                  *" gif "*) printf 'image/gif' ;;
+                  *" bmp "*) printf 'image/bmp' ;;
+                  *" webp "*) printf 'image/webp' ;;
+                  *" tiff "*) printf 'image/tiff' ;;
+                  *) printf 'application/octet-stream' ;;
+                esac
+                ;;
+            esac
+          }
+
+          # Decode one `cliphist list` line onto the clipboard. Fails (and says so to the
+          # caller) when the id has rotated out from under the snapshot.
+          copy_entry() {
+            local line tmp mime
+            line="$1"
+            tmp="$(mktemp "$dir/entry.XXXXXX")"
+            if ! printf '%s\n' "$line" | cliphist decode > "$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
+              rm -f "$tmp"
+              return 1
+            fi
+            mime="$(entry_mime "$line")"
+            # --sensitive is what keeps the walk out of the history; see the header.
+            #
+            # 9>&- closes the lock fd for the copy, and it is not optional: wl-copy forks
+            # a daemon that serves the selection until something else takes it, and that
+            # daemon inherits every open descriptor. With fd 9 among them the lock stayed
+            # held for as long as the clipboard content lived, so the NEXT press blocked
+            # on flock forever. Found by walking twice in a row.
+            if [ -n "$mime" ]; then
+              wl-copy --sensitive --type "$mime" < "$tmp" 9>&-
+            else
+              wl-copy --sensitive < "$tmp" 9>&-
+            fi
+            rm -f "$tmp"
+          }
+
+          cur="$(clip_hash || true)"
+          saved=""
+          if [ -f "$hashf" ]; then saved="$(<"$hashf")"; fi
+
+          # Continue the walk only while the clipboard still holds what the walk put there.
+          walking=0
+          index=1
+          if [ -n "$cur" ] && [ "$cur" = "$saved" ] && [ -s "$snapshot" ]; then
+            walking=1
+            index="$(<"$indexf")"
+          fi
+
+          if [ "$step" = "forward" ]; then
+            # Nothing to unwind: either no walk is running or it is already back at the
+            # entry it started from (snapshot line 1, the clipboard as the walk found it).
+            if [ "$walking" -eq 0 ] || [ "$index" -le 1 ]; then
+              toast "Clipboard" "Already at the newest entry"
+              exit 0
+            fi
+            target=$((index - 1))
+            arrow="->"
+          else
+            # A fresh walk photographs the list once. Line 1 is taken to be what is on the
+            # clipboard now, so the first press lands on line 2: one entry back.
+            if [ "$walking" -eq 0 ]; then
+              cliphist list > "$snapshot"
+              index=1
+            fi
+            target=$((index + 1))
+            arrow="<-"
+          fi
+
+          total="$(wc -l < "$snapshot")"
+          if [ "$total" -eq 0 ]; then
+            toast "Clipboard" "History is empty"
+            exit 0
+          fi
+          if [ "$target" -gt "$total" ]; then
+            toast "Clipboard" "End of history ($total entries)"
+            exit 0
+          fi
+
+          # Walk on past entries that have rotated out, in the direction of travel.
+          tries=0
+          line=""
+          while [ "$target" -ge 1 ] && [ "$target" -le "$total" ] && [ "$tries" -lt 20 ]; do
+            line="$(sed -n "''${target}p" "$snapshot")"
+            if [ -n "$line" ] && copy_entry "$line"; then
+              break
+            fi
+            line=""
+            if [ "$step" = "forward" ]; then
+              target=$((target - 1))
+            else
+              target=$((target + 1))
+            fi
+            tries=$((tries + 1))
+          done
+
+          if [ -z "$line" ]; then
+            toast "Clipboard" "That history entry is gone"
+            exit 0
+          fi
+
+          # Record the clipboard as it reads back, which is the key the next press uses to
+          # decide continue-or-restart. wl-copy owns the selection before it exits, but a
+          # short retry costs nothing and a lost walk is annoying.
+          newhash="$(clip_hash || true)"
+          waited=0
+          while [ "$newhash" = "$cur" ] && [ "$waited" -lt 5 ]; do
+            sleep 0.05
+            newhash="$(clip_hash || true)"
+            waited=$((waited + 1))
+          done
+          printf '%s' "$newhash" > "$hashf"
+          printf '%s' "$target" > "$indexf"
+
+          # cliphist's preview is already single-line and capped at preview-width; trim it
+          # to what the toast can show and drop any control byte that survived.
+          preview="$(printf '%s' "$line" | cut -f2- | tr -d '\000-\037' | cut -c1-48)"
+          if [ "$target" -le 1 ]; then
+            toast "Clipboard - newest" "$preview"
+          else
+            toast "Clipboard $arrow $target of $total" "$preview"
+          fi
+        '';
+      };
+    in
+    {
+      # No my.* option, matching the two script modules beside it (niri-clipboard.nix,
+      # niri-screencapture.nix) rather than the Noctalia patch modules, which carry one
+      # because they are nixos-class and the host has to reach them. The off switch that
+      # matters here is deleting the two binds from config.kdl, which hot-reloads with no
+      # rebuild; a Nix toggle would be the slower way to do the same thing.
+      config = lib.mkIf onNiri {
+        home.packages = [ clipStep ];
+      };
+    };
+}

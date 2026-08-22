@@ -2,10 +2,11 @@
 #
 # The clipboard MANAGER itself is built into Noctalia (the session shell from
 # niri-session.nix): a searchable history popup in its launcher, opened over IPC with
-# `noctalia-shell ipc call launcher clipboard` (bound to Mod+Shift+C in config.kdl, the
-# same chord as Maccy's default on macOS). This file ships the three CLI backends that
-# Noctalia's ClipboardService shells out to, and pins the one behavior switch that makes
-# Enter paste rather than merely copy.
+# `noctalia-shell ipc call launcher clipboard` (bound to Mod+Alt+C in config.kdl; Maccy's
+# own Cmd+Shift+C now carries the no-popup walk in niri-clipboard-step.nix, which steps
+# back through this same cliphist database one entry per press). This file ships the three
+# CLI backends that Noctalia's ClipboardService shells out to, and pins the one behavior
+# switch that makes Enter paste rather than merely copy.
 #
 #   - cliphist:     the history database (the standard wlroots/Wayland clipboard store).
 #   - wl-clipboard: provides wl-copy / wl-paste. Noctalia auto-starts the capture watchers
