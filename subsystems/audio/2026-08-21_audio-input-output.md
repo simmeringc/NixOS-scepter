@@ -1,0 +1,176 @@
+# 2026-08-21_audio-input-output.md: what this machine hears, and what it plays
+
+_Snapshot: 2026-08-21. Status: **the capture chain is rebuilt, measured and live**; the
+playback path is recorded here as found and was not changed. Two commits: `ebbf98e` built
+the chain and made it the default microphone, `4027365` re-split its gain to keep converter
+headroom. Subject: `modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,
+`modules/features/audio/pipewire.nix`._
+
+**Boundary with `device-management/`.** That subsystem owns the Device Manager application,
+the face over PipeWire and BlueZ that a person clicks. This one owns the signal path itself:
+what the samples pass through between the jack and an application, and why the numbers along
+it are the numbers they are. When the two disagree about a control, the mixer is the truth
+and both records are wrong.
+
+## The hardware, because every number below is relative to it
+
+| | |
+| --- | --- |
+| Codec | Realtek ALC897 on MSI PRO B850-P WIFI |
+| Card | `alsa_card.pci-0000_10_00.6`, ACP profile `output:analog-stereo+input:analog-stereo` |
+| Mic in | gaming headset boom mic, rear jack, ACP route `analog-input-rear-mic`, pin `0x18` |
+| Phones out | same headset, rear jack the codec reports as Line Out |
+| ADC | node `0x08`, `Capture` 0-63 in 0.75 dB steps, spanning -17.25 to +30 dB |
+| Mic boost | `Rear Mic Boost` 0-3 in 10 dB steps, spanning 0 to +30 dB |
+
+The mic is mono into a stereo route. The codec duplicates it: measured left/right
+correlation is +0.9997, so there is no dead channel and nothing to gain by splitting them.
+
+## What was wrong
+
+The mic hissed under everything. The cause was not the noise suppressor failing, and not
+the mic boost alone, which is where the first guess went. **The capture path ran at about
++50 dB of analog gain.**
+
+WirePlumber defaults a source route to volume `1.0`. PipeWire's ACP merges the codec's
+`Capture` element and its `Rear Mic Boost` element into one slider, so on this path `1.0`
+is +60 dB and the `0.75` the input sat at was +50 dB. Nothing was misconfigured; the stock
+default is simply catastrophic on an HDA analog mic.
+
+**ACP also fills that slider from the wrong end for noise.** Sweeping it and reading the
+hardware back at each step:
+
+| slider | ADC `Capture` | `Rear Mic Boost` | total analog | measured floor |
+| --- | --- | --- | --- | --- |
+| 1.00 | +30 dB | +30 dB | +60 dB | |
+| 0.75 | +30 dB | +20 dB | **+50 dB** | **-45.99 dBFS** |
+| 0.55 | +30 dB | +10 dB | +40 dB | -52.66 dBFS |
+| 0.35 | +30 dB | 0 dB | +30 dB | -62.18 dBFS |
+| 0.25 | +23.25 dB | 0 dB | +23 dB | -71.79 dBFS |
+| 0.15 | +10.5 dB | 0 dB | +10 dB | -82.37 dBFS |
+
+It pins the ADC at its +30 dB maximum for every position down to roughly 0.30 and only then
+starts backing it off, so **no slider position pairs a low ADC gain with a modest boost.**
+Turning the whole slider down is the only lever the merged control offers.
+
+The floor tracks the gain very nearly 1:1 across that sweep: 40 dB of gain removed took
+36.4 dB of noise with it. **That places the noise source upstream of the converter, in the
+mic and preamp**, and it is the fact the whole gain split later rests on.
+
+## The chain as built
+
+```
+rear mic ──► ADC +18.00 dB, boost 0 dB ──► capture_FL (mono)
+   └─► bq_highpass 90 Hz Q 0.707 ─► rnnoise noise_suppressor_mono ─► linear Mult 3.5 ─► rnnoise_source
+```
+
+`rnnoise_source` carries `priority.session = 3000`, above the ALSA source's 2009, and is the
+default microphone. Every consumer that asks for the default gets the processed signal.
+
+## Decisions
+
+- **D1 - turn the merged slider down; do not fork ACP's mixer path.** ACP owns these
+  controls and rewrites them, so `amixer` changes do not survive. The path config could be
+  overridden through `ACP_PATHS_DIR` to pin the boost independently, and that was tested and
+  rejected: the sweep shows the noise is upstream of both gain elements, so splitting them
+  buys nothing measurable and costs a forked copy of an upstream data directory.
+- **D2 - the processed source is the default; the raw source stays selectable.** The
+  previous arrangement denoised only dictation while games, browsers and chat got the raw
+  mic. RNNoise is speech-trained and would mangle an instrument or a room recording, which
+  is the one case worth reaching for the raw source.
+- **D3 - the filter's capture side is left to autoconnect, not pinned.** Making a filter
+  the default source raises the obvious question of whether it then feeds itself. It does
+  not: both ends share a `node.link-group`, which is exactly WirePlumber's guard against
+  self-linking, and this was verified across a cold restart with the new default already
+  saved. Pinning `target.object` would have hardcoded a PCI address for no gain.
+- **D4 - high-pass ahead of the suppressor.** RNNoise has no useful answer for
+  low-frequency rumble. This input measured 20-60 Hz sitting about 14 dB above everything
+  else; one biquad takes ~25 dB off it and ~10 dB off 60-125 Hz, leaving the speech band
+  alone.
+- **D5 - makeup gain after the suppressor, never before.** Feeding RNNoise a hotter signal
+  changes what it decides is speech. Gain after it is predictable and, because the residual
+  it leaves is around -119 dBFS, costs no audible noise.
+- **D6 - the gain sits 18 dB analog and 10.9 dB digital, deliberately.** At +23.25 dB analog
+  the level placed speech well but a single plosive reached +0.28 dBFS and clipped. Clipping
+  happens in the converter where nothing downstream can undo it. Moving 5.25 dB across the
+  converter buys that headroom back for free, because D1's finding says the noise does not
+  originate there.
+
+## Evidence
+
+Measured on this hardware, same speaker and distance throughout. Levels only; no capture was
+retained.
+
+**Noise floor, by stage**
+
+| path | floor |
+| --- | --- |
+| raw mic as found, +50 dB | -45.99 dBFS |
+| raw mic, +23 dB | -71.79 dBFS |
+| full chain, no speech | -119 dBFS |
+
+**What the high-pass does**, raw against high-pass-only, recorded simultaneously:
+
+| band | change |
+| --- | --- |
+| 20-60 Hz | -24.8 dB |
+| 60-125 Hz | -10.4 dB |
+| above 125 Hz | about -3 dB |
+
+**What RNNoise costs speech**, after correcting a 170 ms offset between the two captures
+(the uncorrected comparison reads as wild 15 dB-variance nonsense and is the trap here):
+median -6.47 dB, p25 to p95 spanning -6.94 to -5.89 dB, and flat to within 1.5 dB from
+100 Hz to 8 kHz. **A level drop, not a change in timbre**, which is what makes it safe to
+compensate with fixed gain.
+
+**Final state**, speaking normally with a raised moment:
+
+| | raw at the converter | `rnnoise_source` |
+| --- | --- | --- |
+| speech peak | -7.78 dBFS | -8.78 dBFS |
+| samples at full scale | 0 | 0 |
+| between words | -56.89 dBFS | -62.54 dBFS |
+
+## Landmines
+
+- **`device.routes.default-source-volume` is linear; `wpctl` is cubic.** WirePlumber's own
+  sink default of `0.064` is `0.4` cubed. Pasting a wpctl reading straight into the rule
+  sets it four times too hot.
+- **WirePlumber's saved state outranks both declarative settings here.** A saved route
+  volume in `default-routes` beats the rule, and a saved `default.configured.audio.source`
+  in `default-nodes` beats `priority.session` outright. On a machine that already has them,
+  the Nix values do nothing until the saved entry is cleared or replaced. Both were verified
+  by deleting the saved entry and confirming the declared value came back.
+- **A malformed filter graph takes `pipewire.service` down with it**, because the module is
+  mandatory. Never edit the graph and rebuild blind.
+- **Anything that autoconnects to the default source now lands on `rnnoise_source`.** With
+  the filter as default, a second filter-chain added later will chain onto it and
+  double-process unless it pins its own target. This was hit while testing.
+
+## How to re-measure
+
+The graph can be validated without risking the running daemon: `pipewire -c <file>` runs a
+config as an ordinary client, so a bad graph fails there instead of killing the service. Use
+distinct node names so nothing collides.
+
+Levels come from `pw-record --target=<node> --format=f32`, one process per path started
+together so both see the same input, then RMS and per-band energy off the result. Two things
+matter and are easy to get wrong: capture in float, because at these levels the processed
+output quantises to literal zeros in 16-bit; and cross-correlate before comparing the two
+paths frame by frame, because the suppressor adds latency and the recorders do not start
+together.
+
+The scripts used here were written in a session scratchpad and are **not shipped**. The
+method above is the durable part.
+
+## Not covered
+
+- **The playback path was not touched or characterised.** As found: `Master` at 89%
+  (-7.50 dB), `Line Out` at 100%, `Headphone` off, `Auto-Mute Mode` enabled, `Loopback
+  Mixing` disabled, `PCM` at 0 dB. Recorded so a later change has a baseline, not because
+  it was assessed.
+- **Headroom against a genuine shout is untested.** The confirming take peaked at a normal
+  speech crest, so the 8.8 dB of headroom held but was never stressed. If a loud moment in a
+  game ever clips, the single knob is the capture volume in `mic-gain.nix`.
+- **Only this codec is tuned.** The capture rule matches PCI sound cards by regex, so a USB
+  or Bluetooth mic keeps its own range and is unaffected.
