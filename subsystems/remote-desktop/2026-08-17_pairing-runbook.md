@@ -443,14 +443,23 @@ three of the design doc's gates passed (the EDID-listed 3840x2160@119.88 committ
 link, not the sink's TMDS declaration). The output now scans out at 120 permanently;
 a session at 60 simply captures every other frame.
 
-**The recommended image for the NEXT flash is the three-timing one**,
+**The plug carries the three-timing image since later that night**,
 `2026-08-21_plug-edid-120-60-4k60.bin`: the @120, the original Mac-shaped @60 CVT-RB
 DTD, and the factory 3840x2160@60 (594 MHz CEA, taken verbatim from the original
 EDID), all as DisplayID timings the adapter cannot strip (it rewrites only what it
 parses, and it does not parse DisplayID). The Mac @60 is the fallback if @120 ever
-stops committing; the 4K60 keeps the plug useful as a plain 4K dummy anywhere, on
-either side of the 600 MHz TMDS line. Flashing requires the direct-HDMI seating
-dance above.
+stops committing — selectable by name, no cabling. All three verified in DP-2's mode
+list after the flash, and the reseat doubled as the config-pin test: the output came
+up at 3456x2234@120 unassisted against the adapter's 1080p preferred.
+
+**The trade the DisplayID-only EDID makes: direct HDMI is now capped at 1080p.**
+With no CTA extension there is no HDMI VSDB, and nvidia-drm treats the sink as
+DVI-class (165 MHz TMDS) on a direct HDMI connection — observed live during the
+flash seating: the mode list pruned to 1920x1080-and-below, the 498.5 MHz base DTD
+included. The same 165 MHz logic the adapter applies to the base block, now applied
+by the driver itself. Behind any DP connection none of this fires. So this plug is
+now a behind-DP-adapter specialist; restoring direct-HDMI 4K means flashing the
+CTA image (`2026-08-20_plug-edid-3456x2234.bin`) or the factory original back.
 
 ## 4. Pair the client
 
