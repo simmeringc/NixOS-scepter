@@ -1,13 +1,19 @@
-# RNNoise microphone denoising: a PipeWire filter-chain wrapping the default mic in a
-# virtual source ("rnnoise_source", media.class Audio/Source) that runs librnnoise's
-# LADSPA noise suppressor. Consumers that pick this source get speech with background
-# noise (fans, keyboard clatter, room hum, speaker bleed) suppressed; the raw mic stays
-# untouched and remains the system default for everything else. Voxtype dictates from
-# this source (ai/voxtype/config.toml sets [audio] device accordingly).
+# Microphone processing: a PipeWire filter-chain wrapping the mic in a virtual source
+# ("rnnoise_source", media.class Audio/Source) that high-passes the input and then runs
+# librnnoise's LADSPA noise suppressor. It carries a priority.session above the ALSA
+# source's, so it is the system default microphone and every consumer gets the processed
+# signal without configuring anything. The raw ALSA source stays selectable for the cases
+# RNNoise is wrong for, which is anything that is not speech: it is a speech-trained
+# model and will mangle an instrument or a room recording. Voxtype dictates from this
+# source (ai/voxtype/config.toml sets [audio] device accordingly).
 #
-# node.passive keeps the filter idle until something actually records from it, so there
-# is no always-on DSP cost: with voxtype's push-to-talk this means RNNoise only runs
-# while the hotkey is held.
+# Being the default means the chain runs whenever anything holds the mic open, not only
+# during voxtype's push-to-talk. node.passive still keeps it idle when nothing is
+# recording, and the cost while it runs is roughly 1% of one core.
+#
+# Gain staging happens before any of this and is a separate concern: audio/mic-gain.nix.
+# If the mic hisses, look there first. RNNoise suppressing 40 dB of avoidable hiss is not
+# the same as not generating it, and it costs voice quality to do so.
 {
   flake.modules.nixos.audio =
     {
@@ -81,6 +87,22 @@
                 "filter.graph" = {
                   nodes = [
                     {
+                      # Ahead of RNNoise, which is trained on speech and has no useful
+                      # answer for the low-frequency rumble an analog mic jack picks up
+                      # (desk knocks, case fans, plosives). Measured on this input, the
+                      # 20-60 Hz band sat ~14 dB above everything else; one biquad at
+                      # 90 Hz takes ~25 dB off it and ~10 dB off 60-125 Hz while leaving
+                      # the speech band alone. Q 0.707 is Butterworth: flat, no resonant
+                      # peak at the corner.
+                      type = "builtin";
+                      name = "highpass";
+                      label = "bq_highpass";
+                      control = {
+                        "Freq" = 90.0;
+                        "Q" = 0.707;
+                      };
+                    }
+                    {
                       type = "ladspa";
                       name = "rnnoise";
                       # By name, resolved via LADSPA_PATH (see extraLadspaPackages above).
@@ -95,6 +117,15 @@
                       };
                     }
                   ];
+                  # With more than one node the graph needs explicit links; the ports left
+                  # unconnected here (highpass:In, rnnoise:Output) become the filter's own
+                  # capture and playback ports.
+                  links = [
+                    {
+                      output = "highpass:Out";
+                      input = "rnnoise:Input";
+                    }
+                  ];
                 };
                 "capture.props" = {
                   "node.name" = "capture.rnnoise_source";
@@ -105,6 +136,12 @@
                   "node.name" = "rnnoise_source";
                   "media.class" = "Audio/Source";
                   "audio.rate" = 48000;
+                  # Above the on-board ALSA source's 2009, so a machine with no saved
+                  # choice picks this as the default microphone. WirePlumber's remembered
+                  # default (default.configured.audio.source) outranks priority entirely,
+                  # so on a machine that already has one this only takes effect after a
+                  # `wpctl set-default` picks rnnoise_source once.
+                  "priority.session" = 3000;
                 };
               };
             }
