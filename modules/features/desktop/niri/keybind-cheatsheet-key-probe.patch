@@ -1,0 +1,467 @@
+Ask the sheet what a key does, not only what a name does.
+
+The search box goes one way: you know the action, you want the chord. The
+question this adds is the other one, and it is the one you have while your hand
+is already on the keyboard. What does THIS do. A cheatsheet that can only be
+read by description cannot answer it.
+
+Listening for key events is not enough to answer it either, and the reason is
+worth stating because it inverts the obvious design. A compositor consumes a
+bound chord: it fires the bind and never forwards the key to any client. A panel
+that simply listened would therefore hear every chord that is NOT bound and none
+of the ones that are, which is exactly backwards. So the probe asks the
+compositor to stand down first, through zwp_keyboard_shortcuts_inhibit_v1
+(Quickshell's ShortcutInhibitor). While it is active the compositor stops firing
+its own binds on this surface and delivers the keys here, and the chord can be
+reported instead of run.
+
+Armed from the crosshair in the header, or disarmed with Escape. The next chord
+pressed replaces the title with "Super + Shift + M  ->  Open Mail" (or "not
+bound"), and filters the sheet to that one answer; categories with no hit drop
+their headers so the answer is not surrounded by empty sections. Searching is
+untouched, headers and all, and the search box is disabled while probing so a
+probed chord cannot end up typed into it.
+
+Two limits are inherent, not oversights, and both are documented at the code:
+
+  - A bind declared allow-inhibiting=false is exempt from the protocol by
+    design. It still fires, so it cannot be probed. That is the correct
+    behaviour for the binds that opt out of inhibition, which are the ones that
+    must work even when a client asks for the keyboard.
+  - Anything rewritten below the compositor arrives already rewritten. Under an
+    xremap layer that maps Super+C to Ctrl+C, probing the physical Cmd+C reports
+    Ctrl+C, because Ctrl+C is what the compositor was handed. The probe reports
+    what the compositor sees, which is also what decides which bind runs.
+
+The key-name mapping is the fiddly part and is covered by the cases that bite:
+Shift+Slash arrives as "?" and Shift+1 as "!", so both are folded back to the
+key the config names, and modifier sets are compared as a normalized set so
+"Mod+Shift" and "Shift+Super" match the same chord.
+
+Not upstreamable as-is on one point: the two strings it adds (the tooltip and
+"not bound") are English literals rather than i18n keys, because the plugin's
+translations are data files this patch has no business editing.
+
+--- a/keybind-cheatsheet/Panel.qml
++++ b/keybind-cheatsheet/Panel.qml
+@@ -3,6 +3,7 @@
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Io
++import Quickshell.Wayland
+ import qs.Commons
+ import qs.Services.UI
+ import qs.Services.Compositor
+@@ -120,6 +121,318 @@
+ 
+   property string searchText: ""
+ 
++  // ---- Key probe ----------------------------------------------------------
++  //
++  // The search box answers "which key runs X". This answers the other
++  // direction, "what does the key I just pressed do", and that direction needs
++  // the compositor's cooperation: niri consumes a bound chord and never
++  // forwards it to a client, so a panel that merely listened would hear exactly
++  // the chords that are NOT bound. zwp_keyboard_shortcuts_inhibit_v1 inverts
++  // that. While the inhibitor is active on this surface the compositor stops
++  // firing its own binds and delivers the keys here, so a chord can be reported
++  // instead of run.
++  //
++  // Two classes of key stay invisible, both by design and neither fixable here.
++  // A bind declared allow-inhibiting=false is exempt from the protocol and
++  // still fires. And anything rewritten below the compositor (an xremap layer,
++  // a firmware remap) arrives already rewritten, so what gets reported is what
++  // the compositor was handed, not what the keycap says.
++  property bool probeMode: false
++  property string probeCombo: ""  // display form, e.g. "Super + Shift + M"
++  property string probeMods: ""   // normalized mod set, e.g. "SUPER+SHIFT"
++  property string probeKey: ""    // normalized main key, e.g. "M"
++
++  // Resolved on the root Item deliberately: QsWindow attaches to the item it is
++  // written on, and ShortcutInhibitor is not an Item, so reading it from inside
++  // the inhibitor block below would resolve to nothing.
++  readonly property var probeWindow: QsWindow.window
++
++  ShortcutInhibitor {
++    window: root.probeWindow
++    enabled: root.probeMode && root.probeWindow !== null
++    // The compositor owns the inhibitor and may drop it (focus moved away, or a
++    // cancel). Staying armed through that would mean the next chord silently
++    // RUNS instead of being reported, which is the one failure this must not
++    // have, so follow the compositor rather than assume.
++    onCancelled: root.exitProbe()
++  }
++
++  function enterProbe() {
++    root.searchText = "";
++    probeCombo = "";
++    probeMods = "";
++    probeKey = "";
++    probeMode = true;
++    // Take the keyboard off the search box, or every probed chord is typed into
++    // it instead of reaching the handler below.
++    root.forceActiveFocus();
++    updateColumnItems();
++  }
++
++  function exitProbe() {
++    probeMode = false;
++    probeCombo = "";
++    probeMods = "";
++    probeKey = "";
++    if (searchInput)
++      searchInput.inputItem.forceActiveFocus();
++    updateColumnItems();
++  }
++
++  Keys.onPressed: function (event) {
++    if (!root.probeMode)
++      return;
++    // Everything is swallowed while armed, including the chords that resolve to
++    // nothing: a half-swallowed probe mode would leak keystrokes into the sheet.
++    event.accepted = true;
++    if (event.isAutoRepeat)
++      return;
++    if (root.isModifierKey(event.key))
++      return;
++    // Bare Escape disarms. It costs the ability to probe a bare-Escape bind,
++    // which is the right trade: Escape is also the way out of a mode that has
++    // taken the keyboard away from everything else.
++    if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) {
++      root.exitProbe();
++      return;
++    }
++    var key = root.normalizeKeyName(root.probeKeyName(event));
++    if (!key)
++      return;
++    root.probeKey = key;
++    root.probeMods = root.probeModString(event.modifiers);
++    root.probeCombo = root.prettyCombo(root.probeMods, key);
++    root.updateColumnItemsNow();
++  }
++
++  function isModifierKey(k) {
++    return k === Qt.Key_Shift || k === Qt.Key_Control || k === Qt.Key_Alt || k === Qt.Key_Meta || k === Qt.Key_Super_L || k === Qt.Key_Super_R || k === Qt.Key_AltGr || k === Qt.Key_CapsLock || k === Qt.Key_NumLock || k === Qt.Key_ScrollLock;
++  }
++
++  // Qt keycode to the token a config file would spell. Letters and digits are
++  // their own name, function keys are Fn, and the rest is the punctuation and
++  // navigation set that keybinds actually use.
++  function probeKeyName(event) {
++    var k = event.key;
++    if (k >= Qt.Key_A && k <= Qt.Key_Z)
++      return String.fromCharCode(k);
++    if (k >= Qt.Key_0 && k <= Qt.Key_9)
++      return String.fromCharCode(k);
++    if (k >= Qt.Key_F1 && k <= Qt.Key_F35)
++      return "F" + (k - Qt.Key_F1 + 1);
++    switch (k) {
++    case Qt.Key_Return:
++    case Qt.Key_Enter:
++      return "RETURN";
++    case Qt.Key_Space:
++      return "SPACE";
++    case Qt.Key_Tab:
++    case Qt.Key_Backtab:
++      return "TAB";
++    case Qt.Key_Escape:
++      return "ESCAPE";
++    case Qt.Key_Backspace:
++      return "BACKSPACE";
++    case Qt.Key_Delete:
++      return "DELETE";
++    case Qt.Key_Insert:
++      return "INSERT";
++    case Qt.Key_Home:
++      return "HOME";
++    case Qt.Key_End:
++      return "END";
++    case Qt.Key_PageUp:
++      return "PAGE_UP";
++    case Qt.Key_PageDown:
++      return "PAGE_DOWN";
++    case Qt.Key_Left:
++      return "LEFT";
++    case Qt.Key_Right:
++      return "RIGHT";
++    case Qt.Key_Up:
++      return "UP";
++    case Qt.Key_Down:
++      return "DOWN";
++    case Qt.Key_Print:
++      return "PRINT";
++    }
++    // Everything else by the character it produced. Shifted punctuation lands
++    // here as the shifted glyph ("?" for Shift+Slash), which normalizeKeyName
++    // maps back to the unshifted key the config names.
++    if (event.text && event.text.length === 1 && event.text.charCodeAt(0) > 32 && event.text.charCodeAt(0) !== 127)
++      return event.text.toUpperCase();
++    return "";
++  }
++
++  // One spelling for both sides of the comparison: the token captured from a key
++  // event and the token parsed out of the config have to meet somewhere.
++  function normalizeKeyName(name) {
++    var n = String(name || "").toUpperCase().replace(/^KEY_/, "");
++    switch (n) {
++    case "ENTER":
++      return "RETURN";
++    case "ESC":
++      return "ESCAPE";
++    case "PAGEUP":
++    case "PRIOR":
++      return "PAGE_UP";
++    case "PAGEDOWN":
++    case "NEXT":
++      return "PAGE_DOWN";
++    case "QUOTELEFT":
++    case "ASCIITILDE":
++    case "`":
++    case "~":
++      return "GRAVE";
++    case "QUESTION":
++    case "?":
++    case "/":
++      return "SLASH";
++    case "UNDERSCORE":
++    case "_":
++    case "-":
++      return "MINUS";
++    case "PLUS":
++    case "+":
++    case "=":
++      return "EQUAL";
++    case "BRACELEFT":
++    case "{":
++    case "[":
++      return "BRACKETLEFT";
++    case "BRACERIGHT":
++    case "}":
++    case "]":
++      return "BRACKETRIGHT";
++    case "BAR":
++    case "|":
++    case "\\":
++      return "BACKSLASH";
++    case "COLON":
++    case ":":
++    case ";":
++      return "SEMICOLON";
++    case "QUOTEDBL":
++    case "\"":
++    case "'":
++      return "APOSTROPHE";
++    case "LESS":
++    case "<":
++    case ",":
++      return "COMMA";
++    case "GREATER":
++    case ">":
++    case ".":
++      return "PERIOD";
++    case " ":
++      return "SPACE";
++    }
++    // Shift+digit on a US layout reports the symbol above the digit, and the
++    // config still calls that bind by the digit.
++    if (n.length === 1) {
++      var shifted = ")!@#$%^&*(".indexOf(n);
++      if (shifted !== -1)
++        return String(shifted);
++    }
++    return n;
++  }
++
++  function probeModString(mods) {
++    var out = [];
++    if (mods & Qt.MetaModifier)
++      out.push("SUPER");
++    if (mods & Qt.ControlModifier)
++      out.push("CTRL");
++    if (mods & Qt.AltModifier)
++      out.push("ALT");
++    if (mods & Qt.ShiftModifier)
++      out.push("SHIFT");
++    return out.join("+");
++  }
++
++  // Same fixed order as probeModString, so two chords written differently in the
++  // config ("Mod+Shift" and "Shift+Super") still compare equal.
++  function normalizeMods(modString) {
++    var parts = String(modString || "").toUpperCase().split("+");
++    var hasSuper = false, hasCtrl = false, hasAlt = false, hasShift = false;
++    for (var i = 0; i < parts.length; i++) {
++      var p = parts[i].trim();
++      if (p === "SUPER" || p === "MOD" || p === "WIN" || p === "META")
++        hasSuper = true;
++      else if (p === "CTRL" || p === "CONTROL")
++        hasCtrl = true;
++      else if (p === "ALT")
++        hasAlt = true;
++      else if (p === "SHIFT")
++        hasShift = true;
++    }
++    var out = [];
++    if (hasSuper)
++      out.push("SUPER");
++    if (hasCtrl)
++      out.push("CTRL");
++    if (hasAlt)
++      out.push("ALT");
++    if (hasShift)
++      out.push("SHIFT");
++    return out.join("+");
++  }
++
++  function prettyKeyName(k) {
++    if (!k)
++      return "";
++    if (k.length === 1)
++      return k;
++    var words = String(k).split("_");
++    for (var i = 0; i < words.length; i++)
++      words[i] = words[i].charAt(0) + words[i].slice(1).toLowerCase();
++    return words.join(" ");
++  }
++
++  function prettyCombo(mods, key) {
++    var parts = [];
++    var m = String(mods || "").split("+");
++    for (var i = 0; i < m.length; i++) {
++      if (m[i] === "SUPER")
++        parts.push("Super");
++      else if (m[i] === "CTRL")
++        parts.push("Ctrl");
++      else if (m[i] === "ALT")
++        parts.push("Alt");
++      else if (m[i] === "SHIFT")
++        parts.push("Shift");
++    }
++    parts.push(prettyKeyName(key));
++    return parts.join(" + ");
++  }
++
++  // _mods and _mainKey are what the parser kept of the raw combo; the formatted
++  // keys string is the fallback for any source that did not set them.
++  function probeMatches(bnd) {
++    if (!root.probeKey || !bnd)
++      return false;
++    var parts = String(bnd.keys || "").split(" + ");
++    var mainKey = bnd._mainKey || (parts.length ? parts[parts.length - 1] : "");
++    var mods = bnd._mods !== undefined ? bnd._mods : parts.slice(0, -1).join("+");
++    return normalizeKeyName(mainKey) === root.probeKey && normalizeMods(mods) === root.probeMods;
++  }
++
++  function probeResultText() {
++    if (!root.probeKey)
++      return "Press a shortcut";
++    var hits = [];
++    for (var i = 0; i < root.categories.length; i++) {
++      var binds = root.categories[i].binds || [];
++      for (var j = 0; j < binds.length; j++) {
++        if (probeMatches(binds[j]))
++          hits.push(binds[j].desc);
++      }
++    }
++    if (hits.length === 0)
++      return root.probeCombo + "  \u2014  not bound";
++    return root.probeCombo + "  \u2192  " + hits.join("   /   ");
++  }
++
+   property real contentPreferredWidth: settingsWidth
+   property real contentPreferredHeight: calculateDynamicHeight()
+   readonly property var geometryPlaceholder: panelContainer
+@@ -242,12 +555,18 @@
+         Item { Layout.fillWidth: true }
+ 
+         NIcon {
+-          icon: "keyboard"
++          icon: root.probeMode ? "crosshair" : "keyboard"
+           pointSize: Style.fontSizeM
+-          color: Color.mPrimary
++          color: root.probeMode ? Color.mError : Color.mPrimary
+         }
+         NText {
+-          text: CompositorService.isHyprland ? pluginApi?.tr("panel.title-hyprland") :
++          // The title is the only part of a 45px header that is always present
++          // and never needed while probing, so the readout takes its place
++          // instead of competing with it for the strip.
++          Layout.maximumWidth: root.width * 0.6
++          elide: Text.ElideRight
++          text: root.probeMode ? root.probeResultText() :
++                CompositorService.isHyprland ? pluginApi?.tr("panel.title-hyprland") :
+                 CompositorService.isNiri     ? pluginApi?.tr("panel.title-niri") :
+                 CompositorService.isMango    ? pluginApi?.tr("panel.title-mango") :
+                                                pluginApi?.tr("panel.title")
+@@ -260,6 +579,7 @@
+           id: searchInput
+           placeholderText: pluginApi?.tr("panel.search-placeholder")
+           text: root.searchText
++          enabled: !root.probeMode
+ 
+           onTextChanged: {
+             root.searchText = text;
+@@ -269,6 +589,16 @@
+ 
+         Item { Layout.fillWidth: true }
+ 
++        // Probe toggle. Armed, it takes the keyboard off the search box and asks
++        // the compositor to stop firing binds, so the next chord pressed is
++        // reported rather than run. Escape disarms.
++        NIconButton {
++          icon: root.probeMode ? "command" : "crosshair"
++          tooltipText: root.probeMode ? "Stop probing (Esc)" : "Probe a shortcut: press a chord to see what it runs"
++          colorFg: root.probeMode ? Color.mError : Color.mPrimary
++          onClicked: root.probeMode ? root.exitProbe() : root.enterProbe()
++        }
++
+         // Refresh button
+         NIconButton {
+           icon: "refresh"
+@@ -570,20 +900,36 @@
+       if (catIndex >= categories.length) continue;
+ 
+       var cat = categories[catIndex];
+-      result.push({ type: "header", title: cat.title });
+       var term = root.searchText.toLowerCase();
++      // Probing before a chord has been pressed leaves the sheet alone; the
++      // filter only bites once there is something to filter by.
++      var probing = root.probeMode && root.probeKey !== "";
++      var rows = [];
+       for (var j = 0; j < cat.binds.length; j++) {
+         var bnd = cat.binds[j];
+         var isUndesc = bnd.undescribed === true;
+-        if (!term || (bnd.desc && bnd.desc.toLowerCase().indexOf(term) !== -1) || (isUndesc && bnd.keys.toLowerCase().indexOf(term) !== -1)) {
+-          result.push({
+-            type: "bind",
+-            keys: bnd.keys,
+-            desc: bnd.desc,
+-            bindId: bnd.bindId || "",
+-            undescribed: isUndesc
+-          });
+-        }
++        if (probing) {
++          if (!root.probeMatches(bnd))
++            continue;
++        } else if (term && !((bnd.desc && bnd.desc.toLowerCase().indexOf(term) !== -1) || (isUndesc && bnd.keys.toLowerCase().indexOf(term) !== -1))) {
++          continue;
++        }
++        rows.push({
++          type: "bind",
++          keys: bnd.keys,
++          desc: bnd.desc,
++          bindId: bnd.bindId || "",
++          undescribed: isUndesc
++        });
++      }
++      // A probe has one answer, so a category with no hit is noise and its
++      // header goes too. Search keeps its empty headers, which is how the sheet
++      // has always looked while typing.
++      if (probing && rows.length === 0)
++        continue;
++      result.push({ type: "header", title: cat.title });
++      for (var r = 0; r < rows.length; r++) {
++        result.push(rows[r]);
+       }
+       if (i < categoryIndices.length - 1) {
+         result.push({ type: "spacer" });

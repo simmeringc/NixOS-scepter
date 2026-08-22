@@ -100,15 +100,28 @@
       # this is a fetched source consumed directly, not a nixpkgs package to override. A rev
       # bump that moves the hunks fails the build loudly. Gated behind an option and flipped
       # by the host, the convention for every patch in this repo.
+      #
+      # Both patches edit Panel.qml, and the order below is the order they apply. It does
+      # not matter which comes first: patch(1) locates a hunk by its context rather than by
+      # line number, and neither patch touches the other's context, so the second one lands
+      # with an offset and no fuzz. Verified in both orders.
+      cheatsheetPatches =
+        lib.optional (
+          osConfig.my.desktop.niri.cheatsheetContrast.enable or false
+        ) ./keybind-cheatsheet-key-contrast.patch
+        ++ lib.optional (
+          osConfig.my.desktop.niri.cheatsheetKeyProbe.enable or false
+        ) ./keybind-cheatsheet-key-probe.patch;
+
       noctaliaPlugins =
-        if (osConfig.my.desktop.niri.cheatsheetContrast.enable or false) then
-          pkgs.applyPatches {
-            name = "noctalia-plugins-key-contrast";
-            src = pluginsSrc;
-            patches = [ ./keybind-cheatsheet-key-contrast.patch ];
-          }
+        if cheatsheetPatches == [ ] then
+          pluginsSrc
         else
-          pluginsSrc;
+          pkgs.applyPatches {
+            name = "noctalia-plugins-cheatsheet";
+            src = pluginsSrc;
+            patches = cheatsheetPatches;
+          };
 
       # Enable the plugin (plugins.json) and ensure its bar widget exists (settings.json). Same
       # jq-merge-oneshot shape as noctalia-nightlight.nix: retries because Noctalia creates these
@@ -217,5 +230,8 @@
     {
       options.my.desktop.niri.cheatsheetContrast.enable =
         lib.mkEnableOption "keep every keybind-cheatsheet key label legible against its own pill, which Gunmetal's white mSecondary otherwise breaks for Ctrl (patches the cheatsheet plugin)";
+
+      options.my.desktop.niri.cheatsheetKeyProbe.enable =
+        lib.mkEnableOption "read the keybind cheatsheet by pressing a chord instead of searching for its name: niri stands down over the keyboard-shortcuts-inhibit protocol so the key is reported rather than run (patches the cheatsheet plugin)";
     };
 }

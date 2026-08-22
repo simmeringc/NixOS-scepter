@@ -365,6 +365,14 @@
         # in every Hyper chord. See desktop/niri/noctalia-keybind-cheatsheet.nix.
         my.desktop.niri.cheatsheetContrast.enable = true;
 
+        # Keybind cheatsheet, other direction: arm the crosshair in its header and the next
+        # chord pressed is reported instead of run, filtering the sheet to that one bind.
+        # Needs the compositor to stand down over zwp_keyboard_shortcuts_inhibit_v1, so the
+        # two dictation binds (allow-inhibiting=false) stay unprobeable on purpose, and what
+        # a chord reports is what niri was handed after the mac-keys xremap layer, not what
+        # the keycap says. See desktop/niri/noctalia-keybind-cheatsheet.nix.
+        my.desktop.niri.cheatsheetKeyProbe.enable = true;
+
         # While a fullscreen window is focused the desktop gets out of its way: niri's binds
         # drop to a fullscreen set (so Mod+Q cannot close a game), an unfocused fullscreen
         # app goes silent. Dictation is NOT swapped any more: its key is Right Ctrl, which no
