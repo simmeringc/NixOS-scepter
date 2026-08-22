@@ -47,6 +47,17 @@
       # do not match what Thunderbird shows.
       folderName = label: id: { "mail.server.server_${id}.name" = label; };
 
+      # Percentage overrides for the about:3pane grid, shared by userChrome.css and
+      # userContent.css so whichever sheet reaches that document takes effect. Two
+      # independent dials; the message list is the remainder, so raising either shrinks
+      # it.
+      paneProportions = ''
+        body {
+          --folderPaneSplitter-width: 15% !important;
+          --messagePaneSplitter-width: 40% !important;
+        }
+      '';
+
       # Google's CardDAV path is identical for every login, so the address books are
       # generated the same way. Nothing sets carddav.vcard3 here even though the
       # profile grows one: CardDAVDirectory recognises the googleapis.com prefix on
@@ -81,6 +92,23 @@
               "alias3"
             ];
 
+            # Neither stylesheet does anything without this; Home Manager writes the
+            # files but never flips the pref.
+            settings."toolkit.legacyUserProfileCustomizations.stylesheets" = true;
+
+            # Proportional pane sizing, attempt two. about3Pane.css builds the window as
+            # a grid whose track maxima come from these two variables, so a percentage
+            # makes the panes follow the window width instead of sticking at the fixed
+            # pixels the XUL store can hold. !important is required because PaneLayout
+            # writes the XUL store values inline on body, and only a user-origin
+            # !important outranks an inline style.
+            #
+            # Written to both sheets on purpose. userChrome alone demonstrably does not
+            # reach the about:3pane document; userContent is the untested candidate.
+            # Whichever applies wins, and if neither does the pixel widths written to the
+            # XUL store below still stand, so this cannot regress anything.
+            userChrome = paneProportions;
+            userContent = paneProportions;
           };
 
           # New-mail notifications off, for every account and every profile. On Linux
