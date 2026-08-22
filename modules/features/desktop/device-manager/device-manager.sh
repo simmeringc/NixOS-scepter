@@ -850,9 +850,12 @@ _warm_write() {
   local rest=""
   [ -r "$WARM_STATE_FILE" ] && rest="$(tail -n +2 "$WARM_STATE_FILE" 2>/dev/null || true)"
   mkdir -p "${WARM_STATE_FILE%/*}" 2>/dev/null || true
+  # `if`, not `&&`: a trailing false && would make the group exit 1 and fire the
+  # die below even though the write succeeded - which is exactly what happened to
+  # "follow the dial" until 2026-08-21. The die must mean the redirection failed.
   {
     printf '%s\n' "$1"
-    [ -n "$rest" ] && printf '%s\n' "$rest"
+    if [ -n "$rest" ]; then printf '%s\n' "$rest"; fi
   } >"$WARM_STATE_FILE" ||
     die "cannot write $WARM_STATE_FILE"
 }
@@ -869,10 +872,12 @@ _warm_override() {
   [ -n "$first" ] ||
     first="$(jq -r '.red + " " + .green + " " + .blue' <<<"$(_warm_ref)")"
   mkdir -p "${WARM_STATE_FILE%/*}" 2>/dev/null || true
+  # `if`, not `&&`, for the same reason as _warm_write: clearing an override makes
+  # the last test false, and a && would turn that into a spurious "cannot write".
   {
     printf '%s\n' "$first"
-    [ -n "$rest" ] && printf '%s\n' "$rest"
-    [ -n "$value" ] && printf '%s %s\n' "$name" "$value"
+    if [ -n "$rest" ]; then printf '%s\n' "$rest"; fi
+    if [ -n "$value" ]; then printf '%s %s\n' "$name" "$value"; fi
   } >"$WARM_STATE_FILE" ||
     die "cannot write $WARM_STATE_FILE"
 }
