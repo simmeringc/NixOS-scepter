@@ -163,7 +163,14 @@ design):
   intact URI-encoded (`Trading Probe` round trip).
 - The window: renders the live session (2 desktops, 10 lanes, 25 windows) with
   suite chrome, health green, live indicator, proportional strips and focused
-  highlights correct; `--plan` previews 18/18 placeable on a self-capture.
+  highlights correct; `--plan` previews 18/18 placeable on a self-capture; a
+  saved layout's card renders its mini-map from the `shape` field.
+- `reorderLanes` on the ACTIVE desktop: physical strip reorder (first two lanes
+  swapped and reverted, verified against niri idx; focus undisturbed).
+- `moveLane --position 2` onto the active desktop: arrived at real-strip index 2
+  exactly.
+- Budget: one full model refresh is 15 execve (three parallel niri reads + jq),
+  ~30ms; idle event bursts that change nothing rebuild nothing (stringify skip).
 
 Pending a hands-on pass: the drag gestures end to end (grip → gap → verb), the
 plan modal and confirmations under a pointer, and the drag-freeze behavior while
