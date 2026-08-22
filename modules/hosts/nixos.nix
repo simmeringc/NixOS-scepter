@@ -335,6 +335,18 @@
         # See desktop/niri/noctalia-toast-align/.
         my.desktop.niri.toastAlign.enable = true;
 
+        # Notifications that must be dismissed by hand instead of expiring on their own.
+        # Stock Noctalia expires everything, critical included (15s), unless the sender
+        # asked for -t 0, so a message worth acting on vanishes at the same rate as one
+        # that is not. See desktop/niri/noctalia-sticky-notifications.nix.
+        #
+        # Thunderbird is listed for its calendar reminders and currently matches nothing:
+        # calendar alarms open Thunderbird's own dialog and never reach the notification
+        # daemon. The pref that makes them arrive here is calendar.notifications.times
+        # (comms/thunderbird.nix), still unset. See subsystems/notifications/.
+        my.desktop.niri.stickyNotifications.enable = true;
+        my.desktop.niri.stickyNotifications.patterns = [ "Thunderbird" ];
+
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.
