@@ -649,11 +649,11 @@ original date while its content stays true. The only undated names are the ALLCA
 interface files, which are not documents of this rule's kind: tools read and write them by
 exact name (Airlock writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
 Modules and this README sit outside the record directories and follow the global
-default, which leaves maintained files undated. The two
-dated run directories are
-`subsystems/security/outputs/<date>/` and `subsystems/color-management/measurements/<date>/`;
-both follow the global rule (date-only name, `NN-` stage prefixes inside, `SUMMARY.md` as the
-entry point). `base/generations.nix` emits the same ISO format into boot-menu labels.
+default, which leaves maintained files undated. The three
+dated run directories are `subsystems/security/outputs/<date>/`,
+`subsystems/color-management/measurements/<date>/` and `subsystems/audio/measurements/<date>/`;
+all three follow the global rule (date-only name, `NN-` stage prefixes inside, an ALLCAPS entry
+point). `base/generations.nix` emits the same ISO format into boot-menu labels.
 
 Folder structure is documentation (import-tree ignores nesting), so make it say what
 the code is.

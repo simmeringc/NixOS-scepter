@@ -1,0 +1,28 @@
+# 04 - final state. Capture +18.00 dB, boost 0 dB, chain highpass ->
+#      rnnoise -> makeup Mult 3.5. Speaking normally with a raised moment.
+#      Produced by tools/mic-compare.py on a tools/mic-capture.sh pair.
+
+alignment: raw lags processed by 8160 samples (170.0 ms)
+speech in 46% of the take
+
+                            speech      peak      gaps
+raw (converter)             -38.54     -7.78    -57.03
+processed                   -38.59     -8.78    -64.21
+
+raw             0 samples at full scale, peak   -7.78 dBFS, headroom 7.8 dB
+
+processed       0 samples at full scale, peak   -8.78 dBFS, headroom 8.8 dB
+
+what the chain does to speech (negative = quieter):
+   p5    -12.53 dB
+   p25    -2.14 dB
+   p50     3.80 dB
+   p75     4.39 dB
+   p95     4.73 dB
+   a tight spread here means a level change, which fixed makeup gain can
+   correct; a wide one means the suppressor is reshaping the voice.
+
+# Nothing clipped on either path, where 03 clipped 13 samples.
+# The positive numbers at the end are the makeup gain exceeding what RNNoise
+# costs, which is the intent: the processed source is now slightly louder than
+# the raw one so an application's own auto-gain has no reason to reach for it.

@@ -1,0 +1,17 @@
+# 01 - what each capture slider position actually does in hardware,
+#      and the noise floor measured at it. Room quiet, nobody speaking.
+#      Produced by tools/mic-gain-sweep.sh plus tools/mic-levels.py per position.
+
+slider   ADC          Boost        total-analog   floor-p5
+1.00     +30.00dB     +30.00dB     +60 dB         (not captured)
+0.75     +30.00dB     +20.00dB     +50 dB         -47.63 dBFS
+0.55     +30.00dB     +10.00dB     +40 dB         -54.45 dBFS
+0.35     +30.00dB     +0.00dB      +30 dB         -63.66 dBFS
+0.25     +23.25dB     +0.00dB      +23 dB         -72.42 dBFS
+0.15     +10.50dB     +0.00dB      +10 dB         -84.04 dBFS
+
+# The floor tracks the gain very nearly 1:1 (40 dB of gain removed took 36.4 dB of
+# noise with it), which places the noise source upstream of the converter, in the
+# mic and preamp. That is what makes moving gain across the converter cost nothing.
+# ACP pins the ADC at its +30 dB maximum until the slider drops below about 0.30,
+# so no position pairs a low converter gain with a modest boost.

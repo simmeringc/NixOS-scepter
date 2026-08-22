@@ -43,11 +43,11 @@ hardware back at each step:
 | slider | ADC `Capture` | `Rear Mic Boost` | total analog | measured floor |
 | --- | --- | --- | --- | --- |
 | 1.00 | +30 dB | +30 dB | +60 dB | |
-| 0.75 | +30 dB | +20 dB | **+50 dB** | **-45.99 dBFS** |
-| 0.55 | +30 dB | +10 dB | +40 dB | -52.66 dBFS |
-| 0.35 | +30 dB | 0 dB | +30 dB | -62.18 dBFS |
-| 0.25 | +23.25 dB | 0 dB | +23 dB | -71.79 dBFS |
-| 0.15 | +10.5 dB | 0 dB | +10 dB | -82.37 dBFS |
+| 0.75 | +30 dB | +20 dB | **+50 dB** | **-47.63 dBFS** |
+| 0.55 | +30 dB | +10 dB | +40 dB | -54.45 dBFS |
+| 0.35 | +30 dB | 0 dB | +30 dB | -63.66 dBFS |
+| 0.25 | +23.25 dB | 0 dB | +23 dB | -72.42 dBFS |
+| 0.15 | +10.5 dB | 0 dB | +10 dB | -84.04 dBFS |
 
 It pins the ADC at its +30 dB maximum for every position down to roughly 0.30 and only then
 starts backing it off, so **no slider position pairs a low ADC gain with a modest boost.**
@@ -105,17 +105,24 @@ retained.
 
 | path | floor |
 | --- | --- |
-| raw mic as found, +50 dB | -45.99 dBFS |
-| raw mic, +23 dB | -71.79 dBFS |
-| full chain, no speech | -119 dBFS |
+| raw mic as found, +50 dB | -47.63 dBFS |
+| raw mic, +23 dB | -72.42 dBFS |
+| full chain, no speech | -116.70 dBFS |
 
 **What the high-pass does**, raw against high-pass-only, recorded simultaneously:
 
 | band | change |
 | --- | --- |
-| 20-60 Hz | -24.8 dB |
-| 60-125 Hz | -10.4 dB |
+| 20-60 Hz | -36.1 dB |
+| 60-125 Hz | -14.2 dB |
 | above 125 Hz | about -3 dB |
+
+A band aggregate depends on where the energy sits inside the band, so those first two
+numbers move by ten decibels or so with the analysis frame length. The robust statement
+is the filter's own response, which is arithmetic rather than measurement: a second-order
+90 Hz high-pass is **14.3 dB down at 40 Hz, 19.1 dB down at 30 Hz, and 3 dB down by
+125 Hz**. The measurements bracket that; the conclusion does not depend on which
+aggregation you prefer.
 
 **What RNNoise costs speech**, after correcting a 170 ms offset between the two captures
 (the uncorrected comparison reads as wild 15 dB-variance nonsense and is the trap here):
@@ -160,8 +167,12 @@ output quantises to literal zeros in 16-bit; and cross-correlate before comparin
 paths frame by frame, because the suppressor adds latency and the recorders do not start
 together.
 
-The scripts used here were written in a session scratchpad and are **not shipped**. The
-method above is the durable part.
+The scripts are in `tools/`, standard library only so they run without an environment
+being solved first: `mic-capture.sh` records both paths together, `mic-levels.py` reports
+one file, `mic-compare.py` does the aligned two-path comparison, and `mic-gain-sweep.sh`
+walks the slider and reads the hardware back. The evidence they produced is in
+`measurements/2026-08-21/`, with the conditions it was taken under in the `NOTES.md`
+beside it. The captures themselves are not committed, for the reason given there.
 
 ## Not covered
 

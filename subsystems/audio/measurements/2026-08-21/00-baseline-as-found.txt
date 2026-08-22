@@ -1,0 +1,20 @@
+# 00 - the input as found, before any change
+# capture volume 0.75 -> ADC +30.00 dB, Rear Mic Boost +20.00 dB (about +50 dB total)
+# NOTE: this take has live room content in it, so the p5 of the envelope is the
+#       only column that approximates a noise floor. Later takes are quiet.
+
+
+=== /tmp/claude-1000/-home-simmeringc/cf36410c-1104-460e-8bca-1a4691acb2b0/scratchpad/00-baseline-raw.wav === 48000 Hz, 4.99 s
+  RMS  -21.58 dBFS     peak   -1.07 dBFS
+  envelope  p5  -38.97   median  -29.49   p95  -15.87   spread 23.09 dB
+  samples at full scale: 0    headroom 1.1 dB
+  band energy (median):
+       20-60    Hz    -33.7 dB  ######################
+       60-125   Hz    -51.4 dB  ################
+      125-250   Hz    -54.5 dB  ###############
+      250-500   Hz    -54.0 dB  ###############
+      500-1000  Hz    -58.6 dB  #############
+     1000-2000  Hz    -50.0 dB  ################
+     2000-4000  Hz    -47.8 dB  #################
+     4000-8000  Hz    -56.8 dB  ##############
+     8000-16000 Hz    -61.5 dB  ############

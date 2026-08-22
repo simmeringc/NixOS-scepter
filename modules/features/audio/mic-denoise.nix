@@ -91,10 +91,10 @@
                       # Ahead of RNNoise, which is trained on speech and has no useful
                       # answer for the low-frequency rumble an analog mic jack picks up
                       # (desk knocks, case fans, plosives). Measured on this input, the
-                      # 20-60 Hz band sat ~14 dB above everything else; one biquad at
-                      # 90 Hz takes ~25 dB off it and ~10 dB off 60-125 Hz while leaving
-                      # the speech band alone. Q 0.707 is Butterworth: flat, no resonant
-                      # peak at the corner.
+                      # 20-60 Hz band sat well above everything else. Second order at
+                      # 90 Hz is 14 dB down at 40 Hz and 3 dB down by 125 Hz, which
+                      # removes that without reaching into speech. Q 0.707 is
+                      # Butterworth: flat, no resonant peak at the corner.
                       type = "builtin";
                       name = "highpass";
                       label = "bq_highpass";

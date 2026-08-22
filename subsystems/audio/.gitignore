@@ -1,0 +1,6 @@
+# Raw captures from tools/mic-capture.sh. Recordings of a person speaking at home:
+# they carry whatever was said, they are megabytes apiece, and retaking one costs a
+# sentence. The derived numbers beside them are what the conclusions rest on.
+*.wav
+
+__pycache__/

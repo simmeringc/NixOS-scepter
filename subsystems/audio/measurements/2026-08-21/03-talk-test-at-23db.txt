@@ -1,0 +1,20 @@
+# 03 - talk test at +23.25 dB capture. This is the take that found the problem.
+#      Speech sat well, but a single plosive at t=10.4s reached +0.28 dBFS and
+#      clipped 13 samples. Clipping happens in the converter, ahead of the
+#      filter chain, so nothing downstream can undo it.
+#      Chain at this point: highpass -> rnnoise -> makeup Mult 2.0 (+6.02 dB).
+
+raw peak         +0.28 dBFS
+clipped samples  13   (0.3 ms, one event, not sustained)
+processed peak   -8.88 dBFS
+
+# RNNoise's cost to speech, measured on this take after correcting a 170 ms
+# offset between the two recorders: median -6.47 dB, p25..p95 spanning
+# -6.94 to -5.89 dB, flat to within 1.5 dB from 100 Hz to 8 kHz.
+# A level drop rather than a change in timbre, so fixed makeup gain corrects it.
+
+# ACTION TAKEN: move 5.25 dB out of the converter and into digital makeup.
+#   capture 0.015625 -> 0.008 (ADC +23.25 dB -> +18.00 dB)
+#   makeup  Mult 2.0 -> 3.5   (+6.02 dB -> +10.88 dB)
+# Output level unchanged; 5.25 dB of converter headroom gained. Free, because
+# 01 shows the noise originates upstream of the converter.

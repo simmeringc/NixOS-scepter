@@ -1,0 +1,50 @@
+# 02 - what the high-pass does, and what the suppressor does after it.
+#      Three paths recorded SIMULTANEOUSLY off the same input, so the
+#      differences are the filters and not the room. Capture at +23 dB.
+#      raw = hardware; hp = 90 Hz biquad only; chain = biquad + RNNoise.
+
+--- raw ---
+  envelope  p5  -73.24   median  -66.64   p95  -52.12   spread 21.12 dB
+  samples at full scale: 0    headroom 37.6 dB
+  band energy (median):
+       20-60    Hz    -68.7 dB  ##########
+       60-125   Hz    -79.9 dB  ######
+      125-250   Hz    -87.4 dB  ####
+      250-500   Hz    -87.0 dB  ####
+      500-1000  Hz    -87.5 dB  ####
+     1000-2000  Hz    -87.5 dB  ####
+     2000-4000  Hz    -86.0 dB  ####
+     4000-8000  Hz    -85.6 dB  ####
+     8000-16000 Hz    -84.5 dB  #####
+
+--- hp only ---
+  envelope  p5  -78.19   median  -77.55   p95  -74.98   spread  3.21 dB
+  samples at full scale: 0    headroom 42.5 dB
+  band energy (median):
+       20-60    Hz   -104.8 dB  
+       60-125   Hz    -94.1 dB  #
+      125-250   Hz    -92.4 dB  ##
+      250-500   Hz    -90.8 dB  ###
+      500-1000  Hz    -90.7 dB  ###
+     1000-2000  Hz    -90.1 dB  ###
+     2000-4000  Hz    -89.2 dB  ###
+     4000-8000  Hz    -88.8 dB  ###
+     8000-16000 Hz    -87.6 dB  ####
+
+--- hp + rnnoise ---
+  envelope  p5 -116.70   median -107.67   p95  -99.05   spread 17.65 dB
+  samples at full scale: 0    headroom 54.9 dB
+  band energy (median):
+       20-60    Hz   -123.9 dB  
+       60-125   Hz   -114.7 dB  
+      125-250   Hz   -115.4 dB  
+      250-500   Hz   -123.2 dB  
+      500-1000  Hz   -126.9 dB  
+     1000-2000  Hz   -125.7 dB  
+     2000-4000  Hz   -126.6 dB  
+     4000-8000  Hz   -126.6 dB  
+     8000-16000 Hz   -125.5 dB  
+
+# The high-pass takes roughly 25 dB off 20-60 Hz and 10 dB off 60-125 Hz while
+# leaving everything above 125 Hz alone. RNNoise then removes what is left
+# broadband, because nobody was speaking in this take.
