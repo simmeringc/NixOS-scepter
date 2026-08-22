@@ -125,13 +125,15 @@ is_root() { [ "$(id -u)" -eq 0 ]; }
 # an NVMe for attribute 197 returns nothing, which would render as a reassuring zero if the
 # two were not separated.
 collect_disks() {
-  local tree disks='[]' dev json
+  local tree disks='[]' dev json row errf
 
   tree="$(lsblk -J -b -d -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,ROTA,TRAN 2>/dev/null || true)"
   if [ -z "$tree" ]; then
     printf '{"available":false,"reason":"lsblk returned nothing","list":[]}'
     return 0
   fi
+
+  errf="$(mktemp)"
 
   # `-d` drops partitions. It does NOT drop the pseudo-devices, and this loop's filter is
   # what does: lsblk reports zram0 with TYPE=disk like any other, so without the name test
@@ -155,7 +157,25 @@ collect_disks() {
     elif have smartctl; then
       json='{"available":false,"reason":"needs root; run disk-manager collect as root"}'
     fi
-    disks="$(printf '%s' "$disks" |
+
+    # --json=c is SUPPOSED to make this unconditional, and on 2026-08-22 it did not: the
+    # vault's WD Blue, the one disk on this machine whose health actually matters, was
+    # absent from health.json entirely - no row, no reason, no error. `--argjson` rejects
+    # anything that is not JSON, jq exits non-zero, and the `|| printf` below restored the
+    # accumulator MINUS that device. A parse failure therefore read as "this disk does not
+    # exist", which is the exact false green this collector exists to prevent, applied to
+    # the exact disk it matters most for.
+    #
+    # So: never hand `--argjson` something unvalidated, and turn whatever came back into a
+    # reason the operator can act on instead of a disappearance.
+    if ! printf '%s' "$json" | jq -e . >/dev/null 2>&1; then
+      json="$(jq -n --arg raw "$(printf '%s' "$json" | tr -d '\000' | head -c 200)" \
+        '{available: false,
+          reason: ("smartctl did not return usable JSON for this device"
+                   + (if $raw == "" then "" else ": " + $raw end))}')"
+    fi
+
+    row="$(printf '%s' "$disks" |
       jq -c --arg dev "$dev" --argjson tree "$tree" --argjson s "$json" '
         ($tree.blockdevices // [] | map(select(.path == $dev)) | .[0] // {}) as $b
         | . + [{
@@ -229,7 +249,33 @@ collect_disks() {
                 }
               } end
             )
-          }]' 2>/dev/null || printf '%s' "$disks")"
+          }]' 2>"$errf")"
+
+    # A DISK IS NEVER DROPPED. If the assembly above still failed for any reason the
+    # validation did not anticipate, emit the row from lsblk alone - which is why $tree is
+    # read once up front and not per device - and carry jq's own complaint as the reason.
+    # An operator seeing "could not assemble a row" goes and looks; an operator seeing three
+    # disks where the machine has four counts them and does not.
+    if [ -n "$row" ]; then
+      disks="$row"
+    else
+      disks="$(printf '%s' "$disks" |
+        jq -c --arg dev "$dev" --argjson tree "$tree" \
+              --arg err "$(tr -d '\000' <"$errf" | head -c 200)" '
+          ($tree.blockdevices // [] | map(select(.path == $dev)) | .[0] // {}) as $b
+          | . + [{
+              name: ($b.name // ($dev | split("/") | last)),
+              path: $dev,
+              model: ($b.model // "unknown"),
+              serial: ($b.serial // ""),
+              size: ($b.size // 0),
+              rotational: ($b.rota // null),
+              bus: ($b.tran // ""),
+              smart: {available: false,
+                      reason: ("this collector could not assemble a row for this device"
+                               + (if $err == "" then "" else ": " + $err end))}
+            }]' 2>/dev/null || printf '%s' "$disks")"
+    fi
   done <<EOF
 $(printf '%s' "$tree" | jq -r '.blockdevices // [] | .[]
      | select(.type == "disk")
@@ -237,6 +283,7 @@ $(printf '%s' "$tree" | jq -r '.blockdevices // [] | .[]
      | .path' 2>/dev/null || true)
 EOF
 
+  rm -f "$errf"
   printf '{"available":true,"list":%s}' "$disks"
 }
 
@@ -399,9 +446,24 @@ collect_repos() {
   # There is deliberately no --value here. `--value` is a bare switch; `--value=false` is
   # rejected outright with "option '--value' doesn't allow an argument", which made the
   # whole call fail and every field below come back null.
+  # ExecMainStatus and ExecMainStartTimestamp are here because Result ALONE LIES, in two
+  # directions, and both lies were live on this machine on 2026-08-22.
+  #
+  # `Result` is cleared back to "success" by `systemctl reset-failed`, which
+  # `nixos-rebuild switch` runs. restic-verify-hdd1 genuinely failed that morning - it fired
+  # into the initial upload's exclusive repo lock and exited 11 - and the rebuild five hours
+  # later turned the record of that green. `Result` is also "success" on a unit that has
+  # NEVER RUN, because that is systemd's initial value, so restic-verify-ssd1 reported a
+  # passing monthly verify it had never once performed.
+  #
+  # ExecMainStatus survives reset-failed and is 0 on a unit that never ran, so the two
+  # together separate the three states cleanly:
+  #   never ran   ExecMainStartTimestamp empty
+  #   failed      ExecMainStatus non-zero, or Result says something worse than exit-code
+  #   succeeded   started, exited zero
   # shellcheck disable=SC2086
   props="$(systemctl show $units \
-    --property=Id,LoadState,ActiveState,SubState,Result,InactiveEnterTimestamp,ActiveEnterTimestamp,NextElapseUSecRealtime,LastTriggerUSec \
+    --property=Id,LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainStartTimestamp,InactiveEnterTimestamp,ActiveEnterTimestamp,NextElapseUSecRealtime,LastTriggerUSec \
     --timestamp=unix 2>/dev/null || true)"
   [ -n "$props" ] || {
     printf '{"available":false,"reason":"systemctl show returned nothing"}'
@@ -427,6 +489,24 @@ collect_repos() {
     # the epoch" are different facts and only one of them is true.
     def when(s): if (s // "") == "" or s == "n/a" then null
                  else (try (s | ltrimstr("@") | tonumber) catch null) end;
+
+    # The honest verdict for one unit. See the property list above for why Result alone is
+    # not it. Order matters: "never-run" is checked FIRST, because a unit that has not run
+    # has a Result and an ExecMainStatus that both read as success and mean nothing.
+    #
+    # A non-success Result is trusted as-is rather than flattened to "failed": timeout,
+    # signal, core-dump and start-limit-hit are all real outcomes that leave ExecMainStatus
+    # at zero, and saying which one it was is the difference between a fixable report and a
+    # shrug.
+    def outcome(u):
+      if (u.ExecMainStartTimestamp // "") == "" then "never-run"
+      elif (u.Result // "success") != "success" then u.Result
+      elif ((u.ExecMainStatus // "0") | tonumber? // 0) != 0 then "failed"
+      else "success" end;
+    def exit_status(u):
+      if (u.ExecMainStartTimestamp // "") == "" then null
+      else ((u.ExecMainStatus // "0") | tonumber? // null) end;
+
     {available: true, list: map(
       . as $r
       | ($u[$r.unit + ".service"] // {}) as $svc
@@ -451,13 +531,15 @@ collect_repos() {
           load: ($svc.LoadState // "not-found"),
           active: ($svc.ActiveState // "inactive"),
           running: ($svc.ActiveState == "activating" or $svc.SubState == "running"),
-          result: ($svc.Result // "unknown"),
+          result: outcome($svc),
+          exit_status: exit_status($svc),
           last: when($svc.InactiveEnterTimestamp),
           next: when($tmr.NextElapseUSecRealtime),
           verify: {
             unit: $r.verifyUnit,
             load: ($vfy.LoadState // "not-found"),
-            result: ($vfy.Result // "unknown"),
+            result: outcome($vfy),
+            exit_status: exit_status($vfy),
             last: when($vfy.InactiveEnterTimestamp)
           }
         })}' 2>/dev/null ||
