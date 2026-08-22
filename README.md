@@ -145,6 +145,7 @@ consistently throughout this README and in the folder names:
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
 │   ├── security/                 # the endpoint posture in four parts, plus the scan outputs
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
+│   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them

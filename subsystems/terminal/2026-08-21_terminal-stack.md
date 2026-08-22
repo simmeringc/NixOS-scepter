@@ -1,0 +1,191 @@
+# 2026-08-21_terminal-stack.md: the terminal column, and what survives what
+
+_Snapshot: 2026-08-21. Status: **BUILT AND COMMITTED, NOT SWITCHED.** herdr, its agent
+hooks and its config are in the flake and build clean; nothing here is live until a
+`nixos-rebuild switch`. The ghostty titlebar change is applied in the working tree and
+deliberately uncommitted (see Open). Subject: `dev/shell/ghostty.nix`, `dev/shell/herdr/`,
+`dev/shell/zsh.nix`, `dev/shell/shell-tools.nix`, `ai/claude/claude-code.nix`._
+
+## Why this is one subsystem, and why it is called `terminal`
+
+Four layers stack inside one window and none of them is comprehensible alone: the
+emulator draws, the multiplexer holds the processes, the shell runs in a pane, and a
+coding agent runs in the shell. A decision at any layer moves work to another one —
+turning off ghostty's titlebar is only sane because herdr's sidebar took over what the
+titlebar was for.
+
+The name avoids two collisions that already exist here. `shell` is the **desktop** shell
+in this repo: Noctalia, quickshell, and the `shell.qml` files under `modules/features/`.
+`dev-shell` reads as Nix `devShells`, which `modules/flake/shells.nix` declares and
+`direnv` enters per project. `terminal` means one thing.
+
+The code still lives under `modules/features/dev/shell/`. That mismatch is tolerable —
+records and modules are indexed separately — but renaming that folder to `dev/terminal/`
+would close it (Open).
+
+## The column
+
+| Layer | What it owns | Where |
+|---|---|---|
+| niri | the window, focus ring, `prefer-no-csd` | `desktop/niri/` |
+| ghostty | GPU drawing, font, palette, clipboard, the surrounding window | `dev/shell/ghostty.nix` |
+| herdr | PTYs, panes, tabs, workspaces, agent state, persistence | `dev/shell/herdr/` |
+| zsh + tools | prompt, history, fzf/zoxide/eza/bat/direnv | `dev/shell/zsh.nix`, `shell-tools.nix` |
+| agents | claude, grok, running in a pane | `ai/claude/`, `ai/grok-build.nix` |
+
+ghostty and herdr are not competitors and the overlap between them is one feature,
+splitting. herdr vendors `libghostty-vt`, ghostty's own terminal emulation engine, so a
+pane inside herdr emulates exactly like the terminal around it.
+
+**Splitting has one owner per context.** Inside herdr, herdr splits. ghostty's
+`ctrl+shift+d` / `ctrl+shift+r` stay bound for quick throwaway terminals that never get a
+multiplexer. Running both split systems in one window is the only way this gets confusing.
+
+## What survives what
+
+The single most misread thing about a multiplexer. **No process survives a reboot.** A PTY
+is a kernel object; it dies with the machine, in herdr exactly as in tmux. What herdr does
+across a restart is *reconstruct*, not preserve.
+
+| Case | Processes live | Layout returns | Screen returns | Agent conversation |
+|---|---|---|---|---|
+| Detach / reattach | yes | yes | yes, live | yes, never stopped |
+| Server restart or reboot | **no** | yes | only with pane history | only via native agent restore |
+| `update --handoff` | best effort | yes | yes if handoff succeeds | yes if handoff succeeds |
+
+Three consequences worth holding onto:
+
+1. **Detach is the real persistence.** Close the window, drop the ssh link, the work keeps
+   running. Nothing to configure.
+2. **Reboot restore is a relaunch.** herdr rebuilds workspaces, tabs, panes, cwd and focus
+   from `session.json`, then re-runs each agent as `claude --resume <id>` /
+   `grok --resume <id>`. A running build or an in-flight tool call is gone.
+3. **Restore is triggered by a client attaching**, not at boot. After a reboot you run
+   `herdr` and it rebuilds from there. That pairs with `wslayout session restore`
+   (`subsystems/recovery/`): wslayout reopens the ghostty window, herdr refills its panes.
+
+`herdr update --handoff`, the one path that keeps processes alive across a server
+replacement, is **disabled on Nix installs** by upstream. Not available here; updating
+means bumping the flake tag.
+
+## The agent hooks, and why they are not vendored
+
+Native agent restore only works if the agent reports its own session id, which upstream
+arranges with a hook script its installer writes into the agent's config directory. That
+installer is imperative and would be lost on a reinstall, so both hooks are **extracted
+from the pinned herdr binary at build time** instead: `herdr integration install <agent>`
+writes its bundled copy into whatever config directory it is handed, so the build hands it
+`$out`. Hook and package are then one version by construction, with no vendored copy here
+to go stale.
+
+Registration differs per agent, because their config formats differ:
+
+- **Claude Code** — the installer edits `~/.claude/settings.json`, which this repo keeps
+  app-managed on purpose. The `SessionStart` entry is declared instead in the managed
+  settings written by `ai/claude/claude-code.nix`, which merge over the user's file. Only
+  the script is placed by `dev/shell/herdr/herdr.nix`.
+- **Grok Build** — grok merges every `hooks/*.json` in its config directory, so herdr
+  writes a self-contained registration file and never touches grok's own config. Both
+  halves are placed as store symlinks.
+
+Both scripts exit immediately unless `HERDR_ENV` is set, so they cost one process per
+session start outside herdr and nothing else. Both need `python3`, which the cli role
+already carries.
+
+**`herdr integration status` reads the version marker out of the script and ignores the
+surrounding config.** That was the fact that made the declarative route viable, and it was
+tested before committing to it: a hook script present with no settings entry still reports
+`current`. It is why Nix can own these paths without herdr thinking they are missing.
+
+## Config ownership
+
+Three files, three different doors, for three different reasons.
+
+| File | Door | Why |
+|---|---|---|
+| `~/.config/herdr/config.toml` | out-of-store symlink to the repo | herdr's settings UI rewrites it; a store copy is read-only and would break that |
+| `~/.claude/settings.json` | app-managed, untouched | Claude Code rewrites it live; policy goes through managed settings instead |
+| `~/.claude/hooks/`, `~/.grok/hooks/` | store symlinks | generated, never hand-edited, and read-only is a feature: herdr's installer cannot clobber them |
+
+The out-of-store symlink has a cost to remember: **an in-app settings change dirties
+`~/nixos`** and has to be committed like any other edit, and it may not preserve the
+comments in that file.
+
+Settings that are set, and the reasoning:
+
+- `[theme] name = "terminal"` — herdr's chrome reads the host terminal's ANSI palette, so
+  ghostty's Afterglow-custom is the only palette on screen instead of two that drift.
+- `[experimental] pane_history = true` — a pane restored after a server restart shows its
+  recent contents instead of coming back blank. **Enabled deliberately against upstream's
+  default**, which is off because it writes pane output to `session-history.json` in
+  plaintext. Whatever scrolled past a pane lands there: tokens, prompts, command output.
+  Treat `~/.config/herdr` as shell history, not as config.
+
+## Where this sits in the keybind stack
+
+herdr adds a fourth layer under niri → xremap → ghostty (`subsystems/keybinds/` owns the
+full picture). Its tmux-style `ctrl+b` prefix is safe here, and the reason is not obvious:
+
+- **Right Ctrl is not a Ctrl.** `input/mac-keys.nix` modmaps it to F13 globally for
+  voxtype's push-to-talk, so left Ctrl is the only shortcut Ctrl on this keyboard and a
+  prefix chord cannot trip dictation.
+- **ghostty is exempt from the Super→Ctrl remap**, so its own clipboard binds keep
+  working alongside the prefix.
+- No collision with ghostty's `ctrl+shift+d` / `ctrl+shift+r` splits.
+
+## Verified
+
+Checked against the built closure on 2026-08-21, before any switch:
+
+- `herdr 0.8.2` runs; the package builds from source through upstream's flake (Apache-2.0,
+  Rust + Zig). ghostty is MIT and likewise built from source.
+- `nix flake check` passes, including `homeConfigurations`, which is what proves the
+  inputs-closure approach works on the standalone Home Manager door where an overlay
+  would not.
+- Four files resolve correctly in the built home-manager tree: both agent hook scripts,
+  grok's `herdr.json`, and `config.toml` resolving through to the working-tree file.
+- `herdr integration status` reports `claude: current (v8)` and `grok: current (v1)`.
+  Native restore needs v6 and v1 respectively.
+- The local `grok` is Grok Build 1.0.0, which uses `~/.grok`, merges `hooks/*.json` and
+  takes `--resume` — herdr's integration targets this, not the unrelated third-party
+  `grok-cli` that `ai/grok-build.nix` warns about.
+
+## Open
+
+**Switch.** Nothing here is live. The build is clean and GC-rooted through `~/nixos/result`.
+
+**`dev/shell/ghostty.nix` is uncommitted.** `window-decoration = "none"` is applied in the
+working tree and builds, but another session holds a staged edit to that same file which
+exists **only in the git index** — a pathspec commit would rewrite the index entry and
+drop it with no copy left. Commit it once that work has landed.
+
+**Notification routing.** `[ui.toast] delivery = "system"` puts "agent finished" and "agent
+needs input" into the OS notification service, which on this box is the Noctalia funnel
+(`subsystems/notifications/`). For parallel agent sessions this is the payoff of the
+sidebar when you are not looking at it, and it is the next thing to do.
+
+**Plugins.** Plugins are ordinary GitHub repos; discovery is the `herdr-plugin` GitHub
+topic plus herdr's in-app marketplace. Two things decide how they land here:
+
+- **They are unsandboxed.** Upstream states plainly that build and runtime commands run as
+  your user, inherit your environment, and are neither reviewed nor sandboxed, and that
+  `plugin install` executes the repo's build commands at install time. That is the
+  unrecognized-input shape `security/airlock/` gives a 30-day quarantine. A star count is
+  not a review.
+- **`plugin install` is imperative** — it clones into mutable state outside Nix, unpinned
+  and lost on a reinstall. `plugin link` takes a local directory, so a flake-pinned
+  checkout would keep a plugin declarative like herdr itself. That is the door to use.
+
+Candidates that fit this setup, verified as real plugins and currently maintained:
+`AltanS/collie` (drive herdr from the phone over the tailnet, with push), and
+`persiyanov/herdr-reviewr` (review and comment on an agent's diff in a pane).
+
+**Worktrees.** `herdr worktree` creates a git worktree per pane, which is the direct
+answer to parallel sessions sharing one index — the hazard that keeps this repo on
+explicit-pathspec commits. Check it against the rule the `git-worktree-from-branch` skill
+enforces before adopting it: if herdr bases new worktrees on the repo default rather than
+the current branch, that is exactly the failure the skill exists to catch.
+
+**Smaller.** `herdr completion zsh` for completions. `herdr --remote <host>` to attach over
+the tailnet. Renaming `modules/features/dev/shell/` to `dev/terminal/` so code and record
+agree.
