@@ -47,17 +47,6 @@
       # do not match what Thunderbird shows.
       folderName = label: id: { "mail.server.server_${id}.name" = label; };
 
-      # Percentage overrides for the about:3pane grid, shared by userChrome.css and
-      # userContent.css so whichever sheet reaches that document takes effect. Two
-      # independent dials; the message list is the remainder, so raising either shrinks
-      # it.
-      paneProportions = ''
-        body {
-          --folderPaneSplitter-width: 15% !important;
-          --messagePaneSplitter-width: 40% !important;
-        }
-      '';
-
       # Google's CardDAV path is identical for every login, so the address books are
       # generated the same way. Nothing sets carddav.vcard3 here even though the
       # profile grows one: CardDAVDirectory recognises the googleapis.com prefix on
@@ -75,6 +64,54 @@
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.thunderbird = {
           enable = true;
+
+          # Three-pane proportions, attempt three, the one with receipts. about3Pane.css
+          # sizes the window grid from --folderPaneSplitter-width and
+          # --messagePaneSplitter-width, but nothing profile-side can reach that
+          # document: userChrome.css and userContent.css were both tried and verified
+          # dead against about:3pane, and the XUL store only holds pixels, which are
+          # right at one window width and wrong at every other.
+          #
+          # So the override is injected at the platform layer instead. extraAutoConfig
+          # adds a default pref that turns off the AutoConfig sandbox, and extraPrefs
+          # appends startup JS to the wrapper's mozilla.cfg that registers a USER_SHEET
+          # via nsIStyleSheetService. User sheets reach every document in the process,
+          # about:3pane included, and a user-origin !important outranks the inline
+          # widths PaneLayout restores from the XUL store. This is the CCK2-era
+          # customization mechanism; the sandbox being off only exposes this cfg file,
+          # which Nix owns and ships read-only in the store.
+          #
+          # The two dials, both clamp(min, proportion, max) so they track the window
+          # between those bounds; the message list takes the remainder, so at full
+          # screen the surplus goes to the list, not the reading pane:
+          #   folder pane  (account tray)  14rem <= 16% <= 19rem
+          #   message pane (reading pane)  26rem <= 40% <= 52rem
+          # Errors surface in the Error Console (Ctrl+Shift+J), not silently.
+          package = pkgs.thunderbird.override {
+            extraAutoConfig = ''
+              pref("general.config.sandbox_enabled", false);
+            '';
+            extraPrefs = ''
+              try {
+                var paneSss = Components.classes["@mozilla.org/content/style-sheet-service;1"]
+                  .getService(Components.interfaces.nsIStyleSheetService);
+                var paneIo = Components.classes["@mozilla.org/network/io-service;1"]
+                  .getService(Components.interfaces.nsIIOService);
+                var paneCss =
+                  '@-moz-document url-prefix("about:3pane") { body {' +
+                  ' --folderPaneSplitter-width: clamp(14rem, 16%, 19rem) !important;' +
+                  ' --messagePaneSplitter-width: clamp(26rem, 40%, 52rem) !important;' +
+                  ' } }';
+                paneSss.loadAndRegisterSheet(
+                  paneIo.newURI("data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null),
+                  paneSss.USER_SHEET
+                );
+              } catch (e) {
+                Components.utils.reportError(e);
+              }
+            '';
+          };
+
           # At least one profile must exist for account wiring. Accounts below leave
           # thunderbird.profiles empty, which means "every declared profile", i.e. this one.
           profiles.default = {
@@ -91,24 +128,6 @@
               "alias2"
               "alias3"
             ];
-
-            # Neither stylesheet does anything without this; Home Manager writes the
-            # files but never flips the pref.
-            settings."toolkit.legacyUserProfileCustomizations.stylesheets" = true;
-
-            # Proportional pane sizing, attempt two. about3Pane.css builds the window as
-            # a grid whose track maxima come from these two variables, so a percentage
-            # makes the panes follow the window width instead of sticking at the fixed
-            # pixels the XUL store can hold. !important is required because PaneLayout
-            # writes the XUL store values inline on body, and only a user-origin
-            # !important outranks an inline style.
-            #
-            # Written to both sheets on purpose. userChrome alone demonstrably does not
-            # reach the about:3pane document; userContent is the untested candidate.
-            # Whichever applies wins, and if neither does the pixel widths written to the
-            # XUL store below still stand, so this cannot regress anything.
-            userChrome = paneProportions;
-            userContent = paneProportions;
           };
 
           # New-mail notifications off, for every account and every profile. On Linux
@@ -122,41 +141,6 @@
             "mail.biff.play_sound" = false;
           };
         };
-
-        # Three-pane proportions. These are not a pref and not stylable: about3Pane.css
-        # sizes the grid from --folderPaneSplitter-width and --messagePaneSplitter-width,
-        # but userChrome.css never reaches the about:3pane document, so overriding them
-        # there does nothing. PaneLayout is the real owner - on splitter-resized it
-        # writes the pixel width into the XUL store under doc "messenger", keys
-        # folderPaneBox and messagepaneboxwrapper, and reads them back on load.
-        #
-        # Thunderbird rewrites xulstore.json on exit, so Nix cannot own that file, but it
-        # can write these two keys on every activation. That makes Nix authoritative:
-        # dragging a splitter works until the next rebuild, which puts these values back.
-        #
-        # Two independent dials, in pixels. The message list is whatever is left over, so
-        # raising either shrinks it. Pixels are the only unit the XUL store takes, so
-        # these are correct for one window width and wrong for others; they are sized for
-        # a half-tiled window, not a maximised one.
-        #
-        # Skipped while Thunderbird is running, because it would overwrite the file from
-        # memory on exit. Re-running the activation after quitting picks it up.
-        home.activation.thunderbirdPaneWidths = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          store="$HOME/.thunderbird/default/xulstore.json"
-          doc="chrome://messenger/content/messenger.xhtml"
-          if [ ! -e "$store" ]; then
-            echo "thunderbird: no xulstore.json yet, leaving pane widths to first run"
-          elif ${pkgs.procps}/bin/pgrep -f 'lib/thunderbird/thunderbird' >/dev/null; then
-            echo "thunderbird: running, not touching pane widths"
-          else
-            tmp="$(mktemp)"
-            ${pkgs.jq}/bin/jq --arg d "$doc" \
-              '.[$d].folderPaneBox.width = "220"
-               | .[$d].messagepaneboxwrapper.width = "540"' \
-              "$store" > "$tmp" && mv "$tmp" "$store"
-            echo "thunderbird: set pane widths"
-          fi
-        '';
 
         accounts.email.accounts.gmail = {
           primary = true;
