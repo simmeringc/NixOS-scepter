@@ -12,8 +12,10 @@
 //   which desktops exist: they live permanently on the parking output. Labels are kept
 //   exactly "1".."N" in strip order — position IS the label, because the digit chords
 //   address desktops positionally while the pills paint the label — so a removal renames
-//   every anchor and lane above the gap down by one (removeDesktop) and a create always
-//   appends at the end (addDesktop).
+//   every anchor and lane above the gap down by one (removeDesktop), a create always
+//   appends at the end (addDesktop), and a reorder rotates the labels between the two
+//   positions through the temp label "mv" (moveDesktop, driven by the Workspace Layout
+//   window over IPC).
 // - Desktops and their lanes are REBUILT EMPTY at every niri start
 //   (restoreForFreshSession): a restart cannot bring a window back, but it can bring back
 //   the shape those windows lived in, which is the scaffolding to refill. Nothing inside a
@@ -204,6 +206,16 @@ Item {
       else {
         root.runnerFailStreak++;
         Logger.w("NiriDesktops", "batch failed rc " + exitCode + ", streak " + root.runnerFailStreak);
+      }
+      // A relabel chain that lost an action may have left the temp label or a
+      // half-rotated strip behind, and the reconciler cannot repair names it does
+      // not mint — so this one failure class is announced instead of only logged.
+      if (root.relabelInFlight) {
+        root.relabelInFlight = false;
+        if (exitCode !== 0)
+          ToastService.showWarning("Desktop reorder incomplete",
+                                   "niri rejected part of the rename chain; compare the pills against niri msg -j workspaces.",
+                                   8000);
       }
       // A batch just changed reality, so ask for the model instead of waiting for the
       // event stream: heavy batches are exactly what gets that stream KICKED (niri
@@ -405,7 +417,10 @@ Item {
   // counters and a settings loss can never mint a duplicate (niri rejects duplicates).
   function freshLaneName(m, label) {
     var maxK = 0;
-    const scan = m.real.concat(m.park);
+    // Every output, not just real+park: a lane of this label stranded elsewhere
+    // still owns its k, and minting that k again makes niri reject the rename
+    // mid-batch with the rest of the chain still running.
+    const scan = m.all;
     for (var i = 0; i < scan.length; i++) {
       if (laneLabel(scan[i].name) === label) {
         const k = parseInt(scan[i].name.slice(scan[i].name.indexOf(laneSep) + 1), 10);
@@ -474,6 +489,10 @@ Item {
     return {
       "real": real,
       "park": park,
+      // Every workspace on every output, for the paths that must not be blind to
+      // strays: relabel chains, lane-name minting, and removal sweeps all reference
+      // by name, and a name they cannot see is a collision or an orphan.
+      "all": all,
       "realName": realName,
       "parkExists": park.length > 0,
       "focused": focused
@@ -749,6 +768,15 @@ Item {
   // addDesktop legitimately re-mints the label.
   property var removalTombstones: ({})
 
+  // One reconcile pass of cull silence after any batch that RENAMES workspaces. The
+  // settle-time pass can read a model the event stream has not caught up with: the
+  // old names are still visible, their scaffold marks have already migrated with the
+  // rename, and the empty-lane culls would unset-workspace-name an old name that by
+  // now belongs to an occupied renamed lane — an unnamed occupied park workspace no
+  // pass ever rescues. Set at every relabel dispatch; cleared after one completed
+  // fixes pass, by which point a fresh model has been requested twice.
+  property bool cullHoldoff: false
+
   function reconcile() {
     if (switching)
       return;
@@ -913,10 +941,13 @@ Item {
         // Cull parked lanes that ended up empty (last window closed while hidden, or an
         // occupancy snapshot went stale during a switch): unnaming an empty non-focused
         // workspace makes niri remove it. Anchors and foreign names are never touched.
-        for (var e = 0; e < m.park.length; e++) {
-          const ew = m.park[e];
-          if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active && !isScaffold(ew.name))
-            fixes.push(["unset-workspace-name", ew.name]);
+        // Held off for one pass after a relabel batch (cullHoldoff above).
+        if (!cullHoldoff) {
+          for (var e = 0; e < m.park.length; e++) {
+            const ew = m.park[e];
+            if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active && !isScaffold(ew.name))
+              fixes.push(["unset-workspace-name", ew.name]);
+          }
         }
 
         // Middle-click close in progress: ask every not-yet-asked window on that
@@ -1006,10 +1037,12 @@ Item {
         // moment a layer surface takes the keyboard, and this plugin's own overview grab
         // does exactly that. Sweeping on isFocused would delete the lane under you every
         // time you opened the overview.
-        for (var pv = 0; pv < m.real.length; pv++) {
-          const rl = m.real[pv];
-          if (laneLabel(rl.name) === active && !rl.isOccupied && !rl.isActive && !isScaffold(rl.name))
-            fixes.push(["unset-workspace-name", rl.name]);
+        if (!cullHoldoff) {
+          for (var pv = 0; pv < m.real.length; pv++) {
+            const rl = m.real[pv];
+            if (laneLabel(rl.name) === active && !rl.isOccupied && !rl.isActive && !isScaffold(rl.name))
+              fixes.push(["unset-workspace-name", rl.name]);
+          }
         }
 
         // Recreate runtime-added desktops after a niri restart (their anchors are not
@@ -1047,6 +1080,8 @@ Item {
           }
         }
 
+        // The holdoff protected exactly this pass; the next one culls normally.
+        cullHoldoff = false;
         runSerial(fixes);
       }
 
@@ -1397,6 +1432,11 @@ Item {
   property var sentCloseIds: ({})
 
   function closeDesktop(label) {
+    // Never armed mid-batch: a relabel in flight renames labels under the request,
+    // and a close recorded against the old numbering closes the wrong desktop.
+    // Dropping the click is fine — the strip repaints inside a second.
+    if (switching)
+      return;
     pendingClose = label;
     sentCloseIds = ({});
     closeFollowupTimer.restart();
@@ -1510,6 +1550,8 @@ Item {
   property var sentCloseLaneIds: ({})
 
   function closeLane(idxStr) {
+    if (switching)
+      return; // same rule as closeDesktop: indices are shifting under the click
     const idx = parseInt(idxStr, 10);
     if (isNaN(idx))
       return;
@@ -1862,13 +1904,34 @@ Item {
     }
 
     function renameDesktop(desktop: string, name: string): void {
+      // ipcText: a multi-word name arrives split by the transport unless the
+      // caller URI-encodes it; plain single-word callers pass through unchanged.
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
-        root.renameDesktop(root.desktops[parseInt(desktop, 10) - 1].label, name);
+        root.renameDesktop(root.desktops[parseInt(desktop, 10) - 1].label, root.ipcText(name));
     }
 
     function removeDesktop(desktop: string): void {
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
         root.removeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
+    }
+
+    // Manager verbs (the Workspace Layout window / wslayout CLI). Unlike the
+    // keybind verbs these RETURN a status string, because their caller is a
+    // program that can report a refusal; see the manager-verbs section.
+    function moveDesktop(from: string, to: string): string {
+      return root.moveDesktop(from, to);
+    }
+
+    function reorderLanes(desktop: string, order: string): string {
+      return root.reorderLanes(desktop, order);
+    }
+
+    function moveLane(lane: string, desktop: string, position: string): string {
+      return root.moveLane(lane, desktop, position);
+    }
+
+    function sendWindowTo(window: string, desktop: string): string {
+      return root.sendWindowTo(window, desktop);
     }
 
     function closeDesktop(desktop: string): void {
@@ -2716,6 +2779,32 @@ Item {
     return name;
   }
 
+  // The rename chain for an ordered old-label -> new-label step list: each step
+  // renames the anchor and every lane carrying that label, IN STEP ORDER, tracking
+  // working names so a lane renamed by one step is found by a later one
+  // (moveDesktop's temp hop renames the moved desktop's lanes twice). The scan must
+  // be EVERY output: a lane stranded off the real+park strips still owns its name,
+  // and a chain that misses it collides on the freed name — the rest of the chain
+  // still runs, the temp lingers past its tombstone, and inferredLabels resurrects
+  // it as a phantom desktop.
+  function relabelCmds(steps, scan) {
+    var cmds = [];
+    var names = scan.map(w => w.name);
+    for (var s = 0; s < steps.length; s++) {
+      const from = steps[s].from;
+      const to = steps[s].to;
+      cmds.push(["set-workspace-name", anchorPrefix + to, "--workspace", anchorPrefix + from]);
+      for (var i = 0; i < names.length; i++) {
+        if (laneLabel(names[i]) === from) {
+          const nn = anchorPrefix + to + names[i].slice(names[i].indexOf(laneSep));
+          cmds.push(["set-workspace-name", nn, "--workspace", names[i]]);
+          names[i] = nn;
+        }
+      }
+    }
+    return cmds;
+  }
+
   // Rewrite every settings structure keyed or valued by desktop label or lane name
   // through an old-label -> new-label map, in one place: a structure missed here is
   // exactly how a renumber corrupts state, because a stale key resurfaces the next
@@ -2768,6 +2857,15 @@ Item {
     const ad = cfg().activeDesktop;
     if (ad !== undefined && map[ad] !== undefined)
       persist("activeDesktop", map[ad]);
+    // Label-keyed TRANSIENT state moves too: a pending close, an armed quit
+    // confirmation, or an open rename editor recorded against the old numbering
+    // would otherwise land on whatever desktop inherits the label.
+    if (pendingClose !== "" && map[pendingClose] !== undefined)
+      pendingClose = map[pendingClose];
+    if (confirmCloseKind === "desktop" && map[confirmCloseTarget] !== undefined)
+      confirmCloseTarget = map[confirmCloseTarget];
+    if (editOpen && editSource !== "lane" && map[editLabel] !== undefined)
+      editLabel = map[editLabel];
     // The in-memory strike list is keyed by lane name too; clearing it only ever
     // delays a mark's drop by one pass.
     scaffoldMissed = ({});
@@ -2789,7 +2887,9 @@ Item {
   // anchor and lanes, in the SAME serial batch, ascending so each target name is
   // freed before it is claimed (the unset frees desk:2, then desk:3 -> desk:2 frees
   // desk:3 for desk:4, and so on). All by name reference, which resolves across
-  // outputs, so parked lanes and the active desktop's real-strip lanes rename alike.
+  // outputs, so parked lanes, real-strip lanes, and lanes stranded on any other
+  // output rename alike (the sweep and the chain both scan every output; a missed
+  // stray outlives the removal and resurrects the desktop).
   // This is what keeps labels exactly 1..N: without it a delete left a gap, the pill
   // numbers above the gap stopped matching the positional digit chords, and the next
   // create filled the gap mid-strip.
@@ -2805,24 +2905,26 @@ Item {
     }
     const rm = readModel();
     var cmds = [["unset-workspace-name", anchorPrefix + label]];
-    const rmLanes = parkedLanesOf(rm, label);
-    for (var r = 0; r < rmLanes.length; r++) {
-      if (rmLanes[r].isOccupied)
-        return false;
-      cmds.push(["unset-workspace-name", rmLanes[r].name]);
-    }
-    // Stray lanes of the removed desktop on the real strip (an interrupted switch the
-    // reconciler has not healed yet): same rule, occupied refuses, empty goes.
-    for (var rs = 0; rs < rm.real.length; rs++) {
-      if (laneLabel(rm.real[rs].name) === label) {
-        if (rm.real[rs].isOccupied)
-          return false;
-        cmds.push(["unset-workspace-name", rm.real[rs].name]);
+    // One sweep over EVERY output: parked lanes, real-strip strays (an interrupted
+    // switch the reconciler has not healed yet), and lanes stranded anywhere else
+    // all follow the same rule — occupied refuses, empty goes with the anchor. A
+    // lane missed here outlives the removal and resurrects the desktop through
+    // inferredLabels.
+    const foreignRm = cfg().foreignMembers || ({});
+    for (var r = 0; r < rm.all.length; r++) {
+      const rw = rm.all[r];
+      if (rw.name === "")
+        continue;
+      if (anchorLabel(rw.name) === label) {
+        if (rw.isOccupied)
+          return false; // a column seeded straight onto the anchor
+        continue; // the unset already leads the batch
       }
-    }
-    for (var ra = 0; ra < rm.park.length; ra++) {
-      if (anchorLabel(rm.park[ra].name) === label && rm.park[ra].isOccupied)
-        return false; // a column seeded straight onto the anchor
+      if (laneLabel(rw.name) === label || (Object.prototype.hasOwnProperty.call(foreignRm, rw.name) && foreignRm[rw.name] === label)) {
+        if (rw.isOccupied)
+          return false;
+        cmds.push(["unset-workspace-name", rw.name]);
+      }
     }
 
     const removedN = parseInt(label, 10);
@@ -2834,20 +2936,19 @@ Item {
     }
     shifted.sort((a, b) => a - b);
     var map = ({});
-    const scanAll = rm.real.concat(rm.park);
+    var steps = [];
     for (var v = 0; v < shifted.length; v++) {
-      const oldL = String(shifted[v]);
-      const newL = String(shifted[v] - 1);
-      map[oldL] = newL;
-      cmds.push(["set-workspace-name", anchorPrefix + newL, "--workspace", anchorPrefix + oldL]);
-      for (var w = 0; w < scanAll.length; w++) {
-        if (laneLabel(scanAll[w].name) === oldL)
-          cmds.push(["set-workspace-name", mapWsName(map, scanAll[w].name), "--workspace", scanAll[w].name]);
-      }
+      map[String(shifted[v])] = String(shifted[v] - 1);
+      steps.push({
+                   "from": String(shifted[v]),
+                   "to": String(shifted[v] - 1)
+                 });
     }
+    cmds = cmds.concat(relabelCmds(steps, rm.all));
 
     if (!runSerial(cmds))
       return false;
+    cullHoldoff = true;
     // The tombstone names what actually VANISHES from the compositor. With a renumber
     // that is the pre-removal maximum (the removed label is re-occupied at once by
     // its renamed successor, and tombstoning a name that stays present would never
@@ -2881,6 +2982,399 @@ Item {
       persist("foreignMembers", fm);
     migrateLabels(map);
     return true;
+  }
+
+  // ---------- manager verbs (the Workspace Layout window / wslayout CLI) ----------
+  //
+  // Each returns a status string over IPC: "ok" (dispatched), "busy" (a batch or
+  // switch is in flight — retry now), or "refused: <reason>" (a state that will not
+  // clear on its own; the caller reports it verbatim). "ok" promises dispatch, not
+  // arrival: a name reference can stop resolving between build and execution and
+  // niri answers rc 0 either way, so the caller confirms against its next model
+  // read. Everything derives from a fresh readModel() at call time — the pill array
+  // lags by the reconcile debounce and must never authorize a mutation.
+
+  // True while a relabel chain is the batch in flight; the runner's exit handler
+  // turns a nonzero exit into a visible warning.
+  property bool relabelInFlight: false
+
+  function verbGate() {
+    if (runnerPaused)
+      return "refused: runner paused";
+    if (runnerBusy || switching)
+      return "busy";
+    return "";
+  }
+
+  // Free-text IPC arguments arrive URI-encoded, because the ipc transport splits an
+  // argument on spaces (measured: a two-word lane name arrives as its first word)
+  // and mangles brackets. Decode with a raw fallback so a caller sending plain text
+  // without percent-sequences keeps working.
+  function ipcText(s) {
+    try {
+      return decodeURIComponent(s);
+    } catch (e) {
+      return s;
+    }
+  }
+
+  // Reorder one desktop to a new strip position, renumbering so position stays the
+  // label (the invariant the digit chords ride). The rotation is pure renames — no
+  // workspace changes output — chained through the temp label "mv": letter-initial
+  // on purpose. A numeric temp would sort ahead of the strip for as long as it
+  // exists, and a lingering one would feed removeDesktop's renumber arithmetic;
+  // "mv" fails every /^\d+$/ site, sorts after the digits, and a stuck one is a
+  // plain unset away.
+  function moveDesktop(fromStr, toStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    if (editOpen && editSource !== "lane")
+      return "refused: a desktop rename is open";
+    const m = readModel();
+    const labels = allLabels(m);
+    const n = labels.length;
+    const from = parseInt(fromStr, 10);
+    const to = parseInt(toStr, 10);
+    if (isNaN(from) || isNaN(to) || from < 1 || from > n || to < 1 || to > n)
+      return "refused: position out of range";
+    if (from === to)
+      return "refused: already there";
+    // The rotation arithmetic assumes the invariant it maintains. A strip that has
+    // already lost 1..N contiguity (a crash artifact) must heal at the next niri
+    // start first — rotating it would compound the gap.
+    for (var c = 0; c < n; c++) {
+      if (labels[c] !== String(c + 1))
+        return "refused: labels are not contiguous 1.." + n;
+    }
+    var steps = [{
+                   "from": String(from),
+                   "to": "mv"
+                 }];
+    var map = ({});
+    map[String(from)] = String(to);
+    if (from < to) {
+      for (var x = from + 1; x <= to; x++) {
+        steps.push({
+                     "from": String(x),
+                     "to": String(x - 1)
+                   });
+        map[String(x)] = String(x - 1);
+      }
+    } else {
+      for (var y = from - 1; y >= to; y--) {
+        steps.push({
+                     "from": String(y),
+                     "to": String(y + 1)
+                   });
+        map[String(y)] = String(y + 1);
+      }
+    }
+    steps.push({
+                 "from": "mv",
+                 "to": String(to)
+               });
+    switching = true;
+    relabelInFlight = true;
+    if (!runSerial(relabelCmds(steps, m.all))) {
+      switching = false;
+      relabelInFlight = false;
+      return "busy";
+    }
+    cullHoldoff = true;
+    // The temp's one-pass shield: a stale post-batch model still showing desk:mv
+    // must not be adopted. Clears the moment a model arrives without it.
+    removalTombstones["mv"] = true;
+    migrateLabels(map);
+    return "ok";
+  }
+
+  // Reorder the lanes of one desktop. The active desktop's strip is reordered
+  // physically — ascending assignment to final positions, because every move
+  // renumbers the rest and only final-position order is self-consistent. A hidden
+  // desktop's order is settings only: park order is meaningless, and the switch-in
+  // applies laneOrder.
+  function reorderLanes(desktopLabel, orderJson) {
+    if (switching)
+      return "busy";
+    var order;
+    try {
+      order = JSON.parse(ipcText(orderJson));
+    } catch (e) {
+      return "refused: bad order JSON";
+    }
+    if (!Array.isArray(order) || order.length === 0)
+      return "refused: bad order JSON";
+    const m = readModel();
+    const labels = allLabels(m);
+    if (labels.indexOf(desktopLabel) === -1)
+      return "refused: no such desktop";
+    const active = activeLabel(m, labels);
+    const foreign = cfg().foreignMembers || ({});
+    var current = [];
+    if (desktopLabel === active) {
+      for (var i = 0; i < m.real.length; i++) {
+        const ws = m.real[i];
+        if (isSpare(m.real, ws) || anchorLabel(ws.name) !== null)
+          continue;
+        if (ws.name === "") {
+          // An occupied unnamed lane has no name to reference; the reconciler
+          // names it within a pass, and the caller retries.
+          if (ws.isOccupied)
+            return "refused: an unnamed lane is settling";
+          continue;
+        }
+        current.push(ws.name);
+      }
+    } else {
+      for (var j = 0; j < m.all.length; j++) {
+        const wj = m.all[j];
+        if (wj.name === "" || anchorLabel(wj.name) !== null)
+          continue;
+        if (laneLabel(wj.name) === desktopLabel || (Object.prototype.hasOwnProperty.call(foreign, wj.name) && foreign[wj.name] === desktopLabel))
+          current.push(wj.name);
+      }
+    }
+    if (JSON.stringify(order.map(o => String(o)).sort()) !== JSON.stringify(current.slice().sort()))
+      return "refused: order does not match the desktop's lanes";
+    if (desktopLabel === active) {
+      if (runnerBusy)
+        return "busy";
+      var cmds = [];
+      for (var k = 0; k < order.length; k++)
+        cmds.push(["move-workspace-to-index", "--reference", String(order[k]), String(k + 1)]);
+      if (!runSerial(cmds))
+        return "busy";
+    } else {
+      var lo = cfg().laneOrder || ({});
+      lo[desktopLabel] = order.map(o => String(o));
+      persist("laneOrder", lo);
+    }
+    return "ok";
+  }
+
+  // Move one lane to another desktop. Bookkeeping first — the commitLaneRename
+  // ordering: membership and memory migrate before the compositor is asked, so the
+  // reconcile pass the batch triggers already sees a coherent world. Plugin-named
+  // lanes are renamed into the target's namespace; foreign lanes keep their name
+  // and retarget foreignMembers. The lane is located on ANY output and lands on the
+  // output its new desktop lives on.
+  function moveLane(wsName, targetLabel, positionStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    wsName = ipcText(wsName);
+    if (wsName === "")
+      return "refused: the lane has no name yet";
+    if (anchorLabel(wsName) !== null)
+      return "refused: that is a desktop anchor";
+    const m = readModel();
+    const labels = allLabels(m);
+    if (labels.indexOf(targetLabel) === -1)
+      return "refused: no such desktop";
+    var ws = null;
+    for (var i = 0; i < m.all.length; i++) {
+      if (m.all[i].name === wsName)
+        ws = m.all[i];
+    }
+    if (ws === null)
+      return "refused: no such lane";
+    const active = activeLabel(m, labels);
+    const foreign = cfg().foreignMembers || ({});
+    const ll = laneLabel(wsName);
+    const cur = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(foreign, wsName) ? foreign[wsName] : (ws.output === m.realName ? active : null));
+    if (cur === targetLabel)
+      return "refused: already there";
+    const wantOutput = targetLabel === active ? m.realName : parkOutput;
+    if (!m.parkExists && wantOutput === parkOutput)
+      return "refused: no parking output (soft mode)";
+    const pos = parseInt(positionStr, 10);
+
+    pendingNames = [];
+    const newName = ll !== null ? freshLaneName(m, targetLabel) : wsName;
+    var cmds = [];
+    // Parking the lane the user is TYPING on drags focus onto the invisible
+    // output. Step off first: a named neighbor by name, else pin resolution to the
+    // session output and take the spare by index (the spare has no name, and a
+    // bare index resolves on the focused monitor — which is exactly what
+    // focus-monitor pins).
+    if (ws.isFocused && wantOutput === parkOutput) {
+      var stepped = false;
+      for (var s2 = 0; s2 < m.real.length; s2++) {
+        const cand = m.real[s2];
+        if (cand.id !== ws.id && cand.name !== "" && anchorLabel(cand.name) === null) {
+          cmds.push(["focus-workspace", cand.name]);
+          stepped = true;
+          break;
+        }
+      }
+      if (!stepped) {
+        const spare2 = m.real[m.real.length - 1];
+        if (isSpare(m.real, spare2)) {
+          cmds.push(["focus-monitor", m.realName]);
+          cmds.push(["focus-workspace", String(spare2.idx)]);
+          stepped = true;
+        }
+      }
+      if (!stepped)
+        return "refused: nowhere to move focus";
+    }
+    if (newName !== wsName)
+      cmds.push(["set-workspace-name", newName, "--workspace", wsName]);
+    if (ws.output !== wantOutput)
+      cmds.push(["move-workspace-to-monitor", "--reference", newName, wantOutput]);
+    if (wantOutput === m.realName) {
+      var count = 0;
+      for (var t2 = 0; t2 < m.real.length; t2++) {
+        if (!isSpare(m.real, m.real[t2]) && anchorLabel(m.real[t2].name) === null && m.real[t2].id !== ws.id)
+          count++;
+      }
+      const arrive = (!isNaN(pos) && pos >= 1 && pos <= count + 1) ? pos : count + 1;
+      cmds.push(["move-workspace-to-index", "--reference", newName, String(arrive)]);
+    }
+
+    // Bookkeeping, before dispatch.
+    var fm = cfg().foreignMembers || ({});
+    if (ll === null)
+      fm[wsName] = targetLabel;
+    persist("foreignMembers", fm);
+    var lf = cfg().lastFocused || ({});
+    if (cur !== null && lf[cur] === wsName) {
+      // Deleted, not rewritten: the source desktop's focus memory must not point
+      // into another desktop. It heals on the next visit.
+      delete lf[cur];
+      persist("lastFocused", lf);
+    }
+    var lo = cfg().laneOrder || ({});
+    if (cur !== null && lo[cur] !== undefined) {
+      const ix = lo[cur].indexOf(wsName);
+      if (ix !== -1)
+        lo[cur].splice(ix, 1);
+    }
+    var tlist = (lo[targetLabel] || []).slice();
+    const insAt = (!isNaN(pos) && pos >= 1 && pos <= tlist.length + 1) ? pos - 1 : tlist.length;
+    tlist.splice(insAt, 0, newName);
+    lo[targetLabel] = tlist;
+    persist("laneOrder", lo);
+    var sc = cfg().scaffold || ({});
+    var scDirty = false;
+    if (Object.prototype.hasOwnProperty.call(sc, wsName)) {
+      delete sc[wsName];
+      delete scaffoldMissed[wsName];
+      scDirty = true;
+    }
+    // An empty lane moved by hand is intent, and without a mark the culls take it
+    // within a pass of arriving. Scaffold semantics verbatim: exempt until it first
+    // holds a window. Only plugin-named lanes need it — the culls never touch
+    // foreign names.
+    if (!ws.isOccupied && laneLabel(newName) !== null) {
+      sc[newName] = true;
+      scDirty = true;
+    }
+    if (scDirty)
+      persist("scaffold", sc);
+
+    if (cmds.length > 0) {
+      // A real-strip departure or arrival is a mini-switch; the settle shield
+      // exists for exactly the mid-flight misclassification it causes. Park-side
+      // renames run on runnerBusy alone.
+      const touchesReal = wantOutput === m.realName || ws.output === m.realName;
+      if (touchesReal)
+        switching = true;
+      if (!runSerial(cmds)) {
+        switching = false;
+        // The gate makes this near-impossible, but settings already point at the
+        // new world: retry briefly (commitLaneRename's own recovery) rather than
+        // dropping the rename the bookkeeping assumed.
+        pendingLaneCmd = cmds;
+        laneCmdTries = 0;
+        laneCmdTimer.restart();
+      } else if (newName !== wsName) {
+        cullHoldoff = true;
+      }
+    }
+    return "ok";
+  }
+
+  // Send a window to a desktop by explicit id — moveWindowToIndex for callers that
+  // are not standing on the window. Same destination ladder, plus an active-target
+  // branch: seeding the ACTIVE desktop's anchor would hide the window until a
+  // switch round-trip, so it lands on a real-strip lane or the verb refuses.
+  function sendWindowTo(windowIdStr, desktopLabel) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (desktopLabel === pendingClose)
+      return "refused: that desktop is closing";
+    const wid = parseInt(windowIdStr, 10);
+    if (isNaN(wid))
+      return "refused: bad window id";
+    if (sentCloseIds[wid])
+      return "refused: that window was asked to close";
+    var win = null;
+    const wins = CompositorService.windows;
+    for (var i = 0; i < wins.count; i++) {
+      if (wins.get(i).id === wid)
+        win = wins.get(i);
+    }
+    if (win === null)
+      return "refused: no such window";
+    const m = readModel();
+    const labels = allLabels(m);
+    if (labels.indexOf(desktopLabel) === -1)
+      return "refused: no such desktop";
+    const active = activeLabel(m, labels);
+    const foreign = cfg().foreignMembers || ({});
+    var curDesk = null;
+    for (var c = 0; c < m.all.length; c++) {
+      if (m.all[c].id === win.workspaceId) {
+        const cn = m.all[c].name;
+        curDesk = laneLabel(cn) !== null ? laneLabel(cn) : (anchorLabel(cn) !== null ? anchorLabel(cn) : (Object.prototype.hasOwnProperty.call(foreign, cn) ? foreign[cn] : (m.all[c].output === m.realName ? active : null)));
+      }
+    }
+    if (curDesk === desktopLabel)
+      return "refused: already there";
+    if (curDesk !== null && curDesk === pendingClose)
+      return "refused: its desktop is closing";
+    const lf = cfg().lastFocused || ({});
+    var dest = null;
+    if (desktopLabel === active) {
+      if (lf[active] !== undefined) {
+        for (var a2 = 0; a2 < m.real.length; a2++) {
+          if (m.real[a2].name === lf[active])
+            dest = lf[active];
+        }
+      }
+      if (dest === null) {
+        for (var b2 = 0; b2 < m.real.length; b2++) {
+          if (!isSpare(m.real, m.real[b2]) && anchorLabel(m.real[b2].name) === null && m.real[b2].name !== "") {
+            dest = m.real[b2].name;
+            break;
+          }
+        }
+      }
+      if (dest === null)
+        return "refused: the active desktop has no named lane yet";
+    } else {
+      const tLanes = parkedLanesOf(m, desktopLabel);
+      if (lf[desktopLabel] !== undefined) {
+        for (var v2 = 0; v2 < tLanes.length; v2++) {
+          if (tLanes[v2].name === lf[desktopLabel])
+            dest = lf[desktopLabel];
+        }
+      }
+      if (dest === null && tLanes.length > 0)
+        dest = tLanes[0].name;
+      if (dest === null)
+        dest = anchorPrefix + desktopLabel;
+    }
+    if (!runSerial([["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", dest]]))
+      return "busy";
+    return "ok";
   }
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
