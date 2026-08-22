@@ -102,11 +102,14 @@
         # writes the pixel width into the XUL store under doc "messenger", keys
         # folderPaneBox and messagepaneboxwrapper, and reads them back on load.
         #
-        # Thunderbird rewrites xulstore.json on exit, so Nix cannot own that file. This
-        # seeds the two widths only when folderPaneBox has none, then never touches them
-        # again: a fresh profile starts out proportioned, and dragging a splitter later
-        # still sticks. Two independent dials in pixels; the message list is whatever is
-        # left over, so raising either shrinks it.
+        # Thunderbird rewrites xulstore.json on exit, so Nix cannot own that file, but it
+        # can write these two keys on every activation. That makes Nix authoritative:
+        # dragging a splitter works until the next rebuild, which puts these values back.
+        #
+        # Two independent dials, in pixels. The message list is whatever is left over, so
+        # raising either shrinks it. Pixels are the only unit the XUL store takes, so
+        # these are correct for one window width and wrong for others; they are sized for
+        # a half-tiled window, not a maximised one.
         #
         # Skipped while Thunderbird is running, because it would overwrite the file from
         # memory on exit. Re-running the activation after quitting picks it up.
@@ -117,16 +120,13 @@
             echo "thunderbird: no xulstore.json yet, leaving pane widths to first run"
           elif ${pkgs.procps}/bin/pgrep -f 'lib/thunderbird/thunderbird' >/dev/null; then
             echo "thunderbird: running, not touching pane widths"
-          elif ${pkgs.jq}/bin/jq -e --arg d "$doc" \
-                 'getpath([$d, "folderPaneBox", "width"])' "$store" >/dev/null 2>&1; then
-            echo "thunderbird: pane widths already set, leaving them"
           else
             tmp="$(mktemp)"
             ${pkgs.jq}/bin/jq --arg d "$doc" \
-              '.[$d].folderPaneBox.width = "290"
-               | .[$d].messagepaneboxwrapper.width = "1100"' \
+              '.[$d].folderPaneBox.width = "220"
+               | .[$d].messagepaneboxwrapper.width = "540"' \
               "$store" > "$tmp" && mv "$tmp" "$store"
-            echo "thunderbird: seeded pane widths"
+            echo "thunderbird: set pane widths"
           fi
         '';
 
