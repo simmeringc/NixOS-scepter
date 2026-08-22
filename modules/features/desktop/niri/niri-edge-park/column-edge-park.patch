@@ -1,0 +1,98 @@
+--- a/src/layout/scrolling.rs
++++ b/src/layout/scrolling.rs
+@@ -1716,7 +1716,7 @@
+ 
+     pub fn move_left(&mut self) -> bool {
+         if self.active_column_idx == 0 {
+-            return false;
++            return self.park_active_column(ParkEdge::Left);
+         }
+ 
+         self.move_column_to(self.active_column_idx - 1);
+@@ -1726,13 +1726,70 @@
+     pub fn move_right(&mut self) -> bool {
+         let new_idx = self.active_column_idx + 1;
+         if new_idx >= self.columns.len() {
+-            return false;
++            return self.park_active_column(ParkEdge::Right);
+         }
+ 
+         self.move_column_to(new_idx);
+         true
+     }
+ 
++    /// Slides the view so the active column sits flush against one edge of the working area,
++    /// and reports whether that moved anything.
++    ///
++    /// This is what makes the leftover space at the end of a short strip reachable. Without it
++    /// a lone half-width column has nothing to swap with, so a move past the end of the strip
++    /// falls straight through to the next monitor and the empty half of the output can never
++    /// hold the window that is already on it. A parked column lands on exactly the x a second
++    /// column would get, because the padding rule below is the one compute_new_view_offset()
++    /// uses.
++    ///
++    /// Returning false means there is nothing to park into, or the column is already parked.
++    /// That is what lets MoveColumnLeft/RightOrToMonitorLeft/Right still do the cross-monitor
++    /// move, on the next press.
++    fn park_active_column(&mut self, edge: ParkEdge) -> bool {
++        if self.columns.is_empty() {
++            return false;
++        }
++
++        // Centering modes position the column themselves and would undo the park on the next
++        // view update.
++        if self.is_centering_focused_column() {
++            return false;
++        }
++
++        let idx = self.active_column_idx;
++        let col = &self.columns[idx];
++
++        // Fullscreen and maximized columns already fill the view.
++        if !col.sizing_mode().is_normal() {
++            return false;
++        }
++
++        let area = self.working_area;
++        let width = col.width();
++        if area.size.w <= width {
++            return false;
++        }
++
++        let padding = ((area.size.w - width) / 2.).clamp(0., self.options.layout.gaps);
++        let new_view_offset = match edge {
++            ParkEdge::Left => -padding - area.loc.x,
++            ParkEdge::Right => -(area.size.w - padding - width) - area.loc.x,
++        };
++
++        let pixel = 1. / self.scale;
++        if (new_view_offset - self.view_offset.target()).abs() < pixel {
++            return false;
++        }
++
++        self.animate_view_offset(idx, new_view_offset);
++
++        let col = &mut self.columns[idx];
++        cancel_resize_for_column(&mut self.interactive_resize, col);
++
++        true
++    }
++
+     pub fn move_column_to_first(&mut self) {
+         self.move_column_to(0);
+     }
+@@ -5454,6 +5511,14 @@
+     }
+ }
+ 
++/// Which edge of the working area `ScrollingSpace::park_active_column()` slides the view
++/// against.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum ParkEdge {
++    Left,
++    Right,
++}
++
+ fn compute_new_view_offset(
+     cur_x: f64,
+     view_width: f64,
