@@ -148,10 +148,24 @@
           # damage would not surface for years. The single most dangerous line here.
           prune = [ ];
 
-          # 1/12 rather than a percentage: a rotating twelfth each month covers the whole
-          # repo across a year without pulling hundreds of gigabytes in one night.
+          # A SIZE, not a fraction, and the difference is the whole point. This said "1/12"
+          # with a comment claiming it was "a rotating twelfth each month". restic's own
+          # help is explicit that it is not: `n/t` selects "specific part" n and `x%` or a
+          # size selects "a random subset". So 1/12 re-read THE SAME twelfth every month
+          # forever - 8.3% of the archive verified, the other 91.7% never touched, for as
+          # many years as the timer ran.
+          #
+          # It was also unaffordable. That comment was written against an empty repo; a
+          # twelfth of the 1.3 TiB now in here is ~108 GiB in one night, against a B2
+          # download cap of about 101 GB/day. The first real run would have hit the cap.
+          #
+          # A byte budget fixes both at once: random packs each month, so coverage
+          # accumulates instead of standing still, and a cost that is known in advance
+          # rather than proportional to an archive that only grows. 50 GiB is about $0.27
+          # of egress and roughly half the daily cap. Raise it if the cap goes up; it is a
+          # money knob, not a correctness one.
           verifyOnCalendar = "*-*-22 04:00:00";
-          verifySubset = "1/12";
+          verifySubset = "50G";
         };
       };
 
@@ -311,7 +325,14 @@
               RESTIC_PASSWORD_FILE = config.sops.secrets."restic/password".path;
               RESTIC_CACHE_DIR = "/var/cache/restic-verify-${name}";
             };
-            script = "${pkgs.restic}/bin/restic check --read-data-subset=${job.verifySubset}";
+            # --retry-lock, because without it a verify that lands on a running backup does
+            # not wait, it DIES. restic's default is no retries at all: the hdd1 verify
+            # fired at 04:00 on 2026-08-22 into the initial upload's exclusive lock, waited
+            # "up to 0s", exited 11, and - there being no retry and no second timer that
+            # month - simply did not happen until the following month. An hour of patience
+            # costs nothing on a job that runs monthly and would have turned that miss into
+            # a wait.
+            script = "${pkgs.restic}/bin/restic check --retry-lock=60m --read-data-subset=${job.verifySubset}";
           }
         ) jobs;
 
