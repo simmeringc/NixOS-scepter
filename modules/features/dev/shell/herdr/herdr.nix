@@ -12,20 +12,31 @@
 let
   herdrFor = pkgs: inputs.herdr.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-  # Claude Code integration hook, taken OUT OF the pinned herdr binary rather than vendored
-  # into this repo. `herdr integration install claude` writes its bundled copy into
-  # whatever config directory it is handed, so building it against $out keeps script and
-  # package on one version: bumping the flake tag rebuilds the hook with it, and there is
-  # no second copy here to go stale.
+  # Agent integration hooks, taken OUT OF the pinned herdr binary rather than vendored into
+  # this repo. `herdr integration install <agent>` writes its bundled copy into whatever
+  # config directory it is handed, so building against $out keeps hook and package on one
+  # version: bumping the flake tag rebuilds the hooks with it, and there is no second copy
+  # here to go stale.
   #
-  # The installer also drops a settings.json carrying the absolute path it just used. That
-  # path is a store path here and the hook is registered declaratively instead
-  # (ai/claude/claude-code.nix), so the file is discarded.
-  claudeHookFor =
-    pkgs:
-    pkgs.runCommand "herdr-claude-hook" { } ''
+  # Each hook reports its agent's own session id to the herdr socket at session start. That
+  # is the ONLY thing that lets herdr bring a pane back as `claude --resume <id>` or
+  # `grok --resume <id>` after a server restart or a reboot: no process survives a reboot,
+  # so restore is a relaunch, and without the id a restored pane is a bare shell in the
+  # right directory. Both are silent no-ops outside herdr (they exit unless HERDR_ENV is
+  # set), and both need python3, which the cli role already carries.
+  #
+  # `herdr integration status` reads the version marker out of the script alone and ignores
+  # the surrounding config, so it reports each integration as current even though Nix, not
+  # herdr's installer, owns the path. Being store symlinks also means herdr's own installer
+  # cannot overwrite them.
+  hookFor =
+    pkgs: agent: env:
+    pkgs.runCommand "herdr-${agent}-hook" { } ''
       mkdir -p "$out"
-      CLAUDE_CONFIG_DIR="$out" ${herdrFor pkgs}/bin/herdr integration install claude
+      ${env}="$out" ${herdrFor pkgs}/bin/herdr integration install ${agent}
+      # The claude installer also drops a settings.json carrying the path it was handed.
+      # That registration is declared elsewhere, so the file is discarded; grok writes no
+      # such file, where this is a no-op.
       rm -f "$out/settings.json"
     '';
 in
@@ -38,23 +49,27 @@ in
       pkgs,
       ...
     }:
+    let
+      claudeHook = hookFor pkgs "claude" "CLAUDE_CONFIG_DIR";
+      grokHook = hookFor pkgs "grok" "GROK_HOME";
+    in
     {
       config = lib.mkIf osConfig.my.roles.cli {
         home.packages = [ (herdrFor pkgs) ];
 
-        # Session identity for Claude Code panes. The hook reports Claude's own session id
-        # to the herdr socket at session start, which is the ONLY thing that lets herdr
-        # bring a pane back as `claude --resume <id>` after a server restart or a reboot:
-        # nothing survives a reboot as a process, so restore is a relaunch. Without it a
-        # restored pane is a bare shell in the right directory.
-        #
-        # Silent no-op outside herdr (the script exits unless HERDR_ENV is set), and it
-        # needs python3, which the cli role already carries. `herdr integration status`
-        # reads the version marker from this file and nothing else, so it reports the
-        # integration as current even though Nix, not herdr's installer, owns the path.
-        # Being a store symlink also means herdr's own installer cannot overwrite it.
-        home.file.".claude/hooks/herdr-agent-state.sh".source =
-          "${claudeHookFor pkgs}/hooks/herdr-agent-state.sh";
+        home.file = {
+          # Claude Code: herdr's installer registers its hook in the app-managed
+          # settings.json. That half is declared instead in the managed-settings block of
+          # ai/claude/claude-code.nix, so only the script is placed here.
+          ".claude/hooks/herdr-agent-state.sh".source = "${claudeHook}/hooks/herdr-agent-state.sh";
+
+          # Grok Build (ai/grok-build.nix): grok merges every hooks/*.json in its config
+          # directory, so herdr's registration is a self-contained file of its own and both
+          # halves can be placed here. herdr.json points at the script's store path, which
+          # is the same content this symlink resolves to.
+          ".grok/hooks/herdr-agent-state.sh".source = "${grokHook}/hooks/herdr-agent-state.sh";
+          ".grok/hooks/herdr.json".source = "${grokHook}/hooks/herdr.json";
+        };
 
         # herdr's own config, linked STRAIGHT AT the working-tree file so edits are live and
         # herdr's settings UI can still write it. The header in that file carries the
