@@ -51,8 +51,26 @@
         # EDID read; it would just come up parked at 20000,20000 (config.kdl), so use
         # the card's other ports instead — though all four are taken: DP-3 the LG,
         # HDMI-A-2 the TV, DP-2 the Sunshine stream plug behind its DP-to-HDMI adapter.
+        #
+        # The force also sets the boot console's size, and the second line below is
+        # the compensation. nvidia-drm's fbdev sizes the text console to the
+        # smallest lit head (surface = per-axis max, console grid = per-axis min,
+        # drawn 1:1 top-left; measured 2026-08-22), so forcing 1024x768 pins the
+        # console at 1024x768 no matter what the real monitor runs: a corner island
+        # on the 4K panel, with the tuigreet login box centered inside it. The floor
+        # cannot rise, because a sinkless connector has no EDID, nvidia-drm offers
+        # it nothing above 1024x768, and it rejects every injected mode
+        # (network/sunshine.nix). So the primary boots at the floor instead: a hint
+        # (no force flag) naming a mode the LG's EDID really offers (the 1024x768@60
+        # established timing), scanned out at 1024x768 and upscaled full-screen by
+        # the panel's scaler, the same ride the 800x600 boot menu takes. niri
+        # re-modes every output at session start, so this governs only boot,
+        # tuigreet, and bare VTs. One mode value on purpose: if the parking mode
+        # ever changes, change both lines together.
+        # Record: subsystems/boot/2026-08-18_boot-menu-readability.md.
         boot.kernelParams = [
           "video=${config.my.desktop.niri.parkingOutput}:1024x768@60e"
+          "video=${config.my.desktop.deviceManager.primary}:1024x768@60"
         ];
 
         # The overview Tab grab (plugin/Main.qml) holds exclusive keyboard focus for

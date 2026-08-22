@@ -1,10 +1,11 @@
 # The boot menu
 
-**Status: `consoleMode = "1"` and `fbcon=font:TER16x32` switched 2026-08-19 (generation
-415), reboot pending.** The mode-1 choice is a bounded guess, not a conclusion; the `r`
-survey in §7 is the only step that settles which console modes this board has, and it has
-not run yet. Three earlier attempts at this problem were wrong in instructive ways; §8
-keeps them.
+**Status: kernel-console design revised 2026-08-22 (§10) — the TER16x32 island is gone,
+replaced by booting the primary at the 1024x768 console floor; switched (generation 467),
+reboot pending. The menu half held at the 2026-08-21 boot (right-sized generation list,
+operator-confirmed), but the `r` survey in §7 has still not run, so this board's mode
+list stays unknown.** Three earlier attempts at this problem were wrong in instructive
+ways (§8); the island design §6 describes is the fourth, kept as the mechanism record.
 
 The boot menu is the emergency path. It is what you reach when the machine will not come
 up any other way, and until 2026-08-17 it was unusable in exactly the situation it exists
@@ -96,7 +97,8 @@ Manager.
 
 ## 4. What is configured now, and why
 
-All three settings live in `modules/features/base/boot.nix`.
+Two of the settings live in `modules/features/base/boot.nix`; the kernel-console
+`video=` pair lives in `niri-desktops.nix` (§10).
 
 **`consoleMode = "1"`**, as a guess with bounded cost rather than a conclusion: 0 is known
 worse (bigger cells still, §8.1), 2 is the menu just rejected (§8.2), and 1 is the only
@@ -120,8 +122,9 @@ generation number leads the line and survives any width, and that is the field t
 emergency path needs — column count is a tiebreaker in the `r` survey, not a goal to
 chase.
 
-**`boot.kernelParams = [ "fbcon=font:TER16x32" ]`**, for the kernel console (§6), which is
-a separate fault from the menu.
+**No console font parameter.** The kernel console is §10's arrangement: `video=` lines in
+`niri-desktops.nix` boot the primary at the 1024x768 console floor, the panel upscales
+it, and at that size the kernel's default 8x16 is the right font.
 
 ## 5. What systemd-boot actually does
 
@@ -188,6 +191,10 @@ not used: it only takes effect once vconsole-setup runs, it pulls in a font pack
 express the same 16x32 cell, and `earlySetup` exists to buy back coverage the kernel
 parameter never loses in the first place.
 
+Superseded 2026-08-22: §10 designs the island itself away rather than refonting it. The
+mechanism this section measured stands, and §10 closes the pick-logic question it left
+open.
+
 ## 7. The procedure at the next reboot
 
 The switch has run (generation 415); what remains needs the console.
@@ -214,6 +221,10 @@ top-left text does not move and does not fill the screen — it is a 1024x768 is
 it gets twice as large, wrapping near 64 columns. Judge the parameter by glyph size only.
 Expecting full-screen normal-sized text and declaring the parameter failed is the
 ready-made misdiagnosis here.
+
+Superseded for the kernel-console half, 2026-08-22: §10 changes what the reboot should
+show — a full-screen console in every phase and no island. Step 2, the `r` survey, is
+untouched and still owed.
 
 Iterating by rebuilding instead of by pressing `r` is what turns this into repeated
 restarts. That is the only way it gets expensive.
@@ -256,16 +267,17 @@ at 80 columns") has to be an actual measurement, which that one never was.
 ## 9. What this subsystem owns
 
 - `modules/features/base/boot.nix` — systemd-boot on UEFI, the EFI variable permission,
-  the console mode, the entry count, and the `fbcon` console font.
+  the console mode, and the entry count.
 - `modules/features/base/generations.nix` — the label every menu entry displays, and the
   `system.configurationRevision` that maps a generation back to a commit.
 
 Most kernel command line arguments arrive from elsewhere and are not this subsystem's to
 own, though they land on the same line: `security/hardening.nix` (the hardening
-parameters) and `power/devices.nix`. `fbcon=font:` is the exception and belongs here
-(§6): it is not a kernel policy setting but the second half of the same legibility problem
-the console mode addresses, and splitting the two across modules is how it stayed
-invisible for as long as it did. `security/hidden-disks.nix` documents the related
+parameters) and `power/devices.nix`. The kernel-console half of the legibility problem
+travels with the `video=` parameters in `niri-desktops.nix` (§10): the parking force is
+what sets the console floor, so the compensating primary-output mode lives beside it,
+one comment covering both — co-locating cause and compensation is the same lesson that
+once put `fbcon=font:` in this file. `security/hidden-disks.nix` documents the related
 boundary — the firmware and systemd-boot never consult udev, so hiding a disk from Linux
 does not hide it from the menu.
 
@@ -275,3 +287,61 @@ in the design, because the age key guarding the backup credentials sits in plain
 unencrypted root disk. When it lands it lands here, and it changes what the boot menu is:
 with lanzaboote, entries are signed and an unsigned generation is not bootable, which
 makes this subsystem's readability question a security question too.
+
+## 10. 2026-08-22: the island is designed away
+
+The 2026-08-21 boot delivered exactly what §6 and §7 designed — giant 50x18 text through
+the simpledrm phase, then a 64x24 TER16x32 island with the tuigreet login box centered
+inside it, in the top-left of the 4K panel — and seeing it settled what §7 left open: the
+designed outcome is not good enough. Both halves came back as faults ("really big"
+scrolling text, a "little window in the top left" asking for the password). This section
+revises the design; nothing §6 measured was wrong.
+
+**The pick logic §6 left open is now pinned.** Live probes of that boot, taken
+2026-08-22 (the journal was already vacuumed; these are sysfs and the live VT, durable
+only while that boot ran):
+
+| Measurement | Value | Source |
+| --- | --- | --- |
+| VT1 grid under nvidia-drm | 64x24 — 1024x768 at TER16x32 | `sudo stty -F /dev/tty1 size` |
+| fb0 surface | 3840,2234 | `/sys/class/graphics/fb0/virtual_size` |
+| Heads lit at fbdev setup | DP-1 1024x768 (forced), DP-2 pref 1920x1080 (tallest mode 3456x2234), DP-3 pref 3840x2160, HDMI-A-2 pref 1920x1080 | sysfs `status`/`modes` |
+| 1024x768@60 in the LG's EDID | established-timings byte 36 = `0x08`, exactly that bit | `od` on sysfs `edid` |
+
+The surface is the per-axis maximum over every head's modes — 3840 wide from the 4K
+pair, 2234 tall from the flashed plug's 3456x2234, which is why §3's 3840,2160 grew
+after plug day — and the console grid is the per-axis minimum over the lit heads' picked
+modes, drawn 1:1 top-left so every head can show all of it. That is stock drm_fb_helper
+behavior. "DP-1's forced mode" and "the smallest head" were the same number all along,
+which is why §6 could not tell them apart; the rejected 3456x2234 was the other
+mechanism entirely — nvidia-drm validates every mode against the sink's EDID
+(`network/sunshine.nix`, the finding that forced the plug's EEPROM reflash rather than
+any software EDID injection). That same finding closes the tempting exit here: DP-1 has
+no sink, so no EDID, so nothing above 1024x768, ever. The floor is hardware.
+
+**The revision inverts the fix: stop refonting the island, boot the primary at the
+floor.** `video=DP-3:1024x768@60` (in `niri-desktops.nix`, beside the DP-1 force that
+sets the floor, one comment covering both) is a mode hint with no force flag, naming the
+established timing the LG's EDID really offers. nvidia-drm's fbdev then drives the LG at
+1024x768: the console grid equals the viewport, and the panel's scaler fills the screen
+with it — the same upscale the 800x600 menu already rides, on the same panel that
+already proved it handles a 4:3 frame acceptably. If nvidia ever rejects the hint, the
+failure is benign: preferred 4K, and the island returns exactly as it was.
+
+`fbcon=font:TER16x32` is deleted in the same change. It was sized for an island read at
+4K pixel density; on an upscaled full-screen console it is what "really big" text is
+made of. At these framebuffer sizes the kernel default is 8x16 (§6's font-table note,
+read in reverse), giving 100x37 through the simpledrm phase — unchanged, the geometry §6
+called large and legible — and 128x48 after nvidia binds, a near match for the menu
+density already accepted. All three boot phases now share one shape: a small 4:3
+framebuffer scaled to fill the panel.
+
+**Expected at the reboot, in order:** the menu as before; 100x37 kernel text filling the
+screen for about seven seconds; a blink as nvidia-drm re-modes the LG; then a 128x48
+console, still filling the screen, slightly denser, with tuigreet's box centered on the
+panel. VT switches out of niri (Ctrl+Alt+F-key) land on that same full-screen console
+instead of the island. niri is untouched: `config.kdl` carries no DP-3 mode line, niri
+picks the EDID-preferred 4K at session start, and a command-line mode hint does not
+change EDID preference. Judge the change by where the login box sits and by the absence
+of a corner island in any phase; glyph size should read near the menu's throughout.
+Switched as generation 467.

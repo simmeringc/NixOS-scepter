@@ -41,28 +41,15 @@
     # by rebuilding.
     boot.loader.systemd-boot.consoleMode = "1";
 
-    # The kernel console is the other half of what looked like one broken boot
-    # screen, and its geometry is also measured, not assumed. Two consoles appear in
-    # sequence: simpledrm inherits the 800x600 EFI framebuffer (100x37 cells at the
-    # built-in 8x16, upscaled to fill the panel), then nvidia-drm takes fb0 about 7s
-    # in and the console becomes a 128x48 island -- exactly 1024x768, DP-1's
-    # video=-forced mode; how nvidia picks the console size across heads is not
-    # pinned down (it rejected DP-2's then-forced 3456x2234 in the same log; that
-    # video= force is gone since plug day 2026-08-20) -- drawn 1:1
-    # in the corner of the 4K panel. That island is the "tiny text top-left": the
-    # font never changed, the surface under it did.
-    #
-    # TER16x32 is compiled into this kernel (CONFIG_FONT_TER16x32=y), so naming it on
-    # the command line needs no font package, no initrd copy, and no vconsole-setup
-    # (vconsole.conf sets no FONT, and vconsole-setup leaves the font alone when FONT
-    # is unset, so nothing later resets it). It applies from the first line fbcon
-    # draws, initrd included. Expected result: 50x18 during the simpledrm phase and a
-    # 64x24 island after nvidia binds -- glyphs twice the size, still in the corner
-    # in the second phase. Judge it by glyph size, not by where the text sits. The
-    # parameter only matters because these framebuffers are small; on anything
-    # roughly 2560 px wide or more the kernel picks TER16x32 by itself, so if the
-    # video= parameters change, this behavior moves with them.
-    boot.kernelParams = [ "fbcon=font:TER16x32" ];
+    # The kernel console is the other half of the same legibility problem, and it
+    # lives where the video= parameters live (niri-desktops.nix): the parking force
+    # pins the console grid to a 1024x768 minimum, so the primary output boots at
+    # that same mode and the panel upscales it full-screen. No fbcon=font parameter
+    # here: every boot framebuffer is small (800x600 from the firmware, then
+    # 1024x768 under nvidia-drm), and at those sizes the kernel's default 8x16 font
+    # gives menu-density text (100x37 cells, then 128x48) once the panel scales it.
+    # A larger font on an upscaled console is what makes boot text enormous.
+    # Record and measurements: subsystems/boot/2026-08-18_boot-menu-readability.md.
 
     # Every system generation is a menu entry, and there are 371 of them. 10 was too
     # few: this machine rebuilds ~30 times a day, so ten entries covered about eight
