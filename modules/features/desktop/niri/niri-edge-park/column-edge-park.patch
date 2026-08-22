@@ -1,6 +1,6 @@
 --- a/src/layout/scrolling.rs
 +++ b/src/layout/scrolling.rs
-@@ -1716,7 +1716,7 @@
+@@ -1718,7 +1718,7 @@
  
      pub fn move_left(&mut self) -> bool {
          if self.active_column_idx == 0 {
@@ -9,7 +9,7 @@
          }
  
          self.move_column_to(self.active_column_idx - 1);
-@@ -1726,13 +1726,70 @@
+@@ -1728,13 +1728,73 @@
      pub fn move_right(&mut self) -> bool {
          let new_idx = self.active_column_idx + 1;
          if new_idx >= self.columns.len() {
@@ -27,14 +27,17 @@
 +    /// This is what makes the leftover space at the end of a short strip reachable. Without it
 +    /// a lone half-width column has nothing to swap with, so a move past the end of the strip
 +    /// falls straight through to the next monitor and the empty half of the output can never
-+    /// hold the window that is already on it. A parked column lands on exactly the x a second
-+    /// column would get, because the padding rule below is the one compute_new_view_offset()
-+    /// uses.
++    /// hold the window that is already on it. Sharing view_padding() with
++    /// compute_new_view_offset() is what puts a parked column on exactly the x a second column
++    /// would get.
 +    ///
 +    /// Returning false means there is nothing to park into, or the column is already parked.
 +    /// That is what lets MoveColumnLeft/RightOrToMonitorLeft/Right still do the cross-monitor
 +    /// move, on the next press.
-+    fn park_active_column(&mut self, edge: ParkEdge) -> bool {
++    ///
++    /// This is view state, not layout state: the column keeps its index, so anything that
++    /// refits the view (opening a window on the workspace, for one) undoes the park.
++    pub fn park_active_column(&mut self, edge: ParkEdge) -> bool {
 +        if self.columns.is_empty() {
 +            return false;
 +        }
@@ -59,7 +62,7 @@
 +            return false;
 +        }
 +
-+        let padding = ((area.size.w - width) / 2.).clamp(0., self.options.layout.gaps);
++        let padding = view_padding(area.size.w, width, self.options.layout.gaps);
 +        let new_view_offset = match edge {
 +            ParkEdge::Left => -padding - area.loc.x,
 +            ParkEdge::Right => -(area.size.w - padding - width) - area.loc.x,
@@ -81,18 +84,89 @@
      pub fn move_column_to_first(&mut self) {
          self.move_column_to(0);
      }
-@@ -5454,6 +5511,14 @@
+@@ -5464,6 +5524,20 @@
      }
  }
  
 +/// Which edge of the working area `ScrollingSpace::park_active_column()` slides the view
 +/// against.
-+#[derive(Clone, Copy, PartialEq, Eq)]
-+enum ParkEdge {
++#[derive(Clone, Copy)]
++pub enum ParkEdge {
 +    Left,
 +    Right,
++}
++
++/// Padding between an edge of the working area and a column aligned against it. Shrinks below
++/// `gaps` when the column is wide enough that a full gap would not fit.
++fn view_padding(view_width: f64, col_width: f64, gaps: f64) -> f64 {
++    ((view_width - col_width) / 2.).clamp(0., gaps)
 +}
 +
  fn compute_new_view_offset(
      cur_x: f64,
      view_width: f64,
+@@ -5477,7 +5551,7 @@
+     }
+ 
+     // Compute the padding in case it needs to be smaller due to large tile width.
+-    let padding = ((view_width - new_col_width) / 2.).clamp(0., gaps);
++    let padding = view_padding(view_width, new_col_width, gaps);
+ 
+     // Compute the desired new X with padding.
+     let new_x = new_col_x - padding;
+--- a/src/layout/mod.rs
++++ b/src/layout/mod.rs
+@@ -1813,6 +1813,13 @@
+         workspace.move_right();
+     }
+ 
++    pub fn park_active_column(&mut self, edge: scrolling::ParkEdge) -> bool {
++        let Some(workspace) = self.active_workspace_mut() else {
++            return false;
++        };
++        workspace.park_active_column(edge)
++    }
++
+     pub fn move_column_to_first(&mut self) {
+         let Some(workspace) = self.active_workspace_mut() else {
+             return;
+@@ -3437,6 +3444,22 @@
+                 .min(monitors[new_idx].workspaces.len() - 1);
+             self.add_column_at_by_idx(new_idx, workspace_idx, column, activate, col_idx);
+         }
++
++        // The column entered against one edge of the new output, so park it there. Without this
++        // it takes the view's own alignment instead: a column arriving at the last slot of a
++        // strip narrower than the output jumps the full width of the output it just entered,
++        // which is the same teleport the slot index above fixes on the ordering axis.
++        if activate {
++            match col_idx {
++                Some(0) => {
++                    self.park_active_column(scrolling::ParkEdge::Left);
++                }
++                Some(usize::MAX) => {
++                    self.park_active_column(scrolling::ParkEdge::Right);
++                }
++                _ => (),
++            }
++        }
+     }
+ 
+     pub fn move_workspace_to_output(&mut self, output: &Output) -> bool {
+--- a/src/layout/workspace.rs
++++ b/src/layout/workspace.rs
+@@ -1061,6 +1061,14 @@
+         }
+     }
+ 
++    pub fn park_active_column(&mut self, edge: super::scrolling::ParkEdge) -> bool {
++        if self.floating_is_active.get() {
++            return false;
++        }
++
++        self.scrolling.park_active_column(edge)
++    }
++
+     pub fn move_column_to_first(&mut self) {
+         if self.floating_is_active.get() {
+             return;
