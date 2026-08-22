@@ -2,10 +2,6 @@
 # PTYs held by a background server, so sessions outlive the terminal window and an ssh
 # drop, and the sidebar reports each agent as working, blocked, done or idle.
 #
-# Package-only for herdr itself, deliberately: there is no programs.* module for it, and
-# its config file is app-managed (herdr rewrites it from its own settings UI). Declare
-# settings here only if something needs to survive a reinstall.
-#
 # The package comes from upstream's flake input rather than an overlay. `pkgs.herdr` would
 # not exist on the standalone Home Manager door (hosts/home.nix), which builds its own
 # pkgs with no overlays applied; closing over `inputs` works on both doors.
@@ -37,6 +33,7 @@ in
   flake.modules.homeManager.herdr =
     {
       osConfig,
+      config,
       lib,
       pkgs,
       ...
@@ -58,6 +55,12 @@ in
         # Being a store symlink also means herdr's own installer cannot overwrite it.
         home.file.".claude/hooks/herdr-agent-state.sh".source =
           "${claudeHookFor pkgs}/hooks/herdr-agent-state.sh";
+
+        # herdr's own config, linked STRAIGHT AT the working-tree file so edits are live and
+        # herdr's settings UI can still write it. The header in that file carries the
+        # trade-offs that choice brings. Assumes this repo lives at ~/nixos.
+        xdg.configFile."herdr/config.toml".source =
+          config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/dev/shell/herdr/config.toml";
       };
     };
 }

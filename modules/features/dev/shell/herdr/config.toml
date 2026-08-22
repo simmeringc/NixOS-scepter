@@ -1,0 +1,26 @@
+# herdr's configuration. Reached through an out-of-store symlink from
+# ~/.config/herdr/config.toml (herdr.nix beside this file), so edits here are live: reload a
+# running server with `herdr server reload-config` or the global menu, no rebuild.
+#
+# herdr REWRITES this file when settings change inside its own settings UI, which is why it
+# is symlinked rather than copied from the store: a store copy is read-only and would break
+# those writes. Two consequences. An in-app settings change dirties ~/nixos and has to be
+# committed like any other edit, and it may not preserve the comments below, so re-read them
+# against the file after one.
+
+[theme]
+# Follow the host terminal's ANSI palette rather than carrying a second colour scheme.
+# ghostty already defines Afterglow-custom (dev/shell/ghostty.nix) and herdr renders inside
+# it, so `terminal` keeps one palette on screen instead of two that drift apart.
+name = "terminal"
+
+[experimental]
+# Bring each pane's recent screen contents back after a server restart. Without this a
+# restored pane is blank until it produces new output, because the original process is gone
+# and only the layout is rebuilt.
+#
+# Upstream defaults this OFF for a reason worth restating: it writes pane output to
+# session-history.json beside this file, in plaintext. Anything that scrolled past in a pane
+# lands there, including tokens, prompts and command output. Enabled deliberately; treat
+# ~/.config/herdr as shell history, not as config.
+pane_history = true
