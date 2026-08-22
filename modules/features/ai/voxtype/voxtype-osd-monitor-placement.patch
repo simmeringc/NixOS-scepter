@@ -1,0 +1,297 @@
+Place the centered OSD against the output it is actually on.
+
+Supersedes voxtype-osd-late-monitor-height.patch, which fixed the two
+single-monitor failures below but resolved the height by scanning every
+attached monitor. That is unfixable on a multi-output desktop: the scan
+answers a question about a screen the overlay may not be on.
+
+The centered positions (bottom-center, top-center) anchor to the TOP edge
+with a margin of `top_margin x monitor_height`, so the height has to be
+the height of the output the surface landed on. It is never pinned to one
+-- `set_monitor` is never called, hiding destroys the layer surface, and
+showing creates a new one, so the compositor re-picks the active output on
+every recording. Follow focus to a shorter screen and the margin computed
+for the tall one lands past its bottom edge, where the overlay is not
+misplaced but gone. With a 1440-tall primary, 0.85 x 1440 = 1224 is 107px
+below the bottom of a 1117-tall second output and 504px below a 720-tall
+third: dictation runs with no recording indicator at all.
+
+So ask the surface, not the display. GdkSurface::enter-monitor names the
+output the compositor chose, fires on every map, and fires again if the
+overlay changes output while up; place against that monitor's height and
+the answer is right by construction on any number of screens. The
+GdkSurface object survives the hide/show cycle even though the Wayland
+surface under it does not, so it is connected once, at realize.
+
+The show path still has to place the window before it maps, when no
+output has been chosen yet, so it uses the height of the last placement --
+correct whenever focus has not crossed screens since, which is the
+ordinary case, and corrected within a frame when it has. Only the first
+show of a session has nothing to remember, and it seeds from the SHORTEST
+non-Virtual monitor rather than the tallest: too-short is visible and high
+on a big screen, too-tall is invisible on a small one. The margin is also
+clamped to leave the overlay's own height on-screen, so top_margin 1.0
+cannot push it off the bottom.
+
+Carried over from the superseded patch, both still fixed:
+
+1. The height was queried exactly once, at daemon startup. At a cold-boot
+   login that can run before GDK has enumerated any monitor, so the query
+   failed and the 1080 fallback held for the whole session. Placement now
+   re-runs on every show and on every monitor entry, so the first
+   recording self-corrects.
+
+2. The old scan took the FIRST monitor in GDK's connection-ordered list,
+   which can be a headless output rather than a panel (observed with a
+   vkms parking display for hidden desktops, connector "Virtual-1" at
+   1024x768: 0.85 x 768 parked the overlay dead-center on a 1440-logical
+   screen). Virtual-* connectors are still skipped in the seed scan, where
+   being the shortest attached output would otherwise make one win every
+   time.
+
+The corner positions are untouched. They anchor to two edges with an
+absolute pixel margin, which is already relative to whichever output the
+surface is on.
+
+--- a/src/bin/voxtype_osd_gtk4.rs
++++ b/src/bin/voxtype_osd_gtk4.rs
+@@ -17,6 +17,7 @@
+ 
+ use std::cell::Cell;
+ use std::path::PathBuf;
++use std::rc::Rc;
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ 
+@@ -304,33 +305,113 @@
+         .expect("spawn ipc worker thread");
+ }
+ 
+-/// Best-effort monitor height in physical pixels for translating the
+-/// fractional `top_margin` config into a layer-shell pixel offset.
++/// Logical height of one monitor, or None while GDK still reports it as
++/// zero (briefly true for a monitor mid-hotplug).
+ ///
+-/// Tries the GDK display's currently-focused monitor first (which is the
+-/// monitor the user is most likely looking at, and the one swayosd targets
+-/// via `--monitor`). If that fails — display unavailable, no monitors
+-/// enumerated — returns None and the caller falls back to a conservative
+-/// default.
+-fn focused_monitor_height_px() -> Option<i32> {
++/// GDK reports monitor geometry in application pixels, and layer-shell
++/// margins are in surface-local pixels, so the two are the same unit on a
++/// fractionally scaled output and no scale conversion belongs here.
++fn monitor_height_px(monitor: &gtk4::gdk::Monitor) -> Option<i32> {
++    let h = monitor.geometry().height();
++    (h > 0).then_some(h)
++}
++
++/// Logical height of the monitor the OSD surface is currently on.
++///
++/// This is the only height that places a centered overlay correctly. A
++/// layer-shell margin is measured against the output the surface lives on,
++/// and this surface is deliberately not pinned to one — `set_monitor` is
++/// never called, so the compositor maps it on whatever output is active at
++/// the moment it maps, and it re-picks on every show because hiding
++/// destroys the layer surface. On a multi-output desktop that output
++/// changes whenever focus moves to another screen. A height read from any
++/// other monitor is a measurement of a different screen.
++fn surface_monitor_height_px(window: &ApplicationWindow) -> Option<i32> {
++    let surface = window.surface()?;
++    let display = gtk4::gdk::Display::default()?;
++    monitor_height_px(&display.monitor_at_surface(&surface)?)
++}
++
++/// Logical height of the SHORTEST real monitor. Used only as the seed,
++/// before the surface has ever had an output to be measured against.
++///
++/// Shortest, not tallest, and the asymmetry is the whole point: this value
++/// is a guess about an output we cannot identify yet, and the two ways to
++/// be wrong cost very different amounts. Guess too tall and
++/// `top_margin × height` lands past the bottom edge of a shorter screen,
++/// where the overlay is not misplaced but *invisible* — the recording
++/// indicator silently stops existing. Guess too short and it sits high on a
++/// taller screen: still on-screen, still obviously a waveform, and
++/// corrected as soon as the surface reports its output.
++///
++/// `Virtual-*` connectors are skipped. A headless parking output (niri
++/// parks the lanes of inactive desktops on one) is never where the user is
++/// looking, and being the shortest thing attached it would otherwise win
++/// every time.
++fn shortest_monitor_height_px() -> Option<i32> {
+     use gtk4::gdk;
+     let display = gdk::Display::default()?;
+     let monitors = display.monitors();
+-    // `monitors` is a GListModel; pull the first item with a non-zero
+-    // height. On multi-monitor setups this picks whichever the compositor
+-    // ordered first, which lines up with the layer-shell default in
+-    // practice.
++    let mut best: Option<i32> = None;
+     for i in 0..monitors.n_items() {
+         if let Some(obj) = monitors.item(i) {
+             if let Ok(monitor) = obj.downcast::<gdk::Monitor>() {
+-                let h = monitor.geometry().height();
+-                if h > 0 {
+-                    return Some(h);
++                if monitor
++                    .connector()
++                    .map(|c| c.starts_with("Virtual"))
++                    .unwrap_or(false)
++                {
++                    continue;
++                }
++                if let Some(h) = monitor_height_px(&monitor) {
++                    if best.map_or(true, |b| h < b) {
++                        best = Some(h);
++                    }
+                 }
+             }
+         }
+     }
+-    None
++    best
++}
++
++/// Fractional placement state for the centered positions, shared between
++/// the show path and the surface's `enter-monitor` handler.
++///
++/// `last_monitor_height_px` is what makes the placement stable rather than
++/// twitchy. The show path runs *before* the surface maps, so it cannot yet
++/// ask which output it is about to land on — but the previous recording's
++/// answer is still correct whenever focus has not crossed to another screen
++/// since, which is the ordinary case. Without it every recording would
++/// place against the seed height first and visibly jump into position once
++/// the real output reported in.
++#[derive(Clone)]
++struct Placement {
++    top_margin: f32,
++    window_height_px: i32,
++    last_monitor_height_px: Rc<Cell<i32>>,
++}
++
++impl Placement {
++    /// Place the overlay against a known output height, and remember that
++    /// height for the next show.
++    fn apply(&self, window: &ApplicationWindow, monitor_height: i32) {
++        self.last_monitor_height_px.set(monitor_height);
++        let top_px = (self.top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
++        // Keep the whole body on-screen. At top_margin 1.0 the unclamped
++        // offset is exactly the output height, which puts every pixel of
++        // the overlay past the bottom edge.
++        let max_top = (monitor_height - self.window_height_px).max(0);
++        window.set_margin(Edge::Top, top_px.min(max_top));
++    }
++
++    /// Place against the best height available right now: the surface's own
++    /// monitor when it has one, otherwise the height the last placement
++    /// used.
++    fn refresh(&self, window: &ApplicationWindow) {
++        let monitor_height =
++            surface_monitor_height_px(window).unwrap_or_else(|| self.last_monitor_height_px.get());
++        self.apply(window, monitor_height);
++    }
+ }
+ 
+ /// Build the GTK window, attach layer-shell config, mount the DrawingArea,
+@@ -363,20 +444,26 @@
+         OsdPosition::BottomCenter | OsdPosition::TopCenter
+     );
+ 
+-    if centered {
+-        // Resolve monitor height to translate the fractional offset into
+-        // pixels. Falls back to a conservative 1080 if the display can't be
+-        // queried (extremely rare on Wayland-only systems where layer-shell
+-        // is supported at all).
+-        let monitor_height = focused_monitor_height_px().unwrap_or(1080);
+-        let top_px = (cfg.top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
++    // Only the centered positions need a resolved output height: the corner
++    // positions anchor to two edges with an absolute margin, which is
++    // already relative to whatever output the surface lands on.
++    let placement = centered.then(|| Placement {
++        top_margin: cfg.top_margin,
++        window_height_px: cfg.height_px as i32,
++        // Seeded from the shortest monitor, and only until the surface
++        // reports the output it actually entered. 1080 covers the case
++        // where GDK has enumerated no monitors at all, which happens at a
++        // cold-boot login where the daemon starts before the outputs are up.
++        last_monitor_height_px: Rc::new(Cell::new(shortest_monitor_height_px().unwrap_or(1080))),
++    });
+ 
++    if let Some(placement) = &placement {
+         window.set_anchor(Edge::Top, true);
+         window.set_anchor(Edge::Bottom, false);
+         // Don't anchor Left/Right -> layer shell auto-centers horizontally.
+         window.set_anchor(Edge::Left, false);
+         window.set_anchor(Edge::Right, false);
+-        window.set_margin(Edge::Top, top_px);
++        placement.refresh(&window);
+     } else {
+         // Corner positions: legacy anchor + uniform pixel margin behavior.
+         let (anchor_top, anchor_bottom, anchor_left, anchor_right) = match cfg.position {
+@@ -423,10 +510,43 @@
+ 
+     // Click-through: install an empty input region on the window's surface
+     // once it's realized. Until then `realize` hasn't allocated a surface.
++    //
++    // The same handler wires `enter-monitor`, which is the authoritative
++    // answer to "which output is this overlay on". The GdkSurface object
++    // outlives the hide/show cycle even though the Wayland surface under it
++    // does not, so this connects once and fires on every map — and on any
++    // later output change while the overlay is up.
+     {
+         let window_ref = window.clone();
++        let placement = placement.clone();
++        let monitor_hooked = Cell::new(false);
+         window.connect_realize(move |_| {
+             apply_click_through(&window_ref);
++
++            let Some(placement) = placement.clone() else {
++                return;
++            };
++            // realize can run again after an unrealize; connecting twice
++            // would place the overlay twice per map.
++            if monitor_hooked.replace(true) {
++                return;
++            }
++            let Some(surface) = window_ref.surface() else {
++                tracing::warn!("Window has no surface yet; monitor tracking not applied");
++                return;
++            };
++            let placed_window = window_ref.clone();
++            surface.connect_enter_monitor(move |_surface, monitor| {
++                let Some(h) = monitor_height_px(monitor) else {
++                    return;
++                };
++                tracing::debug!(
++                    connector = monitor.connector().as_deref().unwrap_or("?"),
++                    height_px = h,
++                    "placing OSD against entered monitor"
++                );
++                placement.apply(&placed_window, h);
++            });
+         });
+     }
+ 
+@@ -435,6 +555,7 @@
+     let redraw_state = state.clone();
+     let redraw_area = drawing_area.clone();
+     let redraw_window = window.clone();
++    let show_placement = placement.clone();
+     let last_drawn_seq = Cell::new(0u64);
+     // Tracks GTK visibility. Starts true because `window.present()` below maps
+     // the surface, the first tick's idle check then hides it.
+@@ -464,6 +585,14 @@
+                 cur_seq,
+                 last_at.elapsed().as_secs_f32()
+             );
++            // Place before mapping, so the surface carries a sane margin
++            // from its first frame. This runs against the previous show's
++            // output; `enter-monitor` corrects it if the compositor maps
++            // this one somewhere else. Also the point at which a monitor
++            // that appeared since the last recording gets picked up.
++            if let Some(placement) = &show_placement {
++                placement.refresh(&redraw_window);
++            }
+             redraw_window.set_visible(true);
+             visible.set(true);
+         }

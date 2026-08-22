@@ -118,20 +118,21 @@
         #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
         #    starts (detected by the gap in the frame stream), so each press starts with
         #    a clean meter even on a quick re-press while the overlay is still visible.
-        #  - osd-late-monitor-height: recompute the bottom-center margin on every show
-        #    instead of once at build. At cold-boot login GDK can report no monitors
-        #    yet, so the one-shot query fell back to assuming a 1080-tall screen and
-        #    parked the overlay mid-screen for the whole session. The recompute also
-        #    skips Virtual-* connectors and takes the tallest remaining monitor: GDK's
-        #    list is connection-ordered and a parking output can sort first, which would
-        #    resolve 768 and park the overlay mid-screen. The parking output is DP-1
-        #    today, which the Virtual-* skip does not match; max-height alone keeps it
-        #    safe (768 < the panel's 1440), so the patch is left unchanged.
+        #  - osd-monitor-placement: place the bottom-center overlay against the output
+        #    it actually landed on, read from GdkSurface::enter-monitor, instead of
+        #    against a scan of every attached monitor. The overlay is not pinned to an
+        #    output, so it follows the compositor's active one and changes screens
+        #    whenever focus does; one height for all three of DP-3 (1440), DP-2 (1117)
+        #    and HDMI-A-2 (720) cannot place it on more than one of them. The tallest-
+        #    monitor scan it replaces put 0.85 x 1440 = 1224 below the bottom edge of
+        #    both externals, so dictation there ran with no recording indicator.
+        #    Supersedes osd-late-monitor-height and keeps both of its fixes (cold-boot
+        #    1080 fallback, Virtual-* parking output).
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
           ./voxtype-osd-fresh-waveform.patch
-          ./voxtype-osd-late-monitor-height.patch
+          ./voxtype-osd-monitor-placement.patch
         ];
       });
 
