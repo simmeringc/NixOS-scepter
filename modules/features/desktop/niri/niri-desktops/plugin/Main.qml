@@ -9,8 +9,11 @@
 // - An anchor is a workspace named "desk:<label>", created at runtime and never declared
 //   in config.kdl (a declared one resurrects on every config reload, which makes removing
 //   a desktop impossible). Anchors are pure markers and the single source of truth for
-//   which desktops exist: they live permanently on the parking output and are never
-//   renamed.
+//   which desktops exist: they live permanently on the parking output. Labels are kept
+//   exactly "1".."N" in strip order — position IS the label, because the digit chords
+//   address desktops positionally while the pills paint the label — so a removal renames
+//   every anchor and lane above the gap down by one (removeDesktop) and a create always
+//   appends at the end (addDesktop).
 // - Desktops and their lanes are REBUILT EMPTY at every niri start
 //   (restoreForFreshSession): a restart cannot bring a window back, but it can bring back
 //   the shape those windows lived in, which is the scaffolding to refill. Nothing inside a
@@ -616,15 +619,29 @@ Item {
       return;
     sessionChecked = true;
 
-    const labels = (cfg().dynamicDesktops || []).slice().sort((x, y) => x.localeCompare(y, undefined, {
-                                                                                          numeric: true
-                                                                                        }));
+    var labels = (cfg().dynamicDesktops || []).slice().sort((x, y) => x.localeCompare(y, undefined, {
+                                                                                        numeric: true
+                                                                                      }));
     if (labels.length === 0) {
       // First login after this plugin landed, or after the last desktop was removed:
       // nothing recorded to rebuild, so let the bootstrap seed the usual single desktop.
       persist("activeDesktop", "1");
       return;
     }
+
+    // Contiguity backstop: relabel the recorded set to exactly 1..N before rebuilding.
+    // Normally the identity map (removeDesktop renumbers on every removal); after a
+    // crash mid-renumber, or settings written before labels were kept contiguous, this
+    // is the one safe point to close the gaps — a fresh niri, nothing built yet, every
+    // name about to be written anyway. Non-numeric labels (nothing mints them) keep
+    // their names.
+    var relabel = ({});
+    for (var rn = 0; rn < labels.length; rn++) {
+      if (/^\d+$/.test(labels[rn]) && labels[rn] !== String(rn + 1))
+        relabel[labels[rn]] = String(rn + 1);
+    }
+    migrateLabels(relabel);
+    labels = labels.map(l => relabel[l] !== undefined ? relabel[l] : l);
 
     const lo = cfg().laneOrder || ({});
     var active = cfg().activeDesktop;
@@ -800,6 +817,12 @@ Item {
       }
     }
     for (var ay = 0; ay < labels.length; ay++) {
+      // Tombstone-filtered like inferredLabels: a stale post-removal model still
+      // shows the unset anchor, and adopting it here wrote the removed label straight
+      // back into dynamicDesktops for the recreation loop to rebuild — the
+      // resurrection the tombstones exist to stop, through the one unfiltered door.
+      if (Object.prototype.hasOwnProperty.call(removalTombstones, labels[ay]))
+        continue;
       if (adopt.indexOf(labels[ay]) === -1) {
         adopt.push(labels[ay]);
         adopted = true;
@@ -1155,9 +1178,14 @@ Item {
             switchToIndex(pc > 0 ? pc - 1 : 1);
           // Removal happens on the pass after the switch settles.
         } else if (!runnerBusy && !switching) {
-          const lbl = pendingClose;
-          pendingClose = "";
-          removeDesktop(lbl);
+          // Cleared only when the removal batch actually dispatched: a refusal (an
+          // occupied lane this pass's model had not shown yet) keeps the request
+          // armed so the next pass retries. Clearing first was how a refused removal
+          // silently orphaned the close — every window gone, the pill still there,
+          // nothing retrying and nothing reported. The close watchdog remains the
+          // give-up path.
+          if (removeDesktop(pendingClose))
+            pendingClose = "";
         }
         // Otherwise the runner is busy; the next pass retries.
       }
@@ -1263,8 +1291,8 @@ Item {
     // A column seeded onto the anchor of an empty desktop (moveWindowTo): give it a real
     // lane. The real strip's spare gets named as the desktop's first lane (niri spawns a
     // fresh spare below), and the anchor's windows teleport onto it by id. The anchor
-    // itself never leaves the parking output (renaming or recreating declared anchors is
-    // off the table, so they must stay pristine).
+    // itself never leaves the parking output: it is a pure marker, and only
+    // removeDesktop's renumber ever renames one.
     var anchorGotLane = null;
     const tAnchorName = anchorPrefix + target;
     var tAnchor = null;
@@ -2378,18 +2406,28 @@ Item {
     const m = readModel();
     if (!m.parkExists || runnerBusy || switching || m.real.length === 0)
       return;
-    // 9-desktop ceiling: the Mod+Alt digit chords address 1-9, and a desktop no key
-    // can reach is a trap. The strip's + pill dims at the same bound.
-    if (allLabels(m).length >= 9)
-      return;
     const spare = m.real[m.real.length - 1];
     if (!isSpare(m.real, spare))
       return;
     const labels = allLabels(m);
-    var n = 1;
-    while (labels.indexOf(String(n)) !== -1)
-      n++;
-    const label = String(n);
+    // Mint max+1, never lowest-free: a new desktop always lands at the END of the
+    // strip. Lowest-free filled the gap a removal left, inserting the new desktop
+    // mid-strip — and because it read only the model, WHICH number it minted depended
+    // on how stale that snapshot was. The pool is the union of what the compositor
+    // shows (minus tombstoned names on their way out) and what settings record, so
+    // neither side's staleness can pick the label. With removeDesktop keeping labels
+    // contiguous the two mints agree in the steady state.
+    var maxL = 0;
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l)).concat(cfg().dynamicDesktops || []);
+    for (var mi = 0; mi < pool.length; mi++) {
+      if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
+        maxL = parseInt(pool[mi], 10);
+    }
+    // 9-desktop ceiling: the Mod+Alt digit chords address 1-9, and a desktop no key
+    // can reach is a trap. The strip's + pill dims at the same bound.
+    if (maxL >= 9)
+      return;
+    const label = String(maxL + 1);
     const active = activeLabel(m, labels);
 
     pendingNames = [];
@@ -2666,60 +2704,183 @@ Item {
     }
   }
 
+  // A workspace name under an old-label -> new-label map: "desk:3" -> "desk:2",
+  // "desk:3·1" -> "desk:2·1", anything else (foreign names) unchanged.
+  function mapWsName(map, name) {
+    const a = anchorLabel(name);
+    if (a !== null && map[a] !== undefined)
+      return anchorPrefix + map[a];
+    const l = laneLabel(name);
+    if (l !== null && map[l] !== undefined)
+      return anchorPrefix + map[l] + name.slice(name.indexOf(laneSep));
+    return name;
+  }
+
+  // Rewrite every settings structure keyed or valued by desktop label or lane name
+  // through an old-label -> new-label map, in one place: a structure missed here is
+  // exactly how a renumber corrupts state, because a stale key resurfaces the next
+  // time its label is reused. Keys are user-typed names, so every loop guards with
+  // hasOwnProperty (the same prototype hazard inferredLabels documents).
+  function migrateLabels(map) {
+    if (Object.keys(map).length === 0)
+      return;
+    const ren = l => map[l] !== undefined ? map[l] : l;
+    persist("dynamicDesktops", (cfg().dynamicDesktops || []).map(ren));
+    const dn0 = cfg().displayNames || ({});
+    var dn = ({});
+    for (var k1 in dn0) {
+      if (Object.prototype.hasOwnProperty.call(dn0, k1))
+        dn[ren(k1)] = dn0[k1];
+    }
+    persist("displayNames", dn);
+    // Values here are workspace NAMES (the desktop's last-focused lane), so both the
+    // key and the value move.
+    const lf0 = cfg().lastFocused || ({});
+    var lf = ({});
+    for (var k2 in lf0) {
+      if (Object.prototype.hasOwnProperty.call(lf0, k2))
+        lf[ren(k2)] = mapWsName(map, String(lf0[k2]));
+    }
+    persist("lastFocused", lf);
+    const lo0 = cfg().laneOrder || ({});
+    var lo = ({});
+    for (var k3 in lo0) {
+      if (Object.prototype.hasOwnProperty.call(lo0, k3))
+        lo[ren(k3)] = (lo0[k3] || []).map(n => mapWsName(map, String(n)));
+    }
+    persist("laneOrder", lo);
+    const fm0 = cfg().foreignMembers || ({});
+    var fm = ({});
+    for (var k4 in fm0) {
+      if (Object.prototype.hasOwnProperty.call(fm0, k4))
+        fm[k4] = ren(String(fm0[k4]));
+    }
+    persist("foreignMembers", fm);
+    // Scaffold marks are keyed by lane name; a mark left on the OLD name hands the
+    // renamed lane to the empty-lane culls, silently unmaking a restored shape.
+    const sc0 = cfg().scaffold || ({});
+    var sc = ({});
+    for (var k5 in sc0) {
+      if (Object.prototype.hasOwnProperty.call(sc0, k5))
+        sc[mapWsName(map, k5)] = true;
+    }
+    persist("scaffold", sc);
+    const ad = cfg().activeDesktop;
+    if (ad !== undefined && map[ad] !== undefined)
+      persist("activeDesktop", map[ad]);
+    // The in-memory strike list is keyed by lane name too; clearing it only ever
+    // delays a mark's drop by one pass.
+    scaffoldMissed = ({});
+  }
+
   // Remove a desktop. Must be empty, not active, and not the last one standing.
   //
-  // "Empty" counts WINDOWS, not lanes: a desktop restored at login can be carrying lanes
-  // that only exist as scaffolding, and a pill count of 3 empty lanes must not be what
-  // makes a desktop unremovable — that would leave the middle-click close closing every
-  // window and then refusing to finish. Those lanes are unnamed in the same batch as the
-  // anchor, because a named lane outliving its anchor is an orphan the reconciler reads
-  // as evidence the desktop still exists (inferredLabels), which resurrects it.
+  // "Empty" counts WINDOWS, not lanes: refusal is occupancy only — a window on a
+  // lane, or seeded straight onto the anchor. Every empty lane is unnamed in the same
+  // batch as the anchor, whoever named it: scaffolding (a pill count of 3 empty lanes
+  // must not make a desktop unremovable), and foreign-named lanes too, because
+  // removal only ever runs with zero windows on the desktop and an empty user-named
+  // lane dies with it. Refusing those was a silent forever-refusal: no sweep culls an
+  // empty foreign lane, so the desktop could never be removed and never said so. A
+  // named lane outliving its anchor would also be an orphan the reconciler reads as
+  // evidence the desktop still exists (inferredLabels), which resurrects it.
+  //
+  // Then the renumber: every numeric label above the removed one comes down by one —
+  // anchor and lanes, in the SAME serial batch, ascending so each target name is
+  // freed before it is claimed (the unset frees desk:2, then desk:3 -> desk:2 frees
+  // desk:3 for desk:4, and so on). All by name reference, which resolves across
+  // outputs, so parked lanes and the active desktop's real-strip lanes rename alike.
+  // This is what keeps labels exactly 1..N: without it a delete left a gap, the pill
+  // numbers above the gap stopped matching the positional digit chords, and the next
+  // create filled the gap mid-strip.
+  //
+  // Returns whether the removal batch was dispatched; the pending-close flow keeps
+  // its request armed on false and retries next pass.
   function removeDesktop(label) {
     if (runnerBusy || switching || desktops.length <= 1)
-      return;
+      return false;
     for (var i = 0; i < desktops.length; i++) {
       if (desktops[i].label === label && i === activeIndex)
-        return;
+        return false;
     }
     const rm = readModel();
     var cmds = [["unset-workspace-name", anchorPrefix + label]];
     const rmLanes = parkedLanesOf(rm, label);
     for (var r = 0; r < rmLanes.length; r++) {
-      if (rmLanes[r].isOccupied || !isScaffold(rmLanes[r].name))
-        return;
+      if (rmLanes[r].isOccupied)
+        return false;
       cmds.push(["unset-workspace-name", rmLanes[r].name]);
+    }
+    // Stray lanes of the removed desktop on the real strip (an interrupted switch the
+    // reconciler has not healed yet): same rule, occupied refuses, empty goes.
+    for (var rs = 0; rs < rm.real.length; rs++) {
+      if (laneLabel(rm.real[rs].name) === label) {
+        if (rm.real[rs].isOccupied)
+          return false;
+        cmds.push(["unset-workspace-name", rm.real[rs].name]);
+      }
     }
     for (var ra = 0; ra < rm.park.length; ra++) {
       if (anchorLabel(rm.park[ra].name) === label && rm.park[ra].isOccupied)
-        return; // a column seeded straight onto the anchor
+        return false; // a column seeded straight onto the anchor
     }
-    if (runSerial(cmds)) {
-      removalTombstones[label] = true;
-      persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
-      var names = cfg().displayNames || ({});
-      delete names[label];
-      persist("displayNames", names);
-      var lf = cfg().lastFocused || ({});
-      delete lf[label];
-      persist("lastFocused", lf);
-      var lo = cfg().laneOrder || ({});
-      delete lo[label];
-      persist("laneOrder", lo);
-      // Foreign-named lanes that called this desktop home. Removal only runs on an empty
-      // desktop so none of them are present, and inferredLabels no longer reads an absent
-      // one as proof the desktop exists — but leaving them would still hand the label
-      // back its old tenants the next time it is reused, which is not what "remove" means.
-      var fm = cfg().foreignMembers || ({});
-      var fmDirty = false;
-      for (var k in fm) {
-        if (fm[k] === label) {
-          delete fm[k];
-          fmDirty = true;
-        }
+
+    const removedN = parseInt(label, 10);
+    var shifted = [];
+    const allNow = allLabels(rm);
+    for (var s = 0; s < allNow.length; s++) {
+      if (/^\d+$/.test(allNow[s]) && !isNaN(removedN) && parseInt(allNow[s], 10) > removedN)
+        shifted.push(parseInt(allNow[s], 10));
+    }
+    shifted.sort((a, b) => a - b);
+    var map = ({});
+    const scanAll = rm.real.concat(rm.park);
+    for (var v = 0; v < shifted.length; v++) {
+      const oldL = String(shifted[v]);
+      const newL = String(shifted[v] - 1);
+      map[oldL] = newL;
+      cmds.push(["set-workspace-name", anchorPrefix + newL, "--workspace", anchorPrefix + oldL]);
+      for (var w = 0; w < scanAll.length; w++) {
+        if (laneLabel(scanAll[w].name) === oldL)
+          cmds.push(["set-workspace-name", mapWsName(map, scanAll[w].name), "--workspace", scanAll[w].name]);
       }
-      if (fmDirty)
-        persist("foreignMembers", fm);
     }
+
+    if (!runSerial(cmds))
+      return false;
+    // The tombstone names what actually VANISHES from the compositor. With a renumber
+    // that is the pre-removal maximum (the removed label is re-occupied at once by
+    // its renamed successor, and tombstoning a name that stays present would never
+    // clear); only a removal of the top desktop tombstones the label itself.
+    removalTombstones[shifted.length > 0 ? String(shifted[shifted.length - 1]) : label] = true;
+    // The removed label's own entries go first, THEN the shift: migrating first would
+    // land a shifted entry on the removed label's stale one.
+    persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
+    var names = cfg().displayNames || ({});
+    delete names[label];
+    persist("displayNames", names);
+    var lf = cfg().lastFocused || ({});
+    delete lf[label];
+    persist("lastFocused", lf);
+    var lo = cfg().laneOrder || ({});
+    delete lo[label];
+    persist("laneOrder", lo);
+    // Foreign-named lanes that called this desktop home. Removal only runs on an empty
+    // desktop so none of them hold windows, and inferredLabels no longer reads an absent
+    // one as proof the desktop exists — but leaving them would still hand the label
+    // back its old tenants the next time it is reused, which is not what "remove" means.
+    var fm = cfg().foreignMembers || ({});
+    var fmDirty = false;
+    for (var k in fm) {
+      if (fm[k] === label) {
+        delete fm[k];
+        fmDirty = true;
+      }
+    }
+    if (fmDirty)
+      persist("foreignMembers", fm);
+    migrateLabels(map);
+    return true;
   }
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
