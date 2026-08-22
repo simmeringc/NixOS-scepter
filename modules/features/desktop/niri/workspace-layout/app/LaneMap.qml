@@ -7,6 +7,12 @@
 // maximized here. A window niri reported no size for (transient, mid-move) falls back
 // to an equal share instead of collapsing to nothing.
 //
+// Interactive: the grip drags the whole workspace (reorder within its desktop, or
+// drop on another desktop to move it); the strip is a drop target for window tiles;
+// window tiles inside are themselves draggable. A workspace that has no name yet
+// (just created, the plugin names it within a pass) cannot be dragged or dropped
+// on — there is no stable reference to move it by.
+//
 // Everything user-facing is a NAME, never an internal token: the model supplies
 // `display` (a real workspace name, or "Workspace 2" for the plugin's desk:*·k
 // plumbing) and `outputLabel` (the monitor, not the connector). See wslayout.sh.
@@ -17,18 +23,21 @@ Rectangle {
   id: root
 
   property var lane: ({})
+  // Which desktop this strip renders under ("" for the loose section — loose lanes
+  // drag nowhere because there is no desktop bookkeeping to move).
+  property string desktopLabel: ""
   // Height of the strip itself; the header sits above it. Set by the page from the
-  // space actually available, so a tall window draws tall windows instead of a band of
-  // thumbnails floating above half a screen of nothing.
+  // space actually available.
   property int stripHeight: 150
-  // Set on the first workspace of the page so the column explainer appears once
-  // rather than on every strip.
+  // Set on the first workspace of the page so the column explainer appears once.
   property bool showColumnHelp: false
+  property Item overlay: null
 
   readonly property var columns: (lane && lane.columns) ? lane.columns : []
   readonly property var floats: (lane && lane.floats) ? lane.floats : []
   readonly property bool parked: lane && lane.parked === true
   readonly property bool focused: lane && lane.focused === true
+  readonly property string laneName: lane && lane.name ? String(lane.name) : ""
 
   readonly property int totalWeight: {
     var t = 0;
@@ -49,8 +58,23 @@ Rectangle {
   implicitHeight: header.implicitHeight + strip.height + Theme.padS * 3
   color: parked ? Theme.parked : "transparent"
   radius: Theme.radius
-  border.color: focused ? Theme.accent : "transparent"
-  border.width: focused ? 1 : 0
+  border.color: winDrop.containsDrag ? Theme.accent : (focused ? Theme.accent : "transparent")
+  border.width: winDrop.containsDrag ? 2 : (focused ? 1 : 0)
+
+  // Window tiles land anywhere on the strip. Accepting only named lanes keeps the
+  // move a stable name reference; the Store explains the settling case.
+  DropArea {
+    id: winDrop
+    anchors.fill: parent
+    keys: ["window"]
+    enabled: root.laneName !== "" && !Store.busy
+
+    onDropped: {
+      const p = DragController.payload;
+      if (p && p.id !== undefined && p.id !== -1)
+        Store.moveWindowToLane(p.id, root.laneName);
+    }
+  }
 
   Column {
     anchors.fill: parent
@@ -61,6 +85,20 @@ Rectangle {
       id: header
       spacing: Theme.padS
       width: parent.width
+
+      DragHandle {
+        kind: "lane"
+        // Loose lanes (desktopLabel "") drag too: dropping one on a desktop is
+        // adoption, exactly moveLane's null-membership case.
+        enabled_: root.laneName !== "" && !Store.busy
+        payload: ({
+                    "name": root.laneName,
+                    "desktop": root.desktopLabel
+                  })
+        dragLabel: root.lane ? String(root.lane.display || "") : ""
+        overlay: root.overlay
+        anchors.verticalCenter: parent.verticalCenter
+      }
 
       Text {
         id: nameText
@@ -135,8 +173,8 @@ Rectangle {
       Text {
         anchors.centerIn: parent
         visible: root.columns.length === 0 && root.floats.length === 0
-        text: "empty"
-        color: Theme.disabledText
+        text: winDrop.containsDrag ? "drop here" : "empty"
+        color: winDrop.containsDrag ? Theme.accent : Theme.disabledText
         font.pointSize: Theme.fontS
       }
 
@@ -207,6 +245,7 @@ Rectangle {
 
                   win: modelData
                   parked: root.parked
+                  overlay: root.overlay
                   width: colItem.width
                   height: Math.max(26, (colItem.height - 17 - (colItem.wins.length - 1) * 3)
                                        * ((typeof modelData.h === "number" && modelData.h > 0) ? modelData.h : 100)
@@ -233,6 +272,7 @@ Rectangle {
           required property var modelData
           win: modelData
           parked: root.parked
+          overlay: root.overlay
           width: 190
           height: 46
         }

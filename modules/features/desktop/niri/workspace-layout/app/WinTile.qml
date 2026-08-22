@@ -1,7 +1,9 @@
 // One window in the lane map. Sized by its neighbours, not by itself: the parent
 // hands it a share of the row, so a tile's size on screen is its size on screen.
-// Clicking focuses the real window, which is the whole reason the map is worth
-// drawing rather than listing.
+// Clicking focuses the real window; dragging the tile moves the window — onto
+// another workspace, a new-workspace zone, or another desktop. The whole tile is
+// the handle (a grip would not fit the smallest tiles), with the click threshold
+// separating the two gestures.
 import QtQuick
 import qs
 
@@ -10,6 +12,8 @@ Rectangle {
 
   property var win: ({})
   property bool parked: false
+  // The shell's overlay, threaded down for the drag ghost.
+  property Item overlay: null
 
   readonly property string app: {
     var a = (win && win.app) ? String(win.app) : "?";
@@ -21,7 +25,7 @@ Rectangle {
   readonly property bool focused: win && win.focused === true
 
   radius: Theme.radius - 4
-  color: hover.containsMouse ? Theme.cardHi : Theme.card
+  color: hover.containsMouse || hover.drag.active ? Theme.cardHi : Theme.card
   border.color: focused ? Theme.accent : (win && win.urgent ? Theme.error : Theme.outline)
   border.width: focused || (win && win.urgent) ? 2 : 1
   opacity: parked ? 0.55 : 1
@@ -79,14 +83,52 @@ Rectangle {
     color: Theme.accent
   }
 
+  Item {
+    id: proxy
+    width: 1
+    height: 1
+    Drag.active: hover.drag.active
+    Drag.keys: ["window"]
+    Drag.hotSpot.x: 0
+    Drag.hotSpot.y: 0
+  }
+
   MouseArea {
     id: hover
     anchors.fill: parent
     hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
+    cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+    drag.target: proxy
+    drag.threshold: 6
+
+    onPressed: mouse => {
+      proxy.x = mouse.x;
+      proxy.y = mouse.y;
+    }
+
     onClicked: {
       if (root.win && root.win.id !== undefined)
         Store.focusWindow(root.win.id);
+    }
+
+    drag.onActiveChanged: {
+      if (drag.active) {
+        DragController.start("window", {
+                               "id": root.win ? root.win.id : -1,
+                               "app": root.app
+                             }, root.app);
+      } else {
+        proxy.Drag.drop();
+        DragController.end();
+      }
+    }
+
+    onPositionChanged: mouse => {
+      if (drag.active && root.overlay !== null) {
+        const p = root.mapToItem(root.overlay, mouse.x, mouse.y);
+        DragController.x = p.x;
+        DragController.y = p.y;
+      }
     }
   }
 }

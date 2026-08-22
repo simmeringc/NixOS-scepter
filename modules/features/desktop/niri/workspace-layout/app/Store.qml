@@ -1,15 +1,17 @@
 // All app state. Every read goes through `wslayout show --json` and every write
-// through the same CLI, so the window has no model of its own to drift out of sync:
-// what it draws is exactly what `wslayout show` prints in a terminal.
+// through the wslayout CLI or the desktops plugin's IPC (the CLI's own routing), so
+// the window has no model of its own to drift out of sync: what it draws is exactly
+// what `wslayout show` prints in a terminal.
 //
-// Refresh is event-driven with a slow safety net, the same shape the privacy dot uses
-// for PipeWire. `niri msg event-stream` emits on every layout change, so a window
-// moving redraws this within the debounce rather than on the next tick; the 10s timer
-// exists only for the case where the stream died and nobody noticed.
+// Refresh is event-driven with a slow safety net. `niri msg event-stream` emits on
+// every layout change, so a window moving redraws this within the debounce; the 10s
+// timer exists for the case where the stream died and nobody noticed, and the
+// watchdog says so out loud when even that stops landing.
 pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs
 
 Singleton {
   id: root
@@ -18,13 +20,31 @@ Singleton {
   property var model: ({})
   property var presets: []
   property bool ready: false
-  // Last CLI action's output, shown in the footer. Cleared on the next refresh.
+  // Last CLI action's one-line outcome, shown in the header. Cleared on the next action.
   property string notice: ""
   property bool busy: false
+  // The error bar: refusals, watchdog verdicts, load failures. Sticky until the
+  // next successful action or an explicit dismiss, because an error that clears
+  // itself on the next refresh was never seen.
+  property string lastError: ""
+
+  // Freshness bookkeeping for the watchdog and the health dot.
+  property double lastRefreshAt: 0
+  property double lastEventAt: 0
+  property bool niriAnswering: false
+  property bool presetsRead: false
+
+  // While a drag is in flight the model is frozen: a Repeater rebuild mid-drag
+  // destroys the delegate under the pointer. The newest text queues and applies on
+  // drop.
+  property bool frozen: false
+  property string queuedModelText: ""
+  property string lastModelText: ""
 
   readonly property var desktops: (model && model.desktops) ? model.desktops : []
   readonly property var loose: (model && model.loose) ? model.loose : []
   readonly property var stats: (model && model.stats) ? model.stats : ({
+      desktops: 0,
       lanes: 0,
       windows: 0,
       parked: 0
@@ -39,11 +59,78 @@ Singleton {
     return n;
   }
 
+  // ---- health (suite semantics: never a false green) ----
+
+  function health(key) {
+    if (key === "niri")
+      return !ready ? "off" : (niriAnswering ? "ok" : "bad");
+    if (key === "stream") {
+      if (!ready)
+        return "off";
+      // The 10s poll keeps the window at most one interval stale, so a dead
+      // stream degrades rather than fails.
+      return (Date.now() - lastEventAt) < 30000 ? "ok" : "warn";
+    }
+    if (key === "presets")
+      return presetsRead ? "ok" : "off";
+    return "off";
+  }
+
+  function worstOf(a, b) {
+    const rank = {
+      "bad": 3,
+      "warn": 2,
+      "off": 1,
+      "ok": 0
+    };
+    return rank[a] >= rank[b] ? a : b;
+  }
+
+  function worst() {
+    return worstOf(health("niri"), worstOf(health("stream"), health("presets")));
+  }
+
+  // ---- reads ----
+
+  // A refresh asked for while the reader runs must not be dropped: the tail of an
+  // event burst is exactly the state worth showing, and dropping it left the map
+  // stale until the safety poll. One pending flag reruns the reader on exit.
+  property bool refreshPending: false
+  property bool listPending: false
+
   function refresh() {
-    if (!reader.running)
+    if (reader.running)
+      refreshPending = true;
+    else
       reader.running = true;
-    if (!lister.running)
+  }
+
+  function refreshPresets() {
+    if (lister.running)
+      listPending = true;
+    else
       lister.running = true;
+  }
+
+  function applyModelText(text) {
+    // Identical JSON is not reassigned: reassignment rebuilds every delegate, and
+    // idle event bursts (focus flicker, title changes that do not move layout)
+    // would otherwise churn the whole map.
+    if (text === lastModelText) {
+      lastRefreshAt = Date.now();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(text);
+      lastModelText = text;
+      model = parsed;
+      ready = true;
+      niriAnswering = true;
+      lastRefreshAt = Date.now();
+    } catch (e) {
+      // A half-written read is not worth blanking the window over; keep the last
+      // good model and try again on the next tick.
+    }
   }
 
   Process {
@@ -51,13 +138,21 @@ Singleton {
     command: ["wslayout", "show", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
-        try {
-          root.model = JSON.parse(this.text);
-          root.ready = true;
-        } catch (e)
-        // A half-written read is not worth blanking the window over; keep the last
-        // good model and try again on the next tick.
-        {}
+        if (root.frozen)
+          root.queuedModelText = this.text;
+        else
+          root.applyModelText(this.text);
+      }
+    }
+    onExited: (code, status) => {
+      if (code !== 0) {
+        root.niriAnswering = false;
+        if (root.ready)
+          root.lastError = "wslayout show exited " + code + " — is niri answering IPC?";
+      }
+      if (root.refreshPending) {
+        root.refreshPending = false;
+        reader.running = true;
       }
     }
   }
@@ -69,14 +164,32 @@ Singleton {
       onStreamFinished: {
         try {
           root.presets = JSON.parse(this.text);
-        } catch (e) {
-          root.presets = [];
-        }
+          root.presetsRead = true;
+        } catch (e) {}
+      }
+    }
+    onExited: {
+      if (root.listPending) {
+        root.listPending = false;
+        lister.running = true;
       }
     }
   }
 
-  // ---- actions. Each runs the CLI and refreshes when it exits. ----
+  function setFrozen(on) {
+    frozen = on;
+    if (!on && queuedModelText !== "") {
+      applyModelText(queuedModelText);
+      queuedModelText = "";
+    }
+  }
+
+  // ---- actions ----
+  //
+  // Two shapes. `run` is the plain CLI action (capture/restore/delete): stdout is
+  // the notice, exit refreshes. `verb` is a desktops-plugin mutation through the
+  // wslayout wrappers: the one-line answer is ok/busy/refused, busy retries twice
+  // (a switch settles in ~250ms), refused lands in the error bar verbatim.
 
   Process {
     id: runner
@@ -84,9 +197,17 @@ Singleton {
     stdout: StdioCollector {
       onStreamFinished: root.notice = this.text.trim()
     }
+    stderr: StdioCollector {
+      onStreamFinished: {
+        const t = this.text.trim();
+        if (t !== "")
+          root.lastError = t;
+      }
+    }
     onExited: {
       root.busy = false;
       root.refresh();
+      root.refreshPresets();
     }
   }
 
@@ -95,9 +216,123 @@ Singleton {
       return;
     busy = true;
     notice = "";
+    lastError = "";
     runner.command = ["wslayout"].concat(args);
     runner.running = true;
   }
+
+  property var verbQueue: null
+  property int verbTriesLeft: 0
+  property string verbLabel: ""
+
+  Process {
+    id: verbProc
+    running: false
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const line = this.text.trim();
+        if (line === "ok") {
+          root.notice = root.verbLabel + ": done";
+          root.verbQueue = null;
+        } else if (line === "busy" && root.verbTriesLeft > 0) {
+          root.verbTriesLeft--;
+          verbRetry.restart();
+        } else {
+          root.lastError = root.verbLabel + " — " + (line === "" ? "no answer from the desktops plugin" : line);
+          root.verbQueue = null;
+        }
+      }
+    }
+    onExited: {
+      root.busy = false;
+      // Two refreshes: one now, one after the plugin's settle window, so the map
+      // shows the arrival, not the mid-flight state.
+      root.refresh();
+      settleRefresh.restart();
+    }
+  }
+
+  Timer {
+    id: verbRetry
+    interval: 300
+    repeat: false
+    onTriggered: {
+      if (root.verbQueue !== null) {
+        root.busy = true;
+        verbProc.command = root.verbQueue;
+        verbProc.running = true;
+      }
+    }
+  }
+
+  Timer {
+    id: settleRefresh
+    interval: 700
+    repeat: false
+    onTriggered: root.refresh()
+  }
+
+  function verb(args, label) {
+    if (busy)
+      return;
+    busy = true;
+    notice = "";
+    lastError = "";
+    verbLabel = label;
+    verbQueue = ["wslayout"].concat(args);
+    verbTriesLeft = 2;
+    verbProc.command = verbQueue;
+    verbProc.running = true;
+  }
+
+  // ---- the mutation surface the map uses ----
+
+  function moveDesktop(from, to) {
+    verb(["desktop", "move", String(from), String(to)], "reorder desktops");
+  }
+
+  function reorderLanes(desktop, names) {
+    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder workspaces");
+  }
+
+  function moveLane(name, desktop, position) {
+    var a = ["lane", "move", String(name), String(desktop)];
+    if (position !== undefined && position !== null && position > 0)
+      a = a.concat(["--position", String(position)]);
+    verb(a, "move workspace");
+  }
+
+  function sendWindow(id, desktop) {
+    verb(["window", "send", String(id), String(desktop)], "move window");
+  }
+
+  function newLaneFor(id) {
+    verb(["window", "newlane", String(id)], "new workspace");
+  }
+
+  // Bookkeeping-free move: an existing NAMED lane is a stable niri reference, so
+  // this goes straight to niri exactly as a keybind would. Unnamed lanes are
+  // transient (the plugin names occupied ones within a pass) and are refused here
+  // rather than addressed by an index that resolves on the wrong monitor.
+  Process {
+    id: rawMover
+    running: false
+    onExited: {
+      root.refresh();
+      settleRefresh.restart();
+    }
+  }
+
+  function moveWindowToLane(id, laneName) {
+    if (!laneName || laneName === "") {
+      lastError = "move window — that workspace is still settling, try again in a second";
+      return;
+    }
+    rawMover.command = ["niri", "msg", "action", "move-window-to-workspace", "--window-id", String(id), "--focus", "false", String(laneName)];
+    rawMover.running = true;
+  }
+
+  // ---- presets ----
 
   function capture(name, scope) {
     // scope: "" for the active desktop, "all", or a desktop label.
@@ -113,12 +348,40 @@ Singleton {
     run(["restore", name]);
   }
 
+  function restorePlace(name) {
+    run(["restore", name, "--no-spawn"]);
+  }
+
   function remove(name) {
     run(["delete", name]);
   }
 
-  // Focus a window by id. Not a CLI verb: it is one action with no state behind it,
-  // and routing it through wslayout would buy nothing over saying it directly.
+  // The preview: `restore --plan` JSON into the plan modal. Its own process so a
+  // slow plan read never blocks an action.
+  property string planName: ""
+
+  Process {
+    id: planner
+    running: false
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          Modals.plan(root.planName, JSON.parse(this.text));
+        } catch (e) {
+          root.lastError = "preview — could not read the plan";
+        }
+      }
+    }
+  }
+
+  function plan(name) {
+    planName = name;
+    planner.command = ["wslayout", "restore", name, "--plan"];
+    planner.running = true;
+  }
+
+  // ---- one-shot conveniences ----
+
   Process {
     id: focuser
     running: false
@@ -139,16 +402,18 @@ Singleton {
     focusWs.running = true;
   }
 
+  // Switching desktops is the plugin's own verb (void, keybind-shaped); detached
+  // fire-and-forget plus a settle refresh.
+  function switchToDesktop(position) {
+    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "switchTo", String(position)]);
+    settleRefresh.restart();
+  }
+
   // Renaming a DESKTOP goes through the desktops plugin, never `niri msg`: desktop
   // names are that plugin's own state, not a compositor property, and it owns the
-  // bookkeeping. `position` is the 1-based index the plugin's IPC expects, computed in
-  // the model from its dynamicDesktops order so nothing here has to guess it.
-  //
-  // There is deliberately no workspace rename. The plugin's renameLane IPC takes no
-  // name and opens its own inline editor on the bar, and a raw `niri msg
-  // set-workspace-name` on a desk:*-shaped workspace would reclassify it and strand it
-  // on the hidden output. Renaming a workspace stays a right-click on its bar pill,
-  // which is what the "workspace" info topic says.
+  // bookkeeping. `position` is the 1-based index the plugin's IPC expects, carried
+  // in the model so nothing here guesses it. The name is URI-encoded because the
+  // ipc transport splits an argument on spaces; the plugin decodes.
   Process {
     id: renamer
     running: false
@@ -158,7 +423,7 @@ Singleton {
   function renameDesktop(position, name) {
     if (position === null || position === undefined)
       return;
-    renamer.command = ["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "renameDesktop", String(position), String(name)];
+    renamer.command = ["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "renameDesktop", String(position), encodeURIComponent(String(name))];
     renamer.running = true;
   }
 
@@ -166,7 +431,7 @@ Singleton {
 
   Timer {
     id: debounce
-    interval: 120
+    interval: 150
     repeat: false
     onTriggered: root.refresh()
   }
@@ -177,10 +442,17 @@ Singleton {
     running: true
     command: ["sh", "-c", "exec niri msg event-stream"]
     stdout: SplitParser {
-      onRead: () => debounce.restart()
+      onRead: () => {
+        root.lastEventAt = Date.now();
+        debounce.restart();
+      }
     }
   }
 
+  // The safety net: niri kicks slow event-stream readers, and a kicked stream
+  // otherwise leaves the map frozen at its last burst. Also the watchdog: when
+  // even polled refreshes stop landing, say so instead of showing a stale map
+  // with a green dot.
   Timer {
     interval: 10000
     repeat: true
@@ -190,6 +462,18 @@ Singleton {
       if (!events.running)
         events.running = true;
       root.refresh();
+      if (root.ready && root.lastRefreshAt > 0 && (Date.now() - root.lastRefreshAt) > 30000)
+        root.lastError = "the layout has not refreshed in " + Math.round((Date.now() - root.lastRefreshAt) / 1000) + "s — niri may not be answering";
     }
+  }
+
+  // Presets change rarely and only through this window or the CLI; a slow tick
+  // catches edits made in a terminal.
+  Timer {
+    interval: 30000
+    repeat: true
+    running: true
+    triggeredOnStart: true
+    onTriggered: root.refreshPresets()
   }
 }

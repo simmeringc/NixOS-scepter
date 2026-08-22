@@ -1,6 +1,8 @@
-# Workspace layout observer: see how the niri scrolling layout is actually arranged,
-# and put a saved arrangement back. Three jobs over one data plane, in increasing order
-# of how much they run on their own:
+# Workspace layout manager: see how the niri scrolling layout is actually arranged,
+# rearrange it directly (drag desktops, workspaces and windows in the window; the
+# desktops plugin owns every bookkeeping mutation and renumbers so position stays the
+# label), and put a saved arrangement back. Three jobs over one data plane, in
+# increasing order of how much they run on their own:
 #
 #   - named presets, saved and restored by hand (`wslayout capture`/`restore`)
 #   - the session, snapshotted on a timer and put back at login, so a reboot costs
@@ -42,7 +44,8 @@
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
 #   - app/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
-#     the full map, proportionally drawn, plus preset management.
+#     the full map, proportionally drawn and directly rearrangeable, plus preset
+#     management with previews.
 #   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
 #     (desktops, lanes, windows, parked lanes) in its tooltip.
 #

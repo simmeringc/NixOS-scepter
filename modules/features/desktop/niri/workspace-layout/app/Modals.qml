@@ -1,6 +1,6 @@
-// Modal stack. A stack rather than a single slot so one explanation can be opened from
-// inside another without destroying what is underneath; Escape peels one layer at a
-// time and only closes the window once nothing is open.
+// Modal stack. A stack rather than a single slot so one explanation can be opened
+// from inside a confirmation without destroying what is underneath; Escape peels one
+// layer at a time and only closes the window once nothing is open.
 pragma Singleton
 import Quickshell
 
@@ -45,6 +45,31 @@ Singleton {
       placeholder: o.placeholder || "",
       actionLabel: o.actionLabel || "Save",
       run: o.run
+    });
+  }
+
+  // A gate in front of anything that rearranges the session or deletes a file. The
+  // window never enforces — the plugin and the CLI keep their own gates — this
+  // exists so you know what is about to happen before anything moves.
+  function confirm(o) {
+    push({
+      kind: "confirm",
+      title: o.title,
+      body: o.body || "",
+      detail: o.detail || "",
+      actionLabel: o.actionLabel || "Continue",
+      danger: o.danger === true,
+      run: o.run
+    });
+  }
+
+  // The restore preview: `wslayout restore --plan` JSON, rendered as what would be
+  // placed, what would be launched, and what nothing can bring back.
+  function plan(name, data) {
+    push({
+      kind: "plan",
+      name: name,
+      data: data
     });
   }
 }
