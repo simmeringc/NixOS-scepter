@@ -1801,3 +1801,118 @@ one `ddcutil setvcp 10 21|18` (brightness is the one safe DDC write); scripting
 that pair into a single toggle joins the rebuild-day module. Chromaticity is
 unaffected by the backlight level (held within 0.001 across 18–32 tonight), so
 neither mode disturbs the calibration.
+
+---
+
+## 19. The measured-response LUTs, built (2026-08-22)
+
+§17.5's lever, built and in the tree, waiting on one measurement session. The meter's
+return date slipped to 20 days out, which reopens what §5 of the lived-white record
+called the highest-value hour left in the sensor: this change can land
+instrument-verified rather than by derivation alone.
+
+**The headline is a correction.** §17.5 and §18.3 sold this as a gamut fix worth
+"roughly half the remaining primary error." It is not. It is worth ~0.001 on the green
+primary and nothing measurable on the ColorChecker. What it *is* worth is deep-shadow
+neutrality, which no section of this document had looked at.
+
+### §19.1 The panel is not a 2.2 power, and §17.5's 15 % came from assuming it was
+
+§17.5 computed the starvation as `encode_sRGB(0.029)^2.2 = 0.024, not 0.029` — 15 %,
+using a pure 2.2 exponent for the panel. The gray ramps say the panel is not that curve.
+Fitted against the averaged ramp (`tools/derive-response.py`):
+
+| model | RMS rel. error | worst |
+|---|---|---|
+| sRGB piecewise (what shipped) | 10.03 % | 29.60 % |
+| pure power s^2.1107 | 6.81 % | 11.54 % |
+| gain-offset-gamma, b=+0.0220 g=2.2846 | 1.81 % | 4.60 % |
+| **measured knots, log-log monotone** | **0** | **0** |
+| *(between-session spread — the floor)* | *0.64 %* | |
+
+Neither analytic curve reaches the noise floor, so the measured points are carried
+directly. Redone with the real curve, the starvation where the CTM's off-diagonals
+actually land (linear 0.027 and 0.034 for sRGB green) is **5 % and 3 %, not 15 %**.
+
+### §19.2 What the mismatch really costs: shadow neutrality
+
+Luminance is untouched — for the G channel the shipped pipeline emits `P(s)` and so does
+the fix, exactly. The damage is in the *ratio* between channels, which is the white
+point. The CTM wants R:G:B held at 0.9308 : 1 : 0.7885 at every level; the sRGB re-encode
+does not deliver that low down:
+
+| code | R error | B error |
+|---|---|---|
+| 8 | −7.4 % | −22.4 % |
+| 16 | −4.5 % | −15.2 % |
+| 24 | −2.7 % | −9.2 % |
+| 32 | −1.8 % | −6.4 % |
+| 48 | −0.7 % | −2.7 % |
+| ≥64 | ≤0.3 % | ≤1.1 % |
+
+Blue-deficient shadows, i.e. a warm cast that grows as the image darkens. The fix zeroes
+every row by construction. **Caveat on the bottom two rows:** this panel's black floor is
+0.1409 cd/m² against a 103.3 cd/m² white, so leakage equals signal at about code 11 and
+the ratios below there describe light you cannot see past the leak. The honestly useful
+range is roughly code 16–64. The lowest measured knot is code 26; below it the curve is
+a power-law tail, the one extrapolation the data does not pin down.
+
+### §19.3 What shipped
+
+DEGAMMA = P and GAMMA = P⁻¹, both from `RESPONSE_KNOTS` in the patch — the mean of the
+2026-08-16 (clamp off) and 2026-08-20 (corrected meter) gray ramps, monotone-cubic
+interpolated in log-log. The CTM is **unchanged**: §16.4 derived it in linear light from
+the measured primaries, which is independent of the curves carrying values in and out.
+
+`~/.config/niri/srgb-clamp-response` selects the curve at runtime, read on every apply
+exactly as `srgb-clamp-mode` is: missing or `measured` = the new default, `srgb` = the
+curve that shipped before. That exists so the two can be compared **in one session on one
+panel state**, which is the comparison §18.3 could not make (its 1.26 → 1.13 step mixed
+the white fold and the meter correction across two sessions).
+
+Three sessions' ramps agree to 0.0044 in normalized light and their fitted exponents to
+0.0057 — grays really do pass the clamp untouched, which is what makes a clamp-on ramp a
+valid measurement of the panel.
+
+**A data-integrity flag found on the way:** the 2026-08-18 session's gray-100 % reading is
+byte-identical to its white reading, in the spotread log too, 18 patches apart. That is
+not possible at six significant figures with 0.08 % repeatability, so one of the two is a
+stale readback and that session's NOTES' "repeatability 0.00 %" is an artifact, not a
+result. It is corroboration here, never a source.
+
+### §19.4 Verification before the session
+
+- Rust and the Python reference agree to **0.00008 of one 16-bit LUT step** over a
+  4096-point grid, in both directions.
+- The built binary carries all ten log-domain knots and all ten Fritsch-Carlson slopes
+  as little-endian f64, bit-identical to Python's independently computed values — LLVM
+  folds the `ln()` preprocessing, so the raw knots are correctly *absent*. Search method
+  validated against constants known present (sRGB's 1.055, 12.92) and one known absent,
+  per §16.4's trap.
+- Round trip `P⁻¹(P(s))` closes to 4.5e-13 over 4096 steps, so grays still pass through.
+- Full system builds.
+
+### §19.5 The warm layer is not disturbed — quantified, not assumed
+
+`gamma-hold` writes a linear-in-index ramp, so the composition is
+`GAMMA_LUT(x) = response.encode(x) · m[c]`: the curve decides where the multipliers land.
+Its R/G/B were meter-fitted against the old curve, so the concern was real. It is small:
+the multipliers act near full white where the two curves nearly agree (0.96896 vs 0.96839
+at the R channel's operating point), giving a white shift of **d_xy 0.0002 and −0.06 %
+luminance** — a third of the 0.0006 the Mac match was held to. **No re-fit is required.**
+Verify it during the session because the meter is here, not because it is expected to move.
+
+### §19.6 What the session must measure
+
+A 43-patch ColorChecker run will show approximately nothing: every ColorChecker patch
+sits above code 52, where both curves agree within 3 %. Running only that would read as
+"the change did nothing."
+
+The measurement that shows this change is a **fine low-end gray ramp, codes 8–64**,
+checking Δu'v' from white per step, under `srgb-clamp-response` = `srgb` then `measured`,
+in one session, one panel state, nothing else touched. Prediction to falsify: the
+`measured` arm holds neutral across the whole ramp while the `srgb` arm drifts warm below
+code 48, reaching roughly −15 % blue by code 16.
+
+Secondary, cheap while set up: green primary d_xy (predicted to improve ~0.001, i.e.
+barely), the 43-patch run for the record, and one warm-layer white check against §19.5.

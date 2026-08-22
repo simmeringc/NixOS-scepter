@@ -13,7 +13,7 @@ index 5368c7e..6ad56cc 100644
      /// Gamma change to apply upon session resume.
      pending_gamma_change: Option<Option<Vec<u16>>>,
      /// Tracy frame that goes from vblank to vblank.
-@@ -399,6 +403,117 @@ struct GammaProps {
+@@ -399,6 +403,118 @@ struct GammaProps {
      gamma_lut: property::Handle,
      gamma_lut_size: property::Handle,
      previous_blob: Option<NonZeroU64>,
@@ -45,8 +45,9 @@ index 5368c7e..6ad56cc 100644
 +    /// reference; REGAMMA shares its hardware LUT with GAMMA_LUT, so the night light
 +    /// clobbers the re-encode (the reason this pipeline looked inert).
 +    Phase2,
-+    /// The fix: DEGAMMA decode -> CTM -> GAMMA_LUT carrying the sRGB OETF composed with the
++    /// The fix: DEGAMMA decode -> CTM -> GAMMA_LUT carrying the re-encode composed with the
 +    /// client ramp (see GammaProps::set_gamma). Only one writer of the hardware OLUT.
++    /// Which curve the two 1-D stages carry is Response's business, not this enum's.
 +    Clamp,
 +    /// Contingency: like Clamp but the decode lives in NV_PLANE_DEGAMMA_LUT, for the case
 +    /// where the CRTC DEGAMMA_LUT turns out not to reach scanout.
@@ -79,7 +80,7 @@ index 5368c7e..6ad56cc 100644
 +        }
 +    }
 +
-+    /// Whether GAMMA_LUT must carry the sRGB re-encode composed with the client ramp.
++    /// Whether GAMMA_LUT must carry the re-encode composed with the client ramp.
 +    fn encodes_in_gamma_lut(self) -> bool {
 +        matches!(self, ClampMode::Clamp | ClampMode::ClampPlane)
 +    }
@@ -104,9 +105,9 @@ index 5368c7e..6ad56cc 100644
 +enum LutContent {
 +    /// Clear the property (blob 0).
 +    Clear,
-+    /// sRGB EOTF: encoded -> linear (the decode before the CTM).
++    /// Encoded -> linear (the decode before the CTM), in whichever curve Response selects.
 +    Decode,
-+    /// sRGB OETF: linear -> encoded (the re-encode after the CTM).
++    /// Linear -> encoded (the re-encode after the CTM). Always Decode's exact inverse.
 +    Encode,
 +    /// Inverted ramp (photo negative): the "does this stage reach scanout" probe.
 +    Invert,
@@ -131,7 +132,7 @@ index 5368c7e..6ad56cc 100644
  }
  
  struct ConnectorProperties<'a> {
-@@ -697,11 +812,18 @@ impl Tty {
+@@ -697,11 +813,18 @@ impl Tty {
                              if let Err(err) = res {
                                  warn!("error applying pending gamma change: {err:?}");
                              }
@@ -152,7 +153,7 @@ index 5368c7e..6ad56cc 100644
                      }
                  }
  
-@@ -1332,6 +1454,16 @@ impl Tty {
+@@ -1332,6 +1455,16 @@ impl Tty {
              debug!("couldn't reset gamma: {err:?}");
          }
  
@@ -169,7 +170,7 @@ index 5368c7e..6ad56cc 100644
          let surface = device
              .drm
              .create_surface(crtc, mode, &[connector.handle()])?;
-@@ -1531,6 +1663,7 @@ impl Tty {
+@@ -1531,6 +1664,7 @@ impl Tty {
              compositor,
              dmabuf_feedback,
              gamma_props,
@@ -177,7 +178,7 @@ index 5368c7e..6ad56cc 100644
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2717,420 @@ impl Tty {
+@@ -2584,6 +2718,601 @@ impl Tty {
      }
  }
  
@@ -282,6 +283,175 @@ index 5368c7e..6ad56cc 100644
 +    }
 +}
 +
++/// The panel's own tone response, as (encoded code fraction, black-subtracted normalized
++/// light). The glass does not decode with the sRGB curve, so a pipeline that re-encodes
++/// with the sRGB curve hands the panel values it will not turn into the light the CTM
++/// asked for. Measuring the panel and using its own curve on both sides closes that.
++///
++/// Derived by tools/derive-response.py in the nixos repo's color-management record, from
++/// the gray ramps of two sessions (clamp off, and clamp+white-fold under a spectral
++/// correction). They agree to 0.002 in normalized light; a third session corroborates.
++/// A single power law fits these points to 6.8% RMS and the sRGB curve to 10.0%, against a
++/// 0.6% between-session floor, so neither analytic curve is good enough and the measured
++/// points are carried directly.
++const RESPONSE_KNOTS: [(f64, f64); 11] = [
++    (0.000000000, 0.000000000),
++    (0.101960784, 0.007970762),
++    (0.200000000, 0.032031961),
++    (0.301960784, 0.071599399),
++    (0.400000000, 0.130910421),
++    (0.501960784, 0.213685373),
++    (0.600000000, 0.321704954),
++    (0.701960784, 0.450781348),
++    (0.800000000, 0.608526802),
++    (0.901960784, 0.794451981),
++    (1.000000000, 1.000000000),
++];
++
++/// Monotone (Fritsch-Carlson) cubic through RESPONSE_KNOTS in log-log space.
++///
++/// Log-log is the domain a power law is a straight line in, so both the interpolation
++/// between knots and the run down to black behave like the power law an LCD approximately
++/// is, rather than like a chord across a curve. Fritsch-Carlson keeps it strictly
++/// increasing with no invented overshoot, which an invertible transfer curve requires.
++fn panel_decode(s: f64) -> f64 {
++    if s <= 0.0 {
++        return 0.0;
++    }
++    if s >= 1.0 {
++        return 1.0;
++    }
++
++    // Interior knots in log-log, plus the exact (1,1) endpoint at log 0.
++    let n = RESPONSE_KNOTS.len() - 1;
++    let mut xs = [0.0f64; 11];
++    let mut ys = [0.0f64; 11];
++    for i in 0..n {
++        xs[i] = RESPONSE_KNOTS[i + 1].0.ln();
++        ys[i] = RESPONSE_KNOTS[i + 1].1.ln();
++    }
++
++    // Fritsch-Carlson slopes.
++    let mut h = [0.0f64; 10];
++    let mut delta = [0.0f64; 10];
++    for i in 0..n - 1 {
++        h[i] = xs[i + 1] - xs[i];
++        delta[i] = (ys[i + 1] - ys[i]) / h[i];
++    }
++    let mut m = [0.0f64; 11];
++    m[0] = delta[0];
++    m[n - 1] = delta[n - 2];
++    for i in 1..n - 1 {
++        if delta[i - 1] * delta[i] <= 0.0 {
++            m[i] = 0.0;
++        } else {
++            let w1 = 2.0 * h[i] + h[i - 1];
++            let w2 = h[i] + 2.0 * h[i - 1];
++            m[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
++        }
++    }
++
++    let x = s.ln();
++    // Below the lowest measured knot the lowest segment's slope continues, which is a pure
++    // power law down to black: the one extrapolation the data does not pin down, given the
++    // shape it must have.
++    if x <= xs[0] {
++        return (ys[0] + m[0] * (x - xs[0])).exp();
++    }
++    let mut lo = 0;
++    let mut hi = n - 1;
++    while hi - lo > 1 {
++        let mid = (lo + hi) / 2;
++        if xs[mid] <= x {
++            lo = mid;
++        } else {
++            hi = mid;
++        }
++    }
++    let hseg = xs[hi] - xs[lo];
++    let t = (x - xs[lo]) / hseg;
++    let (t2, t3) = (t * t, t * t * t);
++    let y = (2.0 * t3 - 3.0 * t2 + 1.0) * ys[lo]
++        + (t3 - 2.0 * t2 + t) * hseg * m[lo]
++        + (-2.0 * t3 + 3.0 * t2) * ys[hi]
++        + (t3 - t2) * hseg * m[hi];
++    y.exp()
++}
++
++/// Numeric inverse of panel_decode by bisection.
++///
++/// It must invert the exact function the DEGAMMA stage carries, not some other model of
++/// the same curve, or the two stages stop being inverses and grays move. 40 halvings of
++/// [0,1] land far inside one step of the 16-bit LUT entries this feeds.
++fn panel_encode(l: f64) -> f64 {
++    if l <= 0.0 {
++        return 0.0;
++    }
++    if l >= 1.0 {
++        return 1.0;
++    }
++    let (mut lo, mut hi) = (0.0f64, 1.0f64);
++    for _ in 0..40 {
++        let mid = 0.5 * (lo + hi);
++        if panel_decode(mid) < l {
++            lo = mid;
++        } else {
++            hi = mid;
++        }
++    }
++    0.5 * (lo + hi)
++}
++
++/// Which transfer curve the two 1-D stages carry, read from
++/// `$XDG_CONFIG_HOME/niri/srgb-clamp-response` on every apply, the same way ClampMode is.
++/// Missing file = Measured (the steady state). `srgb` restores the curve that shipped
++/// before the measured one, so the two can be compared on glass in a single session
++/// without a rebuild or a relogin — which is the only way to compare them under identical
++/// panel conditions.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++enum Response {
++    Measured,
++    Srgb,
++}
++
++impl Response {
++    fn read() -> Self {
++        let dir = std::env::var_os("XDG_CONFIG_HOME")
++            .map(std::path::PathBuf::from)
++            .or_else(|| {
++                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
++            });
++        let value = dir
++            .and_then(|d| std::fs::read_to_string(d.join("niri/srgb-clamp-response")).ok())
++            .unwrap_or_default();
++        match value.trim() {
++            "" | "measured" => Response::Measured,
++            "srgb" => Response::Srgb,
++            other => {
++                warn!("srgb-clamp: unknown response {other:?}; using measured");
++                Response::Measured
++            }
++        }
++    }
++
++    /// encoded -> linear, for the DEGAMMA stage ahead of the CTM.
++    fn decode(self, s: f64) -> f64 {
++        match self {
++            Response::Measured => panel_decode(s),
++            Response::Srgb => srgb_decode(s),
++        }
++    }
++
++    /// linear -> encoded, for the GAMMA stage after it. Always the exact inverse of
++    /// `decode` for the same variant, so grays pass through untouched.
++    fn encode(self, l: f64) -> f64 {
++        match self {
++            Response::Measured => panel_encode(l),
++            Response::Srgb => srgb_encode(l),
++        }
++    }
++}
++
 +impl LutProps {
 +    fn new(
 +        device: &DrmDevice,
@@ -343,7 +513,12 @@ index 5368c7e..6ad56cc 100644
 +
 +    /// Build the requested LUT at the property's advertised size and program it (Clear =
 +    /// blob 0), freeing any blob we set before.
-+    fn apply(&mut self, device: &DrmDevice, content: LutContent) -> anyhow::Result<()> {
++    fn apply(
++        &mut self,
++        device: &DrmDevice,
++        content: LutContent,
++        response: Response,
++    ) -> anyhow::Result<()> {
 +        let _span = tracy_client::span!("LutProps::apply");
 +
 +        let blob = if matches!(content, LutContent::Clear) {
@@ -363,8 +538,8 @@ index 5368c7e..6ad56cc 100644
 +            }
 +
 +            let f = |x: f64| match content {
-+                LutContent::Decode => srgb_decode(x),
-+                LutContent::Encode => srgb_encode(x),
++                LutContent::Decode => response.decode(x),
++                LutContent::Encode => response.encode(x),
 +                LutContent::Invert => 1.0 - x,
 +                LutContent::Clear => unreachable!(),
 +            };
@@ -481,6 +656,7 @@ index 5368c7e..6ad56cc 100644
 +    /// Errors are logged, not returned: a missing stage must not break output setup.
 +    fn apply(&mut self, device: &DrmDevice) {
 +        let mode = ClampMode::read();
++        let response = Response::read();
 +
 +        // Row-major S31.32 sign-magnitude sRGB->panel matrix, measured (derivation in the
 +        // repo's color-management record). Rows x0.9308/1.0/0.7885 put white on the Mac's; row i sums to round(scale_i*2^32).
@@ -520,7 +696,7 @@ index 5368c7e..6ad56cc 100644
 +            ClampMode::ClampPlane => (Some(GAMUT), Clear, Clear, Decode),
 +        };
 +
-+        debug!("srgb-clamp: applying mode {mode:?}");
++        debug!("srgb-clamp: applying mode {mode:?}, response {response:?}");
 +
 +        if let Some(props) = &mut self.ctm {
 +            match props.apply(device, ctm) {
@@ -532,19 +708,19 @@ index 5368c7e..6ad56cc 100644
 +            }
 +        }
 +        if let Some(props) = &mut self.degamma {
-+            match props.apply(device, degamma) {
++            match props.apply(device, degamma, response) {
 +                Ok(()) => debug!("srgb-clamp: DEGAMMA {degamma:?}"),
 +                Err(err) => warn!("srgb-clamp: couldn't set DEGAMMA: {err:?}"),
 +            }
 +        }
 +        if let Some(props) = &mut self.regamma {
-+            match props.apply(device, regamma) {
++            match props.apply(device, regamma, response) {
 +                Ok(()) => debug!("srgb-clamp: REGAMMA {regamma:?}"),
 +                Err(err) => warn!("srgb-clamp: couldn't set REGAMMA: {err:?}"),
 +            }
 +        }
 +        if let Some(props) = &mut self.plane_degamma {
-+            match props.apply(device, plane_degamma) {
++            match props.apply(device, plane_degamma, response) {
 +                Ok(()) => debug!("srgb-clamp: plane DEGAMMA {plane_degamma:?}"),
 +                Err(err) => warn!("srgb-clamp: couldn't set plane DEGAMMA: {err:?}"),
 +            }
@@ -552,10 +728,15 @@ index 5368c7e..6ad56cc 100644
 +    }
 +}
 +
-+/// Build the GAMMA_LUT contents for clamp mode: the sRGB OETF (the pipeline delivers linear
++/// Build the GAMMA_LUT contents for clamp mode: the re-encode (the pipeline delivers linear
 +/// values to GAMMA_LUT after DEGAMMA decode + CTM), with the client's own encoded-space ramp
-+/// (r,g,b thirds, e.g. the night light) applied on top via linear interpolation.
-+/// `client` = None gives the plain OETF.
++/// (r,g,b thirds, e.g. the night light or the warm layer) applied on top via linear
++/// interpolation. `client` = None gives the plain re-encode.
++///
++/// NOTE: the client ramp is sampled at `response.encode(x)`, so the curve Response selects
++/// decides WHERE in the client's table each output lands. A client whose multipliers were
++/// fitted on glass against one curve does not reproduce the same white against the other.
++/// The warm layer's multipliers are such a fit; see the color-management record.
 +fn compose_oetf_ramp(client: Option<&[u16]>, size: usize) -> anyhow::Result<Vec<u16>> {
 +    ensure!(size >= 2, "gamma size too small");
 +    if let Some(client) = client {
@@ -578,9 +759,10 @@ index 5368c7e..6ad56cc 100644
 +        let (g, b) = rest.split_at(size);
 +        (r, g, b)
 +    });
++    let response = Response::read();
 +    for i in 0..size {
 +        let x = i as f64 / (size - 1) as f64;
-+        let e = srgb_encode(x).clamp(0.0, 1.0);
++        let e = response.encode(x).clamp(0.0, 1.0);
 +        if let Some((r, g, b)) = client_rgb {
 +            out_r[i] = sample(r, e);
 +            out_g[i] = sample(g, e);
@@ -598,7 +780,7 @@ index 5368c7e..6ad56cc 100644
  impl GammaProps {
      fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
          let mut gamma_lut = None;
-@@ -2628,6 +3175,7 @@ impl GammaProps {
+@@ -2628,6 +3357,7 @@ impl GammaProps {
              gamma_lut,
              gamma_lut_size,
              previous_blob: None,
@@ -606,7 +788,7 @@ index 5368c7e..6ad56cc 100644
          })
      }
  
-@@ -2640,6 +3188,25 @@ impl GammaProps {
+@@ -2640,6 +3370,25 @@ impl GammaProps {
      fn set_gamma(&mut self, device: &DrmDevice, gamma: Option<&[u16]>) -> anyhow::Result<()> {
          let _span = tracy_client::span!("GammaProps::set_gamma");
  
@@ -632,7 +814,7 @@ index 5368c7e..6ad56cc 100644
          let blob = if let Some(gamma) = gamma {
              let gamma_size = self
                  .gamma_size(device)
-@@ -2706,19 +3273,13 @@ impl GammaProps {
+@@ -2706,19 +3455,13 @@ impl GammaProps {
          Ok(())
      }
  

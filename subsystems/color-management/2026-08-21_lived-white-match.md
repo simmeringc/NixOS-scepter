@@ -13,6 +13,11 @@ what is and is not possible after the meter leaves.
 **The meter (Calibrite Display Pro HL) is being returned.** Everything below is
 written for that future: these numbers can never be re-measured on this hardware.
 
+**Amended 2026-08-22: the return date is 20 days out, and the sensor is still
+connected.** §5's escape clause is therefore live, and §4's item 1 has been built —
+see [`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md) §19. Until
+the meter actually ships, treat §5's "impossible forever" list as *not yet* in force.
+
 ---
 
 ## 1. The state, and the constants that define it
@@ -121,7 +126,13 @@ reproduces the last choice. OSD brightness is panel-resident and never moved.
 
 Rebuild-day work, in order:
 
-1. **§17.5 green LUTs** in the niri patch (the last content-color lever). ***Still open.***
+1. ~~**§17.5 green LUTs** in the niri patch (the last content-color lever).~~
+   **Built 2026-08-22, awaiting one measurement session** — results doc §19. Two
+   corrections came out of building it: it is a deep-shadow neutrality fix, not the gamut
+   fix §17.5 advertised (whose 15 % figure assumed a pure 2.2 panel the ramps disprove),
+   and it moves the warm layer's white by only d_xy 0.0002, so those multipliers need no
+   re-fit. The curve is runtime-switchable (`~/.config/niri/srgb-clamp-response`), which
+   is what lets the session A/B it on one panel state.
 2. ~~**gamma-hold as a real module**: package the binary, permanent user service with
    the multipliers, retire the wlsunset seed in `noctalia-nightlight.nix`.~~
    **Done 2026-08-21** — `modules/features/desktop/niri/warm-layer/`.
@@ -139,6 +150,11 @@ Once the sensor ships back:
   on glass; retuning to any *new* target (a different panel, a changed preference).
   The §17.5 fix will land on derivation alone — its inputs (the §18 gray ramp and
   primaries) are committed, but its result will be checked by eye, not instrument.
+
+  **Amended 2026-08-22:** the second clause no longer holds. The return date is 20 days
+  out and the fix is built, so it *can* be verified on glass — see results doc §19.6 for
+  what that session has to measure (a fine low-end gray ramp; the 43-patch run will show
+  nothing). This entry becomes true again only once the sensor ships.
 - **Still possible**: reconstructing the exact current state from this document
   (every constant is here); dead-reckoning small adjustments along the recorded
   ladders (brightness by OSD step, warmth by multiplier ratio); a fresh calibration
@@ -159,5 +175,6 @@ sensor.
 | `measurements/2026-08-20/macbook/` | lived-white captures + Apple ccss + cross-check |
 | `modules/features/desktop/niri/warm-layer/` | the packaged holder, its login service, and the layer model |
 | `tools/gamma-hold.c` | where the holder was written; the module carries the built copy |
+| `tools/derive-response.py` | the panel's tone response from the gray ramps, and the patch's knots |
 | `modules/features/desktop/niri/noctalia-nightlight.nix` | the wlsunset engine, now following the state file rather than forcing itself on |
 | `subsystems/device-management/2026-08-21_display-warmth-controls.md` | the control surface: dials, seams, health, costs |

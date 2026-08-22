@@ -6,14 +6,23 @@
 # overlay override is enough.
 #
 # The pipeline deliberately never touches REGAMMA:
-#   DEGAMMA_LUT (sRGB decode) -> CTM (gamut matrix) -> GAMMA_LUT (sRGB OETF composed with
-#   the client/night-light ramp inside niri's GammaProps::set_gamma)
+#   DEGAMMA_LUT (decode) -> CTM (gamut matrix) -> GAMMA_LUT (re-encode composed with the
+#   client/night-light/warm-layer ramp inside niri's GammaProps::set_gamma)
 # NV_CRTC_REGAMMA_LUT takes priority over GAMMA_LUT while set, and setting it silently
 # kills the night light. Keep GAMMA_LUT as the single writer.
+#
+# The two 1-D stages carry the PANEL's measured response, not the sRGB curve: the glass
+# does not decode with sRGB's piecewise curve, so re-encoding with it hands the panel
+# values it will not turn into the light the CTM asked for. The cost of getting that wrong
+# is shadow neutrality, not gamut. Derivation and the measured knots: the results doc.
 #
 # ~/.config/niri/srgb-clamp-mode selects the mode at runtime, read on every apply (surface
 # build and session resume, so a VT switch re-reads it). Missing file = full clamp. The
 # other modes are per-stage probes; see the patch and the results doc.
+#
+# ~/.config/niri/srgb-clamp-response selects the transfer curve the same way: missing or
+# `measured` = the panel's own, `srgb` = the curve that shipped before it. Both curves in
+# one session on one panel state is the only honest way to compare them.
 #
 # Some boots come up with every color property stored but inert at scanout, undetectably
 # (read-back lies). A VT switch does not re-arm it; only a real modeset does. The HM half
