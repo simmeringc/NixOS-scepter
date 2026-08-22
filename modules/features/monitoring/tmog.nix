@@ -11,10 +11,13 @@
 # sandbox only has to let the libraries it already carries find each other.
 #
 # Upstream has no versioned URL: every release overwrites the same /downloads path, so the
-# pinned hash is the only version marker. That is the point, not a limitation. When Dave
-# pushes a new build the fetch fails loudly instead of silently installing a different
-# binary. To bump, take the new version from the .desktop entry's X-AppImage-Version and
-# the new hash from
+# pinned hash is the only version marker. It pins safely but SILENTLY. Nix re-downloads only
+# when the fetch output is missing from the store, and the extracted copy stays in the system
+# closure, so a new upstream build is never noticed and never fails: this stays on 0.1.1
+# until bumped by hand. The binary carries no update checker either. The only signal is the
+# HTTP header, which read `Sat, 22 Aug 2026 18:47:53 GMT` when this was packaged:
+#   curl -sI https://tmog.org/downloads/TMOG-Task-Manager-Linux-x86_64.AppImage | grep -i last-modified
+# To bump, take the version from the .desktop entry's X-AppImage-Version and the hash from
 #   nix store prefetch-file https://tmog.org/downloads/TMOG-Task-Manager-Linux-x86_64.AppImage
 #
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.
