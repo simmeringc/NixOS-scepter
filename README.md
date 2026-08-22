@@ -134,6 +134,7 @@ consistently throughout this README and in the folder names:
 │   ├── audio/                    # the signal path both ways: the mic chain, its gain, and the playback baseline
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
+│   ├── communications/           # mail, calendars, contacts: one declared client for seven identities
 │   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
 │   ├── file-management/          # the file manager and the sidebar that gets you around it
