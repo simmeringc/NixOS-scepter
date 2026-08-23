@@ -1,8 +1,11 @@
 # 2026-08-16_app-sandboxing-plan.md: application confinement plan (part 4)
 
 _Snapshot: 2026-08-16, amended 2026-08-17 and 2026-08-23. Status: PLANNED, with one item
-of S0 landed, the measurement baseline landed 2026-08-23 (`security-surface`, below), and
-nothing else. Part 4 of the security plan:
+of S0 landed, the measurement baseline landed and LIVE 2026-08-23 (`security-surface`,
+below; the suite it lives in is `security-manager`, the renamed Airlock, live the same
+day), and nothing else — next is the application door, Obsidian first
+(`2026-08-23_suite-state.md` carries the day's one-page picture). Part 4 of the security
+plan:
 `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
 `2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
 `2026-08-11_ingest-security-plan.md` is Part 3 (the data lifecycle). This is the runtime
