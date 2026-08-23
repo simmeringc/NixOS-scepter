@@ -199,14 +199,16 @@
             fi
           }
 
-          # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
-          # normalises a trailing newline on text, so hashing the source file and hashing
-          # the clipboard would disagree on any entry that ends in one.
           # cliphist renders a non-text entry as `[[ binary data 25 KiB png 800x600 ]]`,
           # which is the only place the type survives; the database itself is untyped.
+          # Anchored to the START of the preview field, never a substring of the whole
+          # line: a TEXT entry can contain the marker mid-line - copied terminal output
+          # of `cliphist list` does - and must not be given an image mime.
           entry_mime() {
-            case "$1" in
-              *"[[ binary data"*)
+            local pv
+            pv="$(printf '%s' "$1" | cut -f2-)"
+            case "$pv" in
+              "[[ binary data"*)
                 case "$1" in
                   *" png "*) printf 'image/png' ;;
                   *" jpeg "* | *" jpg "*) printf 'image/jpeg' ;;
@@ -248,11 +250,17 @@
             # Pop the entry to the top of the history so the popup shows MRU order live
             # (see the header). Then chase the id churn: dedupe just killed this
             # content's old row, so rewrite this snapshot line with the fresh head line,
-            # keeping a later unwind onto it decodable. ENVIRON, not awk -v, because -v
-            # mangles backslashes and a preview can contain them.
+            # keeping a later unwind onto it decodable. The preview-equality check is a
+            # race guard: if the watcher stored a foreign copy (a dictation landing in
+            # this exact moment) between our store and our list, the head is not our
+            # entry, and grafting its line onto this row would make a later unwind paste
+            # the wrong content - skipping the refresh merely costs that row its
+            # unwindability, which the dead-row skip already tolerates. ENVIRON, not
+            # awk -v, because -v mangles backslashes and a preview can contain them.
             cliphist store < "$tmp" 2>/dev/null || true
             headline="$(cliphist list 2>/dev/null | head -n 1 || true)"
-            if [ -n "$headline" ] && [ -n "''${2:-}" ]; then
+            if [ -n "$headline" ] && [ -n "''${2:-}" ] &&
+              [ "$(printf '%s' "$headline" | cut -f2-)" = "$(printf '%s' "$line" | cut -f2-)" ]; then
               HEADLINE="$headline" awk -v n="$2" \
                 'NR==n{print ENVIRON["HEADLINE"]; next}{print}' \
                 "$snapshot" > "$snapshot.new" && mv "$snapshot.new" "$snapshot"
