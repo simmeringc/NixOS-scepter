@@ -2551,6 +2551,10 @@ Item {
       return root.restoreLost(monitor);
     }
 
+    function recoverLostToNew(monitor: string): string {
+      return root.recoverGroupToNew(monitor);
+    }
+
     function addDesktop(): void {
       root.addDesktop();
     }
@@ -3948,6 +3952,118 @@ Item {
     return recoverLanes([laneRef], targetLabel);
   }
 
+  // A shelf group becomes a NEW workspace — the canonical recovery, because an
+  // existing workspace may already be near the ten-lane ceiling and a lost monitor's
+  // windows are a set worth keeping together. createDesktop's shape: mint the next
+  // label on the real strip's spare, park the anchor, then name every group lane
+  // into the new workspace. The new workspace is never the active one, so the lanes
+  // stay parked where they already are — no index moves, no focus consequences
+  // beyond the pin the unnamed in-place lanes need.
+  function recoverGroupToNew(monKey) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    var group = null;
+    for (var g = 0; g < lostGroups.length; g++) {
+      if (lostGroups[g].key === monKey)
+        group = lostGroups[g];
+    }
+    if (group === null)
+      return "refused: nothing on the shelf for " + monKey;
+    if (group.lanes.length > 10)
+      return "refused: " + group.lanes.length + " lanes will not fit one workspace (the digit row stops at Mod+0)";
+    const m = readModel();
+    if (m.real.length === 0)
+      return "refused: no session strip";
+    if (!m.parkExists)
+      return "refused: no parking output (soft mode)";
+    const spare = m.real[m.real.length - 1];
+    if (!isSpare(m.real, spare))
+      return "busy"; // niri mints the next spare within a pass; retry-now
+    const labels = allLabels(m);
+    var maxL = 0;
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l)).concat(cfg().dynamicDesktops || []);
+    for (var mi = 0; mi < pool.length; mi++) {
+      if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
+        maxL = parseInt(pool[mi], 10);
+    }
+    if (maxL >= 10)
+      return "refused: ten workspaces is the ceiling (the digit chords stop at 0)";
+    const label = String(maxL + 1);
+    const anchor = anchorPrefix + label;
+
+    // Resolve every lane against the live model before naming anything.
+    var wss = [];
+    for (var r = 0; r < group.lanes.length; r++) {
+      const lane = group.lanes[r];
+      var found = null;
+      for (var i = 0; i < m.all.length; i++) {
+        if ((lane.name !== "" && m.all[i].name === lane.name) || (lane.name === "" && m.all[i].id === lane.id))
+          found = m.all[i];
+      }
+      if (found === null)
+        return "refused: a shelf lane vanished — try again";
+      wss.push(found);
+    }
+
+    pendingNames = [];
+    var cmds = [];
+    if (!m.focused || m.focused.output !== m.realName)
+      cmds.push(["focus-monitor", m.realName]);
+    cmds.push(["set-workspace-name", anchor, "--workspace", String(spare.idx)]);
+    cmds.push(["move-workspace-to-monitor", "--reference", anchor, parkOutput]);
+    var newNames = [];
+    var oldNames = [];
+    // Names first (focus pinned per holding output for the unnamed in-place lanes,
+    // the adoption pass's trick), then the moves, purely by name.
+    for (var mi2 = 0; mi2 < wss.length; mi2++) {
+      const mws = wss[mi2];
+      const nn = freshLaneName(m, label);
+      newNames.push(nn);
+      oldNames.push(mws.name);
+      if (mws.name !== "") {
+        cmds.push(["set-workspace-name", nn, "--workspace", mws.name]);
+      } else {
+        if (mws.output !== m.realName)
+          cmds.push(["focus-monitor", mws.output]);
+        cmds.push(["set-workspace-name", nn, "--workspace", String(mws.idx)]);
+        if (mws.output !== m.realName)
+          cmds.push(["focus-monitor", m.realName]);
+      }
+    }
+    for (var mv = 0; mv < wss.length; mv++) {
+      if (wss[mv].output !== parkOutput)
+        cmds.push(["move-workspace-to-monitor", "--reference", newNames[mv], parkOutput]);
+    }
+    if (!runSerial(cmds))
+      return "refused: the runner is busy — try again";
+    cullHoldoff = true;
+    delete removalTombstones[label];
+    var dyn = cfg().dynamicDesktops || [];
+    if (dyn.indexOf(label) === -1)
+      dyn.push(label);
+    persist("dynamicDesktops", dyn);
+    var lo = cfg().laneOrder || ({});
+    lo[label] = newNames.slice();
+    persist("laneOrder", lo);
+    var lfR = cfg().lostFrom || ({});
+    var lfDirty = false;
+    for (var lc = 0; lc < oldNames.length; lc++) {
+      if (oldNames[lc] !== "" && Object.prototype.hasOwnProperty.call(lfR, oldNames[lc])) {
+        delete lfR[oldNames[lc]];
+        lfDirty = true;
+      }
+      if (oldNames[lc] !== "")
+        delete lostMissed[oldNames[lc]];
+    }
+    if (lfDirty)
+      persist("lostFrom", lfR);
+    ToastService.showNotice("Workspace " + label + " created", group.title + (group.lanes.length === 1 ? "'s lane moved in." : "'s " + group.lanes.length + " lanes moved in."));
+    return "ok";
+  }
+
   // Send every lane of a shelf group back to its monitor once it is connected again.
   // Manual by design — the user asked for the windows to wait until asked for. Names
   // are unset on the way back so the lanes return to the plain unnamed state
@@ -4654,6 +4770,11 @@ Item {
               radius: Style.radiusL
               opacity: usable ? 1.0 : 0.35
               color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
+              // A shelf drag hovering the + : the drop that makes a NEW workspace out
+              // of the group, the canonical recovery (an existing workspace may sit
+              // near the ten-lane ceiling).
+              border.color: (stripWindow.dragFrom === -2 && stripWindow.dragTarget === -3) ? Color.mPrimary : "transparent"
+              border.width: (stripWindow.dragFrom === -2 && stripWindow.dragTarget === -3) ? 2 : 0
 
               NText {
                 id: plusLabel
@@ -4763,7 +4884,7 @@ Item {
                     if (shelfMouse.dragging) {
                       const pr = shelfMouse.mapToItem(pillRow, mouse.x, mouse.y);
                       const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
-                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : -1;
+                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (under === plusPill ? -3 : -1);
                     }
                   }
 
@@ -4775,7 +4896,11 @@ Item {
                     stripWindow.dragTarget = -1;
                     shelfMouse.dragging = false;
                     shelfMouse.dragConsumed = true;
-                    if (to >= 0 && to < root.desktops.length) {
+                    if (to === -3) {
+                      const verdictN = root.recoverGroupToNew(shelfPill.modelData.key);
+                      if (verdictN !== "ok")
+                        ToastService.showNotice("Recover did not land", verdictN + " — try again.");
+                    } else if (to >= 0 && to < root.desktops.length) {
                       const refs = shelfPill.modelData.lanes.map(l => l.name !== "" ? l.name : String(l.id));
                       const verdict = root.recoverLanes(refs, root.desktops[to].label);
                       if (verdict !== "ok")
@@ -4789,11 +4914,11 @@ Item {
                       return;
                     }
                     if (shelfPill.modelData.live) {
-                      ToastService.showNotice(shelfPill.modelData.title, "These windows are still on " + shelfPill.modelData.title + " — reconnect the stream to see them, or drag the pill onto a workspace.");
+                      ToastService.showNotice(shelfPill.modelData.title, "These windows are still on " + shelfPill.modelData.title + " — reconnect the stream to see them, or drag the pill onto + for a new workspace.");
                       return;
                     }
                     if (!shelfPill.modelData.present) {
-                      ToastService.showNotice(shelfPill.modelData.title + " is not connected", "Drag the pill onto a workspace to bring the windows here, or reconnect the monitor and click again.");
+                      ToastService.showNotice(shelfPill.modelData.title + " is not connected", "Drag the pill onto + for a new workspace (an existing pill merges instead), or reconnect the monitor and click again.");
                       return;
                     }
                     const verdict = root.restoreLost(shelfPill.modelData.key);
