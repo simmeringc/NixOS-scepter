@@ -138,10 +138,10 @@
         environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
           # Only stable "always true, everywhere" policy belongs here, since managed settings
           # override the matching keys for good (the user cannot toggle them live). The
-          # startup model, permission mode and global permission grants are on that list: every session
-          # starts as Opus 5 (1M context) in auto mode, and changing that default is an edit
-          # here plus a rebuild. Theme and the remaining live preferences stay app-managed in
-          # the user's settings.json, so /config keeps saving.
+          # startup model, permission mode and global permission grants are on that list:
+          # every session starts as Opus 5 (1M context) in auto mode, and changing that
+          # default is an edit here plus a rebuild. Theme and the remaining live preferences
+          # stay app-managed in the user's settings.json, so /config keeps saving.
           includeCoAuthoredBy = false; # enforce the no-AI-attribution commit rule (CLAUDE.md) in-tool
           skipDangerousModePermissionPrompt = true; # stable preference, reproducible on every host
           model = "opus[1m]"; # every new session starts as Opus 5 (1M context)
@@ -153,6 +153,13 @@
             # appearing at session launch directories: a grant worth keeping is promoted
             # into this list instead (the repo's pre-commit hook refuses a .claude/
             # inside ~/nixos).
+            #
+            # Two of these forms read like typos and are not. `Bash(perl *)` is the
+            # trailing-wildcard form the permission dialog itself writes, and `perl:*` is
+            # the identical rule; the DOUBLE slash in `Read(//etc/nixos/**)` is what
+            # anchors a path at the filesystem root, where one slash would anchor it at
+            # this settings file. `Skill(<name>)` is missing from the published docs but
+            # real: the shipped binary builds and renders exactly that form.
             allow = [
               "Bash(nixos-version)"
               "Bash(perl *)"
