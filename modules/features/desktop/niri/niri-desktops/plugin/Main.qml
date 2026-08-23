@@ -3548,8 +3548,13 @@ Item {
     const focused = CompositorService.getFocusedWindow();
     qsAnchorId = focused ? focused.id : -1;
     const model = qsBuildModel();
-    if (model.walk.length < 2)
-      return; // nowhere to go; a 1-window map is noise
+    // The session opens even with one or zero windows in this display's walk: each
+    // display carries its own (often small) set now, and a chord that silently does
+    // nothing reads as broken from that display's side. With nothing to hop to the
+    // press is MAP-ONLY — the map still says what this display holds, Mod release
+    // commits as a no-op, Escape cancels.
+    if ((model.byOutput[model.scope] || []).length === 0)
+      return; // not even a page to draw (no set on this output at all)
     qsWalk = model.walk;
     qsMapByOutput = model.byOutput;
     qsScope = model.scope;
@@ -3582,9 +3587,13 @@ Item {
     // The backward chord keeps the spatial neighbour. "Back" has one destination, so
     // flipping on Shift too would make it a second key for the same window and leave
     // the spatially previous one unreachable in a tap.
-    const flipPos = dir > 0 ? qsFlipPos(model.walk) : -1;
-    qsIndex = flipPos !== -1 ? flipPos : (anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n);
-    focusWindowAnywhere(qsWalk[qsIndex].id);
+    if (n > 0) {
+      const flipPos = dir > 0 ? qsFlipPos(model.walk) : -1;
+      qsIndex = flipPos !== -1 ? flipPos : (anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n);
+      focusWindowAnywhere(qsWalk[qsIndex].id);
+    } else {
+      qsIndex = 0; // map-only session: nothing to hop to, nothing dispatched
+    }
     qsMapVisible = true; // every press shows the map - the macOS flash, wanted
     qsCapTimer.restart();
   }
@@ -6371,12 +6380,14 @@ Item {
 
               // Device title, in the shelf label's own voice — and only when a second
               // row exists, so a single-display overview stays pixel-identical to the
-              // one-set era.
+              // one-set era. The display holding the KEYBOARD reads bold and full-tone:
+              // "you are here", the answer the row titles exist to give.
               NText {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: stripWindow.onlineRows.length >= 2
                 text: rowBlock.modelData.title
-                color: Color.mOnSurfaceVariant
+                font.bold: rowBlock.rowKey === root.focusedSetKey
+                color: rowBlock.rowKey === root.focusedSetKey ? Color.mOnSurface : Color.mOnSurfaceVariant
               }
 
               Rectangle {
