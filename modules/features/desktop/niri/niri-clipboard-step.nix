@@ -15,17 +15,26 @@
 # alongside the real content; wl-paste --watch reports that offer as CLIPBOARD_STATE=
 # sensitive, and cliphist 0.7.0 stores nothing for it. Verified live: a --sensitive copy
 # lands on the clipboard, pastes normally everywhere, and adds no row to `cliphist list`.
-# So the walk leaves the database byte-identical to how it found it, including the entry
-# the walk stops on: picking an old entry does NOT promote it to the top the way the popup
-# does. Trade-off, and it is the intended one: the history stays a record of what was
-# COPIED, not of what was re-pasted.
+# So the STEPS of a walk leave the database untouched - mashing through ten entries
+# reorders nothing - but the entry a walk comes to REST on is different: at the start of
+# the NEXT walk it is promoted to the top of the history, exactly what the popup's Enter
+# does. Resting somewhere is using it, and using it makes it the newest. The promotion is
+# a direct synchronous `cliphist store` (the same entry point the watchers use), never
+# the watcher itself, so the fresh walk's snapshot already sees the new order; and it is
+# deliberately deferred to the next walk so a burst's intermediate stops are never
+# promoted, only where it came to rest. This is what makes single presses TOGGLE: land on
+# X, pause, press - X is the head now, one-back is the entry X displaced, and pressing
+# again from rest toggles back. Alt-Tab, for the clipboard.
 #
-# WALK STATE, and the one rule that governs it: THE WALK LIVES EXACTLY AS LONG AS ITS
-# CARD. Four files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the snapshot
-# of `cliphist list` taken when the walk began, the index into it, the last toast's id,
-# and the millisecond time it was sent. A press inside the card's lifetime continues the
-# walk and rewrites the card in place; any later press starts a fresh walk from a fresh
-# snapshot, with a fresh card. One clock decides both, so what the operator sees and where
+# WALK STATE, and the rule that governs it: THE WALK LIVES AS LONG AS THE PRESSES KEEP
+# COMING. Five files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the
+# snapshot of `cliphist list` taken when the walk began, the index into it, the last
+# toast's id, the millisecond time it was sent, and the millisecond birth of the current
+# card. A press within one card-lifetime of the previous press continues the walk; any
+# later press starts a fresh walk from a fresh snapshot. The card on screen follows the
+# same presses but its own clock: it is rewritten in place while its OWN timer has slack,
+# and once that drains the next press births a fresh full-timer card - so a card is on
+# screen for as long as the operator keeps pressing, and what the card shows and where
 # the walk stands cannot drift apart.
 #
 # This rule is the third design, and the two it replaced each failed live. "Continue while
@@ -53,22 +62,22 @@
 # in the history panel until cleared). NotificationService.qml's trySaveToHistory() returns
 # early on the freedesktop `transient` hint, BEFORE it consults saveToHistory, so
 # --hint=boolean:transient:true means the toast shows and is never written down. With
-# respectExpireTimeout pinned true (noctalia-notifications.nix) the -t 1500 is honoured
+# respectExpireTimeout pinned true (noctalia-notifications.nix) the -t is honoured
 # exactly, and -r replaces the previous toast in place so a fast walk shows one card that
-# counts rather than a stack. Net exposure of a secret is 1.5s on the local screen and
-# nothing on disk.
+# counts rather than a stack. Net exposure of a secret is one card lifetime (2.5s) on the
+# local screen and nothing on disk.
 #
-# -r IS ONLY SAFE WHILE THE PREVIOUS CARD IS STILL ON SCREEN. Noctalia keeps the
-# server-side notification object alive after its popup expires, and a replaces-id update
-# of that dead object changes nothing visible: the daemon accepts it, returns the same id,
-# and renders no popup. Verified against the live daemon by watching for the
-# noctalia-notifications-* layer surface: a fresh send maps it, a replace of a live card
-# keeps it mapped, a replace of an expired card maps NOTHING. An unconditional -r
-# therefore made every toast after the first invisible at human pressing speed - only
-# presses within the 1.5s lifetime chained visibly. The fix is sender-side: a
-# millisecond stamp of the last toast, and -r only when that stamp is younger than the
-# card lifetime; otherwise the send is fresh. A stale id after a daemon restart costs at
-# most one invisible toast, and only if it lands inside that window.
+# -r IS ONLY SAFE WHILE THE CARD'S OWN TIMER HAS SLACK, which is less obvious than "while
+# it is on screen". Two daemon behaviors, both verified against the live one by watching
+# for the noctalia-notifications-* layer surface: a replaces-id update of an EXPIRED card
+# changes nothing visible (the daemon keeps the dead object, accepts the update, returns
+# the same id, renders no popup), and a replace of a LIVE card keeps the card's ORIGINAL
+# countdown - updatePopup explicitly preserves timestamp and progress, so no number of
+# replaces extends a card's life past card_ms from its birth. Sender-side that means two
+# clocks: replace only while the current card's BIRTH is fresher than the cutoff, and
+# past that send fresh, which is what "the timer resets while you keep pressing" means in
+# practice. A stale id after a daemon restart costs at most one invisible toast, and only
+# if it lands inside that window.
 #
 # Images ride along: an entry cliphist previews as `[[ binary data ... png ... ]]` is copied
 # with an explicit image mime type, for the same reason shot-region-copy sets one - without
@@ -108,13 +117,19 @@
           indexf="$dir/index"
           notif="$dir/notif-id"
           notifstamp="$dir/notif-ms"
+          birthf="$dir/notif-birth"
 
-          # The card's -t lifetime, and the slightly tighter continuity cutoff. The gap
-          # between them is slack for the ~100ms a run takes: a press judged inside the
-          # cutoff must still land its replace before the card actually dies, because
-          # replacing an expired card renders nothing (see the header).
-          card_ms=1500
-          cutoff_ms=1400
+          # The card's -t lifetime and the two cutoffs under it, each with slack for the
+          # ~100ms a run takes. gap_ms bounds the press-to-press gap that keeps a walk
+          # alive. birth_ms bounds how long a card may be REPLACED: Noctalia keeps the
+          # original timestamp across a replace (updatePopup: "keeping original timestamp
+          # and progress"), so a replaced card still dies card_ms after its BIRTH, and a
+          # replace sent past that lands on a corpse and renders nothing. Past the birth
+          # cutoff a press sends a fresh card with a full timer instead - which is what
+          # keeps a card on screen for as long as the presses keep coming.
+          card_ms=2500
+          gap_ms=2400
+          birth_ms=2350
 
           # Two presses arriving together must not interleave two walks over one state
           # file. Each run is milliseconds, so the wait is invisible. The -w is a
@@ -147,31 +162,36 @@
             esac
           }
 
-          # THE clock: is the previous card still on screen? Computed once and used for
-          # both decisions this run makes - whether the walk continues and whether the
-          # toast replaces or starts fresh - so they cannot disagree.
+          # The clocks. `recent` is the press-to-press gap test that decides whether the
+          # walk continues; the birth test inside toast() decides replace-vs-fresh
+          # separately, because a card stops being replaceable partway through a burst
+          # that the walk itself survives.
           now_ms="$(date +%s%3N)"
           last_ms="$(read_num "$notifstamp" 0)"
-          card_live=0
-          if [ $((now_ms - last_ms)) -lt "$cutoff_ms" ]; then card_live=1; fi
+          recent=0
+          if [ $((now_ms - last_ms)) -lt "$gap_ms" ]; then recent=1; fi
 
-          # One toast that rewrites itself while the previous card is still on screen:
-          # -r replaces it in place, -p hands back the id for next time. Replacing an
-          # EXPIRED card renders nothing at all (see the header), so -r is passed only
-          # while card_live says the card is up; any later and the send is fresh.
-          # transient keeps it out of the notification history file. A notify-send
-          # failure must never break the walk; it just leaves the clock unstamped, and
-          # an unstamped clock reads as "no card" next press.
+          # One toast per press. While the current card is young enough, -r rewrites it
+          # in place (smooth counter); once its own timer is nearly drained, the send is
+          # fresh so the next thing on screen is a full-timer card, never a corpse
+          # (replacing an expired card renders nothing - see the header). transient keeps
+          # it out of the notification history file. A notify-send failure must never
+          # break the walk; it just leaves the clocks unstamped, and unstamped clocks
+          # read as "no card" next press.
           toast() {
-            local prev id
+            local prev id birth
             prev=0
-            if [ "$card_live" -eq 1 ]; then
+            birth="$(read_num "$birthf" 0)"
+            if [ "$recent" -eq 1 ] && [ $((now_ms - birth)) -lt "$birth_ms" ]; then
               prev="$(read_num "$notif" 0)"
             fi
             id="$(notify-send -a Clipboard -u low -t "$card_ms" \
                     --hint=boolean:transient:true -p -r "$prev" -- "$1" "$2" 2>/dev/null)" || return 0
             printf '%s' "$id" > "$notif"
             date +%s%3N > "$notifstamp"
+            if [ "$prev" -eq 0 ]; then
+              date +%s%3N > "$birthf"
+            fi
           }
 
           # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
@@ -221,13 +241,40 @@
             rm -f "$tmp"
           }
 
-          # The walk lives exactly as long as its card (see the header): continue while
-          # the previous card is still up, start over once it has expired.
+          # The walk lives as long as the presses keep coming (see the header): continue
+          # while the gap since the last press is under the card lifetime, start over
+          # once the operator has let the card die.
           walking=0
           index=1
-          if [ -s "$snapshot" ] && [ "$card_live" -eq 1 ]; then
+          if [ -s "$snapshot" ] && [ "$recent" -eq 1 ]; then
             walking=1
             index="$(read_num "$indexf" 1)"
+          fi
+
+          # A walk that ENDED somewhere made that entry the operator's newest: promote it
+          # to the top of the history before this fresh walk photographs the list. Done
+          # here, at the start of the next walk, so the intermediate stops of a burst are
+          # never promoted - only where it came to rest. `cliphist store` writes the
+          # database synchronously (the same entry point the capture watchers use), so
+          # the snapshot taken just below already sees the new order; the watcher never
+          # fires because the walk's own copies carry the sensitive hint. This is what
+          # makes single presses toggle: land on X, pause, press - X is now the head, so
+          # one-back is the entry X displaced, and pressing again from rest toggles back.
+          if [ "$walking" -eq 0 ] && [ -s "$snapshot" ]; then
+            oldidx="$(read_num "$indexf" 1)"
+            if [ "$oldidx" -gt 1 ]; then
+              oldline="$(sed -n "''${oldidx}p" "$snapshot")"
+              if [ -n "$oldline" ]; then
+                tmp="$(mktemp "$dir/entry.XXXXXX")"
+                if printf '%s\n' "$oldline" | cliphist decode > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+                  cliphist store < "$tmp" 2>/dev/null || true
+                fi
+                rm -f "$tmp"
+              fi
+              # Mark the promotion done so a run that exits before re-walking (a forward
+              # press at rest) cannot promote the same landing twice.
+              printf '1' > "$indexf"
+            fi
           fi
 
           if [ "$step" = "forward" ]; then
