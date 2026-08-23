@@ -806,17 +806,23 @@ Item {
   // already belong to a workspace (desk:* lanes, foreignMembers names) are NOT shelved:
   // the stray passes already route those home.
   readonly property string lostPrefix: "lost:"
-  readonly property var monitorTitles: ({
-                                          "HDMI-A-2": "TV",
-                                          "DP-2": "Stream"
-                                        })
+
+  // Parking the stream output moves no lane, so no workspace event fires and no
+  // reconcile pass runs — the one state change the reconciler cannot see (the 10s
+  // poll only refreshes the model; an unchanged model emits nothing). This binding
+  // watches the screen's own geometry, which Quickshell notifies on, and the change
+  // handler forces the pass that rebuilds the shelf.
+  readonly property bool streamParked: {
+    const scr = Quickshell.screens.find(sc0 => sc0.name === streamOutput) ?? null;
+    return scr !== null && scr.x >= 10000;
+  }
+  onStreamParkedChanged: reconcileSoon()
 
   // Last known output per lane id, refreshed by detectLost every pass; an
   // evacuee is recognized because its recorded output no longer exists in the model
   // while the lane lives on. pendingLostWs holds detections until the adoption
   // batch dispatches (detection is one pass; adoption may wait out a busy runner).
   property var wsOutputMap: ({})
-  property string lastRealName: ""
   property var pendingLostWs: ({})
   // Two-strike prune for lostFrom entries whose lane stopped existing — same
   // pattern, same reason as scaffoldMissed.
@@ -825,8 +831,39 @@ Item {
   // [{key, title, count, urgent, present, live, lanes: [{name, id, idx, output}]}].
   property var lostGroups: []
 
+  // Shelf pills carry the DEVICE's name ("LG HDR 4K", "E550i-B2"), never the
+  // connector or an invented alias. A lost monitor's screen object is gone by the
+  // time the shelf needs the name, so names are captured into settings while the
+  // screen is present (captureMonitorNames, every pass) and read back through this
+  // chain: recorded name, then the live screen, then the bare connector.
   function monitorTitle(out) {
-    return monitorTitles[out] !== undefined ? monitorTitles[out] : out;
+    const rec = (cfg().monitorNames || ({}))[out];
+    if (rec !== undefined && rec !== "")
+      return rec;
+    const scr = Quickshell.screens.find(sc1 => sc1.name === out) ?? null;
+    if (scr !== null) {
+      const live = (scr.model || "").trim() || (scr.manufacturer || "").trim();
+      if (live !== "")
+        return live;
+    }
+    return out;
+  }
+
+  function captureMonitorNames() {
+    var mn = cfg().monitorNames || ({});
+    var dirtyMn = false;
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      const scr = Quickshell.screens[i];
+      if (scr.name === parkOutput)
+        continue;
+      const dev = (scr.model || "").trim() || (scr.manufacturer || "").trim();
+      if (dev !== "" && mn[scr.name] !== dev) {
+        mn[scr.name] = dev;
+        dirtyMn = true;
+      }
+    }
+    if (dirtyMn)
+      persist("monitorNames", mn);
   }
 
   // Collision-proof shelf naming, freshLaneName's exact shape on the lost: prefix.
@@ -866,8 +903,11 @@ Item {
         continue;
       if (present[prev])
         continue; // moved between live outputs: a user action, not a loss
-      if (prev === parkOutput || prev === m.realName || prev === lastRealName)
-        continue; // the desktop machinery's own strips heal themselves
+      // No skip for the strips' own outputs: a live prev is already skipped above,
+      // and evacuees that belong to a workspace (desk:* lanes, foreignMembers names)
+      // are filtered by the adoption pass itself. Skipping by realName here also
+      // mis-skipped the TV whenever it had recently held focus — realName follows
+      // the focused output, external monitors included.
       if (pendingLostWs[ws.id] === undefined)
         pendingLostWs[ws.id] = prev;
     }
@@ -875,8 +915,6 @@ Item {
     for (var k = 0; k < m.all.length; k++)
       nm[m.all[k].id] = pendingLostWs[m.all[k].id] !== undefined ? pendingLostWs[m.all[k].id] : m.all[k].output;
     wsOutputMap = nm;
-    if (m.realName !== null)
-      lastRealName = m.realName;
   }
 
   function reconcile() {
@@ -884,6 +922,7 @@ Item {
       return;
     const m = readModel();
     detectLost(m);
+    captureMonitorNames();
     if (m.realName !== null && realOutputName !== m.realName)
       realOutputName = m.realName;
     restoreForFreshSession(m);
@@ -1300,6 +1339,10 @@ Item {
         cullHoldoff = false;
         const dispatched = runSerial(fixes);
         if (dispatched && lostAdoptedIds.length > 0) {
+          // The adoption batch RENAMED lanes: relabel rule, one pass of cull
+          // silence, or stale occupancy unnames a fresh shelf lane into the
+          // unnamed-occupied-on-park state no pass rescues.
+          cullHoldoff = true;
           for (var la = 0; la < lostAdoptedIds.length; la++)
             delete pendingLostWs[lostAdoptedIds[la]];
           ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " lane" : " lanes") + " kept on the recovery shelf — Mod+D to recover.");
@@ -1407,8 +1450,7 @@ Item {
         lostBuckets[lsrc] = [];
       lostBuckets[lsrc].push(lws);
     }
-    const streamScreen = Quickshell.screens.find(sc2 => sc2.name === streamOutput) ?? null;
-    if (streamScreen !== null && streamScreen.x >= 10000) {
+    if (streamParked) {
       for (var sb = 0; sb < m.all.length; sb++) {
         if (m.all[sb].output === streamOutput && m.all[sb].isOccupied) {
           if (lostBuckets[streamOutput] === undefined)
@@ -2458,6 +2500,28 @@ Item {
 
     function moveWindowTo(desktop: string): void {
       root.moveWindowToIndex(parseInt(desktop, 10) - 1);
+    }
+
+    function shelfDebug(): string {
+      var scrs = [];
+      for (var i = 0; i < Quickshell.screens.length; i++) {
+        const sc3 = Quickshell.screens[i];
+        scrs.push({
+                    "name": sc3.name,
+                    "x": sc3.x,
+                    "y": sc3.y,
+                    "model": sc3.model,
+                    "manufacturer": sc3.manufacturer
+                  });
+      }
+      return JSON.stringify({
+                              "screens": scrs,
+                              "streamParked": root.streamParked,
+                              "pendingLostWs": root.pendingLostWs,
+                              "lostFrom": root.cfg().lostFrom || ({}),
+                              "monitorNames": root.cfg().monitorNames || ({}),
+                              "lostGroups": root.lostGroups
+                            });
     }
 
     function recoverLane(lane: string, desktop: string): string {
@@ -4706,7 +4770,7 @@ Item {
                       return;
                     }
                     if (shelfPill.modelData.live) {
-                      ToastService.showNotice(shelfPill.modelData.title, "These windows are on the stream display — reconnect Moonlight to see them, or drag the pill onto a workspace.");
+                      ToastService.showNotice(shelfPill.modelData.title, "These windows are still on " + shelfPill.modelData.title + " — reconnect the stream to see them, or drag the pill onto a workspace.");
                       return;
                     }
                     if (!shelfPill.modelData.present) {
