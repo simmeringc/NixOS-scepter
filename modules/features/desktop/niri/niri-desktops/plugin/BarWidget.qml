@@ -25,9 +25,14 @@ Rectangle {
   property int sectionWidgetsCount: 0
 
   readonly property var main: pluginApi ? pluginApi.mainInstance : null
-  readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar"
+  // The set living on THIS screen: each display's bar shows its own workspaces (the
+  // stock lane pills beside this capsule are per-output natively, so the pair
+  // agrees). Screens that are no set's display fall back to the primary row.
+  readonly property var mySet: main !== null ? main.setForScreen(screen ? screen.name : "") : null
+  readonly property string myKey: mySet !== null ? mySet.key : ""
+  readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar" && main.editSetKey === myKey
 
-  visible: main !== null && (main.desktops || []).length > 0
+  visible: main !== null && mySet !== null && (mySet.pills || []).length > 0
   // Hugs what you type, the same as the lane pills. Two traps here: a hardcoded
   // width floor snaps the capsule to a fixed width the moment an edit starts, and
   // flooring on nameLabel.implicitWidth measures the OLD name while editing, so the
@@ -64,7 +69,7 @@ Rectangle {
     id: nameLabel
     anchors.centerIn: parent
     visible: !root.editing
-    text: root.main ? root.main.activePillText : ""
+    text: root.mySet ? root.mySet.activePillText : ""
     color: hoverArea.containsMouse ? Color.mOnHover : Color.mOnSurface
   }
 
@@ -86,7 +91,7 @@ Rectangle {
 
     NText {
       anchors.verticalCenter: parent.verticalCenter
-      text: (root.main ? root.main.activeDeskLabel : "") + " - "
+      text: (root.mySet ? root.mySet.activeLabel : "") + " - "
       color: Color.mOnSurface
     }
 
@@ -154,28 +159,29 @@ Rectangle {
     cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     onClicked: ev => {
-      if (!root.main)
+      if (!root.main || !root.mySet)
         return;
       if (ev.button === Qt.RightButton) {
-        root.main.startBarRename();
+        root.main.startBarRename(root.myKey);
         return;
       }
       // Same gesture as the overview strip pill, on the surface you can always see:
       // middle-click closes the workspace this capsule names. It can only ever mean the
-      // ACTIVE workspace, because that is the only one the capsule shows, which is also
-      // why closing an active workspace has to be allowed - refusing it would make this
-      // gesture dead on the bar. Guarded on a non-empty label so a middle-click during
-      // the parking output's settle does nothing rather than closing "".
+      // ACTIVE workspace of THIS screen's set, because that is the only one the capsule
+      // shows, which is also why closing an active workspace has to be allowed -
+      // refusing it would make this gesture dead on the bar. Guarded on a non-empty
+      // label so a middle-click during the parking output's settle does nothing rather
+      // than closing "".
       if (ev.button === Qt.MiddleButton) {
-        if (root.main.activeDeskLabel !== "")
-          root.main.closeDesktop(root.main.activeDeskLabel);
+        if (root.mySet.activeLabel !== "")
+          root.main.closeDesktop(root.mySet.activeLabel, root.myKey);
         return;
       }
       Niri.dispatch(["toggle-overview"]);
     }
     onWheel: ev => {
       if (root.main)
-        root.main.step(ev.angleDelta.y < 0 ? 1 : -1);
+        root.main.stepIn(root.myKey, ev.angleDelta.y < 0 ? 1 : -1);
     }
   }
 }

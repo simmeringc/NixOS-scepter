@@ -3315,44 +3315,60 @@ Item {
   // a trailing "elsewhere" page rather than becoming unreachable.
   function qsBuildModel() {
     const m = readModel();
-    const foreign = cfg().foreignMembers || ({});
-    const lo = cfg().laneOrder || ({});
 
     var laneOf = ({});
-    for (var r = 0; r < m.real.length; r++) {
-      const ws = m.real[r];
-      if (!ws.isOccupied)
-        continue; // the spare and scaffold lanes hold nothing to switch to
-      laneOf[ws.id] = ({ "desk": root.activeDeskLabel, "order": ws.idx, "title": laneDisplayName(ws.name), "wins": [] });
+    // Each online set's on-screen occupied lanes belong to its active workspace.
+    const qsRows = deskRows.filter(rr => rr.online && rr.pills.length > 0);
+    for (var rs = 0; rs < qsRows.length; rs++) {
+      const qRow = qsRows[rs];
+      const qStrip = deskSet(qRow.key).strip(m);
+      for (var r = 0; r < qStrip.length; r++) {
+        const ws = qStrip[r];
+        if (!ws.isOccupied || isDeskAnchor(ws.name))
+          continue; // the spare and scaffold lanes hold nothing to switch to
+        laneOf[ws.id] = ({ "desk": qualLabel(qRow.activeLabel, qRow.key), "order": ws.idx, "title": laneDisplayName(ws.name), "wins": [] });
+      }
     }
+    // Parked lanes resolve to their own set and label (qualified, so two sets'
+    // "2"s stay apart). Retired recovery lanes stay out: the recovery area is
+    // their surface, not the switcher.
     for (var p = 0; p < m.park.length; p++) {
       const ws = m.park[p];
       if (!ws.isOccupied)
         continue;
-      var label = laneLabel(ws.name);
-      if (label === null && Object.prototype.hasOwnProperty.call(foreign, ws.name) && typeof foreign[ws.name] === "string")
-        label = foreign[ws.name];
-      if (label === null)
-        label = anchorLabel(ws.name); // a stray window on an anchor still rows up
-      const rec = label !== null ? (lo[label] || []) : [];
+      var q = null;
+      const pd = parseDesk(ws.name);
+      if (pd !== null) {
+        if (pd.gen !== null)
+          continue;
+        q = ({
+               "key": pd.key,
+               "label": pd.label
+             });
+      } else {
+        const pf = fmLookup(ws.name);
+        if (pf !== null)
+          q = ({
+                 "key": pf.key,
+                 "label": pf.label
+               });
+      }
+      const rec = q !== null ? ((dsGet(q.key, "laneOrder") || ({}))[q.label] || []) : [];
       const li = rec.indexOf(ws.name);
       laneOf[ws.id] = ({
-                         "desk": label === null ? "" : label,
+                         "desk": q === null ? "" : qualLabel(q.label, q.key),
                          "order": li !== -1 ? li : 500 + ws.idx,
                          "title": laneDisplayName(ws.name),
                          "wins": []
                        });
     }
-    // Lanes on OTHER outputs (the TV, the DP-2 stream plug): niri lanes
-    // are per-output, so these belong to no workspace. Each such output gets its
-    // own screen-scoped, headerless page: firing the switcher while working
-    // there walks exactly that page, and that screen's map draws it. Only park
-    // stays ignored: the stream output is a REAL monitor to the person on the
-    // Moonlight side (the plugin's wider ignore-the-stream doctrine is about
-    // realName/healing, not about reach).
+    // Lanes on outputs that are no set's display (the parked stream plug, a
+    // display mid-transition): each such output keeps its own screen-scoped,
+    // headerless page — those windows are still real to someone looking at that
+    // screen. Only park stays ignored.
     for (var o = 0; o < m.all.length; o++) {
       const ows = m.all[o];
-      if (ows.output === m.realName || ows.output === parkOutput)
+      if (ows.output === m.realName || ows.output === parkOutput || m.managedKeys.indexOf(ows.output) !== -1)
         continue;
       if (!ows.isOccupied)
         continue;
@@ -3378,25 +3394,33 @@ Item {
     }
 
     // Partition per OUTPUT: the switcher is scoped to the screen being looked
-    // at, and each screen's map shows only its own content. The main output gets
-    // the workspace pages (strip order, hidden workspaces included - they are what
-    // that screen represents); every other output gets one HEADERLESS page of
-    // its own lanes, no display names anywhere. The walk is the focused
-    // output's pages flattened.
-    var mainDesks = [];
-    var byLabel = ({});
-    for (var d = 0; d < desktops.length; d++) {
-      const g = ({
-                   "label": desktops[d].label,
-                   "title": displayLabel(desktops[d]),
-                   "active": desktops[d].label === activeDeskLabel,
-                   "lanes": []
-                 });
-      mainDesks.push(g);
-      byLabel[desktops[d].label] = g;
-    }
+    // at, and each screen's map shows only its own content. Every online set's
+    // display carries ITS OWN workspace pages (strip order, hidden workspaces
+    // included - they are what that screen represents); any other occupied
+    // output gets one HEADERLESS page of its own lanes, no display names
+    // anywhere. The walk is the focused output's pages flattened.
     var byOutput = ({});
-    byOutput[m.realName] = mainDesks;
+    var byLabel = ({});
+    var primaryDesks = null;
+    for (var rs2 = 0; rs2 < qsRows.length; rs2++) {
+      const qRow2 = qsRows[rs2];
+      const qDs = deskSet(qRow2.key);
+      var pages = [];
+      for (var d = 0; d < qRow2.pills.length; d++) {
+        const g = ({
+                     "label": qRow2.pills[d].label,
+                     "title": displayLabelFor(qDs, qRow2.pills[d]),
+                     "active": d === qRow2.activeIndex,
+                     "lanes": []
+                   });
+        pages.push(g);
+        byLabel[qualLabel(qRow2.pills[d].label, qRow2.key)] = g;
+      }
+      if (qRow2.output !== null)
+        byOutput[qRow2.output] = pages;
+      if (qRow2.key === "")
+        primaryDesks = pages;
+    }
     var stray = ({ "label": "", "title": "", "active": false, "lanes": [] });
     const laneIds = Object.keys(laneOf);
     for (var l = 0; l < laneIds.length; l++) {
@@ -3415,8 +3439,12 @@ Item {
         stray.lanes.push(lane);
       }
     }
-    if (stray.lanes.length > 0)
-      mainDesks.push(stray);
+    if (stray.lanes.length > 0) {
+      if (primaryDesks !== null)
+        primaryDesks.push(stray);
+      else if (m.realName !== null && byOutput[m.realName] === undefined)
+        byOutput[m.realName] = [stray];
+    }
 
     // Scope: the output holding the keyboard, falling back to the main strip.
     var scope = m.focused !== null ? m.focused.output : m.realName;

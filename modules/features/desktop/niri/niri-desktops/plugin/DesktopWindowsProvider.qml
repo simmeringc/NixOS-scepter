@@ -104,7 +104,8 @@ Item {
                    "id": win.id,
                    "title": win.title || "",
                    "appId": win.appId || "",
-                   "isFocused": win.isFocused
+                   "isFocused": win.isFocused,
+                   "workspaceId": win.workspaceId
                  });
     }
 
@@ -149,15 +150,29 @@ Item {
     }
 
     var launcherItems = [];
+    const mainInst = pluginApi ? pluginApi.mainInstance : null;
     for (var j = 0; j < items.length; j++) {
       const entry = items[j];
       var iconName = entry.appId;
       const appEntry = ThemeIcons.findAppEntry(entry.appId);
       if (appEntry && appEntry.icon)
         iconName = appEntry.icon;
+      // Where the window lives, when that disambiguates: a hidden workspace's name,
+      // and the device for anything not on the primary set. A visible primary
+      // window keeps today's bare appId row.
+      var place = "";
+      if (mainInst && mainInst.windowPlace !== undefined) {
+        const wp = mainInst.windowPlace(entry.workspaceId);
+        if (wp !== null) {
+          if (wp.hidden && wp.deskName !== "")
+            place += " · " + wp.deskName;
+          if (wp.setKey !== "" && wp.setTitle !== "")
+            place += " on " + wp.setTitle;
+        }
+      }
       launcherItems.push({
                            "name": entry.title || entry.appId,
-                           "description": entry.appId,
+                           "description": entry.appId + place,
                            "icon": iconName || "application-x-executable",
                            "isTablerIcon": false,
                            "badgeIcon": "app-window",
