@@ -112,10 +112,56 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           onClicked: Store.switchToDesktop(root.position)
         }
+
+        AButton {
+          label: "Save layout…"
+          enabled_: !Store.busy
+          anchors.verticalCenter: parent.verticalCenter
+          onClicked: {
+            // Prefill a usable slug from the desktop's name so Save is one Enter
+            // away; the CLI enforces the same alphabet either way.
+            var seed = root.desk && root.desk.name ? String(root.desk.name) : "";
+            seed = seed.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+            if (seed === "")
+              seed = "desktop-" + root.desktopLabel;
+            Modals.prompt({
+                           title: "Save this desktop as a layout",
+                           body: "Captures desktop " + root.desktopLabel + " — its workspaces, windows, sizes and launch commands — into the repo. Commit after saving.",
+                           value: seed,
+                           placeholder: "name",
+                           actionLabel: "Save",
+                           run: function (name) {
+                             Store.captureDesktop(name, root.desktopLabel);
+                           }
+                         });
+          }
+        }
+
+        AButton {
+          label: "Close desktop…"
+          danger: true
+          enabled_: !Store.busy && root.position > 0
+          anchors.verticalCenter: parent.verticalCenter
+          onClicked: {
+            var n = 0;
+            for (var i = 0; i < root.lanes.length; i++)
+              n += root.lanes[i].count || 0;
+            Modals.confirm({
+                            title: "Close " + (root.desk ? String(root.desk.display || "") : "") + "?",
+                            body: n > 0 ? "Asks all " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt — and the desktop removes itself once empty." : "The desktop is empty; it is removed now.",
+                            detail: root.isActive ? "This is the on-screen desktop: you are switched to its neighbor first. The last desktop standing is kept, just emptied." : "",
+                            actionLabel: "Close desktop",
+                            danger: true,
+                            run: function () {
+                              Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the desktop removes itself when empty" : "Desktop removed");
+                            }
+                          });
+          }
+        }
       }
 
       Text {
-        text: "Double-click the name to rename. Drag a workspace by its grip; drop it on a gap here or on a desktop in the sidebar."
+        text: "Double-click the name to rename. Drag workspaces by their grips; hover one for its close button; drop windows on strips, gaps, or sidebar desktops."
         color: Theme.disabledText
         font.pointSize: Theme.fontS
         width: col.width
@@ -199,7 +245,7 @@ Item {
           onDropped: {
             const p = DragController.payload;
             if (p && p.id !== undefined && p.id !== -1)
-              Store.newLaneFor(p.id);
+              Store.newLaneFor(p.id, "New workspace made for " + (p.app || "the window"));
           }
         }
       }
@@ -233,9 +279,9 @@ Item {
           onDropped: {
             const p = DragController.payload;
             if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-              Store.sendWindow(p.id, root.desktopLabel);
+              Store.sendWindow(p.id, root.desktopLabel, "Sent " + (p.app || "the window") + " to this desktop");
             else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.desktopLabel)
-              Store.moveLane(p.name, root.desktopLabel, null);
+              Store.moveLane(p.name, root.desktopLabel, null, "Moved the workspace here");
           }
         }
       }
@@ -295,7 +341,7 @@ Item {
           names.splice(at, 0, String(p.name));
           Store.reorderLanes(gap.deskLabel, names);
         } else {
-          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex);
+          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex, "Workspace moved here");
         }
       }
     }

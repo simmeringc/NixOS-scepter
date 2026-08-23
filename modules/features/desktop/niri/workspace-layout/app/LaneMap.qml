@@ -78,6 +78,54 @@ Rectangle {
     }
   }
 
+  HoverHandler {
+    id: laneHover
+  }
+
+  // The workspace's close, revealed on hover — the suite's per-row-actions rule.
+  // Occupied: its windows are asked to close and the emptied workspace removes
+  // itself (a user-named one keeps its name; closing it again removes it). Empty:
+  // removed outright.
+  Rectangle {
+    visible: laneHover.hovered && root.laneName !== ""
+    anchors.top: parent.top
+    anchors.right: parent.right
+    anchors.margins: Theme.padS
+    width: 20
+    height: 20
+    radius: Theme.radius - 6
+    color: closeMouse.containsMouse ? Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.22) : Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.9)
+    border.color: closeMouse.containsMouse ? Theme.error : Theme.outline
+    border.width: 1
+
+    Text {
+      anchors.centerIn: parent
+      text: "✕"
+      color: closeMouse.containsMouse ? Theme.error : Theme.subtext
+      font.pointSize: Theme.fontS
+    }
+
+    MouseArea {
+      id: closeMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: {
+        const disp = root.lane ? String(root.lane.display || "") : "";
+        const n = root.lane && root.lane.count !== undefined ? root.lane.count : 0;
+        Modals.confirm({
+                        title: "Close " + disp + "?",
+                        body: n > 0 ? "Asks its " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt. The emptied workspace removes itself; one you named yourself keeps its name until you close it again." : "The workspace is empty; it is removed now.",
+                        actionLabel: "Close workspace",
+                        danger: n > 0,
+                        run: function () {
+                          Store.closeWorkspaceByName(root.laneName, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " on " + disp + " to close" : "Removed " + disp);
+                        }
+                      });
+      }
+    }
+  }
+
   Column {
     anchors.fill: parent
     anchors.margins: Theme.padS

@@ -224,6 +224,7 @@ Singleton {
   property var verbQueue: null
   property int verbTriesLeft: 0
   property string verbLabel: ""
+  property string verbDoneMsg: ""
 
   Process {
     id: verbProc
@@ -232,7 +233,9 @@ Singleton {
       onStreamFinished: {
         const line = this.text.trim();
         if (line === "ok") {
-          root.notice = root.verbLabel + ": done";
+          // A real sentence, composed by the caller who knows the names involved.
+          // "move workspace: done" told nobody anything.
+          root.notice = root.verbDoneMsg;
           root.verbQueue = null;
         } else if (line === "busy" && root.verbTriesLeft > 0) {
           root.verbTriesLeft--;
@@ -240,6 +243,7 @@ Singleton {
         } else {
           root.lastError = root.verbLabel + " — " + (line === "" ? "no answer from the desktops plugin" : line);
           root.verbQueue = null;
+          root.selectNewestOver = -1; // a refused create must not hijack selection later
         }
       }
     }
@@ -272,13 +276,14 @@ Singleton {
     onTriggered: root.refresh()
   }
 
-  function verb(args, label) {
+  function verb(args, label, doneMsg) {
     if (busy)
       return;
     busy = true;
     notice = "";
     lastError = "";
     verbLabel = label;
+    verbDoneMsg = doneMsg || (label + " done");
     verbQueue = ["wslayout"].concat(args);
     verbTriesLeft = 2;
     verbProc.command = verbQueue;
@@ -286,28 +291,56 @@ Singleton {
   }
 
   // ---- the mutation surface the map uses ----
+  // Callers pass the success sentence; they are the ones holding the names.
 
   function moveDesktop(from, to) {
-    verb(["desktop", "move", String(from), String(to)], "reorder desktops");
+    verb(["desktop", "move", String(from), String(to)], "reorder desktops", "Desktops reordered — position " + from + " is now position " + to);
   }
 
   function reorderLanes(desktop, names) {
-    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder workspaces");
+    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder workspaces", "Workspaces reordered");
   }
 
-  function moveLane(name, desktop, position) {
+  function moveLane(name, desktop, position, doneMsg) {
     var a = ["lane", "move", String(name), String(desktop)];
     if (position !== undefined && position !== null && position > 0)
       a = a.concat(["--position", String(position)]);
-    verb(a, "move workspace");
+    verb(a, "move workspace", doneMsg || "Workspace moved");
   }
 
-  function sendWindow(id, desktop) {
-    verb(["window", "send", String(id), String(desktop)], "move window");
+  function sendWindow(id, desktop, doneMsg) {
+    verb(["window", "send", String(id), String(desktop)], "move window", doneMsg || "Window sent");
   }
 
-  function newLaneFor(id) {
-    verb(["window", "newlane", String(id)], "new workspace");
+  function newLaneFor(id, doneMsg) {
+    verb(["window", "newlane", String(id)], "new workspace", doneMsg || "New workspace made");
+  }
+
+  // Background desktop creation ("+ New desktop", empty or seeded by a drop). The
+  // shell selects the newborn page once the model shows MORE desktops than there
+  // were at dispatch — selecting on the first refresh would pick the old last one.
+  property int selectNewestOver: -1
+
+  function createDesktop(kind, ref, doneMsg) {
+    selectNewestOver = desktops.length;
+    verb(["desktop", "new"].concat(kind === "window" ? ["--for-window", String(ref)] : (kind === "lane" ? ["--with-workspace", String(ref)] : [])), "new desktop", doneMsg || "Desktop created");
+  }
+
+  function closeWorkspaceByName(name, doneMsg) {
+    verb(["lane", "close", String(name)], "close workspace", doneMsg || "Workspace closed");
+  }
+
+  // The desktop-close cascade is gesture-grade plugin machinery (asks windows to
+  // close, switches off the active one, removes when empty) and answers nothing;
+  // the live map is the progress display.
+  function closeDesktop(position, doneMsg) {
+    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "closeDesktop", String(position)]);
+    notice = doneMsg || "Asked the desktop's windows to close";
+    settleRefresh.restart();
+  }
+
+  function captureDesktop(name, label) {
+    run(["capture", name, "--desktop", String(label)]);
   }
 
   // Bookkeeping-free move: an existing NAMED lane is a stable niri reference, so

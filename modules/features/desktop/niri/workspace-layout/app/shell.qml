@@ -34,8 +34,9 @@ ShellRoot {
     // has no quit method in 0.3.0 and the call fails silently in a handler.
     onClosed: Qt.quit()
 
-    // The page roster, in sidebar order. Desktops lead; loose only exists while
-    // niri holds workspaces outside the desktop system; layouts is always last.
+    // The page roster, in sidebar order: the desktops section (entries, then the
+    // loose page while any exist), then the layouts section (the save-and-manage
+    // hub, then one page per saved layout).
     readonly property var pageKeys: {
       var keys = [];
       for (var i = 0; i < Store.desktops.length; i++)
@@ -43,6 +44,8 @@ ShellRoot {
       if (Store.loose.length > 0)
         keys.push("loose");
       keys.push("layouts");
+      for (var p = 0; p < Store.presets.length; p++)
+        keys.push("layout:" + Store.presets[p].preset);
       return keys;
     }
 
@@ -65,6 +68,15 @@ ShellRoot {
 
       function onModelChanged() {
         const act = Store.model && Store.model.activeDesktop ? String(Store.model.activeDesktop) : "";
+        // A create dispatched from here selects its newborn page the moment the
+        // model shows more desktops than existed at dispatch.
+        if (Store.selectNewestOver >= 0 && Store.desktops.length > Store.selectNewestOver) {
+          Store.selectNewestOver = -1;
+          if (act !== "")
+            win.lastActive = act; // the create did not switch; do not double-fire the follow
+          Nav.current = "desktop:" + Store.desktops[Store.desktops.length - 1].label;
+          return;
+        }
         if (act !== "" && act !== win.lastActive) {
           win.lastActive = act;
           Nav.current = "desktop:" + act;
@@ -85,6 +97,20 @@ ShellRoot {
             Nav.current = act !== "" ? "desktop:" + act : "layouts";
         } else if (Nav.current === "loose" && Store.loose.length === 0) {
           Nav.current = act !== "" ? "desktop:" + act : "layouts";
+        }
+      }
+
+      function onPresetsChanged() {
+        // A layout page whose file was deleted falls back to the hub.
+        if (Nav.current.indexOf("layout:") === 0) {
+          const n = Nav.current.slice(7);
+          var ok = false;
+          for (var i = 0; i < Store.presets.length; i++) {
+            if (String(Store.presets[i].preset) === n)
+              ok = true;
+          }
+          if (!ok)
+            Nav.current = "layouts";
         }
       }
     }
@@ -205,6 +231,10 @@ ShellRoot {
               height: Theme.padS
             }
 
+            SectionLabel {
+              text: "Desktops"
+            }
+
             DeskGap {
               gapIndex: 1
               width: sidebarTop.width
@@ -232,6 +262,10 @@ ShellRoot {
               }
             }
 
+            NewDesktopRow {
+              width: sidebarTop.width
+            }
+
             NavRow {
               visible: Store.loose.length > 0
               label: "Not in a desktop"
@@ -241,25 +275,27 @@ ShellRoot {
 
             Item {
               width: 1
-              height: Theme.padS
+              height: Theme.pad
             }
 
-            Rectangle {
-              width: sidebarTop.width
-              height: 1
-              color: Theme.outline
-              opacity: 0.5
-            }
-
-            Item {
-              width: 1
-              height: Theme.padS
+            SectionLabel {
+              text: "Layouts"
             }
 
             NavRow {
-              label: "Layouts"
+              label: "Save & manage…"
               pageKey: "layouts"
               width: sidebarTop.width
+            }
+
+            Repeater {
+              model: Store.presets
+
+              delegate: LayoutEntry {
+                required property var modelData
+                preset: modelData
+                width: sidebarTop.width
+              }
             }
           }
 
@@ -364,7 +400,7 @@ ShellRoot {
               id: pageLoader
               width: parent.width
               height: parent.height - (errBar.visible ? errBar.height + Theme.padS : 0)
-              source: Nav.current === "layouts" ? "LayoutsPage.qml" : (Nav.current === "loose" ? "LoosePage.qml" : "DesktopPage.qml")
+              source: Nav.current === "layouts" ? "LayoutsPage.qml" : (Nav.current === "loose" ? "LoosePage.qml" : (Nav.current.indexOf("layout:") === 0 ? "LayoutDetailPage.qml" : "DesktopPage.qml"))
 
               onStatusChanged: {
                 if (status === Loader.Error)
@@ -414,6 +450,121 @@ ShellRoot {
     }
 
     Component.onCompleted: DragController.overlayItem = ghostLayer
+  }
+
+  // A sidebar section heading: small caps, quiet, structure not content.
+  component SectionLabel: Text {
+    leftPadding: 6
+    topPadding: 2
+    font.pointSize: Theme.fontS - 1
+    font.capitalization: Font.AllUppercase
+    font.letterSpacing: 1.2
+    color: Theme.disabledText
+  }
+
+  // "+ New desktop": click creates one in the background and this window shows its
+  // page; dropping a window or a workspace on it creates the desktop seeded with
+  // what was dropped. The session never switches — creating while organizing is
+  // not a request to go there.
+  component NewDesktopRow: Rectangle {
+    id: newRow
+    height: 30
+    radius: Theme.radius - 4
+    color: newDrop.containsDrag ? Theme.selection : (newMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
+    border.color: newDrop.containsDrag ? Theme.accent : "transparent"
+    border.width: newDrop.containsDrag ? 1 : 0
+
+    Text {
+      anchors.left: parent.left
+      anchors.leftMargin: 10
+      anchors.verticalCenter: parent.verticalCenter
+      text: newDrop.containsDrag ? (DragController.kind === "window" ? "+ new desktop for this window" : "+ new desktop from this workspace") : "+ New desktop"
+      color: newDrop.containsDrag ? Theme.accent : (newMouse.containsMouse ? Theme.text : Theme.subtext)
+      font.pointSize: Theme.fontM
+    }
+
+    MouseArea {
+      id: newMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: {
+        if (!Store.busy)
+          Store.createDesktop("", "", "Desktop created — it is the last entry in the sidebar");
+      }
+    }
+
+    DropArea {
+      id: newDrop
+      anchors.fill: parent
+      keys: ["window", "lane"]
+      enabled: !Store.busy
+
+      onDropped: {
+        const p = DragController.payload;
+        if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
+          Store.createDesktop("window", p.id, "New desktop created for " + (p.app || "the window"));
+        else if (DragController.kind === "lane" && p && p.name)
+          // Raw name: the CLI wrapper URI-encodes exactly once.
+          Store.createDesktop("lane", String(p.name), "New desktop created from the workspace");
+      }
+    }
+  }
+
+  // One saved layout in the sidebar: click opens its page. The quiet count keeps
+  // the list scannable without reading names twice.
+  component LayoutEntry: Rectangle {
+    id: layoutRow
+    property var preset: ({})
+    readonly property string name: preset && preset.preset ? String(preset.preset) : ""
+    readonly property bool selected: Nav.current === "layout:" + name
+
+    height: 28
+    radius: Theme.radius - 4
+    color: selected ? Theme.selection : (layoutMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
+
+    Rectangle {
+      visible: layoutRow.selected
+      anchors.left: parent.left
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.topMargin: 5
+      anchors.bottomMargin: 5
+      width: 3
+      radius: 1.5
+      color: Theme.accent
+    }
+
+    Text {
+      anchors.left: parent.left
+      anchors.leftMargin: 10
+      anchors.right: layoutCount.left
+      anchors.rightMargin: 6
+      anchors.verticalCenter: parent.verticalCenter
+      text: layoutRow.name
+      color: layoutRow.selected ? Theme.text : Theme.subtext
+      font.pointSize: Theme.fontM
+      font.bold: layoutRow.selected
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: layoutCount
+      anchors.right: parent.right
+      anchors.rightMargin: 8
+      anchors.verticalCenter: parent.verticalCenter
+      text: layoutRow.preset && layoutRow.preset.windows !== undefined ? String(layoutRow.preset.windows) : ""
+      color: Theme.disabledText
+      font.pointSize: Theme.fontS - 1
+    }
+
+    MouseArea {
+      id: layoutMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: Nav.current = "layout:" + layoutRow.name
+    }
   }
 
   // A plain page entry (loose, layouts): same selection language as the desktop

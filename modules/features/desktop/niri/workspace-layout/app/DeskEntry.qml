@@ -115,10 +115,11 @@ Rectangle {
 
     onDropped: {
       const p = DragController.payload;
+      const disp = root.desk ? String(root.desk.display || root.label) : root.label;
       if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-        Store.sendWindow(p.id, root.label);
+        Store.sendWindow(p.id, root.label, "Sent " + (p.app || "the window") + " to " + disp);
       else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.label)
-        Store.moveLane(p.name, root.label, null);
+        Store.moveLane(p.name, root.label, null, "Moved the workspace to " + disp);
     }
   }
 }
