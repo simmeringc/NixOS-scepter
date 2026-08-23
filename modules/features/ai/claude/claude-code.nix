@@ -138,14 +138,28 @@
         environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
           # Only stable "always true, everywhere" policy belongs here, since managed settings
           # override the matching keys for good (the user cannot toggle them live). The
-          # startup model and permission mode are on that list: every session
+          # startup model, permission mode and global permission grants are on that list: every session
           # starts as Opus 5 (1M context) in auto mode, and changing that default is an edit
           # here plus a rebuild. Theme and the remaining live preferences stay app-managed in
           # the user's settings.json, so /config keeps saving.
           includeCoAuthoredBy = false; # enforce the no-AI-attribution commit rule (CLAUDE.md) in-tool
           skipDangerousModePermissionPrompt = true; # stable preference, reproducible on every host
           model = "opus[1m]"; # every new session starts as Opus 5 (1M context)
-          permissions.defaultMode = "auto"; # every new session starts in auto mode
+          permissions = {
+            defaultMode = "auto"; # every new session starts in auto mode
+            # Global permission grants. Permission rules union across settings files, so
+            # these only ever add to what the user's own settings.json allows. Holding
+            # them here is what keeps per-project .claude/settings.local.json files from
+            # appearing at session launch directories: a grant worth keeping is promoted
+            # into this list instead (the repo's pre-commit hook refuses a .claude/
+            # inside ~/nixos).
+            allow = [
+              "Bash(nixos-version)"
+              "Bash(perl *)"
+              "Read(//etc/nixos/**)"
+              "Skill(keybindings-help)"
+            ];
+          };
           statusLine = {
             type = "command";
             command = "$HOME/.claude/scripts/statusline.sh";
