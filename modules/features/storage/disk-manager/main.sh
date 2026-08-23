@@ -10,6 +10,7 @@ read (no root; these read the collector's file):
   disk-manager overview [--json] [--only a,b]   everything, or named sections
   disk-manager disks [--json]                   every drive, SMART verdict, fill level
   disk-manager vault [--json]                   LUKS state, mount state, last scrub
+  disk-manager scrubs [--json]                 every completed scrub, oldest first
   disk-manager repos [--json]                   restic jobs: last run, result, next run
   disk-manager keys [--json]                    key material: present or not (stat, never read)
   disk-manager snapshots [--json]               the cached snapshot list
@@ -49,6 +50,7 @@ case "${1:-}" in
   overview) shift; cmd_overview "$@" ;;
   disks) shift; cmd_disks "$@" ;;
   vault) shift; cmd_vault "$@" ;;
+  scrubs) shift; cmd_scrubs "$@" ;;
   repos) shift; cmd_repos "$@" ;;
   keys) shift; cmd_keys "$@" ;;
   snapshots | snaps) shift; cmd_snapshots "$@" ;;

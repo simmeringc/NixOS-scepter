@@ -291,6 +291,12 @@
           serviceConfig = {
             Type = "oneshot";
             ExecStart = "${disk-manager}/bin/disk-manager collect --quiet";
+            # /var/lib/disk-manager, for the scrub history. The only state this application
+            # keeps across a reboot, and it is here because a monthly check whose result
+            # only lives in /run and in a journal that rotates inside a day is a check
+            # nobody can ever look back on.
+            StateDirectory = "disk-manager";
+            StateDirectoryMode = "0755";
             # Keep it out of the foreground's way, like the store-verify timer. smartctl
             # wakes a sleeping disk, which is the one cost here worth being polite about.
             Nice = 19;

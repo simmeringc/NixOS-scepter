@@ -55,6 +55,16 @@ HEALTH="$DM_RUN/health.json"
 SNAPS="$DM_RUN/snapshots.json"
 CONFIG=/etc/disk-manager/config.json
 
+# THE ONE THING HERE THAT OUTLIVES A REBOOT, and it exists because everything else does not.
+# A scrub is the only check on this machine that can find bit rot, it runs monthly, and until
+# 2026-08-22 its result had nowhere durable to live: btrfs keeps only the LAST run in a
+# root-only status file, the health snapshot above is in /run, and this machine's journal
+# holds barely a day (a 3.9G cap against audit volume). So the answer to "has a scrub ever
+# reported an error?" decayed to unanswerable within about a day of each run, twelve times a
+# year. The collector appends one line per completed scrub here instead.
+DM_STATE=/var/lib/disk-manager
+SCRUB_LOG="$DM_STATE/scrub-history.jsonl"
+
 die() {
   echo "disk-manager: $*" >&2
   exit 1
@@ -380,15 +390,22 @@ collect_vault() {
   # "no stats available" is what a filesystem that has never been scrubbed says, and it is
   # reported as such rather than as zero errors, because zero errors from a scrub that never
   # ran is exactly the false green the style guide forbids.
-  # NO is_root GATE, deliberately: `btrfs scrub status` answers fine as an ordinary user,
-  # verified on this machine. It was gated anyway in the first version, which cost the Vault
-  # page its scrub history on every read before the first collection and explained the gap
-  # with "needs root", which was simply untrue.
+  # No is_root gate, but not because root is unnecessary - it IS. This said `btrfs scrub
+  # status` answers fine as an ordinary user, "verified on this machine"; re-checked
+  # 2026-08-22 and it does not: /var/lib/btrfs/scrub.status.<uuid> is 0600 root, and an
+  # unprivileged call prints "failed to open status file: Permission denied" to stderr and
+  # nothing to stdout. The gate is still absent on purpose - the collector runs as root and
+  # is the only caller that matters - but the empty-output branch below is what an ordinary
+  # user actually hits, so it must not claim the filesystem was never scrubbed.
   if [ "$mounted" = true ] && have btrfs; then
     local raw state started duration corrected uncorrectable unverified
     raw="$(btrfs scrub status -R "$mount" 2>/dev/null || true)"
     if [ -z "$raw" ]; then
-      scrub='{"available":false,"reason":"btrfs scrub status returned nothing"}'
+      if is_root; then
+        scrub='{"available":false,"reason":"btrfs scrub status returned nothing"}'
+      else
+        scrub='{"available":false,"reason":"the scrub status file is root-only; this is the collector'"'"'s job"}'
+      fi
     elif printf '%s' "$raw" | grep -q 'no stats available'; then
       scrub='{"available":true,"ever_run":false,"reason":"this filesystem has never been scrubbed"}'
     else
@@ -612,6 +629,56 @@ EOF
 
 # The root timer's entry point. Writes the whole snapshot atomically so a reader never sees
 # half a file, and never leaves the previous one truncated if a collector wedges.
+# One line per COMPLETED scrub, appended to $SCRUB_LOG. Deliberately driven from the
+# collector rather than from the scrub unit: touching that unit would mean a rebuild could
+# restart a scrub that is hours into reading a terabyte, and the collector already reads the
+# status every tick. It also means a scrub started any way at all - the monthly timer,
+# `disk-manager scrub`, or btrfs by hand - lands in the same record.
+#
+# Keyed on the scrub's own start time, so a run is recorded once no matter how many ticks
+# observe it, and a re-scrub is a new line rather than an overwrite. Running scrubs are
+# skipped: a partial error count is not a result, and writing one would make the last line
+# of this file mean two different things.
+record_scrub() {
+  local vault_json="$1" s state started
+  is_root || return 0
+  s="$(printf '%s' "$vault_json" | jq -c '.scrub // {}' 2>/dev/null)" || return 0
+  [ "$(printf '%s' "$s" | jq -r '.ever_run // false' 2>/dev/null)" = true ] || return 0
+
+  state="$(printf '%s' "$s" | jq -r '.state // ""' 2>/dev/null)"
+  case "$state" in
+    finished | aborted | interrupted) ;;
+    *) return 0 ;;
+  esac
+
+  started="$(printf '%s' "$s" | jq -r '.started // ""' 2>/dev/null)"
+  [ -n "$started" ] || return 0
+
+  mkdir -p "$DM_STATE"
+  if [ -f "$SCRUB_LOG" ] &&
+     tail -1 "$SCRUB_LOG" | jq -e --arg st "$started" '.started == $st' >/dev/null 2>&1; then
+    return 0
+  fi
+
+  printf '%s' "$s" |
+    jq -c --arg mount "$(printf '%s' "$vault_json" | jq -r '.mount // ""')" \
+      '{recorded: (now | floor), mount: $mount} + .' >>"$SCRUB_LOG" 2>/dev/null || true
+  chmod 0644 "$SCRUB_LOG" 2>/dev/null || true
+}
+
+# The history, newest last, for the app and for anyone asking whether an error has ever been
+# seen. World-readable by design: it carries counters and dates, never a path or a filename.
+scrub_history() {
+  if [ -r "$SCRUB_LOG" ]; then
+    jq -s -c '{available: true, list: .}' "$SCRUB_LOG" 2>/dev/null ||
+      printf '{"available":false,"reason":"could not parse the scrub history"}'
+  else
+    printf '{"available":true,"list":[],"reason":"no scrub has completed since this record was started"}'
+  fi
+}
+
+cmd_scrubs() { scrub_history | jq -c '{scrubs: ., generated: now | floor}'; echo; }
+
 cmd_collect() {
   is_root || die "collect needs root (smartctl, btrfs scrub status and cryptsetup all do). It runs on a timer; you should not need to."
 
@@ -619,6 +686,7 @@ cmd_collect() {
   disks="$(collect_disks)"
   usage="$(collect_usage)"
   vault="$(collect_vault)"
+  record_scrub "$vault"
   repos="$(collect_repos)"
   keyfiles="$(collect_keys)"
 
@@ -627,8 +695,9 @@ cmd_collect() {
   if jq -n \
     --argjson disks "$disks" --argjson usage "$usage" \
     --argjson vault "$vault" --argjson repos "$repos" \
-    --argjson keys "$keyfiles" \
-    '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos, keys: $keys}' \
+    --argjson keys "$keyfiles" --argjson scrubs "$(scrub_history)" \
+    '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos,
+      keys: $keys, scrubs: $scrubs}' \
     > "$tmp" 2>/dev/null; then
     chmod 0644 "$tmp"
     mv "$tmp" "$HEALTH"
@@ -747,7 +816,7 @@ cmd_overview() {
 }
 
 cmd_disks() { overlay_live "$(health_json)" | jq -c '{disks: .disks, usage: .usage, generated: .generated}'; echo; }
-cmd_vault() { overlay_live "$(health_json)" | jq -c '{vault: .vault, generated: .generated}'; echo; }
+cmd_vault() { overlay_live "$(health_json)" | jq -c '{vault: .vault, scrubs: .scrubs, generated: .generated}'; echo; }
 cmd_repos() { collect_repos | jq -c '{repos: ., generated: now | floor}'; echo; }
 # Presence of the declared key files, from the collector's file (the paths are root-only,
 # so a live unprivileged check could only answer "not visible"). Stat results, never
