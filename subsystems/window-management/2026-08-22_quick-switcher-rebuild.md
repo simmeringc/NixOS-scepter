@@ -5,8 +5,9 @@
 - spec_type: `feature`
 - spec_number: `003`
 - description: `quick-switcher-rebuild`
-- status: planned; phase 1 (parking the old chords) applied 2026-08-22, rebuild not
-  begun
+- status: implemented 2026-08-22; IPC-verified with scripted focus changes (results
+  at the end of this file); hands-on pass (release commit, Escape, tap render
+  suppression, burst feel) pending
 - subject: `modules/features/desktop/niri/config.kdl` (binds),
   `niri-desktops/plugin/Main.qml` and `DesktopWindowsProvider.qml` (session logic,
   providers, dormant visual switcher), `switcher-cycle/` (noctalia LauncherCore
@@ -157,3 +158,69 @@ Passive only, per the house rule; hands-on feel is the user's pass.
   hotkey overlay listing.
 - Phases 2–3: the state-probe IPC (session open/closed, anchor, MRU head) after
   scripted `niri msg` window focus changes; no synthetic input into the session.
+
+## As built (2026-08-22)
+
+Shipped in three commits: the parking (earlier the same day, then amended to plain
+removal with app fall-through), the quick switcher (`feat(niri-desktops): quick
+switcher on Mod+Tab`), and the retirement (`refactor(niri-desktops): retire
+hold-to-cycle machinery`). Deviations from the plan above, and what forced them:
+
+- **Phases 2 and 3 landed as one commit.** The session core and the map share one
+  state machine; an interim flip-only commit would have shipped a session with no
+  way to render what `quickSwitchBack` needs on entry.
+- **The flip picks its target from the plugin's model, not a per-press one-shot**
+  (plan: the cycleSameApp pattern). A one-shot cannot return the MRU decision -
+  recency lives only in the plugin - so the probe could only re-derive the same
+  answer later. The flip dispatches instantly from model state; staleness is
+  bounded by the event-stream reconnect layer, and the fresh-shell case (no MRU at
+  all) opens the map instead of hopping blind, as planned (R4).
+- **No thumbnails.** This Quickshell build's ScreencopyView rejects niri's
+  foreign-toplevel handles ("capture source set to non captureable object") and
+  niri's ext-image-copy-capture window path is not wired up in noctalia-qs 0.0.12
+  - already known from the dormant visualSwitcher this design generalized. Cards
+  are icon + title; revisit when the toolkit catches up.
+- **Show and ghost mechanics.** QML exposes no way to poll "is Super still held"
+  without a key event, so the map renders at the show delay (180ms) whenever the
+  session is still alive, and the tap/hold discrimination rests on the grab seeing
+  the Super release. A release that beats the grab entirely (sub-grab-latency tap,
+  rare) leaves a ghost session: it dies on a 900ms no-event failsafe whose commit
+  is a no-op re-focus. Once any interaction has been seen the failsafe is 2000ms -
+  meaning a completely motionless hold longer than that auto-commits the current
+  selection. Tunables, all in Main.qml: qsShowDelay 180, qsGhostClose 900,
+  qsIdleClose 2000, qsBurstGap 60, qsBurstApply 140.
+- **Steps arrive as repeated niri bind fires** (the compositor consumes the chord
+  even while the grab holds the keyboard - the same fact the old launcher sessions
+  relied on). Keyboard repeat is 200ms/50Hz here, so a held chord starts stepping
+  at ~200ms; the burst throttle collapses the 50Hz stream to at most one applied
+  step per 140ms. Tab release inside a session is invisible (niri suppresses the
+  release of a consumed press), which is why holding Mod alone after one tap shows
+  the map (at 180ms) but does not step.
+- **Sessions are refused while the overview or the rename editor holds the
+  keyboard** - contending exclusive grabs helped nobody.
+- **The switcher-cycle patch stays, against D7.** Its premise was wrong: besides
+  the now-dead cycleSession half, the patch gates the stock ">win" provider off
+  (appLauncher.enableWindowsSearch), which is what keeps hidden-desktop windows
+  from leaking into the static menus. Documented as half-dead in the module
+  header; trim at the next noctalia bump that forces a rebase anyway.
+
+### IPC verification (scripted focus changes, no synthetic input)
+
+With 22 windows across the strips, MRU seeded by focusing 164 then 174:
+
+- Forward entry: session active, anchor 174, walk [174, 164, ...] (anchor first,
+  MRU next, spatial tail), index 1, focus flipped to 164 before any render. Both
+  layers up: `noctalia-niri-desktops-quickswitch` (grab) and `-quickmap` (map, one
+  per real screen).
+- Ghost failsafe: with no keyboard on the session (IPC-driven), the session closed
+  itself, committed the flip as a no-op, and recorded MRU [164, 174, ...].
+- Backward entry: map immediately, index = walk tail (21), focus unchanged until
+  commit.
+- Step within a session: index advanced per verb call; idle failsafe then
+  committed and closed.
+- Original focus restored after the run; menus (windowMenu open/close over IPC)
+  clean in the journal after the retirement.
+
+Pending the hands-on pass: Super-release commit, Escape cancel to anchor, tap
+render suppression under 180ms, autorepeat scroll feel, a parked (hidden-desktop)
+flip target, and map layout at 9 desktops.
