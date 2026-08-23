@@ -9,15 +9,14 @@
 # it is not worth carrying as a patch next to the three niri patches this repo already
 # maintains.
 #
-# THIS FOLLOWS FLOATING WINDOWS ONLY, and since 2026-08-23 nothing floats the player for it.
-# config.kdl used to, with a window rule matching the same title; that rule was removed to
-# leave Chrome's player entirely unmanaged (its header records why, and what the removal
-# costs). niri's own auto-float does not catch the player, so it now opens tiled and this
-# daemon ignores it until Mod+Shift+Space floats it, at which point the following starts.
-# That is a deliberate opt-in, not a regression to repair by quietly restoring the rule.
+# THIS FOLLOWS FLOATING WINDOWS ONLY, so it depends on config.kdl's window rule floating the
+# player. That rule was deleted on 2026-08-23 while chasing a resize regression and restored
+# the same day, because deleting it also stopped the following (niri's own auto-float does
+# not catch the player: no parent toplevel, not fixed height). The two are a pair; do not
+# remove the rule without expecting this daemon to go quiet.
 #
 # SO THIS IS A STAND-IN WITH A DELETION DATE. When niri ships the rule, this whole
-# directory goes and `open-sticky true` takes over in config.kdl. Nothing else
+# directory goes and `open-sticky true` joins the window rule in config.kdl. Nothing else
 # depends on it: the daemon holds no state, changes no configuration, and leaves every
 # window where it is when it stops.
 #
@@ -104,8 +103,8 @@
             WIDTHxHEIGHT in logical pixels. The default is four 16:9 rungs.
 
             The next rung is chosen from the window's CURRENT width rather than a counter,
-            so the ladder still behaves after you have resized the player yourself
-            (Mod+right-drag), and it wraps from the largest back to the smallest.
+            so the ladder still behaves after you have dragged the player to some size of
+            your own, and it wraps from the largest back to the smallest.
 
             A player may refuse: a client can hold a minimum size and niri will not force it
             below one, so the ladder is a request rather than a guarantee. (The reason
@@ -120,14 +119,11 @@
           description = ''
             Follow a matched window even when it is not floating.
 
-            Leave this false. With it false, Mod+Shift+Space is the on/off switch for
-            following a given window, held in the session's own state rather than in a flag
-            the daemon would have to own, expose over some IPC of its own, and keep in sync.
-
-            Since the config.kdl window rule was removed on 2026-08-23 the player opens
-            TILED, so false also means it does not follow until you float it. Setting this
-            true would make every matched window follow from the moment it opens, which is
-            close to the old behaviour but reaches every match rather than the player alone.
+            Leave this false: with it false, taking the player out of the floating layout
+            (Mod+Shift+Space) parks it where it is, and floating it again resumes the
+            following. That is the only way to say "leave this one here", and it is held in
+            the session's own state rather than in a flag the daemon would have to own,
+            expose over some IPC of its own, and keep in sync.
           '';
         };
 

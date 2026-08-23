@@ -23,18 +23,17 @@ now; see the sizing section. **The Xwayland half of that sentence is wrong** —
 2026-08-23, Chrome 151 is native Wayland here too; see the resize section below. The ladder
 is still only a request, for the ordinary reason that a client may hold a minimum size._
 
-_Amended again 2026-08-23, and the amendment ends with **the window rule deleted**. A day on
-the Chrome player produced three fixes for "I cannot drag the player's edge" — a border, a
-shrink key, a recommendation to use `Mod`+right-drag — and all three were wrong answers to
-the actual request, which was to stop managing the window. So `config.kdl` now has no PiP
-rule at all. The player opens tiled and does not follow lanes until `Mod+Shift+Space` floats
-it; that cost is accepted, not overlooked. What survived the day is one play/pause key,
-because nothing could pause the player at all. **Two factual claims in this document were
-also wrong and are corrected below**: Chrome is a native Wayland client here, not an
-Xwayland one, and every "the player resizes fine" measurement in this file was taken against
-FIREFOX's player, which could not honour `prefer-no-csd` and so always drew its own resize
-handles. See "Dragging the player's edge". All of it is `config.kdl`, an out-of-store
-symlink, so niri hot-reloads it; nothing needs a rebuild._
+_Amended again 2026-08-23. **The window rule is byte-identical to what it was before that
+day's work**, after a round trip that added a border, deleted the rule entirely, and put it
+back. The player floats, follows lanes, does not tile, and resizes by dragging its edge —
+the same four things it did that morning. Net additions for the day: one play/pause key
+(`XF86AudioPlay`), because nothing could pause the player at all. Net deletions: the
+`Hyper+P` size key, removed on request. **One standing rule came out of it: this window never
+gets a border**, which is what broke click-and-drag in the first place. Two factual claims
+in this document were also wrong and are corrected below — Chrome is a native Wayland client
+here, not an Xwayland one, and `prefer-no-csd` does not govern this window. See "The border
+broke click-and-drag resize". All of it is `config.kdl`, an out-of-store symlink, so niri
+hot-reloads it; nothing needs a rebuild._
 
 ## The browser question, settled: Firefox, and Chrome adds nothing
 
@@ -66,11 +65,17 @@ measuring it on 2026-08-17 turned up the one thing that would have broken a copy
 | app-id | `firefox` | **empty string** |
 | title | `Picture-in-Picture` | `Picture in picture` |
 
-Chrome's player carries no app-id at all. It arrives through Xwayland (nothing in this
-config sets an ozone flag, so Chrome is an X11 client here) and that X11 window has no
-WM_CLASS, so **only the title can match it**. The titles are also not the same string in
-either punctuation or case, so neither rule covers the other and both are needed. If Chrome
-ever moves to native Wayland, re-measure both fields before trusting this.
+Chrome's player carries no app-id at all, so **only the title can match it**. The titles are
+also not the same string in either punctuation or case, so neither rule covers the other and
+both are needed.
+
+> **The explanation given here was wrong, corrected 2026-08-23.** It said the player arrives
+> through Xwayland and the empty app-id is an X11 window with no WM_CLASS, reasoning from
+> "nothing in this config sets an ozone flag". Chrome 151 needs no flag: it is a native
+> Wayland client by default and sets no app-id on the player toplevel. Measured with a player
+> open — `xwininfo -root -tree` lists Steam's windows and not one Chrome window. The match is
+> unaffected. The story was not: it went on to produce two wrong diagnoses of the player's
+> resize behaviour, both in "The border broke click-and-drag resize" below.
 
 What macOS actually gives that neither browser can: the window is on every Space. That is a
 compositor property, not a browser one, and it is the entire gap.
@@ -209,11 +214,11 @@ was written. Two of the plan's own worries were wrong and are struck out below.
 
 ### The window rule
 
-> **REMOVED 2026-08-23, and not replaced.** `config.kdl` now carries no rule for the player
-> at all: Chrome gets the window it asks for and niri's defaults decide the rest. Kept below
-> as the record of what the rule did and why each line was there. The removal and its cost
-> are in "Dragging the player's edge" further down; the short version is that the player now
-> opens **tiled**, so it does not follow you until `Mod+Shift+Space` floats it.
+> **Deleted and restored on 2026-08-23; the live rule is byte-identical to what it was
+> before that day's work.** Only the Firefox match node is gone (it left with the browser).
+> The deletion was an attempt to fix a resize regression that the rule had not caused, and it
+> cost the follow behaviour as well. See "Dragging the player's edge" below. The one standing
+> instruction it left behind: **this window never gets a border.**
 
 ```kdl
 // Firefox's PiP player. Title is the match, not the app-id: every Firefox window shares
@@ -333,11 +338,11 @@ you want to do to the player needs its own focus-free path.
 
 **Size keys: gone, both of them.** A shrink key (`Mod+Ctrl+Alt+P`, the direction
 `sticky-windows-resize` always accepted but never had a bind) was added and then removed
-within the hour, taking the older `Hyper+P` grow key with it. The reason is the whole point
-of the resize section below: a size ladder on the keyboard is a workaround for not being
-able to drag the player, and building the workaround out was the wrong move while the drag
-itself was broken. `sticky-windows-resize next|prev` is still installed and still works from
-a shell.
+within the hour, taking the older `Hyper+P` grow key with it. Removed on request, and the
+request was right: a size ladder on the keyboard is a workaround for not being able to drag
+the player, and the drag was broken by something else entirely (below). Dragging works again
+and the keys stay gone. `sticky-windows-resize next|prev` is still installed and still works
+from a shell.
 
 **Play/pause, `XF86AudioPlay` → `noctalia-shell ipc call media playPause`.** Chrome's PiP
 pauses two ways, and this session had shut off both: the hover controls need the pointer on
@@ -353,67 +358,66 @@ the verb: `media toggle` opens the panel, `media playPause` is the action. Chrom
 publish MPRIS for this — measured, `org.mpris.MediaPlayer2.chromium.instance*` with
 `CanPause true`.
 
-### Dragging the player's edge does not resize it, and `prefer-no-csd` is why
+### The border broke click-and-drag resize, and three fixes chased the wrong cause
 
-Three wrong answers before a right one, all kept here, because each was a confident
-inference from a premise nobody had checked.
+_Whole episode, 2026-08-23, ending where it started. The player's rule is back to exactly
+what it was before any of it. Kept in full because the failure was diagnostic, not technical:
+the fix was tried three times before the actual change was checked._
 
-**Wrong answer 1: "the edge is just hard to see."** A 4px border went on the window rule to
-mark where the video ends. Removed the same day. The edge was never hard to see; there is
-nothing there to grab.
+**What was true at the start of the day.** Firefox had been removed, the window rule from
+2026-08-17 was in place, and Chrome's player floated, followed lanes, did not tile, and
+**resized by dragging its edge**. That last one is the baseline every wrong answer below
+denied.
 
-**Wrong answer 2: "the drag is Chrome's gesture, so the cursor is Chrome's to set."** This
-came from the file's own claim that Chrome reaches niri through Xwayland, which made
-`_NET_WM_MOVERESIZE` the obvious mechanism. **Chrome is not on Xwayland.** Measured
-2026-08-23 with a player open: `xwininfo -root -tree` on the xwayland-satellite display
-lists Steam's windows and not one Chrome window. Chrome 151 is a native Wayland client here
-and simply sets no app-id on the player toplevel. The comment in `config.kdl` and the
-docstring in `sticky-windows.py` both asserted the Xwayland story and both are corrected.
+**The change that broke it: a 4px border on the window rule.** Added to make the edge
+visible, on the reported complaint that you could not tell when the pointer was on it.
+Click-and-drag stopped working from that moment. The likely mechanism, and it is inference
+rather than measurement: Chrome draws its own frame with an invisible resize margin in a ring
+around the video, niri paints its border into that same ring, and the pointer then lands on
+compositor paint instead of on Chrome's handle. **The edge being hard to see is the price of
+the edge being grabbable.** No border on this window, ever.
 
-**Wrong answer 3: "`Mod`+right-drag is the answer, take it or drop `prefer-no-csd`."** Both
-true and neither what was asked. The player had been draggable before, on raw Chrome with
-nothing of ours attached to it, and the standing instruction was to stop bolting fixes onto
-the window and let Chrome behave. **So the window rule was removed outright** — no
-`open-floating`, no `open-focused false`, no default position, no rule at all. That is both
-the change and the last untested variable: if the player still cannot be edge-dragged with
-nothing of ours touching it, `prefer-no-csd` is the only cause left standing.
+**Wrong answer 1: "the edge is just hard to see."** That was the border itself — a fix that
+was also the regression.
 
-**The actual answer, as far as it has been proven.** `prefer-no-csd` is set at the top of
-`config.kdl`, and it is global —
-`prefer_no_csd` is a field on niri's root config with no per-window-rule override, so the PiP
-cannot be exempted from it. It asks every client to skip its own decorations. Chrome honours
-it (`zxdg_decoration_manager_v1` is in the binary), and a client under server-side
-decorations draws no resize handles and no invisible resize margin. Meanwhile niri's
-server-side decoration is a border and a focus ring and nothing else: **niri has no
-edge-drag resize for any window.** So the pointer at the window edge has nothing under it,
-in Chrome or in the compositor. This is not a PiP quirk — no window on this machine can be
-edge-dragged.
+**Wrong answer 2: "the drag is Chrome's gesture, so the cursor is Chrome's to set, and we
+cannot help."** Built on this file's own claim that Chrome arrives through Xwayland, which
+made `_NET_WM_MOVERESIZE` the obvious mechanism. **Chrome is not on Xwayland.** Measured with
+a player open: `xwininfo -root -tree` on the xwayland-satellite display lists Steam's windows
+and not one Chrome window. Chrome 151 is a native Wayland client and simply sets no app-id on
+the player toplevel. `config.kdl` and `sticky-windows.py` both carried the Xwayland story and
+both are corrected. The claim was wrong; the conclusion drawn from it was wrong too.
 
-niri's two resize entry points, read out of 26.04's source, and what each is worth here:
+**Wrong answer 3: "`prefer-no-csd` is global, so no window here can be edge-dragged; use
+`Mod`+right-drag or drop the flag desktop-wide."** The reasoning: the flag asks clients to
+skip their own decorations, Chrome's binary contains `zxdg_decoration_manager_v1`, therefore
+Chrome takes server-side decorations and draws no handles. **The binary containing the
+protocol string does not mean Chrome requests SSD for this window, and the working baseline
+proves it does not.** `prefer-no-csd` was a red herring and is untouched.
 
-| Gesture | Owner | Zone | Available? |
-|---|---|---|---|
-| `Mod`+right-drag | niri, `input/mod.rs` | the outer **third** of the window | **yes**, this is the one |
-| client-initiated edge drag | client, via `handlers/xdg_shell.rs` `resize_request` | the client's own inset | no — `prefer-no-csd` stops the client from ever drawing one |
+**Wrong answer 4, the most expensive: deleting the rule.** Following "let Chrome work
+naturally", the whole rule went — no `open-floating`, no `open-focused false`, no position.
+That does not restore the drag, because the border was already gone by then, and it costs
+both other behaviours: without `open-floating` the player takes a full tile (936x1018 for a
+480x270 video), niri's own auto-float does not catch it (`window/mod.rs`
+`compute_open_floating` wants a parent toplevel or a fixed height, and the player is
+neither), and the daemon follows floating windows only, so it stops following too. Reverted.
 
-`Mod`+right-drag is therefore the pointer resize that certainly works, on the PiP and on
-everything else. The zone is a third of the window rather than a few pixels, and the cursor
-does change once the drag begins. What it costs: that path calls `activate_window` before
-`interactive_resize_begin`, so resizing the player by pointer focuses it.
+**The measurements that survive**, all worth keeping even though the diagnosis they served
+was wrong:
 
-**The Firefox measurement that makes this coherent.** `firefox-153.0.3`'s binary contains
-`zxdg_decoration_manager_v1` **zero** times: it could not do server-side decorations at all,
-so it ignored `prefer-no-csd` and always drew its own frame and its own resize handles.
-Chrome's binary does contain it. Every dated claim in this document about the player being
-edge-draggable was made against Firefox's player, on 2026-08-17, and does not transfer.
+| Measurement | Result |
+|---|---|
+| Chrome's transport | native Wayland; zero Chrome windows on the Xwayland display |
+| `firefox-153.0.3` and `zxdg_decoration_manager_v1` | **zero** occurrences — Firefox could never take SSD |
+| niri's pointer-resize entry points | `Mod`+right-drag (`input/mod.rs`, outer *third* of the window) and client-initiated (`handlers/xdg_shell.rs` `resize_request`) |
+| niri hover cursor | none, for any window; the cursor is named only once a grab begins |
+| player without `open-floating` | full tile, does not follow |
 
-**What the rule's removal costs, measured rather than guessed.** Without `open-floating` the
-player joins the scrolling layout and takes a full tile (936x1018 for a 480x270 video), and
-niri's own auto-float catches only windows with a parent toplevel or a fixed height
-(`window/mod.rs` `compute_open_floating`) — the player is neither. The daemon follows
-floating windows only, so a tiled player does not follow you either. `Mod+Shift+Space`
-restores both for that window, and `followTiled = true` would restore following for every
-match at open time.
+`Mod`+right-drag remains available as a second way to resize, from whichever outer third the
+press lands in. It focuses the window on the way (`activate_window` runs before
+`interactive_resize_begin`), which is why it is not the default answer for a player that is
+deliberately never focused.
 
 If edge-dragging survives none of this, the last lever is dropping `prefer-no-csd`: a
 whole-desktop change, every app drawing its own title bar, for one window's resize handles.

@@ -46,16 +46,14 @@ UI language, so switching either browser to another locale silently ends the mat
 player goes back to opening tiled and staying put. Nothing warns; check `niri msg --json
 windows` if the behaviour ever just stops.
 
-FLOATING IS THE SWITCH, in both directions. Only floating windows are followed, so
-Mod+Shift+Space turns the following on and off for a window, and this deliberately uses the
-session's own state rather than a sticky flag held in here, which would then need an IPC to
-toggle, a place to live, and a way to stay in sync.
+TO PARK A PLAYER WHERE IT IS, take it out of the floating layout (Mod+Shift+Space). Only
+floating windows are followed, so tiling one is the escape hatch and floating it again resumes the
+following. This deliberately uses the session's own state rather than a sticky flag held in
+here, which would then need an IPC to toggle, a place to live, and a way to stay in sync.
 
-Which direction that switch starts in changed on 2026-08-23. A config.kdl window rule used
-to open Chrome's player floating, so following was on by default and tiling it was the
-escape hatch; the rule was removed to leave the player unmanaged (config.kdl records why),
-and niri's auto-float does not catch it, so the player now opens TILED and following is off
-until you float it. Same one key either way.
+That cuts both ways, and it is why the config.kdl window rule and this daemon are a pair:
+delete the rule and the player opens tiled, so nothing follows until you float it by hand.
+Tried on 2026-08-23, reverted the same day.
 
 TWO GUARDS, both needed, both cheap:
 
@@ -189,11 +187,10 @@ class Sticky:
         self.niri = niri
         self.patterns = patterns
         self.park_outputs = park_outputs
-        # THE SWITCH. A window that is not floating is not followed, so Mod+Shift+Space turns
-        # the following on and off. That keeps the choice in the session's own state instead
-        # of in a flag this daemon would have to hold, publish and keep in sync. Since the
-        # config.kdl rule was removed (2026-08-23) the player opens tiled, so this now reads
-        # as opt-in rather than as an escape hatch; the mechanism is unchanged.
+        # THE ESCAPE HATCH. A window that is not floating is not followed, so tiling the
+        # player (Mod+Shift+Space) parks it where it is, and floating it again resumes the
+        # following. That keeps "leave this one here" in the session's own state instead of
+        # in a flag this daemon would have to hold, publish and keep in sync.
         self.require_floating = require_floating
         self.workspace_output: dict[int, str] = {}
         self.focused_workspace: int | None = None
