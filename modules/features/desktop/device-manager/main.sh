@@ -54,6 +54,8 @@ displays (the only writers). Three layers stack on the glass and each has its ow
                                         (DP-2 refuses while the connector sits at its
                                         no-EDID fallback, i.e. no dummy plug seated)
   device-manager stream-restart        restart sunshine
+  device-manager stream-gate <output>  wait for the output's real mode (sunshine prep
+                                        entry; non-zero refusal aborts the session)
   device-manager webui                 open sunshine's own configuration UI
 
 sound (wpctl; volume capped at 100, louder is a mixer decision):
@@ -111,6 +113,7 @@ case "${1:-}" in
   color-mode) shift; cmd_color_mode "$@" ;;
   stream-output) shift; cmd_stream_output "$@" ;;
   stream-restart) shift; cmd_stream_restart "$@" ;;
+  stream-gate) shift; cmd_stream_gate "$@" ;;
   webui) shift; cmd_webui "$@" ;;
   set-volume) shift; cmd_set_volume "$@" ;;
   set-mic-volume) shift; cmd_set_mic_volume "$@" ;;

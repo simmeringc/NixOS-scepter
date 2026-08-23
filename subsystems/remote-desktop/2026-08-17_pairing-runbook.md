@@ -179,12 +179,19 @@ the dongle swap 2026-08-21:
 output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
 capture = wlr
 ```
 
 `device-manager stream-output DP-2` writes the same two lines; the three copies of the
 resting coordinates (config.kdl, this prep, device-manager.sh) must move together.
+
+The `stream-gate` entry (added 2026-08-22) runs before either slide: on that day a
+Moonlight connect landed while rebuild switches were blinking the connectors, sunshine
+saw no DP-2 and fell back to the first Wayland monitor - DP-1, the parking output - and
+streamed it until restarted. The gate waits up to 10 s for DP-2 at its real mode and
+otherwise refuses the session, so the failure is a retryable connect error instead of a
+silently wrong monitor.
 
 `capture = wlr` pins the wlr-screencopy grabber. Without it Sunshine probes every capture
 backend at each startup, and the xdg-desktop-portal probe pops a "Share Screen" consent

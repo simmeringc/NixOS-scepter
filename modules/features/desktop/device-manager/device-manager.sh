@@ -1187,7 +1187,9 @@ cmd_stream_output() {
     # slot further left so the stream output can take the spot adjacent to DP-3, and
     # the undo returns both. Must match sunshine.conf and the config.kdl blocks (the
     # resting coordinates repeat in all three; the pairing runbook is the ledger).
-    prep='[{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
+    # The stream-gate entry runs before either slide: while DP-2 is mid-blink or at
+    # its fallback the session is refused, not pointed at the first monitor.
+    prep='[{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
   else
     prep='[]'
   fi
@@ -1212,6 +1214,27 @@ cmd_stream_output() {
   fi
   systemctl --user restart sunshine
   echo "device-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"
+}
+
+# Session-start gate, the first entry of the DP-2 prep list (cmd_stream_output writes
+# it). Sunshine picks its capture monitor at client-connect, and when the named output is
+# momentarily absent it falls back to the FIRST Wayland monitor - DP-1, the parking
+# output - and streams the hidden-desktop junkyard until restarted. Seen 2026-08-22: a
+# Moonlight connect landed mid-modeset while rebuild switches were blinking the
+# connectors, and the stale pick then lived inside the long-running process. Waiting out
+# the blink turns that into a slightly slower connect; a genuinely absent or
+# fallback-mode plug becomes a refused session, because a non-zero prep exit makes
+# sunshine abort the launch (the message lands in its journal). Reuses collect_outputs'
+# fallback flag so "real mode" stays defined in exactly one place.
+cmd_stream_gate() {
+  local name="${1:-}" i fb
+  [ -n "$name" ] || die "usage: device-manager stream-gate <output>"
+  for i in $(seq 1 20); do
+    fb="$(collect_outputs | jq -r --arg n "$name"       '.list[]? | select(.name == $n) | .fallback' 2>/dev/null || true)"
+    [ "$fb" = "false" ] && return 0
+    sleep 0.5
+  done
+  die "$name absent or at its no-EDID fallback after 10s; refusing the session so sunshine cannot fall back to the parking output (reseat the plug, or just reconnect if an output blink was in progress)"
 }
 
 cmd_stream_restart() {
