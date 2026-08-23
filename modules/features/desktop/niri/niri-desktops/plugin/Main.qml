@@ -558,6 +558,15 @@ Item {
     return wsName;
   }
 
+  // A lane's pill text, "index - name", with the bare index standing alone while the
+  // lane is unnamed (a lane has no default name the way a workspace has "Workspace").
+  // The overview delegate and the quit prompts both read this, so a notification names
+  // a lane in exactly the characters its pill is showing. Takes the RESOLVED display
+  // name, so callers holding a raw niri name pass it through laneDisplayName first.
+  function laneLabelText(idx, display) {
+    return display === "" ? String(idx) : String(idx) + " - " + display;
+  }
+
   // Names allocated in the current batch but not yet visible in the model.
   property var pendingNames: []
 
@@ -2959,9 +2968,13 @@ Item {
     }
   }
 
-  function quitNotify(summary, body, ms) {
-    Logger.i("NiriDesktops", "quit prompt: " + summary + " / " + body + " (" + ms + "ms)");
-    var cmd = ["notify-send", "-p", "-a", "Workspaces", "-t", String(ms), summary, body];
+  // app is the notification's source name, and the two chords do not share one:
+  // "Workspaces" for Mod+Alt+Q, "Lanes" for Hyper+Q (the word the lane-ceiling toast in
+  // newLaneScript already uses). It is the third place the card says which level you are
+  // about to close, after the summary's kind and the pill text it quotes.
+  function quitNotify(app, summary, body, ms) {
+    Logger.i("NiriDesktops", "quit prompt: " + app + ": " + summary + " / " + body + " (" + ms + "ms)");
+    var cmd = ["notify-send", "-p", "-a", app, "-t", String(ms), summary, body];
     if (quitNotifyId > 0)
       cmd.splice(1, 0, "-r", String(quitNotifyId));
     quitNotifyProc.command = cmd;
@@ -3009,12 +3022,15 @@ Item {
       closeDesktop(label, key);
       return;
     }
-    // Canonical reference: kind + number + name, so the prompt says exactly what a
-    // second press takes ("Workspace 2 (work)"). displayName alone drops the number
-    // once a workspace is named; the label IS the number you press to reach it.
-    const custom = customNameFor(deskSet(key), label);
-    quitNotify("Press again to quit",
-               defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : ""),
+    // The prompt names the KIND and then quotes the pill: "Close workspace: 2 - Work".
+    // Both halves are needed. The kind is what separates this chord from Hyper+Q one
+    // level down, and the two used to read identically ("Workspace N") whichever one
+    // you pressed. The pill text is the reference you can check against the bar without
+    // translating - displayName alone drops the number once a workspace is named, and
+    // the label IS the number you press to reach it.
+    quitNotify("Workspaces",
+               "Close workspace: " + deskLabelText(deskSet(key), label),
+               "Press again to quit",
                confirmCloseTimer.interval);
   }
 
@@ -3059,12 +3075,12 @@ Item {
       if (confirmedClose("lane", String(strip[i].id))) {
         closeLaneById(strip[i].id);
       } else {
-        // Canonical reference, the lane twin of closeCurrent's: kind + number + name.
-        // "Lane", niri's own user-facing word, and idx is the number you press
-        // (Mod+N) to reach it.
-        const nm = laneDisplayName(strip[i].name);
-        quitNotify("Press again to quit",
-                   "Workspace " + strip[i].idx + (nm !== "" ? " (" + nm + ")" : ""),
+        // The lane twin of closeCurrent's prompt: kind, then the lane's own pill text.
+        // "Lane" is the word this repo and the hotkey overlay use for a niri workspace,
+        // and idx is the number you press (Mod+N) to reach it.
+        quitNotify("Lanes",
+                   "Close lane: " + laneLabelText(strip[i].idx, laneDisplayName(strip[i].name)),
+                   "Press again to quit",
                    confirmCloseTimer.interval);
       }
       return;
@@ -3174,11 +3190,9 @@ Item {
         const wActive = wDs.active(m, wDs.labels(m));
         const n = root.desktopWindowIds(m, wq.key, wq.label, wq.label === wActive).length;
         if (n > 0 && n === root.closeWatchDeskLast) {
-          const custom = root.customNameFor(wDs, wq.label);
-          root.quitNotify("Close canceled",
-                          root.defaultDeskName + " " + wq.label
-                          + (custom !== "" ? " (" + custom + ")" : "")
-                          + " kept " + n + (n === 1 ? " window." : " windows."), 5000);
+          root.quitNotify("Workspaces",
+                          "Close canceled: " + root.deskLabelText(wDs, wq.label),
+                          "Workspace kept " + n + (n === 1 ? " window." : " windows."), 5000);
           root.pendingClose = "";
           root.closeWatchDeskLast = -1;
         } else {
@@ -3198,10 +3212,9 @@ Item {
             n2++;
         }
         if (lane !== null && n2 > 0 && n2 === root.closeWatchLaneLast) {
-          const nm = root.laneDisplayName(lane.name);
-          root.quitNotify("Close canceled",
-                          "Workspace " + lane.idx + (nm !== "" ? " (" + nm + ")" : "")
-                          + " kept " + n2 + (n2 === 1 ? " window." : " windows."), 5000);
+          root.quitNotify("Lanes",
+                          "Close canceled: " + root.laneLabelText(lane.idx, root.laneDisplayName(lane.name)),
+                          "Lane kept " + n2 + (n2 === 1 ? " window." : " windows."), 5000);
           root.pendingCloseLaneId = -1;
           root.closeWatchLaneLast = -1;
         } else {
@@ -4245,8 +4258,14 @@ Item {
   }
 
   function displayLabelFor(ds, desk) {
-    const custom = customNameFor(ds, desk.label);
-    return desk.label + " - " + (custom === "" ? defaultDeskName : custom);
+    return deskLabelText(ds, desk.label);
+  }
+
+  // The same text off a bare label, for callers that hold one without a desk object
+  // (the quit prompts, which carry a qualified label through the confirmation).
+  function deskLabelText(ds, label) {
+    const custom = customNameFor(ds, label);
+    return label + " - " + (custom === "" ? defaultDeskName : custom);
   }
 
   function renameDesktop(label, name, key) {
@@ -7506,7 +7525,7 @@ Item {
           // the pills never move when the selection does.
           readonly property real laneTopY: laneLabels.laneY0 + (index - root.laneActiveIdx) * laneLabels.laneStep
           readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
-          readonly property string labelText: modelData.display === "" ? String(modelData.idx) : String(modelData.idx) + " - " + modelData.display
+          readonly property string labelText: root.laneLabelText(modelData.idx, modelData.display)
 
           // Read off the volatile halves, never off modelData: see laneStrip.
           readonly property bool isActive: index === root.laneActiveIdx
