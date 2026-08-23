@@ -1938,6 +1938,18 @@ Item {
       return root.newLaneFor(window);
     }
 
+    // Background create for the manager's "+ New desktop": kind "" for empty,
+    // "window" to seed with a dropped window, "lane" to adopt a dropped workspace.
+    function createDesktop(kind: string, ref: string): string {
+      return root.createDesktop(kind, ref);
+    }
+
+    // Close every window on a named workspace, wherever it lives; on an already
+    // empty one, remove it. The manager's per-workspace close.
+    function closeWorkspace(name: string): string {
+      return root.closeWorkspace(name);
+    }
+
     function closeDesktop(desktop: string): void {
       if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
@@ -3423,6 +3435,250 @@ Item {
     cmds.push(["set-workspace-name", name, "--workspace", String(spare.idx)]);
     cmds.push(["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", name]);
     if (!runSerial(cmds))
+      return "busy";
+    return "ok";
+  }
+
+  // Create a desktop WITHOUT switching to it — the manager's "+ New desktop" row
+  // and its drop target. addDesktop switches because a keybind-created desktop that
+  // appears silently reads as a no-op; a manager creating one while organizing is
+  // the opposite case, so this names the spare as the anchor, parks it, optionally
+  // seeds it with a dropped window (anchor seed, converted at switch-in) or adopts
+  // a dropped workspace as its first lane, and leaves the session where it is.
+  function createDesktop(kindStr, refStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    const m = readModel();
+    if (m.real.length === 0)
+      return "refused: no session strip";
+    const spare = m.real[m.real.length - 1];
+    if (!isSpare(m.real, spare))
+      return "busy"; // niri mints the next spare within a pass; retry-now
+    const labels = allLabels(m);
+    var maxL = 0;
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l)).concat(cfg().dynamicDesktops || []);
+    for (var mi = 0; mi < pool.length; mi++) {
+      if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
+        maxL = parseInt(pool[mi], 10);
+    }
+    if (maxL >= 9)
+      return "refused: nine desktops is the ceiling (the digit chords stop at 9)";
+    const label = String(maxL + 1);
+    const anchor = anchorPrefix + label;
+
+    // Optional seed, validated before anything is named.
+    const kind = String(kindStr || "");
+    var seedWin = -1;
+    var seedWs = null;
+    var seedNewName = "";
+    var seedForeign = false;
+    if (kind === "window") {
+      seedWin = parseInt(refStr, 10);
+      if (isNaN(seedWin))
+        return "refused: bad window id";
+      if (sentCloseIds[seedWin])
+        return "refused: that window was asked to close";
+      var found = false;
+      const wins = CompositorService.windows;
+      for (var wi = 0; wi < wins.count; wi++) {
+        if (wins.get(wi).id === seedWin)
+          found = true;
+      }
+      if (!found)
+        return "refused: no such window";
+    } else if (kind === "lane") {
+      const ln = ipcText(String(refStr || ""));
+      if (ln === "")
+        return "refused: the workspace has no name yet";
+      if (anchorLabel(ln) !== null)
+        return "refused: that is a desktop anchor";
+      for (var si = 0; si < m.all.length; si++) {
+        if (m.all[si].name === ln)
+          seedWs = m.all[si];
+      }
+      if (seedWs === null)
+        return "refused: no such workspace";
+      pendingNames = [];
+      seedForeign = laneLabel(ln) === null;
+      // freshLaneName even though the label is newly minted: a stray lane of a
+      // recycled label stranded on some output would collide, and the scan is
+      // what notices.
+      seedNewName = seedForeign ? ln : freshLaneName(m, label);
+    }
+
+    var cmds = [];
+    // The spare is unnamed and only addressable by index, and an index resolves on
+    // the focused monitor — pin it when focus sits elsewhere (a no-op otherwise).
+    if (!m.focused || m.focused.output !== m.realName)
+      cmds.push(["focus-monitor", m.realName]);
+    cmds.push(["set-workspace-name", anchor, "--workspace", String(spare.idx)]);
+    if (m.parkExists)
+      cmds.push(["move-workspace-to-monitor", "--reference", anchor, parkOutput]);
+    if (kind === "window") {
+      cmds.push(["move-window-to-workspace", "--window-id", String(seedWin), "--focus", "false", anchor]);
+    } else if (kind === "lane") {
+      if (!seedForeign)
+        cmds.push(["set-workspace-name", seedNewName, "--workspace", seedWs.name]);
+      if (m.parkExists && seedWs.output !== parkOutput)
+        cmds.push(["move-workspace-to-monitor", "--reference", seedNewName, parkOutput]);
+    }
+
+    if (!runSerial(cmds))
+      return "busy";
+    delete removalTombstones[label];
+    var dyn = cfg().dynamicDesktops || [];
+    if (dyn.indexOf(label) === -1)
+      dyn.push(label);
+    persist("dynamicDesktops", dyn);
+    if (kind === "lane") {
+      if (seedNewName !== seedWs.name)
+        cullHoldoff = true;
+      var lo = cfg().laneOrder || ({});
+      // The adopted workspace's old membership, if any, lets go of it.
+      const oldLl = laneLabel(seedWs.name);
+      const foreignBefore = cfg().foreignMembers || ({});
+      const oldCur = oldLl !== null ? oldLl : (Object.prototype.hasOwnProperty.call(foreignBefore, seedWs.name) ? foreignBefore[seedWs.name] : null);
+      if (oldCur !== null && lo[oldCur] !== undefined) {
+        const oix = lo[oldCur].indexOf(seedWs.name);
+        if (oix !== -1)
+          lo[oldCur].splice(oix, 1);
+      }
+      lo[label] = [seedNewName];
+      persist("laneOrder", lo);
+      var fm = cfg().foreignMembers || ({});
+      if (seedForeign) {
+        fm[seedWs.name] = label;
+        persist("foreignMembers", fm);
+      }
+      var lf = cfg().lastFocused || ({});
+      if (oldCur !== null && lf[oldCur] === seedWs.name) {
+        delete lf[oldCur];
+        persist("lastFocused", lf);
+      }
+      var sc = cfg().scaffold || ({});
+      var scDirty = false;
+      if (Object.prototype.hasOwnProperty.call(sc, seedWs.name)) {
+        delete sc[seedWs.name];
+        delete scaffoldMissed[seedWs.name];
+        scDirty = true;
+      }
+      if (!seedWs.isOccupied && !seedForeign) {
+        sc[seedNewName] = true;
+        scDirty = true;
+      }
+      if (scDirty)
+        persist("scaffold", sc);
+    }
+    return "ok";
+  }
+
+  // Close every window on one NAMED workspace, wherever it lives — the manager's
+  // per-workspace close. One shot by design: each window is asked once per call
+  // (apps with unsaved state get to prompt), the map shows the count fall, and the
+  // emptied plugin-named lane evaporates through the ordinary culls. A workspace
+  // the user named keeps its name while empty — that is what naming means — and a
+  // second call on the empty survivor removes it explicitly. No cascade state, no
+  // watchdog: the keybind flows keep those; a window with the map open IS the
+  // progress display.
+  function closeWorkspace(nameStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    const name = ipcText(String(nameStr || ""));
+    if (name === "")
+      return "refused: the workspace has no name yet";
+    if (anchorLabel(name) !== null)
+      return "refused: that is a desktop anchor";
+    const m = readModel();
+    var ws = null;
+    for (var i = 0; i < m.all.length; i++) {
+      if (m.all[i].name === name)
+        ws = m.all[i];
+    }
+    if (ws === null)
+      return "refused: no such workspace";
+    var ids = [];
+    const wins = CompositorService.windows;
+    for (var w = 0; w < wins.count; w++) {
+      if (wins.get(w).workspaceId === ws.id)
+        ids.push(wins.get(w).id);
+    }
+    if (ids.length === 0) {
+      // Empty: closing it means removing it. The name goes whoever minted it (the
+      // deliberate-close rule the lane keybind established); membership and marks
+      // go with it, or the reconciler reads the leftovers as evidence.
+      var cmds2 = [];
+      if (ws.isActive && ws.output === m.realName) {
+        // Step off first, or the unname leaves niri holding a nameless active
+        // workspace it will not collect.
+        var stepped = false;
+        for (var s2 = 0; s2 < m.real.length; s2++) {
+          const cand = m.real[s2];
+          if (cand.id !== ws.id && cand.name !== "" && anchorLabel(cand.name) === null) {
+            cmds2.push(["focus-workspace", cand.name]);
+            stepped = true;
+            break;
+          }
+        }
+        if (!stepped) {
+          const spare2 = m.real[m.real.length - 1];
+          if (isSpare(m.real, spare2)) {
+            cmds2.push(["focus-monitor", m.realName]);
+            cmds2.push(["focus-workspace", String(spare2.idx)]);
+            stepped = true;
+          }
+        }
+        if (!stepped)
+          return "refused: nowhere to move focus";
+      }
+      cmds2.push(["unset-workspace-name", name]);
+      if (!runSerial(cmds2))
+        return "busy";
+      const ll = laneLabel(name);
+      const fm2 = cfg().foreignMembers || ({});
+      const cur = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(fm2, name) ? fm2[name] : null);
+      if (Object.prototype.hasOwnProperty.call(fm2, name)) {
+        delete fm2[name];
+        persist("foreignMembers", fm2);
+      }
+      var lo2 = cfg().laneOrder || ({});
+      if (cur !== null && lo2[cur] !== undefined) {
+        const ix2 = lo2[cur].indexOf(name);
+        if (ix2 !== -1) {
+          lo2[cur].splice(ix2, 1);
+          persist("laneOrder", lo2);
+        }
+      }
+      var lf2 = cfg().lastFocused || ({});
+      if (cur !== null && lf2[cur] === name) {
+        delete lf2[cur];
+        persist("lastFocused", lf2);
+      }
+      var sc2 = cfg().scaffold || ({});
+      if (Object.prototype.hasOwnProperty.call(sc2, name)) {
+        delete sc2[name];
+        delete scaffoldMissed[name];
+        persist("scaffold", sc2);
+      }
+      return "ok";
+    }
+    // Occupied: ask, once each. A scaffold mark would keep the emptied lane alive
+    // against the very close being asked for, so it goes first.
+    var sc3 = cfg().scaffold || ({});
+    if (Object.prototype.hasOwnProperty.call(sc3, name)) {
+      delete sc3[name];
+      delete scaffoldMissed[name];
+      persist("scaffold", sc3);
+    }
+    var cmds3 = [];
+    for (var c3 = 0; c3 < ids.length; c3++)
+      cmds3.push(["close-window", "--id", String(ids[c3])]);
+    if (!runSerial(cmds3))
       return "busy";
     return "ok";
   }
