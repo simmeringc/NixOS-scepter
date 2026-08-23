@@ -22,17 +22,6 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    # herdr, the agent-aware terminal multiplexer (dev/shell/herdr.nix). Not in nixpkgs,
-    # so the package comes from upstream's own flake. Pinned to a release tag, not a
-    # branch: the project moves fast and every bump rebuilds a Rust + Zig toolchain from
-    # source, so moving it is a deliberate act (bump the tag) rather than something a
-    # weekly `airlock pull` does. It is not in the Airlock trusted list either, so when it
-    # does move it serves the 30-day unknown-input quarantine.
-    herdr = {
-      url = "github:herdrdev/herdr/v0.8.2";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Encrypted secrets inside this (public) repo: sops + age. The backbone for the
     # backup layer's credentials (see modules/features/security/sops.nix and
     # subsystems/storage/2026-08-08_backup-encryption-plan.md). Landed ahead of disko, deliberately:

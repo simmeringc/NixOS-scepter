@@ -1,10 +1,22 @@
 # 2026-08-21_terminal-stack.md: the terminal column, and what survives what
 
-_Snapshot: 2026-08-21. Status: **BUILT AND COMMITTED, NOT SWITCHED.** herdr, its agent
-hooks and its config are in the flake and build clean; nothing here is live until a
-`nixos-rebuild switch`. The ghostty titlebar change is applied in the working tree and
-deliberately uncommitted (see Open). Subject: `dev/shell/ghostty.nix`, `dev/shell/herdr/`,
-`dev/shell/zsh.nix`, `dev/shell/shell-tools.nix`, `ai/claude/claude-code.nix`._
+_Snapshot: 2026-08-21. Status: **AMENDED 2026-08-23: HERDR REMOVED.** The multiplexer
+layer described below was built, switched live, and then removed from the flake on
+2026-08-23 (input, module directory, session hook, keybind comment); ghostty, zsh and the
+shell tools remain the live stack. The herdr design is kept below as the record of the
+option. Subject: `dev/shell/ghostty.nix`, `dev/shell/zsh.nix`,
+`dev/shell/shell-tools.nix`._
+
+## herdr is removed, and remains an option
+
+Removed during system setup by operator decision, consistent with the costs its own
+flake-input comment recorded: a fast-moving upstream where every version bump rebuilds a
+Rust + Zig toolchain from source, sitting outside the Airlock trusted list so each move
+served a 30-day quarantine. Removal touched four places: the flake input (pinned
+`v0.8.2`), `dev/shell/herdr/` (module + config), the session-start hook registration in
+the agent CLI's managed settings, and a keybind comment in niri's `config.kdl`. To bring
+it back, restore those from the removal commit's parent in git history and rebuild; the
+design rationale below still holds.
 
 ## Why this is one subsystem, and why it is called `terminal`
 
