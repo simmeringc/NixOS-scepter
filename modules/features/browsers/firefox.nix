@@ -72,6 +72,25 @@
             Status = "default";
           };
 
+          # TradingView's web alerts may post desktop notifications without asking again.
+          #
+          # Firefox's transport was never the problem: its nixpkgs wrapper carries
+          # libnotify, so alerts.useSystemBackend (true on Linux by default) reaches
+          # Noctalia the moment a site is allowed to speak. What was missing was consent.
+          # permissions.sqlite held no desktop-notification row for any origin at all --
+          # not an Allow, not a Block -- so the browser had simply never been granted the
+          # permission and had never delivered a single notification.
+          #
+          # Allow, not BlockNewRequests: this pre-seeds one origin and leaves every other
+          # site on the normal prompt, which is the behaviour worth keeping. The origin is
+          # the scheme-and-host form the permission manager stores, and www is part of it
+          # (https://tradingview.com would be a different origin and would not match the
+          # chart tabs, which all load under www).
+          #
+          # Only the web app is covered here. The desktop app is a separate delivery path
+          # with its own fault; see trading/tradingview.nix.
+          policies.Permissions.Notifications.Allow = [ "https://www.tradingview.com" ];
+
           # Downloads land in ~/inbox, the same tray yt-dlp writes to (media/yt-dlp.nix),
           # instead of ~/Downloads. ${home} is expanded by the policy engine, not by Nix.
           #
