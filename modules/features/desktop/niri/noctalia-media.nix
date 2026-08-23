@@ -9,8 +9,8 @@
 # (hideMode "hidden"), which is why a browser tab parked on a paused video keeps it on the
 # bar.
 #
-# It shipped on the LEFT, beside the workspaces, where a title that changes with every track
-# shoves the workspace pills sideways. The right cluster is where the status widgets live and
+# It shipped on the LEFT, beside the lanes, where a title that changes with every track
+# shoves the lane pills sideways. The right cluster is where the status widgets live and
 # where a variable-width one costs nothing, so it goes:
 #
 #   privacy dot | media | tray | backup status | airlock | ...

@@ -7,7 +7,7 @@
 # middle of the next screen instead of at its left edge.
 #
 # The patch threads an explicit column index through the cross-output move
-# (move_column_to_output_at -> add_column_at_by_idx -> Monitor/Workspace::add_column_at
+# (move_column_to_output_at -> add_column_at_by_idx -> Monitor/Lane::add_column_at
 # -> ScrollingSpace::add_column, whose idx is clamped so usize::MAX means append):
 #
 #   moving RIGHT -> the column enters the next monitor at its FIRST slot, pushing the

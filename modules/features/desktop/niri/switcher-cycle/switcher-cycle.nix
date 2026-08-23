@@ -6,7 +6,7 @@
 #    Nothing sets cycleSession any more; the machinery is inert inside the build.
 # 2. Folds the stock WindowsProvider's ">win" command under
 #    appLauncher.enableWindowsSearch, so with that flag off the plugin's park-aware
-#    provider owns ">win" (the stock list leaks hidden-desktop windows and focusing
+#    provider owns ">win" (the stock list leaks hidden-workspace windows and focusing
 #    them lands on the invisible parking output). STILL LOAD-BEARING for the static
 #    window menus (Mod+Alt+Space / Mod+Ctrl+Space).
 #

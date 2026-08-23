@@ -50,6 +50,9 @@ prose sweep:
 - patch bodies (editing one forces a noctalia rebuild)
 - the wslayout tree's own strings (mid-rework in a parallel session when this
   pass ran - sweep it when that lands)
+- the niri-control Claude skill (`modules/features/ai/claude/skills/niri-control/`):
+  its prose speaks niri's own IPC vocabulary and its trigger phrases are what a
+  user says aloud - resweep deliberately, not mechanically, when revisited
 - DE-sense "desktop" (desktop environment, remote desktop, desktop
   notifications, .desktop files) and foreign-OS vocabulary in comparison prose
   (Windows' "virtual desktops")

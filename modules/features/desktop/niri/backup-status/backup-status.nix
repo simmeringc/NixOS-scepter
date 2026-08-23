@@ -12,7 +12,7 @@
 # iterate on, so per-FILE out-of-store symlinks into a real plugin dir (Noctalia must
 # be able to write settings.json beside them), edits live on the next
 # shell restart. Enable + bar PRESENCE via the same jq-merge login oneshot as the
-# cheatsheet and desktops plugins: idempotent, atomic, merge-only. This module pins
+# cheatsheet and workspaces plugins: idempotent, atomic, merge-only. This module pins
 # no position: the widget belongs to
 # the QML apps group (noctalia-apps-group/), whose oneshot lifts it into the group run
 # and whose state file records where a drag left it. Here it is only ensured to exist
@@ -110,7 +110,7 @@
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/backup-status/plugin/BarWidget.qml";
 
         # Login oneshot bound to noctalia-shell (same shape as the cheatsheet and
-        # desktops oneshots): runs once the shell is up, re-runs on shell restart.
+        # workspaces oneshots): runs once the shell is up, re-runs on shell restart.
         systemd.user.services.noctalia-backup-status = {
           Unit = {
             Description = "Enable and place the Noctalia backup-status widget (niri session)";

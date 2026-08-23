@@ -1,16 +1,16 @@
-# Sending a window to another workspace: it leaves, you stay, and a notification says
+# Sending a window to another lane: it leaves, you stay, and a notification says
 # where it went.
 #
 # niri's own `move-column-to-workspace` takes the focus with the column, which is the
-# opposite of what this desktop does one level up: the desktops plugin's Mod+Alt+Shift+N
-# sends a window to another desktop with `--focus false`, so the window vanishes and you
+# opposite of what this workspace does one level up: the workspaces plugin's Mod+Alt+Shift+N
+# sends a window to another workspace with `--focus false`, so the window vanishes and you
 # keep working where you were. The numbered lane binds (Mod+Shift+1-9 and Mod+Shift+0 for
 # the tenth) now do the same thing, by preference: sending something away and being taken
 # away with it are two different requests, and only one of them was asked for.
 #
 # Mod+Shift+Page_Up/Down are NOT on this script and stay niri's plain
 # move-column-to-workspace-up/down. Those binds mean "take this with me to the next
-# workspace", so following IS the request, and arriving is its own confirmation.
+# lane", so following IS the request, and arriving is its own confirmation.
 #
 # `focus=false` alone would be a one-word edit per bind in config.kdl and no script at
 # all. The script exists for the second half. A window that vanishes silently is
@@ -19,20 +19,20 @@
 # step announces itself") -- so the bind spawns this, and this moves the column and then
 # says what moved and where it landed.
 #
-# Why a script when the desktop send is a plugin verb: the move must not depend on
+# Why a script when the workspace send is a plugin verb: the move must not depend on
 # Noctalia being alive. A wedged shell is a thing that happens here, and basic window
 # management surviving it is worth more than one implementation. The move therefore runs
 # before anything that can fail, and a notify-send that goes nowhere costs the message,
 # never the move.
 #
 # The destination is read back from the compositor AFTER the move rather than predicted
-# from the argument. niri creates a workspace that does not exist yet, `-up`/`-down` walk
-# a stack whose ends behave differently, and a send to the workspace you are already on
+# from the argument. niri creates a lane that does not exist yet, `-up`/`-down` walk
+# a stack whose ends behave differently, and a send to the lane you are already on
 # is a no-op. Asking where the window actually is answers all three at once, and the
 # no-op is how the notification knows to stay silent instead of announcing a move that
 # never happened.
 #
-# No `-p`/`-r` id juggling, unlike the quit prompts in the desktops plugin: those re-arm
+# No `-p`/`-r` id juggling, unlike the quit prompts in the workspaces plugin: those re-arm
 # ONE prompt, whereas two sends are two facts with two destinations and stacking them is
 # honest. It also keeps the stale-id trap (a replace id outliving its notification is
 # dropped by the server, silently) out of a script that would have to persist the id
@@ -62,9 +62,9 @@
             exit 2
           fi
 
-          # Ten workspaces per strip is the ceiling, because ten is what the digit row
+          # Ten lanes per strip is the ceiling, because ten is what the digit row
           # reaches (Mod+1-9 and Mod+0): a lane no key can address is the same trap the
-          # desktops plugin's own ceiling exists to prevent. niri would happily mint an
+          # workspaces plugin's own ceiling exists to prevent. niri would happily mint an
           # eleventh on demand, so the refusal has to live at every door - this one, the
           # plugin's Hyper+N, and the manager's new-lane drop. The compositor's own
           # trailing spare is not a lane until something lands on it, which is why
@@ -102,8 +102,8 @@
             *) niri msg action move-column-to-workspace --focus false -- "$1" ;;
           esac
 
-          # Where it landed. A window still on the workspace it started on means niri
-          # declined the move (same workspace, or a reference it would not honor), and
+          # Where it landed. A window still on the lane it started on means niri
+          # declined the move (same lane, or a reference it would not honor), and
           # announcing that would be announcing nothing.
           wins=$(niri msg -j windows 2>/dev/null || echo '[]')
           to=$(printf '%s' "$wins" \
@@ -128,7 +128,7 @@
             "" | 0) count=1 ;;
           esac
 
-          # "Workspace 3 (Docs)", the same shape the desktops plugin's prompts use. A
+          # "Lane 3 (Docs)", the same shape the workspaces plugin's prompts use. A
           # `desk:` name is that plugin's own plumbing rather than something you typed, so
           # it prints as a bare index -- the rule laneDisplayName applies in the QML.
           dest=$(niri msg -j workspaces 2>/dev/null | jq -r --argjson id "$to" '

@@ -35,7 +35,7 @@
       # in the noctalia-shell package (Assets/ColorScheme/); add one here if a release adds it.
       # Catppuccin-Blue and Gunmetal are custom schemes this repo ships (noctalia-colorschemes.nix):
       # Catppuccin-Blue is Mocha with a blue accent to match the GTK theme; Gunmetal is a
-      # transparent-gunmetal theme with a goldenrod active workspace and white inactive ones.
+      # transparent-gunmetal theme with a goldenrod active lane and white inactive ones.
       options.my.desktop.niri.colorScheme = lib.mkOption {
         type = lib.types.enum [
           "Ayu"
@@ -55,9 +55,9 @@
         description = "Noctalia color scheme, applied over IPC on each niri login. Predefined names ship in the package; Catppuccin-Blue and Gunmetal are shipped by this repo (noctalia-colorschemes.nix).";
       };
 
-      # The parking output for hidden desktops: an unused connector on the RTX 5080,
+      # The parking output for hidden workspaces: an unused connector on the RTX 5080,
       # forced connected from the kernel cmdline (niri-desktops.nix) so the niri-desktops
-      # plugin has a second output to park inactive desktops' workspaces on. Source of
+      # plugin has a second output to park inactive workspaces' lanes on. Source of
       # truth for every nix-side consumer (kernelParams, sticky-windows, srgb-clamp).
       # Files that cannot read nix carry the literal name and a pointer here; keep them
       # in step when changing this: config.kdl (output block), niri-desktops plugin QML

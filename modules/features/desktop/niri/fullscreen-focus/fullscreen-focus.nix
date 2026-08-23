@@ -1,4 +1,4 @@
-# Fullscreen focus: while a fullscreen window is focused, the desktop gets out of its way.
+# Fullscreen focus: while a fullscreen window is focused, the workspace gets out of its way.
 # Its keybinds stop firing, dictation stops listening for a key the app needs, and the app
 # goes silent the moment you look at something else. Leaving is always deliberate.
 #
@@ -31,7 +31,7 @@
 #     protects the layer below, where Alt+arrow keeps editing text the mac way in a game's
 #     own chat box.
 #
-# There is no "fullscreen mode" flag to get out of sync: the desktop's own state (which
+# There is no "fullscreen mode" flag to get out of sync: the workspace's own state (which
 # window is in front, is it fullscreen, is the overview open) IS the state, so any number of
 # fullscreen windows needs no special casing. In front is not the same as holding the
 # keyboard, which is what fullscreen-focus.py's effective_focus exists to sort out.
@@ -302,7 +302,7 @@
               "voxtype.service"
             ];
             # NEVER GIVE UP RESTARTING. systemd's default is to stop trying after 5 failures
-            # in 10s, and every second this is not running is a second the desktop's binds
+            # in 10s, and every second this is not running is a second the workspace's binds
             # are live under a fullscreen game, silently and for the rest of the session.
             # A daemon whose whole job is to keep the keys away from a game is one that has
             # to come back every time; the failure it is protecting against is precisely a
@@ -313,7 +313,7 @@
           Service = {
             ExecStart = "${fullscreenFocus}/bin/fullscreen-focus ${args}";
             Restart = "on-failure";
-            # The gap here is UNSEALED TIME: exiting restores the desktop config (see
+            # The gap here is UNSEALED TIME: exiting restores the workspace config (see
             # ExecStopPost) so a crash cannot lock the session, and the replacement reseals
             # about a second after it starts. 3s was long enough to notice mid-game.
             RestartSec = 1;

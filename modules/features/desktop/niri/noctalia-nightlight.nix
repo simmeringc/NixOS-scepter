@@ -37,7 +37,7 @@
 # i.e. the schedule is pinned so it is always in the night phase. So enabled + forced +
 # nightTemp yields a steady temperature, time- and location-independent. dayTemp is
 # irrelevant in forced mode. The 3144K GNOME Night Light in desktop/gnome/gnome-dconf.nix
-# is the same number for the other desktop; change both together.
+# is the same number for the other workspace; change both together.
 #
 # There is no IPC verb to SET the temperature (the nightLight IPC target only exposes
 # `toggle()`), so the reproducible path is a jq MERGE into Noctalia's app-managed

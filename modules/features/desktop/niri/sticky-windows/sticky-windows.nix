@@ -1,7 +1,7 @@
-# Sticky windows for niri: a matched window stays on the workspace you are looking at.
+# Sticky windows for niri: a matched window stays on the lane you are looking at.
 #
 # The want is the macOS picture-in-picture behaviour, where the video floats above the
-# desktop on every Space instead of on the one that spawned it. Both browsers here already
+# workspace on every Space instead of on the one that spawned it. Both browsers here already
 # give the window (config.kdl floats it by title, and the title is the ONLY thing Chrome's
 # player can be matched on: measured, it has no app-id at all); niri 26.04 gives no way to
 # keep it with you, because it has no sticky/pinned window at all. Upstream is designing one
@@ -17,7 +17,7 @@
 # Unlike fullscreen-focus/ next door this needs no wrapper: it talks to niri's socket
 # directly with the standard library and shells out to nothing, so there is no PATH to
 # pin. It has to use the socket rather than `niri msg` because only the socket can name a
-# workspace by ID; see the daemon's docstring for why an index would be actively wrong on
+# lane by ID; see the daemon's docstring for why an index would be actively wrong on
 # this host.
 #
 # Cross-layer: options are nixos-class so the host declares them in one
@@ -138,7 +138,7 @@
       };
 
       # The submodule accepts an entry with neither half set, which would match every
-      # window on the desktop and drag the lot around. Caught here rather than at runtime.
+      # window on the workspace and drag the lot around. Caught here rather than at runtime.
       config.assertions = lib.mkIf config.my.desktop.niri.stickyWindows.enable (
         map (m: {
           assertion = m.app_id != null || m.title != null;
@@ -207,7 +207,7 @@
         (lib.mkIf (onNiri && (cfg.enable or false)) {
           systemd.user.services.sticky-windows = {
             Unit = {
-              Description = "Keep matched windows on the focused niri workspace";
+              Description = "Keep matched windows on the focused lane";
               PartOf = [ "graphical-session.target" ];
               # Listed explicitly for the same reason as fullscreen-focus.service: without
               # it systemd infers the reverse ordering and creates a cycle that drops the

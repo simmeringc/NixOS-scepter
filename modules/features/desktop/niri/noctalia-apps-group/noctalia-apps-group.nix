@@ -4,7 +4,7 @@
 # NixOS Manager, Workspace Layout, backup status, colorpicker — sit as one contiguous
 # run in the bar's right cluster, the way the tray groups Steam and Bitwarden: these
 # are real programs running in the background, and the group is the one place a hand
-# goes for them. Excluded on purpose: the desktops widget (left side of the cluster,
+# goes for them. Excluded on purpose: the workspaces widget (left side of the cluster,
 # a different job) and the privacy dot (pinned leftmost by its own module).
 #
 # ORDER IS AUTHORED BY DRAGGING, POSITION AND MEMBERSHIP BY THIS FILE.

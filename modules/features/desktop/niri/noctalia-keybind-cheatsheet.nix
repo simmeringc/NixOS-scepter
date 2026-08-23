@@ -80,7 +80,7 @@
       # paints the Ctrl pill with Color.mSecondary and its label with keyLabelColor
       # (#FFFFFF), and never checks the two against each other. noctalia-colorschemes.nix
       # sets Gunmetal's mSecondary to pure white deliberately, because that is what makes
-      # the workspace pills read right, so white pill met white label and every Hyper chord
+      # the lane pills read right, so white pill met white label and every Hyper chord
       # in the sheet showed a blank gap where Ctrl belongs.
       #
       # The patch computes the fallback from luminance rather than pinning a color, and

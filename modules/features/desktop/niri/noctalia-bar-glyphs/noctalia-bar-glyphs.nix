@@ -1,7 +1,7 @@
 # Bar glyphs back at their pre-compact size (patches noctalia-shell).
 #
 # noctalia-bar-density.nix took the bar to compact (capsules 25 -> 21) so every
-# capsule matches the workspace pills; the stock glyphs are sized as ratios of
+# capsule matches the lane pills; the stock glyphs are sized as ratios of
 # capsuleHeight and shrank with it, while the custom sc- plugin icons are a fixed
 # 13pt and did not. The patch beside this file rescales the two stock ratios by
 # 25/21 (0.48 -> 0.62 for pill/circle icons, 0.65 -> 0.80 for tray app icons), so

@@ -133,7 +133,7 @@
       # save-not-copy behavior as Caps+2.
       #
       # "Whole screen" is the FOCUSED OUTPUT, asked of niri, never bare `grim -`: with no
-      # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (desktops
+      # -g grim composites the entire layout, and this layout parks DP-1/DP-2 (workspaces
       # parking, Sunshine) at 20000+. The resulting ~22000x22500 canvas made grim
       # segfault outright (exit 139), which presents as Caps+4 doing
       # nothing. niri is deliberately not in runtimeInputs: the script only runs inside
@@ -175,7 +175,7 @@
       # Caps+4: pick a window with the mouse, capture exactly it, open the editor (the
       # CleanShot X click-a-window capture).
       #
-      # The pick is a slurp overlay with one box per window on the focused workspace:
+      # The pick is a slurp overlay with one box per window on the focused lane:
       # the screen dims and the hovered window highlights, which is the shadow overlay a
       # bare `niri msg pick-window` (crosshair only, no pick UI) cannot offer. The boxes
       # come from tile_pos_in_workspace_view in niri's IPC, which stock niri fills for
@@ -213,9 +213,9 @@
         text = ''
           mkdir -p "${shotDir}"
 
-          # One box per window on the focused workspace, in global logical coordinates
+          # One box per window on the focused lane, in global logical coordinates
           # (slurp and grim share that space): output position + tile position in the
-          # workspace view. Windows with null geometry are skipped; if that empties the
+          # lane view. Windows with null geometry are skipped; if that empties the
           # list, the fallback below takes over.
           ws=$(niri msg --json workspaces | jq -c '[.[] | select(.is_focused)][0]')
           wsid=$(printf '%s' "$ws" | jq -r '.id')
@@ -273,7 +273,7 @@
       # Caps+6: screen-recording toggle. First press starts, second stops. gpu-screen-recorder uses
       # NVENC on the NVIDIA GPU and the xdg-desktop-portal screencast source (-w portal), the
       # universal Wayland path; -restore-portal-session yes reuses the picker choice so it only
-      # prompts once. -a default_output records desktop audio. setsid -f fully detaches it so it
+      # prompts once. -a default_output records workspace audio. setsid -f fully detaches it so it
       # survives this script exiting; stopping with SIGINT flushes and finalizes the mp4.
       # pkill/pgrep match the full command line (-f) because the process name is truncated to 15
       # chars in /proc comm.

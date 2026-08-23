@@ -1,11 +1,11 @@
-# In-place rename for the workspace pills (lanes): patches Noctalia's stock Workspace
+# In-place rename for the lane pills (lanes): patches Noctalia's stock Lane
 # bar widget so right-clicking a pill turns it into a text field reading
-# "<index> - <name>", no menu in between - the same gesture as right-clicking a desktop
+# "<index> - <name>", no menu in between - the same gesture as right-clicking a workspace
 # pill in the plugin's overview strip. The widget only
 # paints; it calls startLaneRename on the niri-desktops plugin instance and mirrors
 # that plugin's exclusive-grab capture editor. Everything real lives there: validation
-# (workspace NAMES are that plugin's key space, so a raw `niri msg` rename of a desk:*
-# shape would corrupt desktop membership and park the lane on the invisible output),
+# (lane NAMES are that plugin's key space, so a raw `niri msg` rename of a desk:*
+# shape would corrupt workspace membership and park the lane on the invisible output),
 # bookkeeping migration (foreignMembers, lastFocused, laneOrder), and the display name
 # the pill draws. See the "lane rename" section in niri-desktops/plugin/Main.qml.
 #

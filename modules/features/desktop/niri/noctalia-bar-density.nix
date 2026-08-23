@@ -1,22 +1,22 @@
 # One capsule height across the whole bar.
 #
-# The workspace pills are the bar's foundational size: every capsule — the desktop
+# The lane pills are the bar's foundational size: every capsule — the workspace
 # pill, the QML apps group, the tray, the stock circles, the clock — matches them.
 # Two settings produce that, no patch:
 #
 # - bar.density = "compact": bar 25 logical, every capsuleHeight-derived element 21.
-#   Chosen because it lands within 2px of the workspace pills' size (19), which is
+#   Chosen because it lands within 2px of the lane pills' size (19), which is
 #   the size that read right; everything else came DOWN to meet them.
-# - The Workspace widget's pillSize = 1.0: pills exactly equal to the icon capsules,
+# - The Lane widget's pillSize = 1.0: pills exactly equal to the icon capsules,
 #   one capsule height across the whole bar. 0.9 (pills 2px lighter) had a run first
 #   and was overturned by request 2026-08-19: with labeled capsule-toned pills the
 #   2px step read as a size mismatch rather than a proportion.
 # - capsuleOpacity 1.0 (stock 0.6): fully opaque, by request. Translucent capsules
 #   let the wallpaper tint each capsule differently — the same defect that forced
-#   the workspace pills off low-alpha fills. The glyph half of the original weight
+#   the lane pills off low-alpha fills. The glyph half of the original weight
 #   fix is noctalia-bar-glyphs/, a patch, hence a separate module.
 # - fontScale stays 1.0 (untouched): 0.84 was tried 2026-08-20 to pull the clock and
-#   monitor text down onto the workspace pills' 16px band, and reverted the same
+#   monitor text down onto the lane pills' 16px band, and reverted the same
 #   hour - the whole bar read "way small". The right-cluster text keeps its stock
 #   size; the icon weight fix lives in noctalia-bar-glyphs and the plugin widgets.
 #
@@ -28,8 +28,8 @@
 #
 # Same jq-merge contract as the dock, clock, and bar-order: wait
 # for Noctalia to create the file, exit early when already correct, write through a
-# temp file for atomicity, give up quietly if it never appears. The Workspace
-# entry's OTHER settings are carried across untouched; a bar without a Workspace
+# temp file for atomicity, give up quietly if it never appears. The Lane
+# entry's OTHER settings are carried across untouched; a bar without a Lane
 # widget passes vacuously (presence is not this module's job). The repo wins on
 # every login: change density here, not in Noctalia's Bar settings.
 #

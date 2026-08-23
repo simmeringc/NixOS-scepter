@@ -1,7 +1,7 @@
 # Park a column against the edge of the output it is entering or leaving (patches niri).
 #
 # Departure: niri's ScrollingSpace::move_left/move_right only swap with a neighbouring column,
-# so on a workspace whose strip is narrower than the output they return false at once and
+# so on a lane whose strip is narrower than the output they return false at once and
 # MoveColumnLeft/RightOrToMonitorLeft/Right falls through to the next monitor. A lone
 # half-width column on DP-2 therefore cannot be moved into the empty half beside it: the window
 # jumps to the LG while half of DP-2 stays unreachable, even though opening a second window
@@ -16,7 +16,7 @@
 # directional-monitor-slot-in.patch fixes on the ordering axis, on the view axis.
 #
 # Parking is view state, not layout state: the column keeps its index, so anything that refits
-# the view (opening a window on that workspace, for one) undoes it. Centering modes, fullscreen
+# the view (opening a window on that lane, for one) undoes it. Centering modes, fullscreen
 # and maximized columns, and columns at least as wide as the view are skipped -- they have no
 # leftover space, or they position the column themselves. On a strip of several columns that is
 # still narrower than the view, parking the end column scrolls the whole strip, because in a

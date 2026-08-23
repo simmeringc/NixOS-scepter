@@ -69,10 +69,10 @@
       park = osConfig.my.desktop.niri.parkingOutput or "DP-1";
 
       # Waits for niri's IPC and at least one physical output, then off/on-cycles each
-      # output EXCEPT the desktops parking output. That exclusion is load-bearing twice
+      # output EXCEPT the workspaces parking output. That exclusion is load-bearing twice
       # over: the parked output has no viewer whose scanout needs arming, and cycling an
-      # output off makes niri evacuate its workspaces, which would dump every hidden
-      # desktop onto the real display at login.
+      # output off makes niri evacuate its lanes, which would dump every hidden
+      # workspace onto the real display at login.
       # The socket fallback glob covers launches outside a niri-spawned environment
       # (e.g. a manual re-run over SSH). Gives up quietly after 60s so a weird
       # session never fails the login.

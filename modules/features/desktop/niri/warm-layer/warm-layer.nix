@@ -1,4 +1,4 @@
-# The warm layer: the evening white this desktop actually runs at, held on the output
+# The warm layer: the evening white this workspace actually runs at, held on the output
 # gamma ramps above the calibrated base. Derivation and every measured constant live in
 # subsystems/color-management/2026-08-21_lived-white-match.md; this module is that
 # document's rebuild list - package the holder, ship the toggle - made real.

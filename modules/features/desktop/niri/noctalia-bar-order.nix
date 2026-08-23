@@ -24,7 +24,7 @@
 # Only this TAIL is declared. Nothing to the left of Airlock is named here, which is what
 # lets this coexist with the widget modules that place themselves and would otherwise fight
 # a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the backup
-# status and desktops widgets (desktop/niri/), the media widget (noctalia-media.nix) and the
+# status and workspaces widgets (workspace/niri/), the media widget (noctalia-media.nix) and the
 # tray (noctalia-tray.nix). None of them is in the run below.
 #
 # "Not named here" is not the same as "left alone", and it is worth being exact about which.
@@ -58,7 +58,7 @@
 #
 # The repo wins on every login: change the order here, not by dragging widgets in
 # Noctalia's Bar settings, because a UI edit is reasserted at the next login. Gated on the
-# niri desktop; the osConfig read uses an `or` default for the standalone Home Manager
+# niri workspace; the osConfig read uses an `or` default for the standalone Home Manager
 # path.
 {
   flake.modules.homeManager.niri =

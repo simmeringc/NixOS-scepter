@@ -1,5 +1,5 @@
 # Pin the Noctalia bar clock's display format. Noctalia's Clock widget defaults to
-# "HH:mm ddd, MMM dd" (BarWidgetRegistry.qml); this desktop wants a 12-hour clock with
+# "HH:mm ddd, MMM dd" (BarWidgetRegistry.qml); this workspace wants a 12-hour clock with
 # seconds and the weekday first, on both bar orientations.
 #
 # The format lives in the widget's own settings object inside settings.json

@@ -1,18 +1,18 @@
-# Desktops for niri: macOS-Spaces-style isolated groups of workspace lanes, shipped as a
+# Workspaces for niri: macOS-Spaces-style isolated groups of lane lanes, shipped as a
 # first-party Noctalia plugin (plugin/ beside this file).
 #
-# Desktops are RUNTIME state, marked by "desk:<label>" anchor workspaces and held in the
-# plugin's settings. Every niri start rebuilds the recorded desktops and their lanes EMPTY
+# Workspaces are RUNTIME state, marked by "desk:<label>" anchor lanes and held in the
+# plugin's settings. Every niri start rebuilds the recorded workspaces and their lanes EMPTY
 # (Main.qml, restoreForFreshSession): a restart cannot bring a window back, so the shape it
 # lived in is the recovery, and refilling it is yours. Never declare an anchor in
-# config.kdl: a declared workspace resurrects on every config reload, which makes removing
-# a desktop impossible.
+# config.kdl: a declared lane resurrects on every config reload, which makes removing
+# a workspace impossible.
 #
-# Hard isolation needs a second output, because niri's overview and workspace binds are
+# Hard isolation needs a second output, because niri's overview and lane binds are
 # strictly per-output. The parking output is an unused connector on the render GPU
 # (my.desktop.niri.parkingOutput) forced connected from the kernel cmdline below; it
 # scans out to nothing, config.kdl parks it outside the reachable layout, and inactive
-# desktops' lanes live there, so the real monitor only ever shows the active desktop.
+# workspaces' lanes live there, so the real monitor only ever shows the active workspace.
 #
 # plugin/ is an out-of-store symlink, so QML edits go live on the next
 # Noctalia restart. A login oneshot jq-merges the plugin ON in plugins.json.
@@ -30,7 +30,7 @@
       ...
     }:
     {
-      # The parking display for hidden desktops: an unused connector on the RTX 5080
+      # The parking display for hidden workspaces: an unused connector on the RTX 5080
       # forced connected at boot. A vkms virtual output cannot do this job with
       # rendering on the NVIDIA card (subsystems/window-management/2026-08-17_nvidia-primary-
       # render-plan.md): NVIDIA's EGL shares no buffer format with vkms's linear-only
@@ -132,7 +132,7 @@
 
           # 2. Disable the launcher's built-in global window rows in plain searches:
           # the plugin's desktop-scoped provider replaces them (handleSearch), and the
-          # built-in ones would duplicate results and leak hidden-desktop windows into
+          # built-in ones would duplicate results and leak hidden-workspace windows into
           # every search. The global list stays reachable via ">win".
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
@@ -150,7 +150,7 @@
           done
 
           # 3. Pin the desktop-name bar widget to left[0], the far-left start of the
-          # bar, just ahead of the Workspace pills that follow it. Same idempotent
+          # bar, just ahead of the Lane pills that follow it. Same idempotent
           # merge shape as the cheatsheet placement (noctalia-keybind-cheatsheet.nix).
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then

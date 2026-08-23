@@ -1,5 +1,5 @@
 # Keep Noctalia's dock off. Noctalia ships an auto-hide dock (bottom edge, reveals on
-# pointer hover) enabled by default; this desktop doesn't use it — the bar plus the
+# pointer hover) enabled by default; this workspace doesn't use it — the bar plus the
 # launcher cover app switching, and the reveal-on-hover pane at the bottom edge reads
 # as a surprise pop-up, not a feature. There is no IPC verb for the dock, so like the
 # night light (noctalia-nightlight.nix) the reproducible path is a jq MERGE into Noctalia's

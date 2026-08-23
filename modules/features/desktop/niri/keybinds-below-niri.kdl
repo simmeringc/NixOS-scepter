@@ -85,11 +85,11 @@ binds {
     // of them because niri can consider a window fullscreen while the app's own UI does
     // not. Everything here carries allow-inhibiting=false in that config, so an app that
     // grabs shortcuts still cannot take any of it. The volume keys survive too, unchanged
-    // from the desktop set.
+    // from the workspace set.
     //
-    // Hyper+D, not the desktop's plain Mod+D: sealed in, a bind one modifier away from a
+    // Hyper+D, not the workspace's plain Mod+D: sealed in, a bind one modifier away from a
     // movement key throws you out of the game when it fires by accident. Mod+D is
-    // deliberately unbound in the fullscreen config, so desktop muscle memory does
+    // deliberately unbound in the fullscreen config, so workspace muscle memory does
     // nothing and the chord passes through to the app.
     Mod+Shift+F          hotkey-overlay-title="Exit fullscreen. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+D hotkey-overlay-title="Overview [Hyper+D]. The exit of last resort" { spawn "true"; }
@@ -98,7 +98,7 @@ binds {
     // shows the fullscreen section without it reads as capture being dead in a game,
     // which is the case you most want it for. Same keys, same scripts, same behavior as
     // the Screenshots & Capture section above; each opens a surface that takes focus, so
-    // the desktop binds come back for as long as slurp or satty is up.
+    // the workspace binds come back for as long as slurp or satty is up.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+2 hotkey-overlay-title="Screenshot: region to editor [Hyper+2]. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+3 hotkey-overlay-title="OCR region to clipboard [Hyper+3]. Works while sealed in" { spawn "true"; }

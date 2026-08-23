@@ -1,7 +1,7 @@
 # Idle policy for the niri session: implements my.power.autoLock.minutes and the niri half
 # of my.power.preventIdle.enable. The GNOME and KDE halves live in
 # desktop/gnome/gnome-dconf.nix and desktop/kde/plasma-config.nix; niri itself has no idle
-# handling at all, so on this desktop the whole job belongs to Noctalia.
+# handling at all, so on this workspace the whole job belongs to Noctalia.
 #
 # Noctalia's IdleService (Services/Power/IdleService.qml) watches ext-idle-notify-v1 - which
 # niri implements - and runs three independent stages, each with its own timeout in SECONDS

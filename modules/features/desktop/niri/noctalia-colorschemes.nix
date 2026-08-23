@@ -8,7 +8,7 @@
 #
 # Catppuccin-Blue: Noctalia's bundled Catppuccin is Mocha (dark) with a mauve primary accent and
 # is not accent-configurable. To match the GTK theme (Catppuccin Mocha, blue accent, see
-# desktop/gtk.nix) we take Noctalia's OWN Catppuccin JSON at eval time and override only the
+# workspace/gtk.nix) we take Noctalia's OWN Catppuccin JSON at eval time and override only the
 # primary accent to Catppuccin blue, leaving every other color identical. Reading the bundled
 # file (rather than hardcoding the whole palette) means this tracks any upstream tweak to the base
 # scheme on the next rebuild; we only ever diverge on the one color we mean to.
@@ -16,10 +16,10 @@
 # Gunmetal: a self-contained dark palette (not derived from a bundled scheme) built around three
 # roles the bar reads directly. mSurface is gunmetal (the transparent bar/panel background; the
 # transparency is the bar's own backgroundOpacity, an app-managed setting, not a palette value).
-# mPrimary is goldenrod and mSecondary is white, which is what makes the workspace pills land
-# where we want them: the Workspace widget resolves its focused pill to `primary` and its
+# mPrimary is goldenrod and mSecondary is white, which is what makes the lane pills land
+# where we want them: the Lane widget resolves its focused pill to `primary` and its
 # occupied/empty pills to `secondary` (WorkspacePill.qml -> Color.resolveColorKey), so the ACTIVE
-# workspace is goldenrod and INACTIVE workspaces are white with no per-widget settings edits.
+# lane is goldenrod and INACTIVE lanes are white with no per-widget settings edits.
 # The trade-off: mPrimary is the shell-wide accent, so making it goldenrod also tints other
 # primary-tinted bits (indicators, unread badges, launcher highlight). That is the coherent
 # reading of a goldenrod-accented theme; scope it to only the pill by pointing the widget at a
@@ -51,8 +51,8 @@
         };
       };
 
-      # Gunmetal: transparent gunmetal surface, goldenrod primary (active workspace),
-      # white secondary (inactive workspaces). See the header for how the bar reads these.
+      # Gunmetal: transparent gunmetal surface, goldenrod primary (active lane),
+      # white secondary (inactive lanes). See the header for how the bar reads these.
       gunmetal = {
         dark = {
           mPrimary = "#daa520"; # goldenrod: active workspace + shell accent

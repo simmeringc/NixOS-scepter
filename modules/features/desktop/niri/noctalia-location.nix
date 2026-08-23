@@ -48,7 +48,7 @@
 # The rest of Noctalia's `location` settings block is unrelated preference state (calendar
 # layout, weather toggles) and stays app-managed.
 #
-# The value itself lives in my.desktop.location (desktop/location.nix), not here: the Mousam
+# The value itself lives in my.desktop.location (workspace/location.nix), not here: the Mousam
 # weather app reads the same option, so it is no longer Noctalia's to own.
 #
 # The repo wins on every login: set the city there, not in Noctalia's Settings > Region panel,

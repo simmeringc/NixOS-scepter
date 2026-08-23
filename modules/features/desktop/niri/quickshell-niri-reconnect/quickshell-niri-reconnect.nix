@@ -3,15 +3,15 @@
 # The C++ NiriIpc singleton in noctalia-qs (Noctalia's quickshell) dialed its event
 # socket exactly once, at construction. niri disconnects event-stream readers that fall
 # behind — a shell stalled under load is enough — and the disconnect handler only logged,
-# so one kick froze every compositor model (workspaces, windows, outputs, focus,
+# so one kick froze every compositor model (lanes, windows, outputs, focus,
 # overviewActive) at kick-time state for the rest of the session. Observed five times
-# 2026-08-18..19: a stuck bar highlight, a dead focus view, and workspace pills rendering
+# 2026-08-18..19: a stuck bar highlight, a dead focus view, and lane pills rendering
 # hours-old focus as wrong-but-plausible colours. Every mitigation before this one worked
 # around the freeze from QML (repeat guard, 10s polls, fresh one-shot queries); this is
 # the fix at the source: any arrival at UnconnectedState schedules a re-dial with capped
 # exponential backoff (500ms doubling to 5s, reset on success). No replay logic is
 # needed — the connect handler already re-subscribes EventStream, which niri opens with a
-# full state burst, and issues full output/workspace/window refreshes, so every reconnect
+# full state burst, and issues full output/lane/window refreshes, so every reconnect
 # is also a complete state heal. The same loop covers a shell that starts before niri's
 # socket accepts.
 #
