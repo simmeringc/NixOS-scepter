@@ -1,12 +1,12 @@
-// Bar widget: the active desktop's display name in a capsule, auto-placed just before
-// the Workspace pills (niri-desktops.nix pins it to bar.widgets.center[0]). Click
+// Bar widget: the active workspace's display name in a capsule, auto-placed just before
+// the Lane pills (niri-desktops.nix pins it to bar.widgets.center[0]). Click
 // toggles the niri overview (where the switcher strip lives), scroll wheel cycles
-// desktops, middle-click closes the desktop it names (the same cascade the overview
+// workspaces, middle-click closes the workspace it names (the same cascade the overview
 // strip pill's X runs), right-click renames IN PLACE: the pill turns into a text editor, exactly
 // like the overview strip pills. The bar surface takes no keyboard input, so this
 // field is a live mirror (text, caret, selection) of the hidden capture input in
 // Main.qml, which holds an exclusive keyboard grab while editing; Enter or clicking
-// anywhere else commits, Escape cancels. New desktops live on the Mod+Alt+N keybind.
+// anywhere else commits, Escape cancels. New workspaces live on the Mod+Alt+N keybind.
 import QtQuick
 import Quickshell
 import Quickshell.Niri
@@ -28,7 +28,7 @@ Rectangle {
   readonly property bool editing: main !== null && main.editOpen && main.editSource === "bar"
 
   visible: main !== null && (main.desktops || []).length > 0
-  // Hugs what you type, the same as the workspace pills. Two traps here: a hardcoded
+  // Hugs what you type, the same as the lane pills. Two traps here: a hardcoded
   // width floor snaps the capsule to a fixed width the moment an edit starts, and
   // flooring on nameLabel.implicitWidth measures the OLD name while editing, so the
   // capsule cannot shrink as you delete. The floor is the capsule's own height - enough to be a
@@ -44,7 +44,7 @@ Rectangle {
   // stretches every widget root to the full bar height for click area, so painting
   // the root itself (this widget's old shape) rendered a bar-height capsule flush
   // with the screen edge. Full capsuleHeight, the same as every capsule on the bar:
-  // the 0.9 workspace-pill ratio went with bar-density's pillSize move to 1.0 —
+  // the 0.9 lane-pill ratio went with bar-density's pillSize move to 1.0 —
   // one capsule height across the whole bar, by request (2026-08-19).
   Rectangle {
     anchors.verticalCenter: parent.verticalCenter
@@ -58,7 +58,7 @@ Rectangle {
   }
 
   // "index - name", composed in Main.qml so this capsule and the overview switcher strip
-  // spell a desktop the same way. The index leads because it is what you press to get
+  // spell a workspace the same way. The index leads because it is what you press to get
   // here.
   NText {
     id: nameLabel
@@ -161,9 +161,9 @@ Rectangle {
         return;
       }
       // Same gesture as the overview strip pill, on the surface you can always see:
-      // middle-click closes the desktop this capsule names. It can only ever mean the
-      // ACTIVE desktop, because that is the only one the capsule shows, which is also
-      // why closing an active desktop has to be allowed - refusing it would make this
+      // middle-click closes the workspace this capsule names. It can only ever mean the
+      // ACTIVE workspace, because that is the only one the capsule shows, which is also
+      // why closing an active workspace has to be allowed - refusing it would make this
       // gesture dead on the bar. Guarded on a non-empty label so a middle-click during
       // the parking output's settle does nothing rather than closing "".
       if (ev.button === Qt.MiddleButton) {

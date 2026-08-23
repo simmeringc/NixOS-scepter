@@ -1,15 +1,15 @@
-// Launcher provider: the window menus. ">dwin" is scoped to the CURRENT desktop -
-// it skips every window whose workspace is parked on the hidden output, so the list
+// Launcher provider: the window menus. ">dwin" is scoped to the CURRENT workspace -
+// it skips every window whose lane is parked on the hidden output, so the list
 // only offers windows you can actually see from here. ">win" is the global list,
-// every desktop: it took the command over from Noctalia's built-in WindowsProvider
+// every workspace: it took the command over from Noctalia's built-in WindowsProvider
 // (gated off by appLauncher.enableWindowsSearch via
 // switcher-cycle/launcher-cycle-session.patch) because the stock activation focuses a
 // parked window in place, landing keyboard focus on the invisible parking output -
 // activation here routes through Main.qml's focusWindowAnywhere, which switches to
-// the window's desktop first. Both commands are what the static window menus open
+// the window's workspace first. Both commands are what the static window menus open
 // (Main.qml windowMenu); the hold-to-cycle chords that once opened them retired for
 // the quick switcher. handleSearch is on, so PLAIN
-// launcher searches also surface current-desktop windows; the built-in provider's
+// launcher searches also surface current-workspace windows; the built-in provider's
 // global rows stay off for the same leak reason.
 import QtQuick
 import Quickshell
@@ -24,7 +24,7 @@ Item {
   // Must match Main.qml's parkOutput and my.desktop.niri.parkingOutput (niri.nix).
   readonly property string parkOutput: "DP-1"
 
-  property string name: "Desktop Windows"
+  property string name: "Workspace Windows"
   property var launcher: null
   property bool handleSearch: true
   property string supportedLayouts: "list"
@@ -42,7 +42,7 @@ Item {
     return [
           {
             "name": ">dwin",
-            "description": "Windows on the current desktop",
+            "description": "Windows on the current workspace",
             "icon": iconMode === "tabler" ? "app-window" : "preferences-system-windows",
             "isTablerIcon": true,
             "isImage": false,
@@ -52,7 +52,7 @@ Item {
           },
           {
             "name": ">win",
-            "description": "Windows on every desktop",
+            "description": "Windows on every workspace",
             "icon": iconMode === "tabler" ? "app-window" : "preferences-system-windows",
             "isTablerIcon": true,
             "isImage": false,
@@ -63,7 +63,7 @@ Item {
         ];
   }
 
-  // Workspace ids living on the parking output; windows there are on hidden desktops.
+  // Lane ids living on the parking output; windows there are on hidden workspaces.
   function parkedWorkspaceIds() {
     var ids = [];
     for (var i = 0; i < CompositorService.workspaces.count; i++) {
@@ -181,7 +181,7 @@ Item {
       else if (launcher)
         launcher.close();
       Qt.callLater(() => {
-                     // Main.qml switches to a parked window's desktop before focusing
+                     // Main.qml switches to a parked window's workspace before focusing
                      // it; a plain focus there would land on the invisible parking
                      // output. Visible windows take the plain path inside it.
                      const main = pluginApi ? pluginApi.mainInstance : null;

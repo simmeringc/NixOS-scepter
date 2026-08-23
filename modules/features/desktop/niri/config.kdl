@@ -44,9 +44,9 @@ output "DP-3" {
     position x=0 y=0
 }
 
-// Parking output for hidden desktops (niri-desktops plugin, desktop/niri/niri-desktops/).
+// Parking output for hidden workspaces (niri-desktops plugin, desktop/niri/niri-desktops/).
 // DP-1 is an unused connector on the RTX 5080, forced connected from the kernel cmdline
-// (niri-desktops.nix): an invisible monitor holding the workspaces of every desktop that
+// (niri-desktops.nix): an invisible monitor holding the lanes of every workspace that
 // is not active, which is what hides them from the overview and from Mod+Page_Up/Down
 // (both are per-output in niri). Positioned far from DP-3 with a gap so the pointer can
 // never slide onto it. The name must match my.desktop.niri.parkingOutput (niri.nix).
@@ -79,7 +79,7 @@ output "DP-1" {
 // global_prep_cmd snaps it adjacent to DP-3's LEFT edge for the session, vertically
 // centered (the exact coordinates live in sunshine.conf) — the MacBook physically sits
 // left of the LG, so the pointer crosses the way the desk looks — and re-parks it on
-// quit, so an idle desk never loses the cursor to an invisible monitor. The desktops
+// quit, so an idle desk never loses the cursor to an invisible monitor. The workspaces
 // plugin ignores this output entirely (Main.qml streamOutput).
 //
 // Matched by EDID identity, not connector name, deliberately: connector names have
@@ -155,16 +155,16 @@ gestures {
 
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, NOT spawned here (see header); this file
-// spawns nothing at startup and declares no workspaces. (No mail-workspace preset
+// spawns nothing at startup and declares no lanes. (No mail-lane preset
 // here on purpose: a calendar preset depends on Thunderbird's app-managed session
 // state, which reboots keep losing.)
 
-// Desktops (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
-// workspace lanes, like macOS Spaces. Each desktop is marked by a "desk:<label>" named
-// anchor workspace parked on the invisible DP-1 parking output. Anchors are RUNTIME
-// state, not declared here: the plugin creates them, records every desktop in its
-// settings (seeded with desktops 1-3 on a fresh machine), and recreates the anchors at
-// login. That keeps every desktop uniformly removable (middle-click its pill in the
+// Workspaces (niri-desktops plugin, desktop/niri/niri-desktops/): isolated groups of
+// lanes, like macOS Spaces. Each workspace is marked by a "desk:<label>" named
+// anchor lane parked on the invisible DP-1 parking output. Anchors are RUNTIME
+// state, not declared here: the plugin creates them, records every workspace in its
+// settings (seeded with workspaces 1-3 on a fresh machine), and recreates the anchors at
+// login. That keeps every workspace uniformly removable (middle-click its pill in the
 // overview switcher); a config-declared anchor would resurrect on every reload.
 
 binds {
@@ -203,23 +203,23 @@ binds {
     // blank window). google-chrome-stable is also installed, so the choice is deliberate.
     Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "firefox"; }
 
-    // GUI file manager (desktop/dolphin.nix).
+    // GUI file manager (workspace/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
 
     // Mail and calendar (comms/thunderbird.nix), through focus-app (niri-focus-app.nix)
     // rather than a bare spawn. Thunderbird is single-instance: relaunching it hands off
     // to the running process, which never tells the compositor, so a plain spawn would
-    // look like a dead key whenever Thunderbird is already open on another desktop.
+    // look like a dead key whenever Thunderbird is already open on another workspace.
     // focus-app goes to the window first and then runs the command, which is what
     // cold-starts it when there is no window to travel to. app_id is "thunderbird",
-    // matching StartupWMClass in the upstream desktop entry; the match is
+    // matching StartupWMClass in the upstream workspace entry; the match is
     // case-insensitive. repeat=false because a held key would only queue relaunches
     // that each hand off and exit.
     Mod+Shift+M repeat=false hotkey-overlay-title="Open Mail (Thunderbird)" { spawn "focus-app" "thunderbird" "thunderbird"; }
 
     // Fastmail (comms/fastmail.nix), the same chord one modifier further out because it is
     // the same job in the other mailbox. It is a Chrome app window, not an app: the command
-    // is the desktop entry's Exec verbatim, --class included, which is the only reason the
+    // is the workspace entry's Exec verbatim, --class included, which is the only reason the
     // app_id is a stable "fastmail" instead of the URL-derived name Chrome would invent.
     //
     // --no-relaunch is required here and not on Thunderbird above. Chrome does not hand a
@@ -317,7 +317,7 @@ binds {
     // CleanShot-X-style capture on the Caps/Hyper key 1-6. Caps = Ctrl+Alt+Shift+Super
     // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>; the capture
     // scripts live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
-    // these clear of the plain Mod+1..9 workspace binds. Editor captures save to
+    // these clear of the plain Mod+1..9 lane binds. Editor captures save to
     // ~/Pictures/Screenshots; recordings to ~/Videos.
     // Ladder order: the two region shots lead (clipboard, then editor), OCR
     // beside them, then the whole targets to the editor (window, screen), 6 records.
@@ -331,7 +331,7 @@ binds {
     // #"Windows"
 
     // Close window on Q, macOS Cmd+Q adjacent (not on W), which lines the
-    // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the desktop, Hyper+Q the
+    // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the workspace, Hyper+Q the
     // lane. Mod+W is free.
     Mod+Q       { close-window; }
     // Reopen the last closed window, on Mod+Shift+T. The chord reaches niri only
@@ -365,7 +365,7 @@ binds {
     // exact_match — Mod+Ctrl+C is NOT swallowed by the Super+C copy rule).
     Mod+Ctrl+C      { center-column; }
     Mod+Shift+Space { toggle-window-floating; }
-    // Moved off Mod+Ctrl+Space on 2026-08-19: that chord now opens the this-desktop
+    // Moved off Mod+Ctrl+Space on 2026-08-19: that chord now opens the this-workspace
     // window menu (see the switchers below). Deeper into the modifier stack, same
     // Space family as the float toggle above.
     Mod+Ctrl+Shift+Space { switch-focus-between-floating-and-tiling; }
@@ -396,7 +396,7 @@ binds {
 
     // Focus and move within niri's scrolling layout (columns horizontal, windows vertical).
     // The -or-monitor variants continue onto the adjacent output when the pointer of
-    // focus hits the workspace edge, which is what makes the TV / Mac-stream / LG row
+    // focus hits the lane edge, which is what makes the TV / Mac-stream / LG row
     // (2026-08-20) feel like one desk: keep pressing left and focus walks off the LG
     // onto the stream, then the TV. Same keys, no new chords to learn.
     Mod+Left        { focus-column-or-monitor-left; }
@@ -422,9 +422,9 @@ binds {
     // Mod+D.
     //
     // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
-    // the macOS flash, deliberate - and the walk is PAGE ORDER: a desktop reads
-    // like a page (workspaces as rows, windows left to right) and finishing a page
-    // steps onto the next desktop. The first press hops to the spatially next
+    // the macOS flash, deliberate - and the walk is PAGE ORDER: a workspace reads
+    // like a page (lanes as rows, windows left to right) and finishing a page
+    // steps onto the next workspace. The first press hops to the spatially next
     // (Shift: previous) window immediately; further presses move the highlight
     // only. The map stays up for as long as Mod is held - a windows overview
     // without Mod+D. Super release commits, Escape cancels back to the anchor,
@@ -438,7 +438,7 @@ binds {
     // The old hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were
     // REMOVED 2026-08-22 and deliberately left unbound: they fall through to the
     // focused app (IDE switchers, VMs, games). The launcher wheel they drove
-    // walked stable window-id order - neither recency nor the desktop strip -
+    // walked stable window-id order - neither recency nor the workspace strip -
     // flashed the menu on a quick tap, and duplicated the static menus as a
     // searchable list. The Mod+Shift+Grave lesson below is the remedy if a
     // fall-through ever misbehaves, not a reason to swallow them preemptively.
@@ -452,9 +452,9 @@ binds {
     // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,
     // type to filter, chord again to close. Mod+Ctrl+Space displaced
     // switch-focus-between-floating-and-tiling one Shift deeper (see the float binds).
-    Mod+Alt+Space hotkey-overlay-title="Window Menu (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "win"; }
-    Mod+Ctrl+Space hotkey-overlay-title="Window Menu (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "dwin"; }
-    // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this desktop,
+    Mod+Alt+Space hotkey-overlay-title="Window Menu (all workspaces)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "win"; }
+    Mod+Ctrl+Space hotkey-overlay-title="Window Menu (this workspace)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowMenu" "dwin"; }
+    // Mod+Grave is macOS Cmd+backtick: cycle the focused app's windows on this workspace,
     // compositor-side, no UI. Mod+Shift+Grave is Cmd+Shift+backtick, the same cycle
     // backwards - windows are walked in stable id order, so backwards is the previous
     // window and not merely "the one you came from".
@@ -462,18 +462,18 @@ binds {
     // The Shift half is also what stops the chord reaching the focused app: an unbound
     // Mod+Shift+Grave fell through as a tilde and apps acted on it. A niri bind is
     // consumed (keybind stack, layer 3), so binding it is the fix as well as the feature.
-    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
-    Mod+Shift+Grave repeat=false hotkey-overlay-title="Cycle App Windows Backwards (this desktop)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameAppBack"; }
+    Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this workspace)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
+    Mod+Shift+Grave repeat=false hotkey-overlay-title="Cycle App Windows Backwards (this workspace)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameAppBack"; }
 
-    // #"Workspaces"
+    // #"Lanes"
 
-    // Workspaces (niri stacks workspaces vertically). Mod+N focuses a workspace;
-    // Mod+Shift+N sends the focused column to it. With desktops active (see #"Desktops")
-    // the strip holds only the current desktop's lanes, so these are per-desktop keys:
-    // Mod+1 is the desktop's first lane, and the bottom empty lane is its fresh lane.
+    // Lanes (niri stacks lanes vertically). Mod+N focuses a lane;
+    // Mod+Shift+N sends the focused column to it. With workspaces active (see #"Workspaces")
+    // the strip holds only the current workspace's lanes, so these are per-workspace keys:
+    // Mod+1 is the workspace's first lane, and the bottom empty lane is its fresh lane.
     //
-    // Hyper+N goes straight to that fresh lane. niri has no "create workspace" action
-    // because it does not need one: there is always exactly one empty workspace at the
+    // Hyper+N goes straight to that fresh lane. niri has no "create lane" action
+    // because it does not need one: there is always exactly one empty lane at the
     // bottom, and it becomes real when something lands on it. The reason this is worth
     // a key is that the empty one's INDEX slides as lanes come and go, so no fixed
     // Mod+<n> reaches it; the plugin knows which one it is.
@@ -482,7 +482,7 @@ binds {
     // desktop/niri/hide-spare-lane/): neither the overview nor the bar draws a lane you
     // did not make. So this key is now the only deliberate way to reach one, and pressing
     // it is what brings the lane into view.
-    Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Workspace [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
+    Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Lane [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
 
     // Name the lane you are standing on, in place: its bar pill turns into a text field
     // with the caret in it and you type straight into the bar (Enter commits, Escape
@@ -490,8 +490,8 @@ binds {
     // is the same editor without one, which is also why it accepts the trailing spare
     // the pointer path refuses - Hyper+N leaves you standing on it, and naming what that
     // key just gave you is the next keystroke. Hyper, beside Hyper+N, because both keys
-    // act on lanes; the desktop pair is Mod+Alt+N / Mod+Alt+R one section down.
-    Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Workspace [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
+    // act on lanes; the workspace pair is Mod+Alt+N / Mod+Alt+R one section down.
+    Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Lane [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
 
     // The opposite of Hyper+N: quit the lane you are standing on, the lane-level twin
     // of Mod+Alt+Q one section down. Same behavior as middle-clicking the lane's pill -
@@ -501,7 +501,7 @@ binds {
     // Unlike the pill, the chord asks first: one press shows a confirmation naming the
     // lane, the same chord again within its window closes, letting it lapse cancels
     // (the plugin owns the gate; middle-click stays direct).
-    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Workspace, press twice [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
+    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Lane, press twice [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
@@ -511,30 +511,30 @@ binds {
     Mod+7 { focus-workspace 7; }
     Mod+8 { focus-workspace 8; }
     Mod+9 { focus-workspace 9; }
-    // 0 is the tenth, where the digit row ends: ten workspaces per strip is the ceiling,
+    // 0 is the tenth, where the digit row ends: ten lanes per strip is the ceiling,
     // and the ceiling is set at ten because that is how many the digit row can reach. The
-    // desktops plugin refuses to mint an eleventh lane for the same reason.
+    // workspaces plugin refuses to mint an eleventh lane for the same reason.
     Mod+0 { focus-workspace 10; }
-    // Send the focused column to a workspace and STAY where you are, with a notification
+    // Send the focused column to a lane and STAY where you are, with a notification
     // naming what left and where it went. niri's bare move-column-to-workspace travels
     // with the column; send-to-workspace (desktop/niri/niri-send-to-workspace.nix) is that
-    // action with --focus false plus the notification, so these binds match the desktop
+    // action with --focus false plus the notification, so these binds match the workspace
     // sends one section down. That file's header carries the reasoning; hotkey-overlay-title
     // is here because the overlay would otherwise print the spawn command line.
-    Mod+Shift+1 repeat=false hotkey-overlay-title="Send Window to Workspace 1" { spawn "send-to-workspace" "1"; }
-    Mod+Shift+2 repeat=false hotkey-overlay-title="Send Window to Workspace 2" { spawn "send-to-workspace" "2"; }
-    Mod+Shift+3 repeat=false hotkey-overlay-title="Send Window to Workspace 3" { spawn "send-to-workspace" "3"; }
-    Mod+Shift+4 repeat=false hotkey-overlay-title="Send Window to Workspace 4" { spawn "send-to-workspace" "4"; }
-    Mod+Shift+5 repeat=false hotkey-overlay-title="Send Window to Workspace 5" { spawn "send-to-workspace" "5"; }
-    Mod+Shift+6 repeat=false hotkey-overlay-title="Send Window to Workspace 6" { spawn "send-to-workspace" "6"; }
-    Mod+Shift+7 repeat=false hotkey-overlay-title="Send Window to Workspace 7" { spawn "send-to-workspace" "7"; }
-    Mod+Shift+8 repeat=false hotkey-overlay-title="Send Window to Workspace 8" { spawn "send-to-workspace" "8"; }
-    Mod+Shift+9 repeat=false hotkey-overlay-title="Send Window to Workspace 9" { spawn "send-to-workspace" "9"; }
-    Mod+Shift+0 repeat=false hotkey-overlay-title="Send Window to Workspace 10" { spawn "send-to-workspace" "10"; }
+    Mod+Shift+1 repeat=false hotkey-overlay-title="Send Window to Lane 1" { spawn "send-to-workspace" "1"; }
+    Mod+Shift+2 repeat=false hotkey-overlay-title="Send Window to Lane 2" { spawn "send-to-workspace" "2"; }
+    Mod+Shift+3 repeat=false hotkey-overlay-title="Send Window to Lane 3" { spawn "send-to-workspace" "3"; }
+    Mod+Shift+4 repeat=false hotkey-overlay-title="Send Window to Lane 4" { spawn "send-to-workspace" "4"; }
+    Mod+Shift+5 repeat=false hotkey-overlay-title="Send Window to Lane 5" { spawn "send-to-workspace" "5"; }
+    Mod+Shift+6 repeat=false hotkey-overlay-title="Send Window to Lane 6" { spawn "send-to-workspace" "6"; }
+    Mod+Shift+7 repeat=false hotkey-overlay-title="Send Window to Lane 7" { spawn "send-to-workspace" "7"; }
+    Mod+Shift+8 repeat=false hotkey-overlay-title="Send Window to Lane 8" { spawn "send-to-workspace" "8"; }
+    Mod+Shift+9 repeat=false hotkey-overlay-title="Send Window to Lane 9" { spawn "send-to-workspace" "9"; }
+    Mod+Shift+0 repeat=false hotkey-overlay-title="Send Window to Lane 10" { spawn "send-to-workspace" "10"; }
 
-    // Move up/down the workspace stack, and send the focused column with you. The Shift
+    // Move up/down the lane stack, and send the focused column with you. The Shift
     // pair deliberately does NOT use send-to-workspace: those binds are "take this with me
-    // to the next workspace", so travelling with the column is the request, and arriving
+    // to the next lane", so travelling with the column is the request, and arriving
     // there is its own confirmation - nothing to announce and nobody left behind.
     Mod+Page_Up         { focus-workspace-up; }
     Mod+Page_Down       { focus-workspace-down; }
@@ -542,8 +542,8 @@ binds {
     Mod+Shift+Page_Down { move-column-to-workspace-down; }
 
     // Mouse-wheel navigation (handy on the MX Master, my.hardware.logitech): Mod+wheel
-    // through the workspace stack, Mod+Shift+wheel through columns. cooldown-ms throttles
-    // workspace switching so one flick does not skip several.
+    // through the lane stack, Mod+Shift+wheel through columns. cooldown-ms throttles
+    // lane switching so one flick does not skip several.
     Mod+WheelScrollDown       cooldown-ms=150 { focus-workspace-down; }
     Mod+WheelScrollUp         cooldown-ms=150 { focus-workspace-up; }
     Mod+Shift+WheelScrollDown { focus-column-right; }
@@ -554,78 +554,78 @@ binds {
     Mod+WheelScrollRight { focus-column-right; }
     Mod+WheelScrollLeft  { focus-column-left; }
 
-    // #"Desktops"
+    // #"Lanes"
 
-    // Desktops: isolated groups of workspace lanes (macOS Spaces), managed by the
+    // Workspaces: isolated groups of lanes (macOS Spaces), managed by the
     // niri-desktops Noctalia plugin (desktop/niri/niri-desktops/). The monitor only ever
-    // shows the ACTIVE desktop's lanes; every other desktop's lanes are parked on the
+    // shows the ACTIVE workspace's lanes; every other workspace's lanes are parked on the
     // invisible DP-1 parking output, so the overview, Mod+Page_Up/Down, and Mod+1..9 all
-    // operate within the current desktop only. Switching brings a desktop's lanes over
+    // operate within the current workspace only. Switching brings a workspace's lanes over
     // and returns to its last-focused lane. The overview (Mod+D) shows a clickable
     // switcher strip under the top bar. These go through Noctalia IPC because the plugin
-    // orchestrates the workspace moves; if the shell is down, all lanes simply stay
-    // visible on one strip and the plain workspace binds above keep working. In the
+    // orchestrates the lane moves; if the shell is down, all lanes simply stay
+    // visible on one strip and the plain lane binds above keep working. In the
     // switcher strip: left-click switches, right-click renames inline, middle-click
-    // closes the desktop (asks every window to close; runtime-added desktops are
-    // removed once emptied), and a trailing + pill adds a desktop (pointer path to
-    // Mod+Alt+N; both stop at the 9-desktop ceiling the digit chords can address). While the overview is open, bare Tab / Shift+Tab cycle
-    // desktops forward / back with the overview staying up (no bind here: niri has no
+    // closes the workspace (asks every window to close; runtime-added workspaces are
+    // removed once emptied), and a trailing + pill adds a workspace (pointer path to
+    // Mod+Alt+N; both stop at the 9-workspace ceiling the digit chords can address). While the overview is open, bare Tab / Shift+Tab cycle
+    // workspaces forward / back with the overview staying up (no bind here: niri has no
     // overview-scoped binds, so the plugin holds an exclusive keyboard grab for
     // exactly the overview's lifetime). The grab re-dispatches niri's native overview
-    // keys so they keep working: bare arrows navigate columns/windows/workspaces,
+    // keys so they keep working: bare arrows navigate columns/windows/lanes,
     // Return and Esc close the overview. Switches outside the overview flash a name
     // toast.
-    // All desktop chords live on Alt+Super (Mod+Alt), macOS-adjacent and clear of the
+    // All workspace chords live on Alt+Super (Mod+Alt), macOS-adjacent and clear of the
     // Hyper screenshot layer (which adds Ctrl+Shift) and of xremap's exact-match
     // Super+<key> rewrites. Mod+Alt+C (clipboard, above) is the one neighbor.
-    Mod+Alt+1 repeat=false hotkey-overlay-title="Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "1"; }
-    Mod+Alt+2 repeat=false hotkey-overlay-title="Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "2"; }
-    Mod+Alt+3 repeat=false hotkey-overlay-title="Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "3"; }
-    Mod+Alt+4 repeat=false hotkey-overlay-title="Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "4"; }
-    Mod+Alt+5 repeat=false hotkey-overlay-title="Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "5"; }
-    Mod+Alt+6 repeat=false hotkey-overlay-title="Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "6"; }
-    Mod+Alt+7 repeat=false hotkey-overlay-title="Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "7"; }
-    Mod+Alt+8 repeat=false hotkey-overlay-title="Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "8"; }
-    Mod+Alt+9 repeat=false hotkey-overlay-title="Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "9"; }
-    // 0 is the tenth here too, and ten is the plugin's desktop ceiling for the same reason
-    // it is the workspace ceiling: a desktop no digit reaches is a trap. The strip's + pill
+    Mod+Alt+1 repeat=false hotkey-overlay-title="Workspace 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "1"; }
+    Mod+Alt+2 repeat=false hotkey-overlay-title="Workspace 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "2"; }
+    Mod+Alt+3 repeat=false hotkey-overlay-title="Workspace 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "3"; }
+    Mod+Alt+4 repeat=false hotkey-overlay-title="Workspace 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "4"; }
+    Mod+Alt+5 repeat=false hotkey-overlay-title="Workspace 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "5"; }
+    Mod+Alt+6 repeat=false hotkey-overlay-title="Workspace 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "6"; }
+    Mod+Alt+7 repeat=false hotkey-overlay-title="Workspace 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "7"; }
+    Mod+Alt+8 repeat=false hotkey-overlay-title="Workspace 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "8"; }
+    Mod+Alt+9 repeat=false hotkey-overlay-title="Workspace 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "9"; }
+    // 0 is the tenth here too, and ten is the plugin's workspace ceiling for the same reason
+    // it is the lane ceiling: a workspace no digit reaches is a trap. The strip's + pill
     // dims at the same bound.
-    Mod+Alt+0 repeat=false hotkey-overlay-title="Desktop 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "10"; }
-    Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Next Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "next"; }
-    Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Previous Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "prev"; }
-    Mod+Alt+Shift+1 repeat=false hotkey-overlay-title="Move Window to Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "1"; }
-    Mod+Alt+Shift+2 repeat=false hotkey-overlay-title="Move Window to Desktop 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "2"; }
-    Mod+Alt+Shift+3 repeat=false hotkey-overlay-title="Move Window to Desktop 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "3"; }
-    Mod+Alt+Shift+4 repeat=false hotkey-overlay-title="Move Window to Desktop 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "4"; }
-    Mod+Alt+Shift+5 repeat=false hotkey-overlay-title="Move Window to Desktop 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "5"; }
-    Mod+Alt+Shift+6 repeat=false hotkey-overlay-title="Move Window to Desktop 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "6"; }
-    Mod+Alt+Shift+7 repeat=false hotkey-overlay-title="Move Window to Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "7"; }
-    Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "8"; }
-    Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "9"; }
-    Mod+Alt+Shift+0 repeat=false hotkey-overlay-title="Move Window to Desktop 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "10"; }
-    // New desktop at runtime; the plugin remembers it across sessions and recreates its
-    // anchor at login. Refused at ten, the last desktop Mod+Alt can address.
-    Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
+    Mod+Alt+0 repeat=false hotkey-overlay-title="Workspace 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "10"; }
+    Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Next Workspace" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "next"; }
+    Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Previous Workspace" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "prev"; }
+    Mod+Alt+Shift+1 repeat=false hotkey-overlay-title="Move Window to Workspace 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "1"; }
+    Mod+Alt+Shift+2 repeat=false hotkey-overlay-title="Move Window to Workspace 2" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "2"; }
+    Mod+Alt+Shift+3 repeat=false hotkey-overlay-title="Move Window to Workspace 3" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "3"; }
+    Mod+Alt+Shift+4 repeat=false hotkey-overlay-title="Move Window to Workspace 4" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "4"; }
+    Mod+Alt+Shift+5 repeat=false hotkey-overlay-title="Move Window to Workspace 5" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "5"; }
+    Mod+Alt+Shift+6 repeat=false hotkey-overlay-title="Move Window to Workspace 6" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "6"; }
+    Mod+Alt+Shift+7 repeat=false hotkey-overlay-title="Move Window to Workspace 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "7"; }
+    Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Workspace 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "8"; }
+    Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Workspace 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "9"; }
+    Mod+Alt+Shift+0 repeat=false hotkey-overlay-title="Move Window to Workspace 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "10"; }
+    // New workspace at runtime; the plugin remembers it across sessions and recreates its
+    // anchor at login. Refused at ten, the last workspace Mod+Alt can address.
+    Mod+Alt+N repeat=false hotkey-overlay-title="New Workspace" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
 
-    // The opposite of Mod+Alt+N: quit the desktop you are on. Same behavior as
+    // The opposite of Mod+Alt+N: quit the workspace you are on. Same behavior as
     // middle-clicking its pill — every window is asked to close gracefully (unsaved
-    // state gets to prompt), the view switches to the left neighbour, and the desktop
-    // is removed once its last window is gone. The last desktop is never removed,
+    // state gets to prompt), the view switches to the left neighbour, and the workspace
+    // is removed once its last window is gone. The last workspace is never removed,
     // only emptied. Unlike the pill, the chord asks first: one press shows a
-    // confirmation naming the desktop, the same chord again within its window closes,
+    // confirmation naming the workspace, the same chord again within its window closes,
     // letting it lapse cancels (the plugin owns the gate; middle-click stays direct).
-    Mod+Alt+Q repeat=false hotkey-overlay-title="Quit Desktop, press twice" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrent"; }
+    Mod+Alt+Q repeat=false hotkey-overlay-title="Quit Workspace, press twice" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrent"; }
 
-    // Name the desktop you are on, in place: the same editor Hyper+R gives a lane, one
+    // Name the workspace you are on, in place: the same editor Hyper+R gives a lane, one
     // level up, and on this section's Mod+Alt layer beside Mod+Alt+N. It edits whichever
     // surface you are looking at: the overview switcher pill while the overview is open,
     // the bar capsule otherwise. Names live in plugin settings; the desk:* anchors stay
     // immutable. Pointer path: right-click either pill.
-    Mod+Alt+R repeat=false hotkey-overlay-title="Rename Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrent"; }
+    Mod+Alt+R repeat=false hotkey-overlay-title="Rename Workspace" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrent"; }
 
     // #"Overview & System"
 
-    // Overview: zoomed-out view of all workspaces and windows (niri built-in).
+    // Overview: zoomed-out view of all lanes and windows (niri built-in).
     Mod+D           allow-inhibiting=false { toggle-overview; }
     Mod+MouseMiddle { toggle-overview; }
 
@@ -672,8 +672,8 @@ binds {
 // open-on-output pins the game to the real display, and it is here to kill a measured
 // bug rather than on principle. An event-stream recording of a WARDOGS launch caught the
 // window opening at 2560x1440, being resized to 682x512, then settling back — and 682x512
-// is DP-1, the parking output, to the pixel. A game that opens onto a workspace the
-// desktops plugin has parked there is fullscreened to a 1024x768 invisible monitor for a
+// is DP-1, the parking output, to the pixel. A game that opens onto a lane the
+// workspaces plugin has parked there is fullscreened to a 1024x768 invisible monitor for a
 // frame, which is the flash on every launch, and is how a windowed game comes to SAVE a
 // tiny resolution (the Tyr case, 2026-08-15).
 //
@@ -743,7 +743,7 @@ window-rule {
 //
 // x=9 y=9 is not a taste offset, it is Noctalia's own notification position solved for
 // niri's coordinate system, so a Steam toast lands exactly where every other notification
-// on this desktop lands. Derived from noctalia-shell 4.7.7:
+// on this workspace lands. Derived from noctalia-shell 4.7.7:
 //
 //   Notification.qml sets ExclusionMode.Ignore, so its layer surface anchors to the RAW
 //   output edge, and it re-adds the bar height by hand. Its visible card therefore sits

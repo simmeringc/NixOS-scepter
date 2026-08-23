@@ -1,50 +1,51 @@
-// niri-desktops: macOS-Spaces-style desktops for niri with HARD isolation. niri's
-// overview, Mod+Page_Up/Down, and the workspace strip are all strictly per-output, so
-// hiding is real: the physical monitor only ever holds the ACTIVE desktop's lanes, and
-// every other desktop's lanes are parked on the invisible parking output ("DP-1", an
+// niri-desktops: macOS-Spaces-style workspaces for niri with HARD isolation. niri's
+// overview, Mod+Page_Up/Down, and the lane strip are all strictly per-output, so
+// hiding is real: the physical monitor only ever holds the ACTIVE workspace's lanes, and
+// every other workspace's lanes are parked on the invisible parking output ("DP-1", an
 // unused connector on the render GPU forced connected by niri-desktops.nix, positioned
 // out of pointer reach in config.kdl).
 //
 // Model:
-// - An anchor is a workspace named "desk:<label>", created at runtime and never declared
+// - An anchor is a lane named "desk:<label>", created at runtime and never declared
 //   in config.kdl (a declared one resurrects on every config reload, which makes removing
-//   a desktop impossible). Anchors are pure markers and the single source of truth for
-//   which desktops exist: they live permanently on the parking output. Labels are kept
+//   a workspace impossible). Anchors are pure markers and the single source of truth for
+//   which workspaces exist: they live permanently on the parking output. Labels are kept
 //   exactly "1".."N" in strip order — position IS the label, because the digit chords
-//   address desktops positionally while the pills paint the label — so a removal renames
+//   address workspaces positionally while the pills paint the label — so a removal renames
 //   every anchor and lane above the gap down by one (removeDesktop), a create always
 //   appends at the end (addDesktop), and a reorder rotates the labels between the two
 //   positions through the temp label "mv" (moveDesktop, driven by the Workspace Layout
 //   window over IPC).
-// - Desktops and their lanes are REBUILT EMPTY at every niri start
+// - Workspaces and their lanes are REBUILT EMPTY at every niri start
 //   (restoreForFreshSession): a restart cannot bring a window back, but it can bring back
 //   the shape those windows lived in, which is the scaffolding to refill. Nothing inside a
-//   desktop is restored and nothing is respawned. A lane put back this way is marked
+//   workspace is restored and nothing is respawned. A lane put back this way is marked
 //   scaffold and is exempt from the empty-lane culls until it first holds a window.
-// - A lane is a content workspace. Lanes of the active desktop sit on the real output
+// - A lane holds content (it is what niri itself calls a workspace). Lanes of the
+//   active workspace sit on the real output
 //   unnamed-or-named as the user left them; when parked they are named "desk:<label>·k"
 //   so they can be referenced across outputs by name (index references only resolve on
 //   the focused monitor). Foreign-named lanes (e.g. "thunderbird") keep their name and
-//   their desktop membership is remembered in plugin settings.
-// - Switching = bring the target desktop's parked lanes over, focus its last-focused
-//   lane, then park the current desktop's lanes. All moves reference workspaces by name,
+//   their workspace membership is remembered in plugin settings.
+// - Switching = bring the target workspace's parked lanes over, focus its last-focused
+//   lane, then park the current workspace's lanes. All moves reference lanes by name,
 //   so focus never has to visit the parking output.
 //
-// A reconciler runs on every workspace change: it parks stray anchors (session start),
-// names unnamed occupied lanes into the active desktop, pulls focus back if it ever
+// A reconciler runs on every lane change: it parks stray anchors (session start),
+// names unnamed occupied lanes into the active workspace, pulls focus back if it ever
 // lands on the parking output (niri can move focus there on output hotplug), and
-// persists active desktop / per-desktop focus memory in plugin settings so a Noctalia
+// persists active workspace / per-workspace focus memory in plugin settings so a Noctalia
 // restart loses nothing. If the parking output is missing (connector not forced),
 // everything degrades to soft mode: all lanes visible, switching just focuses the anchor.
 //
-// A LOST-MONITOR SHELF rides the overview strip as a second pill row: workspaces of a
+// A LOST-MONITOR SHELF rides the overview strip as a second pill row: lanes of a
 // disconnected external monitor (TV power-off) are adopted the pass they evacuate —
 // named "lost:<output>·k", parked, recorded in settings.lostFrom — and the stream
-// output's occupied workspaces are listed in place while the stream sits parked. Click
-// restores a group to its returned monitor; dragging it onto a desktop pill merges its
-// lanes into that desktop. Contract and reasoning: the shelf block above reconcile().
+// output's occupied lanes are listed in place while the stream sits parked. Click
+// restores a group to its returned monitor; dragging it onto a workspace pill merges its
+// lanes into that workspace. Contract and reasoning: the shelf block above reconcile().
 //
-// Two surfaces ride the niri overview (CompositorService.overviewActive): the DESKTOP
+// Two surfaces ride the niri overview (CompositorService.overviewActive): the WORKSPACE
 // strip, a clickable pill row under the top bar, and the LANE labels, an "<index> -
 // <name>" pill above each lane niri draws. The labels are placed with a transcription
 // of niri's own overview layout math — see the overviewZoom block for the formula and
@@ -68,11 +69,11 @@ Item {
   readonly property string parkOutput: "DP-1"
   // The Sunshine streamed output (config.kdl, sunshine.nix): the dummy plug behind the
   // DP-to-HDMI adapter on DP-2 (the 5080's HDMI port belongs to the TV). Never the
-  // "real" output: readModel() picks realName from the focused workspace, and a
+  // "real" output: readModel() picks realName from the focused lane, and a
   // Moonlight session focusing the stream output must not flip the plugin's notion of
   // where the session lives, or the healing passes would start migrating lanes onto
-  // the invisible stream display. Workspaces on the stream output belong to neither
-  // strip; the healing and desktop machinery ignore them - the quick switcher is the
+  // the invisible stream display. Lanes on the stream output belong to neither
+  // strip; the healing and workspace machinery ignore them - the quick switcher is the
   // exception, walking them as an output page (its map draws on that screen too, and
   // its grab follows the focused output there).
   readonly property string streamOutput: "DP-2"
@@ -93,11 +94,11 @@ Item {
   // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
   property var desktops: []
   property int activeIndex: -1
-  // The active desktop, in the three forms its surfaces need: the name alone for the
+  // The active workspace, in the three forms its surfaces need: the name alone for the
   // rename editor's seed and for prose, the anchor label because the bar capsule paints
   // the index outside the editable part, and the composed pill text the capsule shows at
   // rest. Composed here rather than in BarWidget so the bar and the overview strip
-  // cannot drift into two spellings of the same desktop.
+  // cannot drift into two spellings of the same workspace.
   property string activeName: ""
   property string activeDeskLabel: ""
   property string activePillText: ""
@@ -111,7 +112,7 @@ Item {
   readonly property color vacantTone: Qt.lighter(Color.mOutline, 1.15)
 
 
-  // Desktop-switch toast: a transient OSD-style pill with the target desktop's name.
+  // Desktop-switch toast: a transient OSD-style pill with the target workspace's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
   // Suppressed while the overview is open: the switcher strip already shows the move.
   // Switch names ONLY: the quit-chord confirmation deliberately does NOT ride this
@@ -125,7 +126,7 @@ Item {
     repeat: false
   }
 
-  // Middle-click close in progress: desktop label whose windows were asked to close.
+  // Middle-click close in progress: workspace label whose windows were asked to close.
   property string pendingClose: ""
 
   // True while a switch's action batch is in flight; the reconciler stays out of the
@@ -137,12 +138,12 @@ Item {
   //
   // A switch asked for while one is already in flight must never be dropped: the
   // settle window is ~400ms, so each dropped request makes Tab cycling go deaf for most
-  // of a second per hop — the whole "switching desktops lags" complaint. It is queued
+  // of a second per hop — the whole "switching workspaces lags" complaint. It is queued
   // now and applied the moment the runner settles.
   //
   // And step() counts from HERE rather than activeIndex, because activeIndex only moves
   // when the debounced reconciler catches up: counting from it made every Tab in a burst
-  // compute the same neighbour, so three presses moved one desktop.
+  // compute the same neighbour, so three presses moved one workspace.
   property int intendedIndex: -1
   property bool switchQueued: false
 
@@ -168,7 +169,7 @@ Item {
   property bool runnerBusy: false
 
   // Two independent stuck signals, either of which pauses the runner. Both reset when
-  // a workspace event arrives: the model moved, so the next attempt starts from fresh
+  // a lane event arrives: the model moved, so the next attempt starts from fresh
   // evidence, and the liveness poll below guarantees that is at most one interval away.
   //
   // failStreak counts batches whose shell exited nonzero — a malformed action (rc 2),
@@ -222,7 +223,7 @@ Item {
       if (root.relabelInFlight) {
         root.relabelInFlight = false;
         if (exitCode !== 0)
-          ToastService.showWarning("Desktop reorder incomplete",
+          ToastService.showWarning("Workspace reorder incomplete",
                                    "niri rejected part of the rename chain; compare the pills against niri msg -j workspaces.",
                                    8000);
       }
@@ -271,7 +272,7 @@ Item {
     return true;
   }
 
-  // Guards the reconciler's WRITE side at startup: Noctalia populates the workspace
+  // Guards the reconciler's WRITE side at startup: Noctalia populates the lane
   // model asynchronously after the plugin loads, and dispatching fixes against a
   // half-built model can misclassify lanes (observed once: an empty lane culled and
   // focus shifted right after a shell restart). Pills render immediately; compositor
@@ -328,7 +329,7 @@ Item {
     }
   }
 
-  // Debounce: workspace events arrive in bursts (every move fires one).
+  // Debounce: lane events arrive in bursts (every move fires one).
   Timer {
     id: reconcileTimer
     interval: 120
@@ -344,7 +345,7 @@ Item {
   // CompositorService's model trails by an event round trip, and reconciling against the
   // stale half would fight the switch that just landed. This is dead time on the critical
   // path - `switching` also gates the NEXT switch, so it is paid per step when cycling
-  // desktops, not once. Measured end to end: a switch dispatches at ~80ms, niri's last
+  // workspaces, not once. Measured end to end: a switch dispatches at ~80ms, niri's last
   // layout event lands ~100ms later, so the model is current well inside 150ms. At 400ms
   // repeated switching ran at ~500ms/step; at 150 it runs at ~250.
   Timer {
@@ -354,7 +355,7 @@ Item {
     onTriggered: {
       root.switching = false;
       root.reconcile();
-      // A hidden window chosen in the switcher: its desktop is on-screen now, so the
+      // A hidden window chosen in the switcher: its workspace is on-screen now, so the
       // deferred focus can land where a pre-switch focus could not.
       if (root.pendingFocusWindowId !== -1) {
         Niri.dispatch(["focus-window", "--id", String(root.pendingFocusWindowId)]);
@@ -365,8 +366,8 @@ Item {
   }
 
   // Persisted state (settings.json survives shell restarts AND niri restarts): which
-  // desktop is active, last-focused lane name per desktop, foreign lane membership,
-  // per-desktop lane order, and the scaffold set (lanes rebuilt empty at session start).
+  // workspace is active, last-focused lane name per workspace, foreign lane membership,
+  // per-workspace lane order, and the scaffold set (lanes rebuilt empty at session start).
   // Saved debounced; these are tiny. The whole of it is what restoreForFreshSession
   // rebuilds a session's shape from, so nothing here is session-scoped any more.
   Timer {
@@ -392,7 +393,7 @@ Item {
 
   // ---------- name helpers ----------
 
-  // "desk:2" -> anchor of desktop "2"; "desk:2·3" -> lane of desktop "2"; else null.
+  // "desk:2" -> anchor of workspace "2"; "desk:2·3" -> lane of workspace "2"; else null.
   function anchorLabel(name) {
     if (!name.startsWith(anchorPrefix) || name.indexOf(laneSep) !== -1)
       return null;
@@ -406,7 +407,7 @@ Item {
     return sep === -1 ? null : name.slice(anchorPrefix.length, sep);
   }
 
-  // What a lane pill in the stock Workspace widget should show as its name. The desk:*
+  // What a lane pill in the stock Lane widget should show as its name. The desk:*
   // shapes are this plugin's plumbing, never something the user typed, so they map to
   // "" and the pill falls back to its bare index; anything else is a user name. Read by
   // the patched WorkspacePill (noctalia-lane-rename/).
@@ -498,7 +499,7 @@ Item {
     return {
       "real": real,
       "park": park,
-      // Every workspace on every output, for the paths that must not be blind to
+      // Every lane on every output, for the paths that must not be blind to
       // strays: relabel chains, lane-name minting, and removal sweeps all reference
       // by name, and a name they cannot see is a collision or an orphan.
       "all": all,
@@ -508,7 +509,7 @@ Item {
     };
   }
 
-  // All desktop labels: anchors found on either output (transiently both during session
+  // All workspace labels: anchors found on either output (transiently both during session
   // start), sorted numeric-aware so desk:2 < desk:10.
   function allLabels(m) {
     var labels = [];
@@ -522,9 +523,9 @@ Item {
     return labels;
   }
 
-  // Every desktop that must exist, whether or not its anchor currently does: recorded
-  // desktops, plus labels inferred from lane names on either output, the membership of
-  // foreign-named lanes that ARE STILL PRESENT, and the persisted active desktop. This
+  // Every workspace that must exist, whether or not its anchor currently does: recorded
+  // workspaces, plus labels inferred from lane names on either output, the membership of
+  // foreign-named lanes that ARE STILL PRESENT, and the persisted active workspace. This
   // is what anchor recreation and the no-anchor bootstrap work from.
   function inferredLabels(m) {
     var inferred = (cfg().dynamicDesktops || []).slice();
@@ -536,13 +537,13 @@ Item {
     }
     // Foreign membership counts as evidence only while the lane it names is still there.
     // The mapping deliberately outlives the lane (it is what routes the mail row back to
-    // its home desktop when it reappears), so reading the map itself as proof made a
-    // removed desktop immortal: unset the anchor and the next pass re-adopted the label
-    // from a mapping whose workspace had been gone for days, then rebuilt the anchor.
+    // its home workspace when it reappears), so reading the map itself as proof made a
+    // removed workspace immortal: unset the anchor and the next pass re-adopted the label
+    // from a mapping whose lane had been gone for days, then rebuilt the anchor.
     //
-    // Indexed through hasOwnProperty because the key is a workspace NAME and names are
+    // Indexed through hasOwnProperty because the key is a lane NAME and names are
     // whatever the user typed: plain `fm["toString"]` walks the prototype and hands back
-    // a function, which would then be pushed as a desktop label and persisted. The
+    // a function, which would then be pushed as a workspace label and persisted. The
     // for-in loop this replaced never saw inherited keys, so the hazard is new here.
     const fm = cfg().foreignMembers || ({});
     for (var j = 0; j < scanAll.length; j++) {
@@ -561,7 +562,7 @@ Item {
 
   function activeLabel(m, labels) {
     // Heal from ground truth first: lanes named desk:X·k sitting on the real output mean
-    // desktop X is what the user is looking at, whatever settings claim.
+    // workspace X is what the user is looking at, whatever settings claim.
     for (var i = 0; i < m.real.length; i++) {
       const l = laneLabel(m.real[i].name);
       if (l !== null && labels.indexOf(l) !== -1)
@@ -573,12 +574,12 @@ Item {
     return labels.length > 0 ? labels[0] : null;
   }
 
-  // The trailing empty unnamed workspace niri keeps at the bottom of every output.
+  // The trailing empty unnamed lane niri keeps at the bottom of every output.
   function isSpare(strip, ws) {
     return ws.name === "" && !ws.isOccupied && strip.length > 0 && strip[strip.length - 1].id === ws.id;
   }
 
-  // Parked lanes belonging to a desktop, in park-strip order: named lanes by label plus
+  // Parked lanes belonging to a workspace, in park-strip order: named lanes by label plus
   // foreign-named lanes mapped to it in settings.
   function parkedLanesOf(m, label) {
     const foreign = cfg().foreignMembers || ({});
@@ -597,15 +598,15 @@ Item {
 
   // Session recovery, scaffolding only. A niri restart takes every window with it and
   // Wayland offers no way to bring one back (subsystems/recovery/), but the SHAPE the
-  // windows lived in is recorded here already — which desktops exist, what they are
+  // windows lived in is recorded here already — which workspaces exist, what they are
   // called, which lanes each holds and in what order — so a restart can put the shape
-  // back and hand you somewhere to work from. Desktops and lanes return EMPTY. Nothing is
+  // back and hand you somewhere to work from. Workspaces and lanes return EMPTY. Nothing is
   // respawned, no command is re-run, and no geometry is reapplied: those are exactly the
   // parts of the old wslayout session snapshot that came back wrong, and none of them is
   // needed to have the layout you left.
   //
-  // The opposite rule, one fresh desktop per session on the grounds that desktops
-  // should die with the workspaces they group, is rejected: that is true of their
+  // The opposite rule, one fresh workspace per session on the grounds that workspaces
+  // should die with the lanes they group, is rejected: that is true of their
   // CONTENTS and not of their shape.
   //
   // A niri restart is distinguishable from a NOCTALIA restart without a marker file:
@@ -624,8 +625,8 @@ Item {
     if (sessionChecked)
       return;
     // Same guard the reconciler's write side uses. A half-built model has no focused
-    // workspace, and mistaking one for a fresh session would rebuild a live session's
-    // desktops on top of themselves.
+    // lane, and mistaking one for a fresh session would rebuild a live session's
+    // workspaces on top of themselves.
     //
     // pluginApi is in the guard rather than left to persist()'s own null check: this runs
     // exactly once, so latching the check while persist() was still a no-op would skip
@@ -641,7 +642,7 @@ Item {
     }
     // Not latched before here: without a free spare or with the runner busy there is
     // nothing to build on yet, and latching would skip the restore for the whole session.
-    // The reconciler runs again on the next workspace event and on every runner exit.
+    // The reconciler runs again on the next lane event and on every runner exit.
     const spare = m.real[m.real.length - 1];
     if (runnerBusy || !isSpare(m.real, spare))
       return;
@@ -651,8 +652,8 @@ Item {
                                                                                         numeric: true
                                                                                       }));
     if (labels.length === 0) {
-      // First login after this plugin landed, or after the last desktop was removed:
-      // nothing recorded to rebuild, so let the bootstrap seed the usual single desktop.
+      // First login after this plugin landed, or after the last workspace was removed:
+      // nothing recorded to rebuild, so let the bootstrap seed the usual single workspace.
       persist("activeDesktop", "1");
       return;
     }
@@ -696,7 +697,7 @@ Item {
       const lanes = lo[label] || [];
       for (var k = 0; k < lanes.length; k++) {
         const nm = lanes[k];
-        // An anchor name recorded as a lane would mint a second desktop; a blank one
+        // An anchor name recorded as a lane would mint a second workspace; a blank one
         // cannot be referenced at all.
         if (nm === "" || anchorLabel(nm) !== null || Object.prototype.hasOwnProperty.call(taken, nm))
           continue;
@@ -744,18 +745,18 @@ Item {
       return;
     }
     // Say what came back, in the same voice as the parking-output verdicts above. Only
-    // when there was a shape worth rebuilding: the everyday single empty desktop would
+    // when there was a shape worth rebuilding: the everyday single empty workspace would
     // make this a login chime.
     if (labels.length > 1 || laneCount > 0)
-      ToastService.showNotice("Desktops restored",
+      ToastService.showNotice("Workspaces restored",
                               "The shape is back, empty: "
-                              + labels.length + (labels.length === 1 ? " desktop, " : " desktops, ")
+                              + labels.length + (labels.length === 1 ? " workspace, " : " workspaces, ")
                               + laneCount + (laneCount === 1 ? " lane." : " lanes."));
   }
 
   // A lane rebuilt empty by the restore above, still never used. The four places that
   // unname an empty lane to let niri collect it all skip these: an evaporating scaffold
-  // is no scaffold at all — the shape would be gone by the second desktop switch, before
+  // is no scaffold at all — the shape would be gone by the second workspace switch, before
   // there was any chance to refill it.
   function isScaffold(name) {
     const sc = cfg().scaffold || ({});
@@ -770,28 +771,28 @@ Item {
   // Labels whose anchor this session just removed. The reconcile right after the
   // removal can run against a model that still shows the anchor (the unset's event
   // round trip, or a kicked event stream), and the adopt pass would read that as a
-  // hand-named desktop and write the label straight back into dynamicDesktops — the
-  // resurrection failure: remove a desktop, stale-adopt its label, recreate it
+  // hand-named workspace and write the label straight back into dynamicDesktops — the
+  // resurrection failure: remove a workspace, stale-adopt its label, recreate it
   // seconds later. A tombstoned label is not evidence. The
   // tombstone clears the moment a model arrives without the anchor, or when
   // addDesktop legitimately re-mints the label.
   property var removalTombstones: ({})
 
-  // One reconcile pass of cull silence after any batch that RENAMES workspaces. The
+  // One reconcile pass of cull silence after any batch that RENAMES lanes. The
   // settle-time pass can read a model the event stream has not caught up with: the
   // old names are still visible, their scaffold marks have already migrated with the
   // rename, and the empty-lane culls would unset-workspace-name an old name that by
-  // now belongs to an occupied renamed lane — an unnamed occupied park workspace no
+  // now belongs to an occupied renamed lane — an unnamed occupied park lane no
   // pass ever rescues. Set at every relabel dispatch; cleared after one completed
   // fixes pass, by which point a fresh model has been requested twice.
   property bool cullHoldoff: false
 
   // ---------- lost-monitor shelf ----------
   //
-  // External monitors (the TV, the Moonlight stream display) hold plain workspaces
-  // that belong to no desktop, deliberately. Losing such a monitor used to lose the
+  // External monitors (the TV, the Moonlight stream display) hold plain lanes
+  // that belong to no workspace, deliberately. Losing such a monitor used to lose the
   // windows two different ways: a real disconnect (TV power-off drops hotplug) makes
-  // niri evacuate the dead output's workspaces onto its PRIMARY monitor — whichever
+  // niri evacuate the dead output's lanes onto its PRIMARY monitor — whichever
   // output was added first at session start, typically the invisible parking output —
   // where nothing ever surfaced them; a Moonlight drop leaves the stream output
   // connected but slid to its parking coordinates, windows alive on a display nobody
@@ -802,7 +803,7 @@ Item {
   // again. Restoration is MANUAL by design: the moment the plugin moves an evacuee,
   // niri rewrites its original_output and the compositor's own return-on-reconnect is
   // forfeit, and the user asked for the windows to wait until asked for. Evacuees that
-  // already belong to a desktop (desk:* lanes, foreignMembers names) are NOT shelved:
+  // already belong to a workspace (desk:* lanes, foreignMembers names) are NOT shelved:
   // the stray passes already route those home.
   readonly property string lostPrefix: "lost:"
   readonly property var monitorTitles: ({
@@ -810,14 +811,14 @@ Item {
                                           "DP-2": "Stream"
                                         })
 
-  // Last known output per workspace id, refreshed by detectLost every pass; an
+  // Last known output per lane id, refreshed by detectLost every pass; an
   // evacuee is recognized because its recorded output no longer exists in the model
-  // while the workspace lives on. pendingLostWs holds detections until the adoption
+  // while the lane lives on. pendingLostWs holds detections until the adoption
   // batch dispatches (detection is one pass; adoption may wait out a busy runner).
   property var wsOutputMap: ({})
   property string lastRealName: ""
   property var pendingLostWs: ({})
-  // Two-strike prune for lostFrom entries whose workspace stopped existing — same
+  // Two-strike prune for lostFrom entries whose lane stopped existing — same
   // pattern, same reason as scaffoldMissed.
   property var lostMissed: ({})
   // Shelf model, rebuilt with the pills:
@@ -851,7 +852,7 @@ Item {
     return name;
   }
 
-  // Detection, at the top of every pass. Marks newly stranded workspaces, then
+  // Detection, at the top of every pass. Marks newly stranded lanes, then
   // refreshes the map — except for pending entries, which keep their pre-loss output
   // so a second reshuffle before the adoption batch cannot erase where they lived.
   function detectLost(m) {
@@ -898,9 +899,9 @@ Item {
       parkArrived = true;
       if (parkFailed) {
         parkFailed = false;
-        ToastService.showNotice("Hidden desktops up", "Parking output arrived late; isolation is live after all.");
+        ToastService.showNotice("Hidden workspaces up", "Parking output arrived late; isolation is live after all.");
       } else if (startupGraceOver) {
-        ToastService.showNotice("Hidden desktops up", "Parking output arrived; isolation is live.");
+        ToastService.showNotice("Hidden workspaces up", "Parking output arrived; isolation is live.");
       }
     }
     const labels = allLabels(m);
@@ -917,7 +918,7 @@ Item {
       activeIndex = -1;
       // Bootstrap: no anchors exist at all (fresh login before recreation, or a
       // config reload culled formerly-declared ones with lanes still parked). Infer
-      // which desktops must exist and recreate one anchor per pass; the normal path
+      // which workspaces must exist and recreate one anchor per pass; the normal path
       // takes over the moment the first anchor lands. Deliberately NOT gated on the
       // parking output: when the forced connector is absent,
       // anchors go on the real strip so soft mode has something to switch between;
@@ -933,9 +934,9 @@ Item {
     if (cfg().activeDesktop !== active)
       persist("activeDesktop", active);
 
-    // Every desktop is runtime-managed: record anything inferred but not yet in
+    // Every workspace is runtime-managed: record anything inferred but not yet in
     // settings (migration from the config-declared era, a hand-named desk:* lane, or
-    // an anchor lost to a reload), so all desktops are removable and all of them get
+    // an anchor lost to a reload), so all workspaces are removable and all of them get
     // recreated by the loop below.
     var adopt = cfg().dynamicDesktops || [];
     var adopted = false;
@@ -1034,24 +1035,24 @@ Item {
     if (m.parkExists) {
       // Compositor fixes run as one ordered batch; skipped while a batch is in flight
       // (the runner's exit schedules another pass, so nothing is lost). A full model
-      // always has exactly one focused workspace; anything else means it is still
+      // always has exactly one focused lane; anything else means it is still
       // loading, and we must not act on it.
       if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
         pendingNames = [];
         var fixes = [];
 
         // Focus watchdog: niri can land focus on the parking output (observed on output
-        // hotplug and when a focused workspace gets parked). focus-monitor needs no
-        // referencable workspace on the real output, so it always works.
+        // hotplug and when a focused lane gets parked). focus-monitor needs no
+        // referencable lane on the real output, so it always works.
         if (m.focused && m.focused.output === parkOutput && m.realName !== null)
           fixes.push(["focus-monitor", m.realName]);
 
         // Adopt evacuees of a lost monitor before any other pass can claim them (the
-        // absorb pass below would otherwise name them into the active desktop). The
+        // absorb pass below would otherwise name them into the active workspace). The
         // rename must reference by index and indices resolve on the ACTIVE monitor,
         // so the batch pins focus to the holding output first and returns it right
         // after — the runner executes the chain serially and keeps going past a
-        // failed command, so focus always comes home. Evacuees with a desktop of
+        // failed command, so focus always comes home. Evacuees with a workspace of
         // their own (desk:* lanes, foreignMembers names) are left to the stray
         // passes, which already route them home.
         var lostAdoptedIds = [];
@@ -1070,7 +1071,7 @@ Item {
             }
             if (pws === null || !pws.isOccupied) {
               // Gone, or empty: nothing to save — niri collects empty unnamed
-              // workspaces on its own.
+              // lanes on its own.
               delete pendingLostWs[pid];
               continue;
             }
@@ -1111,8 +1112,8 @@ Item {
             persist("lostFrom", lfMap);
         }
 
-        // Park stray anchors (session start: declared workspaces are born on the real
-        // output) and stray lanes of non-active desktops (leftovers of an interrupted
+        // Park stray anchors (session start: declared lanes are born on the real
+        // output) and stray lanes of non-active workspaces (leftovers of an interrupted
         // switch). Convergent: each pass finds less to do.
         const foreign = cfg().foreignMembers || ({});
         for (var i = 0; i < m.real.length; i++) {
@@ -1122,9 +1123,9 @@ Item {
             fixes.push(["move-workspace-to-monitor", "--reference", ws.name, parkOutput]);
         }
 
-        // Symmetric recovery: lanes of the ACTIVE desktop stranded on the parking output
+        // Symmetric recovery: lanes of the ACTIVE workspace stranded on the parking output
         // (interrupted switch, or lost settings defaulting active back to the first
-        // desktop) come home.
+        // workspace) come home.
         for (var h = 0; h < m.park.length; h++) {
           const pw = m.park[h];
           if (pw.name !== "" && (laneLabel(pw.name) === active || foreign[pw.name] === active))
@@ -1135,9 +1136,9 @@ Item {
         // session strip nor the parking output (observed live: desk:1·2 empty on the
         // TV, which made the manager's reorder sets unmatchable). The desk:* shapes
         // exist only so parked lanes can be referenced, so one anywhere else is
-        // always wrong: active-desktop lanes come home, hidden-desktop lanes park,
+        // always wrong: active-workspace lanes come home, hidden-workspace lanes park,
         // anchors park. Foreign-NAMED lanes are deliberately left alone — a user can
-        // move their own workspace to another monitor on purpose, and yanking it
+        // move their own lane to another monitor on purpose, and yanking it
         // back would fight them.
         for (var xo = 0; xo < m.all.length; xo++) {
           const xw = m.all[xo];
@@ -1151,7 +1152,7 @@ Item {
 
         // Cull parked lanes that ended up empty (last window closed while hidden, or an
         // occupancy snapshot went stale during a switch): unnaming an empty non-focused
-        // workspace makes niri remove it. Anchors and foreign names are never touched.
+        // lane makes niri remove it. Anchors and foreign names are never touched.
         // Held off for one pass after a relabel batch (cullHoldoff above).
         if (!cullHoldoff) {
           for (var e = 0; e < m.park.length; e++) {
@@ -1166,7 +1167,7 @@ Item {
         }
 
         // Middle-click close in progress: ask every not-yet-asked window on that
-        // desktop to close. Runs here (not at click time) so it retries whenever an
+        // workspace to close. Runs here (not at click time) so it retries whenever an
         // earlier batch kept the runner busy.
         if (pendingClose !== "") {
           const closeIds = desktopWindowIds(m, pendingClose, pendingClose === active);
@@ -1180,10 +1181,10 @@ Item {
           sentCloseIds = sc;
         }
 
-        // Middle-click close of a single LANE. Same contract as the desktop close: only
+        // Middle-click close of a single LANE. Same contract as the workspace close: only
         // a request is recorded at click time, the commands are issued here, and each
-        // window is asked exactly once. Keyed on workspace id rather than index because
-        // indices renumber the instant any workspace is removed. Nothing here removes
+        // window is asked exactly once. Keyed on lane id rather than index because
+        // indices renumber the instant any lane is removed. Nothing here removes
         // the lane: once the last window goes it is empty, and the sweep above takes it
         // the moment focus moves off.
         if (pendingCloseLaneId !== -1) {
@@ -1204,7 +1205,7 @@ Item {
             // So step off it and unname it in the same batch, in that order: the sweep
             // below reads this pass's model, where the lane is still active, and would
             // not take it for another pass. Fixes run as a serial chain, so by the time
-            // the unname lands focus has already moved and niri collects the workspace.
+            // the unname lands focus has already moved and niri collects the lane.
             // Prefer the lane above so focus lands adjacent, falling back to the one
             // below (the spare). With nowhere to step - a single-lane strip - the lane
             // stays, because you have to be standing somewhere.
@@ -1239,13 +1240,13 @@ Item {
           }
         }
 
-        // Cull emptied lanes of the ACTIVE desktop as soon as focus leaves them, which
-        // is stock niri's own rule: the empty workspace you are standing on stays (it is
+        // Cull emptied lanes of the ACTIVE workspace as soon as focus leaves them, which
+        // is stock niri's own rule: the empty lane you are standing on stays (it is
         // your scratch space), the one you walked away from goes. Naming is what took
-        // that away — niri only garbage-collects UNNAMED workspaces, and this plugin
+        // that away — niri only garbage-collects UNNAMED lanes, and this plugin
         // names every occupied lane so it can be referenced once parked — so unnaming an
         // empty lane simply hands it back to niri to remove. Before this, emptied lanes
-        // sat on the strip until you switched desktops and the park cull above caught
+        // sat on the strip until you switched workspaces and the park cull above caught
         // them.
         //
         // Guarded on isActive, not isFocused: isFocused is global and goes false the
@@ -1260,7 +1261,7 @@ Item {
           }
         }
 
-        // Recreate runtime-added desktops after a niri restart (their anchors are not
+        // Recreate runtime-added workspaces after a niri restart (their anchors are not
         // declared in config.kdl). One per pass: each consumes the real strip's spare
         // and niri spawns the next spare, so this converges over a few passes.
         const dyn = cfg().dynamicDesktops || [];
@@ -1271,7 +1272,7 @@ Item {
           }
         }
 
-        // Name unnamed occupied lanes into the active desktop so they stay referencable
+        // Name unnamed occupied lanes into the active workspace so they stay referencable
         // (and parkable) by name. The bottom spare stays unnamed: it is niri's own.
         for (var n = 0; n < m.real.length; n++) {
           const lane = m.real[n];
@@ -1279,7 +1280,7 @@ Item {
             fixes.push(["set-workspace-name", freshLaneName(m, active), "--workspace", String(lane.idx)]);
         }
 
-        // With the strip stable (nothing to fix), record the active desktop's lane
+        // With the strip stable (nothing to fix), record the active workspace's lane
         // arrangement. Cross-output moves do not preserve order (arrivals interleave,
         // observed live), so this stored order is what a later switch restores.
         if (fixes.length === 0) {
@@ -1301,13 +1302,13 @@ Item {
         if (dispatched && lostAdoptedIds.length > 0) {
           for (var la = 0; la < lostAdoptedIds.length; la++)
             delete pendingLostWs[lostAdoptedIds[la]];
-          ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " workspace" : " workspaces") + " kept on the recovery shelf — Mod+D to recover.");
+          ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " lane" : " lanes") + " kept on the recovery shelf — Mod+D to recover.");
         }
       }
 
       // Track membership of foreign-named lanes (e.g. "thunderbird"). Sticky on purpose:
-      // at login every window is born on the real output whatever desktop is active, and
-      // the sticky mapping is what routes the mail row back to its home desktop (the
+      // at login every window is born on the real output whatever workspace is active, and
+      // the sticky mapping is what routes the mail row back to its home workspace (the
       // stray-parking pass above moves it there).
       var dirty = false;
       var fm = cfg().foreignMembers || ({});
@@ -1331,7 +1332,7 @@ Item {
       }
     } else if (!runnerBusy && startupGraceOver && m.focused !== null && m.real.length > 0) {
       // Soft mode: the parking output is missing, so none of the parking fixes above
-      // can run. Still recreate recorded desktops' anchors on the real strip, one per
+      // can run. Still recreate recorded workspaces' anchors on the real strip, one per
       // pass (same convergence as the parked variant), so the switcher, bar widget,
       // and keybinds keep working with every lane visible.
       const softDyn = cfg().dynamicDesktops || [];
@@ -1361,7 +1362,7 @@ Item {
         count = lanes.length;
         for (var u = 0; u < lanes.length; u++)
           urgent = urgent || lanes[u].isUrgent;
-        // A column seeded onto the anchor of an empty desktop counts as a lane.
+        // A column seeded onto the anchor of an empty workspace counts as a lane.
         for (var q = 0; q < m.park.length; q++) {
           if (anchorLabel(m.park[q].name) === label && m.park[q].isOccupied) {
             count++;
@@ -1383,7 +1384,7 @@ Item {
 
     // Recovery shelf model. Adopted evacuees group by the monitor they came from
     // (settings first, the name's own encoding as the settings-wipe fallback); the
-    // stream output contributes its occupied workspaces in place while it sits
+    // stream output contributes its occupied lanes in place while it sits
     // parked — position is the only signal a viewer exists, streaming slides it into
     // the desk plane and the prep undo slides it back out.
     var lostBuckets = ({});
@@ -1454,7 +1455,7 @@ Item {
     // Nothing is in flight here (reconcile bails while switching), so unless a switch is
     // still queued behind this one we have arrived: step() goes back to counting from
     // where we actually are. That also drops a stale intent if something outside the
-    // plugin moved the active desktop, which would otherwise send the next Tab somewhere
+    // plugin moved the active workspace, which would otherwise send the next Tab somewhere
     // the user never asked for.
     if (!switchQueued)
       intendedIndex = -1;
@@ -1462,20 +1463,20 @@ Item {
     activeDeskLabel = act >= 0 ? pills[act].label : "";
     activePillText = act >= 0 ? displayLabel(pills[act]) : "";
     // Close an edit whose subject disappeared underneath it. The two edit kinds are
-    // keyed differently and the check has to follow: a desktop edit by label, a lane
-    // edit by workspace id. Without the editSource split the desktop test also ran for
+    // keyed differently and the check has to follow: a workspace edit by label, a lane
+    // edit by lane id. Without the editSource split the workspace test also ran for
     // lane edits, where editLabel is "" and no pill can ever match it, so EVERY
-    // reconcile pass closed the editor - meaning any workspace event landing mid-rename
+    // reconcile pass closed the editor - meaning any lane event landing mid-rename
     // (a window opening, focus moving, a lane filling) silently cancelled what the user
-    // was typing. Reconcile runs on every workspace change, so that was often.
+    // was typing. Reconcile runs on every lane change, so that was often.
     if (editOpen && editSource !== "lane" && !pills.some(p => p.label === editLabel))
       editOpen = false;
     if (editOpen && editSource === "lane" && !laneStrip.some(l => l.id === laneEditWsId))
       editOpen = false;
 
-    // Finish a middle-click close: once the closed desktop is empty it is removed.
-    // Closing the desktop you are standing on switches away first (macOS removes the
-    // current Space the same way); the last remaining desktop is kept, just emptied.
+    // Finish a middle-click close: once the closed workspace is empty it is removed.
+    // Closing the workspace you are standing on switches away first (macOS removes the
+    // current Space the same way); the last remaining workspace is kept, just emptied.
     if (pendingClose !== "") {
       var pc = -1;
       for (var pj = 0; pj < pills.length; pj++) {
@@ -1487,17 +1488,17 @@ Item {
         // Keyed on WINDOWS, not on the pill's count, which is a count of lanes. Every
         // window can be gone while the count sits at 1, because the lane you are standing
         // on survives the sweep by design (an empty active lane is scratch space). So the
-        // close would stall here forever: the desktop was emptied, never emptied ENOUGH
+        // close would stall here forever: the workspace was emptied, never emptied ENOUGH
         // to finish, and the pill stayed on the strip with the view still on it. Windows
-        // are also what the gesture is actually about - "close this desktop" means close
+        // are also what the gesture is actually about - "close this workspace" means close
         // what is running on it - and the lane bookkeeping settles on its own once the
         // switch below parks the strip.
       } else if (desktopWindowIds(m, pendingClose, pendingClose === active).length === 0) {
         if (pills.length <= 1) {
           pendingClose = "";
         } else if (pc === act) {
-          // Land on the NEIGHBOUR, not on the first desktop: the strip reads left to
-          // right, so closing one should leave you where it stood, which is the desktop
+          // Land on the NEIGHBOUR, not on the first workspace: the strip reads left to
+          // right, so closing one should leave you where it stood, which is the workspace
           // to its left. Closing the leftmost has no left to go to, so it falls right.
           // Indices here are still the pre-removal ones, since the removal is a pass
           // behind - pc - 1 is the pill you can see beside the one going away.
@@ -1597,7 +1598,7 @@ Item {
       curLanes.push(lane);
     }
 
-    // Remember the leaving desktop's arrangement, and bring the target's lanes over in
+    // Remember the leaving workspace's arrangement, and bring the target's lanes over in
     // ITS stored arrangement (park-strip order is meaningless, see the reconciler note).
     var lo = cfg().laneOrder || ({});
     lo[active] = curLanes.map(l => l.name);
@@ -1615,8 +1616,8 @@ Item {
     for (var t = 0; t < tLanes.length; t++)
       cmds.push(["move-workspace-to-monitor", "--reference", tLanes[t].name, m.realName]);
 
-    // A column seeded onto the anchor of an empty desktop (moveWindowTo): give it a real
-    // lane. The real strip's spare gets named as the desktop's first lane (niri spawns a
+    // A column seeded onto the anchor of an empty workspace (moveWindowTo): give it a real
+    // lane. The real strip's spare gets named as the workspace's first lane (niri spawns a
     // fresh spare below), and the anchor's windows teleport onto it by id. The anchor
     // itself never leaves the parking output: it is a pure marker, and only
     // removeDesktop's renumber ever renames one.
@@ -1639,7 +1640,7 @@ Item {
       }
     }
 
-    // Land focus on the target before the current desktop leaves. An empty target has
+    // Land focus on the target before the current workspace leaves. An empty target has
     // nothing to focus yet; parking the current lanes drags focus onto the parking
     // output, and the focus-monitor epilogue lands it on the real strip's fresh spare.
     const lf = cfg().lastFocused || ({});
@@ -1671,7 +1672,7 @@ Item {
       cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
 
     // Normalize the final order to the stored park order, independent of where niri
-    // chooses to insert arriving workspaces.
+    // chooses to insert arriving lanes.
     for (var o = 0; o < tLanes.length; o++)
       cmds.push(["move-workspace-to-index", "--reference", tLanes[o].name, String(o + 1)]);
     if (anchorGotLane !== null)
@@ -1689,7 +1690,7 @@ Item {
     persist("activeDesktop", target);
   }
 
-  // Window ids living on a desktop's lanes (including a column seeded on its anchor).
+  // Window ids living on a workspace's lanes (including a column seeded on its anchor).
   function desktopWindowIds(m, label, isActiveDesk) {
     var wsIds = [];
     if (isActiveDesk) {
@@ -1715,17 +1716,17 @@ Item {
     return ids;
   }
 
-  // Middle-click on a pill: gracefully close every window on that desktop (apps with
+  // Middle-click on a pill: gracefully close every window on that workspace (apps with
   // unsaved state get to prompt). Only a REQUEST is recorded here; the reconciler
   // issues the close commands, so a busy runner or an in-flight switch can never
   // silently swallow the click (it retries on the next pass). Each window is asked
-  // exactly once (sentCloseIds), and a runtime-added desktop is removed automatically
+  // exactly once (sentCloseIds), and a runtime-added workspace is removed automatically
   // once its last lane empties out; declared ones remain, empty.
   property var sentCloseIds: ({})
 
   function closeDesktop(label) {
     // Never armed mid-batch: a relabel in flight renames labels under the request,
-    // and a close recorded against the old numbering closes the wrong desktop.
+    // and a close recorded against the old numbering closes the wrong workspace.
     // Dropping the click is fine — the strip repaints inside a second.
     if (switching)
       return;
@@ -1790,7 +1791,7 @@ Item {
 
   function quitNotify(summary, body, ms) {
     Logger.i("NiriDesktops", "quit prompt: " + summary + " / " + body + " (" + ms + "ms)");
-    var cmd = ["notify-send", "-p", "-a", "Desktops", "-t", String(ms), summary, body];
+    var cmd = ["notify-send", "-p", "-a", "Workspaces", "-t", String(ms), summary, body];
     if (quitNotifyId > 0)
       cmd.splice(1, 0, "-r", String(quitNotifyId));
     quitNotifyProc.command = cmd;
@@ -1801,7 +1802,7 @@ Item {
     quitNotifyLife.restart();
   }
 
-  // A window sent to another desktop leaves without taking the focus, which is the point
+  // A window sent to another workspace leaves without taking the focus, which is the point
   // and also the problem: silence is indistinguishable from a chord that did not fire. So
   // the send announces itself, in the same words the lane binds use (send-to-workspace,
   // desktop/niri/niri-send-to-workspace.nix) - "Sent to <place>" over the window's own
@@ -1824,11 +1825,11 @@ Item {
     return false;
   }
 
-  // Keybind entry (Mod+Alt+Q): closeDesktop aimed at the desktop you are on, behind
+  // Keybind entry (Mod+Alt+Q): closeDesktop aimed at the workspace you are on, behind
   // the double-press gate.
   function closeCurrent() {
     if (activeIndex < 0 || activeIndex >= desktops.length) {
-      Logger.i("NiriDesktops", "closeCurrent: no active desktop (activeIndex " + activeIndex + ")");
+      Logger.i("NiriDesktops", "closeCurrent: no active workspace (activeIndex " + activeIndex + ")");
       return;
     }
     const label = desktops[activeIndex].label;
@@ -1837,8 +1838,8 @@ Item {
       return;
     }
     // Canonical reference: kind + number + name, so the prompt says exactly what a
-    // second press takes ("Desktop 2 (work)"). displayName alone drops the number
-    // once a desktop is named; the label IS the number you press to reach it.
+    // second press takes ("Workspace 2 (work)"). displayName alone drops the number
+    // once a workspace is named; the label IS the number you press to reach it.
     const custom = customName(label);
     quitNotify("Press again to quit",
                defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : ""),
@@ -1847,7 +1848,7 @@ Item {
 
   // The same gesture one level down: middle-click a lane and every window on it is
   // asked to close, then the lane evaporates on its own through the sweep. Takes an
-  // index at the boundary and resolves it to a stable workspace id immediately, the
+  // index at the boundary and resolves it to a stable lane id immediately, the
   // same shape as startLaneRename, and refuses the trailing spare for the same reason
   // (it holds nothing, and it is niri's, not a lane).
   property int pendingCloseLaneId: -1
@@ -1889,7 +1890,7 @@ Item {
         closeLane(String(m.real[i].idx));
       } else {
         // Canonical reference, the lane twin of closeCurrent's: kind + number + name.
-        // "Workspace", niri's own user-facing word, and idx is the number you press
+        // "Lane", niri's own user-facing word, and idx is the number you press
         // (Mod+N) to reach it.
         const nm = laneDisplayName(m.real[i].name);
         quitNotify("Press again to quit",
@@ -1901,8 +1902,8 @@ Item {
   }
 
   // "New lane" is really "go to the spare": niri keeps exactly one unnamed empty
-  // workspace at the end of every strip, and it becomes a real lane the moment a window
-  // lands on it (the reconciler then names it into the active desktop). It earns a
+  // lane at the end of every strip, and it becomes a real lane the moment a window
+  // lands on it (the reconciler then names it into the active workspace). It earns a
   // keybind because the spare's index slides as lanes come and go, so no fixed Mod+<n>
   // can point at it. If the last lane is somehow occupied, focusing it is still the
   // closest sane answer.
@@ -1929,7 +1930,7 @@ Item {
     # reason the script exists at all: the model snapshot is stale precisely during the
     # switches this key gets pressed after.
     if [ -n "$idx" ] && [ "$idx" -gt 10 ]; then
-      notify-send -a "Workspaces" -t 3000 "Ten workspaces is the ceiling" \
+      notify-send -a "Lanes" -t 3000 "Ten lanes is the ceiling" \
         "The digit row stops at Mod+0. Quit one with Hyper+Q first." || true
       exit 0
     fi
@@ -1941,7 +1942,7 @@ Item {
   }
 
   // Apps prompting about unsaved state or running processes do so INVISIBLY on a
-  // hidden desktop, which reads as "the desktop just will not close". If windows
+  // hidden workspace, which reads as "the workspace just will not close". If windows
   // survive the close requests, bring the user there so the prompts can be answered.
   Timer {
     id: closeFollowupTimer
@@ -2031,8 +2032,8 @@ Item {
     switchToIndex(((cur + delta) % desktops.length + desktops.length) % desktops.length);
   }
 
-  // Send the focused window to another desktop without following it (its lanes stay
-  // hidden). Lands on the desktop's last-focused lane; an empty desktop gets the window
+  // Send the focused window to another workspace without following it (its lanes stay
+  // hidden). Lands on the workspace's last-focused lane; an empty workspace gets the window
   // seeded onto its anchor, converted into a real lane on the next switch there.
   function moveWindowToIndex(i) {
     if (switching || i < 0 || i >= desktops.length || i === activeIndex)
@@ -2059,8 +2060,8 @@ Item {
     if (dest === null)
       dest = anchorPrefix + target;
     runSerial([["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", dest]]);
-    // Named the way the quit prompts name a desktop: "Desktop 2", or the name you typed
-    // in parentheses after it, so one desktop reads the same wherever it is announced.
+    // Named the way the quit prompts name a workspace: "Workspace 2", or the name you typed
+    // in parentheses after it, so one workspace reads the same wherever it is announced.
     const custom = customName(target);
     sendNotify(defaultDeskName + " " + target + (custom !== "" ? " (" + custom + ")" : ""), win);
   }
@@ -2071,9 +2072,9 @@ Item {
   // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Semantics
   // after the first hands-on pass (2026-08-22): every press shows the map - the
   // macOS flash, deliberately - and the walk is PAGE ORDER, not recency: a
-  // desktop reads like a page (its workspaces as rows, each workspace's windows left to
-  // right), and finishing a page steps onto the next desktop. The session is
-  // SCOPED to the screen holding the keyboard: the main output walks its desktop
+  // workspace reads like a page (its lanes as rows, each lane's windows left to
+  // right), and finishing a page steps onto the next workspace. The session is
+  // SCOPED to the screen holding the keyboard: the main output walks its workspace
   // strip, any other output walks its own windows, and every screen's map draws
   // only its own content - no display names anywhere. The first press
   // still dispatches its flip immediately (the spatially next window), so a tap
@@ -2132,14 +2133,14 @@ Item {
     mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
   }
 
-  // The whole strip as pages: every occupied workspace of every desktop, its windows
-  // attached, and the flattened page-order walk. Workspaces resolve to desktops the
-  // way focusWindowAnywhere routes a hidden choice: real-output workspaces are the
-  // active desktop; parked workspaces resolve workspace name, then foreign membership,
-  // then anchor name. Hidden desktops order their workspaces by the recorded
+  // The whole strip as pages: every occupied lane of every workspace, its windows
+  // attached, and the flattened page-order walk. Lanes resolve to workspaces the
+  // way focusWindowAnywhere routes a hidden choice: real-output lanes are the
+  // active workspace; parked lanes resolve lane name, then foreign membership,
+  // then anchor name. Hidden workspaces order their lanes by the recorded
   // laneOrder (park idx is meaningless; switch-in applies the recording),
   // unrecorded names after recorded ones. Stream-output windows belong to
-  // neither strip; a window whose workspace resolves to no desktop still rows up in
+  // neither strip; a window whose lane resolves to no workspace still rows up in
   // a trailing "elsewhere" page rather than becoming unreachable.
   function qsBuildModel() {
     const m = readModel();
@@ -2171,8 +2172,8 @@ Item {
                          "wins": []
                        });
     }
-    // Workspaces on OTHER outputs (the TV, the DP-2 stream plug): niri workspaces
-    // are per-output, so these belong to no desktop. Each such output gets its
+    // Lanes on OTHER outputs (the TV, the DP-2 stream plug): niri lanes
+    // are per-output, so these belong to no workspace. Each such output gets its
     // own screen-scoped, headerless page: firing the switcher while working
     // there walks exactly that page, and that screen's map draws it. Only park
     // stays ignored: the stream output is a REAL monitor to the person on the
@@ -2207,9 +2208,9 @@ Item {
 
     // Partition per OUTPUT: the switcher is scoped to the screen being looked
     // at, and each screen's map shows only its own content. The main output gets
-    // the desktop pages (strip order, hidden desktops included - they are what
+    // the workspace pages (strip order, hidden workspaces included - they are what
     // that screen represents); every other output gets one HEADERLESS page of
-    // its own workspaces, no display names anywhere. The walk is the focused
+    // its own lanes, no display names anywhere. The walk is the focused
     // output's pages flattened.
     var mainDesks = [];
     var byLabel = ({});
@@ -2260,7 +2261,7 @@ Item {
           walk.push(laneWins[w2]);
       }
     }
-    // Non-scope screens still draw their own maps; sort their workspaces too.
+    // Non-scope screens still draw their own maps; sort their lanes too.
     const outs = Object.keys(byOutput);
     for (var s = 0; s < outs.length; s++) {
       if (outs[s] === scope)
@@ -2329,7 +2330,7 @@ Item {
       return;
     qsIndex = (qsIndex + (dir < 0 ? qsWalk.length - 1 : 1)) % qsWalk.length;
     // Focus follows every step in real time, not just the first hop - stepping
-    // onto a hidden desktop's page switches there live (focusWindowAnywhere
+    // onto a hidden workspace's page switches there live (focusWindowAnywhere
     // queues through the switching fence). The burst throttle above keeps the
     // dispatch rate readable under autorepeat.
     const cur = qsWalk[qsIndex];
@@ -2396,7 +2397,7 @@ Item {
     onTriggered: root.qsCommit()
   }
 
-  // macOS Cmd+` equivalent, desktop-scoped: focus the focused app's next window on the
+  // macOS Cmd+` equivalent, workspace-scoped: focus the focused app's next window on the
   // focused window's own output (parked windows are never targets), in stable id
   // order, compositor-side with no UI. step is +1 forward (Mod+Grave) or -1 backward
   // (Mod+Shift+Grave), which is the same forward/backward pair macOS puts on Shift.
@@ -2506,14 +2507,14 @@ Item {
       return root.newLaneFor(window);
     }
 
-    // Background create for the manager's "+ New desktop": kind "" for empty,
-    // "window" to seed with a dropped window, "lane" to adopt a dropped workspace.
+    // Background create for the manager's "+ New workspace": kind "" for empty,
+    // "window" to seed with a dropped window, "lane" to adopt a dropped lane.
     function createDesktop(kind: string, ref: string): string {
       return root.createDesktop(kind, ref);
     }
 
-    // Close every window on a named workspace, wherever it lives; on an already
-    // empty one, remove it. The manager's per-workspace close.
+    // Close every window on a named lane, wherever it lives; on an already
+    // empty one, remove it. The manager's per-lane close.
     function closeWorkspace(name: string): string {
       return root.closeWorkspace(name);
     }
@@ -2523,16 +2524,16 @@ Item {
         root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
     }
 
-    // Mod+Alt+Q, the opposite of Mod+Alt+N: closeDesktop aimed at the desktop you are
+    // Mod+Alt+Q, the opposite of Mod+Alt+N: closeDesktop aimed at the workspace you are
     // on, behind the double-press confirmation (first press arms and toasts, the same
     // chord again within the window sweeps). The close sweep already handles the
-    // active case (switches to the neighbour first, keeps the last desktop standing,
+    // active case (switches to the neighbour first, keeps the last workspace standing,
     // just emptied).
     function closeCurrent(): void {
       root.closeCurrent();
     }
 
-    // Mod+Alt+R. renameAt is the same thing aimed at a desktop you are not on.
+    // Mod+Alt+R. renameAt is the same thing aimed at a workspace you are not on.
     function renameCurrent(): void {
       root.startCurrentDesktopRename();
     }
@@ -2575,8 +2576,8 @@ Item {
         root.startRename(root.desktops[i].label, CompositorService.overviewActive ? "strip" : "bar");
     }
 
-    // Rename a LANE (a real-strip workspace) by its niri idx. Called by the patched
-    // stock Workspace widget's context-menu item (noctalia-lane-rename/); see the
+    // Rename a LANE (a real-strip lane) by its niri idx. Called by the patched
+    // stock Lane widget's context-menu item (noctalia-lane-rename/); see the
     // lane-rename section for the validation and bookkeeping this routes through.
     function renameLane(idx: string): void {
       root.startLaneRename(idx);
@@ -2606,7 +2607,7 @@ Item {
     }
 
     // Mod+Grave / Mod+Shift+Grave, the same pair as next/prev above one level down:
-    // those walk desktops, these walk the focused app's windows within one.
+    // those walk workspaces, these walk the focused app's windows within one.
     function cycleSameApp(): void {
       root.cycleSameApp(1);
     }
@@ -2634,7 +2635,7 @@ Item {
     return panel ? panel.launcherCoreRef : null;
   }
 
-  // Static window menus (Mod+Alt+Space every desktop, Mod+Ctrl+Space this one): the
+  // Static window menus (Mod+Alt+Space every workspace, Mod+Ctrl+Space this one): the
   // >win / >dwin provider lists opened as a plain browsable menu - arrow through,
   // Enter, Escape, or type to filter, and the chord again closes it. The list leads
   // with the focused window in forward order, so Down from rest is "next window".
@@ -2769,8 +2770,8 @@ Item {
     }
   }
 
-  // Focus a window wherever it lives. Visible workspace: a plain focus. Parked
-  // workspace: resolve the window's desktop, switch there, and focus once the switch
+  // Focus a window wherever it lives. Visible lane: a plain focus. Parked
+  // lane: resolve the window's workspace, switch there, and focus once the switch
   // settles - a bare focus-window on a parked window drops keyboard focus onto the
   // invisible parking output, where the focus watchdog yanks it straight back, which
   // reads as "choosing a hidden window does nothing".
@@ -2814,17 +2815,17 @@ Item {
   }
 
   // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared
-  // workspaces by their configured name, so renaming is purely presentational, stored
-  // in plugin settings and applied everywhere the desktop is shown.
+  // lanes by their configured name, so renaming is purely presentational, stored
+  // in plugin settings and applied everywhere the workspace is shown.
   // The name the user typed, "" when they never typed one. Separate from displayName
-  // because the two callers want opposite things from an unnamed desktop: prose wants
-  // the "Desktop N" stand-in, the pills and the rename editor want the empty string.
+  // because the two callers want opposite things from an unnamed workspace: prose wants
+  // the "Workspace N" stand-in, the pills and the rename editor want the empty string.
   function customName(label) {
     const names = cfg().displayNames || ({});
     return names[label] !== undefined ? String(names[label]) : "";
   }
 
-  // Prose: toasts and anywhere a desktop is named in a sentence, where the index has to
+  // Prose: toasts and anywhere a workspace is named in a sentence, where the index has to
   // be part of the name for it to identify anything.
   function displayName(label) {
     const custom = customName(label);
@@ -2833,14 +2834,14 @@ Item {
     return /^\d+$/.test(label) ? defaultDeskName + " " + label : label;
   }
 
-  // What an unnamed desktop is called. A word, not "Desktop N": the index is supplied
+  // What an unnamed workspace is called. A word, not "Workspace N": the index is supplied
   // by the pill format below and by displayName above, so carrying it in the name too
   // would print it twice.
-  readonly property string defaultDeskName: "Desktop"
+  readonly property string defaultDeskName: "Workspace"
 
   // Pill text, on the strip and in the bar capsule alike: always "index - name", with
-  // the default name standing in until you rename it. The anchor label IS the desktop
-  // index, so every desktop leads with the number you press to reach it, the same way
+  // the default name standing in until you rename it. The anchor label IS the workspace
+  // index, so every workspace leads with the number you press to reach it, the same way
   // the overview lane pills do. No lane count: the pill is an identity, and the number
   // of lanes behind it was a second number competing with the index for what "1" meant.
   function displayLabel(desk) {
@@ -2859,11 +2860,11 @@ Item {
     reconcileSoon();
   }
 
-  // Create a desktop at runtime and switch straight to it (creating silently in the
+  // Create a workspace at runtime and switch straight to it (creating silently in the
   // background reads as a no-op). One batch: the real strip's spare becomes the new
-  // anchor, the current desktop's lanes get named and parked, the anchor parks too,
+  // anchor, the current workspace's lanes get named and parked, the anchor parks too,
   // and focus lands on the fresh empty strip. Remembered in settings so the reconciler
-  // recreates the anchor after a niri restart (runtime-named workspaces do not survive
+  // recreates the anchor after a niri restart (runtime-named lanes do not survive
   // one, unlike the config.kdl-declared anchors).
   function addDesktop() {
     const m = readModel();
@@ -2873,8 +2874,8 @@ Item {
     if (!isSpare(m.real, spare))
       return;
     const labels = allLabels(m);
-    // Mint max+1, never lowest-free: a new desktop always lands at the END of the
-    // strip. Lowest-free filled the gap a removal left, inserting the new desktop
+    // Mint max+1, never lowest-free: a new workspace always lands at the END of the
+    // strip. Lowest-free filled the gap a removal left, inserting the new workspace
     // mid-strip — and because it read only the model, WHICH number it minted depended
     // on how stale that snapshot was. The pool is the union of what the compositor
     // shows (minus tombstoned names on their way out) and what settings record, so
@@ -2886,8 +2887,8 @@ Item {
       if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
         maxL = parseInt(pool[mi], 10);
     }
-    // 10-desktop ceiling: the Mod+Alt digit chords address 1-9 plus 0 for the tenth, and
-    // a desktop no key can reach is a trap. The strip's + pill dims at the same bound, and
+    // 10-workspace ceiling: the Mod+Alt digit chords address 1-9 plus 0 for the tenth, and
+    // a workspace no key can reach is a trap. The strip's + pill dims at the same bound, and
     // the lane strip carries the same ten for the same reason.
     if (maxL >= 10)
       return;
@@ -2902,7 +2903,7 @@ Item {
     // pointer on monitor-focus changes).
     cmds.push(["focus-workspace", String(spare.idx + 1)]);
 
-    // Same leave-the-desktop routine as switching to an empty target: name every lane
+    // Same leave-the-workspace routine as switching to an empty target: name every lane
     // first (index references stay valid while nothing moves), then park them.
     var curLanes = [];
     for (var c = 0; c < m.real.length; c++) {
@@ -2959,9 +2960,9 @@ Item {
   property int barEditSelStart: 0
   property int barEditSelEnd: 0
 
-  // Seeded with the typed name, not the display name: on an unnamed desktop the editor
-  // now opens empty, the way a lane rename does. Seeding "Desktop 2" there would make
-  // committing it verbatim a real rename, and the pill would come back "2 - Desktop 2".
+  // Seeded with the typed name, not the display name: on an unnamed workspace the editor
+  // now opens empty, the way a lane rename does. Seeding "Workspace 2" there would make
+  // committing it verbatim a real rename, and the pill would come back "2 - Workspace 2".
   function startRename(label, source) {
     editLabel = label;
     editSource = source;
@@ -2976,7 +2977,7 @@ Item {
       startRename(desktops[activeIndex].label, "bar");
   }
 
-  // Keybind entry (Mod+Alt+R): the desktop you are on, edited in the surface you are
+  // Keybind entry (Mod+Alt+R): the workspace you are on, edited in the surface you are
   // looking at - the overview strip while the overview is up, the bar capsule
   // otherwise. renameAt makes the same choice for a given index; this is its
   // argument-free sibling, because a keybind has nowhere to get one.
@@ -2988,7 +2989,7 @@ Item {
   function commitBarRename() {
     if (editSource === "lane") {
       // Lanes: an empty commit is a deliberate "clear the name" (the pill reverts to
-      // its number), unlike desktops below where empty means cancel: a desktop always
+      // its number), unlike workspaces below where empty means cancel: a workspace always
       // needs a display name, a lane does not.
       commitLaneRename();
       editOpen = false;
@@ -3006,9 +3007,9 @@ Item {
     editOpen = false;
   }
 
-  // ---------- lane rename (right-click on a stock Workspace pill) ----------
+  // ---------- lane rename (right-click on a stock Lane pill) ----------
   //
-  // Lanes are niri workspaces, and workspace NAMES are this plugin's key space:
+  // Lanes are niri lanes, and lane NAMES are this plugin's key space:
   // desk:<label> anchors and desk:<label>·k lanes are plumbing, anything else is a
   // user-facing "foreign" lane name tracked in foreignMembers. So a lane rename must
   // not be a raw `niri msg` from outside: it validates here (a desk:-prefixed name
@@ -3016,14 +3017,14 @@ Item {
   // output; niri rejects duplicates silently) and migrates the name-keyed bookkeeping
   // (foreignMembers, lastFocused, laneOrder) in the same step, BEFORE the niri call,
   // so the reconcile pass the rename triggers already sees a coherent world. Entry:
-  // the patched stock Workspace widget (noctalia-lane-rename/) calls startLaneRename
+  // the patched stock Lane widget (noctalia-lane-rename/) calls startLaneRename
   // below on right-click-menu or double-click, reaching this instance through
   // PluginService; renameLane is the same thing over IPC, for callers outside the
   // shell, and renameCurrentLane is that verb's argument-free sibling for the keybind
   // (Hyper+R), which has no pointer to say which lane it means.
   // The editor reuses the exclusive-grab capture window; the mirror renders
   // INSIDE the patched stock pill itself, so lane rename is in-place exactly like
-  // desktop rename.
+  // workspace rename.
   readonly property int laneNameMax: 32
   property int laneEditWsId: -1
   property string laneEditWsName: ""
@@ -3045,7 +3046,7 @@ Item {
   // allowSpare is on here and only here. Hyper+N leaves you standing ON the spare, and
   // naming what it just gave you is the obvious next keystroke, so refusing it would
   // make the bind dead in the one place it is most wanted. Naming a spare costs
-  // nothing: it becomes a real lane of the active desktop and niri mints the next spare
+  // nothing: it becomes a real lane of the active workspace and niri mints the next spare
   // below it, exactly the transition a window landing on it causes. An empty lane with
   // a name the user typed is not swept either - the reconciler only culls desk:*·k
   // plumbing names - so a named-but-empty lane stays put, which is the point of naming
@@ -3105,7 +3106,7 @@ Item {
       }
     }
     // Membership and memory migrate first: a lane on the real strip belongs to the
-    // active desktop, and the old name must stop being a key everywhere.
+    // active workspace, and the old name must stop being a key everywhere.
     const labels = allLabels(m);
     const act = activeLabel(m, labels.length > 0 ? labels : inferredLabels(m));
     const oldName = ws.name;
@@ -3168,7 +3169,7 @@ Item {
     }
   }
 
-  // A workspace name under an old-label -> new-label map: "desk:3" -> "desk:2",
+  // A lane name under an old-label -> new-label map: "desk:3" -> "desk:2",
   // "desk:3·1" -> "desk:2·1", anything else (foreign names) unchanged.
   function mapWsName(map, name) {
     const a = anchorLabel(name);
@@ -3183,11 +3184,11 @@ Item {
   // The rename chain for an ordered old-label -> new-label step list: each step
   // renames the anchor and every lane carrying that label, IN STEP ORDER, tracking
   // working names so a lane renamed by one step is found by a later one
-  // (moveDesktop's temp hop renames the moved desktop's lanes twice). The scan must
+  // (moveDesktop's temp hop renames the moved workspace's lanes twice). The scan must
   // be EVERY output: a lane stranded off the real+park strips still owns its name,
   // and a chain that misses it collides on the freed name — the rest of the chain
   // still runs, the temp lingers past its tombstone, and inferredLabels resurrects
-  // it as a phantom desktop.
+  // it as a phantom workspace.
   function relabelCmds(steps, scan) {
     var cmds = [];
     var names = scan.map(w => w.name);
@@ -3206,7 +3207,7 @@ Item {
     return cmds;
   }
 
-  // Rewrite every settings structure keyed or valued by desktop label or lane name
+  // Rewrite every settings structure keyed or valued by workspace label or lane name
   // through an old-label -> new-label map, in one place: a structure missed here is
   // exactly how a renumber corrupts state, because a stale key resurfaces the next
   // time its label is reused. Keys are user-typed names, so every loop guards with
@@ -3223,7 +3224,7 @@ Item {
         dn[ren(k1)] = dn0[k1];
     }
     persist("displayNames", dn);
-    // Values here are workspace NAMES (the desktop's last-focused lane), so both the
+    // Values here are lane NAMES (the workspace's last-focused lane), so both the
     // key and the value move.
     const lf0 = cfg().lastFocused || ({});
     var lf = ({});
@@ -3260,7 +3261,7 @@ Item {
       persist("activeDesktop", map[ad]);
     // Label-keyed TRANSIENT state moves too: a pending close, an armed quit
     // confirmation, or an open rename editor recorded against the old numbering
-    // would otherwise land on whatever desktop inherits the label.
+    // would otherwise land on whatever workspace inherits the label.
     if (pendingClose !== "" && map[pendingClose] !== undefined)
       pendingClose = map[pendingClose];
     if (confirmCloseKind === "desktop" && map[confirmCloseTarget] !== undefined)
@@ -3272,17 +3273,17 @@ Item {
     scaffoldMissed = ({});
   }
 
-  // Remove a desktop. Must be empty, not active, and not the last one standing.
+  // Remove a workspace. Must be empty, not active, and not the last one standing.
   //
   // "Empty" counts WINDOWS, not lanes: refusal is occupancy only — a window on a
   // lane, or seeded straight onto the anchor. Every empty lane is unnamed in the same
   // batch as the anchor, whoever named it: scaffolding (a pill count of 3 empty lanes
-  // must not make a desktop unremovable), and foreign-named lanes too, because
-  // removal only ever runs with zero windows on the desktop and an empty user-named
+  // must not make a workspace unremovable), and foreign-named lanes too, because
+  // removal only ever runs with zero windows on the workspace and an empty user-named
   // lane dies with it. Refusing those was a silent forever-refusal: no sweep culls an
-  // empty foreign lane, so the desktop could never be removed and never said so. A
+  // empty foreign lane, so the workspace could never be removed and never said so. A
   // named lane outliving its anchor would also be an orphan the reconciler reads as
-  // evidence the desktop still exists (inferredLabels), which resurrects it.
+  // evidence the workspace still exists (inferredLabels), which resurrects it.
   //
   // Then the renumber: every numeric label above the removed one comes down by one —
   // anchor and lanes, in the SAME serial batch, ascending so each target name is
@@ -3290,7 +3291,7 @@ Item {
   // desk:3 for desk:4, and so on). All by name reference, which resolves across
   // outputs, so parked lanes, real-strip lanes, and lanes stranded on any other
   // output rename alike (the sweep and the chain both scan every output; a missed
-  // stray outlives the removal and resurrects the desktop).
+  // stray outlives the removal and resurrects the workspace).
   // This is what keeps labels exactly 1..N: without it a delete left a gap, the pill
   // numbers above the gap stopped matching the positional digit chords, and the next
   // create filled the gap mid-strip.
@@ -3309,7 +3310,7 @@ Item {
     // One sweep over EVERY output: parked lanes, real-strip strays (an interrupted
     // switch the reconciler has not healed yet), and lanes stranded anywhere else
     // all follow the same rule — occupied refuses, empty goes with the anchor. A
-    // lane missed here outlives the removal and resurrects the desktop through
+    // lane missed here outlives the removal and resurrects the workspace through
     // inferredLabels.
     const foreignRm = cfg().foreignMembers || ({});
     for (var r = 0; r < rm.all.length; r++) {
@@ -3353,7 +3354,7 @@ Item {
     // The tombstone names what actually VANISHES from the compositor. With a renumber
     // that is the pre-removal maximum (the removed label is re-occupied at once by
     // its renamed successor, and tombstoning a name that stays present would never
-    // clear); only a removal of the top desktop tombstones the label itself.
+    // clear); only a removal of the top workspace tombstones the label itself.
     removalTombstones[shifted.length > 0 ? String(shifted[shifted.length - 1]) : label] = true;
     // The removed label's own entries go first, THEN the shift: migrating first would
     // land a shifted entry on the removed label's stale one.
@@ -3367,9 +3368,9 @@ Item {
     var lo = cfg().laneOrder || ({});
     delete lo[label];
     persist("laneOrder", lo);
-    // Foreign-named lanes that called this desktop home. Removal only runs on an empty
-    // desktop so none of them hold windows, and inferredLabels no longer reads an absent
-    // one as proof the desktop exists — but leaving them would still hand the label
+    // Foreign-named lanes that called this workspace home. Removal only runs on an empty
+    // workspace so none of them hold windows, and inferredLabels no longer reads an absent
+    // one as proof the workspace exists — but leaving them would still hand the label
     // back its old tenants the next time it is reused, which is not what "remove" means.
     var fm = cfg().foreignMembers || ({});
     var fmDirty = false;
@@ -3419,9 +3420,9 @@ Item {
     }
   }
 
-  // Reorder one desktop to a new strip position, renumbering so position stays the
+  // Reorder one workspace to a new strip position, renumbering so position stays the
   // label (the invariant the digit chords ride). The rotation is pure renames — no
-  // workspace changes output — chained through the temp label "mv": letter-initial
+  // lane changes output — chained through the temp label "mv": letter-initial
   // on purpose. A numeric temp would sort ahead of the strip for as long as it
   // exists, and a lingering one would feed removeDesktop's renumber arithmetic;
   // "mv" fails every /^\d+$/ site, sorts after the digits, and a stuck one is a
@@ -3433,7 +3434,7 @@ Item {
     if (pendingClose !== "" || pendingCloseLaneId !== -1)
       return "refused: a close is pending";
     if (editOpen && editSource !== "lane")
-      return "refused: a desktop rename is open";
+      return "refused: a workspace rename is open";
     const m = readModel();
     const labels = allLabels(m);
     const n = labels.length;
@@ -3492,10 +3493,10 @@ Item {
     return "ok";
   }
 
-  // Reorder the lanes of one desktop. The active desktop's strip is reordered
+  // Reorder the lanes of one workspace. The active workspace's strip is reordered
   // physically — ascending assignment to final positions, because every move
   // renumbers the rest and only final-position order is self-consistent. A hidden
-  // desktop's order is settings only: park order is meaningless, and the switch-in
+  // workspace's order is settings only: park order is meaningless, and the switch-in
   // applies laneOrder.
   function reorderLanes(desktopLabel, orderJson) {
     if (switching)
@@ -3511,19 +3512,19 @@ Item {
     const m = readModel();
     const labels = allLabels(m);
     if (labels.indexOf(desktopLabel) === -1)
-      return "refused: no such desktop";
+      return "refused: no such workspace";
     const active = activeLabel(m, labels);
     const foreign = cfg().foreignMembers || ({});
     const orderNames = order.map(o => String(o));
     if (desktopLabel === active) {
-      // The submitted list is the DESKTOP's lanes (the model's view), but only
+      // The submitted list is the WORKSPACE's lanes (the model's view), but only
       // strip positions can be assigned physically — a member parked mid-heal or
       // stranded on another output (the desk-lane-on-the-TV class) has no strip
-      // index to take. So: every desktop-member ON THE STRIP must appear in the
+      // index to take. So: every workspace-member ON THE STRIP must appear in the
       // submitted order (anything less means the two views really diverged, and
       // a retry after a pass is the honest answer), submitted members elsewhere
       // are recorded but not enforced, and strip lanes belonging to OTHER
-      // desktops (pre-heal strays) are the reconciler's to move, not this
+      // workspaces (pre-heal strays) are the reconciler's to move, not this
       // reorder's to shuffle.
       if (runnerBusy)
         return "busy";
@@ -3542,7 +3543,7 @@ Item {
         }
         const ll = laneLabel(ws.name);
         const mem = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(foreign, ws.name) ? foreign[ws.name] : null);
-        // An unclaimed user-named lane on the active strip is this desktop's in
+        // An unclaimed user-named lane on the active strip is this workspace's in
         // waiting (the stickiness pass claims it next); counting it keeps the
         // check honest about what the strip will hold.
         if (mem === desktopLabel || mem === null) {
@@ -3580,7 +3581,7 @@ Item {
           current.push(wj.name);
       }
       if (JSON.stringify(orderNames.slice().sort()) !== JSON.stringify(current.slice().sort()))
-        return "refused: order does not match the desktop's lanes";
+        return "refused: order does not match the workspace's lanes";
       var lo = cfg().laneOrder || ({});
       lo[desktopLabel] = orderNames;
       persist("laneOrder", lo);
@@ -3588,12 +3589,12 @@ Item {
     return "ok";
   }
 
-  // Move one lane to another desktop. Bookkeeping first — the commitLaneRename
+  // Move one lane to another workspace. Bookkeeping first — the commitLaneRename
   // ordering: membership and memory migrate before the compositor is asked, so the
   // reconcile pass the batch triggers already sees a coherent world. Plugin-named
   // lanes are renamed into the target's namespace; foreign lanes keep their name
   // and retarget foreignMembers. The lane is located on ANY output and lands on the
-  // output its new desktop lives on.
+  // output its new workspace lives on.
   function moveLane(wsName, targetLabel, positionStr) {
     const gate = verbGate();
     if (gate !== "")
@@ -3604,11 +3605,11 @@ Item {
     if (wsName === "")
       return "refused: the lane has no name yet";
     if (anchorLabel(wsName) !== null)
-      return "refused: that is a desktop anchor";
+      return "refused: that is a workspace anchor";
     const m = readModel();
     const labels = allLabels(m);
     if (labels.indexOf(targetLabel) === -1)
-      return "refused: no such desktop";
+      return "refused: no such workspace";
     var ws = null;
     for (var i = 0; i < m.all.length; i++) {
       if (m.all[i].name === wsName)
@@ -3626,8 +3627,8 @@ Item {
     if (!m.parkExists && wantOutput === parkOutput)
       return "refused: no parking output (soft mode)";
     // The ten-lane ceiling, on the MOVE door too: a move does not mint a lane,
-    // but an eleventh workspace on one desktop still breaks the digit row's
-    // promise the moment that desktop is on screen. Same rule as every mint
+    // but an eleventh lane on one workspace still breaks the digit row's
+    // promise the moment that workspace is on screen. Same rule as every mint
     // door: refuse and say why.
     var targetLanes = 0;
     for (var tc = 0; tc < m.all.length; tc++) {
@@ -3638,7 +3639,7 @@ Item {
         targetLanes++;
     }
     if (targetLanes >= 10)
-      return "refused: that desktop already holds ten workspaces (the digit row stops at Mod+0)";
+      return "refused: that workspace already holds ten lanes (the digit row stops at Mod+0)";
     const pos = parseInt(positionStr, 10);
 
     pendingNames = [];
@@ -3691,8 +3692,8 @@ Item {
     persist("foreignMembers", fm);
     var lf = cfg().lastFocused || ({});
     if (cur !== null && lf[cur] === wsName) {
-      // Deleted, not rewritten: the source desktop's focus memory must not point
-      // into another desktop. It heals on the next visit.
+      // Deleted, not rewritten: the source workspace's focus memory must not point
+      // into another workspace. It heals on the next visit.
       delete lf[cur];
       persist("lastFocused", lf);
     }
@@ -3747,7 +3748,7 @@ Item {
     return "ok";
   }
 
-  // Merge shelf lanes into a desktop, as ONE batch: the recovery half of the
+  // Merge shelf lanes into a workspace, as ONE batch: the recovery half of the
   // lost-monitor shelf. Refs are names (adopted evacuees) or ids (the stream
   // output's unnamed in-place lanes) — an id means minting a desk name first, and
   // since the lane sits on an unfocused output where an index reference cannot be
@@ -3762,7 +3763,7 @@ Item {
     const m = readModel();
     const labels = allLabels(m);
     if (labels.indexOf(targetLabel) === -1)
-      return "refused: no such desktop";
+      return "refused: no such workspace";
     var wss = [];
     for (var r = 0; r < laneRefs.length; r++) {
       const refStr = String(laneRefs[r]);
@@ -3774,7 +3775,7 @@ Item {
       if (found === null)
         return "refused: no such lane: " + refStr;
       if (anchorLabel(found.name) !== null)
-        return "refused: that is a desktop anchor";
+        return "refused: that is a workspace anchor";
       wss.push(found);
     }
     if (wss.length === 0)
@@ -3794,7 +3795,7 @@ Item {
         targetLanes++;
     }
     if (targetLanes + wss.length > 10)
-      return "refused: that would put desktop " + targetLabel + " past ten workspaces (the digit row stops at Mod+0)";
+      return "refused: that would put workspace " + targetLabel + " past ten workspaces (the digit row stops at Mod+0)";
 
     pendingNames = [];
     var cmds = [];
@@ -3866,7 +3867,7 @@ Item {
 
   // Send every lane of a shelf group back to its monitor once it is connected again.
   // Manual by design — the user asked for the windows to wait until asked for. Names
-  // are unset on the way back so the workspaces return to the plain unnamed state
+  // are unset on the way back so the lanes return to the plain unnamed state
   // external monitors keep; move first, unset second, or the reference is gone.
   function restoreLost(monKey) {
     const gate = verbGate();
@@ -3912,16 +3913,16 @@ Item {
     return "ok";
   }
 
-  // Send a window to a desktop by explicit id — moveWindowToIndex for callers that
+  // Send a window to a workspace by explicit id — moveWindowToIndex for callers that
   // are not standing on the window. Same destination ladder, plus an active-target
-  // branch: seeding the ACTIVE desktop's anchor would hide the window until a
+  // branch: seeding the ACTIVE workspace's anchor would hide the window until a
   // switch round-trip, so it lands on a real-strip lane or the verb refuses.
   function sendWindowTo(windowIdStr, desktopLabel) {
     const gate = verbGate();
     if (gate !== "")
       return gate;
     if (desktopLabel === pendingClose)
-      return "refused: that desktop is closing";
+      return "refused: that workspace is closing";
     const wid = parseInt(windowIdStr, 10);
     if (isNaN(wid))
       return "refused: bad window id";
@@ -3938,7 +3939,7 @@ Item {
     const m = readModel();
     const labels = allLabels(m);
     if (labels.indexOf(desktopLabel) === -1)
-      return "refused: no such desktop";
+      return "refused: no such workspace";
     const active = activeLabel(m, labels);
     const foreign = cfg().foreignMembers || ({});
     var curDesk = null;
@@ -3951,7 +3952,7 @@ Item {
     if (curDesk === desktopLabel)
       return "refused: already there";
     if (curDesk !== null && curDesk === pendingClose)
-      return "refused: its desktop is closing";
+      return "refused: its workspace is closing";
     const lf = cfg().lastFocused || ({});
     var dest = null;
     if (desktopLabel === active) {
@@ -3970,7 +3971,7 @@ Item {
         }
       }
       if (dest === null)
-        return "refused: the active desktop has no named lane yet";
+        return "refused: the active workspace has no named lane yet";
     } else {
       const tLanes = parkedLanesOf(m, desktopLabel);
       if (lf[desktopLabel] !== undefined) {
@@ -3989,12 +3990,12 @@ Item {
     return "ok";
   }
 
-  // Send a window to a FRESH lane of the active desktop (the map's new-lane drop
+  // Send a window to a FRESH lane of the active workspace (the map's new-lane drop
   // zone). The spare is unnamed, so it can only be addressed by index — and an
   // index resolves on the focused monitor, so when focus sits elsewhere the batch
   // pins it with focus-monitor first (a no-op when the user is already there,
   // which is the drag-in-the-window case). The spare is named into the active
-  // desktop and the window moved to that NAME, all in one serial batch, so the
+  // workspace and the window moved to that NAME, all in one serial batch, so the
   // reconciler never sees the intermediate.
   function newLaneFor(windowIdStr) {
     const gate = verbGate();
@@ -4027,7 +4028,7 @@ Item {
     const labels = allLabels(m);
     const active = activeLabel(m, labels);
     if (active === null)
-      return "refused: no active desktop";
+      return "refused: no active workspace";
     pendingNames = [];
     const name = freshLaneName(m, active);
     var cmds = [];
@@ -4040,12 +4041,12 @@ Item {
     return "ok";
   }
 
-  // Create a desktop WITHOUT switching to it — the manager's "+ New desktop" row
-  // and its drop target. addDesktop switches because a keybind-created desktop that
+  // Create a workspace WITHOUT switching to it — the manager's "+ New workspace" row
+  // and its drop target. addDesktop switches because a keybind-created workspace that
   // appears silently reads as a no-op; a manager creating one while organizing is
   // the opposite case, so this names the spare as the anchor, parks it, optionally
   // seeds it with a dropped window (anchor seed, converted at switch-in) or adopts
-  // a dropped workspace as its first lane, and leaves the session where it is.
+  // a dropped lane as its first lane, and leaves the session where it is.
   function createDesktop(kindStr, refStr) {
     const gate = verbGate();
     if (gate !== "")
@@ -4066,7 +4067,7 @@ Item {
         maxL = parseInt(pool[mi], 10);
     }
     if (maxL >= 10)
-      return "refused: ten desktops is the ceiling (the digit chords stop at 0)";
+      return "refused: ten workspaces is the ceiling (the digit chords stop at 0)";
     const label = String(maxL + 1);
     const anchor = anchorPrefix + label;
 
@@ -4095,7 +4096,7 @@ Item {
       if (ln === "")
         return "refused: the workspace has no name yet";
       if (anchorLabel(ln) !== null)
-        return "refused: that is a desktop anchor";
+        return "refused: that is a workspace anchor";
       for (var si = 0; si < m.all.length; si++) {
         if (m.all[si].name === ln)
           seedWs = m.all[si];
@@ -4138,7 +4139,7 @@ Item {
       if (seedNewName !== seedWs.name)
         cullHoldoff = true;
       var lo = cfg().laneOrder || ({});
-      // The adopted workspace's old membership, if any, lets go of it.
+      // The adopted lane's old membership, if any, lets go of it.
       const oldLl = laneLabel(seedWs.name);
       const foreignBefore = cfg().foreignMembers || ({});
       const oldCur = oldLl !== null ? oldLl : (Object.prototype.hasOwnProperty.call(foreignBefore, seedWs.name) ? foreignBefore[seedWs.name] : null);
@@ -4176,10 +4177,10 @@ Item {
     return "ok";
   }
 
-  // Close every window on one NAMED workspace, wherever it lives — the manager's
-  // per-workspace close. One shot by design: each window is asked once per call
+  // Close every window on one NAMED lane, wherever it lives — the manager's
+  // per-lane close. One shot by design: each window is asked once per call
   // (apps with unsaved state get to prompt), the map shows the count fall, and the
-  // emptied plugin-named lane evaporates through the ordinary culls. A workspace
+  // emptied plugin-named lane evaporates through the ordinary culls. A lane
   // the user named keeps its name while empty — that is what naming means — and a
   // second call on the empty survivor removes it explicitly. No cascade state, no
   // watchdog: the keybind flows keep those; a window with the map open IS the
@@ -4194,7 +4195,7 @@ Item {
     if (name === "")
       return "refused: the workspace has no name yet";
     if (anchorLabel(name) !== null)
-      return "refused: that is a desktop anchor";
+      return "refused: that is a workspace anchor";
     const m = readModel();
     var ws = null;
     for (var i = 0; i < m.all.length; i++) {
@@ -4216,7 +4217,7 @@ Item {
       var cmds2 = [];
       if (ws.isActive && ws.output === m.realName) {
         // Step off first, or the unname leaves niri holding a nameless active
-        // workspace it will not collect.
+        // lane it will not collect.
         var stepped = false;
         for (var s2 = 0; s2 < m.real.length; s2++) {
           const cand = m.real[s2];
@@ -4286,7 +4287,7 @@ Item {
 
   // The switcher strip: a pill row that appears under the top bar while the overview is
   // open. Top-layer like the bar (top-layer surfaces stay visible and clickable in
-  // niri's overview); anchored top-LEFT, under the bar's left-side desktops cluster
+  // niri's overview); anchored top-LEFT, under the bar's left-side workspaces cluster
   // (not compositor-centered),
   // exclusiveZone 0 so it sits below the bar's reserved band without reserving space
   // itself. Skipped on the parking output. Left-click switches; right-click renames
@@ -4363,9 +4364,9 @@ Item {
                 // is on and it is not this pill's own slot.
                 readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTarget === index && stripWindow.dragFrom !== index
 
-                // The desktop unit, same as BarWidget.qml's pill: capsule height, label
+                // The workspace unit, same as BarWidget.qml's pill: capsule height, label
                 // plus marginM either side, never sized off its own text (which comes
-                // out taller than the bar pill showing the same desktop).
+                // out taller than the bar pill showing the same workspace).
                 // Hugs the typed text, floor being the pill's own height; see BarWidget's
                 // note for what the old fixed 140 did.
                 implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
@@ -4383,7 +4384,7 @@ Item {
                 // hover and reads as instant, which is what a hover affordance should be.
                 // While editing the pill reads as a text field: recessed surface + accent
                 // ring, same treatment as the bar pill's editor. At rest the pill takes
-                // the BAR's own tone mapping (2026-08-19): capsule tone for a desktop
+                // the BAR's own tone mapping (2026-08-19): capsule tone for a workspace
                 // holding windows, the lighter mOutline slate for an empty one, gold for
                 // the active one — the strip and the bar are one design.
                 color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : root.vacantTone)))
@@ -4553,18 +4554,18 @@ Item {
               }
             }
 
-            // New-desktop pill: the pointer path to Mod+Alt+N, sitting after the last
-            // desktop like an empty slot. Dimmed and inert while the parking output is
+            // New-workspace pill: the pointer path to Mod+Alt+N, sitting after the last
+            // workspace like an empty slot. Dimmed and inert while the parking output is
             // still settling (addDesktop is a guarded no-op in soft mode) and at the
-            // 10-desktop ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
+            // 10-workspace ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
             Rectangle {
               id: plusPill
 
               readonly property bool usable: root.parkArrived && root.desktops.length < 10
 
-              // The desktop unit, exactly like the pills beside it. Sizing off its own text
+              // The workspace unit, exactly like the pills beside it. Sizing off its own text
               // instead is what left it shorter than every pill in the row - the same bug
-              // the desktop pill's own note describes, never carried across to this one.
+              // the workspace pill's own note describes, never carried across to this one.
               implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
@@ -4592,10 +4593,10 @@ Item {
           }
         }
 
-        // The recovery shelf: one pill per lost monitor, beneath the desktop row.
+        // The recovery shelf: one pill per lost monitor, beneath the workspace row.
         // Same capsule language as the row above. Click restores the group to its
-        // monitor (once it is back); dragging it up onto a desktop pill merges its
-        // lanes into that desktop through recoverLanes — re-indexing is just the
+        // monitor (once it is back); dragging it up onto a workspace pill merges its
+        // lanes into that workspace through recoverLanes — re-indexing is just the
         // normal lane machinery. The stream group is "live": its windows still sit
         // on the stream display waiting for a viewer, so only the merge applies.
         Rectangle {
@@ -4654,8 +4655,8 @@ Item {
                   acceptedButtons: Qt.LeftButton
                   preventStealing: true
 
-                  // Drag a group up onto a desktop pill: dragFrom -2 is the shelf's
-                  // sentinel — every desktop pill's dropTarget test (dragFrom !== -1
+                  // Drag a group up onto a workspace pill: dragFrom -2 is the shelf's
+                  // sentinel — every workspace pill's dropTarget test (dragFrom !== -1
                   // && dragFrom !== index) lights up under it, and the main row's own
                   // release handler ignores it (from >= 0 guards the reorder).
                   property real pressX: 0
@@ -4705,11 +4706,11 @@ Item {
                       return;
                     }
                     if (shelfPill.modelData.live) {
-                      ToastService.showNotice(shelfPill.modelData.title, "These windows are on the stream display — reconnect Moonlight to see them, or drag the pill onto a desktop.");
+                      ToastService.showNotice(shelfPill.modelData.title, "These windows are on the stream display — reconnect Moonlight to see them, or drag the pill onto a workspace.");
                       return;
                     }
                     if (!shelfPill.modelData.present) {
-                      ToastService.showNotice(shelfPill.modelData.title + " is not connected", "Drag the pill onto a desktop to bring the windows here, or reconnect the monitor and click again.");
+                      ToastService.showNotice(shelfPill.modelData.title + " is not connected", "Drag the pill onto a workspace to bring the windows here, or reconnect the monitor and click again.");
                       return;
                     }
                     const verdict = root.restoreLost(shelfPill.modelData.key);
@@ -4725,7 +4726,7 @@ Item {
     }
   }
 
-  // Desktop-switch toast: a small OSD-style pill with the target desktop's name,
+  // Desktop-switch toast: a small OSD-style pill with the target workspace's name,
   // top-center under the bar, shown briefly after each switch outside the overview
   // (inside it, the switcher strip already tells the story). Switch names only; the
   // quit-chord confirmation lives in notifications, not this pill (quitNotify).
@@ -4788,7 +4789,7 @@ Item {
   // niri start, so the chip says that and stays for the session rather than counting
   // down to a number. Soft mode is the right degradation and the chip does not gate
   // the binds: every lane is still on the real monitor and switching falls back to
-  // scrolling, so disabling desktops here would strand windows instead of freeing
+  // scrolling, so disabling workspaces here would strand windows instead of freeing
   // them. parkFailed is the single source of truth for the chip: reconcile clears it
   // if the output shows up after the grace (the unit gates on niri's IPC and can lose
   // that race on a slow start), so a late arrival retracts the notice instead of
@@ -4796,7 +4797,7 @@ Item {
   // session replays the warning once, accepted quirk (the alternative is plumbing
   // systemd unit state into QML).
   // Not a bar widget: Noctalia allows one bar widget per plugin and this plugin's slot
-  // is the desktop name pinned left (niri-desktops.nix oneshot), so it floats under
+  // is the workspace name pinned left (niri-desktops.nix oneshot), so it floats under
   // the bar's right end instead.
   property bool parkArrived: false
   property bool parkFailed: false
@@ -4807,7 +4808,7 @@ Item {
     running: !root.parkArrived
     onTriggered: {
       root.parkFailed = true;
-      ToastService.showWarning("Hidden desktops unavailable", "Parking output never came up; running in soft mode. Check the video= cmdline force (niri-desktops.nix).", 8000);
+      ToastService.showWarning("Hidden workspaces unavailable", "Parking output never came up; running in soft mode. Check the video= cmdline force (niri-desktops.nix).", 8000);
     }
   }
 
@@ -4842,7 +4843,7 @@ Item {
       NText {
         id: softModeLabel
         anchors.centerIn: parent
-        text: "Hidden desktops unavailable (soft mode)"
+        text: "Hidden workspaces unavailable (soft mode)"
         pointSize: Style.fontSizeM
         color: Color.mOnSurface
       }
@@ -4850,7 +4851,7 @@ Item {
   }
 
   // Runner-paused chip, the same shape as the soft-mode chip above and stacked under
-  // it when both apply. Visible while either stuck signal is at its limit; a workspace
+  // it when both apply. Visible while either stuck signal is at its limit; a lane
   // event retracts it (the liveness poll makes one at most an interval away whenever
   // niri is actually reachable), so it only PERSISTS when niri stops answering.
   PanelWindow {
@@ -4893,7 +4894,7 @@ Item {
 
   // Overview Tab cycling: while the niri overview is open, this 1x1 overlay holds the
   // exclusive keyboard grab so BARE Tab / Shift+Tab step forward / back through
-  // desktops with the overview staying up. niri has no overview-scoped binds and a
+  // workspaces with the overview staying up. niri has no overview-scoped binds and a
   // global Tab bind in config.kdl would steal Tab from every app, so the grab is the
   // only way to scope the key; overviewActive bounds its lifetime exactly. Compositor
   // binds (Mod+D, Mod+Alt+digits, Alt+Tab, ...) still fire first: an exclusive layer
@@ -4910,14 +4911,14 @@ Item {
   //
   // ---------- shared pill units ----------
   //
-  // Two sizes exist in this shell and every pill is one of them: a DESKTOP pill is the
-  // bar capsule, a WORKSPACE pill is that capsule times the stock Workspace widget's
+  // Two sizes exist in this shell and every pill is one of them: a WORKSPACE pill is the
+  // bar capsule, a WORKSPACE pill is that capsule times the stock Lane widget's
   // pillSize. Surfaces sizing themselves from their own text merely look similar,
   // and nudging one never moves the other. All of them take these instead, so a
-  // desktop is one size everywhere and
-  // a workspace is one size everywhere.
+  // workspace is one size everywhere and
+  // a lane is one size everywhere.
   //
-  // pillSize is read out of the Workspace widget's own settings rather than copied, so
+  // pillSize is read out of the Lane widget's own settings rather than copied, so
   // the bar's slider moves the overview labels with it. Inlined into the binding, not
   // hidden behind a helper, because a binding cannot see what a function body touches
   // and this has to re-evaluate when the widget is reconfigured.
@@ -5153,12 +5154,12 @@ Item {
   }
 
   // The overview lane labels: an "<index> - <name>" pill sitting above the top-left
-  // corner of every lane niri draws in the overview, styled like the bar's Workspace
+  // corner of every lane niri draws in the overview, styled like the bar's Lane
   // pills (active = primary, occupied = secondary, empty = the same faded secondary),
   // so the selected lane reads goldenrod and the rest white under the Gunmetal scheme.
   // Right-click renames in place, the same editor and mirror mechanism as the bar pill;
   // middle-click or the hover X closes the lane. Every lane wears its index, the trailing
-  // spare included, so the column and the bar's workspace pills spell the strip the same.
+  // spare included, so the column and the bar's lane pills spell the strip the same.
   // Geometry: see the overviewZoom block above for niri's layout math and its coupling.
   //
   // Fullscreen surface rather than one small surface per lane: the pills have to slide
@@ -5201,8 +5202,8 @@ Item {
       readonly property real laneX: Math.round((width - laneW) / 2)
       readonly property real laneY0: Math.round((height - laneH) / 2)
 
-      // The workspace unit, and the stock pill's own text ratio on top of it: this label
-      // and the bar's workspace pill are the same object in two places, not two things
+      // The lane unit, and the stock pill's own text ratio on top of it: this label
+      // and the bar's lane pill are the same object in two places, not two things
       // that resemble each other. applyUiScale is off for the same reason - the stock
       // pill computes its point size from the pill and turns NText's scaling off, so
       // leaving it on here would split them apart at any ui scale but 1.
@@ -5262,27 +5263,27 @@ Item {
 
           // niri's trailing spare, tested here exactly as isSpare() tests it on the model
           // side: unnamed, unoccupied, last. It labels itself with its index like every
-          // other lane, because that is what the bar's workspace pills show and the two
+          // other lane, because that is what the bar's lane pills show and the two
           // surfaces are meant to read as one thing: the next number IS the next
-          // workspace, and clicking it goes there. It wore a "+" for a while, which said
+          // lane, and clicking it goes there. It wore a "+" for a while, which said
           // the same thing in a second vocabulary the bar does not speak. Closing is
           // middle-click (closeLane refuses the spare); the pills carry no buttons.
           readonly property bool isSpare: index === root.laneStrip.length - 1 && modelData.name === "" && !isOccupied
           readonly property bool hovered: laneMouse.containsMouse
 
-          // Exactly the lanes niri itself draws: it culls any workspace whose rect does
+          // Exactly the lanes niri itself draws: it culls any lane whose rect does
           // not intersect the output. The label is welded to its own lane's top edge, so
           // it also goes when the edge it labels leaves the top of the output - the lane
           // above the selected one is scrolled far enough up that its label is off-screen
           // with it. Pinning that label to the top of the output instead made it read as
-          // bar furniture rather than as a label on a workspace.
+          // bar furniture rather than as a label on a lane.
           //
           // The spare is the other thing niri stops drawing, since hide-spare-lane
           // (desktop/niri/hide-spare-lane/): it is culled from the overview until it is
           // the lane you are standing on, which is what Hyper+N makes it. Labelling a
           // thumbnail that is not there would be the loudest possible way to advertise
-          // the workspace the patch exists to hide. Held to the same rule as the
-          // compositor's, minus its mid-switch grace: this side cannot see a workspace
+          // the lane the patch exists to hide. Held to the same rule as the
+          // compositor's, minus its mid-switch grace: this side cannot see a lane
           // switch, so the label leaves a beat before the lane does on the way out, which
           // is the quieter order of the two.
           visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0 && !(isSpare && !isActive)
@@ -5291,8 +5292,8 @@ Item {
           y: laneTopY - laneLabels.pillGap - height
           // Text plus Style.margin2M, floored at a square, so a bare index is a circle
           // and a name stretches it. The token, not stock's 0.6-of-the-height ratio: this
-          // pill and the bar's workspace pill are meant to be one object in two places,
-          // and the bar's carries margin2M for the same reason both desktop pills do. The
+          // pill and the bar's lane pill are meant to be one object in two places,
+          // and the bar's carries margin2M for the same reason both workspace pills do. The
           // ratio is tuned for a pill holding one or two digits, where the square floor
           // wins and the padding never shows; on a named lane it does, ~11px against 18.
           // While editing this must measure the whole edit row, not just the mirror: the
@@ -5499,7 +5500,7 @@ Item {
                 root.startLaneRename(String(lanePill.modelData.idx));
                 return;
               }
-              // Same gesture as the desktop pills one level up: middle-click closes
+              // Same gesture as the workspace pills one level up: middle-click closes
               // what the pill labels. The X below is the visible path to it.
               if (mouse.button === Qt.MiddleButton) {
                 root.closeLane(String(lanePill.modelData.idx));
@@ -5516,7 +5517,7 @@ Item {
 
   // Lane rename editor: no card here anymore. The patched stock WorkspacePill
   // (noctalia-lane-rename/workspace-rename-menu.patch) renders the mirror INSIDE
-  // the pill being renamed - same in-place treatment as the desktop pills. It reads
+  // the pill being renamed - same in-place treatment as the workspace pills. It reads
   // this plugin's editing state (editOpen/editSource/laneEditWsId + the barEdit*
   // mirror values) via PluginService.loadedPlugins["sc-niri-desktops"].mainInstance; the
   // capture window above still owns the real editor and the keyboard.
@@ -5606,10 +5607,10 @@ Item {
     }
   }
 
-  // The quick-switcher map: the strip as PAGES. Each desktop is a page in bar
-  // order, its occupied workspaces as rows, each workspace's windows as cards left to
-  // right - so the highlight reads like text: across a workspace, down to the next
-  // workspace, over to the next desktop, exactly the order the walk steps. Wide on
+  // The quick-switcher map: the strip as PAGES. Each workspace is a page in bar
+  // order, its occupied lanes as rows, each lane's windows as cards left to
+  // right - so the highlight reads like text: across a lane, down to the next
+  // lane, over to the next workspace, exactly the order the walk steps. Wide on
   // purpose: pages flow-wrap against the screen and there is room to burn.
   // Window PREVIEWS stay blocked at the toolkit level: this Quickshell build's
   // ScreencopyView only captures toplevels via a Hyprland-only protocol and
@@ -5774,7 +5775,7 @@ Item {
                     spacing: 3
 
                     NText {
-                      text: qsLane.modelData.title !== "" ? qsLane.modelData.title : "workspace " + (qsLane.index + 1)
+                      text: qsLane.modelData.title !== "" ? qsLane.modelData.title : "lane " + (qsLane.index + 1)
                       pointSize: Style.fontSizeM * 0.65
                       font.capitalization: Font.AllUppercase
                       color: Color.mOnSurfaceVariant
