@@ -410,8 +410,13 @@ collect_vault() {
       scrub='{"available":true,"ever_run":false,"reason":"this filesystem has never been scrubbed"}'
     else
       state="$(printf '%s' "$raw" | awk -F': *' '/^Status:/ {print $2; exit}')"
-      started="$(printf '%s' "$raw" | awk -F': *' '/^Scrub (started|resumed):/ {print $2; exit}')"
-      duration="$(printf '%s' "$raw" | awk -F': *' '/^Duration:/ {print $2; exit}')"
+      # NOT -F': *'. Both of these values CONTAIN colons - "Sat Aug 22 22:04:09 2026" and
+      # "2:26:38" - so splitting on the separator truncates them at the first one, and the
+      # field parser silently recorded "Sat Aug 22 22" and "2". Harmless while the scrub
+      # panel only showed a relative age; not harmless once those values became the durable
+      # scrub history, which is where it was caught. Strip the label instead of splitting.
+      started="$(printf '%s' "$raw" | awk '/^Scrub (started|resumed):/ {sub(/^[^:]*: */, ""); print; exit}')"
+      duration="$(printf '%s' "$raw" | awk '/^Duration:/ {sub(/^[^:]*: */, ""); print; exit}')"
       corrected="$(printf '%s' "$raw" | awk -F': *' '/corrected_errors:/ {print $2+0; exit}')"
       uncorrectable="$(printf '%s' "$raw" | awk -F': *' '/uncorrectable_errors:/ {print $2+0; exit}')"
       unverified="$(printf '%s' "$raw" | awk -F': *' '/unverified_errors:/ {print $2+0; exit}')"
