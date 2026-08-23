@@ -146,7 +146,7 @@ consistently throughout this README and in the folder names:
 │   ├── portability/              # rebuilding from bare metal, and what leaving Nix would cost
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
-│   ├── security/                 # the endpoint posture in four parts, plus the scan outputs
+│   ├── security/                 # the endpoint posture in four parts: plans, protocols, and the run outputs
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
@@ -242,7 +242,7 @@ is data the repo ships rather than documentation of the repo.
 - **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
   modules must do, the results of building them, and the evidence gathered from this
   hardware. These are not commentary, and some are not even prose — Airlock reads and
-  writes `subsystems/security/outputs/airlock/` by name.
+  writes `modules/features/security/airlock/_outputs/` by name.
 - **`backlog/`** — work not started. Captured so it is not lost, deliberately not
   scheduled, and an item sitting untouched for months is the expected outcome rather than a
   missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
