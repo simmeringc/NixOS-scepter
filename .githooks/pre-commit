@@ -59,10 +59,17 @@ LONG=$(awk 'BEGIN{f=0} /^```/{f=!f} !f && length($0)>120 {print NR}' README.md |
 # --- Gate 1f: no Claude harness directories in the tree -----------------------------
 # Claude Code roots a .claude/ at whatever directory a session is launched in. The one
 # harness lives at ~/.claude and global grants live in managed-settings, so a .claude/
-# inside this repo is a stray from a session launched here, and nothing under one may
-# ever ship.
+# inside this repo is a stray from a session launched there instead. This checks the
+# working tree rather than the staged set on purpose: a stray is untracked and ignored,
+# so it can never reach a commit, and the invariant being enforced is that it does not
+# exist at all. Consequence to know before deleting one: it blocks every commit in the
+# repo while it is there, and a scheduled_tasks.lock inside it may belong to a running
+# session, so the message says to exit that session rather than remove its mutex.
 STRAYS=$(find . -name '.claude' -not -path './.git/*' | head -3 || true)
-[ -z "$STRAYS" ] || fail ".claude/ in the tree (launch sessions at ~; grants belong in managed-settings): $STRAYS"
+[ -z "$STRAYS" ] || fail ".claude/ in the tree: $STRAYS
+  Launch sessions at ~ and reach into this repo from there.
+  A grant worth keeping goes in managed-settings (features/ai/claude/claude-code.nix).
+  If a running session owns a lock inside it, exit that session before deleting."
 
 # --- Gate 2: secrets ----------------------------------------------------------------
 exec nix shell nixpkgs#gitleaks --command gitleaks git --pre-commit --staged --redact --verbose
