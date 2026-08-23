@@ -213,6 +213,33 @@ storage-health.timer (root, ~15 min)
 Nothing in that file is sensitive: device model, health verdict, a few counters, a scrub
 timestamp and error count. Serials are already visible to any local user via `lsblk`.
 
+### Where the scrub record lives, and why it is not in this directory
+
+**`/var/lib/disk-manager/scrub-history.jsonl`, appended by the collector, read with
+`disk-manager scrubs`.** One line per completed scrub. It is the only state this application
+keeps across a reboot, and it exists because every other place the result went forgets it:
+btrfs keeps just the last run in a root-only status file, the snapshot above is in `/run`,
+and this machine's journal holds barely a day against a 3.9G cap and audit volume. Twelve
+scrubs a year, each unanswerable within a day of finishing.
+
+**It deliberately does not get copied into `outputs/<date>/` beside the restore test.** That
+directory, and `security/outputs/` and `color-management/measurements/` before it, is for a
+*run of an investigation* — a corpus scanned once, a display measured once, a gate proven
+once — where the evidence is the point and there will not be another exactly like it. A
+monthly health check is the opposite: permanent, recurring, and already recorded by the thing
+that runs it. Mirroring one month of it into git would state the same fact in two places,
+which is how one of them goes stale, and would beg the question of every month afterward.
+
+The scrub is scoped to whatever activates it, and what activates it is disk-manager. This
+subsystem names where the record lives; it does not keep a second copy.
+
+**The one thing that is still wrong with that.** `/var/lib` is in no backup — `ssd1` covers
+`/home/simmeringc` and `/srv/immich` and nothing else. So a record built to be durable
+survives a reboot and not a disk loss, and specifically not the Phase 3 reinstall, which is a
+deliberate wipe of exactly that disk. The same is true of
+`/var/lib/nixos-manager/subjects.tsv`, which exists to outlive history rewrites and would not
+outlive a reinstall. Adding those paths to the `ssd1` job is the fix and is not yet done.
+
 ## What the page should show
 
 Per repository: last run, result, age, and the last verify outcome. Per disk: model, SMART
