@@ -1886,6 +1886,7 @@ Item {
         // and the ordinary machinery takes over. The absorb pass below then adopts
         // any raw occupied lanes already on that display — renames only, nothing
         // moves, invisible to a viewer on that screen.
+        var bootstrappedKey = null;
         for (var bs = 1; bs < setInfos.length; bs++) {
           const bsi = setInfos[bs];
           if (bsi.labels.length > 0 || (bsi.ds.get("dynamicDesktops") || []).length > 0)
@@ -1905,6 +1906,7 @@ Item {
           bsi.ds.set("device", monitorTitle(bOut));
           bsi.ds.set("activeDesktop", "1");
           bsi.ds.set("dynamicDesktops", ["1"]);
+          bootstrappedKey = bsi.ds.key;
           break;
         }
 
@@ -2143,6 +2145,11 @@ Item {
         var minted = false;
         for (var y1 = 0; y1 < setInfos.length && !minted; y1++) {
           const ri = setInfos[y1];
+          // The bootstrap above already put this set's first mint in THIS batch;
+          // recreating from the records it just seeded would mint the same anchor
+          // twice in one chain.
+          if (ri.ds.key === bootstrappedKey)
+            continue;
           const rDyn = ri.ds.get("dynamicDesktops") || [];
           for (var y = 0; y < rDyn.length; y++) {
             if (ri.labels.indexOf(rDyn[y]) !== -1)
@@ -2812,8 +2819,8 @@ Item {
         cmds.push(["focus-workspace", String(spareWs.idx)]);
     }
 
-    for (var k = 0; k < curLanes.length; k++)
-      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
+    for (var pk = 0; pk < curLanes.length; pk++)
+      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[pk].name, parkOutput]);
 
     // Normalize the final order to the stored park order, independent of where niri
     // chooses to insert arriving lanes.
