@@ -29,8 +29,9 @@
         xdg.desktopEntries.fastmail = {
           name = "Fastmail";
           comment = "Fastmail web app in its own window";
-          # --app strips the browser chrome; --class pins a predictable app-id so niri
-          # window rules can match it instead of the URL-derived one Chrome would invent.
+          # --app strips the browser chrome. --class is kept for XWayland's WM_CLASS and
+          # for nothing else: it does NOT name the window on Wayland, whatever it looks
+          # like it should do. See StartupWMClass below.
           exec = "google-chrome-stable --app=https://app.fastmail.com --class=fastmail";
           icon = "internet-mail";
           categories = [
@@ -39,7 +40,16 @@
           ];
           # Ties the window back to this entry, so the bar shows the launcher's icon and
           # name rather than treating it as an unrecognised Chrome window.
-          settings.StartupWMClass = "fastmail";
+          #
+          # This is the app_id Chrome actually reports, not the --class above: a Chrome
+          # --app window on Wayland is named after the web-shortcut desktop file Chrome
+          # would generate for the URL, "chrome-" + host + "__" + "-" + profile dir.
+          # Measured on the live window (2026-08-23), whose argv carried --class=fastmail
+          # and whose app_id was this. It is deterministic from the URL and the profile,
+          # so it is as stable as the name --class was supposed to pin. The niri keybind
+          # (desktop/niri/config.kdl) matches the same string to focus the window instead
+          # of opening a second one; change both together.
+          settings.StartupWMClass = "chrome-app.fastmail.com__-Default";
         };
       };
     };

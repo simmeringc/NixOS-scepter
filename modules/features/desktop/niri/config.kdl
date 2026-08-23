@@ -243,13 +243,23 @@ binds {
 
     // Fastmail (comms/fastmail.nix), the same chord one modifier further out because it is
     // the same job in the other mailbox. It is a Chrome app window, not an app: the command
-    // is the workspace entry's Exec verbatim, --class included, which is the only reason the
-    // app_id is a stable "fastmail" instead of the URL-derived name Chrome would invent.
+    // is the workspace entry's Exec verbatim.
+    //
+    // The app-id is the URL-derived name Chrome invents, NOT the "fastmail" that --class
+    // asks for. --class sets the X11 WM_CLASS and nothing else; a Chrome --app window
+    // running natively on Wayland takes its app_id from the web-shortcut desktop-file name
+    // Chrome would generate for that URL, "chrome-" + host + "__" + "-" + profile dir.
+    // Measured on the live window (2026-08-23): app_id chrome-app.fastmail.com__-Default
+    // from a process whose argv carries --class=fastmail. This was wrong from the start and
+    // it made the key do the exact opposite of its name: focus-app matched nothing, so every
+    // press fell through to the cold-start command and opened ANOTHER Fastmail window.
+    // The name is deterministic from the URL and the profile, so it is as stable as the
+    // one --class was supposed to pin. Keep it in step with StartupWMClass in fastmail.nix.
     //
     // --no-relaunch is required here and not on Thunderbird above. Chrome does not hand a
     // repeat launch off to its existing window, it opens a second one, so without the flag
     // this key would answer "go to Fastmail" with another Fastmail every press.
-    Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "fastmail" "google-chrome-stable" "--app=https://app.fastmail.com" "--class=fastmail"; }
+    Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "chrome-app.fastmail.com__-Default" "google-chrome-stable" "--app=https://app.fastmail.com" "--class=fastmail"; }
 
     // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
