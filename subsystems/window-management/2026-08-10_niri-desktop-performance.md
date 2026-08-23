@@ -1,15 +1,15 @@
-# 2026-08-10_niri-desktop-performance.md: desktop switching latency and idle CPU
+# 2026-08-10_niri-desktop-performance.md: workspace switching latency and idle CPU
 
 _Snapshot: 2026-08-10. Status: one fix LANDED (`365ad16`, the post-switch settle cut
 from 400ms to 150ms). Two items CLOSED by decision, not by code: the wheel cooldown
 stays at 150ms, and the serial action chain keeps its ordering guarantee. Two items
 OPEN and deferred: the shell's idle CPU (unknown cause, needs diagnosis) and the Qt
-startup paid on every desktop keypress. Everything below was measured on this machine,
+startup paid on every workspace keypress. Everything below was measured on this machine,
 DP-3 at 3840x2160 physical / 2560x1440 logical, scale 1.5, 60Hz. Subject of the pass:
-`modules/features/desktop/niri/niri-desktops/` and the desktop keybinds in
+`modules/features/desktop/niri/niri-desktops/` and the workspace keybinds in
 `modules/features/desktop/niri/config.kdl`._
 
-## Where a desktop switch goes
+## Where a workspace switch goes
 
 Traced with `niri msg event-stream` timestamped at nanosecond resolution. The batch in
 this trace was three commands; larger batches add ~4ms each.
@@ -57,7 +57,7 @@ and drag rather than one action. It is also the cheapest thing on the list to *l
 and what it finds decides whether item 2 is worth building at all.
 
 Already ruled out: the niri-desktops plugin. Every timer in it is one-shot, nothing
-repeats, and the CPU is identical whether desktops are visible or parked. So it is
+repeats, and the CPU is identical whether workspaces are visible or parked. So it is
 Noctalia itself or one of the other four plugins (airlock, backup-status,
 keybind-cheatsheet, privacy-indicator).
 
@@ -69,16 +69,16 @@ Start narrow, before touching any plugin. A clean per-thread sample at true idle
 - **main thread hot** means something polls. Usually one timer, so one plugin.
 
 An earlier per-thread sample caught `QQuickPixmapReader` plus four pooled threads at
-high load, which is image decoding (the wallpaper), but it overlapped a desktop switch
+high load, which is image decoding (the wallpaper), but it overlapped a workspace switch
 and says nothing about the baseline. Take the sample while genuinely idle.
 
 Only then bisect: disable one plugin, measure 30s, re-enable, next. Tedious and
 reliable. The honest unknown is whether the cause is even ours to fix; it may be
 upstream Noctalia, in which case the answer is a patch or nothing.
 
-### 2. Qt startup on every desktop keypress (~25ms, deferred)
+### 2. Qt startup on every workspace keypress (~25ms, deferred)
 
-Every desktop keybind in `config.kdl` spawns `noctalia-shell ipc call ...` to deliver
+Every workspace keybind in `config.kdl` spawns `noctalia-shell ipc call ...` to deliver
 about 30 bytes. That binary is a full Qt/QML ELF, so the 22-27ms is Qt6 dynamic linking,
 not the IPC. Calling `quickshell ... ipc call` directly costs the same, confirming it.
 
@@ -101,7 +101,7 @@ the best remaining lever. Not worth it first.
 - **Wheel cooldown stays at 150ms.** `Mod+WheelScrollDown/Up cooldown-ms=150` in
   `config.kdl` discards wheel ticks that arrive inside the window, which is why
   deliberate scrolling can feel like it dropped an input. That is the cost of one flick
-  meaning one workspace instead of eight. Feel was chosen over throughput on 2026-08-10;
+  meaning one lane instead of eight. Feel was chosen over throughput on 2026-08-10;
   the symptom is understood and accepted, not a bug to chase.
 - **Process-per-action stays.** A switch is 2 + N process spawns because every action is
   its own `niri msg`. Batching or holding one connection open would save ~15ms of a
@@ -117,9 +117,9 @@ niri sits at 100-150% of a core compositing 3840x2160 with continuously repainti
 windows, and there is no knob for that. Some of the residual "not perfectly smooth" is a
 loaded compositor, and the target should be set accordingly.
 
-Worth a look someday: the 20% niri spends while desktops are parked is compositing the
+Worth a look someday: the 20% niri spends while workspaces are parked is compositing the
 Virtual-1 parking output for clients nobody is looking at. Parked windows keep receiving
-frame callbacks because the parking output is a real enabled output, so hidden desktops
+frame callbacks because the parking output is a real enabled output, so hidden workspaces
 are not actually idle. Whether niri can be told to skip rendering an output with no
 viewer is an upstream question.
 

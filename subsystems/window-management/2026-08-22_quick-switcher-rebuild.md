@@ -15,14 +15,14 @@
 
 ## Problem Statement
 
-The hold-to-cycle switcher chords (Alt+Tab, Alt+Shift+Tab all-desktops, Hyper+Tab
-this-desktop) fail three ways, and the first is structural:
+The hold-to-cycle switcher chords (Alt+Tab, Alt+Shift+Tab all-workspaces, Hyper+Tab
+this-workspace) fail three ways, and the first is structural:
 
 1. **The wheel walks the wrong order.** DesktopWindowsProvider pins the bare menu
    to stable window-id order (`items.sort((a, b) => a.id - b.id)` — creation
    order), rotated around the anchor. A tap therefore lands on the *next-created*
-   window, not the last-used one, and deeper steps interleave desktops in an order
-   that matches neither recency nor the desktop strip. The comment chose id order
+   window, not the last-used one, and deeper steps interleave workspaces in an order
+   that matches neither recency nor the workspace strip. The comment chose id order
    so the wheel would be "predictable from the windows themselves", but window
    creation order is not something anyone remembers; the result reads as random
    and you are lost within two steps.
@@ -51,7 +51,7 @@ The invariant both share and the current chords never had: **tap = instant flip
 to the most recent, hold = browse a visual list, and the tap costs no UI.** The
 thing neither does well is orient the list against virtual desktops — Windows
 scopes to the current desktop, macOS ignores Spaces order entirely. This system
-has a strong spatial representation (the bar strip, the overview, the workspace
+has a strong spatial representation (the bar strip, the overview, the lane
 manager) and the switcher should reuse that map instead of inventing a third
 ordering.
 
@@ -71,16 +71,16 @@ ordering.
   `focus-window --id <mru-previous>` immediately; nothing renders unless the
   session lives past a show delay (~180ms). No render on tap means no flash,
   structurally rather than by tuning animations.
-- D4 — **Hold = the map.** A compact representation of the desktop strip:
-  desktops in bar order, each desktop's windows as cards grouped under it (lane
-  order within a desktop, id order as the tiebreak — column position is not in
+- D4 — **Hold = the map.** A compact representation of the workspace strip:
+  workspaces in bar order, each workspace's windows as cards grouped under it (lane
+  order within a workspace, id order as the tiebreak — column position is not in
   the model). The layout is spatially truthful and never reorders; the highlight
   walks in MRU order across it, so every step shows where it lands in the same
   mental model the bar and overview use. Parked windows excluded (readModel().real,
   the visualSwitcher precedent). Live thumbnails where a foreign-toplevel handle
   matches (matchToplevel + ScreencopyView, already proven in the plugin).
   - O1 spatial map + MRU walk — chosen.
-  - O2 Windows-style MRU strip with desktop badges — rejected: the layout has no
+  - O2 Windows-style MRU strip with workspace badges — rejected: the layout has no
     stable anchor, which reproduces the lostness.
   - O3 spatial map + spatial walk — rejected: the first hop must be recency or
     tap-to-flip is wrong, and a spatial walk makes multi-tap unpredictable.
@@ -200,7 +200,7 @@ hold-to-cycle machinery`). Deviations from the plan above, and what forced them:
   keyboard** - contending exclusive grabs helped nobody.
 - **The switcher-cycle patch stays, against D7.** Its premise was wrong: besides
   the now-dead cycleSession half, the patch gates the stock ">win" provider off
-  (appLauncher.enableWindowsSearch), which is what keeps hidden-desktop windows
+  (appLauncher.enableWindowsSearch), which is what keeps hidden-workspace windows
   from leaking into the static menus. Documented as half-dead in the module
   header; trim at the next noctalia bump that forces a rebase anyway.
 
@@ -222,18 +222,18 @@ With 22 windows across the strips, MRU seeded by focusing 164 then 174:
   clean in the journal after the retirement.
 
 Pending the hands-on pass: Super-release commit, Escape cancel to anchor, tap
-render suppression under 180ms, autorepeat scroll feel, a parked (hidden-desktop)
-flip target, and map layout at 9 desktops.
+render suppression under 180ms, autorepeat scroll feel, a parked (hidden-workspace)
+flip target, and map layout at 9 workspaces.
 
 ## Revision: page order, always-on map (2026-08-22, after first hands-on)
 
 The first hands-on pass overrode two of the plan's decisions, in the direction of
 the original complaint ("not ordered the same way that we are representing our
-desktops"):
+workspaces"):
 
 - **D4's walk is now O3, not O1** — the map's layout AND the walk are both page
-  order: a desktop reads like a page (its lanes as rows, each lane's windows left
-  to right), and finishing a page steps onto the next desktop. MRU walking made
+  order: a workspace reads like a page (its lanes as rows, each lane's windows left
+  to right), and finishing a page steps onto the next workspace. MRU walking made
   the highlight jump around the fixed layout, which read as the same lostness the
   wheel had. The first press still dispatches immediately - now to the spatially
   NEXT (Shift: previous) window - so a tap is an instant, deterministic hop.
@@ -248,9 +248,9 @@ desktops"):
   event's own modifier bits are the discriminator the plan's D5 wanted and QML
   could not poll), clicks commit, Escape cancels, and a 45s absolute cap
   (qsSessionCap) backstops a wedged grab.
-- **The map is structural now**: desktop pages 480px wide flow-wrapped against
+- **The map is structural now**: workspace pages 480px wide flow-wrapped against
   the screen, each page listing its occupied lanes as labeled rows (recorded
-  laneOrder for hidden desktops, real idx for the active one; laneDisplayName
+  laneOrder for hidden workspaces, real idx for the active one; laneDisplayName
   for titles, "lane n" fallback), two window cards per row, window count in the
   page header, active page ringed. Empty lanes and the niri spare stay out - the
   switcher is about windows; the workspace manager owns the shape.
@@ -263,14 +263,14 @@ forward/backward entries landing on its spatial neighbors, map up immediately,
 steps advancing, a session still alive after 3.5s of idle (the stay-while-held
 requirement), cancel returning focus to the anchor, focus restored after the
 run. Hands-on still pending: release commit, Escape, ghost-typing close, burst
-feel, the wrapped layout at many desktops.
+feel, the wrapped layout at many workspaces.
 
 ## Revision 2: live follow, scroll, every monitor (2026-08-23)
 
 Second hands-on pass, four asks:
 
 - **Focus follows every step, live.** qsStep dispatches focusWindowAnywhere on
-  each applied step, not just the first hop - stepping onto a hidden desktop's
+  each applied step, not just the first hop - stepping onto a hidden workspace's
   page switches there in real time (the switching fence queues it), and the
   burst throttle already caps the dispatch rate under autorepeat. Commit is now
   effectively "stop here"; Escape still rewinds to the anchor. Verified: lane
@@ -280,11 +280,11 @@ Second hands-on pass, four asks:
   Flickable owns the overflow in both axes, and every selection change reveals
   the selected card (mapToItem + clamped contentX/Y), so keyboard steps can
   never walk off-screen.
-- **Other outputs are pages too.** niri workspaces are per-output, and the
+- **Other outputs are pages too.** niri lanes are per-output, and the
   switcher previously only walked realName + park - windows on the TV were
   unreachable. Every other non-park/non-stream output now becomes its own page
-  after the desktop pages ("out:<connector>", titled by connector), its occupied
-  workspaces as lanes. Unexercised live: the TV was disconnected during
+  after the workspace pages ("out:<connector>", titled by connector), its occupied
+  lanes as lanes. Unexercised live: the TV was disconnected during
   verification (walk 28/30 windows, the 2 on the stream plug excluded by
   design); the map already mirrors on every non-park/non-stream screen via its
   Variants, which covers "fire it on the other monitor and it shows there".
@@ -307,7 +307,7 @@ inheriting the plugin's ignore-the-stream doctrine. Wrong scope: that doctrine
 protects realName and the healing passes, but DP-2 is a real monitor to the
 person on the Moonlight side. Three changes:
 
-- DP-2's occupied workspaces are an output page like the TV's, so the walk runs
+- DP-2's occupied lanes are an output page like the TV's, so the walk runs
   the main screen's pages first, then the other monitor's windows left to right
   (verified: its window ids sit at the walk's tail).
 - The map's screen filter drops only the parking output now - the map draws on
@@ -324,8 +324,8 @@ person on the Moonlight side. Three changes:
 The cross-output walk (revision 2's amendment) lasted one hands-on look. The
 switcher is per-screen now:
 
-- **Scope = the screen holding the keyboard.** The main output walks its desktop
-  strip (hidden desktops included - they are what that screen represents); any
+- **Scope = the screen holding the keyboard.** The main output walks its workspace
+  strip (hidden workspaces included - they are what that screen represents); any
   other output walks its own windows only. The grab already sits on the scope
   output.
 - **Every screen's map draws only its own content**, and a screen with nothing

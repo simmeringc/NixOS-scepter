@@ -4,9 +4,9 @@
 live; the plan below is preserved as written. What actually landed is Path B upgraded:
 the parking output is a forced connector on the 5080 itself, not the amdgpu HDMI.**
 
-The machine has an RTX 5080 and composites its desktop on the Ryzen 9800X3D's Raphael
+The machine has an RTX 5080 and composites its workspace on the Ryzen 9800X3D's Raphael
 iGPU, an ~2-CU display adapter. This plan moves niri's rendering to the 5080 without
-losing the desktops plugin's hard isolation, which is the one thing the iGPU currently
+losing the workspaces plugin's hard isolation, which is the one thing the iGPU currently
 buys us. The goal state: every pixel is rendered, composited, captured and encoded on
 the big card, and no frame crosses PCIe to be shown on a monitor cabled to that same
 card.
@@ -17,8 +17,8 @@ All three numbers captured 2026-08-17 on the live session.
 
 - **Every desktop frame crosses PCIe twice-ish.** niri renders on the iGPU
   (`config.kdl` pins `render-drm-device` to PCI `10:00.0`), but DP-3 scans out on the
-  NVIDIA card. `nvidia-smi dmon -s t` on an idle desktop shows ~0.9-1.1 GB/s sustained
-  PCIe traffic with spikes to 2.6 GB/s. An idle desktop should be near zero.
+  NVIDIA card. `nvidia-smi dmon -s t` on an idle workspace shows ~0.9-1.1 GB/s sustained
+  PCIe traffic with spikes to 2.6 GB/s. An idle workspace should be near zero.
 - **Games pay it in both directions.** A game renders on the 5080, its buffer goes to
   the iGPU to be composited, and the composited frame comes back to the 5080 for
   scanout. The round trip is invisible in benchmarks (games measure their own render
@@ -41,8 +41,8 @@ load at boot; when it lands on NVIDIA, Virtual-1 fails to connect with
 with vkms's linear-only planes**. Mesa on the iGPU happily renders linear, so pinning to
 the iGPU made the parking output reliable (verified good on cold boot, 2026-08-09).
 
-The desktops plugin needs that parking output for hard isolation: niri's overview and
-workspace binds are strictly per-output, so hiding a desktop means moving its lanes to
+The workspaces plugin needs that parking output for hard isolation: niri's overview and
+lane binds are strictly per-output, so hiding a workspace means moving its lanes to
 a second output parked outside the reachable layout (`niri-desktops.nix` header).
 Without it the plugin degrades to soft mode: all lanes visible, switching just scrolls.
 
@@ -79,7 +79,7 @@ is the upstreamable fix. But it is compositor surgery to preserve vkms specifica
 and §2 established vkms is not the requirement. Only if A and B both fail.
 
 **Path D — hard isolation without any second output.** Patch niri to scope overview
-and binds to a workspace subset. Frees us from virtual outputs permanently, and from
+and binds to a lane subset. Frees us from virtual outputs permanently, and from
 the xwayland-satellite scale coupling too. It is also a redesign of a niri internal
 with upstream-divergence risk. Parked as the long-term correct shape, not this plan.
 
@@ -144,7 +144,7 @@ connects: skip to Phase 3 with vkms kept.
      current: same rendering, no late-load window.
 
 **Phase 3 — the flip.** Pin `render-drm-device` to `pci-0000:01:00.0-render`. Restart
-session at the keyboard. Verify: Virtual-1/HDMI-A-1 parking connects, desktops hard
+session at the keyboard. Verify: Virtual-1/HDMI-A-1 parking connects, workspaces hard
 mode live, X11 apps correctly scaled, then A/B the §1 numbers (PCIe idle traffic
 should collapse; libinput warning rate over a day; iGPU busy flat). If the stalls
 survive the flip, they were never the GPU split, and the performance doc's open item
@@ -216,7 +216,7 @@ the motherboard HDMI stays free, and the iGPU can idle completely. That is what 
 3. Every §4 consumer repointed. The prefix heuristics (`Virtual-*`) became exact-name
    matches — a prefix rule cannot tell parking DP-1 from real DP-3. The srgb-clamp
    revive script's filter was the sharp one: off/on-cycling the parking output would
-   make niri evacuate the hidden desktops onto DP-3 at every login.
+   make niri evacuate the hidden workspaces onto DP-3 at every login.
 4. voxtype's patch deliberately unchanged: its max-height pick cannot choose a 768-tall
    output over the 1440-logical panel. The colorpicker patch got an exact-name skip;
    first-non-Virtual would capture DP-1 if it enumerates first after a reboot.

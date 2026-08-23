@@ -1,9 +1,9 @@
-# Media PiP across workspaces: a floating window that follows you
+# Media PiP across lanes: a floating window that follows you
 
 _Snapshot: 2026-08-17. Status: **M0 measured, M1 and M2 built and verified the same day**,
 not yet activated (the system builds; `nixos-rebuild switch` is the one step left, and the
 daemon is running by hand until then). Findings are folded in below and marked so. The want, in one line: the macOS
-picture-in-picture behaviour, where a YouTube video floats above the desktop and is on
+picture-in-picture behaviour, where a YouTube video floats above the workspace and is on
 every Space rather than on the one you opened it from. Subject:
 `modules/features/desktop/niri/config.kdl` (the window rule),
 `modules/features/browsers/firefox.nix` (the PiP prefs), and a new
@@ -57,12 +57,12 @@ Verified against the running compositor and the v26.04 source:
 
 Upstream state, read 2026-08-17:
 
-- **Issue #932** "Pinned/sticky/show on all workspaces floating windows", open, 515
+- **Issue #932** "Pinned/sticky/show on all lanes floating windows", open, 515
   reactions. YaLTeR is actively designing it — his use-case collection post is 2026-06-25
   and he was still working through mouse-transparency semantics on 2026-07-07. PiP is his
   own use case number two, worded almost exactly as this document's ask.
 - **PR #3302** "Add `open-sticky` window rule for sticky floating windows across
-  workspaces", open since 2026-01-23, +1460/−145 across 28 files. Last touched 2026-04-17,
+  lanes", open since 2026-01-23, +1460/−145 across 28 files. Last touched 2026-04-17,
   `mergeable_state: dirty` (conflicts with main), zero review comments, and the author's own
   description says it was written with Codex assistance.
 
@@ -77,7 +77,7 @@ design may land differently anyway.
 All verified in v26.04 source:
 
 1. **Floating renders above tiling.** `Workspace::tiles_with_render_positions` returns
-   `floating.chain(scrolling)`. A floating PiP is above the work on its own workspace for
+   `floating.chain(scrolling)`. A floating PiP is above the work on its own lane for
    free.
 2. **But floating hides under a focused fullscreen window.**
    `Workspace::is_floating_visible` — *"If the focus is on a fullscreen scrolling window,
@@ -86,15 +86,15 @@ All verified in v26.04 source:
    tests `Layer::Overlay` before it ever consults `render_above_top_layer()`). This bounds
    what any floating-window design can promise, and it is why option O3 exists below.
 3. **The event to key off:** `WorkspaceActivated { id, focused }`, where `focused: true`
-   documents itself as *"this is now the single focused workspace"*. Activations on a
+   documents itself as *"this is now the single focused lane"*. Activations on a
    non-focused output — which is what parking lanes on Virtual-1 produces — carry
    `focused: false` and are exactly what we must ignore.
 4. **The move that works across outputs.** `MoveWindowToWorkspace { window_id, reference,
-   focus }` with `reference = {"Id": <workspace id>}`.
-   `Niri::find_output_and_workspace_index` resolves an `Id` to *that workspace's own output*
+   focus }` with `reference = {"Id": <lane id>}`.
+   `Niri::find_output_and_workspace_index` resolves an `Id` to *that lane's own output*
    and index, and the by-id handler then calls `move_to_output(Some(window), output,
    Some(index))` when the target output is not the active one. One call therefore does both
-   jobs: hop to the next lane, and pull the window back off Virtual-1 after a desktop switch.
+   jobs: hop to the next lane, and pull the window back off Virtual-1 after a workspace switch.
 5. **The move keeps the window floating.** `Monitor::move_to_workspace` passes
    `removed.is_floating` straight into `add_tile`.
 
@@ -102,7 +102,7 @@ All verified in v26.04 source:
 `impl FromStr for WorkspaceReferenceArg` parses any numeric argument as `Index`, never `Id`,
 and an `Index` resolves against the *window's own* output — the ambiguity already recorded in
 `niri-focus-app.nix` (measured 2026-08-16, DP-3 and Virtual-1 carry duplicate indices, so an
-index move off Virtual-1 lands on Virtual-1's own lane of that index). Named workspaces would
+index move off Virtual-1 lands on Virtual-1's own lane of that index). Named lanes would
 dodge it, but this session names lanes `desk:1·5` at runtime and unnamed spare lanes have no
 name at all. **The daemon must speak the socket directly** (`$NIRI_SOCKET`, one JSON line,
 `{"Action":{"MoveWindowToWorkspace":{...}}}`) rather than shelling out to `niri msg`, which is
@@ -118,7 +118,7 @@ was written. Two of the plan's own worries were wrong and are struck out below.
   visible late arrival; at this latency the window is in place within the same frame the
   switch animates.
 - **Floating position survives a round trip through the parking output, exactly.** Pushed
-  to a Virtual-1 workspace the player was clamped to that output's smaller logical size
+  to a Virtual-1 lane the player was clamped to that output's smaller logical size
   (379,73 → 101,44.5); pulled back to DP-3 it returned to 379,73 to the pixel. niri keeps
   floating positions per output, so R3 does not happen.
 - **One call really does cross outputs.** `MoveWindowToWorkspace` with `{"Id": …}` moved the
@@ -142,13 +142,13 @@ was written. Two of the plan's own worries were wrong and are struck out below.
 ## Options
 
 - **O1 — sticky-windows daemon.** Firefox's own PiP window, opened floating by a niri window
-  rule, plus a small user service that moves it to each newly focused workspace over the IPC
+  rule, plus a small user service that moves it to each newly focused lane over the IPC
   socket. Roughly 150 lines of Python in the shape `fullscreen-focus/` already established.
 - **O2 — wait for upstream `open-sticky`.** Zero code, unknown date, and nothing to watch in
   the meantime.
 - **O3 — layer-shell overlay player.** `mpvpaper -l overlay` (nixpkgs has 1.8) or a Quickshell
   overlay surface, fed a yt-dlp URL. This is the only design that is genuinely always visible,
-  including over a fullscreen game, because layer surfaces are per-output and not per-workspace
+  including over a fullscreen game, because layer surfaces are per-output and not per-lane
   (point 2 above). It also stops being the browser: no account, no queue, no captions UI, no
   SponsorBlock, and it needs its own control surface (mpv IPC socket plus binds) because a
   wallpaper-shaped client takes no input.
@@ -162,12 +162,12 @@ was written. Two of the plan's own worries were wrong and are struck out below.
   `config.kdl` the day niri ships it. Write that expectation into the module header so the
   removal is obvious later.
 - **D2 — Firefox, not Chrome** (above).
-- **D4 — keep niri's workspace slide, decided 2026-08-17.** The player is on the
+- **D4 — keep niri's lane slide, decided 2026-08-17.** The player is on the
   destination lane 0.2–0.9 ms after the activation event, which is before niri renders the
-  first frame of the switch, so it never arrives late. What is visible is the workspace
+  first frame of the switch, so it never arrives late. What is visible is the lane
   itself sliding in and carrying the player with it, because a window that belongs to a
-  workspace cannot sit still while that workspace moves. The only ways to stop it are to
-  drop the workspace-switch animation desktop-wide, or to stop using a window at all (O3).
+  lane cannot sit still while that lane moves. The only ways to stop it are to
+  drop the lane-switch animation desktop-wide, or to stop using a window at all (O3).
   Both were offered and declined: the slide is wanted. **This closes the transition as a
   question, not as an open item.**
 - **D3 — no O3 in v1.** Revisit only if "over a fullscreen game" turns out to be the real
@@ -262,9 +262,9 @@ Mechanism, which is deliberately stateless — the session's own state is the st
    is not already `id`, send
    `{"Action":{"MoveWindowToWorkspace":{"window_id":<w>,"reference":{"Id":<id>},"focus":false}}}`.
    `focus: false` is what keeps the keyboard where you left it.
-4. Ignore `focused: false` entirely, and additionally skip any target workspace on the parking
+4. Ignore `focused: false` entirely, and additionally skip any target lane on the parking
    output. Two independent guards against yanking the PiP onto the invisible Virtual-1.
-5. On open, move a newly matched window to the currently focused workspace, so the first
+5. On open, move a newly matched window to the currently focused lane, so the first
    PiP of a session behaves like every later one.
 
 Options to expose: `enable`, `matches` (app-id + title pairs, defaulting to both players),
@@ -288,10 +288,10 @@ matched window whatever layout it is in.
   the whole browser, so the exemption would hand back audio for every tab and quietly undo
   the isolation that module exists to provide. Leave both alone; note it as Q1.
 - **niri-desktops. UNTESTED, and this is the weakest claim in this document.** Switching
-  desktops parks the whole lane set on Virtual-1, including whichever lane holds the PiP.
+  workspaces parks the whole lane set on Virtual-1, including whichever lane holds the PiP.
   The daemon *should* repair that on the next `focused: true` activation in one call,
   because `Id` references cross outputs — but what was actually tested on 2026-08-17 was a
-  hand-driven cross-output move by id, not a real desktop switch. Nothing has yet watched
+  hand-driven cross-output move by id, not a real workspace switch. Nothing has yet watched
   the plugin park a lane holding a player and pull it back. Do that first after the switch,
   and measure how the repair looks mid-switch against
   `2026-08-10_niri-desktop-performance.md`'s numbers.
@@ -309,7 +309,7 @@ hand-passed arguments**. Two things therefore remain unproven and both resolve o
    `PartOf`/`After=graphical-session.target` ordering and `Restart=on-failure` are all
    unexercised. A user service that fails at login fails quietly, so check
    `systemctl --user status sticky-windows` before assuming it works.
-2. **The desktop-switch recovery is inference** (see the niri-desktops note above).
+2. **The workspace-switch recovery is inference** (see the niri-desktops note above).
 
 The Firefox pref is in the same position: `policies.Preferences` is written but no Firefox
 has read it yet, and the one behaviour it turns on (the player opening itself on a tab
@@ -340,7 +340,7 @@ switch) is also the path where `open-focused false` has never been tested.
 ## Risks
 
 - ~~**R1 — the pop.**~~ RESOLVED by M0: 0.2–0.9 ms, event to acknowledgement. There is
-  still no "workspace is about to activate" event, but at this latency it does not matter.
+  still no "lane is about to activate" event, but at this latency it does not matter.
 - **R2 — the overview.** Walking lanes with the overview open fires an activation per lane;
   the PiP would then chase the cursor around the overview. `OverviewOpenedOrClosed` is
   available to suppress moves while it is open and settle once on close. Decide in M2.
@@ -356,7 +356,7 @@ switch) is also the path where `open-focused false` has never been tested.
 ## Open questions
 
 - **Q1** — Is "PiP over a fullscreen game" part of the want, or was this only ever about
-  ordinary workspaces? It is the one answer that changes the design (O1 → O3), and after D4
+  ordinary lanes? It is the one answer that changes the design (O1 → O3), and after D4
   it is the ONLY thing that would reopen O3: a stationary player during the slide is no
   longer a reason, since the slide is wanted.
 - **Q2** — Should the daemon be generic from day one (any matched window follows you:

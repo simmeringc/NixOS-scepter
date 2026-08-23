@@ -21,11 +21,11 @@ cooperation from the application.
 a layer surface takes input — the capture picker, the launcher, the notification centre —
 niri emits `WindowFocusChanged{id:null}` and nothing else. Taken at face value that says the
 fullscreen window was left, so the binds were restored and the game unmuted while it was
-still filling the screen. The signal that survives is the focused workspace's
+still filling the screen. The signal that survives is the focused lane's
 `active_window_id`: verified on the live event stream, opening slurp over a fullscreen window
 emits the null focus and **no** `WorkspaceActiveWindowChanged`, while focusing a real window
-emits both. So `effective_focus` falls back to the workspace's active window whenever nothing
-holds the keyboard, and needs no timer to do it — switching to an empty workspace makes that
+emits both. So `effective_focus` falls back to the lane's active window whenever nothing
+holds the keyboard, and needs no timer to do it — switching to an empty lane makes that
 active window `None` on its own, which is exactly the stranded-and-muted-forever case a
 timer would otherwise be guarding.
 
@@ -40,7 +40,7 @@ way: `Mod+Shift+F` fullscreened a Firefox window, niri considered it fullscreen 
 YouTube's own player did not, the binds stripped, and the only listed exit was an overview
 key that did not un-fullscreen. That is a locked session. There are now deliberately two
 exits, `Mod+Shift+F` and `Mod+D`, and `ExecStopPost` restores the real config so even a
-SIGKILL of the daemon cannot strand the desktop.
+SIGKILL of the daemon cannot strand the workspace.
 
 **Every bind in that set carries `allow-inhibiting=false`.** That is the precedence
 guarantee: niri handles them itself and never passes them to the window, even for an app
@@ -144,7 +144,7 @@ client-level mechanism reaches them.
 ## Design
 
 The insight that keeps this small: drive everything off niri's own state (overview open,
-window focused) rather than off a "game mode" the user has to toggle and remember. Desktop
+window focused) rather than off a "game mode" the user has to toggle and remember. Workspace
 state and game state then cannot disagree, and N games work exactly like one.
 
 **Two new binds, both `allow-inhibiting=false`. Nothing existing changes behavior.**
@@ -179,7 +179,7 @@ the pointer binding is unreachable from inside a game regardless.
 | overview opens | drop the focused game's grab; mute all games; start voxtype + voxtype-middle-ptt |
 | overview closes onto a game | re-arm that game's grab; unmute that game only; stop voxtype + voxtype-middle-ptt |
 | overview closes onto a non-game | nothing re-arms; games stay muted; dictation stays on |
-| focus moves to a game (click, `Mod+arrow`, workspace switch) | as "closes onto a game" |
+| focus moves to a game (click, `Mod+arrow`, lane switch) | as "closes onto a game" |
 | focus leaves a game | mute that game; start voxtype + voxtype-middle-ptt |
 
 Muting matches PipeWire nodes by walking the `/proc` ppid chain up to the window's pid, not by
@@ -192,7 +192,7 @@ muted. The helper needs no notion of "how many games" at any point; it only ever
 the currently focused window is one.
 
 **There is no direct game-to-game switch, and that is correct.** Every app-switching chord on
-this desktop (`Mod+Grave`, the desktop chords, `Mod+arrow`) is itself a niri bind, so a game
+this workspace (`Mod+Grave`, the workspace chords, `Mod+arrow`) is itself a niri bind, so a game
 holding the grab suppresses all of them. Hyper+Escape is the only key that pierces it.
 Switching from game A to game B is therefore always Hyper+Escape out to the overview,
 navigate, Enter in. That is the same shape as the Windows behavior being copied, and it is
