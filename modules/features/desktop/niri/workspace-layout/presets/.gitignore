@@ -1,0 +1,15 @@
+# Captured layouts, not configuration. `wslayout capture` writes here because presetsSrc
+# points at this directory in the working tree, which is what lets a new preset be usable
+# without a rebuild - so whatever you save while arranging windows lands in the repo whether
+# you meant it to or not. Three of them (`test`, `test2`, a demo) sat in `git status` as
+# pending work until someone looked.
+#
+# A preset is machine- and moment-specific: it names outputs, their pixel sizes and scales,
+# and the windows that happened to be open. It describes one desk on one day, which is the
+# opposite of what a configuration repository is for.
+#
+# .gitkeep is tracked so the directory exists on a fresh checkout, because the tool expects
+# to find it. Add a preset here deliberately with `git add -f` if one is ever worth shipping.
+*
+!.gitkeep
+!.gitignore
