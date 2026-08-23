@@ -75,6 +75,33 @@
         # with working audio and input, since neither audio nor input touches capture. See
         # the runbook.
 
+        # Pin the stream's audio capture so no mixer can silently break lane isolation.
+        # Sunshine records its own per-session sink by name, which is what makes the Mac
+        # one output lane among the others. But any PulseAudio-protocol move against that
+        # record stream - pavucontrol's Recording dropdown, even RE-selecting the entry it
+        # is already on - converts the pin into "follow the default sink" (PulseAudio
+        # semantics: moving a stream to the current default means "unset preference",
+        # written as target.node -1), and from then on every lane also plays to the Mac.
+        # node.dont-reconnect makes pipewire-pulse refuse such moves outright (checked
+        # before any metadata write in pulse-server.c, verified against 1.6.8), and the
+        # state.restore-* opt-outs keep WirePlumber from ever remembering one. The full
+        # capture model is subsystems/remote-desktop/2026-08-17_sunshine-design.md; the
+        # runtime watchdog and repair live in the Device Manager (lanes, stream-repin).
+        services.pipewire.extraConfig.pipewire-pulse."50-sunshine-capture-pin" = {
+          "pulse.rules" = [
+            {
+              matches = [ { "media.name" = "sunshine-record"; } ];
+              actions = {
+                update-props = {
+                  "node.dont-reconnect" = true;
+                  "state.restore-props" = false;
+                  "state.restore-target" = false;
+                };
+              };
+            }
+          ];
+        };
+
         # The upstream module enables avahi with mkDefault for mDNS discovery. Turned off:
         # over the tailnet the host is added by its 100.x address, and enabling it opens UDP
         # 5353 to the LAN, runs a responder daemon, and pulls in cups-browsed beside the

@@ -500,14 +500,27 @@ the stream sink and the room goes silent. Isolation needs no configuration — i
 stock mechanic, working.
 
 **The incident that looked like "everything always plays to the Mac":** the live
-capture stream carried metadata `target.node = -1` — a per-stream move (a mixer drag;
-WirePlumber's restore-stream file was empty, so it was runtime-only, not remembered) —
-which overrides the name pin and means "follow the default sink". From then on every
-lane selection dragged the capture along with it. The Device Manager now owns this as
-state: the `lanes` collector reports the pin (`isolated`), the Sound page grades a
-moved capture warn, and `device-manager stream-repin` deletes the stray metadata so
-WirePlumber re-links the capture to its own sink. A reconnect fixes it too, since the
-metadata dies with the stream node.
+capture stream carried metadata `target.node = -1`, which overrides the name pin and
+means "follow the default sink" — from then on every lane selection dragged the
+capture along with it. The writer, pinned down in pipewire-pulse 1.6.8 source
+(`pulse-server.c`, `do_move_stream`) after a fresh session reproduced it: any
+PulseAudio-protocol move against the record stream, i.e. pavucontrol's Recording
+dropdown. The trap is that PulseAudio defines *moving a stream to the device that is
+currently default* as "unset the preference" and writes exactly this `-1` — so
+re-selecting the entry the stream is already on, the natural thing to click while
+debugging silent audio, is what poisons the pin. It looked spontaneous because the
+capture initially lands linked where the override also points.
+
+Two answers, both live: `sunshine.nix` now injects `node.dont-reconnect` into the
+stream via a `pulse.rules` fragment — pipewire-pulse refuses the move outright before
+any metadata is written (same file, the guard precedes the write) — plus
+`state.restore-*` opt-outs so WirePlumber can never remember one. And the Device
+Manager owns the state regardless: the `lanes` collector reports the pin
+(`isolated`), the Sound page grades a moved capture warn, and
+`device-manager stream-repin` deletes stray metadata so WirePlumber re-links the
+capture to its own sink. A reconnect fixes it too, since the metadata dies with the
+stream node. The rule loads when pipewire-pulse (re)starts, so it arms at the next
+login or a manual `systemctl --user restart pipewire-pulse` between sessions.
 
 Constraints that must survive future cleanups:
 
