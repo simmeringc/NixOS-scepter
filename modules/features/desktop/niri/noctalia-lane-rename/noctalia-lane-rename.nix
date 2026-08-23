@@ -26,7 +26,12 @@
         nixpkgs.overlays = [
           (_final: prev: {
             noctalia-shell = prev.noctalia-shell.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [ ./workspace-rename-menu.patch ];
+              patches = (old.patches or [ ]) ++ [
+                ./workspace-rename-menu.patch
+                # After the rename patch: its hunks are written against the
+                # renamed pill (shared MouseArea, laneEditor plumbing).
+                ./workspace-drag-reorder.patch
+              ];
             });
           })
         ];

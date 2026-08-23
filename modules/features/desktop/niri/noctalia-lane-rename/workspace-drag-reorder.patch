@@ -1,0 +1,181 @@
+Drag the workspace pills to reorder the active desktop's lanes.
+
+The bar pills are the everyday face of the strip, and reordering lives where the
+pills live: carry one sideways and drop it on a slot. Applied on release through
+the niri-desktops plugin's reorderLanes — the same verb the Workspace Layout
+manager's gaps and the overview desktop strip use — so the compositor does the
+reordering, the renumber keeps position and index in step, and the pills follow
+the model. Nothing moves during the drag but a dim on the carried pill and an
+accent ring on the slot: pill widths and positions belong to the Row, and
+reflowing delegates mid-drag destroys the one holding the gesture (the tray
+reorder patch documents the same rule).
+
+Horizontal bars on the session output only. The verb reorders the ACTIVE
+desktop's strip; another output's pills would be refused anyway, so the gesture
+never starts there. Applies on top of workspace-rename-menu.patch (same list,
+listed after it).
+
+--- a/Modules/Bar/Widgets/Workspace.qml	2026-08-22 20:25:30.295897902 -0600
++++ b/Modules/Bar/Widgets/Workspace.qml	2026-08-22 20:25:30.311425709 -0600
+@@ -154,6 +154,13 @@
+   property int windowRevision: 0
+ 
+   property ListModel localWorkspaces: ListModel {}
++
++  // Patched (nixos noctalia-lane-rename): drag-reorder state shared by this
++  // widget's pills — which pill is being carried and which slot the pointer is
++  // over. The release calls the desktops plugin's reorderLanes with the new name
++  // order, so the compositor does the reordering and the pills follow the model.
++  property int laneDragFrom: -1
++  property int laneDragTarget: -1
+   property int lastFocusedWorkspaceId: -1
+   property real masterProgress: 0.0
+   property bool effectsActive: false
+@@ -710,7 +717,10 @@
+       model: localWorkspaces
+       delegate: WorkspacePill {
+         required property var model
++        required property int index
+         workspace: model
++        pillIndex: index
++        reorderHost: root
+         isVertical: false
+         baseDimensionRatio: root.baseDimensionRatio
+         capsuleHeight: root.capsuleHeight
+@@ -754,7 +764,10 @@
+       model: localWorkspaces
+       delegate: WorkspacePill {
+         required property var model
++        required property int index
+         workspace: model
++        pillIndex: index
++        reorderHost: root
+         isVertical: true
+         baseDimensionRatio: root.baseDimensionRatio
+         capsuleHeight: root.capsuleHeight
+--- a/Modules/Bar/Extras/WorkspacePill.qml	2026-08-22 20:25:30.296713571 -0600
++++ b/Modules/Bar/Extras/WorkspacePill.qml	2026-08-22 20:25:30.311569139 -0600
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import qs.Commons
+ import qs.Services.Compositor
++import qs.Services.UI
+ import qs.Widgets
+ 
+ Item {
+@@ -15,6 +16,18 @@
+   // same mechanism as the plugin's own desktop pills. The plugin owns the real
+   // editing state and the keyboard; the pill is presentation only.
+   property var laneEditor: null
++  // Patched (nixos noctalia-lane-rename): drag to reorder, mirroring the desktop
++  // pills in the plugin's overview strip. Horizontal bars on the session output
++  // only — reordering another output's strip through the active desktop's verb
++  // would be refused anyway, so the gesture never starts there. Nothing moves
++  // during the drag but a dim on the carried pill and a ring on the slot; the
++  // model reorders on release and the pills follow it.
++  property var reorderHost: null
++  property int pillIndex: -1
++  readonly property bool reorderable: laneEditor !== null && reorderHost !== null && !isVertical && laneEditor.realOutputName === reorderHost.screenName
++  readonly property bool dragCarried: reorderHost !== null && reorderHost.laneDragFrom === pillIndex
++  readonly property bool dragSlot: reorderHost !== null && reorderHost.laneDragFrom !== -1 && reorderHost.laneDragTarget === pillIndex && reorderHost.laneDragFrom !== pillIndex
++  opacity: dragCarried ? 0.55 : 1
+   readonly property bool editing: laneEditor !== null && laneEditor.editOpen && laneEditor.editSource === "lane" && laneEditor.laneEditWsId === (workspace?.id ?? -1)
+ 
+   // Patched in by nixos noctalia-lane-rename: with the plugin loaded the pill label is
+@@ -410,19 +423,95 @@
+   }
+ 
+   // Full-height click area
++  // Patched (nixos noctalia-lane-rename): the slot ring while a reorder is carried
++  // over this pill.
++  Rectangle {
++    anchors.centerIn: pill
++    width: pillContainer.pillWidth + 4
++    height: pillContainer.pillHeight + 4
++    radius: height / 2
++    color: "transparent"
++    border.color: Color.mPrimary
++    border.width: 2
++    visible: pillContainer.dragSlot
++    z: 2
++  }
++
+   MouseArea {
+     id: pillMouseArea
+     anchors.fill: parent
+     // Patched (nixos noctalia-lane-rename): inert during an edit; the plugin's
+     // fullscreen capture overlay owns every click then (click-away commits).
+     enabled: !pillContainer.editing
+-    cursorShape: Qt.PointingHandCursor
++    cursorShape: pillMouseArea.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+     hoverEnabled: true
+     // Patched (nixos noctalia-lane-rename): right-click only when the plugin is there
+     // to answer it. Without it the button stays unaccepted, so the event falls through
+     // to the widget background and its stock menu, exactly as before the patch.
+     acceptedButtons: pillContainer.laneEditor ? (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton) : Qt.LeftButton
++    preventStealing: true
++
++    property real pressX: 0
++    property bool dragging: false
++    property bool dragConsumed: false
++
++    onPressed: mouse => {
++      pillMouseArea.pressX = mouse.x;
++      pillMouseArea.dragging = false;
++    }
++
++    onPositionChanged: mouse => {
++      if (!pillMouseArea.pressed || !pillContainer.reorderable)
++        return;
++      if (!pillMouseArea.dragging && Math.abs(mouse.x - pillMouseArea.pressX) > 10) {
++        pillMouseArea.dragging = true;
++        pillContainer.reorderHost.laneDragFrom = pillContainer.pillIndex;
++      }
++      if (pillMouseArea.dragging) {
++        const row = pillContainer.parent;
++        const pr = pillMouseArea.mapToItem(row, mouse.x, mouse.y);
++        const under = row.childAt(Math.max(1, Math.min(pr.x, row.width - 1)), row.height / 2);
++        pillContainer.reorderHost.laneDragTarget = (under && under.pillIndex !== undefined && under.pillIndex >= 0) ? under.pillIndex : (pr.x <= 0 ? 0 : pillContainer.reorderHost.localWorkspaces.count - 1);
++      }
++    }
++
++    onReleased: {
++      if (!pillMouseArea.dragging)
++        return;
++      const host = pillContainer.reorderHost;
++      const from = host.laneDragFrom;
++      const to = host.laneDragTarget;
++      host.laneDragFrom = -1;
++      host.laneDragTarget = -1;
++      pillMouseArea.dragging = false;
++      pillMouseArea.dragConsumed = true;
++      if (from < 0 || to < 0 || to === from)
++        return;
++      // The new order, spliced from the pill model. Only NAMED lanes are sent:
++      // an unnamed occupied lane has no reference yet, and the plugin answers
++      // "settling" honestly if the reorder lands inside that window.
++      var names = [];
++      for (var i = 0; i < host.localWorkspaces.count; i++)
++        names.push(String(host.localWorkspaces.get(i).name || ""));
++      names.splice(to, 0, names.splice(from, 1)[0]);
++      var order = [];
++      for (var k = 0; k < names.length; k++) {
++        if (names[k] !== "")
++          order.push(names[k]);
++      }
++      if (order.length === 0)
++        return;
++      const verdict = pillContainer.laneEditor.reorderLanes(pillContainer.laneEditor.activeDeskLabel, JSON.stringify(order));
++      if (verdict !== "ok")
++        ToastService.showNotice("Reorder did not land", verdict + " — try again.");
++    }
++
+     onClicked: mouse => {
++      // The release that ends a drag is still a click; swallow it once.
++      if (pillMouseArea.dragConsumed) {
++        pillMouseArea.dragConsumed = false;
++        return;
++      }
+       if (mouse.button === Qt.MiddleButton) {
+         // Close every window on this lane and let it evaporate, the same gesture the
+         // plugin's desktop pills carry one level up. Invisible affordance on purpose.
