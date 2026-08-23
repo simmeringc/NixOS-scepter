@@ -37,6 +37,13 @@
 // restart loses nothing. If the parking output is missing (connector not forced),
 // everything degrades to soft mode: all lanes visible, switching just focuses the anchor.
 //
+// A LOST-MONITOR SHELF rides the overview strip as a second pill row: workspaces of a
+// disconnected external monitor (TV power-off) are adopted the pass they evacuate —
+// named "lost:<output>·k", parked, recorded in settings.lostFrom — and the stream
+// output's occupied workspaces are listed in place while the stream sits parked. Click
+// restores a group to its returned monitor; dragging it onto a desktop pill merges its
+// lanes into that desktop. Contract and reasoning: the shelf block above reconcile().
+//
 // Two surfaces ride the niri overview (CompositorService.overviewActive): the DESKTOP
 // strip, a clickable pill row under the top bar, and the LANE labels, an "<index> -
 // <name>" pill above each lane niri draws. The labels are placed with a transcription
@@ -777,10 +784,103 @@ Item {
   // fixes pass, by which point a fresh model has been requested twice.
   property bool cullHoldoff: false
 
+  // ---------- lost-monitor shelf ----------
+  //
+  // External monitors (the TV, the Moonlight stream display) hold plain workspaces
+  // that belong to no desktop, deliberately. Losing such a monitor used to lose the
+  // windows two different ways: a real disconnect (TV power-off drops hotplug) makes
+  // niri evacuate the dead output's workspaces onto its PRIMARY monitor — whichever
+  // output was added first at session start, typically the invisible parking output —
+  // where nothing ever surfaced them; a Moonlight drop leaves the stream output
+  // connected but slid to its parking coordinates, windows alive on a display nobody
+  // can see. The shelf makes both recoverable. Evacuees are adopted the pass their
+  // monitor vanishes: named "lost:<output>·k", parked, recorded in settings.lostFrom
+  // (the name alone re-derives the group after a settings wipe). Stream-parked lanes
+  // are listed in place and moved nowhere — reconnecting the stream simply shows them
+  // again. Restoration is MANUAL by design: the moment the plugin moves an evacuee,
+  // niri rewrites its original_output and the compositor's own return-on-reconnect is
+  // forfeit, and the user asked for the windows to wait until asked for. Evacuees that
+  // already belong to a desktop (desk:* lanes, foreignMembers names) are NOT shelved:
+  // the stray passes already route those home.
+  readonly property string lostPrefix: "lost:"
+  readonly property var monitorTitles: ({
+                                          "HDMI-A-2": "TV",
+                                          "DP-2": "Stream"
+                                        })
+
+  // Last known output per workspace id, refreshed by detectLost every pass; an
+  // evacuee is recognized because its recorded output no longer exists in the model
+  // while the workspace lives on. pendingLostWs holds detections until the adoption
+  // batch dispatches (detection is one pass; adoption may wait out a busy runner).
+  property var wsOutputMap: ({})
+  property string lastRealName: ""
+  property var pendingLostWs: ({})
+  // Two-strike prune for lostFrom entries whose workspace stopped existing — same
+  // pattern, same reason as scaffoldMissed.
+  property var lostMissed: ({})
+  // Shelf model, rebuilt with the pills:
+  // [{key, title, count, urgent, present, live, lanes: [{name, id, idx, output}]}].
+  property var lostGroups: []
+
+  function monitorTitle(out) {
+    return monitorTitles[out] !== undefined ? monitorTitles[out] : out;
+  }
+
+  // Collision-proof shelf naming, freshLaneName's exact shape on the lost: prefix.
+  function freshLostName(m, out) {
+    var maxK = 0;
+    const want = lostPrefix + out + laneSep;
+    for (var i = 0; i < m.all.length; i++) {
+      if (m.all[i].name.startsWith(want)) {
+        const k = parseInt(m.all[i].name.slice(want.length), 10);
+        if (!isNaN(k) && k > maxK)
+          maxK = k;
+      }
+    }
+    for (var p = 0; p < pendingNames.length; p++) {
+      if (pendingNames[p].startsWith(want)) {
+        const kp = parseInt(pendingNames[p].slice(want.length), 10);
+        if (!isNaN(kp) && kp > maxK)
+          maxK = kp;
+      }
+    }
+    const name = lostPrefix + out + laneSep + (maxK + 1);
+    pendingNames.push(name);
+    return name;
+  }
+
+  // Detection, at the top of every pass. Marks newly stranded workspaces, then
+  // refreshes the map — except for pending entries, which keep their pre-loss output
+  // so a second reshuffle before the adoption batch cannot erase where they lived.
+  function detectLost(m) {
+    var present = ({});
+    for (var i = 0; i < m.all.length; i++)
+      present[m.all[i].output] = true;
+    for (var j = 0; j < m.all.length; j++) {
+      const ws = m.all[j];
+      const prev = wsOutputMap[ws.id];
+      if (prev === undefined || prev === ws.output)
+        continue;
+      if (present[prev])
+        continue; // moved between live outputs: a user action, not a loss
+      if (prev === parkOutput || prev === m.realName || prev === lastRealName)
+        continue; // the desktop machinery's own strips heal themselves
+      if (pendingLostWs[ws.id] === undefined)
+        pendingLostWs[ws.id] = prev;
+    }
+    var nm = ({});
+    for (var k = 0; k < m.all.length; k++)
+      nm[m.all[k].id] = pendingLostWs[m.all[k].id] !== undefined ? pendingLostWs[m.all[k].id] : m.all[k].output;
+    wsOutputMap = nm;
+    if (m.realName !== null)
+      lastRealName = m.realName;
+  }
+
   function reconcile() {
     if (switching)
       return;
     const m = readModel();
+    detectLost(m);
     if (m.realName !== null && realOutputName !== m.realName)
       realOutputName = m.realName;
     restoreForFreshSession(m);
@@ -903,6 +1003,32 @@ Item {
     if (scDirty)
       persist("scaffold", sc);
 
+    // lostFrom hygiene, scaffold's two-strike shape: one absent model (event stream
+    // catching up) must not drop the record of where a shelf lane came from.
+    var lfAll = cfg().lostFrom || ({});
+    const lfNames = Object.keys(lfAll);
+    if (lfNames.length > 0) {
+      var lfPruneDirty = false;
+      for (var lnp = 0; lnp < lfNames.length; lnp++) {
+        var lheld = false;
+        for (var lwp = 0; lwp < m.all.length; lwp++) {
+          if (m.all[lwp].name === lfNames[lnp])
+            lheld = true;
+        }
+        if (lheld) {
+          delete lostMissed[lfNames[lnp]];
+        } else if (lostMissed[lfNames[lnp]]) {
+          delete lostMissed[lfNames[lnp]];
+          delete lfAll[lfNames[lnp]];
+          lfPruneDirty = true;
+        } else {
+          lostMissed[lfNames[lnp]] = true;
+        }
+      }
+      if (lfPruneDirty)
+        persist("lostFrom", lfAll);
+    }
+
     if (m.parkExists) {
       // Compositor fixes run as one ordered batch; skipped while a batch is in flight
       // (the runner's exit schedules another pass, so nothing is lost). A full model
@@ -917,6 +1043,71 @@ Item {
         // referencable workspace on the real output, so it always works.
         if (m.focused && m.focused.output === parkOutput && m.realName !== null)
           fixes.push(["focus-monitor", m.realName]);
+
+        // Adopt evacuees of a lost monitor before any other pass can claim them (the
+        // absorb pass below would otherwise name them into the active desktop). The
+        // rename must reference by index and indices resolve on the ACTIVE monitor,
+        // so the batch pins focus to the holding output first and returns it right
+        // after — the runner executes the chain serially and keeps going past a
+        // failed command, so focus always comes home. Evacuees with a desktop of
+        // their own (desk:* lanes, foreignMembers names) are left to the stray
+        // passes, which already route them home.
+        var lostAdoptedIds = [];
+        {
+          var lfMap = cfg().lostFrom || ({});
+          const fmA = cfg().foreignMembers || ({});
+          var lfDirty = false;
+          var byOut = ({});
+          const plIds = Object.keys(pendingLostWs);
+          for (var pl = 0; pl < plIds.length; pl++) {
+            const pid = plIds[pl];
+            var pws = null;
+            for (var pw = 0; pw < m.all.length; pw++) {
+              if (String(m.all[pw].id) === String(pid))
+                pws = m.all[pw];
+            }
+            if (pws === null || !pws.isOccupied) {
+              // Gone, or empty: nothing to save — niri collects empty unnamed
+              // workspaces on its own.
+              delete pendingLostWs[pid];
+              continue;
+            }
+            if (pws.name !== "" && (anchorLabel(pws.name) !== null || laneLabel(pws.name) !== null || Object.prototype.hasOwnProperty.call(fmA, pws.name))) {
+              delete pendingLostWs[pid];
+              continue;
+            }
+            if (byOut[pws.output] === undefined)
+              byOut[pws.output] = [];
+            byOut[pws.output].push({
+                                     "ws": pws,
+                                     "from": pendingLostWs[pid]
+                                   });
+          }
+          const holds = Object.keys(byOut);
+          for (var ho = 0; ho < holds.length; ho++) {
+            const holding = holds[ho];
+            const needPin = holding !== m.realName;
+            if (needPin)
+              fixes.push(["focus-monitor", holding]);
+            for (var bw = 0; bw < byOut[holding].length; bw++) {
+              const ews = byOut[holding][bw].ws;
+              var lname = ews.name;
+              if (lname === "") {
+                lname = freshLostName(m, byOut[holding][bw].from);
+                fixes.push(["set-workspace-name", lname, "--workspace", String(ews.idx)]);
+              }
+              if (ews.output !== parkOutput)
+                fixes.push(["move-workspace-to-monitor", "--reference", lname, parkOutput]);
+              lfMap[lname] = byOut[holding][bw].from;
+              lfDirty = true;
+              lostAdoptedIds.push(ews.id);
+            }
+            if (needPin)
+              fixes.push(["focus-monitor", m.realName]);
+          }
+          if (lfDirty)
+            persist("lostFrom", lfMap);
+        }
 
         // Park stray anchors (session start: declared workspaces are born on the real
         // output) and stray lanes of non-active desktops (leftovers of an interrupted
@@ -964,6 +1155,10 @@ Item {
           for (var e = 0; e < m.park.length; e++) {
             const ew = m.park[e];
             if (laneLabel(ew.name) !== null && !ew.isOccupied && laneLabel(ew.name) !== active && !isScaffold(ew.name))
+              fixes.push(["unset-workspace-name", ew.name]);
+            // An emptied shelf lane has nothing left to recover: unnaming hands it
+            // back to niri to collect, and the lostFrom prune drops the record.
+            if (ew.name.startsWith(lostPrefix) && !ew.isOccupied)
               fixes.push(["unset-workspace-name", ew.name]);
           }
         }
@@ -1078,7 +1273,7 @@ Item {
         // (and parkable) by name. The bottom spare stays unnamed: it is niri's own.
         for (var n = 0; n < m.real.length; n++) {
           const lane = m.real[n];
-          if (lane.name === "" && lane.isOccupied && !isSpare(m.real, lane))
+          if (lane.name === "" && lane.isOccupied && !isSpare(m.real, lane) && pendingLostWs[lane.id] === undefined)
             fixes.push(["set-workspace-name", freshLaneName(m, active), "--workspace", String(lane.idx)]);
         }
 
@@ -1100,7 +1295,12 @@ Item {
 
         // The holdoff protected exactly this pass; the next one culls normally.
         cullHoldoff = false;
-        runSerial(fixes);
+        const dispatched = runSerial(fixes);
+        if (dispatched && lostAdoptedIds.length > 0) {
+          for (var la = 0; la < lostAdoptedIds.length; la++)
+            delete pendingLostWs[lostAdoptedIds[la]];
+          ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " workspace" : " workspaces") + " kept on the recovery shelf — Mod+D to recover.");
+        }
       }
 
       // Track membership of foreign-named lanes (e.g. "thunderbird"). Sticky on purpose:
@@ -1109,9 +1309,10 @@ Item {
       // stray-parking pass above moves it there).
       var dirty = false;
       var fm = cfg().foreignMembers || ({});
+      const lfG = cfg().lostFrom || ({});
       for (var g = 0; g < m.real.length; g++) {
         const wsg = m.real[g];
-        if (wsg.name !== "" && anchorLabel(wsg.name) === null && laneLabel(wsg.name) === null && fm[wsg.name] === undefined) {
+        if (wsg.name !== "" && anchorLabel(wsg.name) === null && laneLabel(wsg.name) === null && fm[wsg.name] === undefined && !wsg.name.startsWith(lostPrefix) && !Object.prototype.hasOwnProperty.call(lfG, wsg.name)) {
           fm[wsg.name] = active;
           dirty = true;
         }
@@ -1177,6 +1378,77 @@ Item {
     }
     desktops = pills;
     activeIndex = act;
+
+    // Recovery shelf model. Adopted evacuees group by the monitor they came from
+    // (settings first, the name's own encoding as the settings-wipe fallback); the
+    // stream output contributes its occupied workspaces in place while it sits
+    // parked — position is the only signal a viewer exists, streaming slides it into
+    // the desk plane and the prep undo slides it back out.
+    var lostBuckets = ({});
+    const lfShelf = cfg().lostFrom || ({});
+    for (var lb = 0; lb < m.all.length; lb++) {
+      const lws = m.all[lb];
+      if (lws.name === "")
+        continue;
+      var lsrc = null;
+      if (Object.prototype.hasOwnProperty.call(lfShelf, lws.name))
+        lsrc = lfShelf[lws.name];
+      else if (lws.name.startsWith(lostPrefix)) {
+        const lsep = lws.name.lastIndexOf(laneSep);
+        if (lsep > lostPrefix.length)
+          lsrc = lws.name.slice(lostPrefix.length, lsep);
+      }
+      if (lsrc === null)
+        continue;
+      if (lostBuckets[lsrc] === undefined)
+        lostBuckets[lsrc] = [];
+      lostBuckets[lsrc].push(lws);
+    }
+    const streamScreen = Quickshell.screens.find(sc2 => sc2.name === streamOutput) ?? null;
+    if (streamScreen !== null && streamScreen.x >= 10000) {
+      for (var sb = 0; sb < m.all.length; sb++) {
+        if (m.all[sb].output === streamOutput && m.all[sb].isOccupied) {
+          if (lostBuckets[streamOutput] === undefined)
+            lostBuckets[streamOutput] = [];
+          lostBuckets[streamOutput].push(m.all[sb]);
+        }
+      }
+    }
+    var presentOut = ({});
+    for (var pu = 0; pu < m.all.length; pu++)
+      presentOut[m.all[pu].output] = true;
+    var shelf = [];
+    const shelfKeys = Object.keys(lostBuckets).sort();
+    for (var sk2 = 0; sk2 < shelfKeys.length; sk2++) {
+      const skey = shelfKeys[sk2];
+      var urgentG = false;
+      var laneRefs = [];
+      for (var gl = 0; gl < lostBuckets[skey].length; gl++) {
+        const gws = lostBuckets[skey][gl];
+        urgentG = urgentG || gws.isUrgent;
+        laneRefs.push({
+                        "name": gws.name,
+                        "id": gws.id,
+                        "idx": gws.idx,
+                        "output": gws.output
+                      });
+      }
+      // live: the lanes still sit on the stream output waiting for a viewer;
+      // restore is a no-op there, so the pill offers only the merge affordance.
+      var liveG = skey === streamOutput;
+      for (var lv = 0; lv < laneRefs.length; lv++)
+        liveG = liveG && laneRefs[lv].output === streamOutput;
+      shelf.push({
+                   "key": skey,
+                   "title": monitorTitle(skey),
+                   "count": laneRefs.length,
+                   "urgent": urgentG,
+                   "present": presentOut[skey] === true,
+                   "live": liveG,
+                   "lanes": laneRefs
+                 });
+    }
+    lostGroups = shelf;
     // Nothing is in flight here (reconcile bails while switching), so unless a switch is
     // still queued behind this one we have arrived: step() goes back to counting from
     // where we actually are. That also drops a stale intent if something outside the
@@ -2117,6 +2389,14 @@ Item {
 
     function moveWindowTo(desktop: string): void {
       root.moveWindowToIndex(parseInt(desktop, 10) - 1);
+    }
+
+    function recoverLane(lane: string, desktop: string): string {
+      return root.recoverLane(root.ipcText(lane), desktop);
+    }
+
+    function restoreLost(monitor: string): string {
+      return root.restoreLost(monitor);
     }
 
     function addDesktop(): void {
@@ -3398,6 +3678,171 @@ Item {
     return "ok";
   }
 
+  // Merge shelf lanes into a desktop, as ONE batch: the recovery half of the
+  // lost-monitor shelf. Refs are names (adopted evacuees) or ids (the stream
+  // output's unnamed in-place lanes) — an id means minting a desk name first, and
+  // since the lane sits on an unfocused output where an index reference cannot be
+  // trusted, the batch pins focus to the holding output for the rename and returns
+  // it in the same serial chain, the adoption pass's own trick.
+  function recoverLanes(laneRefs, targetLabel) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    const m = readModel();
+    const labels = allLabels(m);
+    if (labels.indexOf(targetLabel) === -1)
+      return "refused: no such desktop";
+    var wss = [];
+    for (var r = 0; r < laneRefs.length; r++) {
+      const refStr = String(laneRefs[r]);
+      var found = null;
+      for (var i = 0; i < m.all.length; i++) {
+        if ((m.all[i].name !== "" && m.all[i].name === refStr) || String(m.all[i].id) === refStr)
+          found = m.all[i];
+      }
+      if (found === null)
+        return "refused: no such lane: " + refStr;
+      if (anchorLabel(found.name) !== null)
+        return "refused: that is a desktop anchor";
+      wss.push(found);
+    }
+    if (wss.length === 0)
+      return "refused: nothing to recover";
+    const active = activeLabel(m, labels);
+    const wantOutput = targetLabel === active ? m.realName : parkOutput;
+    if (!m.parkExists && wantOutput === parkOutput)
+      return "refused: no parking output (soft mode)";
+    // The ten-lane ceiling, the move door's own rule, applied to the whole group.
+    const foreignC = cfg().foreignMembers || ({});
+    var targetLanes = 0;
+    for (var tc = 0; tc < m.all.length; tc++) {
+      const tn = m.all[tc].name;
+      if (tn === "" || anchorLabel(tn) !== null || wss.some(w => w.id === m.all[tc].id))
+        continue;
+      if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreignC, tn) && foreignC[tn] === targetLabel))
+        targetLanes++;
+    }
+    if (targetLanes + wss.length > 10)
+      return "refused: that would put desktop " + targetLabel + " past ten workspaces (the digit row stops at Mod+0)";
+
+    pendingNames = [];
+    var cmds = [];
+    var newNames = [];
+    var oldNames = [];
+    // Mint names first, focus pinned per holding output for the unnamed ones; the
+    // moves run afterwards purely by name.
+    for (var mi = 0; mi < wss.length; mi++) {
+      const mws = wss[mi];
+      const nn = freshLaneName(m, targetLabel);
+      newNames.push(nn);
+      oldNames.push(mws.name);
+      if (mws.name !== "") {
+        cmds.push(["set-workspace-name", nn, "--workspace", mws.name]);
+      } else {
+        if (mws.output !== m.realName)
+          cmds.push(["focus-monitor", mws.output]);
+        cmds.push(["set-workspace-name", nn, "--workspace", String(mws.idx)]);
+        if (mws.output !== m.realName)
+          cmds.push(["focus-monitor", m.realName]);
+      }
+    }
+    var arriveBase = 0;
+    if (wantOutput === m.realName) {
+      for (var t2 = 0; t2 < m.real.length; t2++) {
+        if (!isSpare(m.real, m.real[t2]) && anchorLabel(m.real[t2].name) === null && !wss.some(w => w.id === m.real[t2].id))
+          arriveBase++;
+      }
+    }
+    for (var mv = 0; mv < wss.length; mv++) {
+      if (wss[mv].output !== wantOutput)
+        cmds.push(["move-workspace-to-monitor", "--reference", newNames[mv], wantOutput]);
+      if (wantOutput === m.realName)
+        cmds.push(["move-workspace-to-index", "--reference", newNames[mv], String(arriveBase + 1 + mv)]);
+    }
+    // Bookkeeping mirrors moveLane: order appended at the end, shelf records dropped.
+    var lo = cfg().laneOrder || ({});
+    var tlist = (lo[targetLabel] || []).slice();
+    for (var ap = 0; ap < newNames.length; ap++)
+      tlist.push(newNames[ap]);
+    lo[targetLabel] = tlist;
+    persist("laneOrder", lo);
+    var lfR = cfg().lostFrom || ({});
+    var lfDirty = false;
+    for (var lc = 0; lc < oldNames.length; lc++) {
+      if (oldNames[lc] !== "" && Object.prototype.hasOwnProperty.call(lfR, oldNames[lc])) {
+        delete lfR[oldNames[lc]];
+        lfDirty = true;
+      }
+      if (oldNames[lc] !== "")
+        delete lostMissed[oldNames[lc]];
+    }
+    if (lfDirty)
+      persist("lostFrom", lfR);
+    const touchesReal = wantOutput === m.realName || wss.some(w => w.output === m.realName);
+    if (touchesReal)
+      switching = true;
+    if (!runSerial(cmds)) {
+      switching = false;
+      return "refused: the runner is busy — try again";
+    }
+    cullHoldoff = true;
+    return "ok";
+  }
+
+  function recoverLane(laneRef, targetLabel) {
+    return recoverLanes([laneRef], targetLabel);
+  }
+
+  // Send every lane of a shelf group back to its monitor once it is connected again.
+  // Manual by design — the user asked for the windows to wait until asked for. Names
+  // are unset on the way back so the workspaces return to the plain unnamed state
+  // external monitors keep; move first, unset second, or the reference is gone.
+  function restoreLost(monKey) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    var group = null;
+    for (var g = 0; g < lostGroups.length; g++) {
+      if (lostGroups[g].key === monKey)
+        group = lostGroups[g];
+    }
+    if (group === null)
+      return "refused: nothing on the shelf for " + monKey;
+    if (group.live)
+      return "refused: those windows are already on " + monitorTitle(monKey) + " — reconnect the stream to see them";
+    if (!group.present)
+      return "refused: " + monitorTitle(monKey) + " is not connected";
+    var cmds = [];
+    var names = [];
+    for (var l = 0; l < group.lanes.length; l++) {
+      const lane = group.lanes[l];
+      if (lane.name === "")
+        continue;
+      cmds.push(["move-workspace-to-monitor", "--reference", lane.name, monKey]);
+      cmds.push(["unset-workspace-name", lane.name]);
+      names.push(lane.name);
+    }
+    if (cmds.length === 0)
+      return "refused: nothing to restore";
+    if (!runSerial(cmds))
+      return "refused: the runner is busy — try again";
+    var lfR2 = cfg().lostFrom || ({});
+    var lfDirty2 = false;
+    for (var n2 = 0; n2 < names.length; n2++) {
+      if (Object.prototype.hasOwnProperty.call(lfR2, names[n2])) {
+        delete lfR2[names[n2]];
+        lfDirty2 = true;
+      }
+      delete lostMissed[names[n2]];
+    }
+    if (lfDirty2)
+      persist("lostFrom", lfR2);
+    ToastService.showNotice("Restored to " + monitorTitle(monKey), names.length + (names.length === 1 ? " workspace is back." : " workspaces are back."));
+    return "ok";
+  }
+
   // Send a window to a desktop by explicit id — moveWindowToIndex for callers that
   // are not standing on the window. Same destination ladder, plus an active-target
   // branch: seeding the ACTIVE desktop's anchor would hide the window until a
@@ -3811,263 +4256,398 @@ Item {
           root.cancelBarRename();
       }
 
-      implicitWidth: capsule.implicitWidth
-      implicitHeight: capsule.implicitHeight
+      implicitWidth: stripStack.implicitWidth
+      implicitHeight: stripStack.implicitHeight
 
-      Rectangle {
-        id: capsule
-        implicitWidth: pillRow.implicitWidth + Style.margin2M
-        implicitHeight: pillRow.implicitHeight + Style.margin2S
-        radius: Style.radiusL
-        color: Color.mSurface
-        // No outline, by request (2026-08-19): the pills inside carry the tone
-        // language; a ring around the row read as one more box.
-        border.width: 0
+      Column {
+        id: stripStack
+        spacing: Style.marginS
 
-        Row {
-          id: pillRow
-          anchors.centerIn: parent
-          spacing: Style.marginS
+        Rectangle {
+          id: capsule
+          implicitWidth: pillRow.implicitWidth + Style.margin2M
+          implicitHeight: pillRow.implicitHeight + Style.margin2S
+          radius: Style.radiusL
+          color: Color.mSurface
+          // No outline, by request (2026-08-19): the pills inside carry the tone
+          // language; a ring around the row read as one more box.
+          border.width: 0
 
-          Repeater {
-            model: root.desktops
+          Row {
+            id: pillRow
+            anchors.centerIn: parent
+            spacing: Style.marginS
 
-            delegate: Rectangle {
-              id: pill
+            Repeater {
+              model: root.desktops
 
-              required property var modelData
-              required property int index
+              delegate: Rectangle {
+                id: pill
 
-              readonly property bool isActive: index === root.activeIndex
-              readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
-              readonly property bool hovered: pillMouse.containsMouse
-              // The slot the pointer is carrying this strip's drag over, when a drag
-              // is on and it is not this pill's own slot.
-              readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTarget === index && stripWindow.dragFrom !== index
+                required property var modelData
+                required property int index
 
-              // The desktop unit, same as BarWidget.qml's pill: capsule height, label
-              // plus marginM either side, never sized off its own text (which comes
-              // out taller than the bar pill showing the same desktop).
-              // Hugs the typed text, floor being the pill's own height; see BarWidget's
-              // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
-              implicitHeight: root.desktopUnit(stripWindow.modelData.name)
-              radius: Style.radiusL
+                readonly property bool isActive: index === root.activeIndex
+                readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
+                readonly property bool hovered: pillMouse.containsMouse
+                // The slot the pointer is carrying this strip's drag over, when a drag
+                // is on and it is not this pill's own slot.
+                readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTarget === index && stripWindow.dragFrom !== index
 
-              // NOT animated, unlike the lane pill's width. This pill's implicitWidth is
-              // the head of a chain that ends at a layer surface: pill -> pillRow ->
-              // capsule -> stripWindow.implicitWidth. Easing it asked the compositor for
-              // a new surface size on every frame of the transition, which is a
-              // reconfigure round trip each time, and the "expansion" arrived visibly
-              // behind the pointer. The lane pills can afford the same easing because
-              // they animate inside ONE fullscreen surface that never resizes - the same
-              // split the lane-label header describes. Snapping costs one reconfigure per
-              // hover and reads as instant, which is what a hover affordance should be.
-              // While editing the pill reads as a text field: recessed surface + accent
-              // ring, same treatment as the bar pill's editor. At rest the pill takes
-              // the BAR's own tone mapping (2026-08-19): capsule tone for a desktop
-              // holding windows, the lighter mOutline slate for an empty one, gold for
-              // the active one — the strip and the bar are one design.
-              color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : root.vacantTone)))
-              border.color: editing ? Color.mPrimary : (dropTarget ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent"))
-              border.width: editing ? 1 : (dropTarget ? 2 : (pill.modelData.urgent ? 2 : 0))
-              opacity: stripWindow.dragFrom === index ? 0.55 : 1
+                // The desktop unit, same as BarWidget.qml's pill: capsule height, label
+                // plus marginM either side, never sized off its own text (which comes
+                // out taller than the bar pill showing the same desktop).
+                // Hugs the typed text, floor being the pill's own height; see BarWidget's
+                // note for what the old fixed 140 did.
+                implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
+                implicitHeight: root.desktopUnit(stripWindow.modelData.name)
+                radius: Style.radiusL
 
-              NText {
-                id: pillLabel
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: !pill.editing
-                text: root.displayLabel(pill.modelData)
-                color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
-              }
-
-              // Mirror of the exclusive-grab capture editor (see Main's rename state):
-              // readOnly, forced caret, identical mechanism and look to the bar pill's
-              // in-place editor. Selection is the config's canonical light blue,
-              // Catppuccin Mocha #89b4fa (see the note in BarWidget.qml).
-              //
-              // The index sits OUTSIDE the editable part, same split as the lane pill:
-              // it is not yours to type over, and keeping it painted means the pill reads
-              // the same mid-rename as it will after.
-              Row {
-                id: stripEditRow
-                anchors.centerIn: parent
-                visible: pill.editing
-                spacing: 0
+                // NOT animated, unlike the lane pill's width. This pill's implicitWidth is
+                // the head of a chain that ends at a layer surface: pill -> pillRow ->
+                // capsule -> stripWindow.implicitWidth. Easing it asked the compositor for
+                // a new surface size on every frame of the transition, which is a
+                // reconfigure round trip each time, and the "expansion" arrived visibly
+                // behind the pointer. The lane pills can afford the same easing because
+                // they animate inside ONE fullscreen surface that never resizes - the same
+                // split the lane-label header describes. Snapping costs one reconfigure per
+                // hover and reads as instant, which is what a hover affordance should be.
+                // While editing the pill reads as a text field: recessed surface + accent
+                // ring, same treatment as the bar pill's editor. At rest the pill takes
+                // the BAR's own tone mapping (2026-08-19): capsule tone for a desktop
+                // holding windows, the lighter mOutline slate for an empty one, gold for
+                // the active one — the strip and the bar are one design.
+                color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : root.vacantTone)))
+                border.color: editing ? Color.mPrimary : (dropTarget ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent"))
+                border.width: editing ? 1 : (dropTarget ? 2 : (pill.modelData.urgent ? 2 : 0))
+                opacity: stripWindow.dragFrom === index ? 0.55 : 1
 
                 NText {
+                  id: pillLabel
                   anchors.verticalCenter: parent.verticalCenter
-                  text: pill.modelData.label + " - "
-                  font.pointSize: pillLabel.font.pointSize
-                  color: Color.mOnSurface
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  visible: !pill.editing
+                  text: root.displayLabel(pill.modelData)
+                  color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
                 }
 
-                TextInput {
-                  id: stripMirror
-                  anchors.verticalCenter: parent.verticalCenter
-                  readOnly: true
-                  cursorVisible: pill.editing
-                  // Unfocused TextInputs only render their selection with this on (the
-                  // mirror never has focus); see the note in BarWidget.qml.
-                  persistentSelection: true
-                  // Room for the caret on an empty name.
-                  width: Math.max(contentWidth, 2)
-                  text: root.barEditText
-                  font.family: pillLabel.font.family
-                  font.pointSize: pillLabel.font.pointSize
-                  color: Color.mOnSurface
-                  selectionColor: "#89b4fa"
-                  selectedTextColor: "#11111b"
+                // Mirror of the exclusive-grab capture editor (see Main's rename state):
+                // readOnly, forced caret, identical mechanism and look to the bar pill's
+                // in-place editor. Selection is the config's canonical light blue,
+                // Catppuccin Mocha #89b4fa (see the note in BarWidget.qml).
+                //
+                // The index sits OUTSIDE the editable part, same split as the lane pill:
+                // it is not yours to type over, and keeping it painted means the pill reads
+                // the same mid-rename as it will after.
+                Row {
+                  id: stripEditRow
+                  anchors.centerIn: parent
+                  visible: pill.editing
+                  spacing: 0
 
-                  function syncFromMain() {
-                    if (!pill.editing || root.barEditCursor < 0)
+                  NText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: pill.modelData.label + " - "
+                    font.pointSize: pillLabel.font.pointSize
+                    color: Color.mOnSurface
+                  }
+
+                  TextInput {
+                    id: stripMirror
+                    anchors.verticalCenter: parent.verticalCenter
+                    readOnly: true
+                    cursorVisible: pill.editing
+                    // Unfocused TextInputs only render their selection with this on (the
+                    // mirror never has focus); see the note in BarWidget.qml.
+                    persistentSelection: true
+                    // Room for the caret on an empty name.
+                    width: Math.max(contentWidth, 2)
+                    text: root.barEditText
+                    font.family: pillLabel.font.family
+                    font.pointSize: pillLabel.font.pointSize
+                    color: Color.mOnSurface
+                    selectionColor: "#89b4fa"
+                    selectedTextColor: "#11111b"
+
+                    function syncFromMain() {
+                      if (!pill.editing || root.barEditCursor < 0)
+                        return;
+                      cursorPosition = root.barEditCursor;
+                      if (root.barEditSelStart !== root.barEditSelEnd)
+                        select(root.barEditSelStart, root.barEditSelEnd);
+                      else
+                        deselect();
+                    }
+
+                    onTextChanged: syncFromMain()
+                    onVisibleChanged: syncFromMain()
+
+                    Connections {
+                      target: root
+                      enabled: pill.editing
+
+                      function onEditOpenChanged() {
+                        stripMirror.syncFromMain();
+                      }
+
+                      function onBarEditCursorChanged() {
+                        stripMirror.syncFromMain();
+                      }
+
+                      function onBarEditSelStartChanged() {
+                        stripMirror.syncFromMain();
+                      }
+
+                      function onBarEditSelEndChanged() {
+                        stripMirror.syncFromMain();
+                      }
+                    }
+                  }
+                }
+
+                MouseArea {
+                  id: pillMouse
+                  anchors.fill: parent
+                  visible: !pill.editing
+                  hoverEnabled: true
+                  cursorShape: pillMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                  acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                  preventStealing: true
+
+                  // Drag-reorder: carry the pill sideways and drop it on a slot; the
+                  // renumber keeps position == label, same verb as the manager's
+                  // sidebar. Nothing moves visually but a dim on the carried pill and
+                  // an accent ring on the slot — pill widths head a chain that ends
+                  // at this layer surface, and animating them reconfigures the
+                  // surface per frame (the width note above).
+                  property real pressX: 0
+                  property bool dragging: false
+                  property bool dragConsumed: false
+
+                  onPressed: mouse => {
+                    pillMouse.pressX = mouse.x;
+                    pillMouse.dragging = false;
+                  }
+
+                  onPositionChanged: mouse => {
+                    if (!pillMouse.pressed || pill.editing)
                       return;
-                    cursorPosition = root.barEditCursor;
-                    if (root.barEditSelStart !== root.barEditSelEnd)
-                      select(root.barEditSelStart, root.barEditSelEnd);
-                    else
-                      deselect();
+                    if (!pillMouse.dragging && Math.abs(mouse.x - pillMouse.pressX) > 10) {
+                      pillMouse.dragging = true;
+                      stripWindow.dragFrom = pill.index;
+                    }
+                    if (pillMouse.dragging) {
+                      const pr = pillMouse.mapToItem(pillRow, mouse.x, mouse.y);
+                      const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
+                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : root.desktops.length - 1);
+                    }
                   }
 
-                  onTextChanged: syncFromMain()
-                  onVisibleChanged: syncFromMain()
-
-                  Connections {
-                    target: root
-                    enabled: pill.editing
-
-                    function onEditOpenChanged() {
-                      stripMirror.syncFromMain();
+                  onReleased: {
+                    if (!pillMouse.dragging)
+                      return;
+                    const from = stripWindow.dragFrom;
+                    const to = stripWindow.dragTarget;
+                    stripWindow.dragFrom = -1;
+                    stripWindow.dragTarget = -1;
+                    pillMouse.dragging = false;
+                    pillMouse.dragConsumed = true;
+                    if (from >= 0 && to >= 0 && to !== from) {
+                      const verdict = root.moveDesktop(String(from + 1), String(to + 1));
+                      if (verdict !== "ok")
+                        ToastService.showNotice("Reorder did not land", verdict + " — try again.");
                     }
+                  }
 
-                    function onBarEditCursorChanged() {
-                      stripMirror.syncFromMain();
+                  onClicked: mouse => {
+                    // A drag's release also fires clicked; the flag keeps a drop from
+                    // doubling as a pick.
+                    if (pillMouse.dragConsumed) {
+                      pillMouse.dragConsumed = false;
+                      return;
                     }
-
-                    function onBarEditSelStartChanged() {
-                      stripMirror.syncFromMain();
+                    if (mouse.button === Qt.RightButton) {
+                      root.startRename(pill.modelData.label, "strip");
+                      return;
                     }
-
-                    function onBarEditSelEndChanged() {
-                      stripMirror.syncFromMain();
+                    if (mouse.button === Qt.MiddleButton) {
+                      root.closeDesktop(pill.modelData.label);
+                      return;
                     }
+                    // Clicking is a decisive pick (macOS Mission Control style): switch and
+                    // leave the overview. Keybind switches keep the overview as-is instead.
+                    root.switchToIndex(pill.index);
+                    Niri.dispatch(["close-overview"]);
                   }
                 }
+
+              }
+            }
+
+            // New-desktop pill: the pointer path to Mod+Alt+N, sitting after the last
+            // desktop like an empty slot. Dimmed and inert while the parking output is
+            // still settling (addDesktop is a guarded no-op in soft mode) and at the
+            // 10-desktop ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
+            Rectangle {
+              id: plusPill
+
+              readonly property bool usable: root.parkArrived && root.desktops.length < 10
+
+              // The desktop unit, exactly like the pills beside it. Sizing off its own text
+              // instead is what left it shorter than every pill in the row - the same bug
+              // the desktop pill's own note describes, never carried across to this one.
+              implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
+              implicitHeight: root.desktopUnit(stripWindow.modelData.name)
+              radius: Style.radiusL
+              opacity: usable ? 1.0 : 0.35
+              color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
+
+              NText {
+                id: plusLabel
+                anchors.centerIn: parent
+                text: "+"
+                color: plusMouse.containsMouse && plusPill.usable ? Color.mOnHover : Color.mOnSurfaceVariant
               }
 
               MouseArea {
-                id: pillMouse
+                id: plusMouse
                 anchors.fill: parent
-                visible: !pill.editing
                 hoverEnabled: true
-                cursorShape: pillMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                preventStealing: true
-
-                // Drag-reorder: carry the pill sideways and drop it on a slot; the
-                // renumber keeps position == label, same verb as the manager's
-                // sidebar. Nothing moves visually but a dim on the carried pill and
-                // an accent ring on the slot — pill widths head a chain that ends
-                // at this layer surface, and animating them reconfigures the
-                // surface per frame (the width note above).
-                property real pressX: 0
-                property bool dragging: false
-                property bool dragConsumed: false
-
-                onPressed: mouse => {
-                  pillMouse.pressX = mouse.x;
-                  pillMouse.dragging = false;
-                }
-
-                onPositionChanged: mouse => {
-                  if (!pillMouse.pressed || pill.editing)
-                    return;
-                  if (!pillMouse.dragging && Math.abs(mouse.x - pillMouse.pressX) > 10) {
-                    pillMouse.dragging = true;
-                    stripWindow.dragFrom = pill.index;
-                  }
-                  if (pillMouse.dragging) {
-                    const pr = pillMouse.mapToItem(pillRow, mouse.x, mouse.y);
-                    const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
-                    stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : root.desktops.length - 1);
-                  }
-                }
-
-                onReleased: {
-                  if (!pillMouse.dragging)
-                    return;
-                  const from = stripWindow.dragFrom;
-                  const to = stripWindow.dragTarget;
-                  stripWindow.dragFrom = -1;
-                  stripWindow.dragTarget = -1;
-                  pillMouse.dragging = false;
-                  pillMouse.dragConsumed = true;
-                  if (from >= 0 && to >= 0 && to !== from) {
-                    const verdict = root.moveDesktop(String(from + 1), String(to + 1));
-                    if (verdict !== "ok")
-                      ToastService.showNotice("Reorder did not land", verdict + " — try again.");
-                  }
-                }
-
-                onClicked: mouse => {
-                  // A drag's release also fires clicked; the flag keeps a drop from
-                  // doubling as a pick.
-                  if (pillMouse.dragConsumed) {
-                    pillMouse.dragConsumed = false;
-                    return;
-                  }
-                  if (mouse.button === Qt.RightButton) {
-                    root.startRename(pill.modelData.label, "strip");
-                    return;
-                  }
-                  if (mouse.button === Qt.MiddleButton) {
-                    root.closeDesktop(pill.modelData.label);
-                    return;
-                  }
-                  // Clicking is a decisive pick (macOS Mission Control style): switch and
-                  // leave the overview. Keybind switches keep the overview as-is instead.
-                  root.switchToIndex(pill.index);
-                  Niri.dispatch(["close-overview"]);
+                cursorShape: plusPill.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                  if (plusPill.usable)
+                    root.addDesktop();
                 }
               }
-
             }
           }
+        }
 
-          // New-desktop pill: the pointer path to Mod+Alt+N, sitting after the last
-          // desktop like an empty slot. Dimmed and inert while the parking output is
-          // still settling (addDesktop is a guarded no-op in soft mode) and at the
-          // 10-desktop ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
-          Rectangle {
-            id: plusPill
+        // The recovery shelf: one pill per lost monitor, beneath the desktop row.
+        // Same capsule language as the row above. Click restores the group to its
+        // monitor (once it is back); dragging it up onto a desktop pill merges its
+        // lanes into that desktop through recoverLanes — re-indexing is just the
+        // normal lane machinery. The stream group is "live": its windows still sit
+        // on the stream display waiting for a viewer, so only the merge applies.
+        Rectangle {
+          id: shelfCapsule
+          visible: root.lostGroups.length > 0
+          implicitWidth: shelfRow.implicitWidth + Style.margin2M
+          implicitHeight: shelfRow.implicitHeight + Style.margin2S
+          radius: Style.radiusL
+          color: Color.mSurface
+          border.width: 0
 
-            readonly property bool usable: root.parkArrived && root.desktops.length < 10
-
-            // The desktop unit, exactly like the pills beside it. Sizing off its own text
-            // instead is what left it shorter than every pill in the row - the same bug
-            // the desktop pill's own note describes, never carried across to this one.
-            implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
-            implicitHeight: root.desktopUnit(stripWindow.modelData.name)
-            radius: Style.radiusL
-            opacity: usable ? 1.0 : 0.35
-            color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
+          Row {
+            id: shelfRow
+            anchors.centerIn: parent
+            spacing: Style.marginS
 
             NText {
-              id: plusLabel
-              anchors.centerIn: parent
-              text: "+"
-              color: plusMouse.containsMouse && plusPill.usable ? Color.mOnHover : Color.mOnSurfaceVariant
+              anchors.verticalCenter: parent.verticalCenter
+              text: "lost"
+              color: Color.mOnSurfaceVariant
             }
 
-            MouseArea {
-              id: plusMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: plusPill.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
-              onClicked: {
-                if (plusPill.usable)
-                  root.addDesktop();
+            Repeater {
+              model: root.lostGroups
+
+              delegate: Rectangle {
+                id: shelfPill
+
+                required property var modelData
+                required property int index
+
+                readonly property bool hovered: shelfMouse.containsMouse
+                readonly property bool restorable: modelData.present && !modelData.live
+
+                implicitWidth: shelfLabel.implicitWidth + Style.margin2M
+                implicitHeight: root.desktopUnit(stripWindow.modelData.name)
+                radius: Style.radiusL
+                color: hovered ? Color.mHover : (restorable ? Style.capsuleColor : root.vacantTone)
+                border.color: shelfPill.modelData.urgent ? Color.mPrimary : "transparent"
+                border.width: shelfPill.modelData.urgent ? 2 : 0
+                opacity: shelfMouse.dragging ? 0.55 : 1
+
+                NText {
+                  id: shelfLabel
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: shelfPill.modelData.title + " · " + shelfPill.modelData.count
+                  color: shelfPill.hovered ? Color.mOnHover : Color.mOnSurface
+                }
+
+                MouseArea {
+                  id: shelfMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: shelfMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                  acceptedButtons: Qt.LeftButton
+                  preventStealing: true
+
+                  // Drag a group up onto a desktop pill: dragFrom -2 is the shelf's
+                  // sentinel — every desktop pill's dropTarget test (dragFrom !== -1
+                  // && dragFrom !== index) lights up under it, and the main row's own
+                  // release handler ignores it (from >= 0 guards the reorder).
+                  property real pressX: 0
+                  property real pressY: 0
+                  property bool dragging: false
+                  property bool dragConsumed: false
+
+                  onPressed: mouse => {
+                    shelfMouse.pressX = mouse.x;
+                    shelfMouse.pressY = mouse.y;
+                    shelfMouse.dragging = false;
+                  }
+
+                  onPositionChanged: mouse => {
+                    if (!shelfMouse.pressed)
+                      return;
+                    if (!shelfMouse.dragging && (Math.abs(mouse.x - shelfMouse.pressX) > 10 || Math.abs(mouse.y - shelfMouse.pressY) > 10)) {
+                      shelfMouse.dragging = true;
+                      stripWindow.dragFrom = -2;
+                    }
+                    if (shelfMouse.dragging) {
+                      const pr = shelfMouse.mapToItem(pillRow, mouse.x, mouse.y);
+                      const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
+                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : -1;
+                    }
+                  }
+
+                  onReleased: {
+                    if (!shelfMouse.dragging)
+                      return;
+                    const to = stripWindow.dragTarget;
+                    stripWindow.dragFrom = -1;
+                    stripWindow.dragTarget = -1;
+                    shelfMouse.dragging = false;
+                    shelfMouse.dragConsumed = true;
+                    if (to >= 0 && to < root.desktops.length) {
+                      const refs = shelfPill.modelData.lanes.map(l => l.name !== "" ? l.name : String(l.id));
+                      const verdict = root.recoverLanes(refs, root.desktops[to].label);
+                      if (verdict !== "ok")
+                        ToastService.showNotice("Recover did not land", verdict + " — try again.");
+                    }
+                  }
+
+                  onClicked: {
+                    if (shelfMouse.dragConsumed) {
+                      shelfMouse.dragConsumed = false;
+                      return;
+                    }
+                    if (shelfPill.modelData.live) {
+                      ToastService.showNotice(shelfPill.modelData.title, "These windows are on the stream display — reconnect Moonlight to see them, or drag the pill onto a desktop.");
+                      return;
+                    }
+                    if (!shelfPill.modelData.present) {
+                      ToastService.showNotice(shelfPill.modelData.title + " is not connected", "Drag the pill onto a desktop to bring the windows here, or reconnect the monitor and click again.");
+                      return;
+                    }
+                    const verdict = root.restoreLost(shelfPill.modelData.key);
+                    if (verdict !== "ok")
+                      ToastService.showNotice("Restore did not land", verdict + " — try again.");
+                  }
+                }
               }
             }
           }
