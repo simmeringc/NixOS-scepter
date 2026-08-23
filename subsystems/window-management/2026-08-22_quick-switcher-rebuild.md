@@ -338,3 +338,54 @@ Verified over IPC: scope DP-3 with the DP-2 window ids absent from the walk,
 quickmap layers on DP-3 (the strip) and DP-2 (its own page) simultaneously,
 cancel back to the anchor. The Moonlight-side session (scope DP-2, grab on the
 plug) still needs the hands-on pass.
+
+## Revision 4: the forward tap flips back (2026-08-23)
+
+The app chords (`focus-app`, desktop/niri/niri-focus-app.nix) learned to cross
+workspaces the same day: `Mod+Shift+M` now travels to Thunderbird wherever it lives
+instead of reading as a dead key. That made the missing half obvious - once a chord
+throws you across the strip, page order has no notion of where you came from, so
+getting back meant walking the whole ring.
+
+So the forward chord's first hop is a recency flip now, and everything else stays:
+
+- **Tap = back, hold = browse.** `Mod+Tab`'s first press lands on the most recent
+  window that is in this walk and is not the one you are on (`qsFlipPos`). Every
+  press after it steps in page order from wherever the flip landed, and the map is
+  unchanged - browsing still reads like the layout, which is what the 2026-08-22
+  revision was defending. Falls back to the spatial neighbour when recency has
+  nothing to offer (fresh shell - mruIds dies with it), so a tap always moves.
+- **`Mod+Shift+Tab` keeps the spatial previous.** "Back" has one destination;
+  flipping on Shift too would spend a second key on the same window and leave the
+  spatially previous one unreachable in a tap.
+- **D3 is therefore back in force for the first hop, D4 for every hop after it.**
+  Recorded here because revision 1 explicitly retired D3 and left mruIds "walked by
+  nothing"; it is walked by exactly one thing again.
+
+### The bug underneath it
+
+The flip was wrong on its first hands-on run, and the cause was not the flip. A jump
+to a window on a hidden workspace is TWO focus changes: the switch focuses the
+destination's last-focused lane, then the deferred focus lands on the window that was
+actually asked for. `updateMru` recorded both, so the intermediate window took the
+head of recency and "back" went to a window that was never visited. Measured: focus
+A, focus B a workspace away, recency read `[B, C, A]` where C is the scaffolding.
+
+`updateMru` is now gated on `pendingFocusWindowId` for exactly the span between the
+two, the same way it is already gated on `qsActive` during a browse. The gate carries
+a 2s staleness check (`pendingFocusAtMs`): a switch whose display goes offline
+mid-hop would strand the id, and a permanently gated MRU fails silently. After the
+fix the same sequence reads `[B, A, ...]`.
+
+### Verified
+
+Over IPC, with Thunderbird on workspace 1 and a Chrome window on workspace 2:
+
+- focus Chrome, then focus Thunderbird a workspace away -> `mru` head is
+  `[thunderbird, chrome, ...]`, no intermediate.
+- one `quickSwitch` -> index 14, the Chrome window, workspace 2 active again: the
+  tap crossed back on its own.
+- `quickCancel` -> back to workspace 1.
+
+The commit-on-release path is unchanged (`qsCommit` records whatever the selection
+sits on), and `Mod+Shift+Tab`'s first hop is untouched code.

@@ -453,9 +453,12 @@ binds {
     // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
     // the macOS flash, deliberate - and the walk is PAGE ORDER: a workspace reads
     // like a page (lanes as rows, windows left to right) and finishing a page
-    // steps onto the next workspace. The first press hops to the spatially next
-    // (Shift: previous) window immediately; further presses move the highlight
-    // only. The map stays up for as long as Mod is held - a windows overview
+    // steps onto the next workspace. Tap = back, hold = browse: Mod+Tab's first
+    // press flips to the window you were on before, wherever it lives, which is
+    // what gets you home after an app chord threw you across the strip; every
+    // press after it steps in page order from there. Mod+Shift+Tab's first press
+    // is the spatially previous window, since back has only one destination.
+    // The map stays up for as long as Mod is held - a windows overview
     // without Mod+D. Super release commits, Escape cancels back to the anchor,
     // Return commits, arrows step, clicking a card commits it. Steps arrive as
     // repeated bind fires (repeat stays deliberately ON; the plugin collapses

@@ -2723,6 +2723,20 @@ Item {
     var cmds = [];
     const out = ds.output(m);
     const strip = ds.strip(m);
+    // Horizontal slide (niri-desktop-slide.patch): freeze this display's desktop
+    // BEFORE anything moves, then let the whole batch land invisibly under the
+    // frozen frame while it slides off and the live, already-swapped desktop slides
+    // in on the workspace-switch spring. First in the batch on purpose: the runner
+    // is serial and niri's IPC replies only after the freeze has been sampled, so
+    // every later action is guaranteed to happen behind it. Direction follows pill
+    // order (a higher pill enters from the right), wrap included, per the strip's
+    // left-to-right geometry. The bar never moves: the patch slides only what the
+    // vertical lane switch would. Degradations are safe and heal at relog — a
+    // running unpatched niri ignores the unknown properties and plays its stock
+    // 500ms crossfade; an unpatched niri msg CLI (shell restarted before the
+    // rebuild switched) exits rc 2, which fails the batch's toast but stops
+    // nothing, since the runner applies every action regardless.
+    cmds.push(["do-screen-transition", "--output", out, "--slide", i > row.activeIndex ? "left" : "right"]);
     // Index references and the epilogue focus both belong on this set's display. A
     // switch driven from another screen (a strip row click) pins focus first and
     // leaves it there — clicking another display's row IS "take me there".
@@ -3273,9 +3287,9 @@ Item {
   // keypress closes it instantly (that is someone typing at their new window),
   // a click commits, and the absolute session cap is the backstop.
   //
-  // MRU is still tracked (gated during a session) - nothing walks it since the
-  // page-order revision, but the recency data stays cheap and correct should a
-  // recency mode return.
+  // MRU is tracked and gated during a session, so browsing never scrambles recency.
+  // The walk itself is page order and stays that way; the one thing recency drives is
+  // the forward tap's first hop, the flip back to where you came from (qsFlipPos).
   property var mruIds: []
   property bool qsActive: false
   property bool qsMapVisible: false
@@ -3307,6 +3321,22 @@ Item {
   function updateMru() {
     if (qsActive)
       return; // session flips must not scramble recency mid-browse
+    // Same reason, for the other two-step focus: a jump to a window on a workspace that
+    // is not on screen switches there FIRST, and that switch focuses the destination's
+    // last-focused lane before the deferred focus lands on the window that was asked
+    // for. That intermediate window is scaffolding, not somewhere you went, and
+    // recording it put it at the head of recency - so the tap that is supposed to take
+    // you back where you came from took you to a window you never visited. Measured
+    // 2026-08-23: focus A, focus B a workspace away, and recency read [B, C, A].
+    // pendingFocusWindowId is set for exactly the span between the two, and settleTimer
+    // clears it before the real destination's focus event arrives.
+    //
+    // The age check is the safety, not the gate: a switch that never settles (its
+    // display went offline mid-hop) would strand the id, and a permanently gated MRU
+    // fails silently. A switch dispatches and settles well inside 400ms, so anything
+    // older than this is stale by a wide margin.
+    if (pendingFocusWindowId !== -1 && (Date.now() - pendingFocusAtMs) < 2000)
+      return;
     const w = CompositorService.getFocusedWindow();
     if (!w)
       return;
@@ -3481,8 +3511,9 @@ Item {
     return ({ "walk": walk, "byOutput": byOutput, "scope": scope });
   }
 
-  // Verb entry: first call starts a session (instant hop to the spatial
-  // neighbor, map up at once), later calls step it.
+  // Verb entry: first call starts a session (instant hop, map up at once), later
+  // calls step it. Forward, that first hop goes BACK - to the window you were on
+  // before this one, wherever it lives; see qsFlipPos.
   function quickSwitch(dir) {
     if (CompositorService.overviewActive || root.editOpen)
       return; // those surfaces own the keyboard; contending grabs help nobody
@@ -3527,10 +3558,45 @@ Item {
       }
     }
     const n = model.walk.length;
-    qsIndex = anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n;
+    // Tap = back, hold = browse. The forward chord's first hop is the RECENCY flip
+    // (2026-08-23): it lands on the window you were on before this one, which is the
+    // only thing that answers "take me back" after a chord threw you across the strip
+    // - the app chords (focus-app) do exactly that, and page order has no notion of
+    // where you came from, so getting back meant walking the whole ring. Every press
+    // after it steps in page order from wherever the flip landed, and the map is
+    // unchanged, so browsing still reads like the layout.
+    //
+    // The backward chord keeps the spatial neighbour. "Back" has one destination, so
+    // flipping on Shift too would make it a second key for the same window and leave
+    // the spatially previous one unreachable in a tap.
+    const flipPos = dir > 0 ? qsFlipPos(model.walk) : -1;
+    qsIndex = flipPos !== -1 ? flipPos : (anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n);
     focusWindowAnywhere(qsWalk[qsIndex].id);
     qsMapVisible = true; // every press shows the map - the macOS flash, wanted
     qsCapTimer.restart();
+  }
+
+  // Where the forward tap flips to: the most recent window in mruIds that is in THIS
+  // walk and is not the one you are standing on, as a walk position. -1 when there is
+  // no such window, which is the fresh-shell case (mruIds dies with the shell) and the
+  // never-left-this-window case; the caller falls back to the spatial neighbour there,
+  // so a tap always moves and never needs the map to explain itself.
+  //
+  // Walk membership is the filter that matters. It drops dead ids for free, and it
+  // keeps qsIndex meaning what the rest of the session assumes it means: the walk is
+  // scoped to the output holding the keyboard, so a recent window on ANOTHER output is
+  // not a position in it. Landing "at" one would leave the highlight pointing at a card
+  // the walk cannot step from.
+  function qsFlipPos(walk) {
+    for (var r = 0; r < mruIds.length; r++) {
+      if (mruIds[r] === qsAnchorId)
+        continue;
+      for (var w = 0; w < walk.length; w++) {
+        if (walk[w].id === mruIds[r])
+          return w;
+      }
+    }
+    return -1;
   }
 
   function qsStep(dir) {
@@ -4082,6 +4148,7 @@ Item {
   // Returns whether the id named a live window, for the IPC verb below: its caller is
   // a script that has to fall back to plain niri when this shell cannot take the window.
   property int pendingFocusWindowId: -1
+  property double pendingFocusAtMs: 0 // when it was set; updateMru's staleness check
 
   function focusWindowAnywhere(id) {
     const wins = CompositorService.windows;
@@ -4123,6 +4190,7 @@ Item {
         for (var d = 0; d < fRow.pills.length; d++) {
           if (fRow.pills[d].label === label) {
             pendingFocusWindowId = id;
+            pendingFocusAtMs = Date.now();
             switchToIndex(d, key);
             return true;
           }
