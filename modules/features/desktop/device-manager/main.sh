@@ -19,6 +19,8 @@ read (all user-level, all live):
                             --rescan   rediscover which i2c bus each connector is on
   device-manager streaming [--json]    sunshine service / conf / live session
   device-manager audio [--json]        every sink and source, via wpctl
+  device-manager lanes [--json]        the output lanes: labels, sunshine capture pin,
+                                        second-lane mirror (isolation watchdog)
   device-manager mic [--json]          who is listening + the voxtype units
   device-manager dictation [--json]    voxtype daemon detail (slow; ~45 execs)
   device-manager bluetooth [--json]    adapter and devices, via bluetoothctl
@@ -65,6 +67,11 @@ sound (wpctl; volume capped at 100, louder is a mixer decision):
   device-manager mic-mute [--id N]                 toggle source mute
   device-manager default-sink <id>                 wpctl set-default
   device-manager default-source <id>               wpctl set-default
+  device-manager duo [<id|node>|off]               mirror the default sink onto ONE more
+                                                   lane (manual; transient unit; no arg
+                                                   reports)
+  device-manager stream-repin                      re-pin sunshine's capture to its own
+                                                   stream sink after a stray mixer move
   device-manager mixer                             open pavucontrol
 
 microphone stack:
@@ -95,6 +102,7 @@ case "${1:-}" in
   brightness) shift; cmd_brightness "$@" ;;
   streaming) shift; cmd_streaming "$@" ;;
   audio | sound) shift; cmd_audio "$@" ;;
+  lanes) shift; cmd_lanes "$@" ;;
   mic) shift; cmd_mic "$@" ;;
   dictation) shift; cmd_dictation "$@" ;;
   bluetooth | bt) shift; cmd_bluetooth "$@" ;;
@@ -121,6 +129,8 @@ case "${1:-}" in
   mic-mute) shift; cmd_mic_mute "$@" ;;
   default-sink) shift; cmd_default_sink "$@" ;;
   default-source) shift; cmd_default_source "$@" ;;
+  duo) shift; cmd_duo "$@" ;;
+  stream-repin) shift; cmd_stream_repin "$@" ;;
   mixer) shift; cmd_mixer "$@" ;;
   voxtype-restart) shift; cmd_voxtype_restart "$@" ;;
   voxtype-config) shift; cmd_voxtype_config "$@" ;;

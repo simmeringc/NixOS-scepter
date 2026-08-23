@@ -1,7 +1,9 @@
-// Sound: every PipeWire sink, through wpctl (Docs: sound.wpctl). Steppers rather
-// than a live slider, same reasoning as Brightness: a drag would fire a wpctl call
-// per pixel of travel. The deep end - profiles, ports, per-stream routing, boosting
-// past 100% - is pavucontrol's job, launched, never absorbed (Docs: sound.mixer).
+// Sound: every PipeWire sink, through wpctl (Docs: sound.wpctl), joined with the
+// lanes collector (Docs: sound.lanes): declared labels, the Sunshine capture pin, and
+// the second-lane mirror. Steppers rather than a live slider, same reasoning as
+// Brightness: a drag would fire a wpctl call per pixel of travel. The deep end -
+// profiles, ports, per-stream routing, boosting past 100% - is pavucontrol's job,
+// launched, never absorbed (Docs: sound.mixer).
 import QtQuick
 import qs
 
@@ -12,6 +14,29 @@ Flickable {
   contentHeight: col.implicitHeight + Theme.pad
 
   readonly property var a: Store.overview.audio || {}
+  readonly property var lanes: Store.overview.lanes || {}
+  readonly property var capture: page.lanes.capture || null
+  readonly property var duo: page.lanes.duo || ({ active: false, target: null })
+
+  // id -> lane row from the collector. Rebuilt whenever `lanes` merges, which is what
+  // keeps the filter below a real binding rather than a stale function call.
+  readonly property var laneMap: {
+    var m = {};
+    var l = (page.lanes.sinks || []);
+    for (var i = 0; i < l.length; i++)
+      m[l[i].id] = l[i];
+    return m;
+  }
+
+  // Sunshine's surround-51/71 sinks are per-layout buckets a stereo client never
+  // fills; hidden HERE only (Docs: sound.lanes). The CLI's `audio` stays complete.
+  readonly property var visibleSinks: (page.a.sinks || []).filter(function (s) {
+    var li = page.laneMap[s.id];
+    return !(li && li.kind === "stream-unused");
+  })
+  readonly property int hiddenCount: (page.lanes.sinks || []).filter(function (s) {
+    return s.kind === "stream-unused";
+  }).length
 
   Column {
     id: col
@@ -40,18 +65,38 @@ Flickable {
     }
 
     Repeater {
-      model: page.a.sinks || []
+      model: page.visibleSinks
       delegate: Card {
         id: card
         required property var modelData
+        readonly property var lane: page.laneMap[modelData.id] || ({})
+        readonly property bool isStream: lane.kind === "stream"
+        readonly property bool isDuoTarget: page.duo.active && page.duo.target === lane.node
         width: parent.width
-        title: modelData.name
-        dotState: modelData.default ? "ok" : "off"
-        info: "sound.wpctl"
+        title: lane.label || modelData.name
+        dotState: modelData.default ? "ok" : (card.isStream && page.capture && page.capture.isolated === false ? "warn" : "off")
+        info: card.isStream ? "sound.lanes" : "sound.wpctl"
 
         KVRow {
+          visible: (card.lane.label || "") !== ""
+          k: "Device"
+          v: card.modelData.name
+          mono: true
+        }
+        KVRow {
           k: "Role"
-          v: card.modelData.default ? "default sink (everything plays here)" : "available"
+          v: card.modelData.default ? "default sink (everything plays here)" : (card.isDuoTarget ? "second lane (mirroring the default sink)" : "available")
+          vColor: card.isDuoTarget ? Theme.accent : Theme.text
+        }
+        // The isolation watchdog, on the stream lane only: pinned means selecting any
+        // other lane silences the Mac; a moved capture follows the default and every
+        // lane leaks to the stream until repinned.
+        KVRow {
+          visible: card.isStream && page.capture !== null
+          k: "Capture"
+          v: page.capture && page.capture.isolated ? "pinned to this lane (other lanes stay off the stream)" : "following the default sink - every lane also plays to the Mac"
+          vColor: page.capture && page.capture.isolated ? Theme.good : Theme.warn
+          wrap: true
         }
 
         Row {
@@ -121,6 +166,59 @@ Flickable {
             accent: true
             onClicked: Store.defaultSink(card.modelData.id)
           }
+          // The manual two-lanes-at-once switch (Docs: sound.duo). One target at a
+          // time; asking from another card replaces the mirror there.
+          AButton {
+            visible: !card.modelData.default && !card.isDuoTarget
+            label: "Second lane"
+            onClicked: Store.duo(card.modelData.id)
+          }
+          AButton {
+            visible: card.isDuoTarget
+            label: "Stop second lane"
+            onClicked: Store.duoOff()
+          }
+          AButton {
+            visible: card.isStream && page.capture !== null && page.capture.isolated === false
+            label: "Repin capture"
+            accent: true
+            onClicked: Store.streamRepin()
+          }
+        }
+      }
+    }
+
+    Text {
+      visible: page.hiddenCount > 0
+      width: parent.width
+      text: page.hiddenCount + " Sunshine layout sink" + (page.hiddenCount === 1 ? "" : "s") + " hidden (surround buckets a stereo client never fills; still listed by `device-manager audio`)."
+      color: Theme.subtext
+      font.pointSize: Theme.fontS
+      wrapMode: Text.Wrap
+    }
+
+    Card {
+      title: "Second lane"
+      info: "sound.duo"
+      visible: page.duo.active
+      width: parent.width
+      KVRow {
+        k: "Mirroring"
+        v: "default sink -> " + ((page.lanes.labels || {})[page.duo.target] || page.duo.target || "?")
+      }
+      Row {
+        spacing: Theme.pad
+        AButton {
+          label: "Stop"
+          onClicked: Store.duoOff()
+        }
+        Text {
+          width: Math.min(parent.parent.width - 120, Theme.measure - 120)
+          text: "Both lanes carry the sound; each keeps its own volume dial (the tap sits upstream of sink volume). Ends at logout, or here."
+          color: Theme.subtext
+          font.pointSize: Theme.fontM
+          wrapMode: Text.Wrap
+          anchors.verticalCenter: parent.verticalCenter
         }
       }
     }

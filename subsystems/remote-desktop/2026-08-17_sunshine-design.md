@@ -476,3 +476,49 @@ logical at 120 Hz, integer-exact against the MacBook panel — for the cost of o
 adapter, one extra reflash, and a rename that the EDID-identity output blocks in
 config.kdl absorbed without edits. The remaining test is subjective: a Moonlight
 session at 120 fps / ~100 Mbps from the couch.
+
+## 6. Audio: the stream is a lane (2026-08-22)
+
+How Sunshine's Linux audio actually works, read from its source (v2026.516,
+`src/audio.cpp` + `src/platform/linux/audio.cpp`), because the observed behavior on
+this machine did not match any of the folklore:
+
+- **Per session** it creates three null sinks over the pulse API —
+  `sink-sunshine-stereo`, `-surround51`, `-surround71`, one per channel layout it can
+  offer — and unloads them when the last session's audio context dies. Between
+  sessions they do not exist.
+- At session start it **flips the default sink** to the null sink matching the
+  client's negotiated layout (stereo, for the Mac) and remembers what was default; at
+  the end of the last session it flips back. Only the first concurrent session flips.
+- Its capture stream records that null sink's **monitor by name**, so the pin is a
+  node property (`target.object = sink-sunshine-stereo`), not "follow the default".
+
+Consequence: **the stream is an output lane like any other.** Connect and sound
+follows to the Mac (the flip); select the TV in any audio UI and the Mac goes silent
+(apps follow the default away, the capture stays pinned to a now-silent sink); select
+the stream sink and the room goes silent. Isolation needs no configuration — it is the
+stock mechanic, working.
+
+**The incident that looked like "everything always plays to the Mac":** the live
+capture stream carried metadata `target.node = -1` — a per-stream move (a mixer drag;
+WirePlumber's restore-stream file was empty, so it was runtime-only, not remembered) —
+which overrides the name pin and means "follow the default sink". From then on every
+lane selection dragged the capture along with it. The Device Manager now owns this as
+state: the `lanes` collector reports the pin (`isolated`), the Sound page grades a
+moved capture warn, and `device-manager stream-repin` deletes the stray metadata so
+WirePlumber re-links the capture to its own sink. A reconnect fixes it too, since the
+metadata dies with the stream node.
+
+Constraints that must survive future cleanups:
+
+- **Never block or unload the two surround sinks at the PipeWire level.** Sunshine
+  engages the default-flip mechanic only when all THREE null sinks created cleanly
+  (`nullcount == 3` in `audio.cpp`); kill one and the capture silently degrades to
+  following the default — the exact leak. They are hidden in the app's Sound page
+  instead (marked `stream-unused` by the lanes collector).
+- **`audio_sink` / `virtual_sink` stay unset in sunshine.conf.** With host audio off
+  (the default), the null-sink path is preferred regardless, so setting them buys
+  nothing here and `audio_sink` only matters for Moonlight's "Play audio on host PC"
+  mode — which disables the flip, captures the default, and un-isolates everything.
+  Leave that client checkbox off; the deliberate both-lanes case is Device Manager's
+  `duo` (a transient pw-loopback mirroring the default sink onto one chosen lane).

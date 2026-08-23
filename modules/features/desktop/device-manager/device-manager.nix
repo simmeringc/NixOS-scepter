@@ -38,6 +38,7 @@
           pkgs.gnused
           pkgs.ddcutil # brightness/contrast over I2C (VCP 0x10/0x12, nothing else)
           pkgs.wireplumber # wpctl: the sinks/sources collector and every volume action
+          pkgs.pipewire # pw-dump (lanes collector), pw-metadata (stream-repin), pw-loopback (duo)
           pkgs.bluez # bluetoothctl: the adapter/device collector and bt-* actions
           pkgs.procps # pgrep -x wlsunset: which gamma engine actually holds the ramps
         ];
@@ -102,6 +103,22 @@
             ];
           };
           description = "Far-corner coordinates `park` returns an output to, out of pointer reach.";
+        };
+
+        audioLanes = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = {
+            # Node names, not descriptions: wpctl's human strings move with driver
+            # updates, the PipeWire node name is the stable key.
+            "alsa_output.pci-0000_01_00.1.hdmi-stereo" = "TV speakers (HDMI)"; # 5080 HDMI carries the TV
+            "alsa_output.pci-0000_10_00.6.analog-stereo" = "Headphones (rear jack)";
+            "sink-sunshine-stereo" = "Moonlight stream (Mac)"; # exists only during a session
+          };
+          description = ''
+            PipeWire sink node name -> human lane label, for the Sound page and the
+            lanes collector. A sink not named here still lists, under its wpctl
+            description; this is labeling, never filtering.
+          '';
         };
 
         ddcDisplays = lib.mkOption {
@@ -172,6 +189,7 @@
             roles
             expectedModes
             parking
+            audioLanes
             ddcDisplays
             brightnessPresets
             ;

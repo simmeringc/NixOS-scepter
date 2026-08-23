@@ -87,6 +87,18 @@ Singleton {
         title: "Paired clients",
         body: "Pairing is Moonlight's certificate exchange, done once per client through the web UI PIN page. The list here is read from Sunshine's own state file. Unpairing and everything else about client management stays in Sunshine's web UI, which this app opens but does not replace."
       },
+      "streaming.audio": {
+        title: "How stream audio works",
+        body: "Each session, Sunshine creates virtual sinks (stereo, 5.1, 7.1), flips the default sink to the one the client negotiated, and captures that sink by name; when the last session ends it removes them and restores the previous default. So the Mac is just another output lane: connect and sound follows automatically, pick a hardware lane on the Sound page and the Mac goes silent, pick the stream lane and the room does.\n\nThat isolation holds only while the capture stays pinned. A per-stream move in a mixer re-targets it onto 'follow the default', and from then on every lane also plays to the Mac - the leak this card watches for. Repin clears the move; a reconnect does too.\n\nMoonlight's own 'Play audio on host PC' setting disables the sink flip entirely and captures whatever is default - both ends hear everything and lane selection stops isolating. Leave it off; the Sound page's second lane covers the both-at-once case deliberately."
+      },
+      "sound.lanes": {
+        title: "Output lanes",
+        body: "Every sink is a lane, labeled here from the declared configuration (node names, stable across driver updates). The default sink is the selected lane: streams that have not been hand-routed follow it, so selecting a lane moves the session's sound and nothing else.\n\nThe Moonlight stream is a lane too - Sunshine's per-session stereo sink, captured by name. Its two surround siblings (5.1/7.1) are buckets for channel layouts this client never negotiates; they carry nothing and are hidden on this page only. They must not be removed at the PipeWire level: Sunshine engages its default-flip mechanic only when all three of its sinks created cleanly, and without it the capture follows the default - the exact leak the Capture row warns about."
+      },
+      "sound.duo": {
+        title: "The second lane",
+        body: "Two lanes at once, as a manual act: a loopback taps the default sink's monitor and plays it into one chosen other sink. The tap follows later lane changes, sits upstream of sink volume - so each lane keeps its own dial - and refuses to fall back if its target vanishes, because falling back to the default would double it.\n\nOne second lane at a time; picking another replaces it. It is a transient unit: gone at Stop, gone at logout, never remembered. Nothing here is automatic by design - when both the room and the stream should carry sound, that is a decision made each time, not a mode the machine re-enters on its own."
+      },
       "sound.wpctl": {
         title: "Audio through WirePlumber",
         body: "Every sink and source here comes from one wpctl status read, and every set goes back through wpctl - the CLI that owns PipeWire's session policy. The asterisk WirePlumber shows as the default is what the green dot means: the device streams play to, or record from, unless an app picks its own.\n\nSteppers instead of a slider, deliberately: a slider drag would fire a wpctl call per pixel of travel. Volume stops at 100 percent here; amplifying past unity clips and belongs in the mixer, which shows the headroom while you do it."

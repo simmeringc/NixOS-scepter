@@ -14,6 +14,9 @@ Flickable {
   readonly property var svc: page.s.service || {}
   readonly property var sess: page.s.session || {}
   readonly property var conf: page.s.conf || {}
+  readonly property var lanes: Store.overview.lanes || {}
+  readonly property var capture: page.lanes.capture || null
+  readonly property var duo: page.lanes.duo || ({ active: false, target: null })
 
   Column {
     id: col
@@ -108,6 +111,40 @@ Flickable {
         mono: true
         wrap: true
         vColor: Theme.error
+      }
+    }
+
+    Card {
+      title: "Audio"
+      info: "streaming.audio"
+      width: parent.width
+
+      KVRow {
+        k: "Stream lane"
+        v: page.capture === null ? "no capture (Sunshine creates its stream sink per session)" : ((page.capture.target || "?") + " - a lane like any other; select it on the Sound page to send sound to the Mac")
+        wrap: true
+      }
+      KVRow {
+        visible: page.capture !== null
+        k: "Isolation"
+        v: page.capture && page.capture.isolated ? "capture pinned to its own sink: selecting another lane silences the Mac" : "capture is following the default sink - every lane also plays to the Mac"
+        vColor: page.capture && page.capture.isolated ? Theme.good : Theme.warn
+        wrap: true
+      }
+      KVRow {
+        k: "Second lane"
+        v: page.duo.active ? ("mirroring the default sink -> " + (page.duo.target || "?")) : "off (Sound page: any card's Second lane button)"
+      }
+
+      Row {
+        visible: page.capture !== null && page.capture.isolated === false
+        spacing: Theme.padS
+        topPadding: Theme.padS
+        AButton {
+          label: "Repin capture"
+          accent: true
+          onClicked: Store.streamRepin()
+        }
       }
     }
 

@@ -406,6 +406,22 @@ Singleton {
     detach(["device-manager", "mixer"]);
   }
 
+  // Second lane on (mirror the default sink onto one more sink) / off. The CLI holds
+  // the guards (a default-sink target would double itself); pw-mon makes the result
+  // land within the debounce.
+  function duo(target) {
+    detach(["device-manager", "duo", String(target)]);
+  }
+
+  function duoOff() {
+    detach(["device-manager", "duo", "off"]);
+  }
+
+  // Re-pin a moved Sunshine capture to its own stream sink (the isolation repair).
+  function streamRepin() {
+    detach(["device-manager", "stream-repin"]);
+  }
+
   function voxtypeRestart() {
     detach(["device-manager", "voxtype-restart"]);
   }
@@ -533,6 +549,12 @@ Singleton {
         return "bad";
       var sinks = a.sinks || [];
       if (!sinks.some(d => d.default))
+        return "warn";
+      // A Sunshine capture dragged off its own stream sink follows the default
+      // instead: every lane then also plays to the Mac, which is the isolation
+      // leak the lanes collector exists to catch. Repair is one stream-repin.
+      var la = o.lanes;
+      if (la && la.available && la.capture && la.capture.isolated === false)
         return "warn";
       // Muted is ok: muted is a choice.
       return "ok";

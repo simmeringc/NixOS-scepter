@@ -44,6 +44,14 @@
 # know about. The state file is read with a bash builtin and both engines share one
 # pgrep for the same reason - the naive shape of this collector measured 9.
 #
+# `lanes` joined the default set on 2026-08-22, +3 execve measured (one pw-dump, its
+# jq, the lane-map read; 52 to 55 on the day - the old set had drifted from the 49
+# above, bluetooth's per-device walk moves with the paired list). It is the isolation
+# watchdog: whether Sunshine's capture is still
+# pinned to its own stream sink or has been dragged onto the default by a stray
+# metadata move - the failure that had every lane playing to the Mac - and that state
+# must be on the poll path or the Sound page reads green while the leak is live.
+#
 # `ddcutil detect` is worse than DDC itself - ~9 seconds, because it probes buses that
 # will never answer - so connector-to-bus discovery runs once per session and caches
 # (see _ddc_scan).
@@ -551,6 +559,91 @@ collect_audio() {
     printf '{"available":false,"reason":"unexpected wpctl output shape","sinks":[],"sources":[]}'
 }
 
+# The output lanes: which sink is which, and whether selecting one actually isolates
+# the sound. wpctl (collect_audio above) knows volumes; this reads the GRAPH (pw-dump):
+# node names (wpctl prints only descriptions, and the declared lane labels key on the
+# stable node name), Sunshine's capture stream, and the audio-duo mirror.
+#
+# The isolation model this watches (subsystems/remote-desktop/2026-08-17_sunshine-design.md):
+# Sunshine creates per-layout virtual sinks each session (sink-sunshine-stereo/-surround51/
+# -surround71), flips the default sink to the negotiated one at session start, captures THAT
+# sink by name, and restores the old default when the last session ends. So the stream is
+# just another lane: select a hardware sink and the Mac goes silent, select the stream sink
+# and the room does. That holds only while the capture stays pinned - one metadata move
+# (a mixer drag, `target.node -1`) re-targets it onto whatever is default, and then every
+# lane plays to the Mac. Seen live 2026-08-22; `stream-repin` is the undo, and `isolated`
+# false is what the Sound page grades warn on.
+#
+# The two surround sinks are dead weight for a stereo client, but they must NOT be
+# blocked at the PipeWire level: Sunshine only engages its sink-switch mechanic when all
+# THREE null sinks created successfully (audio.cpp counts them), and without it the
+# capture falls back to following the default - the exact leak. They are hidden in the
+# app instead, and this collector is where they get marked `stream-unused`.
+collect_lanes() {
+  local dump labels parsed
+  if ! have pw-dump; then
+    printf '{"available":false,"reason":"pw-dump not installed","sinks":[],"capture":null,"duo":{"active":false,"target":null},"labels":{},"defaultSink":null}'
+    return 0
+  fi
+  dump="$(pw-dump 2>/dev/null || true)"
+  if [ -z "$dump" ]; then
+    printf '{"available":false,"reason":"pw-dump did not answer (is PipeWire up?)","sinks":[],"capture":null,"duo":{"active":false,"target":null},"labels":{},"defaultSink":null}'
+    return 0
+  fi
+  labels="$(cfg_raw audioLanes '{"alsa_output.pci-0000_01_00.1.hdmi-stereo":"TV speakers (HDMI)","alsa_output.pci-0000_10_00.6.analog-stereo":"Headphones (rear jack)","sink-sunshine-stereo":"Moonlight stream (Mac)"}')"
+  parsed="$(jq -c --argjson labels "$labels" '
+    . as $all
+    | [ $all[] | select(.type == "PipeWire:Interface:Node") ] as $nodes
+    | [ $nodes[] | select((.info.props["media.class"] // "") == "Audio/Sink")
+        | {id: .id, node: (.info.props["node.name"] // ""),
+           desc: (.info.props["node.description"] // "")} ] as $sinks
+    | [ $all[] | select(.type == "PipeWire:Interface:Link")
+        | {out: .info["output-node-id"], inn: .info["input-node-id"]} ] as $links
+    | ([ $all[] | select(.type == "PipeWire:Interface:Metadata"
+                         and .props["metadata.name"] == "default")
+        | .metadata // [] ] | add // []) as $meta
+    | ([ $meta[] | select(.subject == 0 and .key == "default.audio.sink")
+        | .value.name ][0] // null) as $def
+    | ([ $nodes[] | select((.info.props["media.name"] // "") == "sunshine-record") ][0]
+       // null) as $cap
+    | (if $cap == null then null else
+         {id: $cap.id,
+          target: ($cap.info.props["target.object"] // null),
+          # Any target.* metadata on the capture is a move: -1 means "follow the
+          # default" (the leak), an id means parked on one specific sink.
+          override: ([ $meta[] | select(.subject == $cap.id
+                                        and (.key == "target.node" or .key == "target.object"))
+                      | {(.key): (.value | tostring)} ] | add),
+          linked: ([ $links[] | select(.inn == $cap.id) | .out ] as $outs
+                   | [ $sinks[] | select(.id as $i | $outs | index($i)) | .node ] | unique)}
+         | . + {isolated: ((.override == null)
+                           and ((.target // "") | startswith("sink-sunshine-"))
+                           and ((.linked | length) == 0 or .linked == [.target]))}
+       end) as $capture
+    | ([ $nodes[] | select((.info.props["node.name"] // "") == "audio-duo-out") ][0]
+       // null) as $duoOut
+    | (if $duoOut == null then {active: false, target: null} else
+         {active: true,
+          target: (([ $links[] | select(.out == $duoOut.id) | .inn ] as $inns
+                    | [ $sinks[] | select(.id as $i | $inns | index($i)) | .node ])
+                   + [ ($duoOut.info.props["target.object"] // empty) ]
+                   | .[0] // null)}
+       end) as $duo
+    | {available: true, reason: null,
+       defaultSink: $def, labels: $labels, capture: $capture, duo: $duo,
+       sinks: [ $sinks[]
+         | {id, node,
+            label: ($labels[.node] // null),
+            kind: (if (.node | startswith("sink-sunshine-")) then
+                     (if ($capture != null and $capture.target == .node)
+                         or ($capture == null and (.node | endswith("-stereo")))
+                      then "stream" else "stream-unused" end)
+                   else "hardware" end)} ]}
+  ' <<<"$dump" 2>/dev/null || true)"
+  [ -n "$parsed" ] && printf '%s' "$parsed" ||
+    printf '{"available":false,"reason":"unexpected pw-dump shape","sinks":[],"capture":null,"duo":{"active":false,"target":null},"labels":{},"defaultSink":null}'
+}
+
 # Who is listening, and the dictation stack. Capture state reuses `privacy-status`
 # (expansion doc D9): the endpoint-security collector the bar's privacy dot already
 # runs, so this page and that dot can never disagree. The voxtype half is its three
@@ -657,7 +750,7 @@ collect_bluetooth() {
 # The full snapshot, or named sections. `brightness` joins only when asked for, per the
 # cost note: everything else is cheap enough to poll, DDC is not.
 cmd_overview() {
-  local json=false only="outputs,drm,color,warmth,streaming,audio,mic,bluetooth"
+  local json=false only="outputs,drm,color,warmth,streaming,audio,lanes,mic,bluetooth"
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=true ;;
@@ -675,7 +768,7 @@ cmd_overview() {
   # Sections land in bash variables and merge in ONE jq, not one per section: the merge
   # jqs were a third of the overview's execve bill when it was first measured.
   local sec s_outputs=null s_drm=null s_color=null s_brightness=null s_streaming=null
-  local s_audio=null s_mic=null s_bluetooth=null s_dictation=null s_warmth=null
+  local s_audio=null s_lanes=null s_mic=null s_bluetooth=null s_dictation=null s_warmth=null
   for sec in ${only//,/ }; do
     case "$sec" in
       outputs) s_outputs="$(collect_outputs)" ;;
@@ -685,6 +778,7 @@ cmd_overview() {
       brightness) s_brightness="$(collect_brightness)" ;;
       streaming) s_streaming="$(collect_streaming)" ;;
       audio) s_audio="$(collect_audio)" ;;
+      lanes) s_lanes="$(collect_lanes)" ;;
       mic) s_mic="$(collect_mic)" ;;
       bluetooth) s_bluetooth="$(collect_bluetooth)" ;;
       dictation) s_dictation="$(collect_dictation)" ;;
@@ -694,7 +788,8 @@ cmd_overview() {
   local out
   out="$(jq -cn --argjson o "$s_outputs" --argjson d "$s_drm" --argjson c "$s_color" \
     --argjson b "$s_brightness" --argjson s "$s_streaming" \
-    --argjson a "$s_audio" --argjson m "$s_mic" --argjson bt "$s_bluetooth" \
+    --argjson a "$s_audio" --argjson la "$s_lanes" --argjson m "$s_mic" \
+    --argjson bt "$s_bluetooth" \
     --argjson dic "$s_dictation" --argjson w "$s_warmth" '
     {generated: (now | todate)}
     + (if $o != null then {outputs: $o} else {} end)
@@ -704,6 +799,7 @@ cmd_overview() {
     + (if $b != null then {brightness: $b} else {} end)
     + (if $s != null then {streaming: $s} else {} end)
     + (if $a != null then {audio: $a} else {} end)
+    + (if $la != null then {lanes: $la} else {} end)
     + (if $m != null then {mic: $m} else {} end)
     + (if $bt != null then {bluetooth: $bt} else {} end)
     + (if $dic != null then {dictation: $dic} else {} end)')"
@@ -717,6 +813,7 @@ cmd_warmth() { _section_cmd warmth "$@"; }
 cmd_brightness() { _section_cmd brightness "$@"; }
 cmd_streaming() { _section_cmd streaming "$@"; }
 cmd_audio() { _section_cmd audio "$@"; }
+cmd_lanes() { _section_cmd lanes "$@"; }
 cmd_mic() { _section_cmd mic "$@"; }
 cmd_bluetooth() { _section_cmd bluetooth "$@"; }
 cmd_dictation() { _section_cmd dictation "$@"; }
@@ -1309,6 +1406,81 @@ cmd_default_source() {
 cmd_mixer() {
   pavucontrol >/dev/null 2>&1 &
   echo "device-manager: pavucontrol opening (the canonical PipeWire mixer)"
+}
+
+# The second lane: mirror whatever the default sink plays onto ONE more sink, so two
+# lanes carry sound at once (the room and the stream, typically). A deliberate manual
+# act every time: a transient user unit (audio-duo) running pw-loopback, gone at
+# `duo off` or logout, never remembered across sessions.
+#
+# The tap is on the default sink's MONITOR with no pinned target, so it follows every
+# later lane change; the playback side is pinned to the chosen sink and refuses to
+# reconnect (a vanished target - the stream sink at session end - must strand the
+# mirror, not fall back onto the default and double it). Monitors tap upstream of the
+# sink's own volume, so each lane keeps its own independent dial. Both ends opt out of
+# WirePlumber's stream-restore: a remembered move on this plumbing would be exactly the
+# stray-metadata failure the lanes collector exists to catch.
+cmd_duo() {
+  local target="${1:-}"
+  case "$target" in
+    "")
+      collect_lanes | jq -r '
+        if .available == false then "device-manager: lanes unavailable: " + (.reason // "?")
+        elif .duo.active then "device-manager: second lane -> " + (.duo.target // "?") + " (mirroring the default sink)"
+        else "device-manager: second lane off" end'
+      return 0
+      ;;
+    off)
+      systemctl --user stop audio-duo 2>/dev/null || true
+      echo "device-manager: second lane off"
+      return 0
+      ;;
+  esac
+  local dump node def
+  dump="$(pw-dump 2>/dev/null || true)"
+  [ -n "$dump" ] || die "pw-dump did not answer; is PipeWire up?"
+  case "$target" in
+    *[!0-9]*)
+      node="$(jq -r --arg n "$target" '
+        [ .[] | select((.info.props["media.class"] // "") == "Audio/Sink"
+                       and .info.props["node.name"] == $n) ][0].info.props["node.name"] // empty' <<<"$dump")"
+      ;;
+    *)
+      node="$(jq -r --argjson id "$target" '
+        [ .[] | select(.id == $id and (.info.props["media.class"] // "") == "Audio/Sink")
+        ][0].info.props["node.name"] // empty' <<<"$dump")"
+      ;;
+  esac
+  [ -n "$node" ] || die "$target is not an audio sink (id or node name; see: device-manager audio, lanes)"
+  def="$(jq -r '
+    [ .[] | select(.type == "PipeWire:Interface:Metadata" and .props["metadata.name"] == "default")
+    | .metadata[]? | select(.subject == 0 and .key == "default.audio.sink") | .value.name
+    ][0] // empty' <<<"$dump")"
+  [ "$node" != "$def" ] ||
+    die "$node is the default sink; the second lane mirrors the default, so this would double it. Pick the other lane (or just make this one default)."
+  # Replace, not refuse: asking for a new second lane means the old one is done.
+  systemctl --user stop audio-duo 2>/dev/null || true
+  systemd-run --user --collect --unit=audio-duo -- \
+    "$(command -v pw-loopback)" -n audio-duo \
+    --capture-props '{ stream.capture.sink = true, node.name = "audio-duo-tap", node.description = "Second lane tap", state.restore-target = false, state.restore-props = false }' \
+    --playback-props "{ target.object = \"$node\", node.name = \"audio-duo-out\", node.description = \"Second lane\", node.dont-reconnect = true, state.restore-target = false, state.restore-props = false }" \
+    >/dev/null 2>&1 || die "systemd-run could not start the audio-duo unit"
+  echo "device-manager: second lane -> $node (mirrors the default sink until 'duo off' or logout)"
+}
+
+# Undo a moved Sunshine capture. Deleting the stream's target metadata hands the
+# decision back to the node's own pin (target.object = its stream sink), which
+# WirePlumber then re-links - isolation restored without touching the session. The
+# move this undoes is runtime-only and dies with the stream, so a reconnect fixes it
+# too; this is the no-reconnect path.
+cmd_stream_repin() {
+  local id
+  id="$(pw-dump 2>/dev/null |
+    jq -r '[ .[] | select((.info.props["media.name"] // "") == "sunshine-record") ][0].id // empty' || true)"
+  [ -n "$id" ] || die "no Sunshine capture stream is live (nothing to repin; it exists only during a Moonlight session)"
+  pw-metadata -d "$id" target.node >/dev/null 2>&1 || true
+  pw-metadata -d "$id" target.object >/dev/null 2>&1 || true
+  echo "device-manager: sunshine capture repinned to its own stream sink (target metadata cleared)"
 }
 
 # ---- microphone / voxtype actions ----------------------------------------------------

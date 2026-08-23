@@ -89,3 +89,38 @@ apps-group capsule and bar-order, which both carried the old plugin id). Then th
 sections, then the pages, then the nix packaging (pavucontrol system-wide,
 `services.blueman.enable`). Verified against the live machine before the first switch,
 which activates the whole application at once.
+
+## 6. Audio lanes and the second lane (2026-08-22)
+
+The Sound surface grew a model: every sink is a **lane**, the default sink is the
+selected lane, and the Moonlight stream is one of them (Sunshine's per-session stereo
+sink — the mechanics and the incident that forced this are in
+`../remote-desktop/2026-08-17_sunshine-design.md`). New collector `lanes` (pw-dump:
+node names, the Sunshine capture pin, the mirror), new actions `duo` and
+`stream-repin`, and declared labels in `my.desktop.deviceManager.audioLanes`.
+
+- **D12 — labels key on PipeWire node names, declared in the module.** wpctl prints
+  only human descriptions, which move with driver updates; the node name is stable and
+  is also what the collector joins on. Labeling, never filtering: an unnamed sink
+  still lists under its wpctl description.
+- **D13 — the surround sinks are hidden in the app, not removed from the graph.**
+  Sunshine's 5.1/7.1 buckets carry nothing for a stereo client, but its sink-flip
+  mechanic requires all three of its sinks to exist, so the graph keeps them and only
+  the Sound page hides them (`stream-unused`). The CLI's `audio` stays complete.
+- **D14 — two lanes at once is a manual act, not a mode.** `duo` starts a transient
+  user unit (`audio-duo`, pw-loopback): tap on the default sink's monitor — upstream
+  of sink volume, so each lane keeps its own dial — playback pinned to the one chosen
+  second lane, `node.dont-reconnect` so a vanished target strands the mirror rather
+  than doubling into the default, and stream-restore opted out on both ends. Gone at
+  `duo off` or logout. The CLI refuses the default sink as the target (it would double
+  itself).
+- **D15 — a moved capture is state, not mystery.** The lanes collector reports whether
+  Sunshine's capture is still pinned (`isolated`); the sound surface grades a moved
+  capture warn, and `stream-repin` deletes the stray target metadata. This is the same
+  REQUESTED-versus-EFFECTIVE posture the warmth collector takes.
+
+**Health:** `sound` adds one warn — a live Sunshine capture that is not isolated.
+
+**Cost:** `lanes` joins the default overview at +3 execve (one pw-dump, its jq, the
+lane-map read), because the isolation state must be on the poll path: a Sound page
+that reads green while every lane leaks to the stream is the exact wrong answer.
