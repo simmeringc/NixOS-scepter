@@ -4537,7 +4537,9 @@ Item {
           implicitWidth: pillRow.implicitWidth + Style.margin2M
           implicitHeight: pillRow.implicitHeight + Style.margin2S
           radius: Style.radiusL
-          color: Color.mSurface
+          // Unpainted, like the bar's own slab (by request 2026-08-23): the pills
+          // carry the tone language, the row needs no box of its own.
+          color: "transparent"
           // No outline, by request (2026-08-19): the pills inside carry the tone
           // language; a ring around the row read as one more box.
           border.width: 0
@@ -4809,7 +4811,8 @@ Item {
           implicitWidth: shelfRow.implicitWidth + Style.margin2M
           implicitHeight: shelfRow.implicitHeight + Style.margin2S
           radius: Style.radiusL
-          color: Color.mSurface
+          // Unpainted, same as the workspace row above.
+          color: "transparent"
           border.width: 0
 
           Row {
@@ -5603,12 +5606,14 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !lanePill.editing
             text: lanePill.labelText
-            family: Settings.data.ui.fontFixed
+            // The clock's own spec (by request 2026-08-23): fontDefault at regular
+            // weight, one voice for every workspace and lane name. The stock bar
+            // pill is patched to the same family (noctalia-lane-font/).
+            family: Settings.data.ui.fontDefault
             pointSize: laneLabels.pillFont
             applyUiScale: false
             // No forced capitalisation: the stock bar pill uppercases its labels, which
             // is a no-op on a bare index but throws away the case of a name you typed.
-            font.weight: Font.Bold
             color: lanePill.contentColor
 
             Behavior on color {
@@ -5634,10 +5639,9 @@ Item {
             NText {
               anchors.verticalCenter: parent.verticalCenter
               text: String(lanePill.modelData.idx) + " - "
-              family: Settings.data.ui.fontFixed
+              family: Settings.data.ui.fontDefault
               pointSize: laneLabels.pillFont
               applyUiScale: false
-              font.weight: Font.Bold
               color: Color.mOnSurface
             }
 
@@ -5652,11 +5656,10 @@ Item {
               // Room for the caret on an empty name.
               width: Math.max(contentWidth, 2)
               text: root.barEditText
-              font.family: Settings.data.ui.fontFixed
+              font.family: Settings.data.ui.fontDefault
               // The resolved size of the label beside it, not the raw pointSize: NText
               // scales pointSize by the UI ratio and a bare TextInput does not.
               font.pointSize: laneLabel.font.pointSize
-              font.weight: Font.Bold
               color: Color.mOnSurface
               selectionColor: "#89b4fa"
               selectedTextColor: "#11111b"
