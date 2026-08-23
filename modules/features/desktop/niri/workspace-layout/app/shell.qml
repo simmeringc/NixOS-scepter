@@ -283,7 +283,7 @@ ShellRoot {
             }
 
             NavRow {
-              label: "Save & manage…"
+              label: "Save & manage"
               pageKey: "layouts"
               width: sidebarTop.width
             }
@@ -452,10 +452,13 @@ ShellRoot {
     Component.onCompleted: DragController.overlayItem = ghostLayer
   }
 
-  // A sidebar section heading: small caps, quiet, structure not content.
+  // A sidebar section heading: small caps, quiet, structure not content. The
+  // asymmetric padding is the section rhythm — more air above than below, so the
+  // label binds to what follows it.
   component SectionLabel: Text {
     leftPadding: 6
-    topPadding: 2
+    topPadding: 4
+    bottomPadding: 2
     font.pointSize: Theme.fontS - 1
     font.capitalization: Font.AllUppercase
     font.letterSpacing: 1.2
@@ -519,7 +522,7 @@ ShellRoot {
     readonly property string name: preset && preset.preset ? String(preset.preset) : ""
     readonly property bool selected: Nav.current === "layout:" + name
 
-    height: 28
+    height: 30 // the one sidebar row height
     radius: Theme.radius - 4
     color: selected ? Theme.selection : (layoutMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
 

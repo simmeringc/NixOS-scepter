@@ -17,7 +17,9 @@ Rectangle {
   readonly property int laneCount: desk && desk.lanes ? desk.lanes.length : 0
   readonly property int position: desk && desk.position ? desk.position : -1
 
-  height: 34
+  // 30, the one sidebar row height — desktop entries, nav rows and layout entries
+  // share it so the rail reads as one rhythm.
+  height: 30
   radius: Theme.radius - 4
   color: drop.containsDrag ? Theme.selection : (selected ? Theme.selection : (entryMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent"))
   border.color: drop.containsDrag ? Theme.accent : "transparent"

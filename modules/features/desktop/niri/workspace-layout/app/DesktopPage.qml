@@ -56,106 +56,122 @@ Item {
       width: parent.width
       spacing: 2
 
-      Row {
-        spacing: Theme.padS
-        height: nameText.implicitHeight + Theme.padS
+      // Identity left, actions right — the actions are a cluster, not part of the
+      // title's sentence, and inline they crowded the name.
+      Item {
+        width: col.width
+        height: Math.max(nameText.implicitHeight, 34) + Theme.padS
 
-        Text {
-          id: nameText
-          text: root.desk ? String(root.desk.display || "") : ""
-          color: root.isActive ? Theme.accent : Theme.text
-          font.pointSize: Theme.fontXL
-          font.bold: true
+        Row {
+          id: titleRow
+          anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onDoubleClicked: Modals.prompt({
-                                             title: "Rename desktop",
-                                             body: "The name only. Its index stays in front of it, here and on the bar.",
-                                             value: root.desk ? String(root.desk.name || "") : "",
-                                             placeholder: "Desktop",
-                                             run: function (name) {
-                                               Store.renameDesktop(root.position, name);
-                                             }
-                                           })
-          }
-        }
-
-        InfoDot {
-          topic: "desktop"
-          anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Rectangle {
-          visible: root.isActive
-          anchors.verticalCenter: parent.verticalCenter
-          implicitWidth: activeLabel.implicitWidth + 10
-          implicitHeight: activeLabel.implicitHeight + 4
-          radius: 4
-          color: Theme.selection
+          spacing: Theme.padS
 
           Text {
-            id: activeLabel
-            anchors.centerIn: parent
-            text: "on screen"
-            color: Theme.accent
-            font.pointSize: Theme.fontS - 1
+            id: nameText
+            text: root.desk ? String(root.desk.display || "") : ""
+            color: root.isActive ? Theme.accent : Theme.text
+            font.pointSize: Theme.fontXL
+            font.bold: true
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, col.width - actionRow.width - 140)
+            anchors.verticalCenter: parent.verticalCenter
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onDoubleClicked: Modals.prompt({
+                                               title: "Rename desktop",
+                                               body: "The name only. Its index stays in front of it, here and on the bar.",
+                                               value: root.desk ? String(root.desk.name || "") : "",
+                                               placeholder: "Desktop",
+                                               run: function (name) {
+                                                 Store.renameDesktop(root.position, name);
+                                               }
+                                             })
+            }
+          }
+
+          InfoDot {
+            topic: "desktop"
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          Rectangle {
+            visible: root.isActive
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: activeLabel.implicitWidth + 10
+            implicitHeight: activeLabel.implicitHeight + 4
+            radius: 4
+            color: Theme.selection
+
+            Text {
+              id: activeLabel
+              anchors.centerIn: parent
+              text: "on screen"
+              color: Theme.accent
+              font.pointSize: Theme.fontS - 1
+            }
           }
         }
 
-        AButton {
-          visible: !root.isActive
-          label: "Switch to this desktop"
-          enabled_: !Store.busy && root.position > 0
+        Row {
+          id: actionRow
+          anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          onClicked: Store.switchToDesktop(root.position)
-        }
+          spacing: Theme.padS
 
-        AButton {
-          label: "Save layout…"
-          enabled_: !Store.busy
-          anchors.verticalCenter: parent.verticalCenter
-          onClicked: {
-            // Prefill a usable slug from the desktop's name so Save is one Enter
-            // away; the CLI enforces the same alphabet either way.
-            var seed = root.desk && root.desk.name ? String(root.desk.name) : "";
-            seed = seed.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-            if (seed === "")
-              seed = "desktop-" + root.desktopLabel;
-            Modals.prompt({
-                           title: "Save this desktop as a layout",
-                           body: "Captures desktop " + root.desktopLabel + " — its workspaces, windows, sizes and launch commands — into the repo. Commit after saving.",
-                           value: seed,
-                           placeholder: "name",
-                           actionLabel: "Save",
-                           run: function (name) {
-                             Store.captureDesktop(name, root.desktopLabel);
-                           }
-                         });
+          AButton {
+            visible: !root.isActive
+            label: "Switch here"
+            accent: true
+            enabled_: !Store.busy && root.position > 0
+            onClicked: Store.switchToDesktop(root.position)
           }
-        }
 
-        AButton {
-          label: "Close desktop…"
-          danger: true
-          enabled_: !Store.busy && root.position > 0
-          anchors.verticalCenter: parent.verticalCenter
-          onClicked: {
-            var n = 0;
-            for (var i = 0; i < root.lanes.length; i++)
-              n += root.lanes[i].count || 0;
-            Modals.confirm({
-                            title: "Close " + (root.desk ? String(root.desk.display || "") : "") + "?",
-                            body: n > 0 ? "Asks all " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt — and the desktop removes itself once empty." : "The desktop is empty; it is removed now.",
-                            detail: root.isActive ? "This is the on-screen desktop: you are switched to its neighbor first. The last desktop standing is kept, just emptied." : "",
-                            actionLabel: "Close desktop",
-                            danger: true,
-                            run: function () {
-                              Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the desktop removes itself when empty" : "Desktop removed");
-                            }
-                          });
+          AButton {
+            label: "Save layout"
+            enabled_: !Store.busy
+            onClicked: {
+              // Prefill a usable slug from the desktop's name so Save is one
+              // Enter away; the CLI enforces the same alphabet either way.
+              var seed = root.desk && root.desk.name ? String(root.desk.name) : "";
+              seed = seed.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+              if (seed === "")
+                seed = "desktop-" + root.desktopLabel;
+              Modals.prompt({
+                             title: "Save this desktop as a layout",
+                             body: "Captures desktop " + root.desktopLabel + " — its workspaces, windows, sizes and launch commands — into the repo. Commit after saving.",
+                             value: seed,
+                             placeholder: "name",
+                             actionLabel: "Save",
+                             run: function (name) {
+                               Store.captureDesktop(name, root.desktopLabel);
+                             }
+                           });
+            }
+          }
+
+          AButton {
+            label: "Close desktop"
+            danger: true
+            enabled_: !Store.busy && root.position > 0
+            onClicked: {
+              var n = 0;
+              for (var i = 0; i < root.lanes.length; i++)
+                n += root.lanes[i].count || 0;
+              Modals.confirm({
+                              title: "Close " + (root.desk ? String(root.desk.display || "") : "") + "?",
+                              body: n > 0 ? "Asks all " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt — and the desktop removes itself once empty." : "The desktop is empty; it is removed now.",
+                              detail: root.isActive ? "This is the on-screen desktop: you are switched to its neighbor first. The last desktop standing is kept, just emptied." : "",
+                              actionLabel: "Close desktop",
+                              danger: true,
+                              run: function () {
+                                Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the desktop removes itself when empty" : "Desktop removed");
+                              }
+                            });
+            }
           }
         }
       }

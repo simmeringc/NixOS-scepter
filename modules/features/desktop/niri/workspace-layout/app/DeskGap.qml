@@ -8,7 +8,7 @@ import qs
 Item {
   id: root
   property int gapIndex: 1
-  height: 10
+  height: 8
 
   Rectangle {
     anchors.verticalCenter: parent.verticalCenter
