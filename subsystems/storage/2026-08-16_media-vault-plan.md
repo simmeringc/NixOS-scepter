@@ -1,12 +1,13 @@
 # 2026-08-16_media-vault-plan.md: the local media vault
 
-_Snapshot: 2026-08-16. Status: **M1 and M2 LANDED 2026-08-17. M3 LANDED 2026-08-18. M4
-STARTED 2026-08-18 20:25: the first upload is running**, ~5 MB/s measured, on pace to land
-around 08-21. The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted
-at `/mnt/hdd-1`, unlocking itself from a sops keyfile, and now holds **151,841 files and
-1.30 TiB**, all verified against the source. Until the upload finishes **and a restore
-test passes**, it is still not backed up: the only two complete copies
-are this disk and the T7, in the same room. Full account of the migration, including three
+_Snapshot: 2026-08-16. Status: **M1–M4 ALL LANDED. The vault is backed up and proven.**
+M1 and M2 2026-08-17, M3 2026-08-18, and M4 — the first upload — finished **2026-08-22
+03:59:57** after ~3.5 days, confirmed complete by the next scheduled run adding 0 B against
+it as a parent. A full restore test passed the same day (`2026-08-22_restore-test.md`), so
+the condition this status block carried from the start is met: it is no longer "two copies
+in the same room". The disk is LUKS2 + btrfs, labelled `hdd-1`, mounted at `/mnt/hdd-1`,
+unlocking itself from a sops keyfile, and holds **151,841 files and 1.30 TiB**, all verified
+against the source. Full account of the migration, including three
 places these documents would have misled the next reader, in
 `2026-08-18_t7-migration-log.md`. Amends the Tier 2 direction in
 `2026-08-08_backup-encryption-plan.md`: the media library becomes local-first on an

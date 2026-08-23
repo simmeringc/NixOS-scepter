@@ -1,11 +1,13 @@
 # 2026-08-08_backup-encryption-plan.md: backup, sync, and encryption plan
 
-_Snapshot: 2026-08-08. Status: **Phases 0 and 1 LANDED 2026-08-17, restore test passed
-the same day** (`2026-08-17_first-backup-log.md`), so Tier 1 is a real backup. The vault's
-M1–M3 landed 08-17/08-18 and **its first upload (vault M4) started 2026-08-18**, ~3 days
-at the measured rate. Next action: when it lands, test-restore a file out of the `hdd1`
-repo; the same rule that gated Tier 1. Then Phase 3. `backlog/2026-08-19_staged-rollout.md` step 4 carries the amended
-order._
+_Snapshot: 2026-08-08. Status: **BOTH TIERS ARE REAL BACKUPS AS OF 2026-08-22.** Phases 0
+and 1 landed 2026-08-17 with a restore test the same day (`2026-08-17_first-backup-log.md`).
+The vault's M1–M3 landed 08-17/08-18, its first upload (M4) ran 08-18 to **08-22 03:59:57**,
+and both repositories were then proven restorable end to end; 211 checks, 0 failures,
+including the vault's first deep verify (`2026-08-22_restore-test.md`). The rule that gated
+Tier 1 has now been applied to Tier 2 and passed, so **Phase 3 is unblocked** and the T7's
+second copy is no longer holding anything up. `backlog/2026-08-19_staged-rollout.md` step 4
+carries the amended order._
 
 _**Amended 2026-08-18: Phase 3 is sequenced, not started.** Decided today: the NVMe LUKS
 reinstall waits for the vault M4 restore test, for two reasons; the reinstall should not

@@ -1,12 +1,17 @@
 # 2026-08-16_storage-health-plan.md: knowing the data is okay
 
-_Snapshot: 2026-08-16. Status: **S0, S1 and S2 BUILT 2026-08-17 as the Disk Manager;
-S3 landed earlier the same day. Nothing is switched yet, and S2 is built but NOT PROVEN.**
-Both sensors now exist: smartd ships with the new module, and btrfs scrub was already
-declared by the vault. The monitoring surface exists as a separate application rather than
-as an Airlock page, and the restore path exists as `disk-manager browse`. Next action: switch,
-then walk a real file back out through that browse path, because until that happens S2 has
-not met this subsystem's own standard._
+_Snapshot: 2026-08-16. Status: **ALL FOUR PHASES DONE. Switched and live; S2 PROVEN
+2026-08-22.** S0, S1 and S2 were built 2026-08-17 as the Disk Manager, S3 landed earlier the
+same day, and files have now been read back through the `disk-manager browse` path on both
+repositories (`2026-08-22_restore-test.md`), which is what this plan set as S2's standard.
+
+Proving it cost four bugs, and every one of them was this application reporting health it
+had not observed — the exact failure the plan was written to prevent. The vault disk was
+absent from the collector's output entirely; two units reported `success` for a run that
+failed and for a run that had never happened; the monthly deep verify was re-reading one
+fixed twelfth of the archive and could not have afforded even that; and `disk-manager
+restore` could not restore 960 files whose names contain glob metacharacters, exiting 0
+while restoring nothing. All fixed and recorded in the restore-test document._
 
 _**Amended 2026-08-17. This plan's two design conclusions were both overridden, and the
 overrides are recorded here rather than only in the code.** Read the original arguments
@@ -236,19 +241,23 @@ silently fail; a button that does nothing is worse than no button.
 with `wall` notifications. `services.btrfs.autoScrub` was already declared by
 `services/media-vault.nix`, scoped to that mount, and is deliberately NOT restated here: an
 unscoped second copy would start scrubbing the root disk once it becomes btrfs at Phase 3.
-The collector timer and its JSON exist. **The verification named here — reading the file, and
-forcing a short self-test — is still owed, because nothing has been switched.**
+The collector timer and its JSON exist. **Verified 2026-08-22**: switched, the collector's
+file reads correctly for all four disks, and smartd's scheduled short and long self-tests
+have both completed on the vault drive without error. The vault disk only appeared in that
+file at all after the `power_mode` fix described in the status block above.
 
 **S1 (surface) — LANDED 2026-08-17, in a different place than written.** Not `sec_storage()`
 in `suite.sh` and not an Airlock page: a separate application, for the reasons at the top.
 The polkit question was settled here as promised, and the answer was no polkit.
 
-**S2 (restore path) — HALF LANDED 2026-08-17, and the half that counts is the missing one.**
-The `restic mount` wrapper exists as `disk-manager browse`: it mounts the repository
-read-only, opens it in Dolphin, and unmounts on Ctrl+C. **No file has been restored through
-it.** Same rule as the rest of this subsystem, and it is not being bent here: it is not a
-restore path until a restore has succeeded, so S2 is not done. This is the single most
-important thing owed by this plan.
+**S2 (restore path) — DONE 2026-08-22.** The `restic mount` wrapper exists as
+`disk-manager browse`: it mounts the repository read-only, opens it in Dolphin, and unmounts
+on Ctrl+C. Files have now been read back through that mount on both repositories, and 203
+sampled files restored and matched by sha256 against their live originals
+(`2026-08-22_restore-test.md`, evidence in `outputs/2026-08-22/`). The rule was not bent:
+S2 was held open for five days precisely because nothing had been restored through it, and
+when the test finally ran it found that `disk-manager restore` could not restore 960 files
+at all. Holding the phase open is what caught that.
 
 **S3 (retire Backrest) — LANDED 2026-08-17 (commit 1214768), OUT OF ORDER.** The module is
 deleted rather than toggled off, along with its host toggle and the `restic/password` and
