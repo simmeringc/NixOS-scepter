@@ -401,28 +401,113 @@ Item {
 
   // ---------- name helpers ----------
 
-  // "desk:2" -> anchor of workspace "2"; "desk:2·3" -> lane of workspace "2"; else null.
-  function anchorLabel(name) {
-    if (!name.startsWith(anchorPrefix) || name.indexOf(laneSep) !== -1)
+  // The desk-name codec. One namespace, four shapes:
+  //   desk:2            anchor, primary set
+  //   desk:2·3          lane 3 of primary workspace 2
+  //   desk:2@DP-2       anchor, workspace 2 of the DP-2 display's own set
+  //   desk:2@DP-2~1·3   the same lane RETIRED to recovery generation 1
+  // parseDesk returns {label, key, gen, k} or null: key "" = the primary set, gen
+  // null = live (non-null marks a retired recovery set), k null = anchor. User names
+  // can never collide with the namespace: both rename doors refuse any name starting
+  // with the desk: prefix, so everything after it is ours to parse. Connector names
+  // contain none of the three separators.
+  function parseDesk(name) {
+    if (!name || !name.startsWith(anchorPrefix))
       return null;
-    return name.slice(anchorPrefix.length);
+    const body = name.slice(anchorPrefix.length);
+    const sep = body.indexOf(laneSep);
+    const head = sep === -1 ? body : body.slice(0, sep);
+    const k = sep === -1 ? null : body.slice(sep + 1);
+    const at = head.indexOf("@");
+    var key = "";
+    var gen = null;
+    if (at !== -1) {
+      const keyPart = head.slice(at + 1);
+      const tilde = keyPart.indexOf("~");
+      key = tilde === -1 ? keyPart : keyPart.slice(0, tilde);
+      if (tilde !== -1)
+        gen = keyPart.slice(tilde + 1);
+    }
+    return {
+      "label": at === -1 ? head : head.slice(0, at),
+      "key": key,
+      "gen": gen,
+      "k": k
+    };
+  }
+
+  function composeDesk(label, key, gen, k) {
+    var head = label;
+    if (key !== undefined && key !== "")
+      head += "@" + key + (gen !== undefined && gen !== null ? "~" + gen : "");
+    return anchorPrefix + head + (k === undefined || k === null ? "" : laneSep + k);
+  }
+
+  // The IPC/settings addressing form: "2" for the primary set, "2@DP-2" otherwise.
+  function qualLabel(label, key) {
+    return (key === undefined || key === "") ? label : label + "@" + key;
+  }
+
+  function parseQual(str) {
+    const at = (str || "").indexOf("@");
+    return at === -1 ? {
+      "label": str || "",
+      "key": ""
+    } : {
+      "label": str.slice(0, at),
+      "key": str.slice(at + 1)
+    };
+  }
+
+  // Namespace-wide predicates, for guards that mean "is this plugin plumbing at all"
+  // — every set and retired generation included. The label-returning helpers below
+  // stay deliberately primary-only, so a primary path that was never audited for
+  // sets ignores other sets' plumbing instead of misreading a composite label from it.
+  function isDeskName(name) {
+    return parseDesk(name) !== null;
+  }
+
+  function isDeskAnchor(name) {
+    const d = parseDesk(name);
+    return d !== null && d.k === null;
+  }
+
+  function isDeskLane(name) {
+    const d = parseDesk(name);
+    return d !== null && d.k !== null;
+  }
+
+  // "desk:2" -> anchor of PRIMARY workspace "2"; "desk:2·3" -> lane of primary "2";
+  // any other set's name, or a retired one, -> null, like any foreign name.
+  function anchorLabel(name) {
+    const d = parseDesk(name);
+    return (d !== null && d.k === null && d.key === "" && d.gen === null) ? d.label : null;
   }
 
   function laneLabel(name) {
-    if (!name.startsWith(anchorPrefix))
-      return null;
-    const sep = name.indexOf(laneSep);
-    return sep === -1 ? null : name.slice(anchorPrefix.length, sep);
+    const d = parseDesk(name);
+    return (d !== null && d.k !== null && d.key === "" && d.gen === null) ? d.label : null;
   }
 
-  // What a lane pill in the stock Lane widget should show as its name. The desk:*
-  // shapes are this plugin's plumbing, never something the user typed, so they map to
-  // "" and the pill falls back to its bare index; anything else is a user name. Read by
-  // the patched WorkspacePill (noctalia-lane-rename/).
+  // Set-scoped twins: the label only when the name belongs to set `key` and is live.
+  function anchorLabelIn(name, key) {
+    const d = parseDesk(name);
+    return (d !== null && d.k === null && d.key === key && d.gen === null) ? d.label : null;
+  }
+
+  function laneLabelIn(name, key) {
+    const d = parseDesk(name);
+    return (d !== null && d.k !== null && d.key === key && d.gen === null) ? d.label : null;
+  }
+
+  // What a lane pill in the stock Lane widget should show as its name. Every desk:*
+  // shape (any set, retired included) is this plugin's plumbing, never something the
+  // user typed, so they map to "" and the pill falls back to its bare index; anything
+  // else is a user name. Read by the patched WorkspacePill (noctalia-lane-rename/).
   function laneDisplayName(wsName) {
     if (!wsName)
       return "";
-    if (anchorLabel(wsName) !== null || laneLabel(wsName) !== null)
+    if (isDeskName(wsName))
       return "";
     return wsName;
   }
@@ -433,27 +518,30 @@ Item {
   // Collision-proof lane naming: derive the next number from the names that actually
   // exist (both outputs plus in-flight allocations), so nothing depends on persisted
   // counters and a settings loss can never mint a duplicate (niri rejects duplicates).
-  function freshLaneName(m, label) {
+  // The key argument scopes the mint to one set; omitted = primary. Retired lanes
+  // never collide with live mints — the ~gen is part of the name.
+  function freshLaneName(m, label, key) {
+    const kk = key === undefined ? "" : key;
     var maxK = 0;
     // Every output, not just real+park: a lane of this label stranded elsewhere
     // still owns its k, and minting that k again makes niri reject the rename
     // mid-batch with the rest of the chain still running.
     const scan = m.all;
     for (var i = 0; i < scan.length; i++) {
-      if (laneLabel(scan[i].name) === label) {
-        const k = parseInt(scan[i].name.slice(scan[i].name.indexOf(laneSep) + 1), 10);
+      if (laneLabelIn(scan[i].name, kk) === label) {
+        const k = parseInt(parseDesk(scan[i].name).k, 10);
         if (!isNaN(k) && k > maxK)
           maxK = k;
       }
     }
     for (var p = 0; p < pendingNames.length; p++) {
-      if (laneLabel(pendingNames[p]) === label) {
-        const kp = parseInt(pendingNames[p].slice(pendingNames[p].indexOf(laneSep) + 1), 10);
+      if (laneLabelIn(pendingNames[p], kk) === label) {
+        const kp = parseInt(parseDesk(pendingNames[p]).k, 10);
         if (!isNaN(kp) && kp > maxK)
           maxK = kp;
       }
     }
-    const name = anchorPrefix + label + laneSep + (maxK + 1);
+    const name = composeDesk(label, kk, null, maxK + 1);
     pendingNames.push(name);
     return name;
   }
@@ -654,7 +742,7 @@ Item {
       return;
     const scan = m.real.concat(m.park);
     for (var i = 0; i < scan.length; i++) {
-      if (anchorLabel(scan[i].name) !== null || laneLabel(scan[i].name) !== null) {
+      if (isDeskName(scan[i].name)) {
         sessionChecked = true;
         return;
       }
@@ -718,14 +806,14 @@ Item {
         const nm = lanes[k];
         // An anchor name recorded as a lane would mint a second workspace; a blank one
         // cannot be referenced at all.
-        if (nm === "" || anchorLabel(nm) !== null || Object.prototype.hasOwnProperty.call(taken, nm))
+        if (nm === "" || isDeskAnchor(nm) || Object.prototype.hasOwnProperty.call(taken, nm))
           continue;
         taken[nm] = true;
         cmds.push(["set-workspace-name", nm, "--workspace", String(idx++)]);
         laneCount++;
         // Only lanes WE name are ever culled for being empty, so only those need the
         // exemption. A lane the user named ("thunderbird") already survives empty.
-        if (laneLabel(nm) !== null)
+        if (isDeskLane(nm))
           marks[nm] = true;
         if (label === active)
           activeLanes.push(nm);
@@ -1133,7 +1221,7 @@ Item {
               delete pendingLostWs[pid];
               continue;
             }
-            if (pws.name !== "" && (anchorLabel(pws.name) !== null || laneLabel(pws.name) !== null || Object.prototype.hasOwnProperty.call(fmA, pws.name))) {
+            if (pws.name !== "" && (isDeskName(pws.name) || Object.prototype.hasOwnProperty.call(fmA, pws.name))) {
               delete pendingLostWs[pid];
               continue;
             }
@@ -1177,7 +1265,7 @@ Item {
         for (var i = 0; i < m.real.length; i++) {
           const ws = m.real[i];
           const lbl = laneLabel(ws.name);
-          if (anchorLabel(ws.name) !== null || (lbl !== null && lbl !== active) || (foreign[ws.name] !== undefined && foreign[ws.name] !== active && ws.name !== ""))
+          if (isDeskAnchor(ws.name) || (lbl !== null && lbl !== active) || (foreign[ws.name] !== undefined && foreign[ws.name] !== active && ws.name !== ""))
             fixes.push(["move-workspace-to-monitor", "--reference", ws.name, parkOutput]);
         }
 
@@ -1202,7 +1290,7 @@ Item {
           const xw = m.all[xo];
           if (xw.output === m.realName || xw.output === parkOutput || xw.name === "")
             continue;
-          if (anchorLabel(xw.name) !== null)
+          if (isDeskAnchor(xw.name))
             fixes.push(["move-workspace-to-monitor", "--reference", xw.name, parkOutput]);
           else if (laneLabel(xw.name) !== null)
             fixes.push(["move-workspace-to-monitor", "--reference", xw.name, laneLabel(xw.name) === active ? m.realName : parkOutput]);
@@ -1279,7 +1367,7 @@ Item {
                 // Any name it carries, plugin-assigned or one you typed: you closed the
                 // lane, so the name goes with it. Anchors are never on the real strip,
                 // but the guard costs nothing and says so.
-                if (tgt.name !== "" && anchorLabel(tgt.name) === null)
+                if (tgt.name !== "" && !isDeskAnchor(tgt.name))
                   fixes.push(["unset-workspace-name", tgt.name]);
               }
             }
@@ -1344,7 +1432,7 @@ Item {
         if (fixes.length === 0) {
           var order = [];
           for (var d = 0; d < m.real.length; d++) {
-            if (m.real[d].name !== "" && anchorLabel(m.real[d].name) === null)
+            if (m.real[d].name !== "" && !isDeskAnchor(m.real[d].name))
               order.push(m.real[d].name);
           }
           var lo = cfg().laneOrder || ({});
@@ -1377,7 +1465,7 @@ Item {
       const lfG = cfg().lostFrom || ({});
       for (var g = 0; g < m.real.length; g++) {
         const wsg = m.real[g];
-        if (wsg.name !== "" && anchorLabel(wsg.name) === null && laneLabel(wsg.name) === null && fm[wsg.name] === undefined && !wsg.name.startsWith(lostPrefix) && !Object.prototype.hasOwnProperty.call(lfG, wsg.name)) {
+        if (wsg.name !== "" && !isDeskName(wsg.name) && fm[wsg.name] === undefined && !wsg.name.startsWith(lostPrefix) && !Object.prototype.hasOwnProperty.call(lfG, wsg.name)) {
           fm[wsg.name] = active;
           dirty = true;
         }
@@ -1415,7 +1503,7 @@ Item {
       var urgent = false;
       if (label === active && m.parkExists) {
         for (var c = 0; c < m.real.length; c++) {
-          if (!isSpare(m.real, m.real[c]) && anchorLabel(m.real[c].name) === null)
+          if (!isSpare(m.real, m.real[c]) && !isDeskAnchor(m.real[c].name))
             count++;
           urgent = urgent || m.real[c].isUrgent;
         }
@@ -1645,7 +1733,7 @@ Item {
     var curLanes = [];
     for (var c = 0; c < m.real.length; c++) {
       var lane = m.real[c];
-      if (isSpare(m.real, lane) || anchorLabel(lane.name) !== null)
+      if (isSpare(m.real, lane) || isDeskAnchor(lane.name))
         continue;
       if (lane.name === "") {
         if (!lane.isOccupied)
@@ -1756,7 +1844,7 @@ Item {
     var wsIds = [];
     if (isActiveDesk) {
       for (var r = 0; r < m.real.length; r++) {
-        if (!isSpare(m.real, m.real[r]) && anchorLabel(m.real[r].name) === null)
+        if (!isSpare(m.real, m.real[r]) && !isDeskAnchor(m.real[r].name))
           wsIds.push(m.real[r].id);
       }
     } else {
@@ -2995,7 +3083,7 @@ Item {
     var curLanes = [];
     for (var c = 0; c < m.real.length; c++) {
       var lane = m.real[c];
-      if (isSpare(m.real, lane) || anchorLabel(lane.name) !== null)
+      if (isSpare(m.real, lane) || isDeskAnchor(lane.name))
         continue;
       if (lane.name === "") {
         if (!lane.isOccupied)
@@ -3160,7 +3248,7 @@ Item {
         editLabel = "";
         editSource = "lane";
         // Prefill only a USER name; the desk:* plumbing shapes are not for editing.
-        barEditText = (laneLabel(laneEditWsName) === null && anchorLabel(laneEditWsName) === null) ? laneEditWsName : "";
+        barEditText = !isDeskName(laneEditWsName) ? laneEditWsName : "";
         editOpen = true;
         return;
       }
@@ -3257,15 +3345,16 @@ Item {
   }
 
   // A lane name under an old-label -> new-label map: "desk:3" -> "desk:2",
-  // "desk:3·1" -> "desk:2·1", anything else (foreign names) unchanged.
-  function mapWsName(map, name) {
-    const a = anchorLabel(name);
-    if (a !== null && map[a] !== undefined)
-      return anchorPrefix + map[a];
-    const l = laneLabel(name);
-    if (l !== null && map[l] !== undefined)
-      return anchorPrefix + map[l] + name.slice(name.indexOf(laneSep));
-    return name;
+  // "desk:3·1" -> "desk:2·1", anything else (foreign names, other sets' names when a
+  // key scopes the map) unchanged. Omitted key = primary.
+  function mapWsName(map, name, key) {
+    const kk = key === undefined ? "" : key;
+    const d = parseDesk(name);
+    if (d === null || d.key !== kk || d.gen !== null)
+      return name;
+    if (map[d.label] === undefined)
+      return name;
+    return composeDesk(map[d.label], kk, null, d.k);
   }
 
   // The rename chain for an ordered old-label -> new-label step list: each step
@@ -3276,16 +3365,17 @@ Item {
   // and a chain that misses it collides on the freed name — the rest of the chain
   // still runs, the temp lingers past its tombstone, and inferredLabels resurrects
   // it as a phantom workspace.
-  function relabelCmds(steps, scan) {
+  function relabelCmds(steps, scan, key) {
+    const kk = key === undefined ? "" : key;
     var cmds = [];
     var names = scan.map(w => w.name);
     for (var s = 0; s < steps.length; s++) {
       const from = steps[s].from;
       const to = steps[s].to;
-      cmds.push(["set-workspace-name", anchorPrefix + to, "--workspace", anchorPrefix + from]);
+      cmds.push(["set-workspace-name", composeDesk(to, kk, null, null), "--workspace", composeDesk(from, kk, null, null)]);
       for (var i = 0; i < names.length; i++) {
-        if (laneLabel(names[i]) === from) {
-          const nn = anchorPrefix + to + names[i].slice(names[i].indexOf(laneSep));
+        if (laneLabelIn(names[i], kk) === from) {
+          const nn = composeDesk(to, kk, null, parseDesk(names[i]).k);
           cmds.push(["set-workspace-name", nn, "--workspace", names[i]]);
           names[i] = nn;
         }
@@ -3619,7 +3709,7 @@ Item {
       var stripCount = 0;
       for (var i = 0; i < m.real.length; i++) {
         const ws = m.real[i];
-        if (isSpare(m.real, ws) || anchorLabel(ws.name) !== null)
+        if (isSpare(m.real, ws) || isDeskAnchor(ws.name))
           continue;
         if (ws.name === "") {
           // An occupied unnamed lane has no name to reference; the reconciler
@@ -3662,7 +3752,7 @@ Item {
       var current = [];
       for (var j = 0; j < m.all.length; j++) {
         const wj = m.all[j];
-        if (wj.name === "" || anchorLabel(wj.name) !== null)
+        if (wj.name === "" || isDeskAnchor(wj.name))
           continue;
         if (laneLabel(wj.name) === desktopLabel || (Object.prototype.hasOwnProperty.call(foreign, wj.name) && foreign[wj.name] === desktopLabel))
           current.push(wj.name);
@@ -3691,7 +3781,7 @@ Item {
     wsName = ipcText(wsName);
     if (wsName === "")
       return "refused: the lane has no name yet";
-    if (anchorLabel(wsName) !== null)
+    if (isDeskAnchor(wsName))
       return "refused: that is a workspace anchor";
     const m = readModel();
     const labels = allLabels(m);
@@ -3720,7 +3810,7 @@ Item {
     var targetLanes = 0;
     for (var tc = 0; tc < m.all.length; tc++) {
       const tn = m.all[tc].name;
-      if (tn === "" || anchorLabel(tn) !== null || m.all[tc].id === ws.id)
+      if (tn === "" || isDeskAnchor(tn) || m.all[tc].id === ws.id)
         continue;
       if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreign, tn) && foreign[tn] === targetLabel))
         targetLanes++;
@@ -3741,7 +3831,7 @@ Item {
       var stepped = false;
       for (var s2 = 0; s2 < m.real.length; s2++) {
         const cand = m.real[s2];
-        if (cand.id !== ws.id && cand.name !== "" && anchorLabel(cand.name) === null) {
+        if (cand.id !== ws.id && cand.name !== "" && !isDeskAnchor(cand.name)) {
           cmds.push(["focus-workspace", cand.name]);
           stepped = true;
           break;
@@ -3765,7 +3855,7 @@ Item {
     if (wantOutput === m.realName) {
       var count = 0;
       for (var t2 = 0; t2 < m.real.length; t2++) {
-        if (!isSpare(m.real, m.real[t2]) && anchorLabel(m.real[t2].name) === null && m.real[t2].id !== ws.id)
+        if (!isSpare(m.real, m.real[t2]) && !isDeskAnchor(m.real[t2].name) && m.real[t2].id !== ws.id)
           count++;
       }
       const arrive = (!isNaN(pos) && pos >= 1 && pos <= count + 1) ? pos : count + 1;
@@ -3861,7 +3951,7 @@ Item {
       }
       if (found === null)
         return "refused: no such lane: " + refStr;
-      if (anchorLabel(found.name) !== null)
+      if (isDeskAnchor(found.name))
         return "refused: that is a workspace anchor";
       wss.push(found);
     }
@@ -3876,7 +3966,7 @@ Item {
     var targetLanes = 0;
     for (var tc = 0; tc < m.all.length; tc++) {
       const tn = m.all[tc].name;
-      if (tn === "" || anchorLabel(tn) !== null || wss.some(w => w.id === m.all[tc].id))
+      if (tn === "" || isDeskAnchor(tn) || wss.some(w => w.id === m.all[tc].id))
         continue;
       if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreignC, tn) && foreignC[tn] === targetLabel))
         targetLanes++;
@@ -3908,7 +3998,7 @@ Item {
     var arriveBase = 0;
     if (wantOutput === m.realName) {
       for (var t2 = 0; t2 < m.real.length; t2++) {
-        if (!isSpare(m.real, m.real[t2]) && anchorLabel(m.real[t2].name) === null && !wss.some(w => w.id === m.real[t2].id))
+        if (!isSpare(m.real, m.real[t2]) && !isDeskAnchor(m.real[t2].name) && !wss.some(w => w.id === m.real[t2].id))
           arriveBase++;
       }
     }
@@ -4163,7 +4253,7 @@ Item {
       }
       if (dest === null) {
         for (var b2 = 0; b2 < m.real.length; b2++) {
-          if (!isSpare(m.real, m.real[b2]) && anchorLabel(m.real[b2].name) === null && m.real[b2].name !== "") {
+          if (!isSpare(m.real, m.real[b2]) && !isDeskAnchor(m.real[b2].name) && m.real[b2].name !== "") {
             dest = m.real[b2].name;
             break;
           }
@@ -4294,7 +4384,7 @@ Item {
       const ln = ipcText(String(refStr || ""));
       if (ln === "")
         return "refused: the workspace has no name yet";
-      if (anchorLabel(ln) !== null)
+      if (isDeskAnchor(ln))
         return "refused: that is a workspace anchor";
       for (var si = 0; si < m.all.length; si++) {
         if (m.all[si].name === ln)
@@ -4393,7 +4483,7 @@ Item {
     const name = ipcText(String(nameStr || ""));
     if (name === "")
       return "refused: the workspace has no name yet";
-    if (anchorLabel(name) !== null)
+    if (isDeskAnchor(name))
       return "refused: that is a workspace anchor";
     const m = readModel();
     var ws = null;
@@ -4420,7 +4510,7 @@ Item {
         var stepped = false;
         for (var s2 = 0; s2 < m.real.length; s2++) {
           const cand = m.real[s2];
-          if (cand.id !== ws.id && cand.name !== "" && anchorLabel(cand.name) === null) {
+          if (cand.id !== ws.id && cand.name !== "" && !isDeskAnchor(cand.name)) {
             cmds2.push(["focus-workspace", cand.name]);
             stepped = true;
             break;
