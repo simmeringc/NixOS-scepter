@@ -286,12 +286,14 @@
         # hidden-desktop windows into the static menus. See desktop/niri/switcher-cycle/.
         my.desktop.niri.switcherCycle.enable = true;
 
-        # Stop drawing the empty workspace niri always keeps at the bottom of the strip,
-        # in both the overview and the bar pills, until it is the lane you are standing
-        # on. New lanes become deliberate: Hyper+N goes there, and going there is what
-        # makes it a lane. Patches niri and noctalia-shell.
+        # The spare lane is DRAWN again (2026-08-23): hiding it made the below-the-last
+        # "next lane" slot invisible, which on a fresh empty workspace is the ONLY lane
+        # (Hyper+N and going down both landed on a slot nothing showed, reading as
+        # "cannot add lanes at all") and leaving the spare reaped it with a visible
+        # lag (the patch's own documented rough edge). The visible slot IS the
+        # new-lane affordance. Machinery kept; flip back on to re-hide.
         # See desktop/niri/hide-spare-lane/.
-        my.desktop.niri.hideSpareLane.enable = true;
+        my.desktop.niri.hideSpareLane.enable = false;
 
         # Every live MPRIS player as a controllable row in the media panel (patches
         # noctalia-shell) - pause one thing and resume another without blind-switching
