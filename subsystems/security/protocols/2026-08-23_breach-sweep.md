@@ -1,0 +1,186 @@
+# 2026-08-23_breach-sweep.md: the am-I-compromised sweep
+
+_Snapshot: 2026-08-23. Status: **PROTOCOL, first executed 2026-08-23** (record:
+`subsystems/security/outputs/2026-08-23/`). A repeatable, read-only interrogation of the
+running system: every layer a compromise would have to touch, checked in about twenty
+minutes, no root required. Subject: the whole machine; owns no module._
+
+## What it answers, and what it cannot
+
+The question "am I breached?" has no provable no. What this sweep delivers instead is the
+strongest available bound: the OS bit-for-bit matches what NixOS built, nothing has planted
+itself anywhere code starts, every process traces to a binary you chose, and every network
+conversation maps to a program you know. After a clean run, being compromised anyway
+requires one of exactly three things: a package malicious at its upstream source doing
+nothing observable (a perfect sleeper), a memory-only implant (dies at reboot), or an
+attacker who defeats the kernel's own reporting while leaving zero artifacts. That residue
+exists on every computer; this machine is one of the few where it can be enumerated.
+
+Run it after installing something untrusted, after any event that smells wrong, or
+whenever the question starts asking itself.
+
+## Conventions
+
+- Each stage's output goes to `subsystems/security/outputs/<date>/NN-<stage>.txt`, one
+  dated directory per run. Only `SUMMARY.md` is committed; the outputs `.gitignore`
+  enforces that, so raw dumps (which carry paths and IPs) never reach the public repo.
+- The interactive `grep` is ugrep: scripted stages say `command grep`.
+- The harness shell sets `NO_BARE_GLOB_QUAL`: no `(N)` glob qualifiers. Loops guard with
+  `2>/dev/null || continue` instead.
+- Nothing below needs root. The escalations at the end do, and are optional.
+
+## Stage 0: supply-chain anchors
+
+The trust boundary itself: one substituter, one signing key, a read-only store.
+
+```sh
+command grep -E 'trusted-public-keys|^substituters' /etc/nix/nix.conf
+findmnt /nix/store -o TARGET,OPTIONS        # expect ro,nosuid,nodev
+systemctl list-timers --all | command grep nix-store-verify
+```
+
+Clean: exactly `cache.nixos.org` with its one key, store mounted `ro`, weekly verify
+timer live.
+
+## Stage 1: store integrity
+
+Re-hash every installed file against the hash recorded at build. This is the check no
+conventional distro or Mac can run at all. Minutes of hashing; background it.
+
+```sh
+nix store verify --all --no-trust; echo "exit=$?"
+```
+
+Clean: exit 0 and no `was modified!` lines. The weekly `nix-store-verify` timer is the
+standing version of this stage; run it fresh when the question is live.
+
+## Stage 2: persistence points
+
+A breach that survives reboot must land where code starts.
+
+```sh
+command cat ~/.ssh/authorized_keys 2>/dev/null            # expect absent or known keys
+find ~/.config/systemd/user -maxdepth 1 -type f 2>/dev/null   # expect nothing (all store symlinks)
+ls ~/.config/autostart 2>/dev/null                        # expect absent
+for f in .zshrc .zshenv .zprofile .profile .bashrc; do
+  p="$HOME/$f"; [ -e "$p" ] && printf '%s -> %s\n' "$f" "$(readlink "$p" || echo PLAIN-FILE)"
+done                                                      # every one a /nix/store symlink
+ls ~/.local/bin ~/bin 2>/dev/null                         # only things you put there
+find /etc/systemd/system -not -lname '/nix/store/*' -not -type d   # expect only the dir itself
+ls /run/wrappers/bin                                      # the declared setuid set, nothing extra
+```
+
+## Stage 3: process origins
+
+Every readable process traced to the binary it runs.
+
+```sh
+for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue
+  case "$e" in /nix/store/*) ;; *) echo "${p#/proc/}  $e";; esac; done   # expect Steam only
+for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue
+  case "$e" in *deleted*) echo "${p#/proc/}  $e";; esac; done            # expect nothing
+for p in /proc/[0-9]*; do c=$(readlink "$p/cwd" 2>/dev/null) || continue
+  case "$c" in /tmp/*|/dev/shm/*) echo "${p#/proc/}  $c";; esac; done    # expect nothing (bar agent scratchpads)
+ps -eo user:16,comm --no-headers | command grep -v '^simmeringc' | sort | uniq -c | sort -rn
+```
+
+Clean: the only non-store binaries are Valve's self-updating Steam runtime, and every
+other-user process is a daemon this repo declares.
+
+## Stage 4: hook points
+
+Where a rootkit or a launcher hijack would sit.
+
+```sh
+ls /etc/ld.so.preload 2>&1                                # expect absent
+find /tmp /var/tmp /dev/shm -xdev -type f -perm -u+x 2>/dev/null | head   # Firefox shm + Steam IPC only
+ls ~/.local/share/applications 2>/dev/null                # only entries you can name
+ls ~/.local/share/dbus-1/services 2>/dev/null             # store symlinks only
+ls ~/.config/environment.d 2>/dev/null                    # store symlinks only
+systemctl --user show-environment | command grep -iE 'preload|^LD_'   # expect nothing
+command awk -F: '$3==0 || $7 ~ /(ba|z)?sh$/ {print $1, $3, $7}' /etc/passwd   # root, postgres, you
+systemctl --user start dotfile-drift-check; sleep 2
+systemctl --user show dotfile-drift-check -p Result       # expect success
+```
+
+## Stage 5: kernel and sniffers
+
+```sh
+command cat /proc/sys/kernel/tainted     # decode below; 4608 is this box's baseline
+ss -f link -np | command tail -n +2      # packet sockets; expect one ARP-only (ethertype 2054)
+```
+
+## Stage 6: scheduled code
+
+Every timer and running service must map by name to a module in this repo. Anything you
+cannot map is the finding.
+
+```sh
+systemctl list-timers --all --no-pager
+systemctl --user list-timers --all --no-pager
+systemctl list-units --type=service --state=running --no-pager --plain
+```
+
+## Stage 7: network surface
+
+```sh
+ss -tupn state established               # every peer attributed to a process you know
+ss -tlnp | sort                          # the full set of listening doors
+tailscale status                         # only your own nodes
+command grep -rn 'allowedTCPPorts\|allowedUDPPorts\|trustedInterfaces' ~/nixos/modules/features/
+```
+
+Read bound against reachable: the firewall is default-deny, so a `0.0.0.0` listener is
+only exposed if a module opened its port. Root-owned listeners show no process name
+without sudo; name them with the escalation below before calling them findings.
+
+## Stage 8: browser extensions
+
+Firefox's profile lives under `~/.config/mozilla/firefox/` on this box
+(`MOZ_LEGACY_PROFILES` relocation), not `~/.mozilla`.
+
+```sh
+python3 -c "
+import json,glob
+for f in glob.glob('$HOME/.config/mozilla/firefox/*/extensions.json'):
+    for a in json.load(open(f)).get('addons',[]):
+        if a.get('type')=='extension' and a.get('location') not in ('app-system-defaults','app-builtin','app-system-addons'):
+            print('ACTIVE' if a.get('active') else 'off', (a.get('defaultLocale') or {}).get('name'), a.get('location'))"
+find ~/.config/google-chrome -maxdepth 5 -path '*Extensions*' -name manifest.json 2>/dev/null
+```
+
+Clean: the list is short and every entry is a deliberate install.
+
+## The benign baseline on this box
+
+Findings a run WILL produce that are already explained. Re-derive them only if their
+shape changes.
+
+| Observation | Explanation |
+|---|---|
+| Steam binaries outside the store | Valve's runtime self-updates into `~/.local/share/Steam` by design; games run in its pressure-vessel container |
+| Kernel taint `4608` | out-of-tree NVIDIA open module (4096) plus one logged driver WARN (512); no proprietary bit |
+| One ARP packet socket | NetworkManager's IPv4 address-conflict detection |
+| `/dev/shm/u1000-Shm_*`, `ValveIPCSharedObj` | Firefox and Steam shared-memory IPC, own uid |
+| `postgres` has a login shell | NixOS standard, needed for `sudo -u postgres` |
+| Immich/Sunshine/Steam bound on `0.0.0.0` | `openFirewall = false`; unreachable, LAN sees only syncthing 22000 and the tailnet |
+
+## Escalations (root, optional)
+
+```sh
+sudo ss -tlnp 'sport = :PORT'      # name a root-owned listener
+sudo journalctl -u opensnitchd     # outbound history (log-only mode records everything)
+sudo journalctl -p warning -b      # kernel/system warnings this boot
+```
+
+## Limits
+
+Stated once so the sweep is never oversold. It proves integrity of what is on disk and
+absence at every checked point, at the moment of the run. It cannot see inside TLS (bound
+the bytes instead, as the TMOG analysis did), cannot detect a source-level compromise
+upstream of the build (the 2024 xz backdoor reached nixpkgs before being caught), and
+says nothing about the future. Memory-only implants are cleared by the reboot the sweep
+should follow when suspicion is real. The standing mitigations for what it cannot see are
+the Airlock quarantine, the weekly store verify, and the app-sandboxing plan
+(`subsystems/security/plans/2026-08-16_app-sandboxing-plan.md`), which bounds what a
+compromised application could reach in the first place.
