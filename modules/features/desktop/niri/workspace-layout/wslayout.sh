@@ -1561,7 +1561,33 @@ cmd_desktop() {
       [ $# -eq 2 ] || die "usage: wslayout desktop move <from> <to>"
       ipc_verb moveDesktop "$1" "$2"
       ;;
-    *) die "desktop takes: move <from> <to>" ;;
+    new)
+      shift
+      case "${1:-}" in
+        "") ipc_verb createDesktop "" "" ;;
+        --for-window)
+          shift
+          [ $# -eq 1 ] || die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]"
+          ipc_verb createDesktop window "$1"
+          ;;
+        --with-workspace)
+          shift
+          [ $# -eq 1 ] || die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]"
+          ipc_verb createDesktop lane "$(uri_arg "$1")"
+          ;;
+        *) die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]" ;;
+      esac
+      ;;
+    close)
+      shift
+      [ $# -eq 1 ] || die "usage: wslayout desktop close <position>"
+      # The gesture-grade cascade (asks windows to close, removes when empty); it
+      # answers nothing, and the map is the progress display.
+      command -v noctalia-shell >/dev/null 2>&1 || die "noctalia-shell not on PATH (is this a Noctalia session?)"
+      noctalia-shell ipc call plugin:sc-niri-desktops closeDesktop "$1" >/dev/null 2>&1 || true
+      echo "asked"
+      ;;
+    *) die "desktop takes: move <from> <to> | new [...] | close <position>" ;;
   esac
 }
 
@@ -1595,7 +1621,12 @@ cmd_lane() {
       ojson=$(printf '%s\n' "$@" | jq -R . | jq -sc .)
       ipc_verb reorderLanes "$odesk" "$(uri_arg "$ojson")"
       ;;
-    *) die "lane takes: move <workspace-name> <desktop> [--position N] | order <desktop> <name>..." ;;
+    close)
+      shift
+      [ $# -eq 1 ] || die "usage: wslayout lane close <workspace-name>"
+      ipc_verb closeWorkspace "$(uri_arg "$1")"
+      ;;
+    *) die "lane takes: move <workspace-name> <desktop> [--position N] | order <desktop> <name>... | close <name>" ;;
   esac
 }
 
@@ -1694,9 +1725,14 @@ wslayout - observe and replay niri workspace layouts
   wslayout delete <name>              remove a saved layout
 
   wslayout desktop move <from> <to>   reorder a desktop; labels renumber to match
+  wslayout desktop new                create a desktop in the background
+              [--for-window <id>]       ...seeded with a window
+              [--with-workspace <name>] ...adopting a workspace
+  wslayout desktop close <position>   ask its windows to close; removes when empty
   wslayout lane move <name> <desktop> move a workspace to another desktop
                      [--position N]
   wslayout lane order <desktop> <name>...  set a desktop's workspace order
+  wslayout lane close <name>          close its windows; on an empty one, remove it
   wslayout window send <id> <desktop> send a window to a desktop
   wslayout window newlane <id>        send a window to a fresh workspace here
 
