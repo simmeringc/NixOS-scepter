@@ -2164,6 +2164,18 @@ Item {
                          "wins": []
                        });
     }
+    // Workspaces on OTHER real outputs (the TV): niri workspaces are per-output,
+    // so these belong to no desktop. Each such output becomes its own page after
+    // the desktop pages, and its windows walk - without this they were simply
+    // unreachable from the switcher. Park and stream stay ignored.
+    for (var o = 0; o < m.all.length; o++) {
+      const ows = m.all[o];
+      if (ows.output === m.realName || ows.output === parkOutput || ows.output === streamOutput)
+        continue;
+      if (!ows.isOccupied)
+        continue;
+      laneOf[ows.id] = ({ "desk": "out:" + ows.output, "order": ows.idx, "title": laneDisplayName(ows.name), "wins": [] });
+    }
 
     const wins = CompositorService.windows;
     for (var i = 0; i < wins.count; i++) {
@@ -2194,6 +2206,19 @@ Item {
                  });
       desks.push(g);
       byLabel[desktops[d].label] = g;
+    }
+    var outNames = [];
+    const laneKeys = Object.keys(laneOf);
+    for (var k = 0; k < laneKeys.length; k++) {
+      const dd = laneOf[laneKeys[k]].desk;
+      if (dd.startsWith("out:") && outNames.indexOf(dd) === -1)
+        outNames.push(dd);
+    }
+    outNames.sort();
+    for (var on = 0; on < outNames.length; on++) {
+      const og = ({ "label": outNames[on], "title": outNames[on].slice(4), "active": false, "lanes": [] });
+      desks.push(og);
+      byLabel[outNames[on]] = og;
     }
     var stray = ({ "label": "", "title": "elsewhere", "active": false, "lanes": [] });
     const laneIds = Object.keys(laneOf);
@@ -2267,6 +2292,13 @@ Item {
     if (qsWalk.length === 0)
       return;
     qsIndex = (qsIndex + (dir < 0 ? qsWalk.length - 1 : 1)) % qsWalk.length;
+    // Focus follows every step in real time, not just the first hop - stepping
+    // onto a hidden desktop's page switches there live (focusWindowAnywhere
+    // queues through the switching fence). The burst throttle above keeps the
+    // dispatch rate readable under autorepeat.
+    const cur = qsWalk[qsIndex];
+    if (cur !== undefined)
+      focusWindowAnywhere(cur.id);
   }
 
   // Arrow/Tab keys arriving at the grab: same step, with Qt's own isAutoRepeat
@@ -5583,20 +5615,46 @@ Item {
 
       Rectangle {
         anchors.centerIn: parent
-        implicitWidth: qsFlow.width + Style.margin2M * 2
-        implicitHeight: qsFlow.implicitHeight + Style.margin2M * 2
+        implicitWidth: Math.min(qsFlow.width, Math.floor(qsWindow.width * 0.94)) + Style.margin2M * 2
+        implicitHeight: Math.min(qsFlow.implicitHeight, Math.floor(qsWindow.height * 0.88)) + Style.margin2M * 2
         radius: Style.radiusL
         color: Color.mSurface
         border.color: Color.mOutline
         border.width: 1
 
-        Flow {
-          id: qsFlow
-          anchors.top: parent.top
-          anchors.topMargin: Style.margin2M
-          anchors.horizontalCenter: parent.horizontalCenter
-          width: qsWindow.flowW
-          spacing: qsWindow.deskGap
+        // Content larger than the frame scrolls instead of overflowing: the frame
+        // caps against the screen, the Flickable owns the rest, and stepping
+        // reveals the selected card (the keyboard must never walk off-screen).
+        Flickable {
+          id: qsFlick
+          anchors.fill: parent
+          anchors.margins: Style.margin2M
+          contentWidth: qsFlow.width
+          contentHeight: qsFlow.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+
+          function reveal(item) {
+            const p = item.mapToItem(qsFlick.contentItem, 0, 0);
+            const mrg = Style.marginM;
+            if (contentHeight > height) {
+              if (p.y < contentY + mrg)
+                contentY = Math.max(0, p.y - mrg);
+              else if (p.y + item.height > contentY + height - mrg)
+                contentY = Math.min(contentHeight - height, p.y + item.height - height + mrg);
+            }
+            if (contentWidth > width) {
+              if (p.x < contentX + mrg)
+                contentX = Math.max(0, p.x - mrg);
+              else if (p.x + item.width > contentX + width - mrg)
+                contentX = Math.min(contentWidth - width, p.x + item.width - width + mrg);
+            }
+          }
+
+          Flow {
+            id: qsFlow
+            width: qsWindow.flowW
+            spacing: qsWindow.deskGap
 
           Repeater {
             model: root.qsMapDesks
@@ -5690,6 +5748,16 @@ Item {
 
                           readonly property bool selected: root.qsWalk[root.qsIndex] !== undefined && root.qsWalk[root.qsIndex].id === modelData.id
 
+                          onSelectedChanged: {
+                            if (selected)
+                              qsFlick.reveal(qsCard);
+                          }
+
+                          Component.onCompleted: {
+                            if (selected)
+                              Qt.callLater(() => qsFlick.reveal(qsCard));
+                          }
+
                           width: (parent.width - Style.marginS) / 2
                           height: 42
                           radius: Style.radiusM
@@ -5736,6 +5804,7 @@ Item {
                 }
               }
             }
+          }
           }
         }
       }

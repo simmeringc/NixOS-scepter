@@ -264,3 +264,38 @@ steps advancing, a session still alive after 3.5s of idle (the stay-while-held
 requirement), cancel returning focus to the anchor, focus restored after the
 run. Hands-on still pending: release commit, Escape, ghost-typing close, burst
 feel, the wrapped layout at many desktops.
+
+## Revision 2: live follow, scroll, every monitor (2026-08-23)
+
+Second hands-on pass, four asks:
+
+- **Focus follows every step, live.** qsStep dispatches focusWindowAnywhere on
+  each applied step, not just the first hop - stepping onto a hidden desktop's
+  page switches there in real time (the switching fence queues it), and the
+  burst throttle already caps the dispatch rate under autorepeat. Commit is now
+  effectively "stop here"; Escape still rewinds to the anchor. Verified: lane
+  focus moved per step mid-session (DP-3#7 to #8 crossing a lane boundary) and
+  rewound on cancel.
+- **The map scrolls.** The frame caps at ~94% x 88% of the screen; inside it a
+  Flickable owns the overflow in both axes, and every selection change reveals
+  the selected card (mapToItem + clamped contentX/Y), so keyboard steps can
+  never walk off-screen.
+- **Other outputs are pages too.** niri workspaces are per-output, and the
+  switcher previously only walked realName + park - windows on the TV were
+  unreachable. Every other non-park/non-stream output now becomes its own page
+  after the desktop pages ("out:<connector>", titled by connector), its occupied
+  workspaces as lanes. Unexercised live: the TV was disconnected during
+  verification (walk 28/30 windows, the 2 on the stream plug excluded by
+  design); the map already mirrors on every non-park/non-stream screen via its
+  Variants, which covers "fire it on the other monitor and it shows there".
+- **Notifications on every monitor** (noctalia-notifications.nix): monitors =
+  [], Noctalia's "every screen". Applied live with the same jq the login
+  oneshot runs; the module change itself rides the next rebuild (the oneshot's
+  ExecStart is a baked store path). Accepted costs, documented in the module:
+  cards on the invisible parked DP-1 (harmless) and on the streaming plug (a
+  card can appear over a Moonlight session - revisit if it annoys). The old
+  primary-only pin could not be widened to "all real screens" statically
+  because the TV's connector name is not boot-stable.
+
+Still pending hands-on: the TV page (needs the TV connected), release-commit /
+Escape / ghost-typing feel, and the scroll behavior past one screenful.
