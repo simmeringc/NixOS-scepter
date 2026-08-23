@@ -21,10 +21,15 @@ WHAT A PLAYER LOOKS LIKE, measured 2026-08-17 rather than assumed:
     match rule went with it.
 
 Chrome's player carries no app-id at all, so an app-id match can never catch it and the
-title has to do the whole job. That is why a match rule here may omit either half. Chrome
-runs through Xwayland on this host (no ozone flags anywhere in the config), and the empty
-app-id is the X11 window having no WM_CLASS; if Chrome is ever moved to native Wayland,
-re-measure both fields before trusting this.
+title has to do the whole job. That is why a match rule here may omit either half.
+
+The reason for the empty app-id was recorded wrongly here until 2026-08-23: it said Chrome
+ran through Xwayland and the empty app-id was an X11 window with no WM_CLASS. It is not.
+Re-measured with a player open, `xwininfo -root -tree` on the xwayland-satellite display
+lists Steam's windows and no Chrome window at all, so Chrome 151 is a NATIVE WAYLAND client
+here and just sets no app-id on that toplevel. The match is unaffected either way; the story
+is not, because it was the premise behind two wrong diagnoses of the player's resize
+behaviour.
 
 WHY THE RAW SOCKET AND NOT `niri msg`. The workspace has to be named by ID. The CLI
 cannot do it: `impl FromStr for WorkspaceReferenceArg` parses any numeric argument as an
@@ -281,8 +286,13 @@ def resize(niri: Niri, patterns: list[Pattern], sizes: list[tuple[int, int]], st
     than from a counter this process would have to keep, so the ladder cannot drift out of
     sync with a window you resized by hand with the mouse.
 
-    A player is free to refuse. Chrome's comes through Xwayland with its own size hints and
-    will hold a minimum, so treat the ladder as a request rather than a guarantee.
+    A player is free to refuse: a client that holds a minimum size keeps it, so treat the
+    ladder as a request rather than a guarantee. (This used to blame Xwayland size hints.
+    Chrome is a native Wayland client here; see the module docstring.)
+
+    "resized by hand with the mouse" means Mod+right-drag, niri's only pointer resize.
+    Dragging the window's edge does nothing on this machine, for any window: prefer-no-csd
+    in config.kdl stops clients drawing resize handles and niri has no edge drag of its own.
     """
     # An explicit size has to be matched as a whole, not sniffed for an "x": "next"
     # contains one, which silently sent every keypress down this branch. Anything that is

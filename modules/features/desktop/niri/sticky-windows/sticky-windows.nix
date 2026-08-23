@@ -58,8 +58,9 @@
             {
               # Chrome's player, and it is title-only because it has to be: measured
               # on Chrome 151, whose picture-in-picture window reports an EMPTY app-id
-              # (it comes through Xwayland and the X11 window carries no WM_CLASS), so
-              # there is nothing else to match on. A second entry matching Firefox's
+              # (a native Wayland toplevel on which Chrome sets none — NOT an Xwayland
+              # window, as this said until 2026-08-23), so there is nothing else to match
+              # on. See the daemon's docstring. A second entry matching Firefox's
               # player went with the browser on 2026-08-23; see
               # subsystems/browsers/2026-08-23_chrome-only.md.
               title = "^Picture in picture$";
@@ -99,8 +100,11 @@
             so the ladder still behaves after you have dragged the player to some size of
             your own, and it wraps from the largest back to the smallest.
 
-            A player may refuse. Chrome's arrives through Xwayland with its own size hints
-            and holds a minimum, so the ladder is a request rather than a guarantee.
+            A player may refuse: a client can hold a minimum size and niri will not force it
+            below one, so the ladder is a request rather than a guarantee. (The reason
+            recorded here until 2026-08-23 — "Chrome arrives through Xwayland with its own
+            size hints" — was wrong. Chrome 151 is a native Wayland client on this machine;
+            see the window rule in config.kdl.)
           '';
         };
 
@@ -193,11 +197,12 @@
     in
     {
       config = lib.mkMerge [
-        # The size binds are NOT gated on the follow feature, only on the session. Resizing a
-        # player is one IPC call and needs no daemon, while config.kdl's Hyper+P (bigger) and
-        # Mod+Ctrl+Alt+P (smaller) are unconditional; gating the binary too would leave those
-        # binds spawning a name that does not exist the moment stickyWindows.enable goes
-        # false, and niri would only say so in its log.
+        # Installed on any niri session, not gated on the follow feature. Resizing a player is
+        # one IPC call and needs no daemon, so gating the binary on stickyWindows.enable would
+        # only create a name that vanishes. config.kdl bound it to Hyper+P for a while; those
+        # keys were removed on 2026-08-23 (a size ladder on the keyboard is a workaround for
+        # dragging the player), so today this is a command you run by hand. If it is bound
+        # again, keep the bind unconditional and this package unconditional together.
         (lib.mkIf onNiri { home.packages = [ resize ]; })
 
         (lib.mkIf (onNiri && (cfg.enable or false)) {

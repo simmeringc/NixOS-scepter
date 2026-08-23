@@ -404,22 +404,11 @@ binds {
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
 
-    // Picture-in-picture size: up the ladder and back down it, each wrapping at its own
-    // end, so there is nothing to remember and no way to get stuck. Filed
-    // with the window actions rather than the launchers: it resizes a window,
-    // it does not open anything. It resizes the PLAYER wherever it is, without focusing it,
-    // which a plain resize bind could not do: the player is deliberately never the focused
-    // window. The ladder and the match rules live in desktop/niri/sticky-windows/, not here.
-    //
-    // Shrink is Hyper without the Shift rather than a chord of its own, so the pair sits on
-    // one key and stays in the Hyper block with the screenshots and the eyedropper. Both
-    // directions were always in `sticky-windows-resize`; only `next` had a key.
-    //
-    // These work whether or not the follow daemon is enabled: resizing is one IPC call and
-    // needs nothing running, so the module installs this command for any niri session and
-    // these binds cannot end up spawning a name that is not there.
-    Mod+Ctrl+Alt+Shift+P hotkey-overlay-title="PiP: bigger [Hyper+P]" { spawn "sticky-windows-resize" "next"; }
-    Mod+Ctrl+Alt+P       hotkey-overlay-title="PiP: smaller [Hyper+P without Shift]" { spawn "sticky-windows-resize" "prev"; }
+    // No picture-in-picture size keys. There were two (Hyper+P bigger, Mod+Ctrl+Alt+P
+    // smaller, both spawning `sticky-windows-resize`); they were removed on 2026-08-23
+    // because a size ladder on a keyboard is a workaround for dragging the player, and
+    // dragging is what should work. The command itself stays installed by
+    // desktop/niri/sticky-windows/ and still takes `next` / `prev` by hand.
 
     // #"Focus & Move"
 
@@ -742,10 +731,18 @@ window-rule {
 }
 
 // Chrome's picture-in-picture player. The match is title-only, and it HAS to be: measured
-// on Chrome 151, the player window reports an EMPTY app-id (it arrives through Xwayland
-// carrying no WM_CLASS), while the main browser window is "google-chrome". There is
-// nothing else to match on. The title is a fixed string, never the video's name, so it is
-// stable across videos and sites.
+// on Chrome 151, the player window reports an EMPTY app-id, while the main browser window
+// is "google-chrome". There is nothing else to match on. The title is a fixed string, never
+// the video's name, so it is stable across videos and sites.
+//
+// THE EMPTY APP-ID IS NOT AN XWAYLAND ARTEFACT, whatever the first version of this comment
+// said. Re-measured 2026-08-23 with a player open: `xwininfo -root -tree` on the
+// xwayland-satellite display lists Steam's windows and NOT ONE Chrome window, so Chrome 151
+// runs as a native Wayland client here and simply sets no app-id on the player toplevel.
+// It matters because the wrong story predicts the wrong things — it was the premise behind
+// "the resize ladder is a request, Chrome holds X11 size hints" and behind blaming
+// `_NET_WM_MOVERESIZE` for the edge-drag that does not work. Both were wrong; see the
+// border note below for what is actually going on.
 //
 // A second match node covering Firefox's player ("Picture-in-Picture", a different string
 // in both punctuation and case) was dropped with the browser on 2026-08-23. Chrome is the
@@ -769,34 +766,26 @@ window-rule {
 // The title is English. Run Chrome in another language and this rule stops matching, with
 // no error: the player just opens tiled again.
 //
-// THE BORDER IS THE RESIZE TARGET, and it is here because the pointer gets no other hint.
-// Dragging the player's edge to resize it is CHROME's gesture, not niri's: Chrome watches
-// for a press near its own frame and asks the compositor to take over
-// (`_NET_WM_MOVERESIZE` through Xwayland, arriving as the xdg-shell `resize_request` niri
-// honours in handlers/xdg_shell.rs). niri's own resize is the other one, Mod+right-drag on
-// the outer third. So the hover cursor over that zone is Chrome's to set and there is no
-// setting here that changes it — niri only names a cursor once a grab has already begun
-// (input/mod.rs, `edges.cursor_icon()`), and it never does so on hover for any window.
+// NO BORDER HERE, and the reason is worth keeping because it is not about taste. A 4px
+// border was added on 2026-08-23 to mark where the window ends, on the theory that the edge
+// was merely hard to see. It was removed the same day: the edge is not hard to see, it is
+// not draggable at all, and `prefer-no-csd` at the top of this file is why. That flag asks
+// every client to skip its own decorations, Chrome honours it (its binary carries
+// zxdg_decoration_manager_v1), and a client under server-side decorations draws no resize
+// handles and no invisible resize margin. niri's server-side decoration is a border and a
+// focus ring — it has no edge-drag resize of its own for ANY window. So there is nothing
+// under the pointer at the edge to hit, and a border only marks a line that does nothing.
 //
-// What IS ours is where the window visibly ends. Borders are off globally (the layout block
-// declares only a focus ring), so the player was an unframed rectangle of video, and against
-// a bright frame or a bright wallpaper its edge is genuinely invisible: you cannot aim at a
-// drag zone you cannot see. Four logical pixels in the focus-ring's own blue draws that line
-// without inventing a colour. Aim just INSIDE it — the border is niri's own paint, not part
-// of Chrome's surface, so the pointer has to be past it to reach the handle.
-//
-// inactive-color and not active-color: the player is deliberately never focused, so the
-// active colour would never be the one on screen.
+// Resizing by pointer is Mod+right-drag, niri's own gesture: the edge it resizes from is
+// whichever OUTER THIRD of the window the press lands in, not a thin border, and the cursor
+// changes once the drag begins. That is the whole pointer-resize surface this compositor has
+// (input/mod.rs; the other entry point, handlers/xdg_shell.rs `resize_request`, is the one
+// prefer-no-csd stops clients from ever reaching).
 window-rule {
     match title="^Picture in picture$"
     open-floating true
     open-focused false
     default-floating-position x=32 y=32 relative-to="bottom-right"
-    border {
-        on
-        width 4
-        inactive-color "#7fc8ff"
-    }
 }
 
 // Steam's desktop notification toasts. These can never reach Noctalia's notification
