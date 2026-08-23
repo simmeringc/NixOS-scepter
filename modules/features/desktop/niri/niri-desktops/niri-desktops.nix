@@ -82,10 +82,26 @@
         # KeyboardFocus::Overview arm (rationale there: no confusion, and here the
         # layer surface is an invisible 1x1 overlay). Applies at the next
         # switch + niri session restart.
+        #
+        # niri-desktop-slide.patch: workspace switches slide horizontally with the
+        # same spring the vertical lane switch uses. Stock niri renders a desktop
+        # swap (lanes relocated between this monitor and the parking output) as a
+        # hard cut; the patch extends do-screen-transition with slide="left|right"
+        # and output= so switchToIndex can freeze the desktop portion of the frame
+        # and slide it out while the live, already-swapped desktop slides in under
+        # the untouched bar. Direction follows pill order; an unknown output is a
+        # no-op. Its hunks are kept clear of every other niri patch's regions
+        # (verified against hide-spare-lane at fuzz 0 in both orders), so overlay
+        # order does not matter. On a running unpatched niri the extra properties
+        # are ignored (serde tolerates unknown fields) and the action degrades to
+        # the stock 500ms crossfade until relog.
         nixpkgs.overlays = [
           (final: prev: {
             niri = prev.niri.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [ ./niri-overview-ring.patch ];
+              patches = (old.patches or [ ]) ++ [
+                ./niri-overview-ring.patch
+                ./niri-desktop-slide.patch
+              ];
             });
           })
         ];
