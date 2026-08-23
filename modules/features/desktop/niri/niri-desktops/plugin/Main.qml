@@ -99,9 +99,18 @@ Item {
   readonly property string anchorPrefix: "desk:"
   readonly property string laneSep: "·" // middot, separates label and lane number
 
-  // Pills, recomputed by reconcile(): [{label, name, count, urgent}].
+  // Pills, recomputed by reconcile(): [{label, name, count, urgent}]. These are the
+  // PRIMARY set's pills — the legacy mirrors the bar capsule and strip were built on.
   property var desktops: []
   property int activeIndex: -1
+  // Every managed set's row, primary first: [{key, output, title, online, pills,
+  // activeIndex, activeLabel, activePillText}]. deskRows[0] mirrors the legacy
+  // properties above; the other entries are the additional displays' sets.
+  property var deskRows: []
+  // The set owning the display that holds keyboard focus ("" = primary). The ladder
+  // keeps the invisible outputs out: focus on the parking output or on the parked
+  // stream output resolves to the primary set.
+  property string focusedSetKey: ""
   // The active workspace, in the three forms its surfaces need: the name alone for the
   // rename editor's seed and for prose, the anchor label because the bar capsule paints
   // the index outside the editable part, and the composed pill text the capsule shows at
@@ -603,6 +612,32 @@ Item {
       if (all[f].isFocused)
         focused = all[f];
     }
+    // The managed-display map. Every present output is a candidate for its own
+    // workspace set except the parking output (never a display) and the stream
+    // output while it sits parked out of the visible plane (no viewer = offline).
+    // The primary set keeps the internal key "" so its names and settings stay
+    // exactly what they always were; every other key IS the connector name.
+    var outputsPresent = ({});
+    for (var op = 0; op < all.length; op++)
+      outputsPresent[all[op].output] = true;
+    var managedKeys = [""];
+    var strips = ({});
+    strips[""] = real;
+    var otherKeys = [];
+    for (var ok in outputsPresent) {
+      if (!Object.prototype.hasOwnProperty.call(outputsPresent, ok))
+        continue;
+      if (ok === realName || ok === parkOutput)
+        continue;
+      if (ok === streamOutput && streamParked)
+        continue;
+      otherKeys.push(ok);
+    }
+    otherKeys.sort();
+    for (var om = 0; om < otherKeys.length; om++) {
+      managedKeys.push(otherKeys[om]);
+      strips[otherKeys[om]] = all.filter(w => w.output === otherKeys[om]).sort((a, b) => a.idx - b.idx);
+    }
     return {
       "real": real,
       "park": park,
@@ -612,7 +647,10 @@ Item {
       "all": all,
       "realName": realName,
       "parkExists": park.length > 0,
-      "focused": focused
+      "focused": focused,
+      "outputsPresent": outputsPresent,
+      "managedKeys": managedKeys,
+      "strips": strips
     };
   }
 
@@ -699,6 +737,246 @@ Item {
         lanes.push(ws);
     }
     return lanes;
+  }
+
+  // ---------- per-set contexts ----------
+
+  // Settings routing: the primary set lives in the top-level keys it always had
+  // (zero migration of live state); every other set lives under displays.<key>.
+  function dsGet(key, name) {
+    if (key === "")
+      return cfg()[name];
+    const d = (cfg().displays || ({}))[key];
+    return d === undefined ? undefined : d[name];
+  }
+
+  function dsSet(key, name, value) {
+    if (key === "") {
+      persist(name, value);
+      return;
+    }
+    var all = cfg().displays || ({});
+    var rec = Object.prototype.hasOwnProperty.call(all, key) ? all[key] : ({});
+    rec[name] = value;
+    all[key] = rec;
+    persist("displays", all);
+  }
+
+  // A stateless per-set view over one model snapshot, built fresh per pass. Every
+  // path that used to read the primary helpers directly goes through one of these,
+  // so the primary set's behavior is the k="" case of the general one rather than
+  // a separate code path that can drift.
+  function deskSet(key) {
+    const primary = key === "";
+    return {
+      "key": key,
+      "primary": primary,
+      "output": function (m) {
+        return primary ? m.realName : key;
+      },
+      "online": function (m) {
+        return primary ? m.realName !== null : m.strips[key] !== undefined;
+      },
+      "strip": function (m) {
+        return primary ? m.real : (m.strips[key] || []);
+      },
+      "get": function (name) {
+        return dsGet(key, name);
+      },
+      "set": function (name, value) {
+        dsSet(key, name, value);
+      },
+      // Anchors of this set found anywhere they can legitimately sit (its own strip
+      // transiently, the park permanently), numeric-aware sorted — allLabels keyed.
+      "labels": function (m) {
+        var labels = [];
+        const scan = (primary ? m.real : (m.strips[key] || [])).concat(m.park);
+        for (var i = 0; i < scan.length; i++) {
+          const a = anchorLabelIn(scan[i].name, key);
+          if (a !== null && labels.indexOf(a) === -1)
+            labels.push(a);
+        }
+        labels.sort((x, y) => x.localeCompare(y, undefined, {numeric: true}));
+        return labels;
+      },
+      // activeLabel keyed: ground truth on this set's own strip first, then the
+      // persisted choice, then the first label.
+      "active": function (m, labels) {
+        const strip = primary ? m.real : (m.strips[key] || []);
+        const fmc = dsGet(key, "foreignMembers") || ({});
+        for (var i = 0; i < strip.length; i++) {
+          const l = laneLabelIn(strip[i].name, key);
+          if (l !== null && labels.indexOf(l) !== -1)
+            return l;
+          const fn = strip[i].name;
+          if (fn !== "" && Object.prototype.hasOwnProperty.call(fmc, fn) && labels.indexOf(fmc[fn]) !== -1)
+            return fmc[fn];
+        }
+        const saved = dsGet(key, "activeDesktop");
+        if (saved !== undefined && labels.indexOf(saved) !== -1)
+          return saved;
+        return labels.length > 0 ? labels[0] : null;
+      },
+      // parkedLanesOf keyed: named lanes by label plus this set's foreign members.
+      "parkedLanesOf": function (m, label) {
+        const fmc = dsGet(key, "foreignMembers") || ({});
+        var lanes = [];
+        for (var i = 0; i < m.park.length; i++) {
+          const ws = m.park[i];
+          if (ws.name === "")
+            continue;
+          if (laneLabelIn(ws.name, key) === label || fmc[ws.name] === label)
+            lanes.push(ws);
+        }
+        return lanes;
+      },
+      "anchorName": function (label) {
+        return composeDesk(label, key, null, null);
+      }
+    };
+  }
+
+  // Whose set does a foreign-named lane belong to? Scans the primary map and every
+  // displays.<key> map; first hit wins (a name can only be claimed once — the claim
+  // passes keep it that way).
+  function fmLookup(name) {
+    if (!name)
+      return null;
+    const fm0 = cfg().foreignMembers || ({});
+    if (Object.prototype.hasOwnProperty.call(fm0, name))
+      return {
+        "key": "",
+        "label": fm0[name]
+      };
+    const disp = cfg().displays || ({});
+    for (var k in disp) {
+      if (!Object.prototype.hasOwnProperty.call(disp, k))
+        continue;
+      const fmk = disp[k].foreignMembers || ({});
+      if (Object.prototype.hasOwnProperty.call(fmk, name))
+        return {
+          "key": k,
+          "label": fmk[name]
+        };
+    }
+    return null;
+  }
+
+  // Pills for one set, the shape the strip rows and the bar capsules read. The
+  // primary set's pills are still built inline by reconcile (they feed the legacy
+  // mirrors); this generic builder serves every other set.
+  function buildPillsFor(m, ds) {
+    const labels = ds.labels(m);
+    const active = ds.active(m, labels);
+    var pills = [];
+    var act = -1;
+    for (var p = 0; p < labels.length; p++) {
+      const label = labels[p];
+      var count = 0;
+      var urgent = false;
+      if (label === active && m.parkExists && ds.online(m)) {
+        const strip = ds.strip(m);
+        for (var c = 0; c < strip.length; c++) {
+          if (!isSpare(strip, strip[c]) && !isDeskAnchor(strip[c].name))
+            count++;
+          urgent = urgent || strip[c].isUrgent;
+        }
+      } else {
+        const lanes = ds.parkedLanesOf(m, label);
+        count = lanes.length;
+        for (var u = 0; u < lanes.length; u++)
+          urgent = urgent || lanes[u].isUrgent;
+        for (var q = 0; q < m.park.length; q++) {
+          if (anchorLabelIn(m.park[q].name, ds.key) === label && m.park[q].isOccupied) {
+            count++;
+            urgent = urgent || m.park[q].isUrgent;
+          }
+        }
+      }
+      if (label === active)
+        act = p;
+      pills.push({
+                   "label": label,
+                   "name": displayNameFor(ds, label),
+                   "count": count,
+                   "urgent": urgent
+                 });
+    }
+    return {
+      "pills": pills,
+      "act": act,
+      "active": active,
+      "labels": labels
+    };
+  }
+
+  // Which set the keyboard is in: park and the parked stream output resolve to the
+  // primary set (both are invisible), a managed display resolves to its own set,
+  // anything else (a transitioning output) falls back to primary.
+  function resolveFocusedSetKey(m) {
+    if (m.focused === null)
+      return "";
+    const out = m.focused.output;
+    if (out === m.realName || out === parkOutput)
+      return "";
+    if (out === streamOutput && streamParked)
+      return "";
+    return m.managedKeys.indexOf(out) !== -1 ? out : "";
+  }
+
+  // The row a per-screen surface (bar capsule) should show: the set living on that
+  // screen, the primary row for every screen that is not a set's display.
+  function setForScreen(screenName) {
+    for (var i = 0; i < deskRows.length; i++) {
+      if (deskRows[i].output === screenName)
+        return deskRows[i];
+    }
+    return deskRows.length > 0 ? deskRows[0] : null;
+  }
+
+  // Where a window lives, for surfaces that label search results and switcher cards:
+  // {setKey, setTitle, deskLabel, deskName, hidden} or null when the workspace
+  // resolves to no set (transition states).
+  function windowPlace(workspaceId) {
+    const m = readModel();
+    var ws = null;
+    for (var i = 0; i < m.all.length; i++) {
+      if (m.all[i].id === workspaceId) {
+        ws = m.all[i];
+        break;
+      }
+    }
+    if (ws === null)
+      return null;
+    var key = null;
+    var label = null;
+    const d = parseDesk(ws.name);
+    if (d !== null && d.gen === null) {
+      key = d.key;
+      label = d.label;
+    } else if (d === null) {
+      const fm = fmLookup(ws.name);
+      if (fm !== null) {
+        key = fm.key;
+        label = fm.label;
+      } else if (ws.output === m.realName) {
+        key = "";
+      } else if (m.managedKeys.indexOf(ws.output) !== -1) {
+        key = ws.output;
+      }
+    }
+    if (key === null)
+      return null;
+    const ds = deskSet(key);
+    if (label === null)
+      label = ds.active(m, ds.labels(m));
+    return {
+      "setKey": key,
+      "setTitle": key === "" ? (m.realName !== null ? monitorTitle(m.realName) : "") : monitorTitle(key),
+      "deskLabel": label,
+      "deskName": label !== null ? displayNameFor(ds, label) : "",
+      "hidden": ws.output === parkOutput
+    };
   }
 
   // ---------- reconciler ----------
@@ -1531,6 +1809,36 @@ Item {
     }
     desktops = pills;
     activeIndex = act;
+
+    // Per-set rows: the primary row reuses the pills just built (one computation, no
+    // drift with the legacy mirrors), every other managed key builds its own. A set
+    // with no anchors yet renders an empty row and stays out of the strip until the
+    // bootstrap pass mints its first anchor.
+    var rows = [];
+    for (var mk = 0; mk < m.managedKeys.length; mk++) {
+      const rk = m.managedKeys[mk];
+      const rds = deskSet(rk);
+      var rPills = pills;
+      var rAct = act;
+      if (rk !== "") {
+        const built = buildPillsFor(m, rds);
+        rPills = built.pills;
+        rAct = built.act;
+      }
+      const rOut = rds.output(m);
+      rows.push({
+                  "key": rk,
+                  "output": rOut,
+                  "title": rOut !== null ? monitorTitle(rOut) : "",
+                  "online": rds.online(m),
+                  "pills": rPills,
+                  "activeIndex": rAct,
+                  "activeLabel": rAct >= 0 ? rPills[rAct].label : "",
+                  "activePillText": rAct >= 0 ? displayLabelFor(rds, rPills[rAct]) : ""
+                });
+    }
+    deskRows = rows;
+    focusedSetKey = resolveFocusedSetKey(m);
 
     // Recovery shelf model. Adopted evacuees group by the monitor they came from
     // (settings first, the name's own encoding as the settings-wipe fallback); the
@@ -2627,7 +2935,19 @@ Item {
                               "pendingLostWs": root.pendingLostWs,
                               "lostFrom": root.cfg().lostFrom || ({}),
                               "monitorNames": root.cfg().monitorNames || ({}),
-                              "lostGroups": root.lostGroups
+                              "lostGroups": root.lostGroups,
+                              "displays": root.cfg().displays || ({}),
+                              "focusedSetKey": root.focusedSetKey
+                            });
+    }
+
+    // The per-set rows, as reconcile last built them: every managed display's set
+    // with its pills, plus which set holds the keyboard. The passive probe the
+    // multi-display work is verified against.
+    function desktopRows(): string {
+      return JSON.stringify({
+                              "rows": root.deskRows,
+                              "focusedSetKey": root.focusedSetKey
                             });
     }
 
@@ -2996,14 +3316,22 @@ Item {
   // because the two callers want opposite things from an unnamed workspace: prose wants
   // the "Workspace N" stand-in, the pills and the rename editor want the empty string.
   function customName(label) {
-    const names = cfg().displayNames || ({});
+    return customNameFor(deskSet(""), label);
+  }
+
+  function customNameFor(ds, label) {
+    const names = ds.get("displayNames") || ({});
     return names[label] !== undefined ? String(names[label]) : "";
   }
 
   // Prose: toasts and anywhere a workspace is named in a sentence, where the index has to
   // be part of the name for it to identify anything.
   function displayName(label) {
-    const custom = customName(label);
+    return displayNameFor(deskSet(""), label);
+  }
+
+  function displayNameFor(ds, label) {
+    const custom = customNameFor(ds, label);
     if (custom !== "")
       return custom;
     return /^\d+$/.test(label) ? defaultDeskName + " " + label : label;
@@ -3020,7 +3348,11 @@ Item {
   // the overview lane pills do. No lane count: the pill is an identity, and the number
   // of lanes behind it was a second number competing with the index for what "1" meant.
   function displayLabel(desk) {
-    const custom = customName(desk.label);
+    return displayLabelFor(deskSet(""), desk);
+  }
+
+  function displayLabelFor(ds, desk) {
+    const custom = customNameFor(ds, desk.label);
     return desk.label + " - " + (custom === "" ? defaultDeskName : custom);
   }
 
