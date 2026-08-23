@@ -730,63 +730,38 @@ window-rule {
     open-fullscreen true
 }
 
-// Chrome's picture-in-picture player. The match is title-only, and it HAS to be: measured
-// on Chrome 151, the player window reports an EMPTY app-id, while the main browser window
-// is "google-chrome". There is nothing else to match on. The title is a fixed string, never
-// the video's name, so it is stable across videos and sites.
+// NO RULE FOR CHROME'S PICTURE-IN-PICTURE PLAYER, deliberately, since 2026-08-23. Chrome
+// gets the window it asks for and niri's defaults decide the rest.
 //
-// THE EMPTY APP-ID IS NOT AN XWAYLAND ARTEFACT, whatever the first version of this comment
-// said. Re-measured 2026-08-23 with a player open: `xwininfo -root -tree` on the
-// xwayland-satellite display lists Steam's windows and NOT ONE Chrome window, so Chrome 151
-// runs as a native Wayland client here and simply sets no app-id on the player toplevel.
-// It matters because the wrong story predicts the wrong things — it was the premise behind
-// "the resize ladder is a request, Chrome holds X11 size hints" and behind blaming
-// `_NET_WM_MOVERESIZE` for the edge-drag that does not work. Both were wrong; see the
-// border note below for what is actually going on.
+// There was one, matching `title="^Picture in picture$"` (title-only because the player
+// reports an EMPTY app-id — a native Wayland toplevel Chrome sets no app-id on, NOT an
+// Xwayland window, whatever the rule's comment claimed; `xwininfo -root -tree` lists
+// Steam's windows and no Chrome window at all). It set open-floating, open-focused false,
+// and a bottom-right default position. Built 2026-08-17 against FIREFOX's player, which is
+// the detail that eventually mattered.
 //
-// A second match node covering Firefox's player ("Picture-in-Picture", a different string
-// in both punctuation and case) was dropped with the browser on 2026-08-23. Chrome is the
-// only browser here now; see subsystems/browsers/2026-08-23_chrome-only.md.
+// It went because dragging the player's edge to resize it stopped working, and every fix
+// aimed at the rule made it worse. The rule is not what stops the drag: `prefer-no-csd` at
+// the top of this file is. It asks every client to skip its own decorations; Firefox could
+// not honour it (no zxdg_decoration_manager_v1 in the binary at all) so it always drew its
+// own resize handles, and Chrome does honour it, so it draws none. niri's own decoration is
+// a border and a focus ring; it has no edge-drag resize for ANY window. Nothing sits under
+// the pointer at the edge.
 //
-// Without open-floating the player joins the scrolling layout and is handed a full tile
-// (measured: 936x1018 for a 480x270 video), which is not a PiP at all. No size is set
-// here on purpose: floating leaves Chrome its own remembered geometry, and a rule would
-// fight the resize handles every time you drag one.
+// So this removal is the experiment as much as the change. If the player still cannot be
+// edge-dragged with nothing of ours touching it, prefer-no-csd is confirmed as the only
+// remaining cause and the choice is that flag, globally, against every app drawing its own
+// title bar.
 //
-// open-focused false because the player can arrive without a click, and a window that
-// opens focused while you are typing somewhere else is a keystroke thief. The Firefox pref
-// that made that certain went with Firefox; the rule stays because the failure it prevents
-// does not depend on which browser opens the window.
+// WHAT THE REMOVAL COSTS, measured rather than guessed. Without open-floating the player
+// joins the scrolling layout and is handed a full tile (936x1018 for a 480x270 video), and
+// niri's own auto-float only catches windows with a parent toplevel or a fixed height
+// (window/mod.rs compute_open_floating), neither of which the player is. desktop/niri/
+// sticky-windows/ follows FLOATING windows only, so a tiled player does not follow you
+// either: Mod+Shift+Space floats it and both behaviours come back for that window.
 //
-// desktop/niri/sticky-windows/ is what then keeps it on the lane you are looking at, and
-// only while the player is FLOATING: Mod+Shift+Space tiles it, which parks it on the lane
-// it is on, and floating it again resumes the following. That is how you say "leave this
-// one here" without editing Nix.
-//
-// The title is English. Run Chrome in another language and this rule stops matching, with
-// no error: the player just opens tiled again.
-//
-// NO BORDER HERE, and the reason is worth keeping because it is not about taste. A 4px
-// border was added on 2026-08-23 to mark where the window ends, on the theory that the edge
-// was merely hard to see. It was removed the same day: the edge is not hard to see, it is
-// not draggable at all, and `prefer-no-csd` at the top of this file is why. That flag asks
-// every client to skip its own decorations, Chrome honours it (its binary carries
-// zxdg_decoration_manager_v1), and a client under server-side decorations draws no resize
-// handles and no invisible resize margin. niri's server-side decoration is a border and a
-// focus ring — it has no edge-drag resize of its own for ANY window. So there is nothing
-// under the pointer at the edge to hit, and a border only marks a line that does nothing.
-//
-// Resizing by pointer is Mod+right-drag, niri's own gesture: the edge it resizes from is
-// whichever OUTER THIRD of the window the press lands in, not a thin border, and the cursor
-// changes once the drag begins. That is the whole pointer-resize surface this compositor has
-// (input/mod.rs; the other entry point, handlers/xdg_shell.rs `resize_request`, is the one
-// prefer-no-csd stops clients from ever reaching).
-window-rule {
-    match title="^Picture in picture$"
-    open-floating true
-    open-focused false
-    default-floating-position x=32 y=32 relative-to="bottom-right"
-}
+// Before restoring any of it, re-measure. The whole reason this history is here is that
+// three fixes in a row were built on a premise nobody had checked.
 
 // Steam's desktop notification toasts. These can never reach Noctalia's notification
 // stack: Steam does not speak the freedesktop notification protocol on Linux, it draws
