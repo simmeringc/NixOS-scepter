@@ -131,9 +131,9 @@ Item {
             anchors.right: entryActions.left
             anchors.rightMargin: Theme.padS
             anchors.verticalCenter: parent.verticalCenter
-            // An unnamed workspace's default name already carries its number;
-            // a custom name leads with it, pill-style.
-            text: (entryRow.entryName === "Workspace " + entryRow.label ? entryRow.entryName : entryRow.label + " - " + entryRow.entryName)
+            // Pill-style index mode: "3 - Trading", "1 - Workspace" for an unnamed
+            // one (the model's name field is the prose form, folded back to the word).
+            text: entryRow.label + " - " + (entryRow.entryName === "Workspace " + entryRow.label ? "Workspace" : entryRow.entryName)
               + "  ·  " + entryRow.winCount + (entryRow.winCount === 1 ? " window" : " windows")
             color: Theme.text
             font.pointSize: Theme.fontM

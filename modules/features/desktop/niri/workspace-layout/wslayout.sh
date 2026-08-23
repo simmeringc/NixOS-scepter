@@ -104,7 +104,7 @@ readonly MODEL_JQ='
   # appends anything it has not seen yet in niri idx order rather than dropping it.
   def deskrec($lanes; $l; $q; $nm; $ord; $dyn; $act):
     { label: $l,
-      display: (if (($nm[$l] // "") == "") then ("Workspace " + $l) else ($l + " - " + $nm[$l]) end),
+      display: ($l + " - " + (if (($nm[$l] // "") == "") then "Workspace" else $nm[$l] end)),
       name: ($nm[$l] // ""),
       named: (($nm[$l] // "") != ""),
       position: (($dyn // []) | index($l) // null | if . == null then null else . + 1 end),
@@ -383,7 +383,7 @@ render_tree() {
         ( .recovery[] | . as $r
           | ("in recovery from " + $r.device + ":"),
             ( $r.workspaces[]
-              | "    " + (if .name == ("Workspace " + .label) then .name else .label + " - " + .name end)
+              | "    " + .label + " - " + (if .name == ("Workspace " + .label) then "Workspace" else .name end)
                 + "  ·  " + (.winCount | tostring) + (if .winCount == 1 then " window" else " windows" end) ),
             "" )
       else empty end ),

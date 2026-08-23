@@ -38,9 +38,10 @@ its own overview row, switching, quick switcher, recovery, manager, CLI.
   grouped by device, workspaces listed BY NAME, restored manually (click when the
   device is back, or drag into any live row). A zero-window set never retires — it
   stays live-parked and reattaches on reconnect, so stream blips are seamless.
-- Default workspace names are numbered: an unnamed pill reads "Workspace 3" (no
-  "3 - " prefix — the number is inside the default); a renamed one stays
-  "3 - Trading". Prose naming a non-primary workspace qualifies with the device.
+- Pills stay in index mode everywhere: "3 - Trading" named, "1 - Workspace"
+  unnamed (the "Workspace N" whole-name experiment shipped for one morning and was
+  reverted on request the same day — the index always leads). Prose naming a
+  non-primary workspace qualifies with the device.
 
 ## Architecture
 

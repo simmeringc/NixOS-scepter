@@ -4135,27 +4135,24 @@ Item {
     return /^\d+$/.test(label) ? defaultDeskName + " " + label : label;
   }
 
-  // What an unnamed workspace is called. One word; displayName and the pill format
-  // compose "Workspace N" from it, so the wording lives in exactly one place (the
-  // CLI mirrors it as DEFAULT_DESK_NAME).
+  // What an unnamed workspace is called. A word, not "Workspace N": the index is
+  // supplied by the pill format below and by displayName, so carrying it in the name
+  // too would print it twice (the CLI mirrors the word as the "Workspace" stand-in).
   readonly property string defaultDeskName: "Workspace"
 
-  // Pill text, on the strip and in the bar capsule alike. A renamed workspace reads
-  // "index - name" — the anchor label IS the workspace index, so every named
+  // Pill text, on the strip and in the bar capsule alike: always "index - name",
+  // with the default name standing in until you rename it ("1 - Workspace") — index
+  // mode, by request 2026-08-23. The anchor label IS the workspace index, so every
   // workspace leads with the number you press to reach it, the same way the overview
-  // lane pills do. An unnamed one reads "Workspace N" whole: the number is already
-  // inside the default name, and "3 - Workspace 3" printed it twice. No lane count:
-  // the pill is an identity, and the number of lanes behind it was a second number
-  // competing with the index for what "1" meant.
+  // lane pills do. No lane count: the pill is an identity, and the number of lanes
+  // behind it was a second number competing with the index for what "1" meant.
   function displayLabel(desk) {
     return displayLabelFor(deskSet(""), desk);
   }
 
   function displayLabelFor(ds, desk) {
     const custom = customNameFor(ds, desk.label);
-    if (custom === "")
-      return /^\d+$/.test(desk.label) ? defaultDeskName + " " + desk.label : desk.label;
-    return desk.label + " - " + custom;
+    return desk.label + " - " + (custom === "" ? defaultDeskName : custom);
   }
 
   function renameDesktop(label, name, key) {
@@ -6736,9 +6733,10 @@ Item {
                   required property int index
 
                   readonly property bool hovered: recMouse.containsMouse
-                  // The composed entry text: an unnamed workspace's default already
-                  // carries its number; a custom name leads with it, pill-style.
-                  readonly property string entryText: (recPill.modelData.name === root.defaultDeskName + " " + recPill.modelData.label ? recPill.modelData.name : recPill.modelData.label + " - " + recPill.modelData.name) + " · " + recPill.modelData.winCount
+                  // The composed entry text, pill-style index mode: "3 - Trading",
+                  // "1 - Workspace" for an unnamed one (the model's name field is the
+                  // prose form, so the default folds back to the bare word here).
+                  readonly property string entryText: recPill.modelData.label + " - " + (recPill.modelData.name === root.defaultDeskName + " " + recPill.modelData.label ? root.defaultDeskName : recPill.modelData.name) + " · " + recPill.modelData.winCount
 
                   implicitWidth: recLabel.implicitWidth + Style.margin2M
                   implicitHeight: root.desktopUnit(stripWindow.modelData.name)
