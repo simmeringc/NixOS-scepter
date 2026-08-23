@@ -175,110 +175,110 @@
               pref("general.config.sandbox_enabled", false);
             '';
             extraPrefs = ''
-              try {
-                var paneCc = Components.classes;
-                var paneCi = Components.interfaces;
-                var paneLog = function (line) {
-                  try {
-                    var f = paneCc["@mozilla.org/file/directory_service;1"]
-                      .getService(paneCi.nsIProperties).get("TmpD", paneCi.nsIFile);
-                    f.append("thunderbird-pane-autoconfig.log");
-                    var s = paneCc["@mozilla.org/network/file-output-stream;1"]
-                      .createInstance(paneCi.nsIFileOutputStream);
-                    s.init(f, 0x02 | 0x08 | 0x10, 384, 0);
-                    var msg = line + "\n";
-                    s.write(msg, msg.length);
-                    s.close();
-                  } catch (e) {}
-                };
-                var paneSss = paneCc["@mozilla.org/content/style-sheet-service;1"]
-                  .getService(paneCi.nsIStyleSheetService);
-                var paneIo = paneCc["@mozilla.org/network/io-service;1"]
-                  .getService(paneCi.nsIIOService);
-                var paneCss =
-                  "body:not(:has(#folderPane.collapsed-by-splitter)) {" +
-                  " --folderPaneSplitter-width: ${folderPaneWidth} !important;" +
-                  " }" +
-                  " body.layout-vertical:not(.account-central):not(:has(#messagePane.collapsed-by-splitter)) {" +
-                  " grid-template:" +
-                  " 'folders folderPaneSplitter threads messagePaneSplitter message' auto" +
-                  " / minmax(auto, var(--folderPaneSplitter-width)) min-content" +
-                  " minmax(auto, ${messageListWidth}) min-content" +
-                  " minmax(auto, 1fr) !important;" +
-                  " }";
-                var paneUri = paneIo.newURI(
-                  "data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null);
-                paneSss.loadAndRegisterSheet(paneUri, paneSss.AGENT_SHEET);
-                paneSss.loadAndRegisterSheet(paneUri, paneSss.USER_SHEET);
-                paneLog("cfg ran: agent=" + paneSss.sheetRegistered(paneUri, paneSss.AGENT_SHEET)
-                  + " user=" + paneSss.sheetRegistered(paneUri, paneSss.USER_SHEET));
-                paneCc["@mozilla.org/observer-service;1"]
-                  .getService(paneCi.nsIObserverService)
-                  .addObserver({
-                    observe: function () {
-                      try {
-                        var wm = paneCc["@mozilla.org/appshell/window-mediator;1"]
-                          .getService(paneCi.nsIWindowMediator);
-                        var win = wm.getMostRecentWindow("mail:3pane");
-                        if (!win) { paneLog("diag: no mail:3pane window"); return; }
-                        win.setTimeout(function () {
-                          try {
-                            var doc = win.document.getElementById("tabmail")
-                              .currentTabInfo.chromeBrowser.contentDocument;
-                            var cs = win.getComputedStyle(doc.body);
-                            paneLog("diag: uri=" + doc.documentURI
-                              + " class=" + doc.body.className
-                              + " gridCols=" + cs.getPropertyValue("grid-template-columns")
-                              + " bodyWidth=" + doc.body.clientWidth);
-                          } catch (e) { paneLog("diag error: " + e); }
-                        }, 4000);
-                      } catch (e) { paneLog("observe error: " + e); }
-                    }
-                  }, "mail-startup-done", false);
-              } catch (e) {
-                try { Components.utils.reportError(e); } catch (e2) {}
-              }
+                            try {
+                              var paneCc = Components.classes;
+                              var paneCi = Components.interfaces;
+                              var paneLog = function (line) {
+                                try {
+                                  var f = paneCc["@mozilla.org/file/directory_service;1"]
+                                    .getService(paneCi.nsIProperties).get("TmpD", paneCi.nsIFile);
+                                  f.append("thunderbird-pane-autoconfig.log");
+                                  var s = paneCc["@mozilla.org/network/file-output-stream;1"]
+                                    .createInstance(paneCi.nsIFileOutputStream);
+                                  s.init(f, 0x02 | 0x08 | 0x10, 384, 0);
+                                  var msg = line + "\n";
+                                  s.write(msg, msg.length);
+                                  s.close();
+                                } catch (e) {}
+                              };
+                              var paneSss = paneCc["@mozilla.org/content/style-sheet-service;1"]
+                                .getService(paneCi.nsIStyleSheetService);
+                              var paneIo = paneCc["@mozilla.org/network/io-service;1"]
+                                .getService(paneCi.nsIIOService);
+                              var paneCss =
+                                "body:not(:has(#folderPane.collapsed-by-splitter)) {" +
+                                " --folderPaneSplitter-width: ${folderPaneWidth} !important;" +
+                                " }" +
+                                " body.layout-vertical:not(.account-central):not(:has(#messagePane.collapsed-by-splitter)) {" +
+                                " grid-template:" +
+                                " 'folders folderPaneSplitter threads messagePaneSplitter message' auto" +
+                                " / minmax(auto, var(--folderPaneSplitter-width)) min-content" +
+                                " minmax(auto, ${messageListWidth}) min-content" +
+                                " minmax(auto, 1fr) !important;" +
+                                " }";
+                              var paneUri = paneIo.newURI(
+                                "data:text/css;charset=utf-8," + encodeURIComponent(paneCss), null, null);
+                              paneSss.loadAndRegisterSheet(paneUri, paneSss.AGENT_SHEET);
+                              paneSss.loadAndRegisterSheet(paneUri, paneSss.USER_SHEET);
+                              paneLog("cfg ran: agent=" + paneSss.sheetRegistered(paneUri, paneSss.AGENT_SHEET)
+                                + " user=" + paneSss.sheetRegistered(paneUri, paneSss.USER_SHEET));
+                              paneCc["@mozilla.org/observer-service;1"]
+                                .getService(paneCi.nsIObserverService)
+                                .addObserver({
+                                  observe: function () {
+                                    try {
+                                      var wm = paneCc["@mozilla.org/appshell/window-mediator;1"]
+                                        .getService(paneCi.nsIWindowMediator);
+                                      var win = wm.getMostRecentWindow("mail:3pane");
+                                      if (!win) { paneLog("diag: no mail:3pane window"); return; }
+                                      win.setTimeout(function () {
+                                        try {
+                                          var doc = win.document.getElementById("tabmail")
+                                            .currentTabInfo.chromeBrowser.contentDocument;
+                                          var cs = win.getComputedStyle(doc.body);
+                                          paneLog("diag: uri=" + doc.documentURI
+                                            + " class=" + doc.body.className
+                                            + " gridCols=" + cs.getPropertyValue("grid-template-columns")
+                                            + " bodyWidth=" + doc.body.clientWidth);
+                                        } catch (e) { paneLog("diag error: " + e); }
+                                      }, 4000);
+                                    } catch (e) { paneLog("observe error: " + e); }
+                                  }
+                                }, "mail-startup-done", false);
+                            } catch (e) {
+                              try { Components.utils.reportError(e); } catch (e2) {}
+                            }
 
-              // Second, independent block: assert the xulstore entries declared in the
-              // let above. This runs on final-ui-startup rather than mail-startup-done
-              // because most of these are XUL persisted attributes, which the main
-              // window applies once while its document is built; by mail-startup-done
-              // that has already happened and a write would only take effect next
-              // start. final-ui-startup is the last topic before the window is opened
-              // and the profile is fully up, so nsIXULStore resolves its file. It
-              // reuses paneLog from the block above rather than opening the log twice,
-              // and degrades to silence if that block threw before defining it.
-              try {
-                var xulCc = Components.classes;
-                var xulCi = Components.interfaces;
-                var xulLog = typeof paneLog === "function" ? paneLog : function () {};
-                xulCc["@mozilla.org/observer-service;1"]
-                  .getService(xulCi.nsIObserverService)
-                  .addObserver({
-                    observe: function () {
-                      try {
-                        var xulDoc = "chrome://messenger/content/messenger.xhtml";
-                        var xulStore = xulCc["@mozilla.org/xul/xulstore;1"]
-                          .getService(xulCi.nsIXULStore);
-                        var xulWrote = [];
-                        // hasValue as well as getValue: an absent key also reads back
-                        // as "", which is a value we legitimately declare.
-                        var xulSet = function (id, attr, value) {
-                          if (xulStore.hasValue(xulDoc, id, attr)
-                              && xulStore.getValue(xulDoc, id, attr) === value) {
-                            return;
-                          }
-                          xulStore.setValue(xulDoc, id, attr, value);
-                          xulWrote.push(id + "@" + attr);
-                        };
-${xulstoreCalls}                        xulLog("xulstore: "
-                          + (xulWrote.length ? "wrote " + xulWrote.join(", ") : "already declared"));
-                      } catch (e) { xulLog("xulstore error: " + e); }
-                    }
-                  }, "final-ui-startup", false);
-              } catch (e) {
-                try { Components.utils.reportError(e); } catch (e2) {}
-              }
+                            // Second, independent block: assert the xulstore entries declared in the
+                            // let above. This runs on final-ui-startup rather than mail-startup-done
+                            // because most of these are XUL persisted attributes, which the main
+                            // window applies once while its document is built; by mail-startup-done
+                            // that has already happened and a write would only take effect next
+                            // start. final-ui-startup is the last topic before the window is opened
+                            // and the profile is fully up, so nsIXULStore resolves its file. It
+                            // reuses paneLog from the block above rather than opening the log twice,
+                            // and degrades to silence if that block threw before defining it.
+                            try {
+                              var xulCc = Components.classes;
+                              var xulCi = Components.interfaces;
+                              var xulLog = typeof paneLog === "function" ? paneLog : function () {};
+                              xulCc["@mozilla.org/observer-service;1"]
+                                .getService(xulCi.nsIObserverService)
+                                .addObserver({
+                                  observe: function () {
+                                    try {
+                                      var xulDoc = "chrome://messenger/content/messenger.xhtml";
+                                      var xulStore = xulCc["@mozilla.org/xul/xulstore;1"]
+                                        .getService(xulCi.nsIXULStore);
+                                      var xulWrote = [];
+                                      // hasValue as well as getValue: an absent key also reads back
+                                      // as "", which is a value we legitimately declare.
+                                      var xulSet = function (id, attr, value) {
+                                        if (xulStore.hasValue(xulDoc, id, attr)
+                                            && xulStore.getValue(xulDoc, id, attr) === value) {
+                                          return;
+                                        }
+                                        xulStore.setValue(xulDoc, id, attr, value);
+                                        xulWrote.push(id + "@" + attr);
+                                      };
+              ${xulstoreCalls}                        xulLog("xulstore: "
+                                        + (xulWrote.length ? "wrote " + xulWrote.join(", ") : "already declared"));
+                                    } catch (e) { xulLog("xulstore error: " + e); }
+                                  }
+                                }, "final-ui-startup", false);
+                            } catch (e) {
+                              try { Components.utils.reportError(e); } catch (e2) {}
+                            }
             '';
           };
 
@@ -309,6 +309,29 @@ ${xulstoreCalls}                        xulLog("xulstore: "
           settings = {
             "mail.biff.show_alert" = false;
             "mail.biff.play_sound" = false;
+
+            # Calendar reminders as real desktop notifications, which is the whole point
+            # of this pref and is not the same thing as an ALARM.
+            #
+            # A calendar alarm (the per-event "remind me 15 minutes before" kind) has
+            # exactly one destination in Thunderbird: CalAlarmMonitor.onAlarm() opens
+            # chrome://calendar/content/calendar-alarm-dialog.xhtml and nothing else. No
+            # pref sends it to org.freedesktop.Notifications, and calendar.alarms.show
+            # does not redirect that window, it deletes the reminder. So an alarm can
+            # never reach the notification area on its own.
+            #
+            # This pref drives a SEPARATE path that can. CalAlarmService fires
+            # onNotification on this schedule for every event in every subscribed
+            # calendar, and CalAlarmMonitor.onNotification() sends it through
+            # nsIAlertsService, which on this machine is Noctalia. One entry, 15 minutes
+            # before the start; the format is a comma-separated list of ISO durations,
+            # each optionally prefixed END: to hang off the end time instead.
+            #
+            # It fires for EVERY event, not only ones carrying an alarm, which is the
+            # trade: blanket coverage instead of per-event timings. The desktop then
+            # holds these on screen until they are dismissed by hand
+            # (desktop/niri/noctalia-sticky-notifications.nix matches on "Thunderbird").
+            "calendar.notifications.times" = "-PT15M";
           };
         };
 
