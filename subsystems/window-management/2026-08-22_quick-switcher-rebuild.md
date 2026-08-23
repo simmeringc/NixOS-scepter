@@ -299,3 +299,22 @@ Second hands-on pass, four asks:
 
 Still pending hands-on: the TV page (needs the TV connected), release-commit /
 Escape / ghost-typing feel, and the scroll behavior past one screenful.
+
+### Amendment: the stream output is a monitor here (2026-08-23)
+
+Revision 2 excluded the stream output from both the map's screens and the walk,
+inheriting the plugin's ignore-the-stream doctrine. Wrong scope: that doctrine
+protects realName and the healing passes, but DP-2 is a real monitor to the
+person on the Moonlight side. Three changes:
+
+- DP-2's occupied workspaces are an output page like the TV's, so the walk runs
+  the main screen's pages first, then the other monitor's windows left to right
+  (verified: its window ids sit at the walk's tail).
+- The map's screen filter drops only the parking output now - the map draws on
+  DP-2 too (verified: quickmap layers on DP-3 and DP-2).
+- The grab moved off sessionScreen: an exclusive-grab layer only receives keys
+  on the FOCUSED output (the rename-capture lesson), and a Moonlight session's
+  focus lives on the stream output while sessionScreen deliberately never does -
+  the Super release would have been invisible from the Mac. The grab now sits on
+  the output holding the keyboard at session start, sessionScreen as fallback.
+  Needs a hands-on check from the Moonlight side.

@@ -72,7 +72,9 @@ Item {
   // Moonlight session focusing the stream output must not flip the plugin's notion of
   // where the session lives, or the healing passes would start migrating lanes onto
   // the invisible stream display. Workspaces on the stream output belong to neither
-  // strip; the plugin ignores them entirely.
+  // strip; the healing and desktop machinery ignore them - the quick switcher is the
+  // exception, walking them as an output page (its map draws on that screen too, and
+  // its grab follows the focused output there).
   readonly property string streamOutput: "DP-2"
   // The screen holding the user's session, for single-instance surfaces that must
   // sit where the keyboard is: an exclusive-grab layer only receives keys on the
@@ -2097,6 +2099,7 @@ Item {
   property var qsMapDesks: []  // the map: [{label,title,active,lanes:[{title,order,wins}]}]
   property int qsIndex: 0
   property int qsAnchorId: -1
+  property var qsGrabScreen: null // the output holding the keyboard at session start
   property double qsLastCallMs: 0
   property double qsLastAppliedMs: 0
 
@@ -2164,13 +2167,16 @@ Item {
                          "wins": []
                        });
     }
-    // Workspaces on OTHER real outputs (the TV): niri workspaces are per-output,
-    // so these belong to no desktop. Each such output becomes its own page after
-    // the desktop pages, and its windows walk - without this they were simply
-    // unreachable from the switcher. Park and stream stay ignored.
+    // Workspaces on OTHER outputs (the TV, the DP-2 stream plug): niri workspaces
+    // are per-output, so these belong to no desktop. Each such output becomes its
+    // own page after the desktop pages, and its windows walk - without this they
+    // were simply unreachable from the switcher. Only park stays ignored: the
+    // stream output is a REAL monitor to the person on the Moonlight side, so its
+    // windows walk and its screen shows the map (the plugin's wider
+    // ignore-the-stream doctrine is about realName/healing, not about reach).
     for (var o = 0; o < m.all.length; o++) {
       const ows = m.all[o];
-      if (ows.output === m.realName || ows.output === parkOutput || ows.output === streamOutput)
+      if (ows.output === m.realName || ows.output === parkOutput)
         continue;
       if (!ows.isOccupied)
         continue;
@@ -2241,7 +2247,7 @@ Item {
           walk.push(laneWins[w2]);
       }
     }
-    return ({ "walk": walk, "desks": desks });
+    return ({ "walk": walk, "desks": desks, "focusedOutput": m.focused !== null ? m.focused.output : null });
   }
 
   // Verb entry: first call starts a session (instant hop to the spatial
@@ -2273,6 +2279,14 @@ Item {
     qsMapDesks = model.desks;
     qsLastCallMs = now;
     qsLastAppliedMs = now;
+    // The grab must sit on the output that HOLDS the keyboard, not sessionScreen:
+    // an exclusive-grab layer only receives keys on the focused output (the
+    // rename-capture lesson at the top of this file), and a Moonlight session's
+    // focus lives on the stream output while sessionScreen deliberately never
+    // does. Chosen before the surface maps; falls back to sessionScreen when the
+    // model has no focused workspace.
+    const grabScreen = model.focusedOutput !== null ? (Quickshell.screens.find(s => s.name === model.focusedOutput) ?? null) : null;
+    qsGrabScreen = grabScreen !== null ? grabScreen : root.sessionScreen;
     qsActive = true; // before the dispatch: gates updateMru
     var anchorPos = -1;
     for (var a = 0; a < model.walk.length; a++) {
@@ -5497,7 +5511,7 @@ Item {
   PanelWindow {
     id: quickGrab
 
-    screen: root.sessionScreen
+    screen: root.qsGrabScreen !== null ? root.qsGrabScreen : root.sessionScreen
     visible: root.qsActive && !root.editOpen
     color: "transparent"
 
@@ -5582,7 +5596,9 @@ Item {
   // toolkit catches up. Clicking a card commits it; clicking anywhere else
   // commits the current selection.
   Variants {
-    model: Quickshell.screens.filter(s => s.name !== root.parkOutput && s.name !== root.streamOutput)
+    // Every screen but the parking output - the stream plug included: it is a
+    // real monitor to the person on the Moonlight side.
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
     delegate: PanelWindow {
       id: qsWindow
