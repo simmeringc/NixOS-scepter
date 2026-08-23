@@ -24,18 +24,30 @@
 #     accepted: hibernate cannot be hidden from the menu by hand while it is unavailable.
 #
 #  2. session-menu-unavailable.patch teaches the shell what `unavailable` means, because
-#     stock Noctalia has no such concept - it FILTERS on `enabled` and has no greyed state.
-#     The patch dims the button to Material's 0.38, gives it a forbidden cursor, drops its
-#     hover highlight, skips it in keyboard navigation, and guards startTimer(), which is
-#     the single choke point every activation path reaches. Without the patch, half 1 alone
-#     would leave a fully live hibernate button.
+#     stock Noctalia has no such concept - it FILTERS on `enabled` and has no disabled
+#     state. The patch strikes the label through and drops icon and label to
+#     mOnSurfaceVariant, gives the button a forbidden cursor, drops its hover highlight,
+#     skips it in keyboard navigation, and guards startTimer(), which is the single choke
+#     point every activation path reaches. Without the patch, half 1 alone would leave a
+#     fully live hibernate button.
 #
-# The patch also excludes unavailable actions from the app launcher's session search
-# (Launcher/Providers/SessionProvider.qml), which reads this same powerOptions list. That
-# asymmetry is deliberate: the menu is where you look to see what a session can do, so a
-# greyed entry there is information; a search result that does nothing on Enter is not.
-# The lock screen's own hibernate button is pinned off instead (its switch already defaults
-# off) for the same reason.
+#     Struck-through-but-solid, NOT faded: an earlier pass used Material's 0.38 disabled
+#     opacity and the entry was too faint to read, which loses the whole point of keeping
+#     it on screen. Full-strength foreground in the muted colour, with the label crossed
+#     out, says "this exists and you cannot have it" while staying legible.
+#
+# Everywhere ELSE the action is offered, it is removed rather than struck through, because
+# those places are for doing and configuring rather than for seeing what a session can do:
+# the app launcher's session search (Launcher/Providers/SessionProvider.qml, same
+# powerOptions list), the "Show hibernate" toggle in Settings > Lock Screen
+# (Tabs/LockScreen/BehaviorSubTab.qml), and the entry itself in Settings > Session Menu
+# (Tabs/SessionMenu/SessionMenuTab.qml). The lock screen's own hibernate button is pinned
+# off through its existing switch.
+#
+# The Session Menu editor needs one extra thing: it rebuilds powerOptions wholesale from
+# its own list on every save, so an entry it does not show would be DELETED the moment you
+# touched anything in that tab. The patch re-inserts unavailable entries at the index they
+# held, after the visible ones have been renumbered.
 #
 # Keybinds are renumbered over the entries that stay live, because Noctalia draws them as
 # badges (sessionMenu.showKeybinds) and skipping the third of seven would leave a visible

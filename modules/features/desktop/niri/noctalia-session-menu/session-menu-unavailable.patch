@@ -109,7 +109,7 @@
              }
            }
          }
-@@ -759,12 +787,18 @@
+@@ -759,6 +787,8 @@
      property int number: 0
      property string keybind: ""
      property int buttonIndex: -1
@@ -118,17 +118,30 @@
  
      // Effective hover state that respects ignoreMouseHover
      readonly property bool effectiveHover: !root.ignoreMouseHover && mouseArea.containsMouse
- 
-     signal clicked
- 
-+    // Material's disabled opacity. Applied to the whole button so icon, title and badge
-+    // dim together rather than each growing an unavailable branch in its colour binding.
-+    opacity: unavailable ? 0.38 : 1.0
-+
-     height: Style.baseWidgetSize * 1.3 * Style.uiScaleRatio
-     radius: Style.radiusS
-     color: {
-@@ -908,8 +942,10 @@
+@@ -799,6 +829,10 @@
+         anchors.verticalCenter: parent.verticalCenter
+         icon: buttonRoot.icon
+         color: {
++          // Muted foreground rather than a faded button: the entry stays fully legible,
++          // it just stops reading as something you can press.
++          if (buttonRoot.unavailable)
++            return Color.mOnSurfaceVariant;
+           if (buttonRoot.pending)
+             return Color.mPrimary;
+           if (buttonRoot.isShutdown && !buttonRoot.isSelected && !buttonRoot.effectiveHover)
+@@ -885,7 +919,11 @@
+           text: buttonRoot.title
+           font.weight: Style.fontWeightMedium
+           pointSize: Style.fontSizeM
++          // Struck through: the label says what the action is and that it is off the table.
++          font.strikeout: buttonRoot.unavailable
+           color: {
++            if (buttonRoot.unavailable)
++              return Color.mOnSurfaceVariant;
+             if (buttonRoot.pending)
+               return Color.mPrimary;
+             if (buttonRoot.isShutdown && !buttonRoot.isSelected && !buttonRoot.effectiveHover)
+@@ -908,8 +946,10 @@
      MouseArea {
        id: mouseArea
        anchors.fill: parent
@@ -141,7 +154,7 @@
  
        onEntered: {
          if (!root.ignoreMouseHover) {
-@@ -923,7 +959,10 @@
+@@ -923,7 +963,10 @@
          }
        }
  
@@ -153,7 +166,7 @@
      }
    }
  
-@@ -939,6 +978,8 @@
+@@ -939,6 +982,8 @@
      property int number: 0
      property string keybind: ""
      property int buttonIndex: -1
@@ -162,18 +175,30 @@
  
      // Effective hover state that respects ignoreMouseHover
      readonly property bool effectiveHover: !root.ignoreMouseHover && mouseArea.containsMouse
-@@ -948,6 +989,10 @@
- 
-     property real hoverScale: (isSelected || effectiveHover) ? hoveredScale : 1.0
- 
-+    // Material's disabled opacity. Applied to the whole button so icon, title and badge
-+    // dim together rather than each growing an unavailable branch in its colour binding.
-+    opacity: unavailable ? 0.38 : 1.0
-+
-     radius: Style.radiusL
-     color: {
-       if (pending) {
-@@ -1115,8 +1160,10 @@
+@@ -1008,6 +1053,10 @@
+         Layout.alignment: Qt.AlignHCenter
+         icon: largeButtonRoot.icon
+         color: {
++          // Muted foreground rather than a faded button: the entry stays fully legible,
++          // it just stops reading as something you can press.
++          if (largeButtonRoot.unavailable)
++            return Color.mOnSurfaceVariant;
+           if (largeButtonRoot.pending)
+             return Color.mOnPrimary;
+           if (largeButtonRoot.isShutdown && !largeButtonRoot.isSelected && !largeButtonRoot.effectiveHover)
+@@ -1059,7 +1108,11 @@
+         text: largeButtonRoot.title
+         font.weight: Style.fontWeightMedium
+         pointSize: Style.fontSizeL
++        // Struck through: the label says what the action is and that it is off the table.
++        font.strikeout: largeButtonRoot.unavailable
+         color: {
++          if (largeButtonRoot.unavailable)
++            return Color.mOnSurfaceVariant;
+           if (largeButtonRoot.pending)
+             return Color.mOnPrimary;
+           if (largeButtonRoot.isShutdown && !largeButtonRoot.isSelected && !largeButtonRoot.effectiveHover)
+@@ -1115,8 +1168,10 @@
      MouseArea {
        id: mouseArea
        anchors.fill: parent
@@ -186,7 +211,7 @@
  
        onEntered: {
          if (!root.ignoreMouseHover) {
-@@ -1130,7 +1177,10 @@
+@@ -1130,7 +1185,10 @@
          }
        }
  
@@ -212,3 +237,98 @@
          enabledSet[powerOptions[i].action] = powerOptions[i];
        }
      }
+--- a/Modules/Panels/Settings/Tabs/LockScreen/BehaviorSubTab.qml
++++ b/Modules/Panels/Settings/Tabs/LockScreen/BehaviorSubTab.qml
+@@ -8,6 +8,17 @@
+   id: root
+   spacing: Style.marginL
+ 
++  // An action marked unavailable in powerOptions cannot run on this machine, so the
++  // settings that offer it are noise: there is nothing to configure about a dead end.
++  function actionUnavailable(name) {
++    const opts = Settings.data.sessionMenu.powerOptions || [];
++    for (var i = 0; i < opts.length; i++) {
++      if (opts[i].action === name)
++        return opts[i].unavailable === true;
++    }
++    return false;
++  }
++
+   NToggle {
+     label: I18n.tr("panels.lock-screen.lock-on-suspend-label")
+     description: I18n.tr("panels.lock-screen.lock-on-suspend-description")
+@@ -45,7 +56,7 @@
+     description: I18n.tr("panels.lock-screen.show-hibernate-description")
+     checked: Settings.data.general.showHibernateOnLockScreen
+     onToggled: checked => Settings.data.general.showHibernateOnLockScreen = checked
+-    visible: Settings.data.general.showSessionButtonsOnLockScreen
++    visible: Settings.data.general.showSessionButtonsOnLockScreen && !root.actionUnavailable("hibernate")
+     defaultValue: Settings.getDefaultValue("general.showSessionButtonsOnLockScreen")
+   }
+ 
+--- a/Modules/Panels/Settings/Tabs/SessionMenu/SessionMenuTab.qml
++++ b/Modules/Panels/Settings/Tabs/SessionMenu/SessionMenuTab.qml
+@@ -63,6 +63,18 @@
+     }
+   ]
+ 
++  // An action the machine cannot perform is kept out of this editor entirely (see
++  // Component.onCompleted): there is nothing to configure about a dead end, and every
++  // control here would be a way to make it look live again.
++  function actionUnavailable(name) {
++    const opts = Settings.data.sessionMenu.powerOptions || [];
++    for (var i = 0; i < opts.length; i++) {
++      if (opts[i].action === name)
++        return opts[i].unavailable === true;
++    }
++    return false;
++  }
++
+   function saveEntries() {
+     var toSave = [];
+     var enabledNumber = 1;
+@@ -101,6 +113,20 @@
+     }
+     entriesModel = newModel;
+ 
++    // Put back the unavailable entries this editor never showed, at the index they held.
++    // Without this, saving anything here would drop them from powerOptions and the menu
++    // would lose the action altogether; keybind stays empty so the numbers above, which
++    // were handed out over the live entries only, remain contiguous.
++    const stored = Settings.data.sessionMenu.powerOptions || [];
++    for (var s = 0; s < stored.length; s++) {
++      if (stored[s].unavailable === true) {
++        var keep = Object.assign({}, stored[s], {
++                                   "keybind": ""
++                                 });
++        toSave.splice(Math.min(s, toSave.length), 0, keep);
++      }
++    }
++
+     Settings.data.sessionMenu.powerOptions = toSave;
+   }
+ 
+@@ -189,6 +215,11 @@
+     for (var i = 0; i < Settings.data.sessionMenu.powerOptions.length; i++) {
+       const settingEntry = Settings.data.sessionMenu.powerOptions[i];
+ 
++      // Never list an action this machine cannot perform. saveEntries() puts it back into
++      // powerOptions afterwards, so leaving it out here hides it without deleting it.
++      if (settingEntry.unavailable === true)
++        continue;
++
+       for (var j = 0; j < entriesDefault.length; j++) {
+         if (settingEntry.action === entriesDefault[j].id) {
+           var entry = entriesDefault[j];
+@@ -205,6 +236,11 @@
+ 
+     // Add any missing entries from default
+     for (var i = 0; i < entriesDefault.length; i++) {
++      // An unavailable action reads as "missing" here because the loop above skipped it.
++      // Without this it would be added straight back, defeating that skip.
++      if (root.actionUnavailable(entriesDefault[i].id))
++        continue;
++
+       var found = false;
+       for (var j = 0; j < entriesModel.length; j++) {
+         if (entriesModel[j].id === entriesDefault[i].id) {
