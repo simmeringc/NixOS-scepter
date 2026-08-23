@@ -25,16 +25,21 @@
 #
 #  2. session-menu-unavailable.patch teaches the shell what `unavailable` means, because
 #     stock Noctalia has no such concept - it FILTERS on `enabled` and has no disabled
-#     state. The patch strikes the label through and drops icon and label to
-#     mOnSurfaceVariant, gives the button a forbidden cursor, drops its hover highlight,
-#     skips it in keyboard navigation, and guards startTimer(), which is the single choke
-#     point every activation path reaches. Without the patch, half 1 alone would leave a
-#     fully live hibernate button.
+#     state. The patch fills the button with the vacant slate, strikes its label through,
+#     gives it a forbidden cursor, drops its hover highlight, skips it in keyboard
+#     navigation, and guards startTimer(), which is the single choke point every
+#     activation path reaches. Without the patch, half 1 alone would leave a fully live
+#     hibernate button.
 #
-#     Struck-through-but-solid, NOT faded: an earlier pass used Material's 0.38 disabled
-#     opacity and the entry was too faint to read, which loses the whole point of keeping
-#     it on screen. Full-strength foreground in the muted colour, with the label crossed
-#     out, says "this exists and you cannot have it" while staying legible.
+#     Slate, NOT faded, and NOT the live buttons' surface. Two earlier passes were wrong
+#     in opposite directions: Material's 0.38 disabled opacity left the entry too faint to
+#     read, which loses the point of keeping it on screen at all; keeping mSurface under a
+#     struck-through label left it still looking pressable. The fill is
+#     Qt.lighter(Color.mOutline, 1.15) - niri-desktops' vacantTone, the exact tone a
+#     workspace pill wears when its lane holds no windows - so "nothing here" reads the
+#     same in the session menu as it does on the bar. That tone measures 4.7:1 under
+#     mOnSurface, which is why the label stays at full-strength mOnSurface rather than
+#     dropping to the variant. Keep the two in step if the tone map ever moves.
 #
 # Everywhere ELSE the action is offered, it is removed rather than struck through, because
 # those places are for doing and configuring rather than for seeing what a session can do:
