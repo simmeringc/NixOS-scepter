@@ -5,9 +5,10 @@ repositories proven restorable end to end, and the vault's deep verify run for t
 time. Produced by `disk-manager restore-test --deep 50G`.
 
 **Path-free by design.** A restore test's raw output is, by its nature, a list of real files
-that were read back — client directories, mail trees, personal archives. Those artifacts are
-gitignored beside this file; this summary is the committed record. Counts, verdicts, timings
-and error totals are safe; paths are not.
+that were read back — client directories, mail trees, personal archives. It does not live in
+this repository at all: it is in `/var/lib/disk-manager/restore-test/`, with the tool that
+made it. This summary is the committed record. Counts, verdicts, timings and error totals
+are safe; paths are not.
 
 ## Result
 

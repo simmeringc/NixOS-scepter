@@ -109,11 +109,32 @@ a deep verify, after checking no restic is running, escalating to `--remove-all`
 - **The T7 can be wiped** whenever wanted. It has held the archive's second copy since the
   migration precisely because the vault was unproven; it no longer is.
 
-## Still owed
+## The scrub, run the same night
 
-The vault has **never been scrubbed**. `services.btrfs.autoScrub` is monthly and scoped to
-the mount, so the first run is 2026-09-01, and 1.3 TiB has sat with no checksum pass since
-it landed. `sudo disk-manager scrub` runs it now; it takes hours on a spinning disk.
+The vault had never been scrubbed. It has now, and it is clean:
+
+```
+Duration:         2:26:38
+Total to scrub:   1.30 TiB
+Rate:             155.27 MiB/s
+Error summary:    no errors found
+```
+
+Every allocated block re-read and checked against its crc32c: zero corrected, zero
+uncorrectable, zero unverified. Alongside the drive's SMART record (`PASSED`, reallocated,
+pending and offline-uncorrectable all zero) and a long self-test that completed without
+error at 9,259 hours, that is three independent checks agreeing the disk is healthy.
+
+Worth knowing what a scrub can and cannot do here. Data on this filesystem is `single` and
+metadata is `dup`, so a metadata error would be repaired from the second copy while a **data**
+error can only be detected and named. That naming is the point: a scrub says which file
+rotted, and the restore path proven above is how it comes back. Neither half is much use
+alone.
+
+Its result now has somewhere durable to live — `/var/lib/disk-manager/scrub-history.jsonl`,
+via `disk-manager scrubs`. Before that it existed only in btrfs's last-run status file and in
+a journal that holds about a day on this machine, so a monthly check was becoming
+unanswerable within a day of each run.
 
 ## The apparatus, and where it lives
 
@@ -139,13 +160,15 @@ repository and re-proves that `restic restore --include` still needs the escapin
 `disk-manager restore` applies. That assumption cost 960 unrestorable files once; it is
 checked on every run now, for a second and no egress.
 
-**This document is the argument; `outputs/2026-08-22/SUMMARY.md` is the result.** The split
-follows `subsystems/security/outputs/` exactly, and for the same reason it was invented there:
-a run's raw artifacts are a list of real files — client directories, mail trees, personal
-archives — so the directory carries a `.gitignore` of `*/*` with `!*/SUMMARY.md`, and only
-the path-free summary is committed.
+**This document is the argument; `outputs/2026-08-22/SUMMARY.md` is the result.** One rule
+now holds across the repository: **raw output lives with the tool that made it, under
+`/var/lib/<app>/`, and only a path-free summary is committed.** A run's artifacts are a list
+of real files — client directories, mail trees, personal archives — and there is no version
+of them that belongs in a configuration repository.
 
-That guard exists because it was needed. This run's artifacts, sample lists and all, were
-committed here by hand before anyone noticed they named clients; they have since been removed
-from the tree, though they remain in the history of commit `fca23ea`. The `.gitignore` makes
-the same mistake impossible to repeat by accident.
+That rule was arrived at the hard way, twice. This run's artifacts were committed here by
+hand, sample lists and all, before anyone noticed they named clients; they were then removed
+from the tree, and they remain in the history of commit `fca23ea`. The first repair was a
+`.gitignore` copied from `subsystems/security/outputs/`, which hid the files from git while
+leaving 37 MB of scan findings sitting inside the repository directory. Both ignore files are
+gone now: nothing untracked is placed there to need ignoring.
