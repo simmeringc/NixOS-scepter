@@ -938,6 +938,24 @@ Item {
             fixes.push(["move-workspace-to-monitor", "--reference", pw.name, m.realName]);
         }
 
+        // Cross-output strays: desk-NAMED plumbing on an output that is neither the
+        // session strip nor the parking output (observed live: desk:1·2 empty on the
+        // TV, which made the manager's reorder sets unmatchable). The desk:* shapes
+        // exist only so parked lanes can be referenced, so one anywhere else is
+        // always wrong: active-desktop lanes come home, hidden-desktop lanes park,
+        // anchors park. Foreign-NAMED lanes are deliberately left alone — a user can
+        // move their own workspace to another monitor on purpose, and yanking it
+        // back would fight them.
+        for (var xo = 0; xo < m.all.length; xo++) {
+          const xw = m.all[xo];
+          if (xw.output === m.realName || xw.output === parkOutput || xw.name === "")
+            continue;
+          if (anchorLabel(xw.name) !== null)
+            fixes.push(["move-workspace-to-monitor", "--reference", xw.name, parkOutput]);
+          else if (laneLabel(xw.name) !== null)
+            fixes.push(["move-workspace-to-monitor", "--reference", xw.name, laneLabel(xw.name) === active ? m.realName : parkOutput]);
+        }
+
         // Cull parked lanes that ended up empty (last window closed while hidden, or an
         // occupancy snapshot went stale during a switch): unnaming an empty non-focused
         // workspace makes niri remove it. Anchors and foreign names are never touched.
@@ -1761,53 +1779,51 @@ Item {
     sendNotify(defaultDeskName + " " + target + (custom !== "" ? " (" + custom + ")" : ""), win);
   }
 
-  // ---------- quick switcher: tap to flip, hold for the map ----------
+  // ---------- quick switcher: flip and browse in page order ----------
   //
-  // Mod+Tab / Mod+Shift+Tab (config.kdl). Design and trade-offs:
-  // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. The short
-  // form: the FIRST press flips to the most-recently-used other window immediately
-  // and renders NOTHING - a tap is a silent instant flip. The session only grows a
-  // UI when it lives past the show delay or sees more presses: the map, a
-  // representation of the desktop strip (desktops in bar order, each desktop's
-  // windows as cards under its pill) with the highlight walking RECENCY order
-  // across the fixed spatial layout. The quickGrab surface at the bottom of this
-  // file is up for exactly the session's lifetime; it sees what niri binds cannot:
-  // the Super RELEASE (commit), Escape (cancel back to the anchor), Return
-  // (commit), arrows (step). Steps arrive here as repeated verb calls - niri
-  // processes its binds before the grab sees anything, and bind repeat stays ON -
-  // so autorepeat bursts at the keyboard's 50Hz (repeat-rate, config.kdl) are
-  // collapsed to a readable scroll by the burst throttle below.
+  // Mod+Tab / Mod+Shift+Tab (config.kdl). Design and revisions:
+  // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Semantics
+  // after the first hands-on pass (2026-08-22): every press shows the map - the
+  // macOS flash, deliberately - and the walk is PAGE ORDER, not recency: a
+  // desktop reads like a page (its lanes as rows, each lane's windows left to
+  // right), and finishing a page steps onto the next desktop. The first press
+  // still dispatches its flip immediately (the spatially next window), so a tap
+  // is an instant deterministic hop; everything after moves the highlight only
+  // and commits on Super release, Return, or a card click. The map stays up for
+  // as long as Mod is held - it doubles as a windows overview without Mod+D.
   //
-  // MRU is tracked from focus changes and GATED while a session is open, so
-  // browsing cannot scramble the order the walk was frozen from; the committed
-  // target is recorded once at close. mruIds dies with the shell by design: the
-  // first chord after a restart has no recency to flip on and opens the map
-  // instead of guessing (walk falls back to strip order).
+  // The quickGrab surface at the bottom of this file is up for exactly the
+  // session's lifetime; it sees what niri binds cannot: the Super RELEASE
+  // (commit), Escape (cancel back to the anchor), Return (commit), arrows
+  // (step). Steps arrive here as repeated verb calls - niri processes its binds
+  // before the grab sees anything, and bind repeat stays ON - so autorepeat
+  // bursts at the keyboard's 50Hz are collapsed to a readable scroll by the
+  // burst throttle. A release that beats the grab entirely (sub-grab-latency
+  // tap) leaves the map standing with no session keyboard: any unmodified
+  // keypress closes it instantly (that is someone typing at their new window),
+  // a click commits, and the absolute session cap is the backstop.
+  //
+  // MRU is still tracked (gated during a session) - nothing walks it since the
+  // page-order revision, but the recency data stays cheap and correct should a
+  // recency mode return.
   property var mruIds: []
   property bool qsActive: false
   property bool qsMapVisible: false
-  property var qsWalk: []      // frozen at session start: [{id,title,appId,icon,desk,wsIdx}]
-  property var qsMapDesks: []  // walk grouped for the map: [{label,title,active,wins}]
+  property var qsWalk: []      // frozen at session start, page order: [{id,title,appId,icon}]
+  property var qsMapDesks: []  // the map: [{label,title,active,lanes:[{title,order,wins}]}]
   property int qsIndex: 0
   property int qsAnchorId: -1
-  property bool qsSawEvent: false  // a grab key or second verb call arrived this session
   property double qsLastCallMs: 0
   property double qsLastAppliedMs: 0
 
-  // Tunables. qsShowDelay: taps shorter than this render nothing at all.
-  // qsIdleClose: failsafe once interaction has been seen - a lost Super release can
-  // linger the map this long, never strand it. qsGhostClose: the same failsafe
-  // before ANY interaction, i.e. the release beat the grab entirely; shorter, so
-  // the rare ghost map dies quickly (a session someone is actually holding open
-  // gets its first event from autorepeat at ~200ms, well inside it).
-  // qsBurstGap: verb calls closer than this are keyboard autorepeat, not human
-  // taps (50Hz = 20ms apart; nobody taps at 20ms). qsBurstApply: minimum spacing
-  // of APPLIED steps inside such a burst.
-  readonly property int qsShowDelay: 180
-  readonly property int qsIdleClose: 2000
-  readonly property int qsGhostClose: 900
+  // Tunables. qsBurstGap: verb calls closer than this are keyboard autorepeat,
+  // not human taps (50Hz = 20ms apart; nobody taps at 20ms). qsBurstApply:
+  // minimum spacing of APPLIED steps inside such a burst. qsSessionCap: absolute
+  // backstop - a session this old commits wherever the selection sits (covers a
+  // wedged grab; a ghost map with no input dies here at the latest).
   readonly property int qsBurstGap: 60
   readonly property int qsBurstApply: 140
+  readonly property int qsSessionCap: 45000
 
   Connections {
     target: CompositorService
@@ -1818,171 +1834,163 @@ Item {
 
   function updateMru() {
     if (qsActive)
-      return; // session flips and steps must not scramble the frozen walk's source
+      return; // session flips must not scramble recency mid-browse
     const w = CompositorService.getFocusedWindow();
     if (!w)
       return;
     mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
   }
 
-  // Every window on either strip, with its desktop resolved the way
-  // focusWindowAnywhere routes a hidden choice: real-output lanes are the active
-  // desktop; parked lanes resolve lane name, then foreign membership, then anchor
-  // name. Stream-output windows belong to neither strip and are skipped; a window
-  // whose workspace resolves to no desktop still rows up with desk "" (it walks
-  // and draws in a trailing group rather than becoming unreachable).
-  function qsWindowRows() {
+  // The whole strip as pages: every occupied lane of every desktop, its windows
+  // attached, and the flattened page-order walk. Lanes resolve to desktops the
+  // way focusWindowAnywhere routes a hidden choice: real-output lanes are the
+  // active desktop; parked lanes resolve lane name, then foreign membership,
+  // then anchor name. Hidden desktops order their lanes by the recorded
+  // laneOrder (park idx is meaningless; switch-in applies the recording),
+  // unrecorded names after recorded ones. Stream-output windows belong to
+  // neither strip; a window whose lane resolves to no desktop still rows up in
+  // a trailing "elsewhere" page rather than becoming unreachable.
+  function qsBuildModel() {
     const m = readModel();
-    var wsInfo = ({});
-    for (var r = 0; r < m.real.length; r++)
-      wsInfo[m.real[r].id] = ({ "desk": root.activeDeskLabel, "idx": m.real[r].idx });
     const foreign = cfg().foreignMembers || ({});
+    const lo = cfg().laneOrder || ({});
+
+    var laneOf = ({});
+    for (var r = 0; r < m.real.length; r++) {
+      const ws = m.real[r];
+      if (!ws.isOccupied)
+        continue; // the spare and scaffold lanes hold nothing to switch to
+      laneOf[ws.id] = ({ "desk": root.activeDeskLabel, "order": ws.idx, "title": laneDisplayName(ws.name), "wins": [] });
+    }
     for (var p = 0; p < m.park.length; p++) {
       const ws = m.park[p];
+      if (!ws.isOccupied)
+        continue;
       var label = laneLabel(ws.name);
       if (label === null && Object.prototype.hasOwnProperty.call(foreign, ws.name) && typeof foreign[ws.name] === "string")
         label = foreign[ws.name];
       if (label === null)
-        label = anchorLabel(ws.name);
-      wsInfo[ws.id] = ({ "desk": label === null ? "" : label, "idx": ws.idx });
+        label = anchorLabel(ws.name); // a stray window on an anchor still rows up
+      const rec = label !== null ? (lo[label] || []) : [];
+      const li = rec.indexOf(ws.name);
+      laneOf[ws.id] = ({
+                         "desk": label === null ? "" : label,
+                         "order": li !== -1 ? li : 500 + ws.idx,
+                         "title": laneDisplayName(ws.name),
+                         "wins": []
+                       });
     }
-    var rows = [];
+
     const wins = CompositorService.windows;
     for (var i = 0; i < wins.count; i++) {
       const win = wins.get(i);
-      const info = wsInfo[win.workspaceId];
-      if (info === undefined)
+      const lane = laneOf[win.workspaceId];
+      if (lane === undefined)
         continue;
       var icon = win.appId;
       const appEntry = ThemeIcons.findAppEntry(win.appId);
       if (appEntry && appEntry.icon)
         icon = appEntry.icon;
-      rows.push({
-                  "id": win.id,
-                  "title": win.title || win.appId || "",
-                  "appId": win.appId || "",
-                  "icon": icon || "application-x-executable",
-                  "desk": info.desk,
-                  "wsIdx": info.idx
-                });
+      lane.wins.push({
+                       "id": win.id,
+                       "title": win.title || win.appId || "",
+                       "appId": win.appId || "",
+                       "icon": icon || "application-x-executable"
+                     });
     }
-    return rows;
-  }
 
-  // The walk: anchor first, then every MRU-ranked live window, then the rest in
-  // strip order (desktop position, lane idx, id). The map's LAYOUT is always strip
-  // order; this list is only the order the highlight travels.
-  function qsFreezeWalk(anchorId) {
-    var rows = qsWindowRows();
-    var pos = ({});
-    for (var d = 0; d < desktops.length; d++)
-      pos[desktops[d].label] = d;
-    rows.sort((a, b) => {
-      const pa = pos[a.desk] !== undefined ? pos[a.desk] : 999;
-      const pb = pos[b.desk] !== undefined ? pos[b.desk] : 999;
-      if (pa !== pb)
-        return pa - pb;
-      if (a.wsIdx !== b.wsIdx)
-        return a.wsIdx - b.wsIdx;
-      return a.id - b.id;
-    });
-    var byId = ({});
-    for (var i = 0; i < rows.length; i++)
-      byId[rows[i].id] = rows[i];
-    var walk = [];
-    if (anchorId !== -1 && byId[anchorId] !== undefined) {
-      walk.push(byId[anchorId]);
-      delete byId[anchorId];
+    var desks = [];
+    var byLabel = ({});
+    for (var d = 0; d < desktops.length; d++) {
+      const g = ({
+                   "label": desktops[d].label,
+                   "title": displayLabel(desktops[d]),
+                   "active": desktops[d].label === activeDeskLabel,
+                   "lanes": []
+                 });
+      desks.push(g);
+      byLabel[desktops[d].label] = g;
     }
-    for (var mi = 0; mi < mruIds.length; mi++) {
-      if (byId[mruIds[mi]] !== undefined) {
-        walk.push(byId[mruIds[mi]]);
-        delete byId[mruIds[mi]];
+    var stray = ({ "label": "", "title": "elsewhere", "active": false, "lanes": [] });
+    const laneIds = Object.keys(laneOf);
+    for (var l = 0; l < laneIds.length; l++) {
+      const lane = laneOf[laneIds[l]];
+      if (lane.wins.length === 0)
+        continue;
+      lane.wins.sort((a, b) => a.id - b.id); // column position is not in the model
+      (byLabel[lane.desk] !== undefined ? byLabel[lane.desk] : stray).lanes.push(lane);
+    }
+    if (stray.lanes.length > 0)
+      desks.push(stray);
+
+    var walk = [];
+    for (var g2 = 0; g2 < desks.length; g2++) {
+      desks[g2].lanes.sort((a, b) => a.order - b.order);
+      for (var l2 = 0; l2 < desks[g2].lanes.length; l2++) {
+        const laneWins = desks[g2].lanes[l2].wins;
+        for (var w2 = 0; w2 < laneWins.length; w2++)
+          walk.push(laneWins[w2]);
       }
     }
-    for (var s = 0; s < rows.length; s++) {
-      if (byId[rows[s].id] !== undefined)
-        walk.push(rows[s]);
-    }
-    return walk;
+    return ({ "walk": walk, "desks": desks });
   }
 
-  // Verb entry: first call starts a session (flip or map), later calls step it.
+  // Verb entry: first call starts a session (instant hop to the spatial
+  // neighbor, map up at once), later calls step it.
   function quickSwitch(dir) {
     if (CompositorService.overviewActive || root.editOpen)
       return; // those surfaces own the keyboard; contending grabs help nobody
     const now = Date.now();
     if (qsActive) {
-      qsSawEvent = true;
       const burst = (now - qsLastCallMs) < qsBurstGap;
       qsLastCallMs = now;
-      if (!qsMapVisible)
-        qsShowMap();
-      if (burst && (now - qsLastAppliedMs) < qsBurstApply) {
-        qsPoke();
+      if (burst && (now - qsLastAppliedMs) < qsBurstApply)
         return;
-      }
       qsLastAppliedMs = now;
       qsStep(dir);
       return;
     }
-    // Fresh model reads for the walk; async, so they help the map and the next
-    // session rather than this flip - the flip's correctness rides the event
-    // stream and its reconnect layer (deviation from the plan's per-press
-    // one-shot, recorded in the subsystem doc).
+    // Fresh model reads are async: they help the map's NEXT build, not this one -
+    // correctness rides the event stream and its reconnect layer (recorded
+    // deviation in the subsystem doc).
     Niri.refreshWorkspaces();
     Niri.refreshWindows();
     const focused = CompositorService.getFocusedWindow();
     qsAnchorId = focused ? focused.id : -1;
-    const walk = qsFreezeWalk(qsAnchorId);
-    if (walk.length < 2)
+    const model = qsBuildModel();
+    if (model.walk.length < 2)
       return; // nowhere to go; a 1-window map is noise
-    qsWalk = walk;
+    qsWalk = model.walk;
+    qsMapDesks = model.desks;
     qsLastCallMs = now;
     qsLastAppliedMs = now;
-    qsSawEvent = false;
-    qsActive = true; // before any dispatch: gates updateMru
-    var flipIdx = -1;
-    if (dir > 0) {
-      for (var i = 0; i < walk.length; i++) {
-        if (walk[i].id !== qsAnchorId && mruIds.indexOf(walk[i].id) !== -1) {
-          flipIdx = i;
-          break;
-        }
+    qsActive = true; // before the dispatch: gates updateMru
+    var anchorPos = -1;
+    for (var a = 0; a < model.walk.length; a++) {
+      if (model.walk[a].id === qsAnchorId) {
+        anchorPos = a;
+        break;
       }
     }
-    if (flipIdx !== -1) {
-      // The tap path: flip now, show nothing unless the session outlives the delay.
-      qsIndex = flipIdx;
-      focusWindowAnywhere(walk[flipIdx].id);
-      qsShowTimer.restart();
-    } else {
-      // No recency to flip on (fresh shell), or an explicitly backward entry:
-      // never a blind hop - open the map at once.
-      qsIndex = dir < 0 ? walk.length - 1 : 1;
-      qsShowMap();
-    }
-    qsPoke();
+    const n = model.walk.length;
+    qsIndex = anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n;
+    focusWindowAnywhere(qsWalk[qsIndex].id);
+    qsMapVisible = true; // every press shows the map - the macOS flash, wanted
+    qsCapTimer.restart();
   }
 
   function qsStep(dir) {
     if (qsWalk.length === 0)
       return;
     qsIndex = (qsIndex + (dir < 0 ? qsWalk.length - 1 : 1)) % qsWalk.length;
-    qsPoke();
   }
 
   // Arrow/Tab keys arriving at the grab: same step, with Qt's own isAutoRepeat
   // standing in for the burst heuristic.
   function qsKeyStep(dir, isRepeat) {
-    qsSawEvent = true;
-    if (!qsMapVisible)
-      qsShowMap();
     const now = Date.now();
-    if (isRepeat && (now - qsLastAppliedMs) < qsBurstApply) {
-      qsPoke();
+    if (isRepeat && (now - qsLastAppliedMs) < qsBurstApply)
       return;
-    }
     qsLastAppliedMs = now;
     qsStep(dir);
   }
@@ -1996,52 +2004,14 @@ Item {
     }
   }
 
-  // Group the frozen walk for the map: desktops in strip order (empty ones too -
-  // the map is the strip, not a search result), a trailing "elsewhere" group for
-  // rows whose workspace resolved to no desktop.
-  function qsShowMap() {
-    var groups = [];
-    var byLabel = ({});
-    for (var d = 0; d < desktops.length; d++) {
-      const g = ({
-                   "label": desktops[d].label,
-                   "title": displayLabel(desktops[d]),
-                   "active": desktops[d].label === activeDeskLabel,
-                   "wins": []
-                 });
-      groups.push(g);
-      byLabel[desktops[d].label] = g;
-    }
-    var stray = ({ "label": "", "title": "elsewhere", "active": false, "wins": [] });
-    for (var i = 0; i < qsWalk.length; i++) {
-      const row = qsWalk[i];
-      if (byLabel[row.desk] !== undefined)
-        byLabel[row.desk].wins.push(row);
-      else
-        stray.wins.push(row);
-    }
-    // Cards draw in strip order within a desktop regardless of walk rank.
-    for (var s = 0; s < groups.length; s++)
-      groups[s].wins.sort((a, b) => a.wsIdx !== b.wsIdx ? a.wsIdx - b.wsIdx : a.id - b.id);
-    if (stray.wins.length > 0)
-      groups.push(stray);
-    qsMapDesks = groups;
-    qsMapVisible = true;
-  }
-
-  function qsPoke() {
-    qsIdleTimer.interval = qsSawEvent ? qsIdleClose : qsGhostClose;
-    qsIdleTimer.restart();
-  }
-
   function qsCommit() {
     if (!qsActive)
       return;
     const target = qsWalk[qsIndex];
     qsClose();
     if (target !== undefined) {
-      // Record the destination even when it is already focused (the tap already
-      // flipped, so no focus-change event will fire to do it for us).
+      // Record the destination even when it is already focused (the first hop
+      // landed while MRU was gated, so no focus-change event will do it for us).
       mruIds = [target.id].concat(mruIds.filter(i => i !== target.id)).slice(0, 50);
       focusWindowAnywhere(target.id);
     }
@@ -2059,27 +2029,17 @@ Item {
   function qsClose() {
     qsActive = false;
     qsMapVisible = false;
-    qsShowTimer.stop();
-    qsIdleTimer.stop();
+    qsCapTimer.stop();
   }
 
+  // The absolute backstop only. While Mod is held the map deliberately stays up
+  // with NO idle timeout - it doubles as a windows overview - and the grab sees
+  // the release whenever it arrives. This fires for a wedged grab or a ghost
+  // session nobody touched, committing wherever the selection sits (a no-op
+  // re-focus for the ghost).
   Timer {
-    id: qsShowTimer
-    interval: root.qsShowDelay
-    repeat: false
-    onTriggered: {
-      if (root.qsActive && !root.qsMapVisible)
-        root.qsShowMap();
-    }
-  }
-
-  // The failsafe: commit wherever the selection sits. For a ghost session (the
-  // release beat the grab; nothing was ever pressed again) the selection is the
-  // flip target, already focused - the commit is a no-op and the map, if it ever
-  // rendered, dies quietly.
-  Timer {
-    id: qsIdleTimer
-    interval: root.qsGhostClose
+    id: qsCapTimer
+    interval: root.qsSessionCap
     repeat: false
     onTriggered: root.qsCommit()
   }
@@ -2226,6 +2186,13 @@ Item {
 
     function quickSwitchBack(): void {
       root.quickSwitch(-1);
+    }
+
+    // Dismiss a session from outside the grab: scripted verification, and an
+    // emergency escape hatch should a session ever wedge. Same semantics as
+    // Escape - back to the anchor.
+    function quickCancel(): void {
+      root.qsCancel();
     }
 
     // Passive probe for verifying the session without synthetic input (the house
@@ -2558,9 +2525,10 @@ Item {
       if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
         maxL = parseInt(pool[mi], 10);
     }
-    // 9-desktop ceiling: the Mod+Alt digit chords address 1-9, and a desktop no key
-    // can reach is a trap. The strip's + pill dims at the same bound.
-    if (maxL >= 9)
+    // 10-desktop ceiling: the Mod+Alt digit chords address 1-9 plus 0 for the tenth, and
+    // a desktop no key can reach is a trap. The strip's + pill dims at the same bound, and
+    // the lane strip carries the same ten for the same reason.
+    if (maxL >= 10)
       return;
     const label = String(maxL + 1);
     const active = activeLabel(m, labels);
@@ -3185,8 +3153,21 @@ Item {
       return "refused: no such desktop";
     const active = activeLabel(m, labels);
     const foreign = cfg().foreignMembers || ({});
-    var current = [];
+    const orderNames = order.map(o => String(o));
     if (desktopLabel === active) {
+      // The submitted list is the DESKTOP's lanes (the model's view), but only
+      // strip positions can be assigned physically — a member parked mid-heal or
+      // stranded on another output (the desk-lane-on-the-TV class) has no strip
+      // index to take. So: every desktop-member ON THE STRIP must appear in the
+      // submitted order (anything less means the two views really diverged, and
+      // a retry after a pass is the honest answer), submitted members elsewhere
+      // are recorded but not enforced, and strip lanes belonging to OTHER
+      // desktops (pre-heal strays) are the reconciler's to move, not this
+      // reorder's to shuffle.
+      if (runnerBusy)
+        return "busy";
+      var stripSet = ({});
+      var stripCount = 0;
       for (var i = 0; i < m.real.length; i++) {
         const ws = m.real[i];
         if (isSpare(m.real, ws) || anchorLabel(ws.name) !== null)
@@ -3198,9 +3179,38 @@ Item {
             return "refused: an unnamed lane is settling";
           continue;
         }
-        current.push(ws.name);
+        const ll = laneLabel(ws.name);
+        const mem = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(foreign, ws.name) ? foreign[ws.name] : null);
+        // An unclaimed user-named lane on the active strip is this desktop's in
+        // waiting (the stickiness pass claims it next); counting it keeps the
+        // check honest about what the strip will hold.
+        if (mem === desktopLabel || mem === null) {
+          stripSet[ws.name] = true;
+          stripCount++;
+        }
       }
+      var onStrip = [];
+      for (var k = 0; k < orderNames.length; k++) {
+        if (Object.prototype.hasOwnProperty.call(stripSet, orderNames[k])) {
+          onStrip.push(orderNames[k]);
+          delete stripSet[orderNames[k]];
+        }
+      }
+      if (onStrip.length !== stripCount)
+        return "refused: the strip changed underneath the reorder — try again";
+      var cmds = [];
+      for (var c = 0; c < onStrip.length; c++)
+        cmds.push(["move-workspace-to-index", "--reference", onStrip[c], String(c + 1)]);
+      if (!runSerial(cmds))
+        return "busy";
+      // The FULL submitted order is recorded, off-strip members included, so a
+      // stray coming home slots where the user put it (until the reconciler
+      // re-records from the settled strip).
+      var loA = cfg().laneOrder || ({});
+      loA[desktopLabel] = orderNames;
+      persist("laneOrder", loA);
     } else {
+      var current = [];
       for (var j = 0; j < m.all.length; j++) {
         const wj = m.all[j];
         if (wj.name === "" || anchorLabel(wj.name) !== null)
@@ -3208,20 +3218,10 @@ Item {
         if (laneLabel(wj.name) === desktopLabel || (Object.prototype.hasOwnProperty.call(foreign, wj.name) && foreign[wj.name] === desktopLabel))
           current.push(wj.name);
       }
-    }
-    if (JSON.stringify(order.map(o => String(o)).sort()) !== JSON.stringify(current.slice().sort()))
-      return "refused: order does not match the desktop's lanes";
-    if (desktopLabel === active) {
-      if (runnerBusy)
-        return "busy";
-      var cmds = [];
-      for (var k = 0; k < order.length; k++)
-        cmds.push(["move-workspace-to-index", "--reference", String(order[k]), String(k + 1)]);
-      if (!runSerial(cmds))
-        return "busy";
-    } else {
+      if (JSON.stringify(orderNames.slice().sort()) !== JSON.stringify(current.slice().sort()))
+        return "refused: order does not match the desktop's lanes";
       var lo = cfg().laneOrder || ({});
-      lo[desktopLabel] = order.map(o => String(o));
+      lo[desktopLabel] = orderNames;
       persist("laneOrder", lo);
     }
     return "ok";
@@ -3754,6 +3754,12 @@ Item {
 
       required property ShellScreen modelData
 
+      // Drag-reorder state, per strip: which pill is being carried and which slot
+      // the pointer is over. Reordering lives HERE (and on the bar pills), not on
+      // the overview lane labels, by request.
+      property int dragFrom: -1
+      property int dragTarget: -1
+
       screen: modelData
       visible: CompositorService.overviewActive && root.desktops.length > 0
       color: "transparent"
@@ -3803,24 +3809,17 @@ Item {
 
               readonly property bool isActive: index === root.activeIndex
               readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
-              // One hover state for the pill and its close button. The two MouseAreas
-              // stack, so the top one steals containsMouse from the one below and the
-              // pill would drop its hover color the moment the pointer reached the X.
-              readonly property bool hovered: pillMouse.containsMouse || closeMouse.containsMouse
-              // Room for the X, taken only while the button is showing, never
-              // reserved permanently: the shift is fine once it is eased, and a
-              // permanent slot leaves
-              // every pill carrying a gap for a button that is not there. A pill only
-              // ever grows to the RIGHT, so the pills it pushes move away from the
-              // pointer and the one under it keeps its hover.
-              readonly property real closeSlot: Math.round(implicitHeight * 0.68)
+              readonly property bool hovered: pillMouse.containsMouse
+              // The slot the pointer is carrying this strip's drag over, when a drag
+              // is on and it is not this pill's own slot.
+              readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTarget === index && stripWindow.dragFrom !== index
 
               // The desktop unit, same as BarWidget.qml's pill: capsule height, label
               // plus marginM either side, never sized off its own text (which comes
               // out taller than the bar pill showing the same desktop).
               // Hugs the typed text, floor being the pill's own height; see BarWidget's
               // note for what the old fixed 140 did.
-              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth + (hovered ? Style.marginS + closeSlot : 0)) + Style.margin2M
+              implicitWidth: (editing ? Math.max(stripEditRow.implicitWidth + Style.marginS, implicitHeight) : pillLabel.implicitWidth) + Style.margin2M
               implicitHeight: root.desktopUnit(stripWindow.modelData.name)
               radius: Style.radiusL
 
@@ -3839,20 +3838,14 @@ Item {
               // holding windows, the lighter mOutline slate for an empty one, gold for
               // the active one — the strip and the bar are one design.
               color: editing ? Color.mSurface : (isActive ? Color.mPrimary : (hovered ? Color.mHover : (pill.modelData.count > 0 ? Style.capsuleColor : root.vacantTone)))
-              border.color: editing ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent")
-              border.width: editing ? 1 : (pill.modelData.urgent ? 2 : 0)
+              border.color: editing ? Color.mPrimary : (dropTarget ? Color.mPrimary : (pill.modelData.urgent ? Color.mPrimary : "transparent"))
+              border.width: editing ? 1 : (dropTarget ? 2 : (pill.modelData.urgent ? 2 : 0))
+              opacity: stripWindow.dragFrom === index ? 0.55 : 1
 
               NText {
                 id: pillLabel
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
-                // Slides left by half the slot as the pill opens, keeping the label
-                // centered in what is left rather than under the X. Closed, the offset is
-                // zero and the label sits centered in the pill as it always did. Rides the
-                // width's easing so the two do not disagree mid-open.
-                // Snaps with the pill for the reason above: easing this while the width
-                // jumps would leave the label sliding after a pill that already arrived.
-                anchors.horizontalCenterOffset: pill.hovered ? -(pill.closeSlot + Style.marginS) / 2 : 0
                 visible: !pill.editing
                 text: root.displayLabel(pill.modelData)
                 color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
@@ -3937,9 +3930,62 @@ Item {
                 anchors.fill: parent
                 visible: !pill.editing
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: pillMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                preventStealing: true
+
+                // Drag-reorder: carry the pill sideways and drop it on a slot; the
+                // renumber keeps position == label, same verb as the manager's
+                // sidebar. Nothing moves visually but a dim on the carried pill and
+                // an accent ring on the slot — pill widths head a chain that ends
+                // at this layer surface, and animating them reconfigures the
+                // surface per frame (the width note above).
+                property real pressX: 0
+                property bool dragging: false
+                property bool dragConsumed: false
+
+                onPressed: mouse => {
+                  pillMouse.pressX = mouse.x;
+                  pillMouse.dragging = false;
+                }
+
+                onPositionChanged: mouse => {
+                  if (!pillMouse.pressed || pill.editing)
+                    return;
+                  if (!pillMouse.dragging && Math.abs(mouse.x - pillMouse.pressX) > 10) {
+                    pillMouse.dragging = true;
+                    stripWindow.dragFrom = pill.index;
+                  }
+                  if (pillMouse.dragging) {
+                    const pr = pillMouse.mapToItem(pillRow, mouse.x, mouse.y);
+                    const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
+                    stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : root.desktops.length - 1);
+                  }
+                }
+
+                onReleased: {
+                  if (!pillMouse.dragging)
+                    return;
+                  const from = stripWindow.dragFrom;
+                  const to = stripWindow.dragTarget;
+                  stripWindow.dragFrom = -1;
+                  stripWindow.dragTarget = -1;
+                  pillMouse.dragging = false;
+                  pillMouse.dragConsumed = true;
+                  if (from >= 0 && to >= 0 && to !== from) {
+                    const verdict = root.moveDesktop(String(from + 1), String(to + 1));
+                    if (verdict !== "ok")
+                      ToastService.showNotice("Reorder did not land", verdict + " — try again.");
+                  }
+                }
+
                 onClicked: mouse => {
+                  // A drag's release also fires clicked; the flag keeps a drop from
+                  // doubling as a pick.
+                  if (pillMouse.dragConsumed) {
+                    pillMouse.dragConsumed = false;
+                    return;
+                  }
                   if (mouse.button === Qt.RightButton) {
                     root.startRename(pill.modelData.label, "strip");
                     return;
@@ -3955,61 +4001,6 @@ Item {
                 }
               }
 
-              // The pointer path to the middle-click close, which is real but invisible:
-              // nothing on the pill says the button exists. Same action, not a second one
-              // - closeDesktop asks every window on that desktop to close, and the
-              // reconciler removes the desktop once the last one goes. Declared after
-              // pillMouse so it sits above it and takes the click instead of switching.
-              Rectangle {
-                id: closeButton
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: parent.right
-                // Same inset as the label's leading margin, so the pill's two ends match.
-                anchors.rightMargin: Style.marginM
-                width: pill.closeSlot
-                height: pill.closeSlot
-                radius: width / 2
-                visible: !pill.editing && pill.hovered
-                color: closeMouse.containsMouse ? Color.mError : "transparent"
-
-                // Drawn, not typed. A text "×" centers its LINE BOX, and the glyph's ink
-                // does not sit centered inside that box: measured a device pixel low and a
-                // device pixel right of the circle on a 26px button, which is visible at
-                // this size. Two crossed bars have no metrics to disagree with - they
-                // rotate about their own center, so the cross is exactly concentric with
-                // the circle whatever the font does.
-                readonly property color markColor: closeMouse.containsMouse ? Color.mOnError : (pill.isActive ? Color.mOnPrimary : Color.mOnHover)
-                readonly property real markArm: Math.round(width * 0.46)
-                readonly property real markThickness: Math.max(1, Math.round(width * 0.14))
-
-                Rectangle {
-                  anchors.centerIn: parent
-                  width: closeButton.markArm
-                  height: closeButton.markThickness
-                  radius: height / 2
-                  rotation: 45
-                  antialiasing: true
-                  color: closeButton.markColor
-                }
-
-                Rectangle {
-                  anchors.centerIn: parent
-                  width: closeButton.markArm
-                  height: closeButton.markThickness
-                  radius: height / 2
-                  rotation: -45
-                  antialiasing: true
-                  color: closeButton.markColor
-                }
-
-                MouseArea {
-                  id: closeMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.closeDesktop(pill.modelData.label)
-                }
-              }
             }
           }
 
@@ -4594,20 +4585,10 @@ Item {
           // other lane, because that is what the bar's workspace pills show and the two
           // surfaces are meant to read as one thing: the next number IS the next
           // workspace, and clicking it goes there. It wore a "+" for a while, which said
-          // the same thing in a second vocabulary the bar does not speak. All that is
-          // left of the distinction is the close X, which it does not get because
-          // closeLane refuses the spare.
+          // the same thing in a second vocabulary the bar does not speak. Closing is
+          // middle-click (closeLane refuses the spare); the pills carry no buttons.
           readonly property bool isSpare: index === root.laneStrip.length - 1 && modelData.name === "" && !isOccupied
-          // Hovered covers the close button too, so sliding onto the X does not dismiss
-          // the thing under the cursor.
-          readonly property bool hovered: laneMouse.containsMouse || laneCloseMouse.containsMouse
-          // The desktop pill's close button, at its size, not this pill's proportion of
-          // its own smaller unit. The X is one control in two places, so it is one size
-          // in both; taking 0.68 of the workspace unit instead made the lane button
-          // visibly the smaller sibling (13px against 17px at default density and a 0.75
-          // pillSize). Clamped to the pill height, which only bites at pillSize values
-          // low enough that the desktop button would otherwise hang out of the pill.
-          readonly property real closeSlot: Math.min(Math.round(root.desktopUnit(laneLabels.modelData.name) * 0.68), laneLabels.pillH)
+          readonly property bool hovered: laneMouse.containsMouse
 
           // Exactly the lanes niri itself draws: it culls any workspace whose rect does
           // not intersect the output. The label is welded to its own lane's top edge, so
@@ -4645,7 +4626,7 @@ Item {
           // a fixed left edge, so the pointer stays inside the pill it just widened and
           // there is no hover flutter. Not taken while editing (the X is hidden then),
           // and never on the spare, which has no X to make room for.
-          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth + (hovered && !isSpare ? closeSlot : 0)) + Style.margin2M)
+          width: Math.max(laneLabels.pillH, (editing ? laneEditRow.implicitWidth : laneLabel.implicitWidth) + Style.margin2M)
           height: laneLabels.pillH
           radius: Style.radiusM
 
@@ -4731,18 +4712,7 @@ Item {
             id: laneLabel
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            // Slides left by half the slot as the pill opens, so the label stays centered
-            // in what is left rather than sitting under the X. Rides the same easing as
-            // the width, or the two would visibly disagree mid-open.
-            anchors.horizontalCenterOffset: (lanePill.hovered && !lanePill.isSpare) ? -lanePill.closeSlot / 2 : 0
             visible: !lanePill.editing
-
-            Behavior on anchors.horizontalCenterOffset {
-              NumberAnimation {
-                duration: Style.animationFast
-                easing.type: Easing.OutQuad
-              }
-            }
             text: lanePill.labelText
             family: Settings.data.ui.fontFixed
             pointSize: laneLabels.pillFont
@@ -4859,55 +4829,6 @@ Item {
             }
           }
 
-          // The pointer path to the middle-click close, mirroring the desktop pill's own
-          // close button down to the drawn cross: a text "x" centers its line box rather
-          // than its ink, which is visibly off at this size, and two crossed bars rotate
-          // about their own center so the mark is concentric with the circle whatever the
-          // font does. Declared after laneMouse so it sits above it and takes the click
-          // instead of focusing the lane. Never on the spare, which closeLane refuses.
-          Rectangle {
-            id: laneCloseButton
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: Math.round(laneLabels.pillH * 0.15)
-            width: lanePill.closeSlot
-            height: lanePill.closeSlot
-            radius: width / 2
-            visible: !lanePill.editing && lanePill.hovered && !lanePill.isSpare
-            color: laneCloseMouse.containsMouse ? Color.mError : "transparent"
-
-            readonly property color markColor: laneCloseMouse.containsMouse ? Color.mOnError : lanePill.contentColor
-            readonly property real markArm: Math.round(width * 0.46)
-            readonly property real markThickness: Math.max(1, Math.round(width * 0.14))
-
-            Rectangle {
-              anchors.centerIn: parent
-              width: laneCloseButton.markArm
-              height: laneCloseButton.markThickness
-              radius: height / 2
-              rotation: 45
-              antialiasing: true
-              color: laneCloseButton.markColor
-            }
-
-            Rectangle {
-              anchors.centerIn: parent
-              width: laneCloseButton.markArm
-              height: laneCloseButton.markThickness
-              radius: height / 2
-              rotation: -45
-              antialiasing: true
-              color: laneCloseButton.markColor
-            }
-
-            MouseArea {
-              id: laneCloseMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.closeLane(String(lanePill.modelData.idx))
-            }
-          }
         }
       }
     }
@@ -4926,9 +4847,10 @@ Item {
   // sees it; what this surface exists to catch is everything a bind cannot: the
   // Super RELEASE (commit), Escape (cancel back to the anchor), Return (commit),
   // arrows (step). Tab/Backtab are handled defensively but normally never arrive
-  // (the compositor bind wins). A non-nav key while the map has not rendered
-  // means the release beat the grab and someone is already typing at their new
-  // window: close instantly so as little as possible is eaten.
+  // (the compositor bind wins). A real key WITHOUT the Meta modifier is the
+  // ghost discriminator: the release beat the grab and someone is typing at
+  // their new window - close instantly so as little as possible is eaten. With
+  // Meta held it is chord mechanics, and the session stays as long as Mod does.
   PanelWindow {
     id: quickGrab
 
@@ -4994,26 +4916,22 @@ Item {
         case Qt.Key_Meta:
         case Qt.Key_CapsLock:
           // Modifiers are chord mechanics, not typing.
-          root.qsSawEvent = true;
-          root.qsPoke();
           return;
         default:
-          if (!root.qsMapVisible) {
-            root.qsClose();
-            return;
-          }
-          root.qsSawEvent = true;
-          root.qsPoke();
+          if (event.modifiers & Qt.MetaModifier)
+            return; // Mod held: a stray key mid-session, ignore
+          root.qsClose(); // no Mod on a real key = ghost session, someone is typing
         }
       }
     }
   }
 
-  // The quick-switcher map: the desktop strip in bar order, each desktop's windows
-  // as icon+title cards under its pill, the highlight walking the session's
-  // recency order across the FIXED layout - spatial truth for orientation, recency
-  // truth for the walk, which is the whole design (subsystem doc D4). Window
-  // PREVIEWS stay blocked at the toolkit level: this Quickshell build's
+  // The quick-switcher map: the strip as PAGES. Each desktop is a page in bar
+  // order, its occupied lanes as rows, each lane's windows as cards left to
+  // right - so the highlight reads like text: across a lane, down to the next
+  // lane, over to the next desktop, exactly the order the walk steps. Wide on
+  // purpose: pages flow-wrap against the screen and there is room to burn.
+  // Window PREVIEWS stay blocked at the toolkit level: this Quickshell build's
   // ScreencopyView only captures toplevels via a Hyprland-only protocol and
   // rejects niri's foreign-toplevel handles ("capture source set to non
   // captureable object"), and niri's own ext-image-copy-capture window path is
@@ -5042,6 +4960,11 @@ Item {
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+      readonly property int deskW: 480
+      readonly property int deskGap: Style.marginM
+      readonly property int perRow: Math.max(1, Math.floor((width * 0.92 + deskGap) / (deskW + deskGap)))
+      readonly property int flowW: Math.min(Math.max(root.qsMapDesks.length, 1), perRow) * (deskW + deskGap) - deskGap
+
       MouseArea {
         anchors.fill: parent
         onClicked: root.qsCommit()
@@ -5049,92 +4972,154 @@ Item {
 
       Rectangle {
         anchors.centerIn: parent
-        implicitWidth: qsStrip.implicitWidth + Style.margin2M * 2
-        implicitHeight: qsStrip.implicitHeight + Style.margin2M * 2
+        implicitWidth: qsFlow.width + Style.margin2M * 2
+        implicitHeight: qsFlow.implicitHeight + Style.margin2M * 2
         radius: Style.radiusL
         color: Color.mSurface
         border.color: Color.mOutline
         border.width: 1
 
-        Row {
-          id: qsStrip
-          anchors.centerIn: parent
-          spacing: Style.marginM
+        Flow {
+          id: qsFlow
+          anchors.top: parent.top
+          anchors.topMargin: Style.margin2M
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: qsWindow.flowW
+          spacing: qsWindow.deskGap
 
           Repeater {
             model: root.qsMapDesks
 
-            delegate: Column {
+            delegate: Rectangle {
               id: qsDesk
 
               required property var modelData
 
-              spacing: Style.marginS
-              width: 236
+              width: qsWindow.deskW
+              implicitHeight: qsDeskCol.implicitHeight + Style.marginM * 2
+              radius: Style.radiusL
+              color: Color.mSurfaceVariant
+              border.color: qsDesk.modelData.active ? Color.mPrimary : Color.mOutline
+              border.width: qsDesk.modelData.active ? 2 : 1
 
-              Rectangle {
-                width: parent.width
-                implicitHeight: qsDeskLabel.implicitHeight + Style.marginS
-                radius: Style.radiusM
-                color: qsDesk.modelData.active ? Color.mPrimary : Color.mSurfaceVariant
+              Column {
+                id: qsDeskCol
+                x: Style.marginM
+                y: Style.marginM
+                width: parent.width - Style.marginM * 2
+                spacing: Style.marginS
 
-                NText {
-                  id: qsDeskLabel
-                  anchors.centerIn: parent
-                  text: qsDesk.modelData.title
-                  pointSize: Style.fontSizeM * 0.8
-                  color: qsDesk.modelData.active ? Color.mOnPrimary : Color.mOnSurfaceVariant
-                }
-              }
+                Item {
+                  width: parent.width
+                  implicitHeight: qsDeskTitle.implicitHeight
 
-              Repeater {
-                model: qsDesk.modelData.wins
-
-                delegate: Rectangle {
-                  id: qsCard
-
-                  required property var modelData
-
-                  readonly property bool selected: root.qsWalk[root.qsIndex] !== undefined && root.qsWalk[root.qsIndex].id === modelData.id
-
-                  width: 236
-                  implicitHeight: qsCardRow.implicitHeight + Style.marginS
-                  radius: Style.radiusM
-                  color: selected ? Color.mHover : "transparent"
-                  border.color: selected ? Color.mPrimary : "transparent"
-                  border.width: selected ? 2 : 0
-
-                  Row {
-                    id: qsCardRow
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Style.marginS
-                    spacing: Style.marginS
-
-                    Image {
-                      width: 22
-                      height: 22
-                      anchors.verticalCenter: parent.verticalCenter
-                      sourceSize.width: 44
-                      sourceSize.height: 44
-                      source: "image://icon/" + qsCard.modelData.icon
-                      fillMode: Image.PreserveAspectFit
-                    }
-
-                    NText {
-                      width: 236 - 22 - Style.marginS * 3
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: qsCard.modelData.title
-                      pointSize: Style.fontSizeM * 0.75
-                      color: qsCard.selected ? Color.mOnSurface : Color.mOnSurfaceVariant
-                      elide: Text.ElideRight
-                    }
+                  NText {
+                    id: qsDeskTitle
+                    anchors.left: parent.left
+                    width: parent.width * 0.7
+                    text: qsDesk.modelData.title
+                    pointSize: Style.fontSizeM * 0.85
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    color: qsDesk.modelData.active ? Color.mPrimary : Color.mOnSurface
                   }
 
-                  MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                      root.qsSelectId(qsCard.modelData.id);
-                      root.qsCommit();
+                  NText {
+                    anchors.right: parent.right
+                    anchors.baseline: qsDeskTitle.baseline
+                    text: {
+                      var c = 0;
+                      const ls = qsDesk.modelData.lanes;
+                      for (var i = 0; i < ls.length; i++)
+                        c += ls[i].wins.length;
+                      return c === 0 ? "" : c + (c === 1 ? " window" : " windows");
+                    }
+                    pointSize: Style.fontSizeM * 0.68
+                    color: Color.mOnSurfaceVariant
+                  }
+                }
+
+                NText {
+                  visible: qsDesk.modelData.lanes.length === 0
+                  text: "empty"
+                  pointSize: Style.fontSizeM * 0.72
+                  color: Color.mOnSurfaceVariant
+                }
+
+                Repeater {
+                  model: qsDesk.modelData.lanes
+
+                  delegate: Column {
+                    id: qsLane
+
+                    required property var modelData
+                    required property int index
+
+                    width: parent.width
+                    spacing: 3
+
+                    NText {
+                      text: qsLane.modelData.title !== "" ? qsLane.modelData.title : "lane " + (qsLane.index + 1)
+                      pointSize: Style.fontSizeM * 0.65
+                      font.capitalization: Font.AllUppercase
+                      color: Color.mOnSurfaceVariant
+                    }
+
+                    Flow {
+                      width: parent.width
+                      spacing: Style.marginS
+
+                      Repeater {
+                        model: qsLane.modelData.wins
+
+                        delegate: Rectangle {
+                          id: qsCard
+
+                          required property var modelData
+
+                          readonly property bool selected: root.qsWalk[root.qsIndex] !== undefined && root.qsWalk[root.qsIndex].id === modelData.id
+
+                          width: (parent.width - Style.marginS) / 2
+                          height: 42
+                          radius: Style.radiusM
+                          color: selected ? Color.mHover : Color.mSurface
+                          border.color: selected ? Color.mPrimary : "transparent"
+                          border.width: selected ? 2 : 0
+
+                          Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Style.marginS
+                            spacing: Style.marginS
+
+                            Image {
+                              width: 26
+                              height: 26
+                              anchors.verticalCenter: parent.verticalCenter
+                              sourceSize.width: 52
+                              sourceSize.height: 52
+                              source: "image://icon/" + qsCard.modelData.icon
+                              fillMode: Image.PreserveAspectFit
+                            }
+
+                            NText {
+                              width: qsCard.width - 26 - Style.marginS * 3
+                              anchors.verticalCenter: parent.verticalCenter
+                              text: qsCard.modelData.title
+                              pointSize: Style.fontSizeM * 0.75
+                              color: qsCard.selected ? Color.mOnSurface : Color.mOnSurfaceVariant
+                              elide: Text.ElideRight
+                            }
+                          }
+
+                          MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                              root.qsSelectId(qsCard.modelData.id);
+                              root.qsCommit();
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }

@@ -421,16 +421,19 @@ binds {
     // search on the static menus, same-app cycling on Mod+Grave, the overview on
     // Mod+D.
     //
-    // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): tap = instant flip to the
-    // most-recently-used other window with NOTHING rendered; hold past the show
-    // delay, or step again, = the map - the desktop strip in bar order with the
-    // highlight walking recency across the fixed layout. Super release commits,
-    // Escape cancels back to the anchor, Return commits, arrows step, clicking a
-    // card commits it. Steps arrive as repeated bind fires (repeat stays
-    // deliberately ON; the plugin collapses the 50Hz autorepeat to a readable
-    // scroll), and the Super RELEASE - which no niri bind can observe - lands on
-    // the plugin's invisible 1x1 exclusive-grab surface. Design, trade-offs, and
-    // tunables: subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
+    // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
+    // the macOS flash, deliberate - and the walk is PAGE ORDER: a desktop reads
+    // like a page (lanes as rows, windows left to right) and finishing a page
+    // steps onto the next desktop. The first press hops to the spatially next
+    // (Shift: previous) window immediately; further presses move the highlight
+    // only. The map stays up for as long as Mod is held - a windows overview
+    // without Mod+D. Super release commits, Escape cancels back to the anchor,
+    // Return commits, arrows step, clicking a card commits it. Steps arrive as
+    // repeated bind fires (repeat stays deliberately ON; the plugin collapses
+    // the 50Hz autorepeat to a readable scroll), and the Super RELEASE - which
+    // no niri bind can observe - lands on the plugin's invisible 1x1
+    // exclusive-grab surface. Design, revisions, and tunables:
+    // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
     //
     // The old hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were
     // REMOVED 2026-08-22 and deliberately left unbound: they fall through to the

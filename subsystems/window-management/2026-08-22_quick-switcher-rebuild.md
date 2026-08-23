@@ -224,3 +224,43 @@ With 22 windows across the strips, MRU seeded by focusing 164 then 174:
 Pending the hands-on pass: Super-release commit, Escape cancel to anchor, tap
 render suppression under 180ms, autorepeat scroll feel, a parked (hidden-desktop)
 flip target, and map layout at 9 desktops.
+
+## Revision: page order, always-on map (2026-08-22, after first hands-on)
+
+The first hands-on pass overrode two of the plan's decisions, in the direction of
+the original complaint ("not ordered the same way that we are representing our
+desktops"):
+
+- **D4's walk is now O3, not O1** — the map's layout AND the walk are both page
+  order: a desktop reads like a page (its lanes as rows, each lane's windows left
+  to right), and finishing a page steps onto the next desktop. MRU walking made
+  the highlight jump around the fixed layout, which read as the same lostness the
+  wheel had. The first press still dispatches immediately - now to the spatially
+  NEXT (Shift: previous) window - so a tap is an instant, deterministic hop.
+  mruIds is still tracked and gated (cheap, correct), walked by nothing.
+- **D3's no-render tap is gone** - every press shows the map at once, the macOS
+  flash, explicitly wanted. The 180ms show delay and the render-suppression
+  machinery went with it.
+- **The map stays up while Mod is held, indefinitely** - it doubles as a windows
+  overview without Mod+D. The 900ms/2000ms idle-commit failsafes are removed;
+  what remains: a real keypress WITHOUT the Meta modifier closes a ghost session
+  instantly (that is someone typing after a release that beat the grab - the
+  event's own modifier bits are the discriminator the plan's D5 wanted and QML
+  could not poll), clicks commit, Escape cancels, and a 45s absolute cap
+  (qsSessionCap) backstops a wedged grab.
+- **The map is structural now**: desktop pages 480px wide flow-wrapped against
+  the screen, each page listing its occupied lanes as labeled rows (recorded
+  laneOrder for hidden desktops, real idx for the active one; laneDisplayName
+  for titles, "lane n" fallback), two window cards per row, window count in the
+  page header, active page ringed. Empty lanes and the niri spare stay out - the
+  switcher is about windows; the workspace manager owns the shape.
+- **A quickCancel IPC verb** joined quickSwitch/quickSwitchBack/quickState:
+  scripted verification needs a way to end a session that has no keyboard, and
+  it doubles as an emergency dismiss.
+
+IPC-verified after the revision: page-order walk with the anchor mid-list and
+forward/backward entries landing on its spatial neighbors, map up immediately,
+steps advancing, a session still alive after 3.5s of idle (the stay-while-held
+requirement), cancel returning focus to the anchor, focus restored after the
+run. Hands-on still pending: release commit, Escape, ghost-typing close, burst
+feel, the wrapped layout at many desktops.
