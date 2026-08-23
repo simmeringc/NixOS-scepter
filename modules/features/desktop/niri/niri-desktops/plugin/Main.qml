@@ -38,10 +38,19 @@
 // restart loses nothing. If the parking output is missing (connector not forced),
 // everything degrades to soft mode: all lanes visible, switching just focuses the anchor.
 //
+// EVERY ONLINE REAL DISPLAY carries its own workspace set. The primary set keeps the
+// bare names and top-level settings above; another display's set namespaces its
+// anchors "desk:<label>@<connector>" and records itself under settings.displays. All
+// sets share the one parking output. The Mod+Alt chords act on the set of the display
+// holding the keyboard; a display offline past a grace window retires its set to the
+// RECOVERY AREA (names rewritten to "desk:<label>@<key>~<gen>", records moved to
+// settings.recovery), restored manually by restoreSet / recoverWorkspace. A set with
+// zero windows never retires — it stays parked and reattaches on reconnect. Contract:
+// the offline-sets block above the shelf section.
+//
 // A LOST-MONITOR SHELF rides the overview strip as a second pill row: lanes of a
-// disconnected external monitor (TV power-off) are adopted the pass they evacuate —
-// named "lost:<output>·k", parked, recorded in settings.lostFrom — and the stream
-// output's occupied lanes are listed in place while the stream sits parked. Click
+// disconnected external monitor that belong to NO set are adopted the pass they
+// evacuate — named "lost:<output>·k", parked, recorded in settings.lostFrom. Click
 // restores a group to its returned monitor; dragging it onto a workspace pill merges its
 // lanes into that workspace. Contract and reasoning: the shelf block above reconcile().
 //
@@ -1179,6 +1188,63 @@ Item {
       }
     }
 
+    // Secondary sets rebuild the same way, fully parked: their per-set contiguity
+    // heals first, then anchors and recorded lanes name down the same spare ladder
+    // and everything joins toPark — the per-set unpark pass reattaches each set's
+    // on-screen workspace when (and only when) its display is online. Recovery
+    // records are deliberately NOT rebuilt: their value was windows, and a niri
+    // restart took those; the hygiene cull retires them once their lanes are
+    // confirmed absent.
+    var secCount = 0;
+    {
+      const dispR = cfg().displays || ({});
+      var dispKeys = [];
+      for (var dk2 in dispR) {
+        if (Object.prototype.hasOwnProperty.call(dispR, dk2))
+          dispKeys.push(dk2);
+      }
+      dispKeys.sort();
+      for (var dki = 0; dki < dispKeys.length; dki++) {
+        const dKey = dispKeys[dki];
+        const dds = deskSet(dKey);
+        var dLabels = (dds.get("dynamicDesktops") || []).slice().sort((x, y) => x.localeCompare(y, undefined, {
+                                                                                                 numeric: true
+                                                                                               }));
+        if (dLabels.length === 0)
+          continue;
+        var dRelabel = ({});
+        for (var dr = 0; dr < dLabels.length; dr++) {
+          if (/^\d+$/.test(dLabels[dr]) && dLabels[dr] !== String(dr + 1))
+            dRelabel[dLabels[dr]] = String(dr + 1);
+        }
+        migrateLabels(dRelabel, dKey);
+        dLabels = dLabels.map(l => dRelabel[l] !== undefined ? dRelabel[l] : l);
+        const dLo = dds.get("laneOrder") || ({});
+        for (var dd = 0; dd < dLabels.length; dd++) {
+          const dLabel = dLabels[dd];
+          const dAnchor = dds.anchorName(dLabel);
+          if (Object.prototype.hasOwnProperty.call(taken, dAnchor))
+            continue;
+          taken[dAnchor] = true;
+          cmds.push(["set-workspace-name", dAnchor, "--workspace", String(idx++)]);
+          toPark.push(dAnchor);
+          secCount++;
+          const dLanes = dLo[dLabel] || [];
+          for (var dl2 = 0; dl2 < dLanes.length; dl2++) {
+            const dnm = dLanes[dl2];
+            if (dnm === "" || isDeskAnchor(dnm) || Object.prototype.hasOwnProperty.call(taken, dnm))
+              continue;
+            taken[dnm] = true;
+            cmds.push(["set-workspace-name", dnm, "--workspace", String(idx++)]);
+            laneCount++;
+            if (isDeskLane(dnm))
+              marks[dnm] = true;
+            toPark.push(dnm);
+          }
+        }
+      }
+    }
+
     // Land focus before anything parks: parking drags focus onto the invisible output and
     // niri warps the pointer to a monitor's centre on monitor-focus changes. idx is the
     // fresh spare below everything just named.
@@ -1211,10 +1277,10 @@ Item {
     // Say what came back, in the same voice as the parking-output verdicts above. Only
     // when there was a shape worth rebuilding: the everyday single empty workspace would
     // make this a login chime.
-    if (labels.length > 1 || laneCount > 0)
+    if (labels.length + secCount > 1 || laneCount > 0)
       ToastService.showNotice("Workspaces restored",
                               "The shape is back, empty: "
-                              + labels.length + (labels.length === 1 ? " workspace, " : " workspaces, ")
+                              + (labels.length + secCount) + (labels.length + secCount === 1 ? " workspace, " : " workspaces, ")
                               + laneCount + (laneCount === 1 ? " lane." : " lanes."));
   }
 
@@ -1250,6 +1316,76 @@ Item {
   // pass ever rescues. Set at every relabel dispatch; cleared after one completed
   // fixes pass, by which point a fresh model has been requested twice.
   property bool cullHoldoff: false
+
+  // ---------- offline sets: retirement to the recovery area ----------
+  //
+  // A display that stays offline keeps its workspace set, RETIRED: every lane of the
+  // set renames from @key into the @key~gen recovery generation (anchors, being pure
+  // markers, are simply unset — the recovery record in settings is the structure),
+  // everything parks, and the set's records move from displays.<key> to
+  // recovery.<key~gen>. The overview's recovery area lists the retired workspaces BY
+  // NAME, grouped by the device they came from; restore is manual (restoreSet brings
+  // a whole set back to a display, recoverWorkspace lifts one workspace into a live
+  // set), because the moment anything moves automatically a reconnect can shuffle
+  // windows under the user. Two escapes keep the common cases seamless: a display
+  // offline for under offlineGraceMs comes back untouched (stream blips, quick
+  // Moonlight reconnects — the set was never retired), and a set holding ZERO windows
+  // is never retired at all (it stays a live parked set and reattaches through the
+  // ordinary unpark pass, shape intact).
+  property var offlineSinceMs: ({})
+  property var offlineMissed: ({})
+  property var recoveryMissed: ({})
+  property var recoveryGroups: []
+  readonly property int offlineGraceMs: 60000
+
+  // Next free recovery generation for a display key: live retired names and existing
+  // recovery records both hold their generation, so a fresh settings file can never
+  // mint a duplicate.
+  function freshGen(m, key) {
+    var maxG = 0;
+    for (var i = 0; i < m.all.length; i++) {
+      const d = parseDesk(m.all[i].name);
+      if (d !== null && d.key === key && d.gen !== null) {
+        const g = parseInt(d.gen, 10);
+        if (!isNaN(g) && g > maxG)
+          maxG = g;
+      }
+    }
+    const rec = cfg().recovery || ({});
+    for (var rk in rec) {
+      if (!Object.prototype.hasOwnProperty.call(rec, rk))
+        continue;
+      const tilde = rk.indexOf("~");
+      if (tilde !== -1 && rk.slice(0, tilde) === key) {
+        const g2 = parseInt(rk.slice(tilde + 1), 10);
+        if (!isNaN(g2) && g2 > maxG)
+          maxG = g2;
+      }
+    }
+    return String(maxG + 1);
+  }
+
+  // Windows held by a set's lanes (plugin-named of that key, plus its foreign
+  // members), counted across every output — the zero-window exemption's evidence.
+  function setWindowCount(m, key) {
+    const fm = dsGet(key, "foreignMembers") || ({});
+    var wsIds = [];
+    for (var i = 0; i < m.all.length; i++) {
+      const w = m.all[i];
+      if (w.name === "")
+        continue;
+      const d = parseDesk(w.name);
+      if ((d !== null && d.key === key && d.gen === null) || (d === null && Object.prototype.hasOwnProperty.call(fm, w.name)))
+        wsIds.push(w.id);
+    }
+    var n = 0;
+    const wins = CompositorService.windows;
+    for (var wj = 0; wj < wins.count; wj++) {
+      if (wsIds.indexOf(wins.get(wj).workspaceId) !== -1)
+        n++;
+    }
+    return n;
+  }
 
   // ---------- lost-monitor shelf ----------
   //
@@ -1515,6 +1651,23 @@ Item {
                     });
     }
 
+    // Offline-set clock: a recorded display absent from the managed map accrues
+    // offline time; presence clears it. In-memory — a shell restart restarts the
+    // grace window, which only ever delays a retirement.
+    {
+      const dispClock = cfg().displays || ({});
+      for (var ck in dispClock) {
+        if (!Object.prototype.hasOwnProperty.call(dispClock, ck))
+          continue;
+        if (m.managedKeys.indexOf(ck) !== -1) {
+          delete offlineSinceMs[ck];
+          delete offlineMissed[ck];
+        } else if (offlineSinceMs[ck] === undefined) {
+          offlineSinceMs[ck] = Date.now();
+        }
+      }
+    }
+
     // Scaffold bookkeeping. A rebuilt lane stops being scaffolding the moment it holds a
     // window: from then on it evaporates when emptied, exactly like a lane you opened by
     // hand, so the exemption cannot turn into "empty lanes are forever". Marks for lanes
@@ -1597,9 +1750,12 @@ Item {
         var fixes = [];
 
         // Focus watchdog: niri can land focus on the parking output (observed on output
-        // hotplug and when a focused lane gets parked). focus-monitor needs no
-        // referencable lane on the real output, so it always works.
-        if (m.focused && m.focused.output === parkOutput && m.realName !== null)
+        // hotplug and when a focused lane gets parked), and the stream prep's undo can
+        // slide DP-2 out of the plane with focus still on it — no lane moves, so no
+        // workspace event fires, and the keyboard is on an invisible display.
+        // focus-monitor needs no referencable lane on the real output, so it always
+        // works.
+        if (m.focused && m.realName !== null && (m.focused.output === parkOutput || (m.focused.output === streamOutput && streamParked)))
           fixes.push(["focus-monitor", m.realName]);
 
         // Adopt evacuees of a lost monitor before any other pass can claim them (the
@@ -1665,6 +1821,62 @@ Item {
           }
           if (lfDirty)
             persist("lostFrom", lfMap);
+        }
+
+        // Retire a sustained-offline display's set to the recovery area (contract at
+        // the offline-sets block above). One set per pass; requires the grace window
+        // spent AND a second consecutive offline pass (the event stream can serve a
+        // model mid-hotplug), and never retires a zero-window set — that one stays a
+        // live parked set and simply reattaches when its display returns. Renames are
+        // built here; the settings move applies only after the batch dispatches.
+        var retire = null;
+        {
+          const dispRet = cfg().displays || ({});
+          for (var rk2 in dispRet) {
+            if (!Object.prototype.hasOwnProperty.call(dispRet, rk2))
+              continue;
+            if (m.managedKeys.indexOf(rk2) !== -1)
+              continue;
+            if (offlineSinceMs[rk2] === undefined || Date.now() - offlineSinceMs[rk2] < offlineGraceMs)
+              continue;
+            if (!offlineMissed[rk2]) {
+              offlineMissed[rk2] = true;
+              continue;
+            }
+            if (setWindowCount(m, rk2) === 0)
+              continue;
+            const gen = freshGen(m, rk2);
+            var renamed = ({});
+            for (var rl2 = 0; rl2 < m.all.length; rl2++) {
+              const rw2 = m.all[rl2];
+              const rd2 = parseDesk(rw2.name);
+              if (rd2 === null || rd2.key !== rk2 || rd2.gen !== null)
+                continue;
+              if (rd2.k === null) {
+                // Anchors are pure markers; the recovery record is the structure.
+                fixes.push(["unset-workspace-name", rw2.name]);
+                continue;
+              }
+              const rn2 = composeDesk(rd2.label, rk2, gen, rd2.k);
+              fixes.push(["set-workspace-name", rn2, "--workspace", rw2.name]);
+              renamed[rw2.name] = rn2;
+              if (rw2.output !== parkOutput)
+                fixes.push(["move-workspace-to-monitor", "--reference", rn2, parkOutput]);
+            }
+            // Foreign members keep their names; park the strays.
+            const fmRet = dispRet[rk2].foreignMembers || ({});
+            for (var fl2 = 0; fl2 < m.all.length; fl2++) {
+              const fw2 = m.all[fl2];
+              if (fw2.name !== "" && Object.prototype.hasOwnProperty.call(fmRet, fw2.name) && fw2.output !== parkOutput)
+                fixes.push(["move-workspace-to-monitor", "--reference", fw2.name, parkOutput]);
+            }
+            retire = {
+              "key": rk2,
+              "gen": gen,
+              "renamed": renamed
+            };
+            break;
+          }
         }
 
         // Bootstrap a managed display that has no set yet: seed its record and mint
@@ -1792,6 +2004,14 @@ Item {
                   edActive = setInfos[ea].active;
               }
               if (ed.label !== edActive)
+                fixes.push(["unset-workspace-name", ew.name]);
+            }
+            // A retired lane that emptied has nothing left to recover: scaffold-
+            // marked shape survives while its record lives, an orphan of a dropped
+            // record goes regardless.
+            if (ed !== null && ed.k !== null && ed.gen !== null && !ew.isOccupied) {
+              const edRec = (cfg().recovery || ({}))[ed.key + "~" + ed.gen];
+              if (edRec === undefined || !isScaffold(ew.name))
                 fixes.push(["unset-workspace-name", ew.name]);
             }
             // An emptied shelf lane has nothing left to recover: unnaming hands it
@@ -1995,6 +2215,62 @@ Item {
         // The holdoff protected exactly this pass; the next one culls normally.
         cullHoldoff = false;
         const dispatched = runSerial(fixes);
+        if (dispatched && retire !== null) {
+          // The renames are in flight: move the set's records into the recovery
+          // generation, lane names rewritten, and drop every transient aimed at it.
+          const rKey2 = retire.key;
+          const recKey = rKey2 + "~" + retire.gen;
+          const renOf = n => Object.prototype.hasOwnProperty.call(retire.renamed, n) ? retire.renamed[n] : n;
+          var dispAfter = cfg().displays || ({});
+          const src = dispAfter[rKey2] || ({});
+          var loR = ({});
+          const loS = src.laneOrder || ({});
+          for (var lk in loS) {
+            if (Object.prototype.hasOwnProperty.call(loS, lk))
+              loR[lk] = (loS[lk] || []).map(n2 => renOf(String(n2)));
+          }
+          var lfRR = ({});
+          const lfS = src.lastFocused || ({});
+          for (var lk2 in lfS) {
+            if (Object.prototype.hasOwnProperty.call(lfS, lk2))
+              lfRR[lk2] = renOf(String(lfS[lk2]));
+          }
+          var recAll = cfg().recovery || ({});
+          recAll[recKey] = {
+            "fromKey": rKey2,
+            "device": src.device || monitorTitle(rKey2),
+            "at": new Date().toISOString(),
+            "activeDesktop": src.activeDesktop,
+            "dynamicDesktops": (src.dynamicDesktops || []).slice(),
+            "displayNames": src.displayNames || ({}),
+            "laneOrder": loR,
+            "lastFocused": lfRR,
+            "foreignMembers": src.foreignMembers || ({})
+          };
+          persist("recovery", recAll);
+          delete dispAfter[rKey2];
+          persist("displays", dispAfter);
+          var sc6 = cfg().scaffold || ({});
+          var sc6Dirty = false;
+          for (var sn in retire.renamed) {
+            if (Object.prototype.hasOwnProperty.call(retire.renamed, sn) && Object.prototype.hasOwnProperty.call(sc6, sn)) {
+              delete sc6[sn];
+              sc6[retire.renamed[sn]] = true;
+              sc6Dirty = true;
+            }
+          }
+          if (sc6Dirty)
+            persist("scaffold", sc6);
+          delete offlineSinceMs[rKey2];
+          delete offlineMissed[rKey2];
+          clearIntent(rKey2);
+          if (queuedSwitch !== null && queuedSwitch.key === rKey2)
+            queuedSwitch = null;
+          if (pendingClose !== "" && parseQual(pendingClose).key === rKey2)
+            pendingClose = "";
+          cullHoldoff = true;
+          ToastService.showNotice("Display offline", (recAll[recKey].device || rKey2) + "'s workspaces moved to the recovery area — Mod+D to restore.");
+        }
         if (dispatched && lostAdoptedIds.length > 0) {
           // The adoption batch RENAMED lanes: relabel rule, one pass of cull
           // silence, or stale occupancy unnames a fresh shelf lane into the
@@ -2148,15 +2424,8 @@ Item {
         lostBuckets[lsrc] = [];
       lostBuckets[lsrc].push(lws);
     }
-    if (streamParked) {
-      for (var sb = 0; sb < m.all.length; sb++) {
-        if (m.all[sb].output === streamOutput && m.all[sb].isOccupied) {
-          if (lostBuckets[streamOutput] === undefined)
-            lostBuckets[streamOutput] = [];
-          lostBuckets[streamOutput].push(m.all[sb]);
-        }
-      }
-    }
+    // (The stream output's in-place bucket is gone: DP-2 is a managed set now, and
+    // its offline story is the retirement/recovery machinery, not the shelf.)
     var presentOut = ({});
     for (var pu = 0; pu < m.all.length; pu++)
       presentOut[m.all[pu].output] = true;
@@ -2192,6 +2461,114 @@ Item {
                  });
     }
     lostGroups = shelf;
+
+    // Recovery-area model: retired sets, grouped by the device they came from, each
+    // workspace listed by name with its live lanes. The record is the structure; the
+    // lanes hold the windows. A record whose lanes hold zero windows in two
+    // consecutive passes has nothing left to recover (its windows closed while
+    // retired, or a niri restart took them) — its remaining lanes unname on a later
+    // fixes pass and the record goes.
+    {
+      const recModel = cfg().recovery || ({});
+      var rGroups = [];
+      var recDirty = false;
+      for (var rmk in recModel) {
+        if (!Object.prototype.hasOwnProperty.call(recModel, rmk))
+          continue;
+        const rrec = recModel[rmk];
+        const rTilde = rmk.indexOf("~");
+        const rFrom = rTilde !== -1 ? rmk.slice(0, rTilde) : rmk;
+        const rGen = rTilde !== -1 ? rmk.slice(rTilde + 1) : null;
+        const rFm = rrec.foreignMembers || ({});
+        var byLabel = ({});
+        var totalWins = 0;
+        const winsM = CompositorService.windows;
+        for (var rl3 = 0; rl3 < m.all.length; rl3++) {
+          const rw3 = m.all[rl3];
+          if (rw3.name === "")
+            continue;
+          var rLbl = null;
+          const rd3 = parseDesk(rw3.name);
+          if (rd3 !== null && rd3.key === rFrom && rd3.gen === rGen && rd3.k !== null)
+            rLbl = rd3.label;
+          else if (rd3 === null && Object.prototype.hasOwnProperty.call(rFm, rw3.name))
+            rLbl = rFm[rw3.name];
+          if (rLbl === null)
+            continue;
+          if (byLabel[rLbl] === undefined)
+            byLabel[rLbl] = [];
+          var wCount = 0;
+          for (var rw4 = 0; rw4 < winsM.count; rw4++) {
+            if (winsM.get(rw4).workspaceId === rw3.id)
+              wCount++;
+          }
+          totalWins += wCount;
+          byLabel[rLbl].push({
+                               "name": rw3.name,
+                               "id": rw3.id,
+                               "idx": rw3.idx,
+                               "output": rw3.output,
+                               "wins": wCount,
+                               "urgent": rw3.isUrgent
+                             });
+        }
+        if (totalWins === 0) {
+          if (recoveryMissed[rmk]) {
+            // Second quiet pass: retire the record. Its leftover empty lanes go
+            // through the ordinary retired-lane cull below.
+            delete recModel[rmk];
+            delete recoveryMissed[rmk];
+            recDirty = true;
+            continue;
+          }
+          recoveryMissed[rmk] = true;
+        } else {
+          delete recoveryMissed[rmk];
+        }
+        var rWorkspaces = [];
+        const rDyn = rrec.dynamicDesktops || [];
+        const rNames = rrec.displayNames || ({});
+        for (var rd4 = 0; rd4 < rDyn.length; rd4++) {
+          const rLbl2 = String(rDyn[rd4]);
+          const rLanes = byLabel[rLbl2] || [];
+          var rWins = 0;
+          var rUrgent = false;
+          for (var rl4 = 0; rl4 < rLanes.length; rl4++) {
+            rWins += rLanes[rl4].wins;
+            rUrgent = rUrgent || rLanes[rl4].urgent;
+          }
+          rWorkspaces.push({
+                             "label": rLbl2,
+                             "name": rNames[rLbl2] !== undefined ? String(rNames[rLbl2]) : (/^\d+$/.test(rLbl2) ? defaultDeskName + " " + rLbl2 : rLbl2),
+                             "laneCount": rLanes.length,
+                             "winCount": rWins,
+                             "urgent": rUrgent,
+                             "lanes": rLanes
+                           });
+        }
+        var rPresent = Object.prototype.hasOwnProperty.call(m.outputsPresent, rFrom);
+        if (!rPresent) {
+          for (var rp = 0; rp < m.managedKeys.length; rp++) {
+            const rOut2 = m.managedKeys[rp] === "" ? m.realName : m.managedKeys[rp];
+            if (rOut2 !== null && monitorTitle(rOut2) === rrec.device)
+              rPresent = true;
+          }
+        }
+        rGroups.push({
+                       "recKey": rmk,
+                       "fromKey": rFrom,
+                       "device": rrec.device || rFrom,
+                       "at": rrec.at || "",
+                       "present": rPresent,
+                       "winCount": totalWins,
+                       "workspaces": rWorkspaces
+                     });
+      }
+      if (recDirty)
+        persist("recovery", recModel);
+      rGroups.sort((a, b) => a.device.localeCompare(b.device));
+      recoveryGroups = rGroups;
+    }
     // Nothing is in flight here (reconcile bails while switching), so unless a switch is
     // still queued behind this one we have arrived: step() goes back to counting from
     // where we actually are. That also drops a stale intent if something outside the
@@ -3305,6 +3682,27 @@ Item {
 
     function recoverLostToNew(monitor: string): string {
       return root.recoverGroupToNew(monitor);
+    }
+
+    // Recovery-area verbs for RETIRED SETS (offline displays' workspaces): bring a
+    // whole record back to a display, or lift one workspace of it into a live set.
+    function restoreSet(recKey: string, target: string): string {
+      return root.restoreSet(recKey, target);
+    }
+
+    function recoverWorkspace(recKey: string, label: string, target: string): string {
+      return root.recoverWorkspace(recKey, label, target);
+    }
+
+    // Passive probe for the recovery machinery: the groups the overview draws, the
+    // live display records, and the offline clocks.
+    function recoveryState(): string {
+      return JSON.stringify({
+                              "groups": root.recoveryGroups,
+                              "displays": root.cfg().displays || ({}),
+                              "recovery": Object.keys(root.cfg().recovery || ({})),
+                              "offlineSinceMs": root.offlineSinceMs
+                            });
     }
 
     function addDesktop(): void {
@@ -4943,6 +5341,271 @@ Item {
     if (lfDirty)
       persist("lostFrom", lfR);
     ToastService.showNotice("Workspace " + label + " created", group.title + (group.lanes.length === 1 ? "'s lane moved in." : "'s " + group.lanes.length + " lanes moved in."));
+    return "ok";
+  }
+
+  // Bring a whole retired set back to a display — the recovery area's restore-all.
+  // The record's structures move into displays.<target>; retired lanes rename into
+  // the live namespace with fresh collision-proof counters; anchors are minted by
+  // the ordinary recreation loop over the following passes, and the unpark pass
+  // slides the restored on-screen workspace onto the display. A VIRGIN live set
+  // (one workspace, zero windows, no custom names, no foreign members) is replaced
+  // outright so the restored labels land verbatim; otherwise the recovered
+  // workspaces append after the live ones.
+  function restoreSet(recKeyStr, targetOutputStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    const recAll = cfg().recovery || ({});
+    if (!Object.prototype.hasOwnProperty.call(recAll, recKeyStr))
+      return "refused: nothing in recovery under " + recKeyStr;
+    const rec = recAll[recKeyStr];
+    const tKey = normalizeSetKey(targetOutputStr);
+    const ds = deskSet(tKey);
+    const m = readModel();
+    if (!ds.online(m))
+      return "refused: that display is not connected";
+    if (!m.parkExists)
+      return "refused: no parking output (soft mode)";
+    const rTilde = recKeyStr.indexOf("~");
+    const rFrom = rTilde !== -1 ? recKeyStr.slice(0, rTilde) : recKeyStr;
+    const rGen = rTilde !== -1 ? recKeyStr.slice(rTilde + 1) : null;
+    const liveLabels = ds.labels(m);
+    const recLabels = (rec.dynamicDesktops || []).map(l => String(l));
+    if (recLabels.length === 0)
+      return "refused: the record is empty";
+    const virgin = liveLabels.length === 1
+        && setWindowCount(m, tKey) === 0
+        && Object.keys(ds.get("displayNames") || ({})).length === 0
+        && Object.keys(ds.get("foreignMembers") || ({})).length === 0;
+    var liveMax = 0;
+    for (var lm = 0; lm < liveLabels.length; lm++) {
+      if (/^\d+$/.test(liveLabels[lm]) && parseInt(liveLabels[lm], 10) > liveMax)
+        liveMax = parseInt(liveLabels[lm], 10);
+    }
+    if ((virgin ? recLabels.length : liveLabels.length + recLabels.length) > 10)
+      return "refused: that would put the display past ten workspaces (the digit row stops at Mod+0)";
+    var lmap = ({});
+    for (var rl5 = 0; rl5 < recLabels.length; rl5++)
+      lmap[recLabels[rl5]] = virgin ? recLabels[rl5] : String(liveMax + 1 + rl5);
+    pendingNames = [];
+    var cmds = [];
+    var renamed = ({});
+    for (var i = 0; i < m.all.length; i++) {
+      const w = m.all[i];
+      const d = parseDesk(w.name);
+      if (d === null || d.key !== rFrom || d.gen !== rGen || d.k === null)
+        continue;
+      const newLbl = lmap[d.label];
+      if (newLbl === undefined)
+        continue;
+      const nn = freshLaneName(m, newLbl, tKey);
+      cmds.push(["set-workspace-name", nn, "--workspace", w.name]);
+      renamed[w.name] = nn;
+      if (w.output !== parkOutput)
+        cmds.push(["move-workspace-to-monitor", "--reference", nn, parkOutput]);
+    }
+    if (virgin) {
+      // The stale virgin anchor goes unless a recovered label reuses it (the
+      // verbatim map normally does); recreation re-mints anything missing.
+      var reused = false;
+      for (var vr in lmap) {
+        if (Object.prototype.hasOwnProperty.call(lmap, vr) && lmap[vr] === liveLabels[0])
+          reused = true;
+      }
+      if (!reused)
+        cmds.push(["unset-workspace-name", ds.anchorName(liveLabels[0])]);
+    }
+    if (Object.keys(renamed).length === 0)
+      return "refused: the recovery lanes vanished — try again";
+    if (!runSerial(cmds))
+      return "busy";
+    const renOf = n => Object.prototype.hasOwnProperty.call(renamed, n) ? renamed[n] : n;
+    const mapLbl = l => lmap[String(l)] !== undefined ? lmap[String(l)] : String(l);
+    var dyn = virgin ? [] : (ds.get("dynamicDesktops") || []).slice();
+    for (var dl = 0; dl < recLabels.length; dl++) {
+      if (dyn.indexOf(lmap[recLabels[dl]]) === -1)
+        dyn.push(lmap[recLabels[dl]]);
+    }
+    dyn.sort((x, y) => x.localeCompare(y, undefined, {numeric: true}));
+    ds.set("dynamicDesktops", dyn);
+    var dn = virgin ? ({}) : (ds.get("displayNames") || ({}));
+    const rdn = rec.displayNames || ({});
+    for (var k1 in rdn) {
+      if (Object.prototype.hasOwnProperty.call(rdn, k1))
+        dn[mapLbl(k1)] = rdn[k1];
+    }
+    ds.set("displayNames", dn);
+    var lo = virgin ? ({}) : (ds.get("laneOrder") || ({}));
+    const rlo = rec.laneOrder || ({});
+    for (var k2 in rlo) {
+      if (Object.prototype.hasOwnProperty.call(rlo, k2))
+        lo[mapLbl(k2)] = (rlo[k2] || []).map(n => renOf(String(n)));
+    }
+    ds.set("laneOrder", lo);
+    var lf = virgin ? ({}) : (ds.get("lastFocused") || ({}));
+    const rlf = rec.lastFocused || ({});
+    for (var k3 in rlf) {
+      if (Object.prototype.hasOwnProperty.call(rlf, k3))
+        lf[mapLbl(k3)] = renOf(String(rlf[k3]));
+    }
+    ds.set("lastFocused", lf);
+    var fm = virgin ? ({}) : (ds.get("foreignMembers") || ({}));
+    const rfm = rec.foreignMembers || ({});
+    for (var k4 in rfm) {
+      if (Object.prototype.hasOwnProperty.call(rfm, k4))
+        fm[k4] = mapLbl(rfm[k4]);
+    }
+    ds.set("foreignMembers", fm);
+    if (virgin && rec.activeDesktop !== undefined)
+      ds.set("activeDesktop", mapLbl(rec.activeDesktop));
+    var sc = cfg().scaffold || ({});
+    var scD = false;
+    for (var sn in renamed) {
+      if (Object.prototype.hasOwnProperty.call(renamed, sn) && Object.prototype.hasOwnProperty.call(sc, sn)) {
+        delete sc[sn];
+        sc[renamed[sn]] = true;
+        scD = true;
+      }
+    }
+    if (scD)
+      persist("scaffold", sc);
+    var recNew = cfg().recovery || ({});
+    delete recNew[recKeyStr];
+    persist("recovery", recNew);
+    delete recoveryMissed[recKeyStr];
+    cullHoldoff = true;
+    ToastService.showNotice("Workspaces restored", (rec.device || rFrom) + "'s " + recLabels.length + (recLabels.length === 1 ? " workspace is back." : " workspaces are back."));
+    return "ok";
+  }
+
+  // Lift ONE retired workspace into a live set as a new workspace at the end of its
+  // strip — the recovery area's per-entry restore and drag-onto-a-row. Plugin lanes
+  // rename into the minted label; foreign lanes keep their names and re-member.
+  function recoverWorkspace(recKeyStr, labelStr, targetDisplayStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    const recAll = cfg().recovery || ({});
+    if (!Object.prototype.hasOwnProperty.call(recAll, recKeyStr))
+      return "refused: nothing in recovery under " + recKeyStr;
+    const rec = recAll[recKeyStr];
+    if ((rec.dynamicDesktops || []).map(l => String(l)).indexOf(String(labelStr)) === -1)
+      return "refused: no such workspace in that record";
+    const tKey = normalizeSetKey(targetDisplayStr);
+    const ds = deskSet(tKey);
+    const m = readModel();
+    if (!m.parkExists)
+      return "refused: no parking output (soft mode)";
+    const rTilde = recKeyStr.indexOf("~");
+    const rFrom = rTilde !== -1 ? recKeyStr.slice(0, rTilde) : recKeyStr;
+    const rGen = rTilde !== -1 ? recKeyStr.slice(rTilde + 1) : null;
+    const labels = ds.labels(m);
+    var maxL = 0;
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, tKey))).concat(ds.get("dynamicDesktops") || []);
+    for (var mi = 0; mi < pool.length; mi++) {
+      if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
+        maxL = parseInt(pool[mi], 10);
+    }
+    if (maxL >= 10)
+      return "refused: ten workspaces is the ceiling (the digit chords stop at 0)";
+    const newLbl = String(maxL + 1);
+    const rFm = rec.foreignMembers || ({});
+    pendingNames = [];
+    var cmds = [];
+    var renamed = ({});
+    var newNames = [];
+    var fmAdopt = [];
+    for (var i = 0; i < m.all.length; i++) {
+      const w = m.all[i];
+      if (w.name === "")
+        continue;
+      const d = parseDesk(w.name);
+      if (d !== null && d.key === rFrom && d.gen === rGen && d.k !== null && d.label === String(labelStr)) {
+        const nn = freshLaneName(m, newLbl, tKey);
+        cmds.push(["set-workspace-name", nn, "--workspace", w.name]);
+        renamed[w.name] = nn;
+        newNames.push(nn);
+        if (w.output !== parkOutput)
+          cmds.push(["move-workspace-to-monitor", "--reference", nn, parkOutput]);
+      } else if (d === null && Object.prototype.hasOwnProperty.call(rFm, w.name) && String(rFm[w.name]) === String(labelStr)) {
+        fmAdopt.push(w.name);
+        newNames.push(w.name);
+        if (w.output !== parkOutput)
+          cmds.push(["move-workspace-to-monitor", "--reference", w.name, parkOutput]);
+      }
+    }
+    if (newNames.length === 0)
+      return "refused: nothing left of that workspace — it may have emptied";
+    if (cmds.length > 0 && !runSerial(cmds))
+      return "busy";
+    var dyn = ds.get("dynamicDesktops") || [];
+    if (dyn.indexOf(newLbl) === -1)
+      dyn.push(newLbl);
+    ds.set("dynamicDesktops", dyn);
+    delete removalTombstones[qualLabel(newLbl, tKey)];
+    const rdn2 = rec.displayNames || ({});
+    if (rdn2[String(labelStr)] !== undefined) {
+      var dn2 = ds.get("displayNames") || ({});
+      dn2[newLbl] = rdn2[String(labelStr)];
+      ds.set("displayNames", dn2);
+    }
+    var lo2 = ds.get("laneOrder") || ({});
+    const recOrder = ((rec.laneOrder || ({}))[String(labelStr)] || []).map(n => Object.prototype.hasOwnProperty.call(renamed, n) ? renamed[n] : n);
+    var ordered = [];
+    for (var ro = 0; ro < recOrder.length; ro++) {
+      if (newNames.indexOf(recOrder[ro]) !== -1)
+        ordered.push(recOrder[ro]);
+    }
+    for (var nn2 = 0; nn2 < newNames.length; nn2++) {
+      if (ordered.indexOf(newNames[nn2]) === -1)
+        ordered.push(newNames[nn2]);
+    }
+    lo2[newLbl] = ordered;
+    ds.set("laneOrder", lo2);
+    if (fmAdopt.length > 0) {
+      var fm2 = ds.get("foreignMembers") || ({});
+      for (var fa = 0; fa < fmAdopt.length; fa++)
+        fm2[fmAdopt[fa]] = newLbl;
+      ds.set("foreignMembers", fm2);
+    }
+    var sc7 = cfg().scaffold || ({});
+    var sc7D = false;
+    for (var sn2 in renamed) {
+      if (Object.prototype.hasOwnProperty.call(renamed, sn2) && Object.prototype.hasOwnProperty.call(sc7, sn2)) {
+        delete sc7[sn2];
+        sc7[renamed[sn2]] = true;
+        sc7D = true;
+      }
+    }
+    if (sc7D)
+      persist("scaffold", sc7);
+    // Trim the entry out of the record; an emptied record goes entirely.
+    var recTrim = cfg().recovery || ({});
+    if (Object.prototype.hasOwnProperty.call(recTrim, recKeyStr)) {
+      var tr = recTrim[recKeyStr];
+      tr.dynamicDesktops = (tr.dynamicDesktops || []).filter(l => String(l) !== String(labelStr));
+      if (tr.displayNames)
+        delete tr.displayNames[String(labelStr)];
+      if (tr.laneOrder)
+        delete tr.laneOrder[String(labelStr)];
+      if (tr.lastFocused)
+        delete tr.lastFocused[String(labelStr)];
+      if (tr.foreignMembers) {
+        for (var fk2 in tr.foreignMembers) {
+          if (Object.prototype.hasOwnProperty.call(tr.foreignMembers, fk2) && String(tr.foreignMembers[fk2]) === String(labelStr))
+            delete tr.foreignMembers[fk2];
+        }
+      }
+      if (tr.dynamicDesktops.length === 0)
+        delete recTrim[recKeyStr];
+      persist("recovery", recTrim);
+    }
+    cullHoldoff = true;
     return "ok";
   }
 
