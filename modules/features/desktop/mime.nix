@@ -1,7 +1,7 @@
 # Default applications for MIME types we care about, pinned system-wide.
 #
 # Why /etc/xdg rather than Home Manager's xdg.mimeApps: ~/.config/mimeapps.list is a file
-# apps rewrite live (Thunderbird and Firefox each append their own handlers there when you
+# apps rewrite live (Thunderbird and Chrome each append their own handlers there when you
 # click "make default"), so owning it would turn it into a read-only symlink and silently
 # break those writes. The XDG mime-apps spec searches $XDG_CONFIG_HOME
 # first and $XDG_CONFIG_DIRS second, so a default declared here applies only to types the
@@ -71,19 +71,25 @@
 # rather than Filelight. Same landmine as before, new winner. Filelight is still reachable from
 # its own launcher; it just no longer answers for "open this folder".
 #
-# web specifically: Chrome is the default browser. Firefox and Chrome both claim http, https,
-# text/html and the xhtml family, so with nothing pinned the winner is alphabetical order among
-# whichever claimants are installed, which is how "firefox" won by default. The x-extension-*
-# spellings are listed because Firefox registers them and a saved page resolves to those rather
-# than to text/html. x-scheme-handler/chrome goes to Chrome as its own internal scheme, even
-# though Firefox is the one that registers the association.
+# web specifically: Chrome is the browser, and since 2026-08-23 the only one (Firefox was
+# removed; see subsystems/browsers/2026-08-23_chrome-only.md). Chrome is therefore the sole
+# claimant for http, https and text/html today, which is exactly the condition under which the
+# note above says a pin earns nothing -- and it is pinned anyway, because the claimant set is
+# the thing that changes. Any Electron app, any second browser tried for an afternoon, ships a
+# desktop entry claiming these types, and an unpinned type falls back to whatever sorts first
+# the next time one lands. This block is what makes "the browser is Chrome" survive that.
 #
-# This group is the weakest pin in the file, and deliberately so. Browsers write the *user* file
-# every time you click "make default", and the header's search order gives that file priority, so
-# ~/.config/mimeapps.list is what actually answers day to day. What this block does is set where a
-# fresh account, or one whose user file has been cleared, lands: on Chrome rather than on
-# alphabetical luck. Changing it here does not change a machine whose user file already names a
-# browser; that takes `xdg-settings set default-web-browser`.
+# The list runs wider than Chrome's own MimeType line: the x-extension-* spellings are Firefox's
+# registrations, kept because a page saved by the old browser still resolves to them, and
+# x-scheme-handler/chrome is Chrome's internal scheme even though Firefox is what registered the
+# association here.
+#
+# This group is still the weakest pin in the file. Browsers write the *user* file every time you
+# click "make default", and the header's search order gives that file priority, so
+# ~/.config/mimeapps.list is what actually answers day to day. What this block sets is where a
+# fresh account, or one whose user file has been cleared, lands. Changing it here does not change
+# a machine whose user file already names a browser; that takes
+# `xdg-settings set default-web-browser`.
 #
 # Gated on the graphical role; reads it via config.my.roles (NixOS class, like dolphin.nix).
 # See modules/features/profiles/profiles.nix.

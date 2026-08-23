@@ -200,8 +200,8 @@ binds {
     Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "--gtk-single-instance=false"; }
 
     // Web browser: google-chrome-stable by name, not xdg-open (which needs a URL and cannot
-    // open a blank window). Firefox is also installed, so the choice is deliberate: Chrome is
-    // the default browser, pinned for the web MIME types in desktop/mime.nix.
+    // open a blank window). Chrome is the only browser installed and the default handler for
+    // the web MIME types, pinned in desktop/mime.nix.
     Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "google-chrome-stable"; }
 
     // GUI file manager (workspace/dolphin.nix).
@@ -689,35 +689,34 @@ window-rule {
     open-fullscreen true
 }
 
-// Firefox's picture-in-picture player. The TITLE is the match, not the app-id: every
-// Firefox window is app-id "firefox", while the player's title is a fixed string from
-// player.xhtml (pictureinpicture-player-title), never the video's name, so it is stable
-// across videos and sites. Verified against Firefox 153.0.3.
+// Chrome's picture-in-picture player. The match is title-only, and it HAS to be: measured
+// on Chrome 151, the player window reports an EMPTY app-id (it arrives through Xwayland
+// carrying no WM_CLASS), while the main browser window is "google-chrome". There is
+// nothing else to match on. The title is a fixed string, never the video's name, so it is
+// stable across videos and sites.
 //
-// The second match is Chrome's player, and it CANNOT name an app-id: measured on Chrome
-// 151, that window reports an empty one (it arrives through Xwayland carrying no
-// WM_CLASS), while the main browser window is "google-chrome". The two titles are also
-// different strings, "Picture-in-Picture" against "Picture in picture", so neither rule
-// covers the other. Two match nodes in one rule are or-ed.
+// A second match node covering Firefox's player ("Picture-in-Picture", a different string
+// in both punctuation and case) was dropped with the browser on 2026-08-23. Chrome is the
+// only browser here now; see subsystems/browsers/2026-08-23_chrome-only.md.
 //
 // Without open-floating the player joins the scrolling layout and is handed a full tile
 // (measured: 936x1018 for a 480x270 video), which is not a PiP at all. No size is set
-// here on purpose: floating leaves Firefox its own remembered geometry, and a rule would
+// here on purpose: floating leaves Chrome its own remembered geometry, and a rule would
 // fight the resize handles every time you drag one.
 //
-// open-focused false matters because of the media.videocontrols...enable-when-switching-tabs
-// pref in browsers/firefox.nix: the player opens by itself when you leave a video's tab,
-// and a window that opens focused while you are typing somewhere else is a keystroke thief.
+// open-focused false because the player can arrive without a click, and a window that
+// opens focused while you are typing somewhere else is a keystroke thief. The Firefox pref
+// that made that certain went with Firefox; the rule stays because the failure it prevents
+// does not depend on which browser opens the window.
 //
 // desktop/niri/sticky-windows/ is what then keeps it on the lane you are looking at, and
 // only while the player is FLOATING: Mod+Shift+Space tiles it, which parks it on the lane
 // it is on, and floating it again resumes the following. That is how you say "leave this
 // one here" without editing Nix.
 //
-// Both titles are English. Run either browser in another language and these rules stop
-// matching, with no error: the player just opens tiled again.
+// The title is English. Run Chrome in another language and this rule stops matching, with
+// no error: the player just opens tiled again.
 window-rule {
-    match app-id="^firefox$" title="^Picture-in-Picture$"
     match title="^Picture in picture$"
     open-floating true
     open-focused false

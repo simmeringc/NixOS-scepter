@@ -2,8 +2,14 @@
 
 _Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`). Items 1 to 6 are PLANNED, no
 code. Item 1 is a regression that ships alongside item 0 and should land first. Subject:
-`modules/features/desktop/fonts.nix`, with touches to
-`modules/features/browsers/firefox.nix` and `modules/features/desktop/gtk.nix`._
+`modules/features/desktop/fonts.nix`, with a touch to
+`modules/features/desktop/gtk.nix`._
+
+_Amended 2026-08-23: Firefox was removed and Chrome is the only browser
+(`subsystems/browsers/2026-08-23_chrome-only.md`). The measurements below were taken in
+Firefox and stand as measurements; item 5's Firefox half is VOID, its GTK half is not. The
+`system-ui`-through-GTK caveat no longer applies, because Chrome resolves the generic
+through fontconfig._
 
 ## Where it stands
 
@@ -136,27 +142,23 @@ Check before shipping the monospace line: Ghostty sets its own family explicitly
 (`dev/shell/ghostty.nix`), so the terminal is not affected, but anything reading the generic
 is. Confirm that is wanted rather than assumed.
 
-## 5. Firefox's own defaults are unmanaged
+## 5. The browser's own defaults are unmanaged
 
-`programs.firefox` in `browsers/firefox.nix` sets policies and one extension. It sets no
-font preferences, so Firefox's built-in defaults apply and the fontconfig work above is
-doing all the lifting. That mostly works, and it leaves two things on the table.
+**The Firefox half of this item is VOID as of 2026-08-23**, with the browser. What it
+proposed — `programs.firefox.profiles.<name>.settings` holding
+`font.name.sans-serif.x-western` and its siblings, so the browser's idea of the generics
+matched fontconfig instead of being inferred — has no direct Chrome equivalent. Chrome's
+font defaults are per-profile UI state, not policy, and `programs.google-chrome` exposes no
+settings lever. Reopening this for Chrome means finding out whether the managed-policy
+engine covers fonts at all, which has not been checked.
 
-Firefox keeps its profile at `~/.config/mozilla/firefox`, so
-`programs.firefox.profiles.<name>.settings` is the lever. Worth setting:
+The observation that motivated it survives: nothing declares the browser's own font
+preferences, so the fontconfig work above is doing all the lifting.
 
-- `font.name.sans-serif.x-western`, `font.name.serif.x-western`,
-  `font.name.monospace.x-western`, so the browser's own idea of the generics matches
-  fontconfig instead of being inferred.
-- `font.minimum-size.x-western`, only if small text on any site is still a problem. Leave it
-  alone otherwise; it breaks layouts.
-
-Do not set `font.size.variable`. The default is correct at this scale and changing it is the
-kind of knob that gets forgotten and then blamed on something else two months later.
-
-Also unset today: `gtk.font` in `desktop/gtk.nix`. GTK falls back to `Sans 10`, which now
-resolves to Inter, so the result is already right but only by accident. Setting it
-explicitly makes GTK apps and Firefox's `system-ui` deliberate rather than incidental.
+The GTK half is unaffected and still worth doing. `gtk.font` in `desktop/gtk.nix` is unset,
+so GTK falls back to `Sans 10`, which now resolves to Inter — the result is already right,
+but only by accident. Setting it explicitly makes GTK apps deliberate rather than
+incidental.
 
 ## 6. Optional: stem darkening
 
@@ -184,10 +186,12 @@ and after on the same page rather than trusting an impression.
   After any change to `fonts.nix`, re-run the `fc-match` sweep across the full family list in
   the tables above, not just the family being fixed.
 - **`fc-match` is not the browser.** It is a good proxy and it caught everything here, but
-  Firefox resolves `system-ui` through GTK rather than fontconfig, and webfonts bypass the
-  whole question. Confirm changes in the browser on a real page.
-- **Firefox caches the system font list at startup.** A rebuild alone proves nothing; the
-  browser needs a restart before any of this is visible.
+  webfonts bypass the whole question. Confirm changes in the browser on a real page. (The
+  `system-ui`-through-GTK route this originally warned about was Firefox's; Chrome resolves
+  the generic through fontconfig, so `fc-match` is a closer proxy now than it was.)
+- **A browser caches the system font list at startup.** A rebuild alone proves nothing; the
+  browser needs a restart before any of this is visible. Measured on Firefox, and there is
+  no reason to assume Chrome differs, but it has not been re-measured.
 
 ## Decisions
 
@@ -210,5 +214,6 @@ and after on the same page rather than trusting an impression.
    item 4 depends on that shape.
 3. Item 3, Gelasio, so item 4 has a serif worth defaulting to.
 4. Item 4, the serif and monospace generics. After 2 and 3, not before.
-5. Item 5, Firefox and GTK preferences. Independent of the rest; can land any time.
+5. Item 5, now the GTK preference alone (the Firefox half went with the browser).
+   Independent of the rest; can land any time.
 6. Item 6 only if the result still reads too light, and only as a deliberate experiment.

@@ -1,0 +1,153 @@
+# 2026-08-23_chrome-only.md: one browser, and which layer decides that
+
+_Snapshot: 2026-08-23. Status: **CODE LANDED, NOT YET SWITCHED.** The live default-browser
+change is applied and verified; the module removal and the MIME pin are committed and
+evaluate, but no `nixos-rebuild switch` has run, so the deleted package is still in the
+running profile. Subject: `browsers/chrome.nix`, `desktop/mime.nix`,
+`desktop/niri/config.kdl`._
+
+## Why one browser
+
+Two browsers were here for one reason: WebHID. Firefox does not implement the API and has
+no plan to, and the peripherals on this machine are configured through vendor web pages
+that need it (`input/web-configurators.nix`; the NuPhy keyboard configurator at nuphy.io is
+the case that forced the second browser to exist at all). Chrome was installed as the
+WebHID sidecar and Firefox stayed the daily driver.
+
+The cost of that arrangement is paid every day and the benefit is collected about twice a
+year. Two profiles, two extension stores, two sets of permissions, two places a password
+autofills, two things to configure whenever a default changes. On 2026-08-23 the sidecar
+became the browser and Firefox was removed.
+
+Nothing about the WebHID argument changed. It simply stopped being an argument for keeping
+a second browser and became the argument for which one survives.
+
+## The three layers that answer "what is the default browser"
+
+This is worth writing down because only one of the three is what people mean, and it is not
+the one that is declarative.
+
+| Layer | File | Who writes it | Wins? |
+|---|---|---|---|
+| User | `~/.config/mimeapps.list` | browsers, on "make default"; `xdg-settings` | **yes, always** |
+| System policy | `/etc/xdg/mimeapps.list` (`desktop/mime.nix`) | Nix | only for types the user file does not mention |
+| Claim | each app's `.desktop` `MimeType=` line | the package | only when nothing above pins the type |
+
+The XDG mime-apps spec searches `$XDG_CONFIG_HOME` first and `$XDG_CONFIG_DIRS` second, so
+the user file shadows the policy file per type. `desktop/mime.nix` deliberately does not own
+`~/.config/mimeapps.list`: owning it would make it a read-only store symlink and break the
+live writes that Thunderbird and Chrome both perform.
+
+Consequence, and the thing to remember: **editing `mime.nix` does not change the default
+browser on a machine whose user file already names one.** It sets where a fresh account
+lands. Changing it here and now takes `xdg-settings set default-web-browser`.
+
+Before this change nothing pinned the web types at any layer. Firefox was the default
+because it had written itself into the user file, which is luck rather than policy.
+
+## What was done, in order
+
+1. **Live switch.** `xdg-settings set default-web-browser google-chrome.desktop`, plus
+   `xdg-mime default` over the full type list. Verified by `xdg-mime query default` for each
+   of the twelve types.
+2. **Chrome profile wiped.** `~/.config/google-chrome` (316M) and `~/.cache/google-chrome`
+   (157M) deleted, no backup, so the browser inheriting the daily job starts clean rather
+   than carrying two years of sidecar state.
+3. **Declarative pin.** Twelve web types added to `mime.nix` (commit `47e6ada`).
+4. **Firefox removed.** `browsers/firefox.nix` deleted, cross-references cleaned, profile
+   data deleted.
+
+The type list is wider than Chrome's own `MimeType=` line. `x-scheme-handler/chrome` is
+Chrome's internal scheme but Firefox is what had registered the association here, and the
+`application/x-extension-*` spellings are Firefox registrations kept because a page saved by
+the old browser still resolves to them.
+
+## What Firefox's module carried, and where each piece went
+
+`browsers/firefox.nix` was not just a package line. It set five things through Firefox's
+enterprise policy engine, and deleting the file deleted all five. Three of them have no
+Chrome equivalent declared yet.
+
+| What it did | Status now |
+|---|---|
+| Bitwarden extension, `force_installed` from AMO | **covered.** `chrome.nix` force-installs the Chrome extension via `ExtensionInstallForcelist` in `/etc/opt/chrome/policies/managed/bitwarden.json` |
+| Picture-in-picture opens itself on a tab switch | **gone.** A Firefox pref with no equivalent; Chrome's model is a per-site Auto Picture-in-Picture permission, not a global default |
+| `browser.tabs.unloadOnLowMemory`, the PSI-driven tab dropper | **gone.** Chrome's Memory Saver is a different mechanism, on by default, not the same thing and not measured here |
+| TradingView web alerts pre-granted `Notifications` | **gone.** See below |
+| Downloads to `~/inbox` rather than `~/Downloads` | **gone.** See below |
+
+The last two are real regressions in daily behaviour rather than tuning, and both look
+one-policy-shaped:
+
+- **TradingView notifications.** `trading/tradingview.nix` documents a long hunt that ended
+  in the desktop app's wrapper missing libnotify, with Firefox as the working comparison.
+  The *web* app's half was consent, pre-seeded for `https://www.tradingview.com`. Chrome's
+  `NotificationsAllowedForUrls` managed policy is the shape that would restore it.
+  **Unverified — not written, not tested.**
+- **Download directory.** `media/yt-dlp.nix` writes to `~/inbox` and the browser was pointed
+  at the same tray. Chrome's `DownloadDirectory` policy is the candidate.
+  **Unverified — not written, not tested.**
+
+These were left undone deliberately: removing Firefox is not the same request as porting its
+policy set to Chrome, and each is a behaviour change worth deciding on its own.
+
+## Where Firefox's data actually lived
+
+Worth recording because the obvious guess is wrong, and the security protocol under
+`subsystems/security/` had to learn it the same way. The profile was at
+**`~/.config/mozilla/firefox/p8nq5i2k.default`**, not `~/.mozilla/firefox` — a
+`MOZ_LEGACY_PROFILES` relocation. `~/.mozilla` existed and held no profiles at all.
+
+Deleted on removal: `~/.config/mozilla` (236M, including `places.sqlite` and `logins.json`),
+`~/.cache/mozilla` (1.1G), `~/.mozilla` (2.4M). No export was taken, by decision.
+
+`~/.pki/nssdb` was left alone. It is shared NSS client-certificate storage rather than
+browser profile data, and Chrome reads it too.
+
+## What the removal touched outside `browsers/`
+
+Firefox had reached into more of the config than a browser sounds like it should. Every one
+of these was a live reference, not a comment:
+
+| File | What it said |
+|---|---|
+| `desktop/mime.nix` | the web-type pins, and the header's example of an app that rewrites the user file |
+| `desktop/niri/config.kdl` | the PiP window-rule's Firefox match node; the Open Web Browser keybind |
+| `desktop/niri/sticky-windows/` | Firefox's player as a default match, in both the option and the daemon |
+| `desktop/niri/keybinds-below-niri.kdl` | "Firefox and Chrome only" on the back/forward cheatsheet rows |
+| `input/mac-keys.nix` | `firefox` in the `application.only` list for Cmd+[ / Cmd+] |
+| `base/earlyoom.nix` | `firefox` in the prefer-to-kill regex |
+| `security/security-manager/` | `~/.config/mozilla/firefox` in the jewels list the surface report tracks |
+| `storage/file-manager/dolphin/` | `~/.mozilla/` in the baloo exclude list |
+| `desktop/gtk.nix`, `desktop/fonts.nix` | Firefox as the GTK-app and `system-ui`-resolution example |
+| `trading/tradingview.nix` | pointed at `browsers/firefox.nix` for the other half of the alert path |
+
+The PiP rules are the interesting case. Both the niri window-rule and the sticky-windows
+daemon matched two players, and the two browsers identify theirs differently: Firefox's
+window is app-id `firefox` with title `Picture-in-Picture`, while **Chrome's carries no
+app-id at all** (it arrives through Xwayland with no `WM_CLASS`) and titles itself
+`Picture in picture` — different punctuation, different capitalisation, a genuinely
+different string. Removing the Firefox half leaves a title-only match, which is what Chrome
+always needed. The measurement is kept in `sticky-windows.py` as provenance.
+
+## Verification
+
+| Claim | How |
+|---|---|
+| Chrome answers for the web types | `xdg-mime query default` over all twelve, plus `xdg-settings get default-web-browser` |
+| Chrome binary intact after the profile wipe | `nix-store --verify-path` on the store path; `google-chrome-stable --version` reports 151.0.7922.75 |
+| Bitwarden policy present | `/etc/opt/chrome/policies/managed/bitwarden.json` reads back the forcelist |
+| Firefox gone from the config | `nix eval ...programs.firefox.enable` → `false` |
+| Config still builds | `nix eval ...system.build.toplevel.drvPath` succeeds |
+| niri config still parses | `niri validate` on the edited `config.kdl` |
+
+## Open
+
+- **Not switched.** Everything above is committed and evaluates; the running system still
+  has the old profile until a `nixos-rebuild switch`. Until then `Mod+Shift+Return` opens
+  the removed browser and the `/etc/xdg` pin is not in place. The live default (layer one)
+  is already Chrome, which is why nothing is visibly broken meanwhile.
+- **The two policies above**, if the behaviours are wanted back.
+- **Chrome's own hardening is undeclared.** Firefox's module set five policies; Chrome's sets
+  one. Whatever the equivalent list should be — search engine, safe browsing, sign-in,
+  metrics — has not been decided, and Chrome ships Google's defaults until it is.

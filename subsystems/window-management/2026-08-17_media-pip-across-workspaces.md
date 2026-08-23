@@ -11,7 +11,22 @@ every Space rather than on the one you opened it from. Subject:
 "verified" was read out of niri 26.04's own source or this machine's running session on
 2026-08-17._
 
+_Amended 2026-08-23: **D2 below is overtaken.** Firefox was removed and Chrome is the only
+browser (`subsystems/browsers/2026-08-23_chrome-only.md`), so "use Firefox" is no longer a
+choice this machine can express. The mechanism is unaffected — the daemon and the window
+rule never cared which browser opened the player — but the config now carries only the
+Chrome match, which was always the title-only one. The PiP-prefs half of the subject is
+gone with `firefox.nix`, and the Firefox measurements below stand as measurements. The one
+real loss is that Firefox's PiP was a **native Wayland** window while Chrome's comes through
+Xwayland with its own size hints, so the resize ladder is a request rather than a guarantee
+now; see the sizing section._
+
 ## The browser question, settled: Firefox, and Chrome adds nothing
+
+> **Overtaken 2026-08-23.** Firefox is gone; this section is the reasoning as it stood, and
+> the measurement table in it is still the reference for both players. Note the irony worth
+> keeping: Chrome was dismissed here as "the browser that is here for WebHID and nothing
+> else", and WebHID is precisely why it is the one that survived.
 
 Firefox's PiP is a real window, not a canvas trick, and it is already matchable here:
 
@@ -161,7 +176,9 @@ was written. Two of the plan's own worries were wrong and are struck out below.
   player, needs no patch, and the whole module becomes one `open-sticky true` line in
   `config.kdl` the day niri ships it. Write that expectation into the module header so the
   removal is obvious later.
-- **D2 — Firefox, not Chrome** (above).
+- **D2 — ~~Firefox, not Chrome~~ (above). REVERSED BY REMOVAL 2026-08-23**, not by
+  re-argument: Firefox is uninstalled, so Chrome is the player by default rather than by
+  decision. Nothing in D1 or D4 depends on which browser it is.
 - **D4 — keep niri's lane slide, decided 2026-08-17.** The player is on the
   destination lane 0.2–0.9 ms after the activation event, which is before niri renders the
   first frame of the switch, so it never arrives late. What is visible is the lane
@@ -228,10 +245,15 @@ player draws no handles, so there it is the gesture or the ladder.
 
 ### The Firefox side
 
-`browsers/firefox.nix` is policy-only today (no declared HM profile), and it can stay that
+_Void 2026-08-23 — `browsers/firefox.nix` is deleted. Kept because the mechanism note is the
+reusable part: a policy engine with a prefix allowlist is how you set a browser pref without
+taking ownership of the whole profile directory, and the same question ("is there a managed
+lever, or is this profile-only UI state?") is the first one to ask of Chrome._
+
+`browsers/firefox.nix` was policy-only (no declared HM profile), and could stay that
 way: Firefox 153's `Policies` module allows the `Preferences` policy for any pref under a
-fixed prefix list, and `"media."` is in that list (`allowedPrefixes` in `browser/omni.ja`).
-So the prefs go in as `policies.Preferences` with no profile declaration and no `user.js`.
+fixed prefix list, and `"media."` was in that list (`allowedPrefixes` in `browser/omni.ja`).
+So the prefs went in as `policies.Preferences` with no profile declaration and no `user.js`.
 
 The one that produces the macOS feel:
 
@@ -311,9 +333,12 @@ hand-passed arguments**. Two things therefore remain unproven and both resolve o
    `systemctl --user status sticky-windows` before assuming it works.
 2. **The workspace-switch recovery is inference** (see the niri-desktops note above).
 
-The Firefox pref is in the same position: `policies.Preferences` is written but no Firefox
-has read it yet, and the one behaviour it turns on (the player opening itself on a tab
-switch) is also the path where `open-focused false` has never been tested.
+The Firefox pref was in the same position, and it **never left it**: `policies.Preferences`
+was written, no Firefox ever read it, and the browser was removed on 2026-08-23 with the
+pref still unapplied. The behaviour it would have turned on — the player opening itself on
+a tab switch — was also the only path that would have exercised `open-focused false`, so
+that setting remains untested. Chrome reaches the same state through a per-site Auto
+Picture-in-Picture permission rather than a global pref, which is not declared here.
 
 ## Phases
 
@@ -323,11 +348,13 @@ switch) is also the path where `open-focused false` has never been tested.
   whether the window *pops* into place after the switch animation and whether its floating
   position survives the move. If it looks bad here, it will look bad forever, and O3 becomes
   the honest answer.
-- **M1 — window rule + Firefox prefs. DONE 2026-08-17.** The rule is in `config.kdl` and
-  verified live (floating, 480×270, bottom-right). Only ONE pref turned out to be needed:
-  Firefox 153 already defaults `keyboard-controls`, `display-text-tracks`, `auto-close` and
-  the urlbar button to true, and only `enable-when-switching-tabs.enabled` ships false, so
-  `browsers/firefox.nix` sets that one and nothing else. It needs the switch to take effect.
+- **M1 — window rule + Firefox prefs. DONE 2026-08-17; the prefs half VOIDED 2026-08-23.**
+  The rule is in `config.kdl` and verified live (floating, 480×270, bottom-right); it now
+  carries only the Chrome title match. Only ONE pref had turned out to be needed: Firefox
+  153 already defaults `keyboard-controls`, `display-text-tracks`, `auto-close` and the
+  urlbar button to true, and only `enable-when-switching-tabs.enabled` shipped false, so
+  `browsers/firefox.nix` set that one and nothing else. It never took effect — it was still
+  waiting on a switch when the browser was removed.
 - **M2 — the daemon. DONE 2026-08-17.** `desktop/niri/sticky-windows/`, enabled on the host,
   builds (so flake8 passed) and was verified by running the built binary: it follows every
   focused activation, syncs on start, and refuses to follow onto a declared parking output
@@ -346,12 +373,14 @@ switch) is also the path where `open-focused false` has never been tested.
   available to suppress moves while it is open and settle once on close. Decide in M2.
 - ~~**R3 — floating position after a cross-output move.**~~ RESOLVED by M0: niri keeps
   floating positions per output and restored the player to the exact pixel on return.
-- **R4 — the title match breaks on a browser update, OR on a language change.** Both rules
-  are English strings the browsers take from their UI locale, and Firefox's comes from one
-  entry in `omni.ja`. Changing either browser's language breaks the match exactly as an
-  upstream rename would, and is likelier. The failure is silent and total: the player opens
-  tiled and never follows. The check (`niri msg -j windows`) is noted in the module header
-  and the option description, exactly as the steam_app rule does it.
+- **R4 — the title match breaks on a browser update, OR on a language change.** The rule is
+  an English string the browser takes from its UI locale. Changing Chrome's language breaks
+  the match exactly as an upstream rename would, and is likelier. The failure is silent and
+  total: the player opens tiled and never follows. The check (`niri msg -j windows`) is
+  noted in the module header and the option description, exactly as the steam_app rule does
+  it. **Sharper since 2026-08-23:** with Firefox gone there is one match left, and it is
+  title-only because Chrome's player carries no app-id — so there is no second field to fall
+  back on and no second rule to notice the breakage.
 
 ## Open questions
 
@@ -363,14 +392,17 @@ switch) is also the path where `open-focused false` has never been tested.
   a Zoom control strip, a webcam preview, a timer) or PiP-only until a second case turns up?
   The mechanism is identical either way; only the default of `matchPatterns` differs.
 - **Q3** — `auto-close.enabled`: should the PiP vanish when the video ends, or stay as a
-  window you dismiss? macOS keeps it; Firefox 153 defaults to closing it and this repo now
-  inherits that default rather than overriding it. One line in `browsers/firefox.nix` to
-  flip if the macOS behaviour is wanted.
+  window you dismiss? macOS keeps it. Firefox 153 defaulted to closing it and the repo
+  inherited that; the one-line override lived in `browsers/firefox.nix` and is gone with it.
+  **Reopened for Chrome 2026-08-23**, where the behaviour and whether it is declarable at
+  all are both unmeasured.
 
 ## Next action
 
-`nixos-rebuild switch`, which starts the user service and applies the Firefox pref. Until
-then the behaviour is live only because the built daemon is running by hand
-(`pkill -f sticky-windows-daemon` to stop it). After the switch, restart Firefox once so it
-picks up the new policy, then check that the player opening itself on a tab switch does not
-steal focus (the M0 caveat above).
+`nixos-rebuild switch`, which starts the user service. Until then the behaviour is live only
+because the built daemon is running by hand (`pkill -f sticky-windows-daemon` to stop it).
+
+_Amended 2026-08-23: the second half of this step — restart Firefox so it picks up the new
+policy, then check the player does not steal focus on a tab switch — is void with the
+browser. `open-focused false` is still in the rule and still untested, because the only
+behaviour that would have exercised it was the Firefox pref that never applied._

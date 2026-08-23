@@ -22,9 +22,13 @@
 # replaying it under the running process's exact environment. The app's own
 # alertSettings.enableShowNotification was true the whole time, and its alert sound is web
 # audio on a separate path, so the alert was audible while the card never appeared.
-# Firefox gets this right (its nixpkgs wrapper carries libnotify) and is the comparison
-# that isolated the fault to this wrapper; browsers/firefox.nix holds the other half of
-# the TradingView alert path.
+# Firefox got this right (its nixpkgs wrapper carries libnotify) and was the comparison
+# that isolated the fault to this wrapper. Firefox itself was removed on 2026-08-23, and
+# the web app's half of the alert path went with it: the pre-seeded notification consent
+# for https://www.tradingview.com lived in browsers/firefox.nix and has no Chrome
+# equivalent declared yet. The desktop app, which is what this file is about, is a
+# separate delivery path and is unaffected. See
+# subsystems/browsers/2026-08-23_chrome-only.md.
 {
   flake.modules.homeManager.trading =
     {

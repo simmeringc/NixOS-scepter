@@ -13,11 +13,12 @@ no sticky-state flag to drift out of sync: the session's own state (which worksp
 exist, which is focused, which windows match) IS the state, so a restart of this daemon
 re-derives everything from the stream's opening burst.
 
-WHAT A PLAYER LOOKS LIKE, measured 2026-08-17 rather than assumed, because the two
-browsers identify their players differently and only one of them can be matched by app-id:
+WHAT A PLAYER LOOKS LIKE, measured 2026-08-17 rather than assumed:
 
-  - Firefox 153: app-id `firefox`, title `Picture-in-Picture` (hyphens, capital P twice).
   - Chrome 151:  app-id EMPTY STRING, title `Picture in picture` (spaces, one capital).
+  - Firefox 153: app-id `firefox`, title `Picture-in-Picture` (hyphens, capital P twice).
+    Kept as measurement, not as a live case: Firefox was removed on 2026-08-23 and its
+    match rule went with it.
 
 Chrome's player carries no app-id at all, so an app-id match can never catch it and the
 title has to do the whole job. That is why a match rule here may omit either half. Chrome
@@ -280,9 +281,8 @@ def resize(niri: Niri, patterns: list[Pattern], sizes: list[tuple[int, int]], st
     than from a counter this process would have to keep, so the ladder cannot drift out of
     sync with a window you resized by hand with the mouse.
 
-    A player is free to refuse. Firefox's is a Wayland window and takes what the compositor
-    gives it; Chrome's comes through Xwayland with its own size hints and will hold a
-    minimum, so treat the ladder as a request rather than a guarantee.
+    A player is free to refuse. Chrome's comes through Xwayland with its own size hints and
+    will hold a minimum, so treat the ladder as a request rather than a guarantee.
     """
     # An explicit size has to be matched as a whole, not sniffed for an "x": "next"
     # contains one, which silently sent every keypress down this branch. Anything that is
@@ -341,7 +341,7 @@ def main() -> int:
         action="append",
         default=[],
         metavar="JSON",
-        help='a window to keep with you, e.g. \'{"app_id":"^firefox$","title":"^Picture-in-Picture$"}\'',
+        help='a window to keep with you, e.g. \'{"title":"^Picture in picture$"}\'',
     )
     parser.add_argument(
         "--park-output",

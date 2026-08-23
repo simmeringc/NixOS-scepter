@@ -19,7 +19,7 @@
         #
         # WirePlumber saves those props keyed by application.name, not per stream
         # (~/.local/state/wireplumber/stream-properties holds entries like
-        # "Output/Audio:application.name:Firefox"), and restores them onto every NEW stream
+        # "Output/Audio:application.name:Chromium"), and restores them onto every NEW stream
         # the app opens. That is fine when a human sets a volume, and actively wrong here,
         # because two features on this machine change stream volume and mute
         # PROGRAMMATICALLY and transiently:

@@ -70,9 +70,10 @@ calibre-ebook-viewer.desktop
 `desktop/mime.nix` pins images, markdown, audio, video and directories, and never mentions
 PDF. Calibre is the only claimant, so it wins.
 
-To be precise about the scope: Firefox and Chrome are installed and both render PDFs
-perfectly well, so you are not without a viewer. What you lack is a sane default handler
-and any annotation, form-filling or page-manipulation tooling. Fix both in §9.
+To be precise about the scope: the browser renders PDFs perfectly well, so you are not
+without a viewer. What you lack is a sane default handler and any annotation, form-filling
+or page-manipulation tooling. Fix both in §9. (Written when two browsers were installed;
+since 2026-08-23 it is Chrome alone, which changes nothing here.)
 
 ### 1.2 ⚠️ ~~Thunar's archive plugin has no backend, and no archive tooling exists~~
 
@@ -242,12 +243,13 @@ It is also the wrong target. **Move 2FA off SMS and email onto TOTP and passkeys
 password manager**, and the browser extension fills them. One action fills username, password
 and code together, which macOS never did.
 
-- **This already half-works here.** `chrome.nix` and `firefox.nix` force-install the
-  Bitwarden extension through enterprise policy. Put TOTP seeds in the vault and autofill
-  starts working. Vaultwarden (§6) unlocks TOTP for free.
+- **This already half-works here.** `chrome.nix` force-installs the Bitwarden extension
+  through enterprise policy. Put TOTP seeds in the vault and autofill starts working.
+  Vaultwarden (§6) unlocks TOTP for free. (`firefox.nix` did the same until 2026-08-23; with
+  one browser left there is one policy file to maintain instead of two.)
 - KeePassXC route: KeePassXC-Browser has had automatic TOTP fill since 1.8.12 and passkey
   support since 1.9.0.2. But `keepassxc.nix` is package-only, so unlike Bitwarden its
-  extension is not force-installed in either browser. That is the wiring gap if you switch.
+  extension is not force-installed. That is the wiring gap if you switch.
 - **Passkeys are the endgame.** No code to fill at all.
 - Email-only codes stay manual. Thunderbird receives them, you copy them.
 
@@ -754,6 +756,14 @@ Accessibility, Internet Accounts, and biometrics.
 
 ## 16. Browsers, extensions, and using the browser less
 
+> **Amended 2026-08-23. This whole section is written against a two-browser machine, and
+> there is now one.** Firefox was removed and Chrome took the daily job
+> (`subsystems/browsers/2026-08-23_chrome-only.md`). Read 16.2 as the argument that *lost*,
+> and note that its central point — Manifest V3 — is the real, accepted cost of that
+> decision: **full uBlock Origin is not available on Chrome, only uBO Lite.** Every "for
+> Firefox" recommendation below is void as written; the "for Chrome" ones are live and
+> more relevant than they were.
+
 ### 16.1 You already built the extension mechanism, twice
 
 `firefox.nix` wires `policies.ExtensionSettings`. `chrome.nix` writes
@@ -770,6 +780,12 @@ That is real, but it should confine Chrome to being an appliance, because of Man
 Chrome has reduced uBlock Origin to uBO Lite while Firefox still runs the full version. So the
 correct split is **Firefox as the daily driver where blocking and privacy actually work, and
 Chrome reduced to the two configurator pages.**
+
+_Not what happened. On 2026-08-23 the opposite was chosen: running two browsers to cover one
+API was judged to cost more, every day, than the blocking advantage was worth. The Manifest
+V3 point was not refuted — it was accepted as the price. If ad blocking on Chrome turns out
+to be worse in practice than it looks on paper, this paragraph is the argument to reread, and
+`ungoogled-chromium` in 16.3 becomes the interesting line rather than an aside._
 
 ### 16.3 FOSS swaps
 
@@ -816,10 +832,13 @@ The best browser optimization is using it less.
 | Quick terminal lookup | Terminal browsing | `w3m` ✅, `browsh` ✅ |
 | Downloading video | ✅ already installed | `yt-dlp` ✅ |
 
-**`firefoxpwa` ✅ ties several recommendations together.** Google Maps (§22), Teams and Office
-web (§8) and WhatsApp Web (§22) are all recommended as PWAs. Chrome does PWAs natively;
-Firefox does not without this. It gives each site a real window, its own launcher entry and no
-browser chrome, which is what makes "just use the web app" stop feeling like a tab.
+~~**`firefoxpwa` ✅ ties several recommendations together.**~~ **Moot 2026-08-23.** Google Maps
+(§22), Teams and Office web (§8) and WhatsApp Web (§22) are all recommended as PWAs, and the
+whole point of `firefoxpwa` was that Chrome does PWAs natively while Firefox does not. With
+Chrome as the only browser the capability is already there: `--app=<url>` gives each site a
+real window, its own launcher entry and no browser chrome. `comms/fastmail.nix` and
+`input/web-configurators.nix` already use exactly that mechanism, so this is a pattern to
+copy rather than a package to add.
 
 ---
 

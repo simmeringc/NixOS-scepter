@@ -98,7 +98,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── ai/                   # grok; claude/ and voxtype/ carry their own data files
 │   │   ├── audio/                # pipewire, mic capture gain, and the processed mic source
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
-│   │   ├── browsers/             # firefox + chrome
+│   │   ├── browsers/             # chrome, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
 │   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime), then one folder per DE
 │   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
@@ -133,6 +133,7 @@ consistently throughout this README and in the folder names:
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── audio/                    # the signal path both ways: the mic chain, its gain, and the playback baseline
 │   ├── boot/                     # how this machine starts, and how the menu that starts it is read
+│   ├── browsers/                 # one browser, and which of the three layers decides that
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── communications/           # mail, calendars, contacts: one declared client for every identity
 │   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams

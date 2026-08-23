@@ -124,7 +124,7 @@ The larger consequence is the binary cache. Everything Hydra builds is uploaded 
 in this store:
 
 ```
-200  firefox-unwrapped-151.0.4        Hydra built it, we downloaded it
+200  thunderbird-153.0.1              Hydra built it, we downloaded it
 200  tailscale-1.98.5                 same
 200  mesa-26.1.6                      same
 404  nixos-system-nixos-2026-08-19…   nobody else has this config

@@ -6,6 +6,13 @@ recovery that happens INSIDE an application rather than in the compositor. Compa
 desktop layer and stays the plan of record for it. Read that one for `wslayout`; read this
 one for why turning `wslayout` off did not break anything in Firefox._
 
+_Amended 2026-08-23: **Firefox was removed and its profile deleted**
+(`subsystems/browsers/2026-08-23_chrome-only.md`). The incident, the reasoning about which
+layer owns tab history, and the `mozlz4` format spec all stand as record. Both candidate
+items A1 and A2 are VOID — see the note at each. The general finding is the durable part
+and it transfers to Chrome unchanged: **an application's own session history is the
+application's to restore, and no compositor-level session tool can substitute for it.**_
+
 ## The incident
 
 A Firefox window holding 19 tabs, 11 of them YouTube, was closed at 16:13:54. Cmd+Shift+T
@@ -57,8 +64,11 @@ weaken the application layer, which is the whole finding here.
 
 ## Where Firefox keeps it, measured 2026-08-17
 
-The profile is at **`~/.config/mozilla/firefox/p8nq5i2k.default`**, not `~/.mozilla/firefox`.
-Note that `~/.mozilla` exists and is empty of profiles, so the obvious first guess is a
+_This path no longer exists; it was deleted with the browser on 2026-08-23. Kept because the
+relocation is the non-obvious part and the same trap catches anyone reading an old guide._
+
+The profile was at **`~/.config/mozilla/firefox/p8nq5i2k.default`**, not `~/.mozilla/firefox`.
+Note that `~/.mozilla` existed and was empty of profiles, so the obvious first guess is a
 dead end that looks like a missing profile. `profiles.ini` in the XDG path is authoritative.
 
 Inside `sessionstore-backups/`:
@@ -86,7 +96,8 @@ epoch milliseconds).
 
 **What was retained at the time of the incident:** 4 closed windows and, in one open
 window, 24 closed tabs. Nothing in the profile's `prefs.js` sets any
-`browser.sessionstore.*` pref, and `browsers/firefox.nix` sets none either. So those depths
+`browser.sessionstore.*` pref, and `browsers/firefox.nix` (since deleted) set none either.
+So those depths
 are whatever the shipped defaults are, measured rather than chosen. If the depth ever
 matters, it has to be declared rather than discovered.
 
@@ -119,17 +130,17 @@ note is repeated in the workspace plan at the point where a reader would act on 
 
 Nothing here is committed. Ordered by cost.
 
-**A1. Decide whether Firefox reopens the previous session on start.** `browser.startup.page`
-is not set in `prefs.js`, so it is at its shipped default, and which behavior that produces
-was not tested here. If it does not reopen, that is precisely the application-layer version
-of the gap this subsystem exists for, and it is one checkbox in Settings or one line in
-`browsers/firefox.nix`. Test it before deciding: quit Firefox fully and start it again.
-*Cheapest thing on this page, and probably the highest value.*
+**A1. ~~Decide whether Firefox reopens the previous session on start.~~ VOID 2026-08-23**,
+with the browser. The question itself survives the move and is worth asking again of Chrome,
+which keeps the equivalent in `Sessions/` inside its profile and has its own "Continue where
+you left off" setting. Whether that is declarable through Chrome's managed-policy engine, or
+is profile-only UI state, has not been checked.
 
-**A2. Commit a mozlz4 reader.** A small `sessionstore` tool that decodes the file and lists
-closed windows and tabs. The format spec above is enough to rewrite it, but rewriting it
-during an incident is exactly when nobody wants to. Pairs with the fact that the data is
-recoverable long after the UI has forgotten it.
+**A2. ~~Commit a mozlz4 reader.~~ VOID 2026-08-23.** There is no `recovery.jsonlz4` left to
+read: the profile was deleted with the browser. The format spec above is kept because it
+cost real work to establish and is the only place this repo records it. Chrome's session
+files are a different format entirely (SNSS), so a Chrome equivalent is new work, not a
+port.
 
 **A3. Name the three layers in the README's subsystem entry.** The one-line index currently
 describes `recovery/` as "carrying a desktop session across a reboot", which is accurate and
@@ -159,7 +170,8 @@ only correction it takes is the `Mod+Shift+T` instruction, which is amended in p
 - `modules/features/input/mac-keys.nix`: the five xremap jobs, the ghostty exemption, and
   the header note that xremap acts before the compositor, which is what makes the collision
   real.
-- `modules/features/browsers/firefox.nix`: sets policy and one extension, no prefs.
+- `modules/features/browsers/firefox.nix`: set policy and one extension, no prefs. **Deleted
+  2026-08-23**; cited here as it stood at the time of the incident.
 - `modules/hosts/nixos.nix`: `my.desktop.niri.sessionRecovery.enable = false`, and the
   comment pointing at the workspace plan.
 - Firefox 153.0.3 as shipped by nixpkgs. Its `omni.ja` uses Mozilla's optimized jar layout,

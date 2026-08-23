@@ -9,6 +9,13 @@ running since 2026-08-19 so it is still reading the old policy file. Subject:
 `modules/features/base/{zram,swapfile,earlyoom}.nix`, `modules/features/monitoring/ram-alert.nix`,
 `modules/features/browsers/firefox.nix`._
 
+_Amended 2026-08-23: **Firefox was removed** (`subsystems/browsers/2026-08-23_chrome-only.md`),
+which retires the tab-unloading item entirely rather than completing it — `41f93bc` is now
+dead code in history and the pref never took effect on this machine. The zram half is
+untouched and still waits on a reboot. Chrome's Memory Saver is a different mechanism and is
+NOT a measured substitute; the 4.64 GB the browser held in the census below is now Chrome's
+number to re-measure, not Firefox's._
+
 ## The machine, because the numbers only mean something against it
 
 | | |
@@ -111,12 +118,15 @@ zram has no seek, so seven of those eight are needless decompressions.
 | change | commit | where | waiting on |
 | --- | --- | --- | --- |
 | zram 50% → 150% | `9b4d5ab` | `base/zram.nix` | **a reboot** |
-| Firefox tab unloading | `41f93bc` | `browsers/firefox.nix` | **a Firefox restart** |
+| ~~Firefox tab unloading~~ | `41f93bc` | ~~`browsers/firefox.nix`~~ | **RETIRED 2026-08-23** |
 
-Both are already written into the running system. `/etc/systemd/zram-generator.conf`
-reads `zram-size=150 / 100 * ram`, and the active Firefox wrapper's `policies.json`
-contains `"browser.tabs.unloadOnLowMemory":{"Status":"default","Value":true}`. Neither has
-taken effect, for the reasons in the table.
+The zram change is already written into the running system: `/etc/systemd/zram-generator.conf`
+reads `zram-size=150 / 100 * ram`. It has not taken effect, for the reason in the table.
+
+The tab-unloading change never did take effect. It was waiting on a Firefox restart that
+never came, and the browser was removed on 2026-08-23 with the pref still unapplied. The
+analysis below is kept because the finding — that the same tab count behaves better on macOS
+because of a per-platform default, not because of the hardware — is the durable part.
 
 Until the reboot the machine is in the **worse** of the two states, not the better one:
 `vm.swappiness=180` is live against a zram that is still 15.2 GB and still fills. See the
@@ -131,7 +141,8 @@ would try to spend 45.6 GB of a 30.4 GB machine. Check the live ratio with
 `awk '{print $1/$2}' /sys/block/zram0/mm_stat` and walk it back toward 100 before looking
 anywhere else.
 
-**Firefox tab unloading** is why the same tab count behaves better on macOS.
+**Firefox tab unloading** (retired unapplied, see above) is why the same tab count behaved
+better on macOS.
 `browser.tabs.unloadOnLowMemory` ships **true on Windows and macOS and false on Linux**
 (checked against 153.0.3: the preprocessed `greprefs` for this build carry `false`). It
 does work here; the Linux path drives unloading off PSI, reading the same

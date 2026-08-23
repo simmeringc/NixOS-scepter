@@ -395,9 +395,8 @@
 
         # A picture-in-picture player follows you between lanes instead of staying on the
         # one that spawned it, which is the macOS behaviour and the one thing niri 26.04
-        # cannot do on its own. Firefox's PiP window is the default match; config.kdl
-        # floats it and browsers/firefox.nix makes it open itself on a tab switch. See
-        # desktop/niri/sticky-windows/ and
+        # cannot do on its own. Chrome's PiP window is the default match and config.kdl
+        # floats it. See desktop/niri/sticky-windows/ and
         # subsystems/window-management/2026-08-17_media-pip-across-workspaces.md.
         my.desktop.niri.stickyWindows.enable = true;
 

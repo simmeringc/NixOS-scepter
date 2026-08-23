@@ -124,7 +124,7 @@ change the conclusion.
 | **KWin / Plasma 6.7** | ❌ no | ✅ most mature | ✅ (shader path) | low-med | EDID "Built-in" or manual ICC. Zone tiling only, not dynamic. |
 | **GNOME 50 sdr-native** | ❌ no | ✅ (GNOME 50) | partial (was no-op here) | low | EDID-derived clamp. No real tiling. |
 | **gamescope** `--sdr-gamut-wideness 0` | ⚠️ per-app | ✅ | buggy on niri+NVIDIA | n/a | Per-game only; not desktop-wide. Nested-mode CM is an open FR. |
-| **Per-app CM** (Firefox/Chrome/Ghostty) | ✅ yes | ✅ | ✅ | low | Partial — only the apps you configure. Ghostty already done. |
+| **Per-app CM** (Chrome/Ghostty) | ✅ yes | ✅ | ✅ | low | Partial — only the apps you configure. Ghostty already done; Firefox, the stronger browser option, was removed 2026-08-23. |
 | **ddcutil** (DDC preset) | ✅ yes | ⚠️ | ⚠️ unreliable + risky | med | See §7.1 — *not* recommended for the gamut clamp on this LG. |
 | **Wait for niri/cosmic-comp** | ✅ | ❌ | — | — | Blocked on cosmic-comp, which hasn't shipped CM. No timeline. |
 
@@ -309,8 +309,12 @@ rule) + `pkgs.ddcutil`. But for the sRGB clamp, prefer the OSD (§7.2).
 ### 7.3 Per-app color management (partial, complements any of the above)
 
 - **Ghostty** — already done (palette baked with the §8 matrix).
-- **Firefox** — full CM: `gfx.color_management.mode = 1` + a display ICC describing the panel.
-- **Chrome** — `--force-color-profile=srgb`.
+- ~~**Firefox** — full CM: `gfx.color_management.mode = 1` + a display ICC describing the
+  panel.~~ Not applicable since 2026-08-23: Firefox was removed
+  (`subsystems/browsers/2026-08-23_chrome-only.md`). It was the stronger of the two browser
+  options, and losing it makes this row weaker, not just shorter.
+- **Chrome** — `--force-color-profile=srgb`, which was later found not to work on Wayland
+  here. The per-app browser route is therefore untested-to-dead on this machine.
 
 Useful where accuracy matters most (web photos) and harmless alongside a global clamp, but not a
 desktop-wide solution on its own.

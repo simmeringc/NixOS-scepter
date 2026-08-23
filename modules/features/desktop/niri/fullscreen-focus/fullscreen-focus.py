@@ -634,7 +634,7 @@ class FullscreenFocus:
 
         2. The stream's own name, matched inside a window title. A browser names each audio
            stream after the page producing it ("<page> - YouTube" appears inside the title
-           "<page> - YouTube - Mozilla Firefox"). This is the ONLY thing that separates two
+           "<page> - YouTube - Google Chrome"). This is the ONLY thing that separates two
            windows of one browser, which share a process and are otherwise identical.
 
         3. Process ancestry. Correct for Wayland-native apps, and it walks the tree because

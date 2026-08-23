@@ -2,8 +2,9 @@
 # through a vendor web page. Opens each in Chrome's app mode, so it gets its own window with
 # no tabs or address bar and sits in the launcher next to real applications.
 #
-# These pages are WebHID, which is why they are Chrome and not Firefox: Firefox implements no
-# WebHID at all, and browsers/chrome.nix exists on this machine for exactly that reason.
+# These pages are WebHID, which is the API Firefox never implemented and the reason Chrome was
+# installed here in the first place. Chrome is now the only browser (browsers/chrome.nix), so
+# these entries name it as the browser rather than as the exception.
 # Reaching a USB device also needs its raw HID nodes opened to the logged-in user: they are
 # root-owned by default, so the page loads, enumerates nothing it can open, and reports that
 # it cannot reach the device. Set `hid` on an entry to grant that access (input/mouse-dpi/

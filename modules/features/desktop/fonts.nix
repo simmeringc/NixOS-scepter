@@ -40,8 +40,8 @@
     let
       # UI family names the web asks for by name and Linux does not ship. Each is pointed at
       # Inter. "system-ui" is included for apps that resolve the CSS generic through
-      # fontconfig; Firefox instead takes it from the GTK font, which is unset and therefore
-      # follows the sans-serif default below, so both routes land on Inter either way.
+      # fontconfig, which is the route Chrome takes; the GTK font is unset and therefore
+      # follows the sans-serif default below, so a GTK-resolving app lands on Inter too.
       uiFamilies = [
         "-apple-system"
         "BlinkMacSystemFont"

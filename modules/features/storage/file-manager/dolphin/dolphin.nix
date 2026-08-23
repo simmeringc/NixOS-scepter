@@ -10,8 +10,8 @@
 #
 # A candidate is a bare .nix until it ships data files, and then it is a folder holding the
 # module plus that data. This one crossed that line when the Places sidebar
-# arrived as user-places.xbel, so `dolphin.nix` became `dolphin/`. The browsers/ shape
-# (firefox.nix beside chrome.nix) is still what the slot looks like from above; a candidate
+# arrived as user-places.xbel, so `dolphin.nix` became `dolphin/`. The passwords/ shape
+# (bitwarden.nix beside keepassxc.nix) is what the slot looks like from above; a candidate
 # is just allowed to be a directory. What must NOT happen is a data file loose in
 # file-manager/, which would belong to the slot rather than to one candidate.
 #
@@ -164,8 +164,8 @@
             # Nix-owned so Dolphin Settings cannot silently index all of $HOME.
             # Content indexing off (filenames + tags only). Excludes: worktrees (nixos,
             # game_dev/godot, trading), the obsidian vault, and caches (.cache, .local,
-            # .steam, .cargo, .mozilla). The rest of $HOME stays searchable so tags work
-            # for general computing files.
+            # .steam, .cargo). The rest of $HOME stays searchable so tags work for general
+            # computing files.
             xdg.configFile."baloofilerc".text = ''
               [Basic Settings]
               Indexing-Enabled=true
@@ -173,7 +173,7 @@
               [General]
               only basic indexing=true
               index hidden folders=false
-              exclude folders[$e]=$HOME/nixos/,$HOME/game_dev/,$HOME/trading/,$HOME/obsidian/,$HOME/.cache/,$HOME/.local/,$HOME/.steam/,$HOME/.cargo/,$HOME/.mozilla/
+              exclude folders[$e]=$HOME/nixos/,$HOME/game_dev/,$HOME/trading/,$HOME/obsidian/,$HOME/.cache/,$HOME/.local/,$HOME/.steam/,$HOME/.cargo/
             '';
 
             # Packaged kde-baloo.service needs kde-systemd-start-condition (Plasma). The

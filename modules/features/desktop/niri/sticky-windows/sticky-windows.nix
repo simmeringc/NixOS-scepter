@@ -56,15 +56,12 @@
           );
           default = [
             {
-              app_id = "^firefox$";
-              title = "^Picture-in-Picture$";
-            }
-            {
               # Chrome's player, and it is title-only because it has to be: measured
               # on Chrome 151, whose picture-in-picture window reports an EMPTY app-id
               # (it comes through Xwayland and the X11 window carries no WM_CLASS), so
-              # there is nothing else to match on. Note the spelling differs from Firefox's
-              # in both punctuation and case; they are two different strings, not one.
+              # there is nothing else to match on. A second entry matching Firefox's
+              # player went with the browser on 2026-08-23; see
+              # subsystems/browsers/2026-08-23_chrome-only.md.
               title = "^Picture in picture$";
             }
           ];
@@ -72,14 +69,14 @@
             Windows to keep with you. Each entry takes `app_id`, `title`, or both, as
             regexes; an omitted half matches anything and both given halves must match.
 
-            The default is Firefox's picture-in-picture player. The title is what
-            identifies it, since every Firefox window shares the app-id `firefox`, and it
-            is a fixed string from the player's own markup rather than the video's name,
-            so it does not change between videos or sites.
+            The default is Chrome's picture-in-picture player. The title is what identifies
+            it, because that window carries no app-id at all, and it is a fixed string from
+            the player's own markup rather than the video's name, so it does not change
+            between videos or sites.
 
-            THE DEFAULTS ARE ENGLISH STRINGS. Both browsers title the player in the UI
-            language, so running either in another locale ends the match, and the symptom
-            is not an error: the player simply opens tiled and stops following.
+            THE DEFAULT IS AN ENGLISH STRING. Chrome titles the player in the UI language,
+            so running it in another locale ends the match, and the symptom is not an
+            error: the player simply opens tiled and stops following.
 
             A wrong pattern fails the same silent way, with the daemon running and nothing
             ever becoming sticky. Check a new case against `niri msg --json windows`.
@@ -102,9 +99,8 @@
             so the ladder still behaves after you have dragged the player to some size of
             your own, and it wraps from the largest back to the smallest.
 
-            A player may refuse. Firefox's is a Wayland window and takes the size the
-            compositor hands it; Chrome's arrives through Xwayland with its own size hints
-            and holds a minimum, so on that one the ladder is a request.
+            A player may refuse. Chrome's arrives through Xwayland with its own size hints
+            and holds a minimum, so the ladder is a request rather than a guarantee.
           '';
         };
 

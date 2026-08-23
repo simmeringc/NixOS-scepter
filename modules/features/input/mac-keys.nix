@@ -211,10 +211,7 @@
           {
             name = "mac-browser-back-forward";
             exact_match = true;
-            application.only = [
-              "firefox"
-              "google-chrome"
-            ];
+            application.only = [ "google-chrome" ];
             remap = {
               "Super-leftbrace" = "Alt-Left"; # back    (macOS Cmd+[)
               "Super-rightbrace" = "Alt-Right"; # forward (macOS Cmd+])

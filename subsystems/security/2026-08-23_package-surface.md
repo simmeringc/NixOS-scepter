@@ -45,7 +45,7 @@ decision was made here, per package, and is recorded in each module's header.
 | Grok Bot | downloads.cursor.com | .deb | version + hash in `grok-bot.nix` |
 | bgutil-pot | GitHub source | source build | rev + hash in `bgutil-pot.nix` |
 | Noctalia cheatsheet asset | noctalia-dev GitHub | git fetch | rev + hash in `noctalia-keybind-cheatsheet.nix` |
-| Bitwarden extension | addons.mozilla.org | .xpi via Firefox policy | Mozilla's registry manages it (see Ring 3) |
+| ~~Bitwarden extension~~ | ~~addons.mozilla.org~~ | ~~.xpi via Firefox policy~~ | **gone 2026-08-23 with Firefox.** The Chrome extension replaces it and is a Ring 3 item only |
 
 Flake inputs beyond nixpkgs — GitHub source, locked to exact revisions in `flake.lock`,
 all `follows`-pinned to the one nixpkgs: `flake-parts`, `import-tree`, `home-manager`,
@@ -70,7 +70,7 @@ in this repo. This is the highest-risk ring and the one Nix cannot see:
 | Channel | What updates | Cadence |
 |---|---|---|
 | Steam | Valve's runtime + every installed game, into `~/.local/share/Steam` | continuous, vendor-controlled |
-| Firefox extensions | Bitwarden (the only user extension) | Mozilla's store, automatic |
+| ~~Firefox extensions~~ | ~~Bitwarden (the only user extension)~~ | **gone 2026-08-23**, browser removed |
 | Chrome extensions | Bitwarden, Google Docs Offline | Google's store, automatic |
 | Obsidian community plugins | 67 plugins from GitHub | on prompt, effectively continuous |
 | Immich ML models | model weights at first use | on demand |

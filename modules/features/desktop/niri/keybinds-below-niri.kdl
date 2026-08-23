@@ -70,12 +70,12 @@ binds {
     Alt+Shift+Left  hotkey-overlay-title="Start of line. Sends Home" { spawn "true"; }
     Alt+Shift+Right hotkey-overlay-title="End of line. Sends End" { spawn "true"; }
 
-    // Browser back/forward, scoped to Firefox and Chrome by app-id. Everywhere else the
-    // same chord reaches niri as consume-or-expel, which is why it is listed twice in
-    // this sheet: to move a browser window in or out of a column, focus its neighbour
-    // and use the opposite direction.
-    Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
-    Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Firefox and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+    // Browser back/forward, scoped to Chrome by app-id. Everywhere else the same chord
+    // reaches niri as consume-or-expel, which is why it is listed twice in this sheet: to
+    // move a browser window in or out of a column, focus its neighbour and use the
+    // opposite direction.
+    Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+    Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
 
     // #"Fullscreen (only these, volume, and capture)"
 

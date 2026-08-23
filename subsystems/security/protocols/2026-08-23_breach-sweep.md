@@ -93,7 +93,7 @@ Where a rootkit or a launcher hijack would sit.
 
 ```sh
 ls /etc/ld.so.preload 2>&1                                # expect absent
-find /tmp /var/tmp /dev/shm -xdev -type f -perm -u+x 2>/dev/null | head   # Firefox shm + Steam IPC only
+find /tmp /var/tmp /dev/shm -xdev -type f -perm -u+x 2>/dev/null | head   # browser shm + Steam IPC only
 ls ~/.local/share/applications 2>/dev/null                # only entries you can name
 ls ~/.local/share/dbus-1/services 2>/dev/null             # store symlinks only
 ls ~/.config/environment.d 2>/dev/null                    # store symlinks only
@@ -136,20 +136,19 @@ without sudo; name them with the escalation below before calling them findings.
 
 ## Stage 8: browser extensions
 
-Firefox's profile lives under `~/.config/mozilla/firefox/` on this box
-(`MOZ_LEGACY_PROFILES` relocation), not `~/.mozilla`.
+Chrome is the only browser since 2026-08-23
+(`subsystems/browsers/2026-08-23_chrome-only.md`). The Firefox probe that stood here — a
+`extensions.json` walk under `~/.config/mozilla/firefox/`, which was where the profile lived
+via a `MOZ_LEGACY_PROFILES` relocation rather than in `~/.mozilla` — is deleted along with
+the path it read.
 
 ```sh
-python3 -c "
-import json,glob
-for f in glob.glob('$HOME/.config/mozilla/firefox/*/extensions.json'):
-    for a in json.load(open(f)).get('addons',[]):
-        if a.get('type')=='extension' and a.get('location') not in ('app-system-defaults','app-builtin','app-system-addons'):
-            print('ACTIVE' if a.get('active') else 'off', (a.get('defaultLocale') or {}).get('name'), a.get('location'))"
 find ~/.config/google-chrome -maxdepth 5 -path '*Extensions*' -name manifest.json 2>/dev/null
 ```
 
-Clean: the list is short and every entry is a deliberate install.
+Clean: the list is short and every entry is a deliberate install. Bitwarden is force-installed
+by managed policy (`/etc/opt/chrome/policies/managed/bitwarden.json`), so it is expected and
+is NOT evidence of a user install; anything else in the list is.
 
 ## The benign baseline on this box
 
@@ -161,7 +160,7 @@ shape changes.
 | Steam binaries outside the store | Valve's runtime self-updates into `~/.local/share/Steam` by design; games run in its pressure-vessel container |
 | Kernel taint `4608` | out-of-tree NVIDIA open module (4096) plus one logged driver WARN (512); no proprietary bit |
 | One ARP packet socket | NetworkManager's IPv4 address-conflict detection |
-| `/dev/shm/u1000-Shm_*`, `ValveIPCSharedObj` | Firefox and Steam shared-memory IPC, own uid |
+| `/dev/shm/u1000-Shm_*`, `ValveIPCSharedObj` | Firefox and Steam shared-memory IPC, own uid. The `u1000-Shm_*` shape was Firefox's and should stop appearing now the browser is gone; Chrome's shm naming has NOT been measured, so re-derive this row on the next run rather than assuming |
 | `postgres` has a login shell | NixOS standard, needed for `sudo -u postgres` |
 | Immich/Sunshine/Steam bound on `0.0.0.0` | `openFirewall = false`; unreachable, LAN sees only syncthing 22000 and the tailnet |
 

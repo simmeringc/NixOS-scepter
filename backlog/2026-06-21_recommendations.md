@@ -135,7 +135,7 @@ worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools ga
 |---|---|---|
 | firejail | ⭐ | `programs.firejail` wraps risky apps (Discord, browsers, downloaded binaries) in seccomp + namespace confinement so a compromise cannot freely read `$HOME`. Apply selectively. |
 | Flatpak for proprietary apps | | Flatpak apps run sandboxed via portals by default. More contained than a native package for closed-source GUI apps not in nixpkgs. |
-| Firefox hardening (arkenfox user.js) | | The browser is the most-exposed surface. A hardened profile tightens defaults. Declarable through `firefox.nix`. |
+| ~~Firefox hardening (arkenfox user.js)~~ | | **Void 2026-08-23**: Firefox removed, Chrome is the only browser (`subsystems/browsers/2026-08-23_chrome-only.md`). The premise stands and now applies to Chrome, which declares one policy (the Bitwarden forcelist) and takes Google's defaults for everything else. |
 
 ### Nix-native auditing
 
