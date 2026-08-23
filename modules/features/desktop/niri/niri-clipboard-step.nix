@@ -15,16 +15,20 @@
 # alongside the real content; wl-paste --watch reports that offer as CLIPBOARD_STATE=
 # sensitive, and cliphist 0.7.0 stores nothing for it. Verified live: a --sensitive copy
 # lands on the clipboard, pastes normally everywhere, and adds no row to `cliphist list`.
-# So the STEPS of a walk leave the database untouched - mashing through ten entries
-# reorders nothing - but the entry a walk comes to REST on is different: at the start of
-# the NEXT walk it is promoted to the top of the history, exactly what the popup's Enter
-# does. Resting somewhere is using it, and using it makes it the newest. The promotion is
-# a direct synchronous `cliphist store` (the same entry point the watchers use), never
-# the watcher itself, so the fresh walk's snapshot already sees the new order; and it is
-# deliberately deferred to the next walk so a burst's intermediate stops are never
-# promoted, only where it came to rest. This is what makes single presses TOGGLE: land on
-# X, pause, press - X is the head now, one-back is the entry X displaced, and pressing
-# again from rest toggles back. Alt-Tab, for the clipboard.
+# The hint keeps the WATCHER out; the reordering the operator actually wants is done by
+# hand. Every entry a step lands on is popped to the top of the history at that moment -
+# a direct synchronous `cliphist store`, the same entry point the watchers use - so the
+# popup (Mod+Alt+C) always shows true most-recently-used order: step onto one, one is on
+# top; step onto two, two is on top with one beneath it. Stepping onto an entry is using
+# it, and using it makes it the newest. This is also what makes single presses TOGGLE:
+# the head is the last entry touched, so one-back from rest is the entry touched before
+# it, and pressing again from rest toggles back. Alt-Tab, for the clipboard.
+#
+# The promotion deletes the entry's old row and inserts a fresh one (cliphist dedupe), so
+# the id the frozen snapshot holds for that line dies with each promotion. The snapshot
+# line is refreshed to the new head line immediately, which is what keeps unwinding back
+# onto an already-visited entry decodable. Walk coherence comes from the frozen snapshot,
+# never from history stability - the live list reordering under the walk is the feature.
 #
 # WALK STATE, and the rule that governs it: THE WALK LIVES AS LONG AS THE PRESSES KEEP
 # COMING. Five files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the
@@ -104,6 +108,7 @@
           pkgs.libnotify
           pkgs.coreutils
           pkgs.gnused
+          pkgs.gawk # snapshot line refresh after a promotion (see copy_entry)
           pkgs.util-linux # flock
         ];
         text = ''
@@ -215,10 +220,12 @@
             esac
           }
 
-          # Decode one `cliphist list` line onto the clipboard. Fails (and says so to the
-          # caller) when the id has rotated out from under the snapshot.
+          # Decode one `cliphist list` line onto the clipboard, then pop it to the top of
+          # the history and refresh its snapshot row (see the header). $2 is the line's
+          # position in the snapshot. Fails (and says so to the caller) when the id has
+          # rotated out from under the snapshot.
           copy_entry() {
-            local line tmp mime
+            local line tmp mime headline
             line="$1"
             tmp="$(mktemp "$dir/entry.XXXXXX")"
             if ! printf '%s\n' "$line" | cliphist decode > "$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
@@ -238,6 +245,18 @@
             else
               wl-copy --sensitive < "$tmp" 9>&-
             fi
+            # Pop the entry to the top of the history so the popup shows MRU order live
+            # (see the header). Then chase the id churn: dedupe just killed this
+            # content's old row, so rewrite this snapshot line with the fresh head line,
+            # keeping a later unwind onto it decodable. ENVIRON, not awk -v, because -v
+            # mangles backslashes and a preview can contain them.
+            cliphist store < "$tmp" 2>/dev/null || true
+            headline="$(cliphist list 2>/dev/null | head -n 1 || true)"
+            if [ -n "$headline" ] && [ -n "''${2:-}" ]; then
+              HEADLINE="$headline" awk -v n="$2" \
+                'NR==n{print ENVIRON["HEADLINE"]; next}{print}' \
+                "$snapshot" > "$snapshot.new" && mv "$snapshot.new" "$snapshot"
+            fi
             rm -f "$tmp"
           }
 
@@ -251,31 +270,6 @@
             index="$(read_num "$indexf" 1)"
           fi
 
-          # A walk that ENDED somewhere made that entry the operator's newest: promote it
-          # to the top of the history before this fresh walk photographs the list. Done
-          # here, at the start of the next walk, so the intermediate stops of a burst are
-          # never promoted - only where it came to rest. `cliphist store` writes the
-          # database synchronously (the same entry point the capture watchers use), so
-          # the snapshot taken just below already sees the new order; the watcher never
-          # fires because the walk's own copies carry the sensitive hint. This is what
-          # makes single presses toggle: land on X, pause, press - X is now the head, so
-          # one-back is the entry X displaced, and pressing again from rest toggles back.
-          if [ "$walking" -eq 0 ] && [ -s "$snapshot" ]; then
-            oldidx="$(read_num "$indexf" 1)"
-            if [ "$oldidx" -gt 1 ]; then
-              oldline="$(sed -n "''${oldidx}p" "$snapshot")"
-              if [ -n "$oldline" ]; then
-                tmp="$(mktemp "$dir/entry.XXXXXX")"
-                if printf '%s\n' "$oldline" | cliphist decode > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
-                  cliphist store < "$tmp" 2>/dev/null || true
-                fi
-                rm -f "$tmp"
-              fi
-              # Mark the promotion done so a run that exits before re-walking (a forward
-              # press at rest) cannot promote the same landing twice.
-              printf '1' > "$indexf"
-            fi
-          fi
 
           if [ "$step" = "forward" ]; then
             # Nothing to unwind: either no walk is running or it is already back at the
@@ -312,7 +306,7 @@
           line=""
           while [ "$target" -ge 1 ] && [ "$target" -le "$total" ] && [ "$tries" -lt 20 ]; do
             line="$(sed -n "''${target}p" "$snapshot")"
-            if [ -n "$line" ] && copy_entry "$line"; then
+            if [ -n "$line" ] && copy_entry "$line" "$target"; then
               break
             fi
             line=""

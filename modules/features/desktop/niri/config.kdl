@@ -252,9 +252,10 @@ binds {
     // Clipboard walk: no popup, no look. Each press puts the next entry back on the
     // clipboard so Cmd+V pastes it, and Cmd+Alt+Shift+C unwinds an overshoot. The walk
     // lives as long as the presses keep coming: pressing keeps a card up and climbing,
-    // and once it has been let die the next press starts over from the top - promoting
-    // where the last walk rested to the head of the history first, so single presses
-    // toggle the two newest entries like Alt-Tab. Steps copy with wl-copy --sensitive
+    // and once it has been let die the next press starts over from the top. Every entry
+    // stepped onto pops to the head of the history at that moment, so the popup
+    // (Mod+Alt+C) shows true most-recently-used order and single presses toggle the two
+    // newest entries like Alt-Tab. Steps copy with wl-copy --sensitive
     // so the watcher never records the walking itself;
     // see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
     // would fire the walk faster than the toast can be read.
