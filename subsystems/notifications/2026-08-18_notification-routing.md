@@ -10,7 +10,8 @@ Thunderbird's alarms, which cannot leave their own dialog. What is still owed is
 under Open. Subject: `desktop/niri/niri-screencapture.nix`, `desktop/niri/niri-desktops/`
 (plugin `Main.qml` + `niri-desktops.nix`), `desktop/niri/niri-colorpicker/`,
 `desktop/niri/noctalia-sticky-notifications.nix`,
-`desktop/niri/noctalia-notifications.nix`, `comms/thunderbird.nix`._
+`desktop/niri/noctalia-notifications.nix`, `desktop/niri/niri-send-to-workspace.nix`,
+`comms/thunderbird.nix`._
 
 ## The rule
 
@@ -161,6 +162,16 @@ capture, and each editor flow notifies its outcome BOTH ways — "Saved <file>" 
 "Discarded, nothing saved". The discard notice earns its place: closing satty without
 Enter used to be silent and was repeatedly read as the hotkey being broken. Full per-bind
 map in `niri-screencapture.nix`'s header.
+
+**Window sends joined the same rule 2026-08-22.** Sending a window to another workspace
+(Mod+Shift+1-9, Mod+Shift+Page_Up/Down) or to another desktop (Mod+Alt+Shift+1-9) now
+leaves the focus behind by design, which makes the window's disappearance the only
+feedback the chord gives — the capture flows' failure mode exactly. Both send paths
+answer with "Sent to Workspace 3 (Docs)" / "Sent to Desktop 2 (Media)" over the window's
+own title, under the app name `Windows`: the lane binds from
+`niri-send-to-workspace.nix`, the desktop binds from `sendNotify` in the desktops
+plugin's `Main.qml`. Neither carries a replace id — two sends are two destinations, and
+stacking them is honest.
 
 ## Open
 
