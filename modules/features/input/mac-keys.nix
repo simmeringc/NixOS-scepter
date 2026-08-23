@@ -22,6 +22,21 @@
 #      the standard Linux nav chords shells and TUIs already understand. Trade-offs: browser
 #      back/forward loses the Alt+Left/Right shortcut, and Alt+Shift+arrow no longer extends
 #      a selection word-wise.
+#
+#      The matching DELETES sit on the same modifiers: Alt+Shift+Backspace kills to line
+#      start (macOS Cmd+Delete) and Alt+Shift+Delete kills to line end. Alt+Backspace is
+#      NOT remapped, because delete-word-back is already what readline, GTK and Qt do with
+#      it natively; only the line-wise pair was missing, which is why word delete worked
+#      and line delete silently did nothing.
+#
+#      Unlike the arrows, the deletes CANNOT be one global rule: no single chord means
+#      "kill to line start" in both a shell and a GUI text field. So the rule splits by
+#      app-id. Terminals get the readline chords Ctrl+U / Ctrl+K, which every shell and
+#      TUI (Claude Code's prompt included) already implements. Everywhere else emits the
+#      two-key sequence Shift+Home then Backspace (and Shift+End then Backspace): select
+#      to the line edge, then delete the selection. That works in GTK, Qt, browsers and
+#      Electron alike, and avoids sending a bare Ctrl+U to a browser, where it opens
+#      view-source instead of editing text.
 #   4. Mac browser back/forward: Super+[ / Super+] -> Alt+Left / Alt+Right (Cmd+[ / Cmd+] on
 #      macOS), scoped by app-id to browsers only. Because xremap runs before the compositor,
 #      this shadows niri's Mod+BracketLeft/Right consume-or-expel while a browser is focused;
@@ -155,6 +170,38 @@
               "Alt-Right" = "Ctrl_L-Right"; # word right (macOS Option+Right)
               "Alt-Shift-Left" = "Home"; # start of line
               "Alt-Shift-Right" = "End"; # end of line
+            };
+          }
+          # Job 3, delete half, terminal side (see header). Ctrl+U / Ctrl+K are readline's
+          # unix-line-discard and kill-line: understood by every shell and TUI, and by
+          # Claude Code's prompt. The GUI sequence below would misfire here, because
+          # Shift+Home selects nothing in a terminal and the trailing Backspace would eat
+          # exactly one character.
+          {
+            name = "mac-line-delete-terminal";
+            exact_match = true;
+            application.only = [ "com.mitchellh.ghostty" ];
+            remap = {
+              "Alt-Shift-Backspace" = "Ctrl_L-u"; # kill to line start (macOS Cmd+Delete)
+              "Alt-Shift-Delete" = "Ctrl_L-k"; # kill to line end
+            };
+          }
+          # Job 3, delete half, everywhere else (see header). Select to the line edge, then
+          # delete the selection: two keys, no app-specific kill chord. Ctrl+U is deliberately
+          # NOT used here because browsers read it as view-source.
+          {
+            name = "mac-line-delete";
+            exact_match = true;
+            application.not = [ "com.mitchellh.ghostty" ];
+            remap = {
+              "Alt-Shift-Backspace" = [
+                "Shift-Home"
+                "Backspace"
+              ];
+              "Alt-Shift-Delete" = [
+                "Shift-End"
+                "Backspace"
+              ];
             };
           }
           # Job 4: Mac browser back/forward (see header). application.only keeps the brackets
