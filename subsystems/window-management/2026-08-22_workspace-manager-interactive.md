@@ -353,3 +353,15 @@ door already refused; two classes were still wrong:
   as "full" and disabled, in-app digits gained 0 for the tenth page, and the
   workspace explanation states the rule.
 
+## The realName pin (2026-08-23)
+
+The last cause-side follow-up, closed: `readModel` picked the session strip by
+following focus, so a click on the TV made every healing pass treat the TV as
+the session strip and mint desk:* plumbing there — the faucet behind the
+cross-output strays. The session display is now pinned by exact name beside
+the parking and stream outputs (the house exact-name rule); focus-following
+and first-real survive only as fallbacks for an unplugged display. With the
+faucet closed and the reconciler's mop-up in place, the stray class is handled
+at both ends. Remaining review-verified-only: moveLane's plugin-named-empty
+scaffold branch.
+
