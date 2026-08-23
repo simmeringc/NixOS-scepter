@@ -82,7 +82,7 @@ Item {
   Process {
     id: fetch
     running: true
-    command: ["sh", "-c", "airlock report " + (root.date !== "" ? root.date : "") + " 2>&1"]
+    command: ["sh", "-c", "security-manager report " + (root.date !== "" ? root.date : "") + " 2>&1"]
     stdout: StdioCollector {
       onStreamFinished: {
         root.loading = false;
@@ -90,7 +90,7 @@ Item {
           root.error = "the report came back empty";
           return;
         }
-        if (this.text.indexOf("airlock: ") === 0 && this.text.indexOf("\n") < 60) {
+        if (this.text.indexOf("security-manager: ") === 0 && this.text.indexOf("\n") < 60) {
           root.error = this.text.trim();
           return;
         }

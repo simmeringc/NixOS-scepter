@@ -1,7 +1,7 @@
 # NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md): what this
 # system is made of, and how to move between the states it has already been in.
 #
-# The boundary that defines it: Airlock owns change that has not happened yet (the flake
+# The boundary that defines it: Security Manager owns change that has not happened yet (the flake
 # lock bump, behind a candidate branch and a quarantine clock). This owns state that already
 # exists. A generation is a fact about the past and belongs here; an update candidate never
 # does. Neither application imports from the other. They share a design language written
@@ -10,12 +10,12 @@
 # Four pieces, one concern, foldered together:
 #   - nixos-manager.sh + main.sh, the CLI (beside this file): owns every collector and every
 #     action; the GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
-#     /run/current-system/sw/bin like airlock does, which is what a user unit can reach.
+#     /run/current-system/sw/bin like security-manager does, which is what a user unit can reach.
 #   - this module: options, the declared config at /etc/nixos-manager/config.json, and the
 #     weekly nix-index build that makes `nixos-manager locate` answerable.
 #   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
 #   - plugin/, the Noctalia bar capsule: current generation, whether the booted one still
-#     matches it, and whether the app window is open. Same shape as airlock's plugin, and
+#     matches it, and whether the app window is open. Same shape as security-manager's plugin, and
 #     `sc-`-prefixed for the same reason (plugin ids are a flat global namespace shared
 #     with Noctalia's registry; see privacy-indicator.nix for the incident that taught it).
 #     WHERE the capsule sits on the bar is not decided here: it is one of the five in
@@ -116,7 +116,7 @@
         };
 
         # Declared truth for the CLI, rendered from the options above so the tool and the
-        # configuration cannot disagree. Same shape as /etc/airlock/config.json.
+        # configuration cannot disagree. Same shape as /etc/security-manager/config.json.
         environment.etc."nixos-manager/config.json".text = builtins.toJSON {
           inherit (cfg) flake;
           gcKeep = cfg.gc.keep;
@@ -145,7 +145,7 @@
       pluginSrc = "${featureSrc}/plugin";
 
       # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
-      # unlike airlock's equivalent this does NOT pin a slot, because the capsule is one of
+      # unlike security-manager's equivalent this does NOT pin a slot, because the capsule is one of
       # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
       # moment later. Appending rather than prepending keeps the two writes adjacent, so a
       # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
@@ -263,7 +263,7 @@
           (lib.mkIf onNiri {
             # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
             # like app/ above: Noctalia writes its own settings.json INTO a plugin directory,
-            # so that directory has to stay writable (the same split airlock makes,
+            # so that directory has to stay writable (the same split security-manager makes,
             # for the same reason). QML edits go live on shell restart.
             xdg.configFile."noctalia/plugins/sc-nixos-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

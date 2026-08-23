@@ -1,5 +1,5 @@
 // sc-wslayout: a way into the Workspace Layout window, and the shape of the session
-// behind it. The bar face of the wslayout tool, built the same way the airlock and
+// behind it. The bar face of the wslayout tool, built the same way the security-manager and
 // nixos-manager capsules are: the CLI owns the model, this singleton holds the last
 // reading, and BarWidget.qml draws one capsule.
 //

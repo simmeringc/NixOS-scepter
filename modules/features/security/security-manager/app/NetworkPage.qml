@@ -117,9 +117,9 @@ Flickable {
           onClicked: Modals.confirm({
             title: "Ask about every unmatched connection",
             body: "Drops the catch-all allow rule and starts the review interface at login, so connections matching no rule wait for you to allow or deny them. Stricter, and much noisier: with no rules yet, expect a prompt for almost everything at first.\n\nThis edits your host configuration and rebuilds.",
-            detail: "airlock config set opensnitch.mode prompt",
+            detail: "security-manager config set opensnitch.mode prompt",
             actionLabel: "Open the change",
-            run: () => Store.term("airlock config set opensnitch.mode prompt")
+            run: () => Store.term("security-manager config set opensnitch.mode prompt")
           })
         }
         AButton {
@@ -129,9 +129,9 @@ Flickable {
           onClicked: Modals.confirm({
             title: "Watch without prompting",
             body: "Declares a catch-all allow rule, so every connection matches something and nothing is ever asked about or blocked. The monitor keeps attributing and recording outbound connections.\n\nThis edits your host configuration and rebuilds.",
-            detail: "airlock config set opensnitch.mode log-only",
+            detail: "security-manager config set opensnitch.mode log-only",
             actionLabel: "Open the change",
-            run: () => Store.term("airlock config set opensnitch.mode log-only")
+            run: () => Store.term("security-manager config set opensnitch.mode log-only")
           })
         }
       }

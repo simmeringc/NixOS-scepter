@@ -4,14 +4,14 @@
 # every cmd_* below is defined by the time its case runs.
 #
 # Scope, and the boundary that matters: this tool answers "what is my system made of, and
-# where has it been". It never updates anything. Bumping the flake lock belongs to Airlock,
+# where has it been". It never updates anything. Bumping the flake lock belongs to Security Manager,
 # which puts a candidate branch, a CVE scan and a quarantine clock in front of that moment.
 # See subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md.
 #
 # Cost, measured on this machine 2026-08-17 with 338 generations:
 #   generation list, everything but sizes    ~12 forks, under 100ms
 #   closure sizes for all 338, batched       ONE fork, 2.76s   <- --sizes only, never default
-# Every process here is an execve record in the LAUREL flight recorder that Airlock
+# Every process here is an execve record in the LAUREL flight recorder that Security Manager
 # displays, so the rule is batch or do not spawn. The naive shape of this collector is one
 # `git log -1` and one `readlink` per generation, which is 676 processes to render a list.
 # Everything below is written as one pass per FIELD across all generations, never one pass
@@ -90,7 +90,7 @@ gens_json() {
   revs="$(grep -a -o -H 'configurationRevision":"[^"]*"' "$PROFILES"/system-*-link/sw/bin/nixos-version 2>/dev/null |
     sed -E "s|^$PROFILES/system-([0-9]+)-link/sw/bin/nixos-version:configurationRevision\":\"([^\"]*)\"\$|\1\t\2|" || true)"
 
-  # The whole repo history in one call, --all so a generation built on an Airlock candidate
+  # The whole repo history in one call, --all so a generation built on an Security Manager candidate
   # branch still resolves. 660 commits cost 7ms; the per-generation shape costs 338 forks.
   #
   # This is the FALLBACK, not the source of truth. $SUBJECTS answers first (see
@@ -335,7 +335,7 @@ cmd_store() {
 # ----------------------------------------------------------------- flake --------------
 
 # The lock, not the world: this reads what is pinned and how old the pin is. It does NOT
-# offer to update. A lock bump that skips Airlock's candidate branch, CVE scan and
+# offer to update. A lock bump that skips Security Manager's candidate branch, CVE scan and
 # quarantine clock defeats the whole update security model, so the app links there
 # instead of growing a button (see the plan).
 cmd_flake() {
@@ -408,9 +408,9 @@ cmd_overview() {
                  inputs: (($f.inputs // []) | length),
                  stalest: (($f.inputs // []) | map(select(.age_days != null))
                            | sort_by(-.age_days) | first) },
-        # The app never asks whether an update is due. Airlock owns that question, and
+        # The app never asks whether an update is due. Security Manager owns that question, and
         # this field exists only so the Flake page can say where to go.
-        updates_owner: "airlock" }')"
+        updates_owner: "security-manager" }')"
 
   if $as_json; then
     jq -c . <<<"$out"

@@ -167,21 +167,21 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Updates live in Airlock"
+      title: "Updates live in Security Manager"
       info: "flake.updates"
 
       Text {
         width: parent.width
-        text: "Nothing in this window changes what version of anything you run. Bumping the flake lock is the one moment the whole operating system changes, and it goes through Airlock: a candidate branch, a build, a CVE scan, and a quarantine clock."
+        text: "Nothing in this window changes what version of anything you run. Bumping the flake lock is the one moment the whole operating system changes, and it goes through Security Manager: a candidate branch, a build, a CVE scan, and a quarantine clock."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.WordWrap
       }
       AButton {
-        label: "Open Airlock"
-        // Detached, not through a terminal: airlock gui opens its own window and is
+        label: "Open Security Manager"
+        // Detached, not through a terminal: security-manager gui opens its own window and is
         // idempotent, so a second press raises the one already there.
-        onClicked: Store.detach(["airlock", "gui"])
+        onClicked: Store.detach(["security-manager", "gui"])
       }
     }
   }

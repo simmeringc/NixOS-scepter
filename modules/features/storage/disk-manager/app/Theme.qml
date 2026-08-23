@@ -4,7 +4,7 @@
 // unstyled. Re-read on a slow timer: schemes change rarely and a 60s lag on a recolor is
 // invisible.
 //
-// This file is a deliberate near-copy of Airlock's and NixOS Manager's Theme.qml. Per
+// This file is a deliberate near-copy of Security Manager's and NixOS Manager's Theme.qml. Per
 // subsystems/app-design/quickshell/2026-08-17_style-guide.md these applications share a vocabulary
 // and not a library: token names and the scale MUST NOT diverge, because that is what makes
 // the windows read as one system, but no app may import from another. The additions at the

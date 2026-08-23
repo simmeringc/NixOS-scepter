@@ -112,7 +112,7 @@
             for f in "$d"/* "$d"/.*; do
               [ -e "$f" ] || [ -L "$f" ] || continue
               # Parameter expansion, not basename: this loop runs per file and the
-              # Airlock calls this report on a timer, so a fork per entry
+              # Security Manager calls this report on a timer, so a fork per entry
               # became a measurable share of the audit log's execve noise.
               case "''${f##*/}" in .|..) continue ;; esac
               verdict="$(classify "$f")" || continue

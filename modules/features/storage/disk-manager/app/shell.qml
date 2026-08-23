@@ -8,14 +8,14 @@
 // starting a second one) or the desktop entry. QML edits go live on next launch, no rebuild,
 // because the config dir is an out-of-store symlink into ~/nixos.
 //
-// THE BOUNDARY AGAINST ITS TWO SIBLINGS. Airlock owns whether the system should change.
+// THE BOUNDARY AGAINST ITS TWO SIBLINGS. Security Manager owns whether the system should change.
 // NixOS Manager owns what the system currently is. This owns the disks and the copies of
 // them - hardware health, encryption, filesystems, backups, restore. Three applications, one
 // design language, no shared code.
 //
-// The overlap with Airlock's Vault page is real and deliberate for now: that page still
+// The overlap with Security Manager's Vault page is real and deliberate for now: that page still
 // shows the backup rows it has always shown. This window is the one that can also answer for
-// the disks underneath them, which Airlock structurally could not.
+// the disks underneath them, which Security Manager structurally could not.
 import QtQuick
 import Quickshell
 import qs
@@ -36,7 +36,7 @@ ShellRoot {
     // X leaves the instance running with no window, and because `disk-manager gui` asks
     // Quickshell's instance registry whether a window is open, the next launch reports
     // "already running" and raises nothing. The app then appears to stop opening,
-    // permanently, until the stray process is killed. This cost Airlock six hours of a
+    // permanently, until the stray process is killed. This cost Security Manager six hours of a
     // zombie eating every launch. The signal is `closed`; closing does not clear `visible`,
     // so a visibility handler never fires.
     onClosed: Qt.quit()

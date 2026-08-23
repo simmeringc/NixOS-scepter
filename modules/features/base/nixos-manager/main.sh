@@ -35,8 +35,8 @@ look up:
                                           from, so a history rewrite cannot orphan it.
                                           Runs itself at every switch and every boot.
 
-Updating the flake lock is NOT here. That is Airlock's, which puts a candidate branch, a
-CVE scan and a quarantine clock in front of it: `airlock pull`, then `airlock apply`.
+Updating the flake lock is NOT here. That is Security Manager's, which puts a candidate branch, a
+CVE scan and a quarantine clock in front of it: `security-manager pull`, then `security-manager apply`.
 EOF
 }
 

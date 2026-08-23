@@ -1,6 +1,6 @@
 // Tools: the programs underneath every other page, and the way to reach them directly.
 //
-// This is the same move Airlock makes for the security tooling - the window is a way INTO
+// This is the same move Security Manager makes for the security tooling - the window is a way INTO
 // the system rather than a wall in front of it. Every number on the other pages came from
 // one of these, and naming them is what lets someone on a machine with no desktop know what
 // to reach for.
@@ -162,7 +162,7 @@ Flickable {
 
       Text {
         width: parent.width
-        text: "Two other windows cover ground next to this one, and the split is deliberate: Airlock owns whether the system should change, NixOS Manager owns what it currently is, and this owns the disks and the copies of them."
+        text: "Two other windows cover ground next to this one, and the split is deliberate: Security Manager owns whether the system should change, NixOS Manager owns what it currently is, and this owns the disks and the copies of them."
         color: Theme.subtext
         font.pointSize: Theme.fontM
         wrapMode: Text.WordWrap
@@ -171,8 +171,8 @@ Flickable {
       Row {
         spacing: Theme.padS
         AButton {
-          label: "Airlock"
-          onClicked: Store.detach(["airlock", "gui"])
+          label: "Security Manager"
+          onClicked: Store.detach(["security-manager", "gui"])
         }
         AButton {
           label: "NixOS Manager"

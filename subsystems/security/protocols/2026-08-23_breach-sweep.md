@@ -180,6 +180,6 @@ the bytes instead, as the TMOG analysis did), cannot detect a source-level compr
 upstream of the build (the 2024 xz backdoor reached nixpkgs before being caught), and
 says nothing about the future. Memory-only implants are cleared by the reboot the sweep
 should follow when suspicion is real. The standing mitigations for what it cannot see are
-the Airlock quarantine, the weekly store verify, and the app-sandboxing plan
+the Security Manager quarantine, the weekly store verify, and the app-sandboxing plan
 (`subsystems/security/plans/2026-08-16_app-sandboxing-plan.md`), which bounds what a
 compromised application could reach in the first place.

@@ -10,7 +10,7 @@
 # the right cluster and is written to coexist with widgets that place themselves. This is
 # one of those, and it anchors the Tray immediately after the media widget:
 #
-#   privacy dot | media | tray | backup status | airlock | ...
+#   privacy dot | media | tray | backup status | security-manager | ...
 #
 # Anchored relative to a neighbour rather than by index, because the head of that cluster is
 # built by each widget prepending itself as its service starts, so an absolute position is
@@ -148,7 +148,7 @@
               "noctalia-shell.service"
               "noctalia-privacy-indicator.service"
               "noctalia-backup-status.service"
-              "noctalia-airlock.service"
+              "noctalia-security-manager.service"
               "noctalia-media.service"
             ];
           };

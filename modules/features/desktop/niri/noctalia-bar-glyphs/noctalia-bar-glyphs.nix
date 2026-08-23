@@ -11,7 +11,7 @@
 #
 # Overlay-with-patch, same shape as noctalia-tray-group/. Written against
 # noctalia-shell 4.7.7; a nixpkgs bump that breaks it fails the build loudly,
-# which is the failure mode the Airlock pipeline exists to catch before a switch.
+# which is the failure mode the Security Manager pipeline exists to catch before a switch.
 # Rollback: drop the host flip and rebuild. Both this file and the .patch must be
 # git-added or the flake cannot see them.
 #

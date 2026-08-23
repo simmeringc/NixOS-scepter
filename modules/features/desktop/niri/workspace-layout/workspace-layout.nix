@@ -62,7 +62,7 @@
 # uses.
 #
 # WHERE the capsule sits is not decided here. It is one of the five in noctalia-bar-order.nix's
-# declared run (airlock, cheatsheet, launcher, this, nixos-manager), so this module only
+# declared run (security-manager, cheatsheet, launcher, this, nixos-manager), so this module only
 # ensures it exists exactly once and lets that one place own the order.
 #
 # Why niri's IPC rather than Noctalia's CompositorService: only niri reports
@@ -73,7 +73,7 @@
 # was alive, and anything unmatched is reported rather than faked. It restores the
 # ARRANGEMENT, not application state.
 #
-# Packaging mirrors airlock/: the CLI is a writeShellApplication and the app is a
+# Packaging mirrors security-manager/: the CLI is a writeShellApplication and the app is a
 # whole-dir out-of-store symlink (nothing writes into a quickshell config dir, so
 # per-file links would buy nothing). QML and shell edits go live
 # without a rebuild.
@@ -138,7 +138,7 @@
       };
 
       # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
-      # unlike airlock's equivalent this does NOT pin a slot, because the capsule is one of
+      # unlike security-manager's equivalent this does NOT pin a slot, because the capsule is one of
       # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
       # moment later. Appending rather than prepending keeps the two writes adjacent, so a
       # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
@@ -251,7 +251,7 @@
 
         # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one like
         # app/ above: Noctalia writes its own settings.json INTO a plugin directory, so that
-        # directory has to stay writable (the same split airlock makes
+        # directory has to stay writable (the same split security-manager makes
         # for the same reason). QML edits go live on shell restart.
         xdg.configFile."noctalia/plugins/sc-wslayout/manifest.json".source =
           config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

@@ -1,6 +1,6 @@
 # 2026-08-08_os-update-security-plan.md: OS update lifecycle security plan (part 2)
 
-_Snapshot: 2026-08-08. Status: U1-U4 IMPLEMENTED 2026-08-09 and building green
+_Snapshot: 2026-08-08, amended 2026-08-23 (Airlock renamed security-manager; the CLI keeps `airlock` as an alias and this record keeps the old name as history). Status: U1-U4 IMPLEMENTED 2026-08-09 and building green
 (`modules/features/security/airlock/`: the `airlock` CLI, the `my.security.airlock`
 module with the declared quarantine policy and weekly pull timer, fwupd as the
 firmware door, and the Noctalia review plugin). U0's habit is superseded by the CLI

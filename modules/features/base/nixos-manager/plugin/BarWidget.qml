@@ -9,7 +9,7 @@
 //
 // The icon also reports whether the APP is open: the NixOS Manager window is its own
 // quickshell process with no taskbar presence, so at rest the capsule sits at the same
-// dimmed weight airlock uses for idle and comes up to full weight while the window
+// dimmed weight security-manager uses for idle and comes up to full weight while the window
 // exists. That brightening is the whole "which of these background QML apps is
 // actually running" answer. A real alert never dims: severity outranks liveness, so an
 // unbooted generation stays legible whether or not the app is open.
@@ -89,7 +89,7 @@ Rectangle {
     onExited: TooltipService.hide()
     onClicked: {
       TooltipService.hide();
-      // Detached so the app outlives a shell restart, the same call airlock's capsule
+      // Detached so the app outlives a shell restart, the same call security-manager's capsule
       // makes. `nixos-manager gui` is idempotent: a second press raises the existing
       // window rather than starting a second instance.
       Quickshell.execDetached(["nixos-manager", "gui"]);

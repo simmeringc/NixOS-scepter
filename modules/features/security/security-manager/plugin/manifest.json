@@ -1,12 +1,12 @@
 {
-  "id": "sc-airlock",
-  "name": "Airlock",
+  "id": "sc-security-manager",
+  "name": "Security Manager",
   "version": "1.0.0",
   "minNoctaliaVersion": "4.0.0",
   "author": "simmeringc",
   "license": "MIT",
   "repository": "https://github.com/simmeringc/NixOS-scepter",
-  "description": "Update-pipeline state in the bar: candidate quarantine clocks, build/scan/agent verdicts. Click for candidates and the Run-updates / Report / Apply actions (all backed by the airlock CLI).",
+  "description": "Update-pipeline state in the bar: candidate quarantine clocks, build/scan/agent verdicts. Click for candidates and the Run-updates / Report / Apply actions (all backed by the security-manager CLI).",
   "tags": [
     "System"
   ],

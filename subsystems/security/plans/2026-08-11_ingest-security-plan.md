@@ -1,6 +1,6 @@
 # 2026-08-11_ingest-security-plan.md: data ingest security plan (part 3)
 
-_Snapshot: 2026-08-11, revised 2026-08-16 after the first real run. Status: **I0 and I2
+_Snapshot: 2026-08-11, revised 2026-08-16 after the first real run, amended 2026-08-23 (Airlock renamed security-manager; old name kept below as history). Status: **I0 and I2
 IMPLEMENTED** (staging directory, scanner toolchain, sandbox); I1, I3, I4 unbuilt. Part 3
 of the security plan: `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
 `2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),

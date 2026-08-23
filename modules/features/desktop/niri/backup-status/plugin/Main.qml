@@ -74,7 +74,7 @@ Item {
   // Tooltip line: every job spelled out.
   readonly property string detail: "ssd1 " + jobText(ssdState, ssdAge)
                                    + " · hdd1 " + jobText(hddState, hddAge)
-                                   + "\nclick for Airlock"
+                                   + "\nclick for Security Manager"
 
   function jobText(state, age) {
     if (state === "absent")
@@ -151,14 +151,14 @@ printf '%s' "\${out#|}"
   // Click-through to the app. A plain detached process keeps this inside the
   // Process API already proven by the other plugins.
   //
-  // Points at Airlock's Vault page, NOT a web dashboard (Backrest is gone,
+  // Points at Security Manager's Vault page, NOT a web dashboard (Backrest is gone,
   // having been the only reason the repo password had to be user-readable):
   // a native window, no
   // HTTP listener, and it already reads the same systemd state this widget does.
   Process {
     id: opener
     running: false
-    command: ["airlock", "gui"]
+    command: ["security-manager", "gui"]
   }
 
   function openDashboard() {

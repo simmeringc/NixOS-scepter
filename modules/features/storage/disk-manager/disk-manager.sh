@@ -13,7 +13,7 @@
 # and every restic repo needs a password file and a B2 key that are deliberately root-only
 # (restic.nix). The app runs as the user. The obvious shape - have the page shell out per
 # poll - is wrong here for a reason suite.sh already documents at length: this machine runs
-# an execve flight recorder, every spawned process is an audit record, and Airlock's own
+# an execve flight recorder, every spawned process is an audit record, and Security Manager's own
 # collectors were once a top continuous noise source. So:
 #
 #   disk-manager-collect.timer (root, 15 min)
@@ -38,7 +38,7 @@
 # and ONE systemctl show covering every restic unit at once - plus a jq per assembly step,
 # and one stat plus two jq per declared key file (six today; collect_keys).
 # It runs once every fifteen minutes. That per-unit systemctl call is the one worth guarding:
-# the naive shape is two forks per repo per tick and it is what the plan measured Airlock's
+# the naive shape is two forks per repo per tick and it is what the plan measured Security Manager's
 # collectors at 437 execs per snapshot doing.
 #
 # The read path, which is what actually runs on a poll, was measured at the overlay_live
@@ -93,7 +93,7 @@ user_has() {
 }
 
 # Declared config, rendered from the nix options by disk-manager.nix so the tool and the
-# configuration cannot disagree. Same shape as /etc/airlock/config.json. Absent config is
+# configuration cannot disagree. Same shape as /etc/security-manager/config.json. Absent config is
 # not fatal: every reader below falls back to something correct for this machine, so the
 # tool stays usable from a rescue shell where /etc is a different generation's.
 cfg() {
@@ -760,7 +760,7 @@ health_json() {
 # Since then, counted rather than re-measured: the config overlay below adds one cat to the
 # steady state (16), and collect_keys adds a stat plus two jq per key file to the cold
 # fallback only (~61 with six keys). The cold number lasts until the first timer tick, two
-# minutes after boot. Airlock's collectors were once measured at 437 per snapshot, which is
+# minutes after boot. Security Manager's collectors were once measured at 437 per snapshot, which is
 # the shape being avoided.
 overlay_live() {
   local json="$1" mapper mount unlocked=false mounted=false conf='{}'
@@ -825,7 +825,7 @@ cmd_repos() { collect_repos | jq -c '{repos: ., generated: now | floor}'; echo; 
 cmd_keys() { health_json | jq -c '{keys: .keys, generated: .generated}'; echo; }
 
 # Which of the disk utilities this machine actually has, so the Tools page offers what
-# exists and says plainly what does not. Airlock does the same for usbguard and osquery:
+# exists and says plainly what does not. Security Manager does the same for usbguard and osquery:
 # a tool that is absent renders as absent rather than as a button that fails on click.
 cmd_tools() {
   local tools out='[]' name bin desc kind
@@ -1132,7 +1132,7 @@ The snapshot may not contain that path - check with:  disk-manager ls $name $sna
 #
 # THE POLKIT QUESTION, ANSWERED. The storage-health plan left it open: "Decide at S1 whether
 # to add a narrow polkit rule for exactly these units, or to route them through the
-# privileged path Airlock already uses for apply. Do not add buttons that silently fail; a
+# privileged path Security Manager already uses for apply. Do not add buttons that silently fail; a
 # button that does nothing is worse than no button."
 #
 # Answered the second way. Every action below is invoked from the app through

@@ -1,6 +1,6 @@
 // sc-nixos-manager: the system-composition indicator, and the bar face of the NixOS
 // Manager app (subsystems/nixos-management/2026-08-17_nixos-manager-plan.md). Same
-// division of labour as the airlock plugin: the CLI owns every fact, this singleton only
+// division of labour as the security-manager plugin: the CLI owns every fact, this singleton only
 // holds the last reading, and BarWidget.qml draws it as one capsule icon.
 //
 // EVERYTHING COMES FROM ONE BINARY. `nixos-manager barstate` emits a single

@@ -4,7 +4,7 @@
 # shebang, `set -euo pipefail`, and PATH from runtimeInputs), so neither appears here.
 #
 # Everything the observer knows is computed here, not in QML, for the same reason
-# Airlock splits this way: a shell command is testable from a terminal, a QML binding
+# Security Manager splits this way: a shell command is testable from a terminal, a QML binding
 # is not. Both consumers (the standalone app and the Noctalia bar plugin) read the
 # same `wslayout show --json`, so there is exactly one definition of what the layout is.
 #
@@ -1861,7 +1861,7 @@ cmd_recover() {
 
 # ---------------------------------------------------------------- gui
 
-# Idempotent, same contract as `airlock gui`: raise the app if one is already
+# Idempotent, same contract as `security-manager gui`: raise the app if one is already
 # running rather than starting a second.
 #
 # Quickshell's own instance registry answers "is it open", NOT pgrep. A `pgrep -f` for

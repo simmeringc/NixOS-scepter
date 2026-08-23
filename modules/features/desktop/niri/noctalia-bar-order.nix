@@ -6,7 +6,7 @@
 # Two adjacent runs, declared as one list because they touch.
 #
 # One applications concern, two adjacent runs. The custom QML
-# app widgets (Airlock, Workspace Layout, NixOS Manager, Display Manager, plus Disk
+# app widgets (Security Manager, Workspace Layout, NixOS Manager, Display Manager, plus Disk
 # Manager, backup status and colorpicker) moved into the QML APPS GROUP owned by
 # noctalia-apps-group/: same idea — background programs whose only on-screen presence
 # is the bar, kept in one run so a single place a hand goes for them — but ordered by
@@ -21,7 +21,7 @@
 # volume, then notification history. SystemMonitor is the CPU/memory tile; Brightness is the
 # display control.
 #
-# Only this TAIL is declared. Nothing to the left of Airlock is named here, which is what
+# Only this TAIL is declared. Nothing to the left of Security Manager is named here, which is what
 # lets this coexist with the widget modules that place themselves and would otherwise fight
 # a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the backup
 # status and workspaces widgets (workspace/niri/), the media widget (noctalia-media.nix) and the
@@ -160,7 +160,7 @@
               "noctalia-privacy-indicator.service"
               "noctalia-backup-status.service"
               "noctalia-colorpicker-status.service"
-              "noctalia-airlock.service"
+              "noctalia-security-manager.service"
               "noctalia-disk-manager.service"
               "noctalia-device-manager.service"
               "noctalia-nixos-manager.service"

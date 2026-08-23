@@ -1,9 +1,9 @@
-// Airlock: one window over the whole security suite (both plans; the
-// suite carries the Airlock name). Layout: sidebar of surfaces with live health dots,
+// Security Manager: one window over the whole security suite (both plans; the
+// suite carries the Security Manager name). Layout: sidebar of surfaces with live health dots,
 // content area loading one page per surface, and a modal layer above both for
 // explanations, the candidate report, and confirmations. All data arrives through
-// Store (`airlock overview/events --json`, plus event-driven fast paths); all actions
-// leave through the same CLI. Launch via `airlock gui` (idempotent: raises an open
+// Store (`security-manager overview/events --json`, plus event-driven fast paths); all actions
+// leave through the same CLI. Launch via `security-manager gui` (idempotent: raises an open
 // app rather than starting a second one) or the desktop entry. QML edits go live
 // on next launch (the config dir is an out-of-store symlink into ~/nixos).
 import QtQuick
@@ -13,7 +13,7 @@ import qs
 ShellRoot {
   FloatingWindow {
     id: win
-    title: "Airlock"
+    title: "Security Manager"
     implicitWidth: 1240
     implicitHeight: 820
     minimumSize.width: 940
@@ -21,13 +21,13 @@ ShellRoot {
     color: Theme.bgDeep
 
     // Closing the window ends the process. Quickshell does not do this for you: the
-    // titlebar X leaves the instance running with no window, and because `airlock gui`
+    // titlebar X leaves the instance running with no window, and because `security-manager gui`
     // asks Quickshell's instance registry whether an app is open, the next launch
     // reports "already running" and raises nothing. The app then appears to stop
     // opening, permanently, until the stray process is killed.
     //
     // Not theoretical: this was found as a live zombie that had been running six hours
-    // with zero windows, having eaten every `airlock gui` since.
+    // with zero windows, having eaten every `security-manager gui` since.
     //
     // The signal is `closed`; closing does not clear `visible`, so a visibility handler
     // never fires.
@@ -62,7 +62,7 @@ ShellRoot {
     // Keyboard: this is a window, not a bar popup, so it takes focus and should be
     // drivable without the mouse. Escape peels one modal at a time and only quits
     // once nothing is open. It QUITS rather than hides, because a windowless instance
-    // would linger and leave `airlock gui` with nothing to raise.
+    // would linger and leave `security-manager gui` with nothing to raise.
     Item {
       id: keys
       anchors.fill: parent
@@ -131,13 +131,13 @@ ShellRoot {
                 anchors.left: parent.left
                 spacing: 9
 
-                AirlockMark {
+                Security ManagerMark {
                   size: Math.round(wordmark.implicitHeight * 0.82)
                   anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
                   id: wordmark
-                  text: "Airlock"
+                  text: "Security Manager"
                   color: Theme.text
                   font.pointSize: Theme.fontXL
                   font.bold: true

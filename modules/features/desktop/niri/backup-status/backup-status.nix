@@ -1,7 +1,7 @@
 # Backup-status bar widget: a first-party Noctalia plugin (plugin/ beside this file)
 # putting ambient backup health in the bar: last-run age and result for each restic
 # job (ssd1 and hdd1, one per disk), polled from systemd every 60s, click opens the
-# Airlock (`airlock gui`). Degrades gracefully when a job does not exist yet
+# Security Manager (`security-manager gui`). Degrades gracefully when a job does not exist yet
 # (shows a dim "off", never an error), which is what lets it ship before hdd1 does.
 # See subsystems/storage/2026-08-08_backup-encryption-plan.md for the layer it watches.
 #

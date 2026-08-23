@@ -1,5 +1,5 @@
 // Bar widget: one capsule icon carrying the update pipeline's worst state (Main.qml
-// computes it): shield-check dimmed when idle (the airlock is empty), hourglass while
+// computes it): shield-check dimmed when idle (the security-manager is empty), hourglass while
 // a candidate ages, download in accent when the quarantine clock has run out and apply
 // is waiting on the human press, alert-triangle in error red when the agent flagged an
 // expedite, shield-x in error red when a candidate failed to build. Hover shows the
@@ -75,10 +75,10 @@ Rectangle {
     onExited: TooltipService.hide()
     onClicked: {
       TooltipService.hide();
-      // Straight to the app (its own quickshell instance, airlock/app/).
+      // Straight to the app (its own quickshell instance, security-manager/app/).
       // Detached so it outlives a shell restart. There is no intermediate panel: the
-      // Airlock already carries every action and reads them better than a popup did.
-      Quickshell.execDetached(["airlock", "gui"]);
+      // Security Manager already carries every action and reads them better than a popup did.
+      Quickshell.execDetached(["security-manager", "gui"]);
     }
   }
 }

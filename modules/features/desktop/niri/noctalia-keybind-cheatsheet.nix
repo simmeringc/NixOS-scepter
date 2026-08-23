@@ -37,7 +37,7 @@
 #
 # No position pin of its own: the cheatsheet is the second of the five in
 # noctalia-bar-order.nix's applications
-# group (airlock, this, launcher, Workspace Layout, NixOS Manager), so the ORDER is declared once
+# group (security-manager, this, launcher, Workspace Layout, NixOS Manager), so the ORDER is declared once
 # there and none of the five asserts a position of its own. The neighbour on the bar is the same one
 # it always had; what changed is that a single file now decides it.
 #

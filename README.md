@@ -117,7 +117,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── printing/             # printing
 │   │   ├── production/           # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob
-│   │   ├── security/             # sops, hardening, auditd, usbguard, opensnitch; airlock/ is the suite
+│   │   ├── security/             # sops, hardening, auditd, usbguard, opensnitch; security-manager/ is the suite
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
 │   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
@@ -213,7 +213,7 @@ plans that specify what its modules must do, the results of building them, and t
 gathered from this hardware. `modules/features/` holds its **code**.
 
 **A subsystem is made of modules, usually more than one.** Window management spans dozens of
-files under `modules/features/desktop/niri/`; security spans sops, hardening, the Airlock
+files under `modules/features/desktop/niri/`; security spans sops, hardening, the Security Manager
 suite and the privacy indicator. Counts are deliberately not given here: they were, and they
 went stale within days.
 
@@ -242,8 +242,8 @@ is data the repo ships rather than documentation of the repo.
   This file.
 - **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
   modules must do, the results of building them, and the evidence gathered from this
-  hardware. These are not commentary, and some are not even prose — Airlock reads and
-  writes `modules/features/security/airlock/_outputs/` by name.
+  hardware. These are not commentary, and some are not even prose — Security Manager
+  reads and writes `modules/features/security/security-manager/_outputs/` by name.
 - **`backlog/`** — work not started. Captured so it is not lost, deliberately not
   scheduled, and an item sitting untouched for months is the expected outcome rather than a
   missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
@@ -639,9 +639,9 @@ for package derivations and templates. Everything else under `modules/` must be 
 flake-parts module, and getting this wrong fails at eval with an unhelpful error.
 
 The global exceptions all have instances here, so recognize them before "fixing" one:
-the `.qml` files under `niri/` and `security/airlock/` are PascalCase because the QML
+the `.qml` files under `niri/` and `security/security-manager/` are PascalCase because the QML
 engine resolves a type from its filename; `mkHost.nix` is camelCase because it declares
-`flake.lib.mkHost`; `SUMMARY.md` is written by name by Airlock, and `SKILL.md` is found
+`flake.lib.mkHost`; `SUMMARY.md` is written by name by Security Manager, and `SKILL.md` is found
 by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
@@ -652,7 +652,7 @@ Runbooks, roadmaps and the style guide included, with no exceptions; wearing its
 part of what makes a record a record, and an edited-in-place file simply keeps its
 original date while its content stays true. The only undated names are the ALLCAPS
 interface files, which are not documents of this rule's kind: tools read and write them by
-exact name (Airlock writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
+exact name (Security Manager writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
 Modules and this README sit outside the record directories and follow the global
 default, which leaves maintained files undated. The three
 dated run directories are `subsystems/security/outputs/<date>/`,
@@ -762,7 +762,7 @@ outputs including invisible ones. That document also carries the debugging entry
 
 ### Per-project toolchains: pin the flake, then root it with direnv
 
-Everything this repo installs rides `nixos-unstable`, so a routine input bump (Airlock's
+Everything this repo installs rides `nixos-unstable`, so a routine input bump (Security Manager's
 weekly pull, or a raw `nix flake update`) can move a tool underneath a project that is
 mid-flight. That is fine for a browser and hostile for a build toolchain: Godot minor
 releases shift scene formats, and a project opened once on the newer engine is migrated in
@@ -907,20 +907,20 @@ sudo nix-collect-garbage --delete-older-than 30d   # drop generations older than
 sudo nix-collect-garbage -d                        # drop ALL old generations (keep current)
 nix-store --optimise                               # one-off dedupe of the existing store
 
-# Update inputs, reviewed (Airlock; subsystems/security/plans/). A weekly timer runs `pull`
+# Update inputs, reviewed (Security Manager; subsystems/security/plans/). A weekly timer runs `pull`
 # unattended, so normally only these three are manual:
-airlock pull      # candidate branch: flake update + build (not switch) + scan + triage
-airlock status    # quarantine clocks and verdicts
-airlock report    # read the committed candidate review
-airlock apply     # merge gate: fresh rescan, merge, switch (the only accept)
+security-manager pull      # candidate branch: flake update + build (not switch) + scan + triage
+security-manager status    # quarantine clocks and verdicts
+security-manager report    # read the committed candidate review
+security-manager apply     # merge gate: fresh rescan, merge, switch (the only accept)
 
-# Update inputs, raw. BYPASSES the Airlock quarantine and review; emergencies only:
+# Update inputs, raw. BYPASSES the Security Manager quarantine and review; emergencies only:
 nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#nixos
 
-# Scan data before importing it (Airlock ingest). Stage batches under
-# /var/lib/airlock/ingest, never in $HOME:
-airlock-ingest-signatures                      # refresh ClamAV signatures (needs network)
-airlock-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and offline
+# Scan data before importing it (Security Manager ingest). Stage batches under
+# /var/lib/security-manager/ingest, never in $HOME:
+security-manager-ingest-signatures                      # refresh ClamAV signatures (needs network)
+security-manager-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and offline
 
 # Tailnet (network/tailscale.nix). One interactive browser login per machine:
 sudo tailscale up

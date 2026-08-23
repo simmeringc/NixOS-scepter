@@ -1,7 +1,7 @@
-# Airlock suite surface: whole-posture collectors behind `airlock overview`, `airlock
-# events`, `airlock config`, and `airlock gui` (the app's data plane; the app
-# window itself is QML in app/, launched by cmd_gui). Composed by airlock.nix
-# between airlock.sh (whose cfg()/die()/g()/branch_json() helpers these call at
+# Security Manager suite surface: whole-posture collectors behind `security-manager overview`, `security-manager
+# events`, `security-manager config`, and `security-manager gui` (the app's data plane; the app
+# window itself is QML in app/, launched by cmd_gui). Composed by security-manager.nix
+# between security-manager.sh (whose cfg()/die()/g()/branch_json() helpers these call at
 # runtime) and main.sh (dispatch).
 #
 # Design rules, deliberate:
@@ -23,7 +23,7 @@
 #     `--only <sections>` emits just those keys and the app merges them into what
 #     it already has.
 #
-# Declared truth comes from /etc/airlock/config.json (the .suite section airlock.nix
+# Declared truth comes from /etc/security-manager/config.json (the .suite section security-manager.nix
 # renders from the my.security.* options); live truth comes from systemd and the logs.
 # The app shows both; disagreement is itself a finding.
 
@@ -42,7 +42,7 @@ SUITE_SYS_UNITS="firewall.service opensnitchd.service usbguard.service auditd.se
 # the worst way for a monitor to be wrong. So this list is pruned when a service is
 # removed, not left to report "not-found" forever (backrest-proxy.socket came off it
 # when Backrest went).
-SUITE_USER_UNITS="opensnitch-ui.service noctalia-shell.service airlock-pull.timer airlock-pull.service dotfile-drift-check.timer dotfile-drift-check.service persist-autostart.path persist-local-bin.path"
+SUITE_USER_UNITS="opensnitch-ui.service noctalia-shell.service security-manager-pull.timer security-manager-pull.service dotfile-drift-check.timer dotfile-drift-check.service persist-autostart.path persist-local-bin.path"
 
 # Suite policy, read in one jq instead of one per value (cfg() forks a jq per call;
 # these are read on every invocation). Separated by US (0x1f), NOT a tab: tab is IFS
@@ -135,7 +135,7 @@ sec_services() {
 
 sec_timers() {
   jq -c --argjson s "$SYSD" '
-    [ {unit:"airlock-pull.timer", svc:"airlock-pull.service"},
+    [ {unit:"security-manager-pull.timer", svc:"security-manager-pull.service"},
       {unit:"nix-store-verify.timer", svc:"nix-store-verify.service"},
       {unit:"dotfile-drift-check.timer", svc:"dotfile-drift-check.service"},
       {unit:"fwupd-refresh.timer", svc:"fwupd-refresh.service"} ]
@@ -443,7 +443,7 @@ cmd_overview() {
 
   jq -r '
     def sv(u): (.services // [] | map(select(.unit == u)) | .[0] // {});
-    "airlock overview",
+    "security-manager overview",
     (if .pipeline then "  pipeline:    " + (.pipeline.state // "?") + " (" + ((.pipeline.candidates // [])|length|tostring) + " candidate(s))" else empty end),
     (if .services then "  services:    " + ([.services[] | .unit + "=" + .active + (if .load == "not-found" then "(absent)" else "" end)] | join("  ")) else empty end),
     (if .usb then "  usb:         mode=" + .usb.mode + "  devices=" + (.usb.devices|length|tostring) + "  blocked=" + (.usb.blocked|length|tostring) else empty end),
@@ -593,7 +593,7 @@ cmd_events() {
     return 0
   fi
   if [ "$(jq 'length' <<<"$merged")" = 0 ]; then
-    echo "airlock: no security events in the last ${days}d (journald is volatile; this covers the current boot)"
+    echo "security-manager: no security events in the last ${days}d (journald is volatile; this covers the current boot)"
     return 0
   fi
   jq -r '.[] | [(.ts|strflocaltime("%m-%d %H:%M")), .source, .severity, .text] | @tsv' <<<"$merged" |
@@ -655,7 +655,7 @@ cmd_generations() {
 CONFIG_KEYS='
 opensnitch.mode|my.security.opensnitch.mode|my.security.opensnitch.enable|enum|prompt|log-only
 usbguard.mode|my.security.usbguard.mode|my.security.usbguard.enable|enum|observe|block-soak|block
-quarantine.trustedDays|my.security.airlock.quarantine.trustedDays|my.security.airlock.enable|uint
+quarantine.trustedDays|my.security.manager.updates.quarantine.trustedDays|my.security.manager.updates.enable|uint
 '
 
 config_row() {
@@ -700,11 +700,11 @@ cmd_config() {
     set)
       local key="${1:-}" val="${2:-}" yes=false
       [ "${3:-}" = "--yes" ] && yes=true
-      [ -n "$key" ] && [ -n "$val" ] || die "usage: airlock config set <key> <value>"
+      [ -n "$key" ] && [ -n "$val" ] || die "usage: security-manager config set <key> <value>"
       ensure_repo
       local row attr anchor kind
       row="$(config_row "$key")"
-      [ -n "$row" ] || die "config: unknown key '$key' (see airlock --help for the curated set)"
+      [ -n "$row" ] || die "config: unknown key '$key' (see security-manager --help for the curated set)"
       attr="$(cut -d'|' -f2 <<<"$row")"
       anchor="$(cut -d'|' -f3 <<<"$row")"
       kind="$(cut -d'|' -f4 <<<"$row")"
@@ -732,7 +732,7 @@ cmd_config() {
       local cur
       cur="$(declared_value "$attr")"
       if [ "$cur" = "$lit" ]; then
-        echo "airlock: $key already set to $val"
+        echo "security-manager: $key already set to $val"
         return 0
       fi
       if grep -q "^[[:space:]]*${attr//./\\.} = " "$f"; then
@@ -740,14 +740,14 @@ cmd_config() {
       else
         # First explicit set: land the line right after the feature's enable line,
         # matching the host file's option indentation.
-        sed -i "/^[[:space:]]*${anchor//./\\.} = /a\\        ${attr} = ${lit}; # set via airlock config" "$f"
+        sed -i "/^[[:space:]]*${anchor//./\\.} = /a\\        ${attr} = ${lit}; # set via security-manager config" "$f"
       fi
 
-      echo "airlock: declared change:"
+      echo "security-manager: declared change:"
       git -C "$REPO" --no-pager diff -- "$HOSTS_REL"
       if ! $yes; then
         local ok=""
-        read -r -p "airlock: switch to this configuration? [y/N] " ok
+        read -r -p "security-manager: switch to this configuration? [y/N] " ok
         case "$ok" in
           y | Y | yes) ;;
           *)
@@ -765,48 +765,48 @@ cmd_config() {
       fi
       # Commit by pathspec WITHOUT staging: parallel sessions share this repo's index,
       # and `git add` here would let another session's commit sweep the file up.
-      if ! git -C "$REPO" commit -q -m "chore(airlock): set $key = $val" -- "$HOSTS_REL"; then
-        echo "airlock: WARNING: switch succeeded but the commit failed; $HOSTS_REL is live but uncommitted" >&2
+      if ! git -C "$REPO" commit -q -m "chore(security-manager): set $key = $val" -- "$HOSTS_REL"; then
+        echo "security-manager: WARNING: switch succeeded but the commit failed; $HOSTS_REL is live but uncommitted" >&2
         return 1
       fi
       if ! git -C "$REPO" push -q; then
-        echo "airlock: WARNING: push failed; commit is local only" >&2
+        echo "security-manager: WARNING: push failed; commit is local only" >&2
       fi
-      echo "airlock: $key = $val is live"
-      notify "Airlock" "$key set to $val"
+      echo "security-manager: $key = $val is live"
+      notify "Security Manager" "$key set to $val"
       ;;
-    *) die "usage: airlock config get | set <key> <value>" ;;
+    *) die "usage: security-manager config get | set <key> <value>" ;;
   esac
 }
 
 # ---------------------------------------------------------------- gui ----------------
 
 # The app window (app/ beside this file, symlinked to
-# ~/.config/quickshell/airlock by airlock.nix). qs resolves from the ambient
-# PATH: the quickshell package rides the Home Manager side of the airlock module.
+# ~/.config/quickshell/security-manager by security-manager.nix). qs resolves from the ambient
+# PATH: the quickshell package rides the Home Manager side of the security-manager module.
 #
 # Idempotent on purpose: a second instance would be a second window polling the same
 # data, indistinguishable from the first and impossible to tell apart when closing one.
 # Already running -> raise the existing window and return.
 cmd_gui() {
   command -v qs >/dev/null 2>&1 ||
-    die "quickshell (qs) not on PATH; is my.security.airlock wired and switched?"
+    die "quickshell (qs) not on PATH; is my.security.manager.updates wired and switched?"
   # Quickshell's own instance registry, not pgrep: a `pgrep -f` for the command line
   # also matches any shell that merely MENTIONS it (including the one running this
   # check), which makes the app look permanently open.
-  if qs -c airlock list 2>/dev/null | grep -q 'Process ID:'; then
+  if qs -c security-manager list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if command -v niri >/dev/null 2>&1; then
       id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Airlock") | .id) // empty' 2>/dev/null || true)"
+        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Security Manager") | .id) // empty' 2>/dev/null || true)"
     fi
     if [ -n "$id" ]; then
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "airlock: already open (raised)"
+      echo "security-manager: already open (raised)"
     else
-      echo "airlock: already running"
+      echo "security-manager: already running"
     fi
     return 0
   fi
-  exec qs -c airlock
+  exec qs -c security-manager
 }

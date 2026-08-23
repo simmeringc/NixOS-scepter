@@ -2,7 +2,7 @@
 # answers "is my data okay?".
 #
 # The plan opened by listing five signals and observing that one and a half of them existed:
-# a backup ran (collected by Airlock), the cloud copy is not rotting (timers existed, result
+# a backup ran (collected by Security Manager), the cloud copy is not rotting (timers existed, result
 # surfaced nowhere), a file rotted on the archive disk (no scrub), the spinning disk is
 # failing (nothing watched any disk at all), the vault is unlocked (no vault yet). This
 # module and its CLI close the remaining three and a half.
@@ -10,13 +10,13 @@
 # TWO DOCUMENTED POSITIONS ARE OVERRIDDEN HERE, BY DECISION, and both are worth
 # stating plainly because the plan argues the other way at length.
 #
-#   1. "A separate application beside Airlock" was REJECTED there: "Airlock already has a
+#   1. "A separate application beside Security Manager" was REJECTED there: "Security Manager already has a
 #      Vault page and a data plane; this is a section, not a program." It is a program.
 #      What changed the answer is scope: the surface that exists now is not a backup panel
 #      but every disk in the machine, their SMART records, their fill levels, the LUKS
 #      state, the scrub history, the snapshot browser, and the disk utilities. That is a
 #      concern of its own, and it sits beside a file manager rather than inside a security
-#      suite. Airlock owns the security posture; this owns the disks.
+#      suite. Security Manager owns the security posture; this owns the disks.
 #
 #   2. "Rebuild Backrest's restore browser natively" was REJECTED there as "the expensive
 #      half, and the half where a custom UI loses to Dolphin over a restic mount". That
@@ -45,7 +45,7 @@
 #
 # WHY THE COLLECTOR IS A ROOT TIMER AND NOT A SHELL-OUT. smartctl, `btrfs scrub status` and
 # every restic repo need root; the app runs as the user. Every process the app spawns is an
-# execve record in the LAUREL flight recorder Airlock displays, and Airlock's own collectors
+# execve record in the LAUREL flight recorder Security Manager displays, and Security Manager's own collectors
 # were once measured at 437 execs per snapshot. One periodic root process writing a
 # world-readable JSON file keeps the privilege out of the UI and keeps the poll cheap: the
 # app's own read is measured at 15 execve once the file exists. See the header of
@@ -262,7 +262,7 @@
         ];
 
         # Declared truth for the CLI, rendered from the options above so the tool and the
-        # configuration cannot disagree. Same shape as /etc/airlock/config.json.
+        # configuration cannot disagree. Same shape as /etc/security-manager/config.json.
         #
         # PATHS TO SECRETS, NEVER SECRETS. The repo password and the B2 keys stay in their
         # root-only sops files; this file records where they are, which is why it is safe
@@ -531,7 +531,7 @@
             # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
             # like app/ above: Noctalia writes its own settings.json INTO a plugin
             # directory, so that directory has to stay writable (the same split
-            # airlock makes, for the same reason). QML edits go live on shell
+            # security-manager makes, for the same reason). QML edits go live on shell
             # restart.
             xdg.configFile."noctalia/plugins/sc-disk-manager/manifest.json".source =
               config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";

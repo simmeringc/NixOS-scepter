@@ -1,5 +1,5 @@
 // The information affordance: a circled i that opens the explanation for one topic.
-// Ported from Airlock, including the reason it is drawn rather than
+// Ported from Security Manager, including the reason it is drawn rather than
 // typeset: a text "i" centered in a small circle lands wherever the font's metrics put
 // it, which is never the optical center and reads as visibly crooked next to a label.
 // Two rectangles land exactly where they are told at any size.

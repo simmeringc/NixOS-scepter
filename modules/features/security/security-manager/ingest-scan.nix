@@ -1,7 +1,7 @@
 # Ingest scanner toolchain (ingest security plan Part 3, phase I2).
 # The scanners the data door runs over a staged batch, plus the containment they run
 # inside. This file owns the TOOLS and their sandbox. It does not own the pipeline:
-# `airlock ingest` (phase I1) is a separate build that does not exist yet, so these are
+# `security-manager ingest` (phase I1) is a separate build that does not exist yet, so these are
 # the building blocks it will call, usable by hand until then.
 #
 # Why this is a module and not a package list: every scanner here is a parser eating
@@ -19,7 +19,7 @@
 # control in the plan and it does not depend on any scanner detecting anything: nothing
 # thumbnails, indexes, syncs, or backs up a batch until it is deliberately promoted.
 {
-  flake.modules.nixos.airlock =
+  flake.modules.nixos.security-manager =
     {
       config,
       lib,
@@ -27,7 +27,7 @@
       ...
     }:
     let
-      cfg = config.my.security.airlock;
+      cfg = config.my.security.manager.updates;
       icfg = cfg.ingest;
 
       # Signature database. Kept beside the staging tree rather than in /var/lib/clamav
@@ -35,7 +35,7 @@
       # here collides with services.clamav if it is ever enabled for another reason.
       clamavDb = "${icfg.stateDir}/clamav-db";
 
-      freshclamConf = pkgs.writeText "airlock-freshclam.conf" ''
+      freshclamConf = pkgs.writeText "security-manager-freshclam.conf" ''
         DatabaseDirectory ${clamavDb}
         DatabaseMirror database.clamav.net
         # Foreground, single run. There is no daemon to notify and no timer behind this.
@@ -45,7 +45,7 @@
 
       # Secret scanning has to know what it is allowed to ignore, or the operator learns
       # to scroll past secret findings, which is worse than not scanning. Planted canary
-      # tokens are the known-noise case here (see my.security.airlock.ingest.canaryPaths).
+      # tokens are the known-noise case here (see my.security.manager.ingest.canaryPaths).
       # Media and archives are skipped by path, not by hoping gitleaks is fast. A secret
       # cannot hide in an h264 stream in a form a regex would find, and a corpus is
       # mostly video by weight, so scanning it is hours of disk read for zero findings.
@@ -115,8 +115,8 @@
         "/node_modules/"
       ];
 
-      gitleaksConf = pkgs.writeText "airlock-gitleaks.toml" ''
-        title = "airlock ingest"
+      gitleaksConf = pkgs.writeText "security-manager-gitleaks.toml" ''
+        title = "security-manager ingest"
 
         [extend]
         useDefault = true
@@ -144,7 +144,7 @@
       # under an address-space rlimit. MemoryMax caps resident pages, which is the thing
       # actually worth bounding.
       sandbox = pkgs.writeShellApplication {
-        name = "airlock-ingest-sandbox";
+        name = "security-manager-ingest-sandbox";
         runtimeInputs = [
           pkgs.bubblewrap
           pkgs.coreutils
@@ -152,7 +152,7 @@
         ];
         text = ''
           if [ "$#" -lt 2 ]; then
-            echo "usage: airlock-ingest-sandbox <batch-dir> <command> [args...]" >&2
+            echo "usage: security-manager-ingest-sandbox <batch-dir> <command> [args...]" >&2
             echo "  runs <command> with <batch-dir> mounted read-only at /batch," >&2
             echo "  no network, a ${icfg.sandbox.timeout} timeout and a ${toString icfg.sandbox.memoryMaxMb}M memory cap." >&2
             exit 2
@@ -162,7 +162,7 @@
           shift
 
           if [ ! -d "$batch" ]; then
-            echo "airlock-ingest-sandbox: not a directory: $batch" >&2
+            echo "security-manager-ingest-sandbox: not a directory: $batch" >&2
             exit 2
           fi
           batch=$(realpath "$batch")
@@ -178,7 +178,7 @@
           cmd=$1
           shift
           if ! resolved=$(command -v "$cmd" 2>/dev/null); then
-            echo "airlock-ingest-sandbox: command not found: $cmd" >&2
+            echo "security-manager-ingest-sandbox: command not found: $cmd" >&2
             exit 127
           fi
 
@@ -191,7 +191,7 @@
 
           # Excluded trees are shadowed with an empty tmpfs, so a scanner cannot open
           # them at all. This is deliberately NOT a scanner-config setting and NOT a
-          # flag: the list is baked in from my.security.airlock.ingest.skipTrees at build
+          # flag: the list is baked in from my.security.manager.ingest.skipTrees at build
           # time, so nothing the caller passes can widen it.
           #
           # That matters because the caller is expected to be an agent. A scanner config
@@ -222,7 +222,7 @@
               --tmpfs /tmp \
               --tmpfs /run \
               --ro-bind /run/current-system/sw /run/current-system/sw \
-              --ro-bind ${gitleaksConf} /etc/airlock/gitleaks.toml \
+              --ro-bind ${gitleaksConf} /etc/security-manager/gitleaks.toml \
               --unshare-all \
               --die-with-parent \
               --new-session \
@@ -244,7 +244,7 @@
       # Matters most when the caller is an agent: an unattended run that quietly does the
       # wrong thing for an hour is worse than one that stops and says so.
       watchdog = pkgs.writeShellApplication {
-        name = "airlock-ingest-watchdog";
+        name = "security-manager-ingest-watchdog";
         runtimeInputs = [
           pkgs.coreutils
           pkgs.procps
@@ -319,27 +319,30 @@
       # that legitimately needs the network. Run it immediately before a scan; there is
       # no timer keeping it warm.
       signatures = pkgs.writeShellApplication {
-        name = "airlock-ingest-signatures";
+        name = "security-manager-ingest-signatures";
         runtimeInputs = [
           pkgs.clamav
           pkgs.coreutils
         ];
         text = ''
           mkdir -p "${clamavDb}"
-          echo "airlock: refreshing ClamAV signatures into ${clamavDb}"
+          echo "security-manager: refreshing ClamAV signatures into ${clamavDb}"
           # 1 means "already up to date", which is success for our purposes.
           freshclam --config-file=${freshclamConf} --datadir="${clamavDb}" || [ "$?" -eq 1 ]
-          echo "airlock: signatures ready"
+          echo "security-manager: signatures ready"
         '';
       };
     in
     {
-      options.my.security.airlock.ingest = {
+      options.my.security.manager.ingest = {
         enable = lib.mkEnableOption "ingest scanner toolchain and its sandbox (ingest security plan Part 3)";
 
         stateDir = lib.mkOption {
           type = lib.types.str;
-          default = "/var/lib/airlock/ingest";
+          # Renamed with the suite 2026-08-23. Scans made under the old name remain at
+          # /var/lib/airlock/ingest, and the records that cite them point there; only
+          # new runs land here.
+          default = "/var/lib/security-manager/ingest";
           description = ''
             Where batches are staged and the signature database lives. Must stay outside
             $HOME: the whole point is that no thumbnailer, indexer, sync client, or
@@ -480,7 +483,7 @@
         # The gitleaks config is referenced by path rather than installed, so the
         # pipeline passes `--config` explicitly and an accidental bare `gitleaks` run
         # does NOT silently inherit the canary allowlist.
-        environment.etc."airlock/gitleaks.toml".source = gitleaksConf;
+        environment.etc."security-manager/gitleaks.toml".source = gitleaksConf;
       };
     };
 }

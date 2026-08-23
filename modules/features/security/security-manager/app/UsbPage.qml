@@ -66,10 +66,10 @@ Flickable {
             onClicked: Modals.confirm({
               title: "Move USB enforcement to " + modelData,
               body: flick.modeCopy[modelData] + "\n\nAdvance one step at a time and verify your peripherals at each. This edits your host configuration and rebuilds.",
-              detail: "airlock config set usbguard.mode " + modelData,
+              detail: "security-manager config set usbguard.mode " + modelData,
               actionLabel: "Open the change",
               danger: modelData === "block",
-              run: () => Store.term("airlock config set usbguard.mode " + modelData)
+              run: () => Store.term("security-manager config set usbguard.mode " + modelData)
             })
           }
         }

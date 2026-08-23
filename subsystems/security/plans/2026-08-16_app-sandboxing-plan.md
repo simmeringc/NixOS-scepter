@@ -245,11 +245,12 @@ The reading on the day it landed, which is what every later stage moves:
 | Confined | 0 (coverage 0%) |
 | Keyboard readers | niri, xremap, voxtype, its PTT watcher |
 
-The directory it lives in is the future home of the whole suite: Airlock is being renamed
-`security-manager` to join the manager family, and the confinement work is born under the
-final name rather than needing a second rename. The move of Airlock's own 93 files was
-deferred on the day this landed because a parallel session held 85 files dirty in the
-working tree, twelve of them inside the rename set.
+The directory it lives in is the home of the whole suite: Airlock was renamed
+`security-manager` on 2026-08-23, joining the manager family, and the confinement work
+was born under the final name. The 93-file move was deferred for a few hours while a
+parallel session held 85 files dirty in the working tree, then landed the same day once
+the tree quieted; the `airlock` CLI name survives as a silent alias, and the dated
+records keep the old name as history.
 
 ## Execution phases
 

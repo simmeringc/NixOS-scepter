@@ -86,7 +86,7 @@ die() {
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Declared config, rendered from the nix options by device-manager.nix so the tool and
-# the configuration cannot disagree (same shape as /etc/airlock/config.json). Absent
+# the configuration cannot disagree (same shape as /etc/security-manager/config.json). Absent
 # config degrades to defaults that are correct for this machine today.
 cfg_raw() {
   local key="$1" fallback="$2" v=""

@@ -16,7 +16,7 @@
 #
 # Overlay-with-patch, same shape as noctalia-lane-rename/ and srgb-clamp/. Written
 # against noctalia-shell 4.7.7; a nixpkgs bump that moves these files fails the build
-# loudly, which is exactly the failure mode the Airlock pipeline exists to catch before a
+# loudly, which is exactly the failure mode the Security Manager pipeline exists to catch before a
 # switch. Rollback: drop the host flip and rebuild for stock noctalia-shell. Both this
 # file and the .patch must be git-added or the flake cannot see them.
 #

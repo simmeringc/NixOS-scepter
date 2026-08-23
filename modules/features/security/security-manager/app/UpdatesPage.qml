@@ -1,4 +1,4 @@
-// Updates: the original Airlock pipeline, and the page you administrate Nix from.
+// Updates: the original Security Manager pipeline, and the page you administrate Nix from.
 // Candidates with their clocks and verdicts, the report in a reader rather than a
 // pager, the quarantine policy, the firmware door, and the generations you can fall
 // back to. Every action that changes the machine goes through a confirmation that
@@ -48,10 +48,10 @@ Flickable {
     Modals.confirm({
       title: t.expedite ? "Apply now, skipping quarantine" : "Apply this candidate",
       body: t.expedite ? "This jumps the quarantine queue. A terminal will open, show you the whole report, and require you to type the word expedite before anything changes. The vulnerability rescan still runs." : "A terminal will open. It rescans the candidate against fresh vulnerability feeds, shows anything that appeared since the pull, merges the branch into main, and switches the system. The previous generation stays in the boot menu.",
-      detail: "airlock apply " + t.date + (t.expedite ? " --expedite" : ""),
+      detail: "security-manager apply " + t.date + (t.expedite ? " --expedite" : ""),
       actionLabel: t.expedite ? "Open expedite path" : "Open apply",
       danger: t.expedite,
-      run: () => Store.term("airlock apply " + t.date + (t.expedite ? " --expedite" : ""))
+      run: () => Store.term("security-manager apply " + t.date + (t.expedite ? " --expedite" : ""))
     });
   }
 
@@ -192,7 +192,7 @@ Flickable {
           onClicked: Modals.confirm({
             title: "Pull a new candidate",
             body: "Creates a branch with updated inputs, builds the whole system from it, scans it, and has the agent read it. It runs in the background at low priority and notifies you when it lands.\n\nNothing about the running system changes.",
-            detail: "systemctl --user start airlock-pull.service",
+            detail: "systemctl --user start security-manager-pull.service",
             actionLabel: "Start pull",
             run: () => Store.runPull()
           })
@@ -250,9 +250,9 @@ Flickable {
             onClicked: Modals.confirm({
               title: "Set the trusted wait to " + modelData + " days",
               body: "This is a real configuration change, not an app setting. A terminal opens, shows you the one-line diff against your host configuration, asks to confirm, rebuilds the system, then commits and pushes.\n\nShorter means fresher software and less time for the world to catch a bad release. Longer means the opposite.",
-              detail: "airlock config set quarantine.trustedDays " + modelData,
+              detail: "security-manager config set quarantine.trustedDays " + modelData,
               actionLabel: "Open the change",
-              run: () => Store.term("airlock config set quarantine.trustedDays " + modelData)
+              run: () => Store.term("security-manager config set quarantine.trustedDays " + modelData)
             })
           }
         }
@@ -288,10 +288,10 @@ Flickable {
         onClicked: Modals.confirm({
           title: "Apply firmware updates",
           body: "This is the one action on this page with no undo. Rolling back a system generation cannot roll back firmware.\n\nA terminal opens and hands you to the vendor tool, which shows the release notes and asks per device. Do not interrupt it once a device starts flashing.",
-          detail: "airlock firmware-apply",
+          detail: "security-manager firmware-apply",
           actionLabel: "Open firmware update",
           danger: true,
-          run: () => Store.term("airlock firmware-apply")
+          run: () => Store.term("security-manager firmware-apply")
         })
       }
     }
@@ -360,9 +360,9 @@ Flickable {
         onClicked: Modals.confirm({
           title: "Roll back to the previous generation",
           body: "Switches the system back one step and asks for confirmation in the terminal first. This is the fastest recovery available on this machine, faster than any backup restore.",
-          detail: "airlock rollback",
+          detail: "security-manager rollback",
           actionLabel: "Open rollback",
-          run: () => Store.term("airlock rollback")
+          run: () => Store.term("security-manager rollback")
         })
       }
     }

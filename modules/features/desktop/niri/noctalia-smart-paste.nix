@@ -66,7 +66,7 @@
 # the replacement is a store path, which a static patch cannot carry. --replace-fail is
 # the important half — if a nixpkgs bump changes or drops those wtype strings the build
 # fails loudly rather than quietly reverting to the hardcoded chord, which is the failure
-# mode the Airlock pipeline exists to catch before a switch. Written against
+# mode the Security Manager pipeline exists to catch before a switch. Written against
 # noctalia-shell 4.7.7.
 #
 # The helper is only reachable through the patched QML, so it stays out of the user's

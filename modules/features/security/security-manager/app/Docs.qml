@@ -35,7 +35,7 @@ Singleton {
       // ---------------------------------------------------------------- updates -----
       "updates.pipeline": {
         title: "The update pipeline",
-        body: "Nothing on this system updates itself. The whole operating system changes at exactly one moment, when the flake lock file is bumped and you switch to the result. Airlock is the gate in front of that moment.\n\nOnce a week a timer creates a candidate: a branch with the new lock file, built but never switched to, scanned for known vulnerabilities, read by an agent, and then left to age. You read it and press apply, or you do not. Nothing else can change the system.\n\nThat is the entire security model. It works because Nix makes the change atomic and the rollback native."
+        body: "Nothing on this system updates itself. The whole operating system changes at exactly one moment, when the flake lock file is bumped and you switch to the result. Security Manager is the gate in front of that moment.\n\nOnce a week a timer creates a candidate: a branch with the new lock file, built but never switched to, scanned for known vulnerabilities, read by an agent, and then left to age. You read it and press apply, or you do not. Nothing else can change the system.\n\nThat is the entire security model. It works because Nix makes the change atomic and the rollback native."
       },
       "updates.state": {
         title: "Pipeline state",

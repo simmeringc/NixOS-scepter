@@ -69,7 +69,7 @@
         # zeditor is called bare, not by store path, so this picks up the wrapper
         # programs.zed-editor builds (extensions + extraPackages on PATH) rather than the
         # unwrapped binary. runtimeInputs prepends to PATH, it does not replace it, so the
-        # profile's zeditor still resolves. Same reliance as airlock.nix has on `claude`.
+        # profile's zeditor still resolves. Same reliance as security-manager.nix has on `claude`.
         text = ''
           # An explicit flag means the caller has already said what they want (-n, -a, -e,
           # -w as $EDITOR). Don't second-guess it, and don't stack a second --new on top.

@@ -10,7 +10,7 @@
 
     # Background-priority builds. This is a daily-driver desktop: nix work at normal
     # priority measurably stalls the compositor's input loop (niri logged "event
-    # processing lagging behind by 25-44ms" during an Airlock pull, 2026-08-09). Idle
+    # processing lagging behind by 25-44ms" during an Security Manager pull, 2026-08-09). Idle
     # scheduling propagates to build processes and costs nothing when the machine is
     # otherwise quiet — an intentional rebuild still gets every idle core; it only
     # yields while the foreground is actually busy.

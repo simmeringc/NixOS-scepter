@@ -177,7 +177,7 @@ Singleton {
 
   // PipeWire graph changes: a sink appearing, a default moving, a stream starting to
   // capture - all are graph events, so the Sound and Microphone pages react within
-  // the debounce instead of a poll later. Same pw-mon fast path Airlock's privacy
+  // the debounce instead of a poll later. Same pw-mon fast path Security Manager's privacy
   // surface uses; stdbuf keeps it line-buffered through the pipe.
   Process {
     id: pwMonitor

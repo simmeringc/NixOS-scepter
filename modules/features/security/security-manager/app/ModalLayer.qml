@@ -174,7 +174,7 @@ Item {
           visible: root.isReport
           label: "Open in terminal"
           onClicked: {
-            Store.term("airlock report " + (root.m.date !== "" ? root.m.date : "") + " | ${PAGER:-less}");
+            Store.term("security-manager report " + (root.m.date !== "" ? root.m.date : "") + " | ${PAGER:-less}");
             Modals.pop();
           }
         }

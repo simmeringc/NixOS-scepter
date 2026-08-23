@@ -90,7 +90,7 @@ Flickable {
 
     Card {
       width: parent.width
-      title: "Changing any of this is Airlock's job"
+      title: "Changing any of this is Security Manager's job"
       info: "flake.updates"
 
       Text {
@@ -101,8 +101,8 @@ Flickable {
         wrapMode: Text.WordWrap
       }
       AButton {
-        label: "Open Airlock"
-        onClicked: Store.detach(["airlock", "gui"])
+        label: "Open Security Manager"
+        onClicked: Store.detach(["security-manager", "gui"])
       }
     }
   }

@@ -55,7 +55,7 @@
 # Same jq MERGE shape and login oneshot as the other Noctalia syncs (noctalia-idle.nix,
 # noctalia-clock.nix); same overlay-with-patch shape as noctalia-lock-clock/ and
 # noctalia-lane-rename/. Written against noctalia-shell 4.7.7; a nixpkgs bump that moves
-# these files fails the build loudly, which is what the Airlock pipeline exists to catch
+# these files fails the build loudly, which is what the Security Manager pipeline exists to catch
 # before a switch. Rollback: drop the host flip for the patch half and rebuild. Both the
 # .nix and the .patch must be git-added or the flake cannot see them.
 #

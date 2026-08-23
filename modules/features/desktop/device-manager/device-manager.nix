@@ -227,7 +227,7 @@
       appSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/device-manager/app";
 
       # Enable the plugin and ensure its bar widget exists exactly once. Same
-      # jq-merge oneshot shape as the airlock/wslayout/nixos-manager plugins, and
+      # jq-merge oneshot shape as the security-manager/wslayout/nixos-manager plugins, and
       # PRESENCE-based: it inserts at right[0] only when the widget is absent
       # everywhere; noctalia-bar-order.nix owns the order and lifts it into the
       # applications group a moment later.

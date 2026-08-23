@@ -24,7 +24,7 @@
 # noctalia-qs rather than noctalia-shell: the event stream lives in the quickshell
 # binary, not the QML. nixpkgs' noctalia-shell takes noctalia-qs as an input, so the
 # override propagates without touching the shell package. Written against noctalia-qs
-# 0.0.12; a bump that breaks it fails the build loudly, which the Airlock pipeline
+# 0.0.12; a bump that breaks it fails the build loudly, which the Security Manager pipeline
 # catches before a switch. Rollback: set the option false and rebuild for stock. Both
 # this file and the .patch must be git-added or the flake cannot see them.
 {

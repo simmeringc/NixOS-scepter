@@ -48,7 +48,7 @@ Item {
   property string screenName: ""
 
   // Keep in step with groupIds in noctalia-apps-group.nix.
-  readonly property var memberIds: ["plugin:sc-airlock", "plugin:sc-disk-manager", "plugin:sc-device-manager", "plugin:sc-nixos-manager", "plugin:sc-wslayout", "plugin:sc-backup-status", "plugin:sc-colorpicker-status"]
+  readonly property var memberIds: ["plugin:sc-security-manager", "plugin:sc-disk-manager", "plugin:sc-device-manager", "plugin:sc-nixos-manager", "plugin:sc-wslayout", "plugin:sc-backup-status", "plugin:sc-colorpicker-status"]
 
   readonly property var sectionIds: {
     const widgets = Settings.getBarWidgetsForScreen(screenName);

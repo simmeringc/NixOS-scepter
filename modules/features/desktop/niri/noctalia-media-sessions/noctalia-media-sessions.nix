@@ -8,7 +8,7 @@
 #
 # Overlay-with-patch, the same shape as noctalia-lane-rename/. Written against
 # noctalia-shell 4.7.7; a nixpkgs bump that breaks it fails the build loudly, which the
-# Airlock pipeline catches before a switch. Rollback: set the option false and rebuild.
+# Security Manager pipeline catches before a switch. Rollback: set the option false and rebuild.
 # Both this file and the .patch must be git-added or the flake cannot see them.
 {
   flake.modules.nixos.desktop =

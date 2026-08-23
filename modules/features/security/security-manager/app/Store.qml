@@ -1,6 +1,6 @@
-// Airlock data store: the single owner of the suite snapshot. The app is
+// Security Manager data store: the single owner of the suite snapshot. The app is
 // a face, not a brain (the standing rule from the plans): everything here is either a
-// read of `airlock overview/events --json` or a spawn of the same commands the
+// read of `security-manager overview/events --json` or a spawn of the same commands the
 // terminal user would run, with every gate (quarantine, confirmations, sudo) enforced
 // by the CLI in the terminal it opens.
 //
@@ -49,11 +49,11 @@ Singleton {
     try {
       j = JSON.parse(txt);
     } catch (e) {
-      lastError = "could not parse airlock output";
+      lastError = "could not parse security-manager output";
       return;
     }
     if (!j || typeof j !== "object") {
-      lastError = "empty snapshot from airlock";
+      lastError = "empty snapshot from security-manager";
       return;
     }
     // Reassign a NEW object: mutating in place would not re-evaluate bindings.
@@ -69,7 +69,7 @@ Singleton {
 
   Process {
     id: fullProc
-    command: ["airlock", "overview", "--json"]
+    command: ["security-manager", "overview", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
         root.mergeSnapshot(this.text);
@@ -78,13 +78,13 @@ Singleton {
     }
     onExited: (code, status) => {
       if (code !== 0)
-        root.lastError = "airlock overview exited " + code;
+        root.lastError = "security-manager overview exited " + code;
     }
   }
 
   Process {
     id: fastProc
-    command: ["airlock", "overview", "--json", "--only", root.fastSections]
+    command: ["security-manager", "overview", "--json", "--only", root.fastSections]
     stdout: StdioCollector {
       onStreamFinished: root.mergeSnapshot(this.text)
     }
@@ -92,7 +92,7 @@ Singleton {
 
   Process {
     id: eventsProc
-    command: ["airlock", "events", "--json"]
+    command: ["security-manager", "events", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -108,7 +108,7 @@ Singleton {
 
   Process {
     id: gensProc
-    command: ["airlock", "generations", "--json"]
+    command: ["security-manager", "generations", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -118,7 +118,7 @@ Singleton {
     }
   }
 
-  // privacy-status directly, not through `airlock overview`: this runs on every
+  // privacy-status directly, not through `security-manager overview`: this runs on every
   // PipeWire graph change and must stay as small as possible.
   Process {
     id: privacyProc
@@ -294,7 +294,7 @@ Singleton {
   // typed confirmations, config set's diff + sudo switch, all need a real tty. The
   // trailing read keeps the outcome on screen instead of dying with the window.
   function term(cmd) {
-    Quickshell.execDetached(["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'airlock exited %s, press enter to close' \"$ec\"; read -r _"]);
+    Quickshell.execDetached(["ghostty", "-e", "sh", "-c", cmd + "; ec=$?; echo; printf 'security-manager exited %s, press enter to close' \"$ec\"; read -r _"]);
     postAction.restart();
   }
 
@@ -306,7 +306,7 @@ Singleton {
   // The weekly pull's systemd unit, not a raw child: Nice=19 + idle IO, survives a
   // app close (same reasoning as the bar widget).
   function runPull() {
-    Quickshell.execDetached(["systemctl", "--user", "start", "airlock-pull.service"]);
+    Quickshell.execDetached(["systemctl", "--user", "start", "security-manager-pull.service"]);
     postAction.restart();
   }
 

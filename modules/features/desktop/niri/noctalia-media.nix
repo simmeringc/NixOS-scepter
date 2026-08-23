@@ -13,7 +13,7 @@
 # shoves the lane pills sideways. The right cluster is where the status widgets live and
 # where a variable-width one costs nothing, so it goes:
 #
-#   privacy dot | media | tray | backup status | airlock | ...
+#   privacy dot | media | tray | backup status | security-manager | ...
 #
 # Anchored to the privacy dot rather than to an index, for the reason noctalia-tray.nix records:
 # the head of that cluster is assembled by each widget prepending itself as its service
@@ -129,7 +129,7 @@
               "noctalia-shell.service"
               "noctalia-privacy-indicator.service"
               "noctalia-backup-status.service"
-              "noctalia-airlock.service"
+              "noctalia-security-manager.service"
             ];
             Before = [ "noctalia-tray.service" ];
           };

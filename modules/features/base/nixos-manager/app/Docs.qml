@@ -20,7 +20,7 @@ Singleton {
       // ---------------------------------------------------------------- overview ----
       "overview.health": {
         title: "What the dots mean",
-        body: "Green means the surface is fine. Amber means it wants a decision from you eventually, not urgently. Red means something is actually failing. Grey means there is no data yet.\n\nNothing in this application is ever an emergency. It reports on state that only changes when you change it. If you want a window that tells you something is wrong right now, that is Airlock."
+        body: "Green means the surface is fine. Amber means it wants a decision from you eventually, not urgently. Red means something is actually failing. Grey means there is no data yet.\n\nNothing in this application is ever an emergency. It reports on state that only changes when you change it. If you want a window that tells you something is wrong right now, that is Security Manager."
       },
       "overview.current": {
         title: "Current and booted",
@@ -86,7 +86,7 @@ Singleton {
       },
       "flake.updates": {
         title: "Why there is no update button here",
-        body: "Updating the lock file is the single moment when this entire operating system changes, and it belongs to Airlock, which puts a candidate branch, a build, a vulnerability scan, an agent review and a quarantine clock in front of it.\n\nA button here would bypass all of that. This page shows you what is pinned and how old it is. Acting on that is one window over.\n\nRun airlock pull to build a candidate, then read it and airlock apply."
+        body: "Updating the lock file is the single moment when this entire operating system changes, and it belongs to Security Manager, which puts a candidate branch, a build, a vulnerability scan, an agent review and a quarantine clock in front of it.\n\nA button here would bypass all of that. This page shows you what is pinned and how old it is. Acting on that is one window over.\n\nRun security-manager pull to build a candidate, then read it and security-manager apply."
       },
 
       // ----------------------------------------------------------------- search -----

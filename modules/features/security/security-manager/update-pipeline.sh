@@ -1,7 +1,7 @@
-# Airlock: the update-lifecycle pipeline CLI (update security plan Part 2, U1-U3).
-# Shipped by airlock.nix as a writeShellApplication (which provides the shebang,
+# Security Manager: the update-lifecycle pipeline CLI (update security plan Part 2, U1-U3).
+# Shipped by security-manager.nix as a writeShellApplication (which provides the shebang,
 # `set -euo pipefail`, and PATH from runtimeInputs). Everything inbound sits in the
-# airlock, gets inspected, and the inner door opens only on a deliberate press:
+# security-manager, gets inspected, and the inner door opens only on a deliberate press:
 #
 #   pull            candidate branch updates/<date>: flake update, build (never switch),
 #                   nvd/diff-closures/nix-diff manifest, vulnxscan CVE scan with delta
@@ -19,14 +19,14 @@
 #
 # State model: git is the source of truth. Candidates are branches off the main branch,
 # each carrying its flake.lock bump plus report_<date>.{md,json} under security/
-# airlock/. status/report/apply read the branch via `git show` without touching the
+# security-manager/. status/report/apply read the branch via `git show` without touching the
 # working tree; pull works in a throwaway `git worktree` so concurrent sessions in the
 # repo are never disturbed. The JSON sidecar is the machine-readable index (the plan's
 # SQLite cache, simplified: committed beside the report, rebuildable-from-git for free).
-# The built closure is GC-rooted via the --out-link under ~/.cache/airlock so the weekly
+# The built closure is GC-rooted via the --out-link under ~/.cache/security-manager so the weekly
 # GC cannot collect a quarantining candidate.
 
-CONFIG_FILE="/etc/airlock/config.json"
+CONFIG_FILE="/etc/security-manager/config.json"
 
 # cfg <jq-expr> <default>: read one value from the declared config, else the default.
 cfg() {
@@ -53,7 +53,7 @@ cfg_bool() {
 # widget, and from the app's poll loop (see suite.sh's header on that cost).
 # Separated by US (0x1f), NOT a tab: tab is IFS whitespace, so `read` would collapse
 # runs of them and silently shift every value left past an empty field.
-_airlock_load_config() {
+_security-manager_load_config() {
   local line
   line="$(jq -r '
     [ (.repo // ""), (.flakeHost // ""), (.mainBranch // ""), (.reportDir // ""),
@@ -66,17 +66,17 @@ _airlock_load_config() {
   : "${REPO:=$HOME/nixos}"
   : "${HOST:=nixos}"
   : "${MAIN:=main}"
-  : "${REPORT_DIR:=modules/features/security/airlock/_outputs}"
+  : "${REPORT_DIR:=modules/features/security/security-manager/_outputs}"
   : "${AGENT_ENABLED:=true}"
   : "${FIRMWARE_ENABLED:=true}"
   : "${UNKNOWN_DAYS:=30}"
-  : "${WHITELIST_REL:=modules/features/security/airlock/_outputs/whitelist.csv}"
+  : "${WHITELIST_REL:=modules/features/security/security-manager/_outputs/whitelist.csv}"
 }
-_airlock_load_config
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/airlock"
+_security-manager_load_config
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/security-manager"
 
 die() {
-  echo "airlock: $*" >&2
+  echo "security-manager: $*" >&2
   exit 1
 }
 
@@ -88,7 +88,7 @@ notify() {
 }
 
 ensure_repo() {
-  [ -d "$REPO/.git" ] || die "repo not found at $REPO (set my.security.airlock options)"
+  [ -d "$REPO/.git" ] || die "repo not found at $REPO (set my.security.manager.updates options)"
 }
 
 # Quarantine days for one flake input: exact config match, then the name with any _N
@@ -142,7 +142,7 @@ fmt_remaining() {
 pull_cleanup() {
   if [ -n "${PULL_SCRATCH:-}" ]; then rm -rf "$PULL_SCRATCH"; fi
   if [ "${PULL_DONE:-1}" = 1 ]; then return 0; fi
-  echo "airlock: pull did not complete; removing partial candidate ${PULL_BRANCH:-?}" >&2
+  echo "security-manager: pull did not complete; removing partial candidate ${PULL_BRANCH:-?}" >&2
   if [ -n "${PULL_WT:-}" ]; then
     git -C "$REPO" worktree remove --force "$PULL_WT" 2>/dev/null || rm -rf "$PULL_WT"
     git -C "$REPO" worktree prune 2>/dev/null || true
@@ -168,7 +168,7 @@ cmd_pull() {
   date="$(date +%F)"
   branch="updates/$date"
   if g show-ref --verify --quiet "refs/heads/$branch"; then
-    echo "airlock: candidate $branch already exists (use 'airlock discard $date' to redo)"
+    echo "security-manager: candidate $branch already exists (use 'security-manager discard $date' to redo)"
     return 0
   fi
 
@@ -191,19 +191,19 @@ cmd_pull() {
   if [ -e "$wt" ]; then
     g worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
   fi
-  echo "airlock: creating candidate $branch (from $MAIN)"
+  echo "security-manager: creating candidate $branch (from $MAIN)"
   g worktree add -q -b "$branch" "$wt" "$MAIN"
 
   git -C "$wt" show "HEAD:flake.lock" >"$scratch/lock.old"
-  echo "airlock: nix flake update"
+  echo "security-manager: nix flake update"
   (cd "$wt" && nix flake update)
 
   if git -C "$wt" diff --quiet -- flake.lock; then
-    echo "airlock: no input changes this cycle"
+    echo "security-manager: no input changes this cycle"
     PULL_DONE=1 # deliberate teardown below, not a crash; keep the trap quiet
     g worktree remove --force "$wt"
     g branch -q -D "$branch"
-    if $do_notify; then notify "Airlock" "No updates this cycle"; fi
+    if $do_notify; then notify "Security Manager" "No updates this cycle"; fi
     return 0
   fi
 
@@ -236,7 +236,7 @@ cmd_pull() {
   # Build, never switch. A failed build kills the candidate's applyability but the
   # report still lands on the branch so status/report show what and why.
   local build=ok result=""
-  echo "airlock: building candidate system (build, not switch)"
+  echo "security-manager: building candidate system (build, not switch)"
   result="$CACHE/results/$date"
   if ! nix build --out-link "$result" \
     "$wt#nixosConfigurations.$HOST.config.system.build.toplevel" \
@@ -250,7 +250,7 @@ cmd_pull() {
   # the one small enough to audit; capped because a nixpkgs bump cascades everywhere).
   local nvd_out="(build failed; no manifest)" closures_out="" recipe_diff=""
   if [ "$build" = ok ]; then
-    echo "airlock: writing manifest (nvd, diff-closures, nix-diff)"
+    echo "security-manager: writing manifest (nvd, diff-closures, nix-diff)"
     nvd_out="$(nvd diff /run/current-system "$result" 2>/dev/null || echo 'nvd diff unavailable')"
     closures_out="$(nix store diff-closures /run/current-system "$result" 2>/dev/null || true)"
     local base_rev drv_old="" drv_new=""
@@ -273,7 +273,7 @@ cmd_pull() {
   local scan_dir="$CACHE/scans/$date" wl_args=() scan_head=""
   local cves_new="" cves_fixed="" cves_candidate=""
   if [ "$build" = ok ]; then
-    echo "airlock: CVE scan (vulnxscan: candidate + current system)"
+    echo "security-manager: CVE scan (vulnxscan: candidate + current system)"
     mkdir -p "$scan_dir"
     if [ -f "$wt/$WHITELIST_REL" ]; then
       wl_args=(--whitelist "$wt/$WHITELIST_REL")
@@ -293,12 +293,12 @@ cmd_pull() {
   fi
 
   # Firmware channel (the second door): folded into the report and status here, applied
-  # ONLY via `airlock firmware-apply`. Gated on the declared flag, not on the binary
+  # ONLY via `security-manager firmware-apply`. Gated on the declared flag, not on the binary
   # (the fwupdmgr client is always in this script's closure; only the daemon is
   # optional), so a disabled channel reads as disabled instead of as a daemon error.
   local fw_count=0 fw_text
   if [ "$FIRMWARE_ENABLED" != true ]; then
-    fw_text="firmware channel disabled (my.security.airlock.firmware.enable)"
+    fw_text="firmware channel disabled (my.security.manager.updates.firmware.enable)"
   elif ! command -v fwupdmgr >/dev/null 2>&1; then
     fw_text="fwupd unavailable"
   else
@@ -314,13 +314,13 @@ cmd_pull() {
   # Assemble the human report (markdown, committed; git history of these is the DB).
   local report_md="$scratch/report.md"
   {
-    echo "# Airlock candidate $date"
+    echo "# Security Manager candidate $date"
     echo
     echo "- Branch: \`$branch\`"
     echo "- Pulled: $(date -d "@$pulled_at" '+%F %R %Z')"
     echo "- Build: $build"
     echo "- Quarantine: $max_days days, apply opens $(date -d "@$until_ts" '+%F %R')"
-    echo "- Firmware updates pending: $fw_count (separate door: \`airlock firmware-apply\`)"
+    echo "- Firmware updates pending: $fw_count (separate door: \`security-manager firmware-apply\`)"
     echo
     echo "## Inputs changed"
     echo
@@ -386,10 +386,10 @@ cmd_pull() {
   # both miss. The agent writes the report; it does NOT merge.
   local agent_verdict=skipped agent_raw=""
   if [ "$AGENT_ENABLED" = true ] && command -v claude >/dev/null 2>&1; then
-    echo "airlock: agent triage pass"
+    echo "security-manager: agent triage pass"
     local agent_q
     read -r -d '' agent_q <<'EOF' || true
-You are Airlock's triage agent for a NixOS flake update candidate. The full candidate
+You are Security Manager's triage agent for a NixOS flake update candidate. The full candidate
 report follows on stdin: the changed inputs, nvd version manifest, closure diff,
 nix-diff recipe delta, and CVE scan delta. One standing question: is anything
 suspicious here?
@@ -466,28 +466,28 @@ EOF
   # reported, never swallowed.
   git -C "$wt" add -- flake.lock "$REPORT_DIR/report_$date.md" "$REPORT_DIR/report_$date.json"
   git -C "$wt" commit -q \
-    -m "chore(airlock): candidate $date" \
+    -m "chore(security-manager): candidate $date" \
     -m "build: $build; quarantine: ${max_days}d; agent: $agent_verdict" \
     -- flake.lock "$REPORT_DIR/report_$date.md" "$REPORT_DIR/report_$date.json"
   # The candidate is complete from here: a failed push or worktree removal below must
   # not make the exit trap delete the branch.
   PULL_DONE=1
   if ! git -C "$wt" push -q -u origin "$branch"; then
-    echo "airlock: WARNING: push of $branch failed; candidate exists locally only" >&2
+    echo "security-manager: WARNING: push of $branch failed; candidate exists locally only" >&2
   fi
 
   # Drop the worktree; the branch (and the GC-rooted result link) carry everything.
   g worktree remove --force "$wt"
 
-  echo "airlock: candidate $date ready: build=$build agent=$agent_verdict quarantine=${max_days}d"
-  echo "airlock: read it with 'airlock report', apply after $(date -d "@$until_ts" '+%F') with 'airlock apply'"
+  echo "security-manager: candidate $date ready: build=$build agent=$agent_verdict quarantine=${max_days}d"
+  echo "security-manager: read it with 'security-manager report', apply after $(date -d "@$until_ts" '+%F') with 'security-manager apply'"
   if $do_notify; then
     local new_count
     new_count="$(printf '%s\n' "$cves_new" | sed '/^$/d' | wc -l)"
     if [ "$build" = ok ]; then
-      notify "Airlock" "Candidate $date: agent=$agent_verdict, $new_count new CVE(s), quarantine ${max_days}d"
+      notify "Security Manager" "Candidate $date: agent=$agent_verdict, $new_count new CVE(s), quarantine ${max_days}d"
     else
-      notify "Airlock" "Candidate $date FAILED to build" critical
+      notify "Security Manager" "Candidate $date FAILED to build" critical
     fi
   fi
 }
@@ -547,7 +547,7 @@ cmd_status() {
   fi
 
   if [ "$rows" = "[]" ]; then
-    echo "airlock: no candidates waiting (run 'airlock pull')"
+    echo "security-manager: no candidates waiting (run 'security-manager pull')"
     return 0
   fi
   printf '%-12s %-10s %-14s %-7s %-8s %s\n' CANDIDATE STATE CLOCK BUILD NEW-CVE AGENT
@@ -556,7 +556,7 @@ cmd_status() {
       printf '%-12s %-10s %-14s %-7s %-8s %s\n' "$cd" "$cs" "$(fmt_remaining "$cr")" "$cb" "$cn" "$ca"
     done
   if [ "${fw:-0}" -gt 0 ]; then
-    echo "firmware: $fw update(s) pending (separate door: airlock firmware-apply)"
+    echo "firmware: $fw update(s) pending (separate door: security-manager firmware-apply)"
   fi
 }
 
@@ -566,7 +566,7 @@ cmd_report() {
   ensure_repo
   local d="${1:-}"
   if [ -z "$d" ]; then d="$(latest_candidate)"; fi
-  [ -n "$d" ] || die "no candidates (run 'airlock pull')"
+  [ -n "$d" ] || die "no candidates (run 'security-manager pull')"
   g show "updates/$d:$REPORT_DIR/report_$d.md" 2>/dev/null ||
     die "no report on updates/$d"
 }
@@ -584,7 +584,7 @@ cmd_apply() {
   done
   ensure_repo
   if [ -z "$d" ]; then d="$(latest_candidate)"; fi
-  [ -n "$d" ] || die "no candidates (run 'airlock pull')"
+  [ -n "$d" ] || die "no candidates (run 'security-manager pull')"
   local branch="updates/$d" j
   g show-ref --verify --quiet "refs/heads/$branch" || die "no such candidate: $d"
   j="$(branch_json "$d")"
@@ -602,17 +602,17 @@ cmd_apply() {
     $expedite || die "quarantine not over ($(fmt_remaining "$remaining")); rerun with --expedite to jump the queue with eyes open"
     cmd_report "$d"
     echo
-    echo "airlock: EXPEDITE: quarantine has $(fmt_remaining "$remaining"); the report is above."
+    echo "security-manager: EXPEDITE: quarantine has $(fmt_remaining "$remaining"); the report is above."
     if ! $yes; then
       local ans=""
-      read -r -p "airlock: type 'expedite' to apply now: " ans
+      read -r -p "security-manager: type 'expedite' to apply now: " ans
       [ "$ans" = expedite ] || die "aborted"
     fi
   fi
 
   # Merge-gate recheck: feeds move during quarantine, and what was clean at day 0 may
   # be flagged today. That delta is the entire point of the wait.
-  echo "airlock: merge-gate rescan (fresh CVE feeds)"
+  echo "security-manager: merge-gate rescan (fresh CVE feeds)"
   local rev result scratch
   rev="$(g rev-parse "$branch")"
   result="$CACHE/results/$d"
@@ -639,15 +639,15 @@ cmd_apply() {
   local appeared
   appeared="$(comm -13 "$scratch/ids.pull" "$scratch/ids.fresh")"
   if [ -n "$appeared" ]; then
-    echo "airlock: findings that APPEARED since pull (feeds moved):"
+    echo "security-manager: findings that APPEARED since pull (feeds moved):"
     printf '%s\n' "$appeared" | sed 's/^/  /'
     if ! $yes; then
       local ok=""
-      read -r -p "airlock: proceed with apply anyway? [y/N] " ok
+      read -r -p "security-manager: proceed with apply anyway? [y/N] " ok
       case "$ok" in y | Y | yes) ;; *) die "aborted" ;; esac
     fi
   else
-    echo "airlock: rescan clean (no new findings since pull)"
+    echo "security-manager: rescan clean (no new findings since pull)"
   fi
 
   # Merging is the only accept, and it happens in the primary checkout, deliberately:
@@ -656,31 +656,31 @@ cmd_apply() {
   cur="$(g rev-parse --abbrev-ref HEAD)"
   [ "$cur" = "$MAIN" ] || die "repo is on '$cur', not '$MAIN'; switch back before applying"
   [ -z "$(g status --porcelain)" ] || die "repo has uncommitted changes; commit them first"
-  echo "airlock: merging $branch into $MAIN"
+  echo "security-manager: merging $branch into $MAIN"
   # Abort on conflict so the primary checkout is never left mid-merge (conflicts are
   # plausible: main moves during a week of quarantine).
-  if ! g merge --no-ff -q "$branch" -m "chore(airlock): apply candidate $d"; then
+  if ! g merge --no-ff -q "$branch" -m "chore(security-manager): apply candidate $d"; then
     g merge --abort 2>/dev/null || true
     die "merge of $branch conflicted; aborted, repo left clean. Merge by hand (git merge $branch) or discard the candidate"
   fi
   if ! g push -q; then
-    echo "airlock: WARNING: push of $MAIN failed; merge is local only" >&2
+    echo "security-manager: WARNING: push of $MAIN failed; merge is local only" >&2
   fi
 
   # The inner door. Instant when the pull-time closure is still present.
-  echo "airlock: nixos-rebuild switch"
+  echo "security-manager: nixos-rebuild switch"
   sudo nixos-rebuild switch --flake "$REPO#$HOST"
 
   # Housekeeping: the branch is merged (reports now live on main), the GC root and
   # scan scratch have served their purpose.
   g branch -q -d "$branch"
   if ! g push -q origin --delete "$branch"; then
-    echo "airlock: note: could not delete remote $branch (was it pushed?)" >&2
+    echo "security-manager: note: could not delete remote $branch (was it pushed?)" >&2
   fi
   rm -f "$result"
   rm -rf "$CACHE/scans/$d"
-  echo "airlock: candidate $d applied"
-  notify "Airlock" "Candidate $d applied"
+  echo "security-manager: candidate $d applied"
+  notify "Security Manager" "Candidate $d applied"
 }
 
 # ---------------------------------------------------------------- rollback -----------
@@ -688,21 +688,21 @@ cmd_apply() {
 cmd_rollback() {
   # Native last-known-good: every previous generation is a boot-menu entry. This names
   # the target, asks once, and flips back.
-  echo "airlock: recent generations:"
+  echo "security-manager: recent generations:"
   sudo nixos-rebuild list-generations 2>/dev/null | tail -n 6 ||
     nix-env --list-generations -p /nix/var/nix/profiles/system | tail -n 6 || true
   local ok=""
-  read -r -p "airlock: switch back to the previous generation? [y/N] " ok
+  read -r -p "security-manager: switch back to the previous generation? [y/N] " ok
   case "$ok" in y | Y | yes) ;; *) die "aborted" ;; esac
   sudo nixos-rebuild switch --rollback
-  notify "Airlock" "Rolled back to the previous generation"
+  notify "Security Manager" "Rolled back to the previous generation"
 }
 
 # ---------------------------------------------------------------- discard ------------
 
 cmd_discard() {
   local d="${1:-}"
-  [ -n "$d" ] || die "usage: airlock discard <date>"
+  [ -n "$d" ] || die "usage: security-manager discard <date>"
   ensure_repo
   local branch="updates/$d"
   if [ -e "$CACHE/wt-$d" ]; then
@@ -712,11 +712,11 @@ cmd_discard() {
     g branch -q -D "$branch"
   fi
   if ! g push -q origin --delete "$branch" 2>/dev/null; then
-    echo "airlock: note: no remote $branch to delete" >&2
+    echo "security-manager: note: no remote $branch to delete" >&2
   fi
   rm -f "$CACHE/results/$d"
   rm -rf "$CACHE/scans/$d"
-  echo "airlock: candidate $d discarded"
+  echo "security-manager: candidate $d discarded"
 }
 
 # ---------------------------------------------------------------- firmware -----------
@@ -724,11 +724,11 @@ cmd_discard() {
 cmd_firmware_apply() {
   # The separate door, on purpose: a Nix generation rollback cannot roll back a BIOS.
   # fwupdmgr itself shows release notes and asks per device; this adds nothing on top.
-  [ "$FIRMWARE_ENABLED" = true ] || die "firmware channel disabled (my.security.airlock.firmware.enable)"
+  [ "$FIRMWARE_ENABLED" = true ] || die "firmware channel disabled (my.security.manager.updates.firmware.enable)"
   command -v fwupdmgr >/dev/null 2>&1 || die "fwupdmgr not available"
   exec fwupdmgr update
 }
 
 # Usage and dispatch live in main.sh; suite-wide commands (overview/events/config/gui)
-# in suite.sh. airlock.nix composes airlock.sh + suite.sh + main.sh into the one CLI,
+# in suite.sh. security-manager.nix composes security-manager.sh + suite.sh + main.sh into the one CLI,
 # in that order, so every function is defined before main.sh's dispatch runs.

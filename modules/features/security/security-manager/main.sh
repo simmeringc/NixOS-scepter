@@ -1,36 +1,36 @@
-# Airlock usage + dispatch. Last file in the airlock.nix composition (after airlock.sh,
+# Security Manager usage + dispatch. Last file in the security-manager.nix composition (after security-manager.sh,
 # the update pipeline, and suite.sh, the whole-posture surface), so every cmd_* function
 # is defined by the time the case below executes. New subcommands register here.
 
 usage() {
   cat <<'EOF'
-airlock: the security suite (security/, both plans)
+security-manager: the security suite (security/, both plans)
 
 update pipeline (Part 2):
-  airlock pull [--notify]            candidate branch: update, build, scan, triage
-  airlock status [--json]            quarantine clocks and verdicts
-  airlock report [date]              the committed review (default: latest)
-  airlock apply [date] [--expedite] [--yes]
+  security-manager pull [--notify]            candidate branch: update, build, scan, triage
+  security-manager status [--json]            quarantine clocks and verdicts
+  security-manager report [date]              the committed review (default: latest)
+  security-manager apply [date] [--expedite] [--yes]
                                      merge gate: rescan, merge, switch (the only accept)
-  airlock rollback                   previous generation, with confirmation
-  airlock discard <date>             drop a candidate
-  airlock firmware-apply             the separate firmware door (fwupdmgr update)
+  security-manager rollback                   previous generation, with confirmation
+  security-manager discard <date>             drop a candidate
+  security-manager firmware-apply             the separate firmware door (fwupdmgr update)
 
 suite (Part 1 + Part 2, the app's data plane):
-  airlock overview [--json]          whole-posture snapshot: pipeline, services, timers,
+  security-manager overview [--json]          whole-posture snapshot: pipeline, services, timers,
                                      USB, network, audit, persistence, integrity,
                                      privacy, secrets, backups
-  airlock events [--json] [--days N] recent security records from the journal + audit
+  security-manager events [--json] [--days N] recent security records from the journal + audit
                                      log (default: last 7 days)
-  airlock generations [--json]       system generations, newest first (rollback targets)
-  airlock config get                 active vs declared values of the curated toggles
-  airlock config set <key> <value> [--yes]
+  security-manager generations [--json]       system generations, newest first (rollback targets)
+  security-manager config get                 active vs declared values of the curated toggles
+  security-manager config set <key> <value> [--yes]
                                      edit the declared toggle in the host config, show
                                      the diff, confirm, commit, switch. Keys:
                                        opensnitch.mode        prompt | log-only
                                        usbguard.mode          observe | block-soak | block
                                        quarantine.trustedDays <days>
-  airlock gui                        open Airlock window
+  security-manager gui                        open Security Manager window
 EOF
 }
 

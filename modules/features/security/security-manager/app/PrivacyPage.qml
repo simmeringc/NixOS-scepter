@@ -14,7 +14,7 @@ Flickable {
   readonly property var cam: priv.cam || {}
   readonly property var ind: priv.indicator || {}
   // Absent is not the same as off. Before the indicator has been collected at all (an
-  // older airlock on PATH, or a degraded privacy section), the honest answer is
+  // older security-manager on PATH, or a degraded privacy section), the honest answer is
   // "unknown", not an accusation that the dot has stopped watching.
   readonly property bool indKnown: ind.watching !== undefined
 

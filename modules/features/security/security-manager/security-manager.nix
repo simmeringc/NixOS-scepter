@@ -1,16 +1,15 @@
 # Security Manager (endpoint security plan Part 4): the confinement half of the security
 # suite, and the future home of the whole thing.
 #
-# NAMING, AND WHY THIS DIRECTORY EXISTS BESIDE airlock/. Airlock is being renamed to
-# security-manager, joining the manager family (nixos-manager, disk-manager,
-# device-manager, file-manager) whose shape it already copies: a CLI, a Quickshell app,
-# a Noctalia plugin. The rename is a 93-file mechanical refactor touching a live update
-# pipeline plus its state under /var/lib and a plugin id recorded in Noctalia's own
-# settings, and it was deferred on 2026-08-23 because 85 files were dirty in this working
-# tree from a parallel session, twelve of them inside the rename set. Rather than stall
-# the new work behind it, the confinement code is born under the final name here and
-# airlock/ merges INTO this directory when the tree is quiet. Two directories under
-# security/ is the temporary state, not the design.
+# NAMING. This was Airlock until 2026-08-23, renamed to join the manager family
+# (nixos-manager, disk-manager, device-manager, file-manager) whose shape it already
+# copied: a CLI, a Quickshell app, a Noctalia plugin. The merge landed the same day this
+# confinement module did: update-pipeline.nix/.sh (the former airlock.nix/.sh), suite.sh,
+# main.sh, ingest-scan.nix, app/ and plugin/ all live here now. What deliberately kept
+# the old name: the `airlock` CLI alias (muscle memory and recorded procedures), the
+# dated records under subsystems/ (history is not renamed), and the existing ingest data
+# under /var/lib/airlock/ingest (new runs land in /var/lib/security-manager/ingest; the
+# 2026-08-23 sweep SUMMARY points at the old path and stays true).
 #
 # WHAT THIS SHIPS TODAY. `security-surface`, a read-only report of the machine's security
 # surface: the kernel controls that are actually on, which high-value files any process
@@ -37,7 +36,7 @@
       # The declared confinement registry, rendered to /etc so the reporter reads Nix's
       # truth rather than re-deriving it. Empty today; the per-application door (S4) adds
       # entries here, and coverage in the report moves off zero on its own as it does.
-      # Same shape of contract as airlock's /etc/airlock/config.json.
+      # Same shape of contract as security-manager's /etc/security-manager/config.json.
       surfaceConfig = pkgs.writeText "security-surface.json" (
         builtins.toJSON {
           jewels = cfg.jewels;

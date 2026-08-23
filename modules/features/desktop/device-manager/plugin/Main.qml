@@ -3,7 +3,7 @@
 // grading; this is a face) and exposes it to the bar capsule (BarWidget.qml), which
 // shows one icon, the situation as a hover tooltip, and opens the app on click.
 //
-// No click panel, same reasoning as Airlock's plugin: the app is where actions live,
+// No click panel, same reasoning as Security Manager's plugin: the app is where actions live,
 // and a second half-featured surface in front of it is one surface too many.
 import QtQuick
 import Quickshell.Io

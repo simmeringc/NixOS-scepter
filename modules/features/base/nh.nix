@@ -34,8 +34,8 @@
         clean.enable = false;
       };
 
-      # nvd on the interactive PATH. Airlock vendors it into its own update pipeline
-      # (security/airlock/airlock.nix) and shells.nix puts it in the devShell, but neither
+      # nvd on the interactive PATH. Security Manager vendors it into its own update pipeline
+      # (security/security-manager/security-manager.nix) and shells.nix puts it in the devShell, but neither
       # makes it callable from a normal terminal, so it looked installed and was not.
       #   nvd diff /nix/var/nix/profiles/system-{336,337}-link
       environment.systemPackages = [ pkgs.nvd ];

@@ -32,7 +32,7 @@
 #
 # Overlay-with-patch, the same shape as srgb-clamp/ and noctalia-lane-rename/. The patches
 # are written against niri 26.04 and noctalia-shell 4.7.7; a nixpkgs bump that breaks
-# either fails the build loudly, which is what the Airlock pipeline is for. The noctalia
+# either fails the build loudly, which is what the Security Manager pipeline is for. The noctalia
 # one stacks with noctalia-lane-rename's patch to the same file and lands with a line
 # offset; see its header. Rollback: set this option false and rebuild for stock niri and
 # stock noctalia-shell. Both .nix and both .patch files must be git-added or the flake

@@ -72,22 +72,22 @@
         my.security.udisksMounts.noexec = true;
 
         # Update security, Part 2 (subsystems/security/plans/2026-08-08_os-update-security-plan.md):
-        # Airlock, the update pipeline. Weekly user timer pulls a candidate branch
+        # Security Manager, the update pipeline. Weekly user timer pulls a candidate branch
         # (build-not-switch), scans and triages it; apply is always a deliberate
-        # `airlock apply` after the per-input quarantine (7d trusted / 30d unknown).
-        # Also enables fwupd as the separate firmware door (airlock firmware-apply).
-        my.security.airlock.enable = true;
+        # `security-manager apply` after the per-input quarantine (7d trusted / 30d unknown).
+        # Also enables fwupd as the separate firmware door (security-manager firmware-apply).
+        my.security.manager.updates.enable = true;
 
         # Auto-updating is paused while the system is being set up (2026-08-23): the
-        # weekly pull timer stays unarmed; `airlock pull` remains hand-run until then.
-        my.security.airlock.autoPull = false;
+        # weekly pull timer stays unarmed; `security-manager pull` remains hand-run until then.
+        my.security.manager.updates.autoPull = false;
 
         # Ingest security, Part 3 (subsystems/security/plans/2026-08-11_ingest-security-plan.md):
-        # the scanner toolchain and its sandbox (phases I0 + I2). The `airlock ingest`
+        # the scanner toolchain and its sandbox (phases I0 + I2). The `security-manager ingest`
         # pipeline itself (I1) is not built yet, so these are hand-callable building
         # blocks. canaryPaths is deliberately empty: a wrong entry hides a real leak,
         # so it stays unset until the planted-token paths are actually known.
-        my.security.airlock.ingest.enable = true;
+        my.security.manager.ingest.enable = true;
 
         # Corpus policy for the migration batch. The rule this encodes: scan CODE, never
         # personal content. Everything that can execute or carry a credential stays in
@@ -101,14 +101,14 @@
         # cannot reach them at all. This is the enforced half of the policy: skipPaths
         # below is a regex a scanner may or may not honour, these are simply not there.
         # Anything that is a directory rather than a pattern belongs here.
-        my.security.airlock.ingest.skipTrees = [
+        my.security.manager.ingest.skipTrees = [
           "documents" # personal records
           "writing" # Scrivener manuscripts
           "notes/archive" # Evernote imports and backups, all pre-2025
           "business/client/01_archived" # ~23.6k extensionless mail files
         ];
 
-        my.security.airlock.ingest.skipPaths = [
+        my.security.manager.ingest.skipPaths = [
           # Authored and received content, by format.
           "(?i)\\.(md|markdown|txt|org)$"
           "(?i)\\.(pdf|docx?|xlsx?m?|pptx?|rtf|odt|pages|numbers)$"
@@ -177,10 +177,10 @@
         # feeds the window.
         #
         # It OVERRIDES that plan's own rejection of "a separate application beside
-        # Airlock". The plan argued this was a section, not a program, and it was right
+        # Security Manager". The plan argued this was a section, not a program, and it was right
         # about the surface it had in mind. The surface that got built is every disk in the
         # machine plus the restore path, which is a concern of its own and sits beside a
-        # file manager rather than inside a security suite. Airlock keeps the security
+        # file manager rather than inside a security suite. Security Manager keeps the security
         # posture and still shows its backup rows; the overlap is known and is the cheaper
         # half of the trade. Reasoning at the head of the module.
         my.storage.diskManager.enable = true;
@@ -205,8 +205,8 @@
 
         # NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window
-        # and on the CLI. It is the counterpart to Airlock and not an extension of it:
-        # Airlock owns change that has not happened yet, this owns state that already
+        # and on the CLI. It is the counterpart to Security Manager and not an extension of it:
+        # Security Manager owns change that has not happened yet, this owns state that already
         # exists. Nothing here can update anything, on purpose.
         #
         # It exists because 333 generations had accumulated with no way to look at them,

@@ -8,7 +8,7 @@
 //
 // What the icon DOES report is whether the app is open. The Workspace Layout window is
 // its own quickshell process with no taskbar presence, so at rest the capsule sits at
-// the dimmed weight airlock uses for idle and comes up to full weight while the window
+// the dimmed weight security-manager uses for idle and comes up to full weight while the window
 // exists. That is the "which of these background QML apps is actually running" answer,
 // and it is the same treatment the nixos-manager capsule gets.
 //

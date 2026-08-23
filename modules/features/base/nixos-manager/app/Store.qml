@@ -3,9 +3,9 @@
 // `nixos-manager <cmd> --json` and every action spawns the same command a terminal user
 // would type, with every gate enforced by the CLI in the terminal it opens.
 //
-// Refresh model, and why it is boring compared to Airlock's: nothing on any of these pages
+// Refresh model, and why it is boring compared to Security Manager's: nothing on any of these pages
 // can change without the user having caused it. A generation appears when you switch, the
-// store shrinks when you prune, an input moves when Airlock applies a candidate. So there
+// store shrinks when you prune, an input moves when Security Manager applies a candidate. So there
 // is no event-driven tier and no fast tier, just a 60s poll and an explicit refresh. The
 // expensive collector is opt-in.
 //
@@ -274,7 +274,7 @@ Singleton {
       if (inputs.length === 0)
         return "off";
       // Informational only. This app does not update anything, so a stale input is a
-      // fact to notice and carry to Airlock, never a failure of this tool.
+      // fact to notice and carry to Security Manager, never a failure of this tool.
       var oldest = Math.max.apply(null, inputs.map(i => i.age_days || 0));
       return oldest > 60 ? "warn" : "ok";
     }

@@ -149,7 +149,7 @@
           # Minimal laurel config (0.7.x schema): read stdin, write rotated JSONL. Kept
           # small on purpose, fewer keys is fewer runtime-config failure modes.
           # read-users grants the operator account a read ACL on the logs laurel
-          # creates, so Airlock's audit surface (`airlock events`) works
+          # creates, so Security Manager's audit surface (`security-manager events`) works
           # without sudo. Within the accepted posture: on this box user ~= root
           # (passwordless rebuild, on the record in the endpoint plan), so this leaks
           # nothing that was actually protected.

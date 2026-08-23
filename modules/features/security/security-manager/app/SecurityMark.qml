@@ -1,4 +1,4 @@
-// The Airlock mark: a shield with a sealed latch across it.
+// The Security Manager mark: a shield with a sealed latch across it.
 //
 // The first attempt was a literal pressure hatch, a ring with bolts and an inner
 // wheel. Concentric circles at 22 pixels do not read as a hatch; they read as a

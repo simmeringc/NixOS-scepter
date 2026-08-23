@@ -301,7 +301,7 @@
             # skipped.
             After = [
               "noctalia-shell.service"
-              "noctalia-airlock.service"
+              "noctalia-security-manager.service"
               "noctalia-backup-status.service"
             ];
             Requires = [ "noctalia-shell.service" ];

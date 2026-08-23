@@ -1,6 +1,6 @@
 # The QML apps group: every custom QML app and plugin widget in one draggable run.
 #
-# The seven widgets this repo builds itself — Airlock, Disk Manager, Display Manager,
+# The seven widgets this repo builds itself — Security Manager, Disk Manager, Display Manager,
 # NixOS Manager, Workspace Layout, backup status, colorpicker — sit as one contiguous
 # run in the bar's right cluster, the way the tray groups Steam and Bitwarden: these
 # are real programs running in the background, and the group is the one place a hand
@@ -67,7 +67,7 @@
       # Group membership, and the fallback order when the state file is absent or
       # does not name a member. Left to right.
       groupIds = [
-        "plugin:sc-airlock"
+        "plugin:sc-security-manager"
         "plugin:sc-disk-manager"
         "plugin:sc-device-manager"
         "plugin:sc-nixos-manager"
@@ -211,7 +211,7 @@
                   config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/noctalia-apps-group/plugin/GroupCapsule.qml";
               })
               [
-                "sc-airlock"
+                "sc-security-manager"
                 "sc-disk-manager"
                 "sc-device-manager"
                 "sc-nixos-manager"
@@ -231,7 +231,7 @@
             After = [
               "noctalia-shell.service"
               "noctalia-bar-order.service"
-              "noctalia-airlock.service"
+              "noctalia-security-manager.service"
               "noctalia-disk-manager.service"
               "noctalia-device-manager.service"
               "noctalia-nixos-manager.service"
