@@ -6114,14 +6114,32 @@ Item {
 
       required property ShellScreen modelData
 
-      // Drag-reorder state, per strip: which pill is being carried and which slot
-      // the pointer is over. Reordering lives HERE (and on the bar pills), not on
-      // the overview lane labels, by request.
+      // Drag state, shared by every row on this screen: dragFrom is the carried
+      // thing (>= 0 a workspace pill of dragSetKey's row, -2 a lost-shelf group,
+      // -4 a recovery entry), dragTarget the slot under the pointer within
+      // dragTargetKey's row (-3 = that row's + pill). Workspace-pill reorder stays
+      // within its own row; the shelf and recovery drags aim at any row.
       property int dragFrom: -1
+      property string dragSetKey: ""
       property int dragTarget: -1
+      property string dragTargetKey: ""
+
+      // One row per online set, primary first. A set still waiting on its first
+      // anchor renders no row.
+      readonly property var onlineRows: root.deskRows.filter(r => r.online && r.pills.length > 0)
+
+      // Cross-row hit test for the shelf and recovery drags: which row is under a
+      // point, and which slot within it.
+      function dropSlotAt(item, x, y) {
+        const pt = item.mapToItem(rowsCol, x, y);
+        const rowItem = rowsCol.childAt(Math.max(1, Math.min(pt.x, rowsCol.width - 1)), Math.max(1, Math.min(pt.y, rowsCol.height - 1)));
+        if (rowItem && rowItem.rowKey !== undefined)
+          return rowItem.slotAt(item, x, y);
+        return null;
+      }
 
       screen: modelData
-      visible: CompositorService.overviewActive && root.desktops.length > 0
+      visible: CompositorService.overviewActive && (onlineRows.length > 0 || root.lostGroups.length > 0 || root.recoveryGroups.length > 0)
       color: "transparent"
 
       anchors.top: true
@@ -6147,38 +6165,82 @@ Item {
         id: stripStack
         spacing: Style.marginS
 
-        Rectangle {
-          id: capsule
-          implicitWidth: pillRow.implicitWidth + Style.margin2M
-          implicitHeight: pillRow.implicitHeight + Style.margin2S
-          radius: Style.radiusL
-          // Unpainted, like the bar's own slab (by request 2026-08-23): the pills
-          // carry the tone language, the row needs no box of its own.
-          color: "transparent"
-          // No outline, by request (2026-08-19): the pills inside carry the tone
-          // language; a ring around the row read as one more box.
-          border.width: 0
+        Column {
+          id: rowsCol
+          spacing: Style.marginS
 
-          Row {
-            id: pillRow
-            anchors.centerIn: parent
-            spacing: Style.marginS
+          Repeater {
+            model: stripWindow.onlineRows
 
-            Repeater {
-              model: root.desktops
+            delegate: Row {
+              id: rowBlock
 
-              delegate: Rectangle {
-                id: pill
+              required property var modelData
+              required property int index
 
-                required property var modelData
-                required property int index
+              readonly property string rowKey: modelData.key
+              spacing: Style.marginS
 
-                readonly property bool isActive: index === root.activeIndex
-                readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editLabel === modelData.label
-                readonly property bool hovered: pillMouse.containsMouse
-                // The slot the pointer is carrying this strip's drag over, when a drag
-                // is on and it is not this pill's own slot.
-                readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTarget === index && stripWindow.dragFrom !== index
+              // Which slot of THIS row a stack-level drag is over: a pill index, -3
+              // for the + pill, edge-clamped like the in-row drag.
+              function slotAt(item, x, y) {
+                const pr = item.mapToItem(pillRow, x, y);
+                const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
+                var slot = -1;
+                if (under && under.index !== undefined)
+                  slot = under.index;
+                else if (under === plusPill)
+                  slot = -3;
+                else
+                  slot = pr.x <= 0 ? 0 : rowBlock.modelData.pills.length - 1;
+                return {
+                  "key": rowBlock.rowKey,
+                  "slot": slot
+                };
+              }
+
+              // Device title, in the shelf label's own voice — and only when a second
+              // row exists, so a single-display overview stays pixel-identical to the
+              // one-set era.
+              NText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: stripWindow.onlineRows.length >= 2
+                text: rowBlock.modelData.title
+                color: Color.mOnSurfaceVariant
+              }
+
+              Rectangle {
+                id: capsule
+                implicitWidth: pillRow.implicitWidth + Style.margin2M
+                implicitHeight: pillRow.implicitHeight + Style.margin2S
+                radius: Style.radiusL
+                // Unpainted, like the bar's own slab (by request 2026-08-23): the pills
+                // carry the tone language, the row needs no box of its own.
+                color: "transparent"
+                // No outline, by request (2026-08-19): the pills inside carry the tone
+                // language; a ring around the row read as one more box.
+                border.width: 0
+
+                Row {
+                  id: pillRow
+                  anchors.centerIn: parent
+                  spacing: Style.marginS
+
+                  Repeater {
+                    model: rowBlock.modelData.pills
+
+                    delegate: Rectangle {
+                      id: pill
+
+                      required property var modelData
+                      required property int index
+
+                      readonly property bool isActive: index === rowBlock.modelData.activeIndex
+                      readonly property bool editing: root.editOpen && root.editSource === "strip" && root.editSetKey === rowBlock.rowKey && root.editLabel === modelData.label
+                      readonly property bool hovered: pillMouse.containsMouse
+                      // The slot the pointer is carrying a drag over, when the drag aims
+                      // at this row and it is not the carried pill's own slot.
+                      readonly property bool dropTarget: stripWindow.dragFrom !== -1 && stripWindow.dragTargetKey === rowBlock.rowKey && stripWindow.dragTarget === index && !(stripWindow.dragFrom === index && stripWindow.dragSetKey === rowBlock.rowKey)
 
                 // The workspace unit, same as BarWidget.qml's pill: capsule height, label
                 // plus marginM either side, never sized off its own text (which comes
@@ -6213,7 +6275,7 @@ Item {
                   anchors.verticalCenter: parent.verticalCenter
                   anchors.horizontalCenter: parent.horizontalCenter
                   visible: !pill.editing
-                  text: root.displayLabel(pill.modelData)
+                  text: root.displayLabelFor(root.deskSet(rowBlock.rowKey), pill.modelData)
                   color: pill.isActive ? Color.mOnPrimary : (pill.hovered ? Color.mOnHover : Color.mOnSurface)
                 }
 
@@ -6321,11 +6383,15 @@ Item {
                     if (!pillMouse.dragging && Math.abs(mouse.x - pillMouse.pressX) > 10) {
                       pillMouse.dragging = true;
                       stripWindow.dragFrom = pill.index;
+                      stripWindow.dragSetKey = rowBlock.rowKey;
+                      stripWindow.dragTargetKey = rowBlock.rowKey;
                     }
                     if (pillMouse.dragging) {
+                      // Reorder stays WITHIN this row: cross-row workspace moves are
+                      // the manager's, not a strip gesture.
                       const pr = pillMouse.mapToItem(pillRow, mouse.x, mouse.y);
                       const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
-                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : root.desktops.length - 1);
+                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : rowBlock.modelData.pills.length - 1);
                     }
                   }
 
@@ -6334,12 +6400,15 @@ Item {
                       return;
                     const from = stripWindow.dragFrom;
                     const to = stripWindow.dragTarget;
+                    const key = stripWindow.dragSetKey;
                     stripWindow.dragFrom = -1;
                     stripWindow.dragTarget = -1;
+                    stripWindow.dragSetKey = "";
+                    stripWindow.dragTargetKey = "";
                     pillMouse.dragging = false;
                     pillMouse.dragConsumed = true;
                     if (from >= 0 && to >= 0 && to !== from) {
-                      const verdict = root.moveDesktop(String(from + 1), String(to + 1));
+                      const verdict = root.moveDesktop(root.qualLabel(String(from + 1), key), root.qualLabel(String(to + 1), key));
                       if (verdict !== "ok")
                         ToastService.showNotice("Reorder did not land", verdict + " — try again.");
                     }
@@ -6353,16 +6422,17 @@ Item {
                       return;
                     }
                     if (mouse.button === Qt.RightButton) {
-                      root.startRename(pill.modelData.label, "strip");
+                      root.startRename(pill.modelData.label, "strip", rowBlock.rowKey);
                       return;
                     }
                     if (mouse.button === Qt.MiddleButton) {
-                      root.closeDesktop(pill.modelData.label);
+                      root.closeDesktop(pill.modelData.label, rowBlock.rowKey);
                       return;
                     }
                     // Clicking is a decisive pick (macOS Mission Control style): switch and
-                    // leave the overview. Keybind switches keep the overview as-is instead.
-                    root.switchToIndex(pill.index);
+                    // leave the overview; another row's pill also takes the keyboard to
+                    // that display. Keybind switches keep the overview as-is instead.
+                    root.switchToIndex(pill.index, rowBlock.rowKey);
                     Niri.dispatch(["close-overview"]);
                   }
                 }
@@ -6374,40 +6444,44 @@ Item {
             // workspace like an empty slot. Dimmed and inert while the parking output is
             // still settling (addDesktop is a guarded no-op in soft mode) and at the
             // 10-workspace ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
-            Rectangle {
-              id: plusPill
+                  Rectangle {
+                    id: plusPill
 
-              readonly property bool usable: root.parkArrived && root.desktops.length < 10
+                    readonly property bool usable: root.parkArrived && rowBlock.modelData.pills.length < 10
+                    readonly property bool dropLit: (stripWindow.dragFrom === -2 || stripWindow.dragFrom === -4) && stripWindow.dragTargetKey === rowBlock.rowKey && stripWindow.dragTarget === -3
 
-              // The workspace unit, exactly like the pills beside it. Sizing off its own text
-              // instead is what left it shorter than every pill in the row - the same bug
-              // the workspace pill's own note describes, never carried across to this one.
-              implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
-              implicitHeight: root.desktopUnit(stripWindow.modelData.name)
-              radius: Style.radiusL
-              opacity: usable ? 1.0 : 0.35
-              color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
-              // A shelf drag hovering the + : the drop that makes a NEW workspace out
-              // of the group, the canonical recovery (an existing workspace may sit
-              // near the ten-lane ceiling).
-              border.color: (stripWindow.dragFrom === -2 && stripWindow.dragTarget === -3) ? Color.mPrimary : "transparent"
-              border.width: (stripWindow.dragFrom === -2 && stripWindow.dragTarget === -3) ? 2 : 0
+                    // The workspace unit, exactly like the pills beside it. Sizing off its own text
+                    // instead is what left it shorter than every pill in the row - the same bug
+                    // the workspace pill's own note describes, never carried across to this one.
+                    implicitWidth: Math.max(implicitHeight, plusLabel.implicitWidth + Style.margin2M)
+                    implicitHeight: root.desktopUnit(stripWindow.modelData.name)
+                    radius: Style.radiusL
+                    opacity: usable ? 1.0 : 0.35
+                    color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
+                    // A shelf or recovery drag hovering the + : the drop that makes a NEW
+                    // workspace in this row's set out of the dragged group or entry (an
+                    // existing workspace may sit near the ten-lane ceiling).
+                    border.color: plusPill.dropLit ? Color.mPrimary : "transparent"
+                    border.width: plusPill.dropLit ? 2 : 0
 
-              NText {
-                id: plusLabel
-                anchors.centerIn: parent
-                text: "+"
-                color: plusMouse.containsMouse && plusPill.usable ? Color.mOnHover : Color.mOnSurfaceVariant
-              }
+                    NText {
+                      id: plusLabel
+                      anchors.centerIn: parent
+                      text: "+"
+                      color: plusMouse.containsMouse && plusPill.usable ? Color.mOnHover : Color.mOnSurfaceVariant
+                    }
 
-              MouseArea {
-                id: plusMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: plusPill.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: {
-                  if (plusPill.usable)
-                    root.addDesktop();
+                    MouseArea {
+                      id: plusMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: plusPill.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                      onClicked: {
+                        if (plusPill.usable)
+                          root.addDesktop(rowBlock.rowKey);
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -6500,9 +6574,9 @@ Item {
                       stripWindow.dragFrom = -2;
                     }
                     if (shelfMouse.dragging) {
-                      const pr = shelfMouse.mapToItem(pillRow, mouse.x, mouse.y);
-                      const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
-                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (under === plusPill ? -3 : -1);
+                      const slot = stripWindow.dropSlotAt(shelfMouse, mouse.x, mouse.y);
+                      stripWindow.dragTarget = slot !== null ? slot.slot : -1;
+                      stripWindow.dragTargetKey = slot !== null ? slot.key : "";
                     }
                   }
 
@@ -6510,17 +6584,26 @@ Item {
                     if (!shelfMouse.dragging)
                       return;
                     const to = stripWindow.dragTarget;
+                    const toKey = stripWindow.dragTargetKey;
                     stripWindow.dragFrom = -1;
                     stripWindow.dragTarget = -1;
+                    stripWindow.dragTargetKey = "";
                     shelfMouse.dragging = false;
                     shelfMouse.dragConsumed = true;
+                    const toRow = root.rowOf(toKey);
                     if (to === -3) {
+                      // A new workspace out of the group. The legacy shelf verb mints in
+                      // the primary set only; another row's + points at the primary one.
+                      if (toKey !== "") {
+                        ToastService.showNotice("Drop on the primary row's +", "A lost group becomes a new workspace on the main display; drop on a pill to merge instead.");
+                        return;
+                      }
                       const verdictN = root.recoverGroupToNew(shelfPill.modelData.key);
                       if (verdictN !== "ok")
                         ToastService.showNotice("Recover did not land", verdictN + " — try again.");
-                    } else if (to >= 0 && to < root.desktops.length) {
+                    } else if (toRow !== null && to >= 0 && to < toRow.pills.length) {
                       const refs = shelfPill.modelData.lanes.map(l => l.name !== "" ? l.name : String(l.id));
-                      const verdict = root.recoverLanes(refs, root.desktops[to].label);
+                      const verdict = root.recoverLanes(refs, root.qualLabel(toRow.pills[to].label, toKey));
                       if (verdict !== "ok")
                         ToastService.showNotice("Recover did not land", verdict + " — try again.");
                     }
@@ -6548,6 +6631,171 @@ Item {
             }
           }
         }
+
+        // The recovery area: retired sets of offline displays, one group per device,
+        // each workspace a NAMED pill (the whole point — you recover "3 - Trading",
+        // not "4 lanes"). Click an entry while its device is back to lift it onto
+        // that display; drag it onto any row's pill to merge its lanes there, or
+        // onto a row's + for a new workspace in that set. The group header offers
+        // restore-all once the device is back. Grows downward beneath the rows and
+        // wraps instead of widening past them.
+        Repeater {
+          model: root.recoveryGroups
+
+          delegate: Column {
+            id: recGroup
+
+            required property var modelData
+
+            spacing: Style.marginS
+
+            Row {
+              spacing: Style.marginS
+
+              NText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: recGroup.modelData.device + (recGroup.modelData.present ? " — reconnected" : "")
+                color: Color.mOnSurfaceVariant
+              }
+
+              Rectangle {
+                visible: recGroup.modelData.present
+                implicitWidth: restoreAllLabel.implicitWidth + Style.margin2M
+                implicitHeight: root.workspaceUnit(stripWindow.modelData.name)
+                radius: Style.radiusL
+                color: restoreAllMouse.containsMouse ? Color.mHover : Style.capsuleColor
+                anchors.verticalCenter: parent.verticalCenter
+
+                NText {
+                  id: restoreAllLabel
+                  anchors.centerIn: parent
+                  text: "restore all"
+                  color: restoreAllMouse.containsMouse ? Color.mOnHover : Color.mOnSurface
+                }
+
+                MouseArea {
+                  id: restoreAllMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    const verdictA = root.restoreSet(recGroup.modelData.recKey, recGroup.modelData.fromKey);
+                    if (verdictA !== "ok")
+                      ToastService.showNotice("Restore did not land", verdictA + " — try again.");
+                  }
+                }
+              }
+            }
+
+            Flow {
+              width: Math.max(rowsCol.implicitWidth, 480)
+              spacing: Style.marginS
+
+              Repeater {
+                model: recGroup.modelData.workspaces
+
+                delegate: Rectangle {
+                  id: recPill
+
+                  required property var modelData
+                  required property int index
+
+                  readonly property bool hovered: recMouse.containsMouse
+                  // The composed entry text: an unnamed workspace's default already
+                  // carries its number; a custom name leads with it, pill-style.
+                  readonly property string entryText: (recPill.modelData.name === root.defaultDeskName + " " + recPill.modelData.label ? recPill.modelData.name : recPill.modelData.label + " - " + recPill.modelData.name) + " · " + recPill.modelData.winCount
+
+                  implicitWidth: recLabel.implicitWidth + Style.margin2M
+                  implicitHeight: root.desktopUnit(stripWindow.modelData.name)
+                  radius: Style.radiusL
+                  color: hovered ? Color.mHover : (recGroup.modelData.present ? Style.capsuleColor : root.vacantTone)
+                  border.color: recPill.modelData.urgent ? Color.mPrimary : "transparent"
+                  border.width: recPill.modelData.urgent ? 2 : 0
+                  opacity: recMouse.dragging ? 0.55 : 1
+
+                  NText {
+                    id: recLabel
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: recPill.entryText
+                    color: recPill.hovered ? Color.mOnHover : Color.mOnSurface
+                  }
+
+                  MouseArea {
+                    id: recMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: recMouse.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton
+                    preventStealing: true
+
+                    property real pressX: 0
+                    property real pressY: 0
+                    property bool dragging: false
+                    property bool dragConsumed: false
+
+                    onPressed: mouse => {
+                      recMouse.pressX = mouse.x;
+                      recMouse.pressY = mouse.y;
+                      recMouse.dragging = false;
+                    }
+
+                    onPositionChanged: mouse => {
+                      if (!recMouse.pressed)
+                        return;
+                      if (!recMouse.dragging && (Math.abs(mouse.x - recMouse.pressX) > 10 || Math.abs(mouse.y - recMouse.pressY) > 10)) {
+                        recMouse.dragging = true;
+                        stripWindow.dragFrom = -4;
+                      }
+                      if (recMouse.dragging) {
+                        const slot = stripWindow.dropSlotAt(recMouse, mouse.x, mouse.y);
+                        stripWindow.dragTarget = slot !== null ? slot.slot : -1;
+                        stripWindow.dragTargetKey = slot !== null ? slot.key : "";
+                      }
+                    }
+
+                    onReleased: {
+                      if (!recMouse.dragging)
+                        return;
+                      const to = stripWindow.dragTarget;
+                      const toKey = stripWindow.dragTargetKey;
+                      stripWindow.dragFrom = -1;
+                      stripWindow.dragTarget = -1;
+                      stripWindow.dragTargetKey = "";
+                      recMouse.dragging = false;
+                      recMouse.dragConsumed = true;
+                      const toRow = root.rowOf(toKey);
+                      if (to === -3) {
+                        const verdictW = root.recoverWorkspace(recGroup.modelData.recKey, recPill.modelData.label, toKey === "" ? "primary" : toKey);
+                        if (verdictW !== "ok")
+                          ToastService.showNotice("Recover did not land", verdictW + " — try again.");
+                      } else if (toRow !== null && to >= 0 && to < toRow.pills.length) {
+                        const refs = recPill.modelData.lanes.map(l => l.name);
+                        const verdictM = root.recoverLanes(refs, root.qualLabel(toRow.pills[to].label, toKey));
+                        if (verdictM !== "ok")
+                          ToastService.showNotice("Recover did not land", verdictM + " — try again.");
+                      }
+                    }
+
+                    onClicked: {
+                      if (recMouse.dragConsumed) {
+                        recMouse.dragConsumed = false;
+                        return;
+                      }
+                      if (!recGroup.modelData.present) {
+                        ToastService.showNotice(recGroup.modelData.device + " is not connected", "Drag the pill onto a row to bring this workspace to another display, or reconnect and click again.");
+                        return;
+                      }
+                      const verdictE = root.recoverWorkspace(recGroup.modelData.recKey, recPill.modelData.label, recGroup.modelData.fromKey);
+                      if (verdictE !== "ok")
+                        ToastService.showNotice("Restore did not land", verdictE + " — try again.");
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -6564,8 +6812,16 @@ Item {
 
       required property ShellScreen modelData
 
+      // Only the screen whose set switched shows the toast: a hop on the TV's strip
+      // has no business flashing a pill over the desk monitor.
+      readonly property bool mine: {
+        const r = root.rowOf(root.toastSetKey);
+        const out = r !== null && r.output !== null ? r.output : root.realOutputName;
+        return out === modelData.name;
+      }
+
       screen: modelData
-      visible: toastRect.opacity > 0.001
+      visible: toastRect.opacity > 0.001 && mine
       color: "transparent"
 
       anchors.top: true
@@ -6849,7 +7105,15 @@ Item {
   PanelWindow {
     id: overviewKeys
 
-    screen: root.sessionScreen
+    // An exclusive-grab layer only receives keys on the FOCUSED output (the
+    // rename-capture lesson), and with per-display sets the overview's keyboard is
+    // wherever the user is: follow the focused set's display, sessionScreen as the
+    // unplugged-display fallback. Tab then steps that display's own strip.
+    screen: {
+      const row = root.rowOf(root.focusedSetKey);
+      const scr = row !== null && row.output !== null ? Quickshell.screens.find(s => s.name === row.output) : null;
+      return scr !== undefined && scr !== null ? scr : root.sessionScreen;
+    }
     visible: CompositorService.overviewActive && !root.editOpen
     color: "transparent"
 
