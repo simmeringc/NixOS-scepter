@@ -127,7 +127,8 @@ reproduces the last choice. OSD brightness is panel-resident and never moved.
 Rebuild-day work, in order:
 
 1. ~~**§17.5 green LUTs** in the niri patch (the last content-color lever).~~
-   **Built 2026-08-22, awaiting one measurement session** — results doc §19. Two
+   ~~**Built 2026-08-22, awaiting one measurement session**~~ **Built 2026-08-22, live and
+   measured 2026-08-23 — results doc §21, and it holds.** Below, results doc §19. Two
    corrections came out of building it: it is a deep-shadow neutrality fix, not the gamut
    fix §17.5 advertised (whose 15 % figure assumed a pure 2.2 panel the ramps disprove),
    and it moves the warm layer's white by only d_xy 0.0002, so those multipliers need no
@@ -155,6 +156,15 @@ Once the sensor ships back:
   out and the fix is built, so it *can* be verified on glass — see results doc §19.6 for
   what that session has to measure (a fine low-end gray ramp; the 43-patch run will show
   nothing). This entry becomes true again only once the sensor ships.
+
+  **Amended 2026-08-23:** that session ran, and the escrow's anchors were re-measured with
+  it. The lived white reads **(0.4556, 0.4112)** against the Mac's (0.4557, 0.4108) — the
+  match in §2 survives three days and a transfer-curve change. What did move is luminance:
+  **40.4 cd/m² where the ladder was set to land 41.7**, because white at 32/100 has dropped
+  5 % since 2026-08-20 (results doc §21.5). **Dead-reckoning along the recorded brightness
+  ladder is therefore the one "still possible" below that has decayed** — the ladder's
+  chromaticities hold, its cd/m² no longer do. The green-LUT clause above is now closed by
+  measurement rather than derivation.
 - **Still possible**: reconstructing the exact current state from this document
   (every constant is here); dead-reckoning small adjustments along the recorded
   ladders (brightness by OSD step, warmth by multiplier ratio); a fresh calibration
@@ -165,6 +175,10 @@ If the return date can slip past logout day, one final session (relogin with the
 green LUTs, one 43-patch run, one white check) would close the entire project with
 every change instrument-verified. That is the single highest-value hour left in the
 sensor.
+
+**Spent, 2026-08-23.** It bought more than the plan above: both transfer curves A/B'd on
+one panel state, the 43-patch run, the white check, and the lived state end to end. Every
+change in this project is now instrument-verified.
 
 ## 6. File map
 

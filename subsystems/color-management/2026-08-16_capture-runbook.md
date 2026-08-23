@@ -116,9 +116,15 @@ least unchanging. Curtains shut. No lamp behind you, and nothing reflecting in t
 
 - Night light **off**. It is `wlsunset -t 3100` respawned by Noctalia, so killing the
   process is not enough — turn it off in Noctalia, then confirm with `pgrep -a wlsunset`.
+- **Warm layer released**, which since 2026-08-21 is the one that actually matters:
+  `gamma-hold`, not wlsunset, normally holds the ramps. `device-manager warmth-engine off`,
+  confirmed with `device-manager warmth`. `run-lg-session.py` does this itself now, but it
+  did not until results doc §21.6, and a warm layer left running is invisible in the output.
 - Clamp stays **off** (`my.desktop.niri.srgbClamp.enable = false`, current state). That
   *is* the native-panel measurement condition; no rebuild needed.
-- Record the OSD picture mode and brightness.
+- Record the OSD picture mode and brightness. Measure at the same brightness as the session
+  you intend to compare against — everything through 2026-08-23 is at 32/100 — and re-read
+  the ladder rather than trusting §18's, which had drifted 5% by 2026-08-23.
 
 **MacBook**
 
@@ -279,8 +285,9 @@ the color-managed rendering is exactly that. But it means:
 
 ## 6. The two-arm shadow session (the measured-response LUTs)
 
-The one session the measured-response LUTs still need. What it is for and what it must
-show is results doc §19.6; this is how to run it.
+What the measured-response LUTs needed, run on 2026-08-23. What it is for is results doc
+§19.6, what it found is §21, and this is how to run it again — for a re-fit, or for any
+other change to the two 1-D stages.
 
 **Do not run only the 43-patch set.** Every ColorChecker patch sits above code 52, where
 the two curves agree within 3 %, so that run shows nothing and reads as "the change did
@@ -302,28 +309,46 @@ whole point, and it is the comparison §18.3 could not make across two sessions.
 cd subsystems/color-management/tools
 CCSS=../measurements/2026-08-20/lg-dp3/lg-27up850n-w-i1-pro-2.ccss
 
-echo srgb > ~/.config/niri/srgb-clamp-response      # arm A: the curve that shipped before
-# VT-switch away and back (Ctrl+Alt+F3, Ctrl+Alt+F1) so both 1-D stages re-read the file
+arm () {                                  # $1 = srgb | measured
+  echo "$1" > ~/.config/niri/srgb-clamp-response
+  niri msg output DP-3 off; sleep 3; niri msg output DP-3 on; sleep 3
+  journalctl --user -b 0 -u niri --since -30s |
+    grep -o 'applying mode [A-Za-z]*, response [A-Za-z]*' | tail -1
+}
+
+arm srgb        # arm A: the curve that shipped before — READ the line it prints
 ./run-lg-session.py --sets shadow --ccss "$CCSS"
 
-echo measured > ~/.config/niri/srgb-clamp-response  # arm B: the panel's own curve
-# VT-switch away and back again
+arm measured    # arm B: the panel's own curve
 ./run-lg-session.py --sets shadow --ccss "$CCSS"
 
 ./analyze-shadow.py ../measurements/$(date +%F)/lg-dp3/20-shadow-{srgb,measured}.txt
+rm ~/.config/niri/srgb-clamp-response     # absent and `measured` mean the same thing
 ```
+
+**Switch arms with a modeset, not a VT hop.** An output off/on is what the born-dead-boot
+revive service does and it re-arms scanout (§11.4), which a VT switch does not; it also
+rebuilds the surface, which is what makes both 1-D stages re-read the file. Then *read the
+journal line* before spending a reading — the arm is cheap to confirm and expensive to get
+wrong, and read-back of the blob is not the same evidence.
 
 The output filename carries the curve, read from the compositor's own state file rather
 than from the command line, so the arms cannot overwrite each other and the name cannot
-disagree with what was applied. Delete the file afterwards to return to the default
-(`measured`); an absent file and `measured` mean the same thing.
+disagree with what was applied.
 
 **Reading the result.** `analyze-shadow.py` black-subtracts every chromaticity, and §19.6
 explains why that is not optional: the panel's leak is bluish and the old curve is
 blue-deficient at these codes, so the two partly cancel and *raw* composite chromaticity
-makes the old curve look better than the fix below code 32. Expect the `measured` arm flat
-across the ramp, the `srgb` arm drifting warm below code 48 to Δu'v' ≈ 0.016 at code 8,
-and total Y up ~1 % at the darkest steps only.
+makes the old curve look better than the fix below code 32. The 2026-08-23 run came out
+flat at 0.0007–0.0023 on the `measured` arm against a peak of 0.0120 at code 12 on the
+`srgb` arm, 10 of 11 steps better and none worse.
+
+**Trust the middle of the ramp.** Code 8 sits at the black leak *and* below the lowest
+measured knot at code 26, so it is unpinned twice over and both arms behave oddly there.
+Codes 12–64 are the result, and under the warm layer the leak eats everything below
+code 20.
 
 **Then, cheap while the meter is set up:** the 43-patch run for the record
-(`--sets srgb`), and one warm-layer white check against §19.5's predicted d_xy 0.0002.
+(`--sets srgb`), and the warm-layer checks. `--keep-warm` measures the lived state instead
+of releasing it; a shadow set run that way, both arms, is what §21.3's white check and
+§21.4's level-dependent tint came out of.

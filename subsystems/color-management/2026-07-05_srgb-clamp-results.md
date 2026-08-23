@@ -1,6 +1,17 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: ON, RE-DERIVED FROM MEASUREMENT (2026-08-17). Read §16.**
+> **Status: ON, AND FINISHED ON GLASS (2026-08-23). Read §21.**
+> The measured-response LUTs (§19) went live at the 2026-08-23 reboot and were measured
+> the same afternoon, both transfer curves in one sitting on one panel state. They do what
+> they were built to do: deep-shadow neutrality goes from a 0.0120 Δu'v' warm drift to a
+> flat 0.0007–0.0023, 10 of 11 steps better and none worse, while the 43-patch run is
+> unchanged at mean ΔE00 1.12 — which §19.6 predicted and is the point. The lived white
+> still matches the Mac to 0.0004. **Nothing in this subsystem needs the meter now.** Two
+> optional items are left, both in §21: the warm layer multiplies the *encoded* signal, so
+> its tint drifts ~0.012 Δu'v' off the lived white through the midtones down (§21.4), and
+> the brightness ladder has drifted 5 % since §18 (§21.5).
+>
+> **Status earlier: ON, RE-DERIVED FROM MEASUREMENT (2026-08-17). Read §16.**
 > The clamp is back on with a matrix rebuilt from the measured primaries instead of
 > the EDID ones. It is **35% the strength of what shipped**, and by construction it
 > lands every primary on the sRGB spec, taking the LG's green from **ΔE 15.9 to ~0**.
@@ -1997,3 +2008,157 @@ place that failure surfaces is the most expensive place in this project.**
 Outstanding: **the two-arm shadow session.** That is the only remaining task in this
 subsystem, it needs the meter, and §19.6 says what it must show and why the 43-patch set
 cannot show it.
+
+*(Run the same afternoon. §21 has the result, and a fifth break in the runner chain that
+this pre-flight did not catch.)*
+
+---
+
+## 21. The shadow session, measured (2026-08-23)
+
+§19's LUTs went live at the 14:09 reboot and were measured the same afternoon. **The
+prediction in §19.6 holds.** Both arms ran in one sitting on one panel state, switched
+only by `~/.config/niri/srgb-clamp-response` and a `niri msg output DP-3 off/on` modeset,
+with each switch confirmed in the journal (`applying mode Clamp, response Srgb` /
+`Measured`) before the meter ran. Conditions and raw readings:
+`measurements/2026-08-23/lg-dp3/`.
+
+Everything below is black-subtracted, per §19.6.
+
+### §21.1 The clean arms: the fix does what it was built to do
+
+Δu'v' from the run's own white, warm layer released, brightness 32/100:
+
+| code | `srgb` (shipped before) | `measured` (the fix) | improvement | Y ratio |
+|---|---|---|---|---|
+| 8 | 0.0097 | 0.0071 | +0.0026 | 0.905 |
+| 12 | 0.0120 | 0.0023 | +0.0097 | 0.998 |
+| 16 | 0.0113 | 0.0017 | +0.0097 | 1.004 |
+| 20 | 0.0097 | 0.0015 | +0.0082 | 1.001 |
+| 24 | 0.0083 | 0.0023 | +0.0060 | 1.006 |
+| 28 | 0.0075 | 0.0018 | +0.0057 | 1.003 |
+| 32 | 0.0069 | 0.0017 | +0.0052 | 1.006 |
+| 40 | 0.0034 | 0.0011 | +0.0023 | 1.006 |
+| 48 | 0.0023 | 0.0007 | +0.0017 | 1.000 |
+| 56 | 0.0030 | 0.0019 | +0.0010 | 1.000 |
+| 64 | 0.0038 | 0.0036 | +0.0002 | 1.000 |
+
+**10 of 11 steps improved and none got worse.** The `measured` arm holds 0.0007–0.0023
+across codes 12–56 — flat, which is the whole claim. The `srgb` arm peaks at 0.0120 at
+code 12 rather than the ≈0.016 §19.2 extrapolated, so the effect is real and about 25 %
+smaller than predicted. White drifted 0.13 % between the arms, so the comparison is
+sound.
+
+Luminance behaved as §19.2 said: +0.1 to +0.6 % through the ramp, flat by code 64. The
+predicted ~1 % at the darkest steps did not materialise, and **code 8 is the one place
+the two arms diverge oddly** (Y ratio 0.905). Code 8 is below both honest limits at once:
+it is at the panel's 0.137 cd/m² leak, and it is below the lowest measured knot at code
+26, where the curve is the power-law tail §19.2 flagged as the one extrapolation the data
+does not pin down. Two unpinned things meeting is not a finding. Codes 12–64 are the
+result.
+
+### §21.2 The 43-patch run says nothing, exactly as designed
+
+Mean ΔE00 **1.12**, max **1.77** (CC04 foliage), **0 of 24 over 2.0**, against
+2026-08-20's 1.13 / 1.89 / 0. Green primary d_xy 0.0148 against 0.0152. White in-run
+(0.3167, 0.3332), 6268 K, gamma 2.04–2.25, contrast 699:1.
+
+That is the point of §19.6's warning: run only this set and the session reads as "the
+change did nothing", when what it actually shows is that the change costs nothing where
+the ColorChecker lives. **The ~0.001 green improvement §19 promised is 0.0004 — real,
+and below anything that matters.**
+
+### §21.3 The warm layer is undisturbed, and the lived white still matches
+
+§19.5 predicted the curve swap would move the warm white by d_xy 0.0002 and −0.06 %
+luminance. Measured, same sitting, warm layer re-enabled at R 1.0000 / G 0.7013 /
+B 0.4337:
+
+| curve | Y cd/m² | x | y |
+|---|---|---|---|
+| `srgb` | 52.577 | 0.4557 | 0.4111 |
+| `measured` | 52.576 | 0.4558 | 0.4112 |
+
+**d_xy 0.0001 and 0.0002 % luminance.** No re-fit, as §19.5 said, and now measured rather
+than derived.
+
+And the lived state end to end — warm layer on, brightness 21, `measured` — lands at
+**(0.4556, 0.4112)** against the Mac's lived TT+f.lux white **(0.4557, 0.4108)** recorded
+in `2026-08-21_lived-white-match.md`. Three days and a transfer-curve change later, the
+match is 0.0001 in x and 0.0004 in y.
+
+### §21.4 New: the warm layer's tint is level-dependent
+
+Not caused by this change, not fixed by it, and never measured before because no session
+had put a fine ramp under the warm layer. With `gamma-hold` holding the lived white, the
+gray ramp does **not** hold that white as it darkens — it drifts back toward neutral:
+
+| code | Δu'v' from the lived white | signal ÷ leak |
+|---|---|---|
+| 64 | 0.0086 | 20.6 |
+| 56 | 0.0107 | 15.6 |
+| 48 | 0.0123 | 11.3 |
+| 40 | 0.0124 | 7.7 |
+| 32 | 0.0118 | 4.9 |
+| 24 | 0.0173 | 3.0 |
+| 16 | 0.0249 | 1.7 |
+
+The two warm arms agree to 0.001, so **this is a property of the warm layer and not of
+either transfer curve.** Trust it from code 32 up; below that the signal is under twice
+the panel's black leak.
+
+The mechanism is arithmetic, not speculation. `gamma-hold` multiplies the **encoded**
+signal, so the light that comes out is `P(m·P⁻¹(scale·P(s)))`. Sandwiching a multiply
+between two non-power curves gives a gain that depends on the level; only a pure power
+would make it constant, and §19.1 is the section that established this panel is not one.
+Computing that expression from the shipped knots and the 2026-08-16 native primaries
+predicts G and B running ~7 % and ~13 % hot relative to white in the shadows, i.e.
+Δu'v' 0.0076 at code 64 against the 0.0086 measured. Right sign, right size, and it goes
+to zero at white by construction — which is why every white measurement in this project
+missed it.
+
+**The fix, if it is ever worth making:** apply the multipliers in linear light —
+`GAMMA_LUT(x) = encode(m·decode(x))` instead of `encode(x)·m` — which makes the emitted
+ratio exactly `m·scale` at every level. The compositor now carries the measured response,
+so both directions are already available where the ramp is written; the multipliers would
+need re-fitting once at white. Worth roughly 0.012 Δu'v' in midtones-down under a heavy
+warm cast, against a lived white that is currently matched to 0.0004. **Not obviously
+worth it, and explicitly not started.**
+
+### §21.5 The panel has drifted 5 % in three days
+
+White reads **95.6 cd/m² at 32/100** against **100.9 on 2026-08-20**, same OSD settings,
+same correction, same clean state. White chromaticity moved with it: (0.3167, 0.3332)
+against (0.3155, 0.3308), Δu'v' 0.0011 — 0.0030 from D65 where 08-20 read 0.0019.
+
+The consequence is in the mode coupling: the lived warm state measures **40.4 cd/m²**
+where §19's brightness ladder was set to land 41.7. Three percent, below noticing, and
+not worth a write. It is recorded because **the ladder in §19 (18=69.9, 20=74.4,
+21=77.4, 32=100.9) is no longer exactly true**, and a future session that assumes those
+numbers rather than measuring them will be a few percent out.
+
+### §21.6 A fifth break in the runner chain, found by not trusting it
+
+§20.3 listed four breaks that would each have fired at the meter. Here is the fifth, and
+it is the same shape: `run-lg-session.py` turns off **Noctalia's night light** to clear
+the gamma ramps, but since 2026-08-21 the engine holding them is `gamma-hold`, which the
+script has never heard of. Its "night light off" step succeeds, reports success, and
+leaves the warm layer running — so every clean reading would have characterised the warm
+layer instead of the panel, with nothing in the output saying so.
+
+Released by hand this session. The script now checks and releases it itself, and restores
+it on the way out including on Ctrl-C, the same contract it already had for the night
+light. **Generalising once more: the preflight has to check the thing that is true today,
+not the thing that was true when the script was written.** Both previous rounds of this
+were found by reading the chain rather than by running it.
+
+### §21.7 What is left
+
+Nothing in this subsystem needs the meter. The measured-response LUTs are shipped, live,
+and now verified on glass; white is done and matched; the clamp is at its
+matrix-architecture ceiling and per-surface P3 correctness still waits on Wayland
+`color-management-v1`, which §18's landscape survey put no earlier than ~2027 for niri.
+
+The two open items are both optional and both small: the linear-light warm layer in
+§21.4, and re-measuring the brightness ladder in §21.5. The meter is here for another
+~19 days if either becomes interesting.

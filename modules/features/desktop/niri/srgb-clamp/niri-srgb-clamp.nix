@@ -14,7 +14,10 @@
 # The two 1-D stages carry the PANEL's measured response, not the sRGB curve: the glass
 # does not decode with sRGB's piecewise curve, so re-encoding with it hands the panel
 # values it will not turn into the light the CTM asked for. The cost of getting that wrong
-# is shadow neutrality, not gamut. Derivation and the measured knots: the results doc.
+# is shadow neutrality, not gamut: measured on glass, the sRGB curve drifts the gray ramp
+# up to 0.0120 delta u'v' warm below code 48 where the measured one holds 0.0007-0.0023,
+# while the 43-patch ColorChecker mean is the same either way. Derivation, the measured
+# knots, and that session: the results doc.
 #
 # ~/.config/niri/srgb-clamp-mode selects the mode at runtime, read on every apply (surface
 # build and session resume, so a VT switch re-reads it). Missing file = full clamp. The
