@@ -486,6 +486,11 @@ they see it is a scavenger hunt. Creation lives in the section that lists the no
 displays what it is handed. Refusals stay verbatim — the refusing side wrote the
 reason.
 
+**Button labels name the act, without a trailing ellipsis.** "Save layout", not
+"Save layout…": every consequential act already opens a confirm or a prompt, so the
+ellipsis restated the house rule as punctuation. Page-level actions sit
+right-aligned as a cluster, apart from the title they act on.
+
 ## 13. Packaging
 
 The pattern, from `airlock.nix`:

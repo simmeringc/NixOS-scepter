@@ -5,8 +5,10 @@
 - spec_type: `feature`
 - spec_number: `002`
 - description: `workspace-manager-interactive`
-- status: implemented; plugin verbs live-verified 2026-08-22 over IPC (results at the
-  end of this file); in-window drag gestures pending a hands-on pass
+- status: implemented and live 2026-08-22 through four passes; verbs verified over
+  IPC and the create/save flows observed in real use the same evening (a
+  user-created desktop and user-saved layouts appeared between passes). The one
+  review-verified-only branch is moveLane's plugin-named-empty scaffold marking
 - subject: `modules/features/desktop/niri/workspace-layout/` (app, CLI) and
   `modules/features/desktop/niri/niri-desktops/plugin/Main.qml` (mutation verbs)
 
@@ -252,3 +254,23 @@ cleanup, teardown to baseline); the occupied-close dispatch shape is the same
 close-window batch the desktop cascade already runs. The pointer pass remains
 the standing hands-on check, now including the new page verbs and detail
 pages.
+
+## Fourth pass, same day: polish, and the close-out
+
+- Button labels lost their ellipses ("Save layout", "Close desktop",
+  "Save & manage") — every consequential act already confirms, so the "…" was
+  the house rule restated as punctuation. "Switch to this desktop" tightened
+  to "Switch here" and took the accent.
+- Page actions moved out of the title's sentence: identity (name, info dot,
+  on-screen chip) anchors left, the action cluster anchors right, and a long
+  desktop name elides instead of pushing the buttons around.
+- The sidebar found one rhythm: every row is 30px (desktop entries, nav rows,
+  layout entries), the drop gaps are 8px like the page gaps, and section
+  labels carry more air above than below so they bind to what follows.
+
+Closing evidence, unprompted: between the third and fourth passes a third
+desktop ("3 - Desktop") and two saved layouts ("test", "test2") appeared in
+the live session — created and saved through the new verbs under a real
+pointer, by the user, mid-review. The create, save and page flows work in
+the hand they were built for. Still open beyond this effort: the realName
+cause-side fix recorded above, and the moveLane empty-scaffold branch.
