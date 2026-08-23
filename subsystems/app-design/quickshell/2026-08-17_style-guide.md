@@ -474,6 +474,18 @@ dot marks the session fact. The shown page follows the session's own changes unt
 the user picks a page by hand; it snaps back to following on the next external
 change.
 
+**A subject's page carries its whole verb set.** If the sidebar lists a thing, the
+thing's page must be able to do everything the system can do to it — rename, save,
+close, redeploy — with destructive verbs behind `Modals.confirm` and per-row verbs
+(a workspace's close) on hover. A noun the user can see but not act on from where
+they see it is a scavenger hunt. Creation lives in the section that lists the noun
+(a "+ New …" row), and doubles as a drop target when a drag can seed the new thing.
+
+**Success notices are sentences.** "Moved Email to 2 - Trading", never
+"move workspace: done". The caller composing the action holds the names; the Store
+displays what it is handed. Refusals stay verbatim — the refusing side wrote the
+reason.
+
 ## 13. Packaging
 
 The pattern, from `airlock.nix`:

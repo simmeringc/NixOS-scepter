@@ -209,3 +209,46 @@ sidebar shape, per-desktop pages (Main and Trading, including the off-screen
 chip, Switch button and washed parked strip), follow-active selection, and
 keyboard page-stepping's first press; the pointer pass above still stands as
 the remaining check.
+
+## Third pass, same day: every noun carries its verbs
+
+The gaps the second pass left, closed on request ("I'm not able to close
+workspaces or desktops; I can't drag to make a new desktop; I don't understand
+how to save or deploy a layout"):
+
+- **Close, everywhere the noun appears.** Workspaces get a hover ✕ (new plugin
+  verb `closeWorkspace(name)`: works on any desktop and any output; occupied
+  asks every window once, the emptied plugin-named lane evaporates through the
+  ordinary culls, a user-named lane keeps its name and a second call removes
+  the empty survivor; an already-empty one is removed outright, with the
+  focus step-off when it is the standing lane). Desktop pages get Close
+  desktop… over the existing gesture-grade cascade (asks, auto-switches off
+  the active one, removes when empty), behind a confirm that states the
+  window count.
+- **Create by click or by drop.** The sidebar's "+ New desktop" row creates in
+  the BACKGROUND (new plugin verb `createDesktop(kind, ref)`) — unlike the
+  keybind's addDesktop, the session does not switch, because creating while
+  organizing is not a request to go there. Dropping a window on the row seeds
+  the new desktop with it (anchor seed); dropping a workspace adopts it as
+  the first lane, with the full bookkeeping migration. The window selects the
+  newborn's page once the model shows it (count-guarded, so the first refresh
+  cannot select the old last desktop).
+- **Layouts are first-class pages.** The sidebar's LAYOUTS section lists every
+  saved layout; each opens a detail page — identity, mini-map, meta, host
+  chip — carrying Restore / Preview / Place only / Update from current /
+  Delete, all confirmed. Every desktop page gets Save layout… (captures that
+  desktop, name prefilled from its display name). Save & manage remains the
+  hub with the save box and full cards. Restoring a desktop-scoped layout
+  returns its workspaces to the desktop NUMBER it was saved from — stated on
+  the page rather than papered over.
+- **Notices are sentences** ("Sent firefox to 2 - Trading", "Asked 4 windows
+  on 3 - Storage to close"); the "verb: done" strings are gone. Refusals stay
+  verbatim.
+
+Verbs live-verified over IPC on scratch desktops (create-empty with the
+session staying put, window seed, workspace adoption with laneOrder/
+foreignMembers/lastFocused migration, empty-foreign close with bookkeeping
+cleanup, teardown to baseline); the occupied-close dispatch shape is the same
+close-window batch the desktop cascade already runs. The pointer pass remains
+the standing hands-on check, now including the new page verbs and detail
+pages.
