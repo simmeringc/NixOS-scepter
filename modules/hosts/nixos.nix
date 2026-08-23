@@ -353,6 +353,11 @@
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
 
+        # Session menu: an action this machine cannot perform stays visible but is drawn
+        # greyed and refuses to run, rather than counting down and silently doing nothing.
+        # Hibernate is the one that qualifies here. See desktop/niri/noctalia-session-menu/.
+        my.desktop.niri.sessionMenuUnavailable.enable = true;
+
         # Clipboard history (Mod+Alt+C) pastes on Enter instead of only copying, and the
         # paste chord is chosen from the focused window: Ctrl+Shift+V into a terminal,
         # Ctrl+V into a GTK/Qt field. Without this the stock hardcoded Ctrl+Shift+V pastes
