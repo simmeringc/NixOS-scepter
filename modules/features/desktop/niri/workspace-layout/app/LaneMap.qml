@@ -82,46 +82,106 @@ Rectangle {
     id: laneHover
   }
 
-  // The workspace's close, revealed on hover — the suite's per-row-actions rule.
-  // Occupied: its windows are asked to close and the emptied workspace removes
-  // itself (a user-named one keeps its name; closing it again removes it). Empty:
-  // removed outright.
-  Rectangle {
-    visible: laneHover.hovered && root.laneName !== ""
+  // The workspace's action cluster, revealed on hover — the suite's per-row rule,
+  // and its scaling rule: two inline controls is the ceiling, so the move (a
+  // choice among N desktops) is a menu and only close stays a bare button. The
+  // menu is the discoverable sibling of the grip drag: same verbs, no gesture to
+  // know.
+  Row {
+    visible: laneHover.hovered && root.laneName !== "" && !DragController.active
     anchors.top: parent.top
     anchors.right: parent.right
     anchors.margins: Theme.padS
-    width: 20
-    height: 20
-    radius: Theme.radius - 6
-    color: closeMouse.containsMouse ? Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.22) : Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.9)
-    border.color: closeMouse.containsMouse ? Theme.error : Theme.outline
-    border.width: 1
+    spacing: 4
 
-    Text {
-      anchors.centerIn: parent
-      text: "✕"
-      color: closeMouse.containsMouse ? Theme.error : Theme.subtext
-      font.pointSize: Theme.fontS
+    Rectangle {
+      id: moveBtn
+      width: moveText.implicitWidth + 14
+      height: 20
+      radius: Theme.radius - 6
+      color: moveMouse.containsMouse ? Theme.selection : Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.9)
+      border.color: moveMouse.containsMouse ? Theme.accent : Theme.outline
+      border.width: 1
+
+      Text {
+        id: moveText
+        anchors.centerIn: parent
+        text: "Move to ▾"
+        color: moveMouse.containsMouse ? Theme.text : Theme.subtext
+        font.pointSize: Theme.fontS - 1
+      }
+
+      MouseArea {
+        id: moveMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          var items = [];
+          const disp = root.lane ? String(root.lane.display || "") : "";
+          for (var i = 0; i < Store.desktops.length; i++) {
+            const d = Store.desktops[i];
+            if (String(d.label) === root.desktopLabel)
+              continue;
+            (function (dd) {
+              items.push({
+                           "label": String(dd.display || dd.label),
+                           "hint": dd.active ? "on screen" : "",
+                           "run": function () {
+                             Store.moveLane(root.laneName, dd.label, null, "Moved " + disp + " to " + String(dd.display || dd.label));
+                           }
+                         });
+            })(d);
+          }
+          items.push({
+                       "label": "+ New desktop",
+                       "enabled": Store.desktops.length < 9,
+                       "run": function () {
+                         Store.createDesktop("lane", root.laneName, "New desktop created from " + disp);
+                       }
+                     });
+          const p = moveBtn.mapToItem(null, 0, moveBtn.height + 4);
+          Menus.openAt("Move " + disp + " to", items, p.x, p.y);
+        }
+      }
     }
 
-    MouseArea {
-      id: closeMouse
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: {
-        const disp = root.lane ? String(root.lane.display || "") : "";
-        const n = root.lane && root.lane.count !== undefined ? root.lane.count : 0;
-        Modals.confirm({
-                        title: "Close " + disp + "?",
-                        body: n > 0 ? "Asks its " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt. The emptied workspace removes itself; one you named yourself keeps its name until you close it again." : "The workspace is empty; it is removed now.",
-                        actionLabel: "Close workspace",
-                        danger: n > 0,
-                        run: function () {
-                          Store.closeWorkspaceByName(root.laneName, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " on " + disp + " to close" : "Removed " + disp);
-                        }
-                      });
+    // Close: occupied asks its windows (apps may prompt) and the emptied
+    // workspace removes itself; a user-named one keeps its name until closed
+    // again; an empty one is removed outright.
+    Rectangle {
+      width: 20
+      height: 20
+      radius: Theme.radius - 6
+      color: closeMouse.containsMouse ? Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.22) : Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.9)
+      border.color: closeMouse.containsMouse ? Theme.error : Theme.outline
+      border.width: 1
+
+      Text {
+        anchors.centerIn: parent
+        text: "✕"
+        color: closeMouse.containsMouse ? Theme.error : Theme.subtext
+        font.pointSize: Theme.fontS
+      }
+
+      MouseArea {
+        id: closeMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          const disp = root.lane ? String(root.lane.display || "") : "";
+          const n = root.lane && root.lane.count !== undefined ? root.lane.count : 0;
+          Modals.confirm({
+                          title: "Close " + disp + "?",
+                          body: n > 0 ? "Asks its " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt. The emptied workspace removes itself; one you named yourself keeps its name until you close it again." : "The workspace is empty; it is removed now.",
+                          actionLabel: "Close workspace",
+                          danger: n > 0,
+                          run: function () {
+                            Store.closeWorkspaceByName(root.laneName, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " on " + disp + " to close" : "Removed " + disp);
+                          }
+                        });
+        }
       }
     }
   }

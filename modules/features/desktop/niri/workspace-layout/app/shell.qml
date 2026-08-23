@@ -121,6 +121,15 @@ ShellRoot {
       focus: true
 
       Keys.onPressed: event => {
+        // The menu is the outermost transient: Escape peels it first, and other
+        // keys wait until it is gone, same contract as the modal stack below.
+        if (Menus.open) {
+          if (event.key === Qt.Key_Escape) {
+            Menus.close();
+            event.accepted = true;
+          }
+          return;
+        }
         if (event.key === Qt.Key_Escape) {
           // Peel one modal at a time; only quit once nothing is open, so Escape
           // never closes the window out from under an explanation being read.
@@ -412,10 +421,18 @@ ShellRoot {
       }
     }
 
+    // The one open menu, above the content and below the modal layer: a menu row
+    // that needs a consequence gate opens a confirm on top of itself.
+    MenuLayer {
+      anchors.fill: parent
+      z: 5
+    }
+
     // Above everything, so an explanation opened from any row covers the whole
     // window rather than being clipped inside the panel it was opened from.
     ModalLayer {
       anchors.fill: parent
+      z: 6
     }
 
     // The drag ghost: a small pill following the pointer with the name of what is
