@@ -19,6 +19,9 @@ import math
 
 # Patch order — must match tools/patch-display.html srgbSet().
 GRAY = [0, 26, 51, 77, 102, 128, 153, 179, 204, 230, 255]
+# ... and shadowSet(). The fine ramp over the codes where the clamp's two 1-D stages
+# disagree; bounded below at 8 because the panel's leak equals signal near code 11.
+SHADOW = [8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64]
 COLORCHECKER = [
     (115, 82, 68, "dark skin"), (194, 150, 130, "light skin"),
     (98, 122, 157, "blue sky"), (87, 108, 67, "foliage"),
@@ -41,6 +44,15 @@ def patches():
          (255, 255, 0, "secondary yellow"), (0, 0, 0, "black")]
     p += [(v, v, v, f"gray {i*10}%") for i, v in enumerate(GRAY)]
     p += [(r, g, b, f"CC{i+1:02d} {n}") for i, (r, g, b, n) in enumerate(COLORCHECKER)]
+    return p
+
+
+def shadow_patches():
+    """Patch order of patch-display.html shadowSet(). White brackets the run so the
+    repeat is a drift check across it."""
+    p = [(255, 255, 255, "white 100%"), (0, 0, 0, "black")]
+    p += [(v, v, v, f"shadow {v}") for v in SHADOW]
+    p += [(255, 255, 255, "white 100% (repeat)")]
     return p
 
 D65 = (0.3127, 0.3290)

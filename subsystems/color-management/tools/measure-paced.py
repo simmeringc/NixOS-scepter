@@ -21,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import patches as srgb_patches  # noqa: E402
+from analyze import shadow_patches  # noqa: E402
 from meter import Meter, spotread_argv  # noqa: E402
 
 P3_NAMES = ["P3 white", "P3 red", "P3 green", "P3 blue", "P3 cyan",
@@ -30,7 +31,7 @@ P3_NAMES = ["P3 white", "P3 red", "P3 green", "P3 blue", "P3 cyan",
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--set", default="srgb", choices=["srgb", "p3"])
+    ap.add_argument("--set", default="srgb", choices=["srgb", "p3", "shadow"])
     ap.add_argument("--patches", help="comma-separated indices; default all")
     ap.add_argument("--settle", type=float, default=3.0,
                     help="seconds to wait after you advance, before reading")
@@ -39,7 +40,11 @@ def main():
     ap.add_argument("--avg", default="a")
     args = ap.parse_args()
 
-    names = ([p[3] for p in srgb_patches()] if args.set == "srgb" else P3_NAMES)
+    names = {
+        "srgb": lambda: [p[3] for p in srgb_patches()],
+        "shadow": lambda: [p[3] for p in shadow_patches()],
+        "p3": lambda: P3_NAMES,
+    }[args.set]()
     if args.patches:
         order = [int(v) for v in args.patches.split(",")]
         bad = [i for i in order if not 0 <= i < len(names)]

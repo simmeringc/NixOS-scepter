@@ -31,10 +31,13 @@ far from that is a sign something other than the transfer curve moved.
 """
 
 import math
+import os
 import sys
 from pathlib import Path
 
-SHADOW_STEPS = [8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from analyze import SHADOW as SHADOW_STEPS  # noqa: E402  (one patch-order source)
+
 WHITE, BLACK, FIRST_STEP = 1, 2, 3
 WHITE_REPEAT = FIRST_STEP + len(SHADOW_STEPS)
 

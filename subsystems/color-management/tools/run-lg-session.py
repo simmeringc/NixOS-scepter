@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Full LG capture session: set the stage, run the flight, put it all back.
 
-    run-lg-session.py [--out-dir DIR] [--sets srgb,p3] [--settle 2]
+    run-lg-session.py [--out-dir DIR] [--sets srgb,p3,shadow] [--settle 2]
 
 The LG runs on this machine, so unlike the Mac there is nothing to hold and no
 keypresses to reach: the browser and the meter are both local, the page is served
@@ -61,6 +61,24 @@ def meter_present():
 
 def niri(*args):
     return subprocess.run(["niri", "msg", *args], capture_output=True, text=True)
+
+
+RESPONSE_FILE = os.path.expanduser("~/.config/niri/srgb-clamp-response")
+
+
+def response_now():
+    """Which transfer curve the clamp's two 1-D stages are carrying right now.
+
+    Read rather than passed in, so the filename can never disagree with what the
+    compositor actually applied. Missing file = the measured curve, which is the
+    same default niri itself uses.
+    """
+    try:
+        with open(RESPONSE_FILE) as fh:
+            value = fh.read().strip()
+    except OSError:
+        value = ""
+    return value if value in ("srgb", "measured") else "measured"
 
 
 def clamp_patched():
@@ -260,7 +278,7 @@ def main():
     ap.add_argument("--out-dir", default=None,
                     help="default: ../measurements/<today>/lg-dp3")
     ap.add_argument("--sets", default="srgb",
-                    help="comma list: srgb,p3 (default srgb — see below)")
+                    help="comma list: srgb,p3,shadow (default srgb — see below)")
     ap.add_argument("--settle", type=float, default=2.0)
     ap.add_argument("--port", type=int, default=8753)
     ap.add_argument("-y", dest="dtype", default="l")
@@ -286,8 +304,11 @@ def main():
 
         for name in [s.strip() for s in args.sets.split(",") if s.strip()]:
             page = "patch-display-p3.html" if name == "p3" else "patch-display.html"
-            out = os.path.join(out_dir, "01-p3-patches.txt" if name == "p3"
-                               else "00-srgb-patches.txt")
+            # The shadow arm runs twice per session, once per transfer curve, so its
+            # file is named for the curve in force — never overwrite the other arm.
+            outs = {"p3": "01-p3-patches.txt", "srgb": "00-srgb-patches.txt",
+                    "shadow": f"20-shadow-{response_now()}.txt"}
+            out = os.path.join(out_dir, outs[name])
             url = f"http://127.0.0.1:{args.port}/{page}?drive=1"
 
             say(f"set '{name}' -> {os.path.basename(out)}", "==")

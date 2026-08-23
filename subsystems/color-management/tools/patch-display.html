@@ -232,7 +232,12 @@ if (DRIVE) {
 
   // Tell the driver how long each set is, so the patch count lives in exactly
   // one place (here) and the two halves cannot drift apart.
-  post("/hello", { counts: { srgb: SETS.srgb.length, p3: SETS.p3.length } });
+  // Every set, derived — a set added to SETS above must not also have to be added
+  // here, or the driver rejects it with "page did not report a size".
+  post("/hello", {
+    counts: Object.fromEntries(
+      Object.entries(SETS).map(([name, set]) => [name, set.length])),
+  });
 
   let lastGen = -1;
   setInterval(async () => {
