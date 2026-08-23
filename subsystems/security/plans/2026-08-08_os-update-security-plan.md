@@ -311,7 +311,8 @@ Remaining after landing (live verification, no code): the first real `airlock pu
 end to end (vulnxscan feed downloads, the agent pass, the branch push), the widget
 appearing in the bar after a shell restart, the timer firing on its weekly schedule,
 and, at the first apply, the merge-gate rescan and switch. The vulnxscan
-false-positive whitelist (`subsystems/security/outputs/airlock/whitelist.csv`) starts absent and
+false-positive whitelist (`modules/features/security/airlock/_outputs/whitelist.csv`, relocated
+2026-08-23 when Airlock's outputs were scoped to the feature) starts absent and
 gets created the first time the scanners over-report.
 
 **Verified 2026-08-09:** the weekly timer fired and the first real pull ran end to end,

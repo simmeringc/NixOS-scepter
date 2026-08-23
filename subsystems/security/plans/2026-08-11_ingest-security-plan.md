@@ -364,7 +364,8 @@ nicety, when a stage can run for an hour.
    approved entries to their destination (instant, same filesystem), normalizes NFD
    to NFC with `convmv`, deletes `._*` and `.DS_Store`, reports case collisions rather
    than silently clobbering, keeps exec bits off outside approved code batches, and
-   writes the batch report to `subsystems/security/outputs/airlock/ingest/<batch>.md`, committed and
+   writes the batch report to `modules/features/security/airlock/_outputs/ingest/<batch>.md` (path
+   updated 2026-08-23 with the Airlock output relocation), committed and
    reviewable exactly like an update candidate. Quarantined clusters stay in staging.
 9. **Verify, then delete the source.** Re-hash the promoted tree against the manifest
    and report any mismatch. Only after this passes is the Mac copy safe to delete, and

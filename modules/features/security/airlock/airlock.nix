@@ -150,10 +150,16 @@
         # a host without some sibling module still evaluates).
         environment.etc."airlock/config.json".text = builtins.toJSON {
           inherit (cfg) flakeHost mainBranch;
-          reportDir = "subsystems/security/outputs/airlock";
+          # Repo-relative by requirement, not preference: reports are committed on
+          # updates/<date> branches and addressed as `git show <branch>:<path>`, so they
+          # must live inside the repo. Scoped to this feature directory (2026-08-23)
+          # rather than the subsystems/ record, which holds the humans' investigation
+          # runs; the leading underscore is for import-tree, which skips _-prefixed
+          # paths, so nothing written here can ever enter the module eval.
+          reportDir = "modules/features/security/airlock/_outputs";
           agent = cfg.agent.enable;
           firmware = cfg.firmware.enable; # gates the CLI's fwupd queries (the client binary is always in its closure)
-          whitelist = "subsystems/security/outputs/airlock/whitelist.csv"; # vulnxscan false-positive list, repo-relative
+          whitelist = "modules/features/security/airlock/_outputs/whitelist.csv"; # vulnxscan false-positive list, repo-relative
           quarantine = {
             unknownDays = cfg.quarantine.unknownDays;
             inputs =

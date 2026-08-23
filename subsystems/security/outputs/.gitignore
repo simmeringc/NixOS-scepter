@@ -12,7 +12,3 @@
 
 # The path-free summary of each run.
 !*/SUMMARY.md
-
-# The update pipeline's candidate reviews: nixpkgs derivations, not personal data, and
-# meant to be reviewable in git.
-!airlock/*
