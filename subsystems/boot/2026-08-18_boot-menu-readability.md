@@ -78,7 +78,8 @@ Two proxies for this geometry look authoritative and measure the wrong layer (bo
 fallen for once, §8.3):
 
 - `/sys/class/graphics/fb0` describes NVIDIA's framebuffer within seconds of boot
-  (`virtual_size` says 3840,2160), not the firmware's.
+  (`virtual_size` read 3840,2160 then; 3840,2234 since plug day, §10), not the
+  firmware's.
 - The visible size of kernel text says nothing about the framebuffer either: the tiny
   top-left text is the 1024x768 nvidia console island sitting unscaled on the 4K panel
   (§6).
@@ -197,7 +198,8 @@ open.
 
 ## 7. The procedure at the next reboot
 
-The switch has run (generation 415); what remains needs the console.
+The switch has run (generation 469 carries the §10 revision and the evidence capture);
+what remains needs the console.
 
 1. Confirm the half that needs no reboot, if not already done:
    `sudo cat /boot/loader/loader.conf` shows `console-mode 1`, and
@@ -321,9 +323,8 @@ minimum over the same picked modes, drawn 1:1 top-left so every head can show al
 Picked modes, not full mode lists: had the minimum run over the lists, DP-3's own
 640x480 would have set a 40x15 grid, and the measured 64x24 rules that out. That is
 stock drm_fb_helper behavior. "DP-1's forced mode" and "the smallest head" were the same
-number all along,
-which is why §6 could not tell them apart; the rejected 3456x2234 was the other
-mechanism entirely — nvidia-drm validates every mode against the sink's EDID
+number all along, which is why §6 could not tell them apart; the rejected 3456x2234 was
+the other mechanism entirely — nvidia-drm validates every mode against the sink's EDID
 (`network/sunshine.nix`, the finding that forced the plug's EEPROM reflash rather than
 any software EDID injection). That same finding closes the tempting exit here: DP-1 has
 no sink, so no EDID, so nothing above 1024x768, ever. The floor is hardware.
