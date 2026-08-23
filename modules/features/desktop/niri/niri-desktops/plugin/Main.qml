@@ -77,6 +77,14 @@ Item {
   // exception, walking them as an output page (its map draws on that screen too, and
   // its grab follows the focused output there).
   readonly property string streamOutput: "DP-2"
+  // The session display, pinned by exact name like the two outputs above (the
+  // house rule: exact-name matching, never heuristics, for anything an invisible
+  // or secondary output could fool). readModel used to pick the session strip by
+  // FOLLOWING FOCUS, so a click on the TV made every healing pass treat the TV as
+  // the session strip and mint desk:* plumbing there — the cross-output stray
+  // faucet the reconciler now mops up after. Must match the primary monitor
+  // config.kdl pins at 0,0.
+  readonly property string sessionOutput: "DP-3"
   // The screen holding the user's session, for single-instance surfaces that must
   // sit where the keyboard is: an exclusive-grab layer only receives keys on the
   // focused output, and "first screen that is not the parking output" started
@@ -473,10 +481,21 @@ Item {
                });
     }
     var realName = null;
-    for (var r = 0; r < all.length; r++) {
-      if (all[r].output !== parkOutput && all[r].output !== streamOutput && all[r].isFocused) {
-        realName = all[r].output;
+    // The pinned session display wins whenever it has workspaces at all; the
+    // focus-following and first-real fallbacks only exist for the day it is
+    // unplugged. See the sessionOutput property for what focus-following cost.
+    for (var q = 0; q < all.length; q++) {
+      if (all[q].output === sessionOutput) {
+        realName = sessionOutput;
         break;
+      }
+    }
+    if (realName === null) {
+      for (var r = 0; r < all.length; r++) {
+        if (all[r].output !== parkOutput && all[r].output !== streamOutput && all[r].isFocused) {
+          realName = all[r].output;
+          break;
+        }
       }
     }
     if (realName === null) {
