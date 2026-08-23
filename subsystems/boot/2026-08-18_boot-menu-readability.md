@@ -270,6 +270,10 @@ at 80 columns") has to be an actual measurement, which that one never was.
   the console mode, and the entry count.
 - `modules/features/base/generations.nix` — the label every menu entry displays, and the
   `system.configurationRevision` that maps a generation back to a commit.
+- `modules/features/base/boot-console-evidence.nix` — the per-boot capture of exactly
+  this file's evidence class (console geometry, fbdev journal lines, live sysfs and
+  tty state) into `/var/lib/boot-console`, newest twenty kept, because retention
+  expires the journal before it can be quoted (§3, §10).
 
 Most kernel command line arguments arrive from elsewhere and are not this subsystem's to
 own, though they land on the same line: `security/hardening.nix` (the hardening
@@ -350,3 +354,10 @@ picks the EDID-preferred 4K at session start, and a command-line mode hint does 
 change EDID preference. Judge the change by where the login box sits and by the absence
 of a corner island in any phase; glyph size should read near the menu's throughout.
 Switched as generation 467.
+
+Reconciliation no longer races retention: `boot-console-evidence.nix` (added with this
+revision, generation 469) captures the geometry lines and live sysfs/tty state to
+`/var/lib/boot-console` at every boot, so the verdict — including any "User-defined
+mode not supported" rejection — can be read from the capture whenever. Its first run
+recorded the pre-reboot baseline: the island's `tty1: 24 64` under the old command
+line, and "(no matching lines)" from the journal, the retention gap it exists to close.
