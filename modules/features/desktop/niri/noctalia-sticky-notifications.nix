@@ -19,6 +19,18 @@
 # explicit statement that this notification outranks its sender's opinion of how long it
 # matters, so it has to beat the sender's own -t rather than lose to it.
 #
+# THE SECOND PATCH IS WHAT MAKES "UNTIL DISMISSED" TRUE, and without it the first one is a
+# lie under load. Popups are capped at maxPopups (5); a new card inserts at index 0 and the
+# overflow loop drops index count-1. A sticky card never expires, so it is always the oldest
+# card present, so it was always the one thrown away: five later notifications silently
+# deleted the one notification that was meant to wait. The patched loop walks past sticky
+# cards to find the oldest expiring one, and evicts that instead. When every card is sticky
+# there is nothing it may evict, so the list is allowed to grow past maxPopups. That is the
+# right way to be wrong here: a pile of cards you have to clear is recoverable, a reminder
+# deleted before you saw it is not. Sticky cards therefore need a visible dismiss control,
+# which is why noctalia-notifications.nix pins the default (440px) density rather than
+# compact.
+#
 # Pattern syntax is Noctalia's own, from NotificationRulesService.evaluate(): `/regex/`,
 # `*glob*`, or a plain case-insensitive substring, tested against "appName summary body".
 # Keeping the syntax identical means a pattern worked out in Noctalia's rules editor means
@@ -76,6 +88,15 @@
             noctalia-shell = prev.noctalia-shell.overrideAttrs (old: {
               postPatch = (old.postPatch or "") + ''
                 substituteInPlace Services/System/NotificationService.qml \
+                  --replace-fail 'const last = popupModel.get(popupModel.count - 1);' ${lib.escapeShellArg ''
+                    // Evict the oldest card that is ALLOWED to leave; never a sticky one.
+                    let overflowIdx = popupModel.count - 1;
+                                         while (overflowIdx >= 0 && popupState[popupModel.get(overflowIdx).id]?.metadata?.duration === -1)
+                                           overflowIdx--;
+                                         if (overflowIdx < 0)
+                                           break;
+                                         const last = popupModel.get(overflowIdx);''} \
+                  --replace-fail 'popupModel.remove(popupModel.count - 1);' 'popupModel.remove(overflowIdx);' \
                   --replace-fail 'function calculateDuration(data) {' ${lib.escapeShellArg ''
                     readonly property var stickyPatterns: ${builtins.toJSON cfg.patterns}
 

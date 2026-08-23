@@ -760,3 +760,28 @@ window-rule {
     open-focused false
     default-floating-position x=9 y=9 relative-to="top-right"
 }
+
+// Thunderbird's calendar reminder window. It is a dialog carrying one row per due alarm,
+// and it declares width=600 height=300 in calendar-alarm-dialog.xhtml, but a TILED Wayland
+// window does not get to choose: niri hands it the column, which on DP-3 is 1256x1384.
+// Thunderbird then persists that size (xulstore.json, keyed by the dialog's chrome URL) and
+// the next one opens the same. The result reads as a rendering bug -- one alarm row at the
+// top of a near-empty full-height window -- and it is not one. Deleting the persisted size
+// does not help, because the size was never Thunderbird's to pick.
+//
+// Floating it hands the choice back. The declared 600x300 then applies, so the window is
+// the size of its content, and an alarm firing mid-task stops shoving the whole column
+// layout sideways.
+//
+// The TITLE is the match rather than the app-id, for the same reason as the PiP rule above:
+// every Thunderbird window is app-id "thunderbird", while this one is the only one titled
+// from calendar-alarm-dialog-title. That string is localized, so a UI language change is
+// what breaks this rule, and the symptom is the old full-column window coming back.
+//
+// open-focused stays at its default (true), unlike the two rules above: those fire
+// unprompted and stealing focus would eat keystrokes, whereas this window IS the
+// interruption and Enter landing on Dismiss is the point.
+window-rule {
+    match app-id="^thunderbird$" title="^Calendar Reminders$"
+    open-floating true
+}

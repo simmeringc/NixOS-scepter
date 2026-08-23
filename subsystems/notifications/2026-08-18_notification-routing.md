@@ -4,10 +4,13 @@ _Snapshot: 2026-08-22. Status: **CONVERGED AND SHIPPED, partially verified.** Ev
 user-facing event on this desktop goes through the Noctalia notification area — the
 freedesktop daemon — and nothing user-facing rides a toast except the desktop-switch name
 pill. The funnel now has two lifetimes rather than one: expiring, and stays-until-dismissed
-for patterns the repo names. What is still owed is listed under Open. Subject:
-`desktop/niri/niri-screencapture.nix`, `desktop/niri/niri-desktops/` (plugin `Main.qml` +
-`niri-desktops.nix`), `desktop/niri/niri-colorpicker/`,
-`desktop/niri/noctalia-sticky-notifications.nix`._
+for patterns the repo names. Calendar reminders are the first customer of the second
+lifetime and reach the funnel through `calendar.notifications.times`, not through
+Thunderbird's alarms, which cannot leave their own dialog. What is still owed is listed
+under Open. Subject: `desktop/niri/niri-screencapture.nix`, `desktop/niri/niri-desktops/`
+(plugin `Main.qml` + `niri-desktops.nix`), `desktop/niri/niri-colorpicker/`,
+`desktop/niri/noctalia-sticky-notifications.nix`,
+`desktop/niri/noctalia-notifications.nix`, `comms/thunderbird.nix`._
 
 ## The rule
 
@@ -21,13 +24,17 @@ operations.**
 
 ## The popup's shape
 
-The card runs Noctalia's compact density (`noctalia-notifications.nix` pins it beside
-respectExpireTimeout): 320 logical px wide instead of 440, one row of 24px icon plus a
-one-line summary, body elided at two lines. Compact has no X button and no action
-buttons, which costs nothing here — right-click and swipe dismiss the card either way,
-and every sender in this repo is `notify-send`/`gio::Notification` with no actions
-attached. A future notification that wants a clickable action is the one thing that
-would force this back to default density.
+The card runs Noctalia's **default** density (`noctalia-notifications.nix` pins it beside
+respectExpireTimeout): the full 440 logical px card with icon, summary, body, X button and
+action buttons.
+
+It ran compact (320px, one row, body elided at two lines, no X button and no action
+buttons) until the sticky tier landed, and compact was right for as long as it lasted:
+right-click and swipe dismissed the card either way, and every sender in this repo is
+`notify-send`/`gio::Notification` with no actions attached, so nothing lost a reachable
+control. That note said a notification wanting a clickable control was the one thing that
+would force the density back. A card that never leaves on its own is that case, and a
+calendar reminder you are meant to read wants its body rather than a two-line elision.
 
 ## The daemon, verified
 
@@ -84,10 +91,21 @@ own (`/regex/`, `*glob*`, plain case-insensitive substring), so a pattern worked
 rules editor means the same thing here; the module header records why the glob branch is
 reimplemented rather than copied.
 
-Dismissal is unchanged and matters more here than anywhere else, because a sticky card is
-the one card that will not leave on its own: right-click, or swipe. Compact density has no
-X button (see *The popup's shape*), and a sticky notification is the case that would force
-that trade-off to be revisited.
+**A second patch in the same module is what makes "until dismissed" true**, and the tier is
+a lie under load without it. Popups are capped at `maxPopups` (5), a new card inserts at
+index 0, and the overflow loop drops index `count-1`. A sticky card never expires, so it is
+always the oldest card present, so it was always the one evicted: five later notifications
+silently deleted the one notification that was meant to wait, which is precisely the
+away-from-desk case the tier exists for. The patched loop walks past sticky cards and evicts
+the oldest EXPIRING one instead. When every card is sticky it evicts nothing and the list
+grows past `maxPopups`. That is the deliberate direction to be wrong in: a pile of cards you
+must clear is recoverable, a reminder deleted before you saw it is not.
+
+Dismissal therefore matters more here than anywhere else, and it is why *The popup's shape*
+now pins the default 440px density instead of compact. A card that never leaves on its own
+is the one card whose X button has to be visible rather than a swipe gesture you have to
+know about. Compact's own note called this case as the thing that would force the density
+back, and it did.
 
 ## Thunderbird calendar alarms do not reach the funnel
 
@@ -99,21 +117,42 @@ one. `CalAlarmMonitor.onAlarm()` handles a DISPLAY alarm by opening
 so no rule, filter or duration in Noctalia can see it. Turning `calendar.alarms.show` off
 does not redirect the alarm, it deletes it.
 
-A separate path does reach the daemon: `CalAlarmService` fires `onNotification` on a
-schedule read from `calendar.notifications.times` (global pref, or a per-calendar
-`notifications.times` override), and `CalAlarmMonitor.onNotification()` sends it through
-`nsIAlertsService`, which on this machine lands in Noctalia like any other alert. It is
-unset, so it fires for nothing. Setting it is what would make the Thunderbird entry in
-`stickyNotifications.patterns` match anything. It also does not set `requireInteraction`,
-which is exactly why the sticky tier is a receiver-side dial rather than a sender-side one.
+A separate path does reach the daemon, and it is the one this machine uses.
+`CalAlarmService` fires `onNotification` on a schedule read from
+`calendar.notifications.times` (global pref, or a per-calendar `notifications.times`
+override), and `CalAlarmMonitor.onNotification()` sends it through `nsIAlertsService`, which
+on Linux is the freedesktop daemon. `comms/thunderbird.nix` sets it to `-PT15M`, so every
+event in every subscribed calendar notifies fifteen minutes before it starts, the
+`"Thunderbird"` entry in `stickyNotifications.patterns` matches, and the card waits.
+
+Two consequences of taking this path, both deliberate. It fires for EVERY event rather than
+only ones carrying an alarm, so the coverage is blanket instead of per-event; a calendar
+that should not interrupt (a holiday feed) wants a per-calendar
+`calendar.registry.<id>.notifications.times` of `""` rather than a change to the global. And
+it does not set `requireInteraction`, which is exactly why the sticky tier is a
+receiver-side dial rather than a sender-side one.
 
 The dialog itself is not the funnel's business, with one exception recorded here because it
-reads as a rendering bug: Thunderbird persists that window's geometry in the profile
-(`xulstore.json`, key `chrome://calendar/content/calendar-alarm-dialog.xhtml`), and a
-persisted size overrides the `width="600" height="300"` the XHTML declares. Stuck at
-1256x1384 it drew one alarm row at the top of a near-empty full-height window. Deleting the
-key restores the declared size. Thunderbird rewrites the file on exit, so the edit only
-sticks with Thunderbird closed.
+reads as a rendering bug and is not one. It drew one alarm row at the top of a near-empty
+full-height window, 1256x1384, and Thunderbird had that size persisted in the profile
+(`xulstore.json`, keyed by the dialog's chrome URL). **The persisted size was the symptom,
+not the cause, and deleting it fixes nothing.** 1256x1384 is niri's ordinary tiled window
+size on DP-3: 21 of the 22 windows open while this was diagnosed were exactly that, a
+Thunderbird window among them. The dialog opens TILED, so its `width="600" height="300"`
+never applies (a tiled Wayland window does not choose its size), niri hands it the column,
+and Thunderbird dutifully records what it was given. Delete the key and the next alarm
+records it again.
+
+The fix is a niri `window-rule` matching `app-id="^thunderbird$"` and
+`title="^Calendar Reminders$"` with `open-floating true` (`config.kdl`, beside the PiP and
+Steam-toast rules). Floating hands the size choice back to the declared 600x300. The title
+match is the localized `calendar-alarm-dialog-title` string, so changing Thunderbird's UI
+language is what breaks the rule, and the symptom is the full-column window returning.
+
+**The general lesson, which is not about Thunderbird:** on a tiling compositor, an app's
+remembered window geometry is a record of what the compositor last gave it. Reading it as
+the app's own preference inverts cause and effect, and every "fix" aimed at the app is
+inert.
 
 ## Every step announces itself (capture flows)
 
@@ -136,13 +175,16 @@ map in `niri-screencapture.nix`'s header.
   noctalia-shell restart since the edit" is the first question when a plugin
   notification is missing. The desktops plugin now logs every quit arm and every
   no-active-desktop bail for exactly this diagnosis.
-- **Sticky tier built, not yet seen fire.** The patch is in the running shell (the QML
-  loads clean, `stickyPatterns` reads `["Thunderbird"]`) and no notification has matched
-  it yet, because the only listed sender cannot reach the daemon. `notify-send -a
-  Thunderbird test` is the one-command check.
-- **`calendar.notifications.times` is the open decision**, and it is the whole reason the
-  Thunderbird pattern currently matches nothing. Setting it makes calendar reminders
-  arrive as real notifications and the sticky tier makes them wait. Not set here yet.
+- **Sticky tier built and wired, not yet seen fire.** Both patches are in the running
+  shell (the QML loads clean, `stickyPatterns` reads `["Thunderbird"]`, the overflow loop
+  carries `overflowIdx`), the density is `default`, and `calendar.notifications.times` is
+  `-PT15M`. What has not happened is a real reminder arriving and waiting.
+  `notify-send -a Thunderbird test` is the one-command check for the tier; the calendar
+  path additionally needs a Thunderbird restart to read the pref, and then an event
+  within fifteen minutes.
+- **The floating alarm-dialog rule is unverified**, for the same reason: it needs an alarm
+  to fire. If the window still takes a column, the title match is the thing to check first
+  (`niri msg --json windows`), because that string is localized.
 - Later additions to this system land here first: the rule ("notification area, never a
   toast, expiry = interaction window") is the contract new features inherit. The tier
   above widens the second clause rather than breaking it: expiry still equals the

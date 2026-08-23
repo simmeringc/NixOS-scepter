@@ -8,11 +8,17 @@
 #   (normal = 8s) and makes every timed prompt lie about its window -- found live when
 #   the quit prompt outlived the gate by 5.5s. Notifications that pass no -t are
 #   unaffected: the daemon's per-urgency defaults still apply to them.
-# - density = "compact". Narrows the card 440 -> 320 logical px and collapses it to one
-#   row: 24px icon, one-line summary, body elided at 2 lines. The trade-off is that
-#   compact drops the X button and the action buttons. Dismissal survives (right-click
-#   and swipe are on the card itself, not the full-size layout), and no notification
-#   this repo sends carries actions, so nothing here loses a reachable control.
+# - density = "default". The full 440 logical px card with its icon, summary, body, X
+#   button and action buttons, rather than the 320px one-row compact card this used to
+#   pin. Compact was the right call while every notification expired on its own: it
+#   dropped the X button and the action buttons, and neither was reachable-control loss
+#   when right-click and swipe still dismissed the card and nothing this repo sent
+#   carried actions. The sticky tier changed that
+#   (desktop/niri/noctalia-sticky-notifications.nix). A card that will NEVER leave on its
+#   own is the one card whose dismiss control has to be visible rather than a gesture you
+#   have to know about, and a calendar reminder you are meant to read wants the body, not
+#   a two-line elision. Compact's own header note called this exact case as the thing
+#   that would force the density back.
 # - monitors = [ the desk output ]. Noctalia's default is the empty list, which it reads
 #   as "every screen": Notification.qml runs a Variants over the unfiltered screen list, so
 #   one notification drew four cards on this host -- the desk display, the parked DP-1, the
@@ -57,7 +63,7 @@
             if [ -f "$settings" ]; then
               if jq -e --arg primary "$primary" '
                     (.notifications.respectExpireTimeout == true)
-                    and (.notifications.density == "compact")
+                    and (.notifications.density == "default")
                     and (.notifications.monitors == [ $primary ])
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
@@ -65,7 +71,7 @@
               tmp="$(mktemp "$settings.XXXXXX")"
               if jq --arg primary "$primary" '
                     .notifications.respectExpireTimeout = true
-                    | .notifications.density = "compact"
+                    | .notifications.density = "default"
                     | .notifications.monitors = [ $primary ]
                   ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
