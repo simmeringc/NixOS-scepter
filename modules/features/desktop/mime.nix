@@ -71,6 +71,20 @@
 # rather than Filelight. Same landmine as before, new winner. Filelight is still reachable from
 # its own launcher; it just no longer answers for "open this folder".
 #
+# web specifically: Chrome is the default browser. Firefox and Chrome both claim http, https,
+# text/html and the xhtml family, so with nothing pinned the winner is alphabetical order among
+# whichever claimants are installed, which is how "firefox" won by default. The x-extension-*
+# spellings are listed because Firefox registers them and a saved page resolves to those rather
+# than to text/html. x-scheme-handler/chrome goes to Chrome as its own internal scheme, even
+# though Firefox is the one that registers the association.
+#
+# This group is the weakest pin in the file, and deliberately so. Browsers write the *user* file
+# every time you click "make default", and the header's search order gives that file priority, so
+# ~/.config/mimeapps.list is what actually answers day to day. What this block does is set where a
+# fresh account, or one whose user file has been cleared, lands: on Chrome rather than on
+# alphabetical luck. Changing it here does not change a machine whose user file already names a
+# browser; that takes `xdg-settings set default-web-browser`.
+#
 # Gated on the graphical role; reads it via config.my.roles (NixOS class, like dolphin.nix).
 # See modules/features/profiles/profiles.nix.
 {
@@ -87,6 +101,19 @@
       # playback block below is the only part not chosen line by line.
       handPinned = pkgs.writeText "mimeapps-hand-pinned" ''
         inode/directory=org.kde.dolphin.desktop
+
+        x-scheme-handler/http=google-chrome.desktop
+        x-scheme-handler/https=google-chrome.desktop
+        x-scheme-handler/about=google-chrome.desktop
+        x-scheme-handler/unknown=google-chrome.desktop
+        x-scheme-handler/chrome=google-chrome.desktop
+        text/html=google-chrome.desktop
+        application/xhtml+xml=google-chrome.desktop
+        application/x-extension-htm=google-chrome.desktop
+        application/x-extension-html=google-chrome.desktop
+        application/x-extension-shtml=google-chrome.desktop
+        application/x-extension-xhtml=google-chrome.desktop
+        application/x-extension-xht=google-chrome.desktop
 
         application/pdf=org.gnome.Papers.desktop
         image/vnd.djvu=org.gnome.Papers.desktop

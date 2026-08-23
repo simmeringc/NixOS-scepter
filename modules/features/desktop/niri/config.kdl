@@ -199,9 +199,10 @@ binds {
     // were.
     Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "--gtk-single-instance=false"; }
 
-    // Web browser: firefox by name, not xdg-open (which needs a URL and cannot open a
-    // blank window). google-chrome-stable is also installed, so the choice is deliberate.
-    Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "firefox"; }
+    // Web browser: google-chrome-stable by name, not xdg-open (which needs a URL and cannot
+    // open a blank window). Firefox is also installed, so the choice is deliberate: Chrome is
+    // the default browser, pinned for the web MIME types in desktop/mime.nix.
+    Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "google-chrome-stable"; }
 
     // GUI file manager (workspace/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }
