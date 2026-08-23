@@ -126,12 +126,22 @@ on Linux is the freedesktop daemon. `comms/thunderbird.nix` sets it to `-PT15M`,
 event in every subscribed calendar notifies fifteen minutes before it starts, the
 `"Thunderbird"` entry in `stickyNotifications.patterns` matches, and the card waits.
 
-Two consequences of taking this path, both deliberate. It fires for EVERY event rather than
-only ones carrying an alarm, so the coverage is blanket instead of per-event; a calendar
-that should not interrupt (a holiday feed) wants a per-calendar
-`calendar.registry.<id>.notifications.times` of `""` rather than a change to the global. And
-it does not set `requireInteraction`, which is exactly why the sticky tier is a
-receiver-side dial rather than a sender-side one.
+Two consequences of taking this path, both deliberate. It fires for EVERY event in EVERY
+subscribed calendar rather than only ones carrying an alarm, so the coverage is blanket
+instead of per-event and does not vary by provider: the Fastmail, Google and iCloud
+calendars are all just CalDAV here and all inherit the one global. And it does not set
+`requireInteraction`, which is exactly why the sticky tier is a receiver-side dial rather
+than a sender-side one.
+
+**Silencing ONE calendar is a trap, and an empty override is the trap.** The lookup is
+`item.calendar.getProperty("notifications.times") || this.gNotificationsTimes`, so a
+per-calendar value of `""` is falsy and falls straight through to the global. Clearing the
+Notifications field in a calendar's Properties dialog stores exactly that `""`, which means
+the UI has no way to express "off": clearing the field asks for the global, not for silence.
+A value that is non-empty but parses to no timeouts is what actually silences a calendar,
+because `calculateNotificationTimeouts` trims each comma-separated entry and skips the empty
+ones. A single space does it. Live example on this profile: `Internal Events` carries `""`
+and notifies on the global schedule regardless.
 
 The dialog itself is not the funnel's business, with one exception recorded here because it
 reads as a rendering bug and is not one. It drew one alarm row at the top of a near-empty
