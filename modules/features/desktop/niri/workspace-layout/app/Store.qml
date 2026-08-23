@@ -43,6 +43,26 @@ Singleton {
 
   readonly property var desktops: (model && model.desktops) ? model.desktops : []
   readonly property var loose: (model && model.loose) ? model.loose : []
+  // Per-display workspace sets, primary first, and the recovery area — the model's
+  // multi-display dimension (wslayout.sh MODEL_JQ). `desktops` above stays the
+  // primary set, which is also sets[0].desktops.
+  readonly property var sets: (model && model.sets) ? model.sets : []
+  readonly property var recovery: (model && model.recovery) ? model.recovery : []
+  readonly property string focusedSet: (model && model.focusedSet) ? String(model.focusedSet) : ""
+
+  function setOf(key) {
+    for (var i = 0; i < sets.length; i++) {
+      if (String(sets[i].key) === String(key))
+        return sets[i];
+    }
+    return null;
+  }
+
+  // The qualified positional form the plugin's verbs read: "2" primary, "2@DP-2"
+  // another display's set.
+  function qualPos(position, setKey) {
+    return String(position) + (setKey !== undefined && setKey !== null && String(setKey) !== "" ? "@" + String(setKey) : "");
+  }
   readonly property var stats: (model && model.stats) ? model.stats : ({
       desktops: 0,
       lanes: 0,
@@ -293,23 +313,35 @@ Singleton {
   // ---- the mutation surface the map uses ----
   // Callers pass the success sentence; they are the ones holding the names.
 
-  function moveDesktop(from, to) {
-    verb(["desktop", "move", String(from), String(to)], "reorder workspaces", "Workspaces reordered — position " + from + " is now position " + to);
+  function moveDesktop(from, to, setKey) {
+    var a = ["desktop", "move", String(from), String(to)];
+    if (setKey !== undefined && setKey !== null && String(setKey) !== "")
+      a = a.concat(["--display", String(setKey)]);
+    verb(a, "reorder workspaces", "Workspaces reordered — position " + from + " is now position " + to);
   }
 
-  function reorderLanes(desktop, names) {
-    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder lanes", "Lanes reordered");
+  function reorderLanes(desktop, names, setKey) {
+    var a = ["lane", "order"];
+    if (setKey !== undefined && setKey !== null && String(setKey) !== "")
+      a = a.concat(["--display", String(setKey)]);
+    a = a.concat([String(desktop)]).concat(names.map(n => String(n)));
+    verb(a, "reorder lanes", "Lanes reordered");
   }
 
-  function moveLane(name, desktop, position, doneMsg) {
+  function moveLane(name, desktop, position, doneMsg, setKey) {
     var a = ["lane", "move", String(name), String(desktop)];
     if (position !== undefined && position !== null && position > 0)
       a = a.concat(["--position", String(position)]);
+    if (setKey !== undefined && setKey !== null && String(setKey) !== "")
+      a = a.concat(["--display", String(setKey)]);
     verb(a, "move lane", doneMsg || "Lane moved");
   }
 
-  function sendWindow(id, desktop, doneMsg) {
-    verb(["window", "send", String(id), String(desktop)], "move window", doneMsg || "Window sent");
+  function sendWindow(id, desktop, doneMsg, setKey) {
+    var a = ["window", "send", String(id), String(desktop)];
+    if (setKey !== undefined && setKey !== null && String(setKey) !== "")
+      a = a.concat(["--display", String(setKey)]);
+    verb(a, "move window", doneMsg || "Window sent");
   }
 
   function newLaneFor(id, doneMsg) {
@@ -321,9 +353,31 @@ Singleton {
   // were at dispatch — selecting on the first refresh would pick the old last one.
   property int selectNewestOver: -1
 
-  function createDesktop(kind, ref, doneMsg) {
-    selectNewestOver = desktops.length;
-    verb(["desktop", "new"].concat(kind === "window" ? ["--for-window", String(ref)] : (kind === "lane" ? ["--with-workspace", String(ref)] : [])), "new workspace", doneMsg || "Workspace created");
+  function createDesktop(kind, ref, doneMsg, setKey) {
+    const secondary = setKey !== undefined && setKey !== null && String(setKey) !== "";
+    // Newborn-page selection is keyed to the primary count; a secondary create
+    // refreshes into its own section without hijacking the shown page.
+    selectNewestOver = secondary ? -1 : desktops.length;
+    var a = ["desktop", "new"].concat(kind === "window" ? ["--for-window", String(ref)] : (kind === "lane" ? ["--with-workspace", String(ref)] : []));
+    if (secondary)
+      a = a.concat(["--display", String(setKey)]);
+    verb(a, "new workspace", doneMsg || "Workspace created");
+  }
+
+  // ---- the recovery area (retired sets of offline displays) ----
+
+  function recoverRestoreAll(recKey, toOutput, doneMsg) {
+    var a = ["recover", "restore", String(recKey)];
+    if (toOutput !== undefined && toOutput !== null && String(toOutput) !== "")
+      a = a.concat(["--to", String(toOutput)]);
+    verb(a, "restore workspaces", doneMsg || "Workspaces restored");
+  }
+
+  function recoverWorkspace(recKey, label, toDisplay, doneMsg) {
+    var a = ["recover", "workspace", String(recKey), String(label)];
+    if (toDisplay !== undefined && toDisplay !== null && String(toDisplay) !== "")
+      a = a.concat(["--to", String(toDisplay)]);
+    verb(a, "recover workspace", doneMsg || "Workspace recovered");
   }
 
   function closeWorkspaceByName(name, doneMsg) {
@@ -333,8 +387,8 @@ Singleton {
   // The desktop-close cascade is gesture-grade plugin machinery (asks windows to
   // close, switches off the active one, removes when empty) and answers nothing;
   // the live map is the progress display.
-  function closeDesktop(position, doneMsg) {
-    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "closeDesktop", String(position)]);
+  function closeDesktop(position, doneMsg, setKey) {
+    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "closeDesktop", qualPos(position, setKey)]);
     notice = doneMsg || "Asked the workspace's windows to close";
     settleRefresh.restart();
   }
@@ -437,8 +491,8 @@ Singleton {
 
   // Switching workspaces is the plugin's own verb (void, keybind-shaped); detached
   // fire-and-forget plus a settle refresh.
-  function switchToDesktop(position) {
-    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "switchTo", String(position)]);
+  function switchToDesktop(position, setKey) {
+    Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "switchTo", qualPos(position, setKey)]);
     settleRefresh.restart();
   }
 
@@ -453,10 +507,10 @@ Singleton {
     onExited: root.refresh()
   }
 
-  function renameDesktop(position, name) {
+  function renameDesktop(position, name, setKey) {
     if (position === null || position === undefined)
       return;
-    renamer.command = ["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "renameDesktop", String(position), encodeURIComponent(String(name))];
+    renamer.command = ["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "renameDesktop", qualPos(position, setKey), encodeURIComponent(String(name))];
     renamer.running = true;
   }
 

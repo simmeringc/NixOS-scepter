@@ -26,6 +26,8 @@ Rectangle {
   // Which workspace this strip renders under ("" for the loose section — loose lanes
   // drag nowhere because there is no workspace bookkeeping to move).
   property string desktopLabel: ""
+  // Which display's set the owning workspace belongs to ("" = primary).
+  property string setKey: ""
   // Height of the strip itself; the header sits above it. Set by the page from the
   // space actually available.
   property int stripHeight: 150
@@ -119,29 +121,44 @@ Rectangle {
         onClicked: {
           var items = [];
           const disp = root.lane ? String(root.lane.display || "") : "";
-          for (var i = 0; i < Store.desktops.length; i++) {
-            const d = Store.desktops[i];
-            if (String(d.label) === root.desktopLabel)
-              continue;
-            (function (dd) {
-              // Ten lanes per workspace; a full one is listed but says so and
-              // does not pretend to accept an eleventh.
-              const full = (dd.lanes || []).length >= 10;
-              items.push({
-                           "label": String(dd.display || dd.label),
-                           "hint": full ? "full" : (dd.active ? "on screen" : ""),
-                           "enabled": !full,
-                           "run": function () {
-                             Store.moveLane(root.laneName, dd.label, null, "Moved " + disp + " to " + String(dd.display || dd.label));
-                           }
-                         });
-            })(d);
+          // Every online set's workspaces are targets; the device qualifies the
+          // entry only once a second display exists (the D5 rule).
+          const sets = Store.sets.length > 0 ? Store.sets : [{
+              "key": "",
+              "device": "",
+              "desktops": Store.desktops
+            }];
+          const multi = sets.length > 1;
+          for (var s = 0; s < sets.length; s++) {
+            const sk = String(sets[s].key || "");
+            const sdev = String(sets[s].device || sets[s].output || "");
+            const dl = sets[s].desktops || [];
+            for (var i = 0; i < dl.length; i++) {
+              const d = dl[i];
+              if (String(d.label) === root.desktopLabel && sk === root.setKey)
+                continue;
+              (function (dd, ddKey, ddDev) {
+                // Ten lanes per workspace; a full one is listed but says so and
+                // does not pretend to accept an eleventh.
+                const full = (dd.lanes || []).length >= 10;
+                const target = String(dd.display || dd.label) + (multi && ddKey !== "" ? " on " + ddDev : "");
+                items.push({
+                             "label": target,
+                             "hint": full ? "full" : (dd.active ? "on screen" : ""),
+                             "enabled": !full,
+                             "run": function () {
+                               Store.moveLane(root.laneName, dd.label, null, "Moved " + disp + " to " + target, ddKey);
+                             }
+                           });
+              })(d, sk, sdev);
+            }
           }
+          const ownSet = Store.setOf(root.setKey);
           items.push({
                        "label": "+ New workspace",
-                       "enabled": Store.desktops.length < 10,
+                       "enabled": (ownSet !== null ? (ownSet.desktops || []).length : Store.desktops.length) < 10,
                        "run": function () {
-                         Store.createDesktop("lane", root.laneName, "New workspace created from " + disp);
+                         Store.createDesktop("lane", root.laneName, "New workspace created from " + disp, root.setKey);
                        }
                      });
           const p = moveBtn.mapToItem(null, 0, moveBtn.height + 4);
@@ -207,7 +224,8 @@ Rectangle {
         enabled_: root.laneName !== "" && !Store.busy
         payload: ({
                     "name": root.laneName,
-                    "desktop": root.desktopLabel
+                    "desktop": root.desktopLabel,
+                    "set": root.setKey
                   })
         dragLabel: root.lane ? String(root.lane.display || "") : ""
         anchors.verticalCenter: parent.verticalCenter

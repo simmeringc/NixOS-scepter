@@ -8,6 +8,10 @@ import qs
 Item {
   id: root
   property int gapIndex: 1
+  // Which display's strip this gap reorders ("" = primary); a grip carried from
+  // another set's section is refused — cross-display workspace moves are the
+  // recovery/merge verbs' business, not a sidebar reorder.
+  property string setKey: ""
   height: 8
 
   Rectangle {
@@ -29,6 +33,10 @@ Item {
       const p = DragController.payload;
       if (!p || p.position === undefined || p.position < 1)
         return;
+      if (String(p.set || "") !== root.setKey) {
+        Store.lastError = "reorder workspaces — a workspace stays on its own display; use the recovery area or lane moves to cross displays";
+        return;
+      }
       const from = p.position;
       var to;
       if (from < root.gapIndex)
@@ -37,7 +45,7 @@ Item {
         to = root.gapIndex;
       if (to === from)
         return;
-      Store.moveDesktop(from, to);
+      Store.moveDesktop(from, to, root.setKey);
     }
   }
 }

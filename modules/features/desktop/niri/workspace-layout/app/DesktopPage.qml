@@ -13,13 +13,19 @@ Item {
   id: root
 
   // Which workspace this page shows, read straight off the nav key so the one
-  // loaded page follows sidebar selection without a Loader round trip.
-  readonly property string desktopLabel: Nav.current.indexOf("desktop:") === 0 ? Nav.current.slice(8) : ""
+  // loaded page follows sidebar selection without a Loader round trip. The key
+  // carries the plugin's own qualified form: "desktop:2" primary,
+  // "desktop:2@DP-2" another display's set.
+  readonly property string navRef: Nav.current.indexOf("desktop:") === 0 ? Nav.current.slice(8) : ""
+  readonly property string desktopLabel: navRef.indexOf("@") === -1 ? navRef : navRef.slice(0, navRef.indexOf("@"))
+  readonly property string setKey: navRef.indexOf("@") === -1 ? "" : navRef.slice(navRef.indexOf("@") + 1)
 
   readonly property var desk: {
-    for (var i = 0; i < Store.desktops.length; i++) {
-      if (String(Store.desktops[i].label) === desktopLabel)
-        return Store.desktops[i];
+    const st = Store.setOf(setKey);
+    const dl = st !== null ? (st.desktops || []) : Store.desktops;
+    for (var i = 0; i < dl.length; i++) {
+      if (String(dl[i].label) === desktopLabel)
+        return dl[i];
     }
     return null;
   }
@@ -87,7 +93,7 @@ Item {
                                                value: root.desk ? String(root.desk.name || "") : "",
                                                placeholder: "Workspace",
                                                run: function (name) {
-                                                 Store.renameDesktop(root.position, name);
+                                                 Store.renameDesktop(root.position, name, root.setKey);
                                                }
                                              })
             }
@@ -127,10 +133,13 @@ Item {
             label: "Switch here"
             accent: true
             enabled_: !Store.busy && root.position > 0
-            onClicked: Store.switchToDesktop(root.position)
+            onClicked: Store.switchToDesktop(root.position, root.setKey)
           }
 
           AButton {
+            // Layout capture is primary-set scoped for now; a secondary set's
+            // shape is recoverable through the recovery area instead.
+            visible: root.setKey === ""
             label: "Save layout"
             enabled_: !Store.busy
             onClicked: {
@@ -168,7 +177,7 @@ Item {
                               actionLabel: "Close workspace",
                               danger: true,
                               run: function () {
-                                Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the workspace removes itself when empty" : "Workspace removed");
+                                Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the workspace removes itself when empty" : "Workspace removed", root.setKey);
                               }
                             });
             }
@@ -202,6 +211,7 @@ Item {
           LaneGap {
             gapIndex: laneWrap.index + 1
             deskLabel: root.desktopLabel
+            deskSetKey: root.setKey
             laneList: root.lanes
             width: col.width
           }
@@ -209,6 +219,7 @@ Item {
           LaneMap {
             lane: laneWrap.modelData
             desktopLabel: root.desktopLabel
+            setKey: root.setKey
             width: col.width
             showColumnHelp: laneWrap.index === 0
             showLaneHelp: laneWrap.index === 0
@@ -220,6 +231,7 @@ Item {
       LaneGap {
         gapIndex: root.lanes.length + 1
         deskLabel: root.desktopLabel
+        deskSetKey: root.setKey
         laneList: root.lanes
         width: col.width
       }
@@ -298,9 +310,9 @@ Item {
           onDropped: {
             const p = DragController.payload;
             if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-              Store.sendWindow(p.id, root.desktopLabel, "Sent " + (p.app || "the window") + " to this workspace");
-            else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.desktopLabel)
-              Store.moveLane(p.name, root.desktopLabel, null, "Moved the lane here");
+              Store.sendWindow(p.id, root.desktopLabel, "Sent " + (p.app || "the window") + " to this workspace", root.setKey);
+            else if (DragController.kind === "lane" && p && p.name && !(String(p.desktop) === root.desktopLabel && String(p.set || "") === root.setKey))
+              Store.moveLane(p.name, root.desktopLabel, null, "Moved the lane here", root.setKey);
           }
         }
       }
@@ -315,6 +327,7 @@ Item {
     id: gap
     property int gapIndex: 1
     property string deskLabel: ""
+    property string deskSetKey: ""
     property var laneList: []
     height: 8
 
@@ -337,7 +350,7 @@ Item {
         const p = DragController.payload;
         if (!p || !p.name)
           return;
-        if (String(p.desktop) === gap.deskLabel) {
+        if (String(p.desktop) === gap.deskLabel && String(p.set || "") === gap.deskSetKey) {
           // Reorder: current display order with the dragged lane re-seated
           // at the gap. Indices are recomputed after removal, the standard
           // list-reorder arithmetic; a drop into its own slot is a no-op.
@@ -358,9 +371,9 @@ Item {
           if (names[at] === String(p.name))
             return;
           names.splice(at, 0, String(p.name));
-          Store.reorderLanes(gap.deskLabel, names);
+          Store.reorderLanes(gap.deskLabel, names, gap.deskSetKey);
         } else {
-          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex, "Lane moved here");
+          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex, "Lane moved here", gap.deskSetKey);
         }
       }
     }

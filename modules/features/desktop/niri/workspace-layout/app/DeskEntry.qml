@@ -9,9 +9,12 @@ Rectangle {
   id: root
 
   property var desk: ({})
+  // Which display's set this entry belongs to ("" = primary); page keys and verbs
+  // qualify with it.
+  property string setKey: ""
 
   readonly property string label: desk && desk.label ? String(desk.label) : ""
-  readonly property string pageKey: "desktop:" + label
+  readonly property string pageKey: "desktop:" + label + (setKey !== "" ? "@" + setKey : "")
   readonly property bool selected: Nav.current === pageKey
   readonly property bool isActive: desk && desk.active === true
   readonly property int laneCount: desk && desk.lanes ? desk.lanes.length : 0
@@ -49,7 +52,8 @@ Rectangle {
       enabled_: root.position > 0 && !Store.busy
       payload: ({
                   "position": root.position,
-                  "label": root.label
+                  "label": root.label,
+                  "set": root.setKey
                 })
       dragLabel: root.desk ? String(root.desk.display || "") : ""
       anchors.verticalCenter: parent.verticalCenter
@@ -117,11 +121,12 @@ Rectangle {
 
     onDropped: {
       const p = DragController.payload;
-      const disp = root.desk ? String(root.desk.display || root.label) : root.label;
+      // The D5 qualification rule: name the device when the target is not primary.
+      const disp = (root.desk ? String(root.desk.display || root.label) : root.label) + (root.setKey !== "" ? " on " + root.setKey : "");
       if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-        Store.sendWindow(p.id, root.label, "Sent " + (p.app || "the window") + " to " + disp);
-      else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.label)
-        Store.moveLane(p.name, root.label, null, "Moved the lane to " + disp);
+        Store.sendWindow(p.id, root.label, "Sent " + (p.app || "the window") + " to " + disp, root.setKey);
+      else if (DragController.kind === "lane" && p && p.name && !(String(p.desktop) === root.label && String(p.set || "") === root.setKey))
+        Store.moveLane(p.name, root.label, null, "Moved the lane to " + disp, root.setKey);
     }
   }
 }

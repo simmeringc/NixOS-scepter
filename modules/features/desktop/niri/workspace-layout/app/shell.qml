@@ -37,10 +37,23 @@ ShellRoot {
     // The page roster, in sidebar order: the workspaces section (entries, then the
     // loose page while any exist), then the layouts section (the save-and-manage
     // hub, then one page per saved layout).
+    // Page keys reuse the plugin's own qualified-label form: "desktop:2" is the
+    // primary set, "desktop:2@DP-2" another display's, so one parse rule covers
+    // both everywhere a key is read.
     readonly property var pageKeys: {
       var keys = [];
-      for (var i = 0; i < Store.desktops.length; i++)
-        keys.push("desktop:" + Store.desktops[i].label);
+      const sets = Store.sets.length > 0 ? Store.sets : [{
+          "key": "",
+          "desktops": Store.desktops
+        }];
+      for (var s = 0; s < sets.length; s++) {
+        const sk = String(sets[s].key || "");
+        const dl = sets[s].desktops || [];
+        for (var i = 0; i < dl.length; i++)
+          keys.push("desktop:" + dl[i].label + (sk !== "" ? "@" + sk : ""));
+      }
+      for (var r = 0; r < Store.recovery.length; r++)
+        keys.push("recovery:" + Store.recovery[r].recKey);
       if (Store.loose.length > 0)
         keys.push("loose");
       keys.push("layouts");
@@ -67,7 +80,12 @@ ShellRoot {
       target: Store
 
       function onModelChanged() {
-        const act = Store.model && Store.model.activeDesktop ? String(Store.model.activeDesktop) : "";
+        // Follow the set holding the keyboard: its active workspace's page,
+        // qualified when the keyboard is on another display's set.
+        const fSet = Store.setOf(Store.focusedSet);
+        const fAct = fSet !== null && fSet.activeDesktop ? String(fSet.activeDesktop) : (Store.model && Store.model.activeDesktop ? String(Store.model.activeDesktop) : "");
+        const fSuffix = Store.focusedSet !== "" ? "@" + Store.focusedSet : "";
+        const act = fAct !== "" ? fAct + fSuffix : "";
         // A create dispatched from here selects its newborn page the moment the
         // model shows more workspaces than existed at dispatch.
         if (Store.selectNewestOver >= 0 && Store.desktops.length > Store.selectNewestOver) {
@@ -87,13 +105,10 @@ ShellRoot {
           return;
         }
         if (Nav.current.indexOf("desktop:") === 0) {
-          const l = Nav.current.slice(8);
-          var found = false;
-          for (var i = 0; i < Store.desktops.length; i++) {
-            if (String(Store.desktops[i].label) === l)
-              found = true;
-          }
-          if (!found)
+          if (win.pageKeys.indexOf(Nav.current) === -1)
+            Nav.current = act !== "" ? "desktop:" + act : "layouts";
+        } else if (Nav.current.indexOf("recovery:") === 0) {
+          if (win.pageKeys.indexOf(Nav.current) === -1)
             Nav.current = act !== "" ? "desktop:" + act : "layouts";
         } else if (Nav.current === "loose" && Store.loose.length === 0) {
           Nav.current = act !== "" ? "desktop:" + act : "layouts";
@@ -230,7 +245,8 @@ ShellRoot {
                 return d + (d === 1 ? " workspace · " : " workspaces · ")
                   + s.lanes + (s.lanes === 1 ? " lane" : " lanes") + "\n"
                   + s.windows + (s.windows === 1 ? " window" : " windows")
-                  + (s.parked > 0 ? " · " + s.parked + " off-screen" : "");
+                  + (s.parked > 0 ? " · " + s.parked + " off-screen" : "")
+                  + ((s.sets || 1) > 1 ? " · " + s.sets + " displays" : "");
               }
               color: Theme.subtext
               font.pointSize: Theme.fontS
@@ -241,39 +257,86 @@ ShellRoot {
               height: Theme.padS
             }
 
-            SectionLabel {
-              text: "Workspaces"
-            }
-
-            DeskGap {
-              gapIndex: 1
-              width: sidebarTop.width
-            }
-
+            // One section per display's set, primary first. With a single set the
+            // heading stays the plain "Workspaces" and the rail is pixel-identical
+            // to the one-set era; a second display gives every section its device
+            // name.
             Repeater {
-              model: Store.desktops
+              model: Store.sets.length > 0 ? Store.sets : [{
+                  "key": "",
+                  "device": "",
+                  "desktops": Store.desktops
+                }]
 
               delegate: Column {
-                id: entryWrap
+                id: setSection
+
                 required property var modelData
                 required property int index
+
+                readonly property string setKey: String(modelData.key || "")
                 width: sidebarTop.width
                 spacing: 3
 
-                DeskEntry {
-                  desk: entryWrap.modelData
-                  width: entryWrap.width
+                SectionLabel {
+                  text: Store.sets.length > 1 ? String(setSection.modelData.device || setSection.modelData.output || "Workspaces") : "Workspaces"
                 }
 
                 DeskGap {
-                  gapIndex: entryWrap.index + 2
-                  width: entryWrap.width
+                  gapIndex: 1
+                  setKey: setSection.setKey
+                  width: setSection.width
+                }
+
+                Repeater {
+                  model: setSection.modelData.desktops || []
+
+                  delegate: Column {
+                    id: entryWrap
+                    required property var modelData
+                    required property int index
+                    width: setSection.width
+                    spacing: 3
+
+                    DeskEntry {
+                      desk: entryWrap.modelData
+                      setKey: setSection.setKey
+                      width: entryWrap.width
+                    }
+
+                    DeskGap {
+                      gapIndex: entryWrap.index + 2
+                      setKey: setSection.setKey
+                      width: entryWrap.width
+                    }
+                  }
+                }
+
+                NewDesktopRow {
+                  setKey: setSection.setKey
+                  deskCount: (setSection.modelData.desktops || []).length
+                  width: setSection.width
                 }
               }
             }
 
-            NewDesktopRow {
-              width: sidebarTop.width
+            // The recovery area: offline displays whose workspace sets are waiting.
+            // Absent while nothing waits — a section for an empty state is a dead
+            // control.
+            SectionLabel {
+              visible: Store.recovery.length > 0
+              text: "Recovery"
+            }
+
+            Repeater {
+              model: Store.recovery
+
+              delegate: NavRow {
+                required property var modelData
+                label: String(modelData.device || modelData.fromKey) + " · " + (modelData.workspaces || []).length
+                pageKey: "recovery:" + modelData.recKey
+                width: sidebarTop.width
+              }
             }
 
             NavRow {
@@ -410,7 +473,7 @@ ShellRoot {
               id: pageLoader
               width: parent.width
               height: parent.height - (errBar.visible ? errBar.height + Theme.padS : 0)
-              source: Nav.current === "layouts" ? "LayoutsPage.qml" : (Nav.current === "loose" ? "LoosePage.qml" : (Nav.current.indexOf("layout:") === 0 ? "LayoutDetailPage.qml" : "DesktopPage.qml"))
+              source: Nav.current === "layouts" ? "LayoutsPage.qml" : (Nav.current === "loose" ? "LoosePage.qml" : (Nav.current.indexOf("layout:") === 0 ? "LayoutDetailPage.qml" : (Nav.current.indexOf("recovery:") === 0 ? "RecoveryPage.qml" : "DesktopPage.qml")))
 
               onStatusChanged: {
                 if (status === Loader.Error)
@@ -489,10 +552,15 @@ ShellRoot {
   // not a request to go there.
   component NewDesktopRow: Rectangle {
     id: newRow
+    // Which display's set this row creates in ("" = primary) and that set's own
+    // count: the ten-workspace ceiling is PER DISPLAY, matching the digit chords
+    // each display's keyboard reaches.
+    property string setKey: ""
+    property int deskCount: Store.desktops.length
     // At ten workspaces the row stops pretending: the digit chords end at Mod+Alt+0,
     // so the plugin refuses an eleventh — this says so BEFORE the click instead of
     // after it.
-    readonly property bool atCap: Store.desktops.length >= 10
+    readonly property bool atCap: deskCount >= 10
     height: 30
     radius: Theme.radius - 4
     color: newDrop.containsDrag ? Theme.selection : (newMouse.containsMouse && !atCap ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
@@ -521,12 +589,12 @@ ShellRoot {
           Modals.push({
                         "kind": "info-inline",
                         "title": "Ten workspaces is the ceiling",
-                        "body": "The digit chords address workspaces positionally and end at Mod+Alt+0, so an eleventh workspace would be one no key can reach. Close a workspace to make room."
+                        "body": "The digit chords address workspaces positionally per display and end at Mod+Alt+0, so an eleventh workspace would be one no key can reach. Close a workspace to make room."
                       });
           return;
         }
         if (!Store.busy)
-          Store.createDesktop("", "", "Workspace created — it is the last entry in the sidebar");
+          Store.createDesktop("", "", "Workspace created — it is the last entry in its section", newRow.setKey);
       }
     }
 
@@ -539,10 +607,10 @@ ShellRoot {
       onDropped: {
         const p = DragController.payload;
         if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-          Store.createDesktop("window", p.id, "New workspace created for " + (p.app || "the window"));
+          Store.createDesktop("window", p.id, "New workspace created for " + (p.app || "the window"), newRow.setKey);
         else if (DragController.kind === "lane" && p && p.name)
           // Raw name: the CLI wrapper URI-encodes exactly once.
-          Store.createDesktop("lane", String(p.name), "New workspace created from the lane");
+          Store.createDesktop("lane", String(p.name), "New workspace created from the lane", newRow.setKey);
       }
     }
   }
