@@ -1934,3 +1934,66 @@ something other than the transfer curve moved.
 
 Secondary, cheap while set up: green primary d_xy (predicted to improve ~0.001, i.e.
 barely), the 43-patch run for the record, and one warm-layer white check against §19.5.
+
+---
+
+## 20. State at the 2026-08-23 restart (the resume point)
+
+Written immediately before a reboot, so the next session can pick up without
+re-deriving anything. **The meter is still connected** (`0765:5020`); the return date is
+~19 days out from here. Nothing below has been measured on glass yet — §19's numbers are
+all derivation and build-time verification.
+
+### §20.1 Exactly what is where
+
+| | Value |
+|---|---|
+| Generation | `nixos-2026-08-23_18h07m35s` (switched) |
+| Booted generation | `nixos-2026-08-21_21h51m13s` — **older; the reboot closes this gap** |
+| niri **running** | `xximias4n1jphg0f8w21x20yvmwcysqc` — pre-patch, started 2026-08-21 |
+| niri **staged** | `y71qjs4vf806mw48590fpfsbsvhw74g2` — carries the measured-response LUTs |
+| `~/.config/niri/srgb-clamp-mode` | `clamp` |
+| `~/.config/niri/srgb-clamp-response` | **absent** = `measured`, the new default |
+| `~/.config/niri/warm-layer` | `1.0000 0.7013 0.4337`, plus `HDMI-A-2 1.0 1.0 1.0` |
+| Last commit | `1c49192` |
+
+The two niri paths differ, and that is the whole point of this section: a
+`nixos-rebuild switch` does **not** put a niri patch into the running session, because the
+store path is baked into `ExecStart` and restarting the unit would kill the session. The
+reboot is what makes §19 live for the first time.
+
+### §20.2 First three things to check after the reboot
+
+1. **Is the patched binary actually running?** Not "did it build" — read the binary:
+
+   ```sh
+   grep -qa srgb-clamp-response "$(readlink -f /proc/$(pgrep -x niri | head -1)/exe)" \
+     && echo live || echo "still the old one"
+   ```
+
+2. **Did the boot come up dead at scanout?** §11.4: boots are born dead and read-back
+   lies about it. `niri-srgb-scanout-revive.service` should have run and blinked each
+   physical output; if colour looks untouched, check that unit before suspecting §19.
+
+3. **Does the warm layer still hold?** `gamma-hold` is login-bound and the multipliers
+   were fitted against the *old* curve. §19.5 predicts the shift is d_xy 0.0002 and
+   −0.06 % luminance, i.e. invisible — but this is the first boot where that prediction
+   is testable, and it is the one §19 claim that could surprise.
+
+### §20.3 What is done, and the one thing that is not
+
+Built, committed, verified at build time, **not yet measured**: the measured-response
+LUTs (§19), the runtime curve switch, the `shadow` patch set, `analyze-shadow.py`, and the
+runner plumbing to drive it (capture runbook §6 has the procedure).
+
+The pre-flight found four separate breaks in that plumbing that would each have fired *at
+the meter, with the sensor connected and the session set up* — both drivers rejecting the
+set name, no name list for it, the page reporting sizes for two sets only, and every
+non-P3 set writing over `00-srgb-patches.txt`. All fixed in `7d3ca24`, and the page,
+driver and analyzer are now checked against one patch order. **Worth generalising: a new
+patch set is not runnable until the whole chain has been exercised end to end, and the
+place that failure surfaces is the most expensive place in this project.**
+
+Outstanding: **the two-arm shadow session.** That is the only remaining task in this
+subsystem, it needs the meter, and §19.6 says what it must show and why the 43-patch set
+cannot show it.
