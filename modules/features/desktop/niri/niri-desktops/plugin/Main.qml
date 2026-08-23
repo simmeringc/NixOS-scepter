@@ -1647,6 +1647,18 @@ Item {
       | if $fws == null then empty
         else ($ws | map(select(.output == $fws.output)) | max_by(.idx) | .idx) end
     ')
+    # Ten lanes per strip is the ceiling, the same ten the digit row reaches (Mod+1-9,
+    # Mod+0) and the same reason the desktop ceiling exists: a lane no key can address is
+    # a trap. The count includes niri's trailing spare, which is exactly one and is not a
+    # lane until something lands on it, so eleven entries means ten real lanes and the
+    # spare has nowhere left to graduate to. The check is HERE rather than in QML for the
+    # reason the script exists at all: the model snapshot is stale precisely during the
+    # switches this key gets pressed after.
+    if [ -n "$idx" ] && [ "$idx" -gt 10 ]; then
+      notify-send -a "Workspaces" -t 3000 "Ten workspaces is the ceiling" \
+        "The digit row stops at Mod+0. Quit one with Hyper+Q first." || true
+      exit 0
+    fi
     [ -n "$idx" ] && exec niri msg action focus-workspace "$idx"
   `
 
@@ -3479,6 +3491,11 @@ Item {
     const spare = m.real[m.real.length - 1];
     if (!isSpare(m.real, spare))
       return "refused: the strip has no spare yet";
+    // The same ten-lane ceiling Hyper+N enforces (newLaneScript above): the spare sitting
+    // past index 10 means ten real lanes already, and an eleventh is a lane no digit
+    // reaches. Every door that can mint one carries this refusal.
+    if (spare.idx > 10)
+      return "refused: ten workspaces is the ceiling (the digit row stops at Mod+0)";
     const labels = allLabels(m);
     const active = activeLabel(m, labels);
     if (active === null)
@@ -3520,8 +3537,8 @@ Item {
       if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
         maxL = parseInt(pool[mi], 10);
     }
-    if (maxL >= 9)
-      return "refused: nine desktops is the ceiling (the digit chords stop at 9)";
+    if (maxL >= 10)
+      return "refused: ten desktops is the ceiling (the digit chords stop at 0)";
     const label = String(maxL + 1);
     const anchor = anchorPrefix + label;
 
@@ -4007,11 +4024,11 @@ Item {
           // New-desktop pill: the pointer path to Mod+Alt+N, sitting after the last
           // desktop like an empty slot. Dimmed and inert while the parking output is
           // still settling (addDesktop is a guarded no-op in soft mode) and at the
-          // 9-desktop ceiling (the Mod+Alt digit chords only reach 9).
+          // 10-desktop ceiling (the Mod+Alt digit chords reach 1-9 and 0 for the tenth).
           Rectangle {
             id: plusPill
 
-            readonly property bool usable: root.parkArrived && root.desktops.length < 9
+            readonly property bool usable: root.parkArrived && root.desktops.length < 10
 
             // The desktop unit, exactly like the pills beside it. Sizing off its own text
             // instead is what left it shorter than every pill in the row - the same bug

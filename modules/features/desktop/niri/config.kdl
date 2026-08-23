@@ -251,11 +251,13 @@ binds {
 
     // Clipboard walk: no popup, no look. Each press puts the next entry back on the
     // clipboard so Cmd+V pastes it, and Cmd+Alt+Shift+C unwinds an overshoot. The walk
-    // lives exactly as long as its toast: presses while the card is up keep climbing,
-    // and once it has expired the next press starts over from the top. Copies with
-    // wl-copy --sensitive so cliphist's watcher does not record the walk and reorder
-    // the history being walked; see desktop/niri/niri-clipboard-step.nix. repeat=false
-    // because a held key would fire the walk faster than the toast can be read.
+    // lives as long as the presses keep coming: pressing keeps a card up and climbing,
+    // and once it has been let die the next press starts over from the top - promoting
+    // where the last walk rested to the head of the history first, so single presses
+    // toggle the two newest entries like Alt-Tab. Steps copy with wl-copy --sensitive
+    // so the watcher never records the walking itself;
+    // see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
+    // would fire the walk faster than the toast can be read.
     Mod+Shift+C     repeat=false hotkey-overlay-title="Clipboard: back one entry" { spawn "clip-step" "back"; }
     Mod+Alt+Shift+C repeat=false hotkey-overlay-title="Clipboard: forward one entry" { spawn "clip-step" "forward"; }
 
@@ -511,6 +513,10 @@ binds {
     Mod+7 { focus-workspace 7; }
     Mod+8 { focus-workspace 8; }
     Mod+9 { focus-workspace 9; }
+    // 0 is the tenth, where the digit row ends: ten workspaces per strip is the ceiling,
+    // and the ceiling is set at ten because that is how many the digit row can reach. The
+    // desktops plugin refuses to mint an eleventh lane for the same reason.
+    Mod+0 { focus-workspace 10; }
     // Send the focused column to a workspace and STAY where you are, with a notification
     // naming what left and where it went. niri's bare move-column-to-workspace travels
     // with the column; send-to-workspace (desktop/niri/niri-send-to-workspace.nix) is that
@@ -526,13 +532,16 @@ binds {
     Mod+Shift+7 repeat=false hotkey-overlay-title="Send Window to Workspace 7" { spawn "send-to-workspace" "7"; }
     Mod+Shift+8 repeat=false hotkey-overlay-title="Send Window to Workspace 8" { spawn "send-to-workspace" "8"; }
     Mod+Shift+9 repeat=false hotkey-overlay-title="Send Window to Workspace 9" { spawn "send-to-workspace" "9"; }
+    Mod+Shift+0 repeat=false hotkey-overlay-title="Send Window to Workspace 10" { spawn "send-to-workspace" "10"; }
 
-    // Move up/down the workspace stack; the Shift pair sends the focused column there and
-    // leaves you behind, same as the numbered sends above.
+    // Move up/down the workspace stack, and send the focused column with you. The Shift
+    // pair deliberately does NOT use send-to-workspace: those binds are "take this with me
+    // to the next workspace", so travelling with the column is the request, and arriving
+    // there is its own confirmation - nothing to announce and nobody left behind.
     Mod+Page_Up         { focus-workspace-up; }
     Mod+Page_Down       { focus-workspace-down; }
-    Mod+Shift+Page_Up   repeat=false hotkey-overlay-title="Send Window Up the Stack"   { spawn "send-to-workspace" "up"; }
-    Mod+Shift+Page_Down repeat=false hotkey-overlay-title="Send Window Down the Stack" { spawn "send-to-workspace" "down"; }
+    Mod+Shift+Page_Up   { move-column-to-workspace-up; }
+    Mod+Shift+Page_Down { move-column-to-workspace-down; }
 
     // Mouse-wheel navigation (handy on the MX Master, my.hardware.logitech): Mod+wheel
     // through the workspace stack, Mod+Shift+wheel through columns. cooldown-ms throttles
@@ -580,6 +589,10 @@ binds {
     Mod+Alt+7 repeat=false hotkey-overlay-title="Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "7"; }
     Mod+Alt+8 repeat=false hotkey-overlay-title="Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "8"; }
     Mod+Alt+9 repeat=false hotkey-overlay-title="Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "9"; }
+    // 0 is the tenth here too, and ten is the plugin's desktop ceiling for the same reason
+    // it is the workspace ceiling: a desktop no digit reaches is a trap. The strip's + pill
+    // dims at the same bound.
+    Mod+Alt+0 repeat=false hotkey-overlay-title="Desktop 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "switchTo" "10"; }
     Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Next Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "next"; }
     Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Previous Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "prev"; }
     Mod+Alt+Shift+1 repeat=false hotkey-overlay-title="Move Window to Desktop 1" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "1"; }
@@ -591,8 +604,9 @@ binds {
     Mod+Alt+Shift+7 repeat=false hotkey-overlay-title="Move Window to Desktop 7" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "7"; }
     Mod+Alt+Shift+8 repeat=false hotkey-overlay-title="Move Window to Desktop 8" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "8"; }
     Mod+Alt+Shift+9 repeat=false hotkey-overlay-title="Move Window to Desktop 9" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "9"; }
+    Mod+Alt+Shift+0 repeat=false hotkey-overlay-title="Move Window to Desktop 10" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "moveWindowTo" "10"; }
     // New desktop at runtime; the plugin remembers it across sessions and recreates its
-    // anchor at login.
+    // anchor at login. Refused at ten, the last desktop Mod+Alt can address.
     Mod+Alt+N repeat=false hotkey-overlay-title="New Desktop" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "addDesktop"; }
 
     // The opposite of Mod+Alt+N: quit the desktop you are on. Same behavior as

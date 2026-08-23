@@ -4,9 +4,13 @@
 # niri's own `move-column-to-workspace` takes the focus with the column, which is the
 # opposite of what this desktop does one level up: the desktops plugin's Mod+Alt+Shift+N
 # sends a window to another desktop with `--focus false`, so the window vanishes and you
-# keep working where you were. The lane binds (Mod+Shift+1-9, Mod+Shift+Page_Up/Down) now
-# do the same thing, by preference: sending something away and being taken away with it
-# are two different requests, and only one of them was asked for.
+# keep working where you were. The numbered lane binds (Mod+Shift+1-9 and Mod+Shift+0 for
+# the tenth) now do the same thing, by preference: sending something away and being taken
+# away with it are two different requests, and only one of them was asked for.
+#
+# Mod+Shift+Page_Up/Down are NOT on this script and stay niri's plain
+# move-column-to-workspace-up/down. Those binds mean "take this with me to the next
+# workspace", so following IS the request, and arriving is its own confirmation.
 #
 # `focus=false` alone would be a one-word edit per bind in config.kdl and no script at
 # all. The script exists for the second half. A window that vanishes silently is
@@ -57,6 +61,25 @@
             echo "usage: send-to-workspace <index|name|up|down>" >&2
             exit 2
           fi
+
+          # Ten workspaces per strip is the ceiling, because ten is what the digit row
+          # reaches (Mod+1-9 and Mod+0): a lane no key can address is the same trap the
+          # desktops plugin's own ceiling exists to prevent. niri would happily mint an
+          # eleventh on demand, so the refusal has to live at every door - this one, the
+          # plugin's Hyper+N, and the manager's new-lane drop. The compositor's own
+          # trailing spare is not a lane until something lands on it, which is why
+          # sending to 10 is allowed even when only five exist: the destination is
+          # inside the bound either way.
+          case "$1" in
+            up | down) ;;
+            *[!0-9]* | "") ;; # a name, not an index; niri decides whether it exists
+            *)
+              if [ "$1" -gt 10 ] || [ "$1" -lt 1 ]; then
+                echo "send-to-workspace: 1-10 is the range (ten is the ceiling)" >&2
+                exit 2
+              fi
+              ;;
+          esac
 
           # The traveller, read BEFORE the move: afterwards the focus is on whatever
           # stayed behind, so this is the only moment niri will name the window that is

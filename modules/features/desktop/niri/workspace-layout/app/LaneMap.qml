@@ -135,7 +135,7 @@ Rectangle {
           }
           items.push({
                        "label": "+ New desktop",
-                       "enabled": Store.desktops.length < 9,
+                       "enabled": Store.desktops.length < 10,
                        "run": function () {
                          Store.createDesktop("lane", root.laneName, "New desktop created from " + disp);
                        }

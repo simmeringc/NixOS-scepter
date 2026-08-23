@@ -163,10 +163,12 @@ capture, and each editor flow notifies its outcome BOTH ways — "Saved <file>" 
 Enter used to be silent and was repeatedly read as the hotkey being broken. Full per-bind
 map in `niri-screencapture.nix`'s header.
 
-**Window sends joined the same rule 2026-08-22.** Sending a window to another workspace
-(Mod+Shift+1-9, Mod+Shift+Page_Up/Down) or to another desktop (Mod+Alt+Shift+1-9) now
-leaves the focus behind by design, which makes the window's disappearance the only
-feedback the chord gives — the capture flows' failure mode exactly. Both send paths
+**Window sends joined the same rule 2026-08-22.** Sending a window to a numbered
+workspace (Mod+Shift+1-9 and Mod+Shift+0 for the tenth) or to another desktop
+(Mod+Alt+Shift+1-9, Mod+Alt+Shift+0) leaves the focus behind by design, which makes the
+window's disappearance the only feedback the chord gives — the capture flows' failure
+mode exactly. Mod+Shift+Page_Up/Down are the deliberate exception and stay silent: those
+travel with the column, so arriving is the confirmation. Both send paths
 answer with "Sent to Workspace 3 (Docs)" / "Sent to Desktop 2 (Media)" over the window's
 own title, under the app name `Windows`: the lane binds from
 `niri-send-to-workspace.nix`, the desktop binds from `sendNotify` in the desktops
