@@ -121,7 +121,6 @@ consistently throughout this README and in the folder names:
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
 │   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
-│   │   ├── virtualization/       # libvirt + podman
 │   │   └── weather/              # mousam (Open-Meteo, the same service the bar's card reads)
 │   └── hosts/                    # thin composers: one file per machine
 │       ├── mkHost.nix            # flake.lib.mkHost: the shared host wiring
@@ -150,7 +149,6 @@ consistently throughout this README and in the folder names:
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
-│   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
@@ -158,7 +156,6 @@ consistently throughout this README and in the folder names:
     ├── 2026-06-21_recommendations.md          # apps, tooling and hardening to consider; done items struck out
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
     ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
-    ├── 2026-08-19_agent-harness-consolidation.md # fold the stray .claude/ dirs into the primary one
     └── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
 ```
 
@@ -195,7 +192,9 @@ diff <(LC_ALL=C ls backlog/*.md | xargs -n1 basename) \
 
 Output means an entry with no line, or a line whose directory was renamed or removed. Fix
 the tree, not the check. **The pre-commit hook runs all three**, plus the no-section-citation
-greps, the dated-names check on the record directories, and this file's line cap, so a
+greps, the dated-names check on the record directories, this file's line cap, and a check
+that no `.claude/` directory exists anywhere in the tree (the Claude harness lives at
+`~/.claude` only; a stray one here means a session was launched inside the repo), so a
 commit that breaks an invariant refuses instead of landing (`.githooks/pre-commit`).
 
 ### The record: `subsystems/` and `backlog/`

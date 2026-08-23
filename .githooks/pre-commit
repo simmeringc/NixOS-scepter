@@ -56,5 +56,13 @@ UNDATED=$(find subsystems backlog -name '*.md' \
 LONG=$(awk 'BEGIN{f=0} /^```/{f=!f} !f && length($0)>120 {print NR}' README.md | head -3)
 [ -z "$LONG" ] || fail "README.md exceeds the 120-character cap at line(s): $LONG"
 
+# --- Gate 1f: no Claude harness directories in the tree -----------------------------
+# Claude Code roots a .claude/ at whatever directory a session is launched in. The one
+# harness lives at ~/.claude and global grants live in managed-settings, so a .claude/
+# inside this repo is a stray from a session launched here, and nothing under one may
+# ever ship.
+STRAYS=$(find . -name '.claude' -not -path './.git/*' | head -3 || true)
+[ -z "$STRAYS" ] || fail ".claude/ in the tree (launch sessions at ~; grants belong in managed-settings): $STRAYS"
+
 # --- Gate 2: secrets ----------------------------------------------------------------
 exec nix shell nixpkgs#gitleaks --command gitleaks git --pre-commit --staged --redact --verbose
