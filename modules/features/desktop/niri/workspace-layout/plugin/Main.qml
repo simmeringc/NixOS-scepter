@@ -34,6 +34,8 @@ Item {
   property int lanes: 0
   property int windows: 0
   property int parked: 0 // lanes sitting on the DP-1 parking output, i.e. hidden desktops
+  property int sets: 0 // displays carrying their own workspace set (0 until the CLI reports it)
+  property int recoveryGroups: 0 // offline displays waiting in the recovery area
   property string activeDesktop: ""
   property bool appRunning: false
   property int failures: 0
@@ -59,16 +61,25 @@ Item {
     var lines = [];
     if (activeDesktop !== "")
       lines.push("on " + activeDesktop);
-    lines.push(plural(desktops, "desktop") + "  ·  " + plural(lanes, "lane") + "  ·  " + plural(windows, "window"));
+    var counts = plural(desktops, "desktop") + "  ·  " + plural(lanes, "lane") + "  ·  " + plural(windows, "window");
+    if (sets > 1)
+      counts += "  ·  " + sets + " displays";
+    lines.push(counts);
     if (parked > 0)
       lines.push(plural(parked, "lane") + " off-screen");
+    if (recoveryGroups > 0)
+      lines.push(plural(recoveryGroups, "recovery group") + " waiting");
     lines.push(appRunning ? "window open  ·  click to raise" : "click to open Workspace Layout");
     return lines.join("\n");
   }
 
-  // running workspaces lanes windows parked activeDesktop. The liveness bit is first
-  // because it is the only field that survives niri not answering, so a short line still
-  // tells us whether the window is open.
+  // Two line shapes, accepted side by side so this out-of-store plugin and the
+  // store-built CLI can deploy in either order:
+  //   6 fields: running workspaces lanes windows parked activeDesktop
+  //   8 fields: running workspaces lanes windows parked sets recovery activeDesktop
+  // The liveness bit is first because it is the only field that survives niri not
+  // answering, so a short line still tells us whether the window is open. The free-text
+  // field (activeDesktop) stays last in both shapes.
   Process {
     id: probe
     running: false
@@ -80,7 +91,7 @@ Item {
         var parts = this.text.replace(/\n$/, "").split("\t");
         if (parts.length >= 1 && (parts[0] === "0" || parts[0] === "1"))
           root.appRunning = parts[0] === "1";
-        if (parts.length !== 6) {
+        if (parts.length !== 6 && parts.length !== 8) {
           root.failures = root.failures + 1;
           if (root.failures >= 2)
             root.probed = false;
@@ -91,7 +102,9 @@ Item {
         root.lanes = parseInt(parts[2]);
         root.windows = parseInt(parts[3]);
         root.parked = parseInt(parts[4]);
-        root.activeDesktop = parts[5];
+        root.sets = parts.length === 8 ? parseInt(parts[5]) : 0;
+        root.recoveryGroups = parts.length === 8 ? parseInt(parts[6]) : 0;
+        root.activeDesktop = parts[parts.length - 1];
         root.probed = true;
       }
     }
