@@ -22,8 +22,13 @@
 # there too. Discord does not become part of this lane's job just because you glanced at
 # it. The rule both follow: a lane holds what its job needs, nothing else.)
 #
-# So the mechanism is just `focus-window --id`, which already switches lane, and output,
-# on its own. No moving, which also sidesteps a trap worth recording in case anyone tries the
+# So the mechanism is a focus and nothing else. `focus-window --id` already switches lane,
+# and output, on its own, but it cannot cross a WORKSPACE (niri-desktops/): the lanes of a
+# workspace that is not on screen are parked on the invisible parking output, and focusing a
+# window there hands the keyboard to a hidden output that the plugin's watchdog takes straight
+# back. So the focus goes through the plugin's focusWindow verb, which switches workspaces
+# first, and falls back to the bare niri action when there is no shell to ask.
+# No moving, which also sidesteps a trap worth recording in case anyone tries the
 # other design later: `move-window-to-workspace <index>` resolves the index on the WINDOW's
 # output rather than the focused one, and this host has duplicate indices across DP-3 and the
 # DP-1 parking output the workspaces plugin uses, so summoning a window off the parking output
@@ -79,6 +84,7 @@
         name = "focus-app";
         runtimeInputs = [
           pkgs.niri # niri msg: find the app's window, focus it where it lives
+          pkgs.noctalia-shell # ipc call: the workspace-crossing focus (below)
           pkgs.jq
           pkgs.coreutils
         ];
@@ -126,7 +132,22 @@
                       | last | .id // empty' 2>/dev/null || true)
 
           if [ -n "$wid" ]; then
-            niri msg action focus-window --id "$wid" >/dev/null 2>&1 || true
+            # Go to the window through the workspaces plugin, not straight to niri. A
+            # window on a workspace that is not on screen lives on a lane parked on the
+            # invisible parking output, and `focus-window --id` aimed there hands the
+            # keyboard to a hidden output, which the plugin's focus watchdog takes back
+            # at once: the key looks dead precisely when the app IS running, just a
+            # workspace away. The plugin switches to that workspace first and focuses
+            # once the switch settles.
+            #
+            # It answers "ok" only when it actually took the window, and the reply is
+            # what decides the fallback, not the exit status: `noctalia-shell ipc call`
+            # exits 0 with no shell running and exits 0 again on "Function not found.".
+            # The fallback is the old behavior, which is still right for a lane on the
+            # visible strip and is all there is off Noctalia.
+            if [ "$(noctalia-shell ipc call plugin:sc-niri-desktops focusWindow "$wid" 2>/dev/null || true)" != "ok" ]; then
+              niri msg action focus-window --id "$wid" >/dev/null 2>&1 || true
+            fi
             if [ "$relaunch" -eq 0 ]; then
               exit 0
             fi

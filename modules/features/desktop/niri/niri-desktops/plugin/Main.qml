@@ -3673,6 +3673,26 @@ Item {
         root.moveWindowToIndex(p.index, p.key);
     }
 
+    // "Take me to this window", for focus-app (desktop/niri/niri-focus-app.nix), which
+    // is what the mail chords and the routed workspace entries press. A plain
+    // `niri msg action focus-window --id` is not enough on its own: a window on a
+    // workspace that is not on screen sits on a lane parked on the invisible parking
+    // output, and focusing it there hands the keyboard to a hidden output that the
+    // focus watchdog immediately takes back — the chord reads as a dead key while the
+    // window it was aimed at is very much running. focusWindowAnywhere switches to the
+    // window's workspace first and focuses once the switch settles.
+    //
+    // Returns a status because the caller has to know whether to fall back, and the
+    // exit status cannot tell it: `noctalia-shell ipc call` exits 0 with no shell
+    // running and exits 0 again on "Function not found.", so a script reading rc would
+    // conclude the focus happened and skip its own fallback every time.
+    function focusWindow(window: string): string {
+      const wid = parseInt(window, 10);
+      if (isNaN(wid))
+        return "refused: bad window id";
+      return root.focusWindowAnywhere(wid) ? "ok" : "refused: no such window";
+    }
+
     function shelfDebug(): string {
       var scrs = [];
       for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -4056,6 +4076,9 @@ Item {
   // settles - a bare focus-window on a parked window drops keyboard focus onto the
   // invisible parking output, where the focus watchdog yanks it straight back, which
   // reads as "choosing a hidden window does nothing".
+  //
+  // Returns whether the id named a live window, for the IPC verb below: its caller is
+  // a script that has to fall back to plain niri when this shell cannot take the window.
   property int pendingFocusWindowId: -1
 
   function focusWindowAnywhere(id) {
@@ -4066,7 +4089,7 @@ Item {
         wsId = wins.get(i).workspaceId;
     }
     if (wsId === -1)
-      return;
+      return false;
     const m = readModel();
     var parked = null;
     for (var p = 0; p < m.park.length; p++) {
@@ -4075,7 +4098,7 @@ Item {
     }
     if (parked === null) {
       Niri.dispatch(["focus-window", "--id", String(id)]);
-      return;
+      return true;
     }
     // Resolve the parked lane to its set and label, whichever display owns it, and
     // switch that set there; the deferred focus lands once the switch settles.
@@ -4099,12 +4122,13 @@ Item {
           if (fRow.pills[d].label === label) {
             pendingFocusWindowId = id;
             switchToIndex(d, key);
-            return;
+            return true;
           }
         }
       }
     }
     Niri.dispatch(["focus-window", "--id", String(id)]);
+    return true;
   }
 
   // Anchors keep immutable internal labels ("1", "2", ...): niri recreates declared
