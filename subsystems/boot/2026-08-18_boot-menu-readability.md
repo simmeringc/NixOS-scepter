@@ -305,14 +305,19 @@ only while that boot ran):
 | --- | --- | --- |
 | VT1 grid under nvidia-drm | 64x24 — 1024x768 at TER16x32 | `sudo stty -F /dev/tty1 size` |
 | fb0 surface | 3840,2234 | `/sys/class/graphics/fb0/virtual_size` |
-| Heads lit at fbdev setup | DP-1 1024x768 (forced), DP-2 pref 1920x1080 (tallest mode 3456x2234), DP-3 pref 3840x2160, HDMI-A-2 pref 1920x1080 | sysfs `status`/`modes` |
+| Heads lit at fbdev setup | DP-1 1024x768 (forced), DP-2 3456x2234 (inferred from the surface height, below), DP-3 3840x2160 (same arithmetic, width), HDMI-A-2 1920x1080 (EDID preferred; its whole list is 1080p-or-under, so it can bind neither extreme) | sysfs `status`/`modes`, surface arithmetic |
 | 1024x768@60 in the LG's EDID | established-timings byte 36 = `0x08`, exactly that bit | `od` on sysfs `edid` |
 
-The surface is the per-axis maximum over every head's modes — 3840 wide from the 4K
-pair, 2234 tall from the flashed plug's 3456x2234, which is why §3's 3840,2160 grew
-after plug day — and the console grid is the per-axis minimum over the lit heads' picked
-modes, drawn 1:1 top-left so every head can show all of it. That is stock drm_fb_helper
-behavior. "DP-1's forced mode" and "the smallest head" were the same number all along,
+The surface is the per-axis maximum over the heads' picked modes — 3840 wide from DP-3,
+and 2234 tall reachable only through the plug's 3456x2234, which pins DP-2's picked mode
+as the Mac mode (sysfs lists 1920x1080 first for DP-2, but list order is not the
+preferred flag, and reading it as one would be an §8.3-class proxy error; §3's 3840,2160
+surface predates plug day for the same reason) — and the console grid is the per-axis
+minimum over the same picked modes, drawn 1:1 top-left so every head can show all of it.
+Picked modes, not full mode lists: had the minimum run over the lists, DP-3's own
+640x480 would have set a 40x15 grid, and the measured 64x24 rules that out. That is
+stock drm_fb_helper behavior. "DP-1's forced mode" and "the smallest head" were the same
+number all along,
 which is why §6 could not tell them apart; the rejected 3456x2234 was the other
 mechanism entirely — nvidia-drm validates every mode against the sink's EDID
 (`network/sunshine.nix`, the finding that forced the plug's EEPROM reflash rather than
