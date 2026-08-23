@@ -1,4 +1,4 @@
-# Workspaces for niri: macOS-Spaces-style isolated groups of lane lanes, shipped as a
+# Workspaces for niri: macOS-Spaces-style isolated groups of lanes, shipped as a
 # first-party Noctalia plugin (plugin/ beside this file).
 #
 # Workspaces are RUNTIME state, marked by "desk:<label>" anchor lanes and held in the

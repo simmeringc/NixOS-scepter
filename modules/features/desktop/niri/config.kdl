@@ -554,7 +554,7 @@ binds {
     Mod+WheelScrollRight { focus-column-right; }
     Mod+WheelScrollLeft  { focus-column-left; }
 
-    // #"Lanes"
+    // #"Workspaces"
 
     // Workspaces: isolated groups of lanes (macOS Spaces), managed by the
     // niri-desktops Noctalia plugin (desktop/niri/niri-desktops/). The monitor only ever

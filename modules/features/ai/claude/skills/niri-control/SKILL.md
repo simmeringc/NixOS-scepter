@@ -1,6 +1,6 @@
 ---
 name: niri-control
-description: Drive the niri Wayland desktop through its IPC (niri msg) instead of screenshots or blind keystrokes. Introspect windows/workspaces, spawn and arrange windows, build grids and splits, jump or create workspaces, and route to Noctalia/audio/media controls. Use when the user asks to control their desktop, open/tile/arrange/move/split windows, lay tools out in a grid, jump or make a workspace, or "do that thing you did with my desktop" on the niri machine. Trigger phrases: 'open X in a grid', 'tile these', '4-corner split', 'new workspace with', 'control my desktop', 'arrange my windows'.
+description: Drive the niri Wayland desktop through its IPC (niri msg) instead of screenshots or blind keystrokes. Introspect windows, lanes (niri's workspaces), and workspaces; spawn and arrange windows, build grids and splits, jump or create lanes or workspaces, and route to Noctalia/audio/media controls. Use when the user asks to control their desktop, open/tile/arrange/move/split windows, lay tools out in a grid, jump or make a lane or workspace, or "do that thing you did with my desktop" on the niri machine. Trigger phrases: 'open X in a grid', 'tile these', '4-corner split', 'new lane with', 'new workspace with', 'control my desktop', 'arrange my windows'.
 user-invocable: true
 ---
 
@@ -10,6 +10,14 @@ You can operate this machine's desktop directly, because niri exposes a structur
 (`niri msg`), not just a GUI. Prefer that API over screenshots or blind keystrokes. This box
 runs niri + Noctalia + ghostty; the config lives in the nixos repo under
 `modules/features/desktop/niri/` (keybinds in `config.kdl`).
+
+Vocabulary (spec 004, subsystems/window-management/): a **workspace** is the top-level
+container (the bar pills, Mod+Alt digits, the niri-desktops plugin's unit - its API still
+says "desktop": `switchTo`, `moveWindowTo`); a **lane** is what niri itself calls a
+workspace (the digit-row pills, Mod+1..9, everything `niri msg` touches:
+`focus-workspace`, `move-window-to-workspace`). When the user says "workspace" they mean
+the container; workspace-level actions go through
+`noctalia-shell ipc call plugin:sc-niri-desktops`, lane-level through `niri msg`.
 
 ## Prime directive: pick the most structured interface
 
@@ -36,7 +44,7 @@ the fallback and the source of truth.
 Always read current state first; never assume.
 
 ```bash
-# workspaces: idx, focus, and whether empty (active_window_id null == empty)
+# lanes: idx, focus, and whether empty (active_window_id null == empty)
 niri msg -j workspaces | jq -r 'sort_by(.idx)[] | "idx=\(.idx) id=\(.id) focused=\(.is_focused) empty=\(.active_window_id==null)"'
 # windows with grid position [column,row] (both 1-based) and title
 niri msg -j windows | jq -r '.[] | "ws=\(.workspace_id) [\(.layout.pos_in_scrolling_layout|join(","))] \(.title)"'
@@ -46,14 +54,14 @@ niri msg -j windows | jq -r '.[] | "ws=\(.workspace_id) [\(.layout.pos_in_scroll
 
 ## Core actions (`niri msg action ...`)
 
-- **Spawn:** `spawn -- <cmd> [args]` (execs directly, no shell; opens on the focused workspace).
+- **Spawn:** `spawn -- <cmd> [args]` (execs directly, no shell; opens on the focused lane).
 - **Focus:** `focus-workspace <idx>`, `focus-column-left|right|first|last`, `focus-window-up|down`.
 - **Move:** `move-column-left|right`, `move-window-up|down`, `move-column-to-workspace <idx>`.
 - **Columns:** `consume-window-into-column` (pull the window to the right into this column,
   stacking it below), `expel-window-from-column` (the inverse).
 - **Size:** `set-column-width "50%"` / `"+10%"` / `"-10%"`; `set-window-height ...`.
   A percent with no sign is absolute; with `+`/`-` it is relative.
-- **Overview:** `toggle-overview` (zoomed-out view of all workspaces).
+- **Overview:** `toggle-overview` (zoomed-out view of the active workspace's lanes).
 
 niri's layout is a scrolling row of **columns** (horizontal), each holding one or more
 **windows** stacked vertically. A "row of N" is N columns; a "grid/split" is columns with
@@ -70,12 +78,12 @@ niri msg action spawn -- ghostty --gtk-single-instance=false -e btop
 niri msg action spawn -- ghostty --gtk-single-instance=false -e sh -c 'watch -n 2 sensors'
 ```
 
-## Recipe: spawn onto a specific workspace (race-free)
+## Recipe: spawn onto a specific lane (race-free)
 
-`spawn` places a window on whichever workspace is focused when the window *appears*, not
+`spawn` places a window on whichever lane is focused when the window *appears*, not
 when the action was sent. If focus changes in between (the user is clicking around, or a
-prior step moved it), the window lands on the wrong workspace. So when the user names a
-target ("open it on workspace 2", "over here"), do not focus-then-spawn and hope: move the
+prior step moved it), the window lands on the wrong lane. So when the user names a
+target ("open it on lane 2", "over here"), do not focus-then-spawn and hope: move the
 window by id once it exists.
 
 ```bash
@@ -86,25 +94,25 @@ niri msg action spawn -- ghostty --gtk-single-instance=false -e btop
 # Match by app_id when unambiguous; diff against the step-1 id list when several windows
 # share an app_id (e.g. many ghostty windows).
 niri msg -j windows | jq -r '.[] | "id=\(.id) ws=\(.workspace_id) app=\(.app_id)"'
-# step 3: move it to the requested workspace; --focus false leaves the user's view alone
+# step 3: move it to the requested lane; --focus false leaves the user's view alone
 niri msg action move-window-to-workspace --window-id <id> --focus false <idx-or-name>
 ```
 
-Verify the window's `workspace_id` afterward. Treat the workspace the user named (or the
+Verify the window's `workspace_id` afterward. Treat the lane the user named (or the
 one focused when they asked) as the target; a bare "open X" with no target means the
-focused workspace, where a plain spawn is fine.
+focused lane, where a plain spawn is fine.
 
-For an app that should *always* open on a fixed workspace, that is persistent config, not
-IPC: a named workspace plus a `window-rule` with `open-on-workspace` in
+For an app that should *always* open on a fixed lane, that is persistent config, not
+IPC: a named lane plus a `window-rule` with `open-on-workspace` in
 `desktop/niri/config.kdl` (a repo change, see Safety).
 
-## Recipe: N tools tiled on a fresh workspace
+## Recipe: N tools tiled on a fresh lane
 
 ```bash
-# 1. find an empty workspace (niri keeps a trailing empty one) and focus it
+# 1. find an empty lane (niri keeps a trailing empty spare) and focus it
 empty=$(niri msg -j workspaces | jq -r 'map(select(.active_window_id==null)) | sort_by(.idx) | .[0].idx')
 niri msg action focus-workspace "$empty"
-# 2. spawn each tool; they land as columns on this now-focused workspace
+# 2. spawn each tool; they land as columns on this now-focused lane
 for c in 'btop' 'nvtop' 'watch -n 2 sensors'; do
   niri msg action spawn -- ghostty --gtk-single-instance=false -e sh -c "$c"
 done
@@ -134,8 +142,8 @@ Generalize to an N-column grid by consuming `(rows - 1)` times per column.
 - **Order of operations, not sleeps:** some harnesses block foreground `sleep`. Spawn windows
   first, then in a *later* step (once they exist) do the focus/consume/size work. Do not race
   window creation.
-- **Focusing a workspace moves the user's view** to it. Wanted for "show me"; avoid it for
-  background spawns you don't want them yanked to (the spawn-onto-a-specific-workspace
+- **Focusing a lane moves the user's view** to it. Wanted for "show me"; avoid it for
+  background spawns you don't want them yanked to (the spawn-onto-a-specific-lane
   recipe places windows without touching the user's view).
 - **List order is not spatial:** the array from `niri msg -j windows` is not left-to-right.
   Navigate spatially with `focus-column-first`/`focus-column-right`, don't trust index order.

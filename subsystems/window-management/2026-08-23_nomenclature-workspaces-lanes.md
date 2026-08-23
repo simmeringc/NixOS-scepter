@@ -70,3 +70,14 @@ hand passes; so were ALL-CAPS instances, product names ("Workspace Layout"
 manager), foreign-OS lines, and the degenerate "a lane is a content lane" class.
 Every leftover desktop/workspace word in the swept files was audited against the
 frozen list.
+
+Post-pass audit (same day): the tier ordering had one casualty class - tier 1
+set the cheatsheet section headers to the new names, then tier 2's mechanical
+comment sweep re-swapped them, leaving BOTH sections reading "Lanes"; the
+container header is restored to "Workspaces". The same audit swept what the
+first pass had deferred or missed: the niri-control skill (deliberate rewrite
+with a vocabulary note teaching the mapping and which IPC layer owns which
+level), the app-design style guide and the pairing runbook's system-sense
+lines, and one more "lane lanes" degenerate in niri-desktops.nix. Still frozen:
+the wslayout tree (its session is still mid-surgery) and quoted UI copy in the
+style guide that cites wslayout's current strings.

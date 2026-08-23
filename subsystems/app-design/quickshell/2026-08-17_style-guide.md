@@ -57,7 +57,7 @@ takes only §3 onward. No current application is in that state, but the rule sta
 the next one that is.
 
 **And pages may be a model, not a roster.** Workspace Layout's sidebar lists one entry
-per *desktop* — entries appear, vanish and reorder as the session changes — plus its
+per *workspace* — entries appear, vanish and reorder as the session changes — plus its
 fixed pages (Layouts, and the loose-workspaces page only while any exist). The shape is
 this section's shape; only the page list is data. What that costs and buys is §14's
 subject, including the rule that made it work: sidebar entries are themselves drop
@@ -173,7 +173,7 @@ copy** (see §11). Workspace Layout carries `Theme`, `Nav`, `Store`, `Docs`, `Mo
 `InfoDot`, `AButton` and `StatusDot`, and draws a spatial map instead of listing facts:
 `LaneMap`, `WinTile` and the drag machinery of §14 (`DragHandle`, `DragController`,
 drop gaps, sidebar entries as drop targets) where the others have `Card` and `KVRow`.
-Its pages are a model (one per desktop), its modal stack adds a `plan` kind (the
+Its pages are a model (one per workspace), its modal stack adds a `plan` kind (the
 restore preview), and its saved-layout card is the one `Card`-shaped thing it owns.
 That is the recorded divergence, not drift.
 
@@ -314,7 +314,7 @@ q          quit
 
 Dynamic pages change nothing here: digits address the page list positionally whatever
 it currently contains. What digits must NOT do is mutate the system — in Workspace
-Layout they select a desktop's page and never switch the session, because a browse
+Layout they select a workspace's page and never switch the session, because a browse
 that yanks the screen is a browse nobody repeats.
 
 While a modal is open, navigation belongs to the page underneath and the handler returns
@@ -440,7 +440,7 @@ snapshot on release (`Store.setFrozen`). This is the load-bearing rule; the rest
 styling.
 
 **Drop targets say so, in one language.** Insertion gaps are invisible until a
-compatible drag hovers them, then a 2px accent line. Container targets (a workspace
+compatible drag hovers them, then a 2px accent line. Container targets (a lane
 strip, a sidebar entry) fill with `Theme.selection` and take a 1px accent border, and
 where there is room they say what the drop will do ("send window to this desktop").
 Targets disable while `Store.busy` — a queue of half-applied gestures is how state
@@ -468,7 +468,7 @@ manual override. A visible refresh control is only justified when the surface ha
 event source at all.
 
 **Selection is not session state.** Choosing what the window SHOWS (sidebar
-selection) and changing what the SESSION IS (switching desktops) are different acts
+selection) and changing what the SESSION IS (switching workspaces) are different acts
 with different affordances: click selects, an explicit button switches, and the gold
 dot marks the session fact. The shown page follows the session's own changes until
 the user picks a page by hand; it snaps back to following on the next external
@@ -477,7 +477,7 @@ change.
 **A subject's page carries its whole verb set.** If the sidebar lists a thing, the
 thing's page must be able to do everything the system can do to it — rename, save,
 close, redeploy — with destructive verbs behind `Modals.confirm` and per-row verbs
-(a workspace's close) on hover. A noun the user can see but not act on from where
+(a lane's close) on hover. A noun the user can see but not act on from where
 they see it is a scavenger hunt. Creation lives in the section that lists the noun
 (a "+ New …" row), and doubles as a drop target when a drag can seed the new thing.
 

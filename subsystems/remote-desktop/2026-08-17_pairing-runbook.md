@@ -304,7 +304,7 @@ adapter and gave it up.
 | Connector | What | Mode source |
 |---|---|---|
 | `HDMI-A-2` | dummy plug, stream output at 3456x2234 | the plug's reflashed EDID |
-| `DP-1` | parking output for hidden desktops | cmdline force, 1024x768 |
+| `DP-1` | parking output for hidden workspaces | cmdline force, 1024x768 |
 | `DP-2` | the VIZIO through the active adapter | the TV's own EDID |
 | `DP-3` | the LG | its EDID |
 
@@ -385,7 +385,7 @@ Plugable DP-to-HDMI adapter is freed entirely.
 
 | Connector | What | Mode source |
 |---|---|---|
-| `DP-1` | parking output for hidden desktops | cmdline force, 1024x768 |
+| `DP-1` | parking output for hidden workspaces | cmdline force, 1024x768 |
 | `DP-2` | dummy plug behind the Cable Matters adapter, stream output | the plug's reflashed EDID |
 | `DP-3` | the LG | its EDID |
 | `HDMI-A-2` | the VIZIO, plain HDMI cable | its EDID |
