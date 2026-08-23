@@ -14,9 +14,14 @@ What it does, in order:
   2. Night light OFF. It is Noctalia's, forced 3100K and effectively 24/7, and it
      writes GAMMA_LUT continuously. Measuring through it would characterize
      wlsunset rather than the panel. Restored on the way out, including on Ctrl-C.
-  3. Browser fullscreen on DP-3, showing the patch page.
-  4. The capture, one set at a time.
-  5. Restore, then a reminder of what to write in NOTES.md.
+  3. Warm layer RELEASED, for the same reason and by the same contract. Since
+     2026-08-21 the ramps are usually held by `gamma-hold`, not by wlsunset, so
+     step 2 alone leaves a warm cast on every reading and reports success while
+     doing it (results doc 21.6). Pass --keep-warm to measure the lived state
+     deliberately.
+  4. Browser fullscreen on DP-3, showing the patch page.
+  5. The capture, one set at a time.
+  6. Restore, then a reminder of what to write in NOTES.md.
 
 The one thing it deliberately does NOT check is warm-up, because it cannot: give
 the panel 30 minutes before you start it.
@@ -202,6 +207,61 @@ def nightlight_restore(was):
     nightlight_set(was)
 
 
+def warmth_engine():
+    """Which gamma engine holds the ramps right now, or None if unknowable.
+
+    The warm layer is a SECOND writer of the same GAMMA_LUT the night light used
+    to own, and since 2026-08-21 it is normally the only one: night-light off and
+    `gamma-hold` running is the everyday state. Checking only the night light
+    therefore passes while the panel is still 2760K warm.
+    """
+    if not shutil.which("device-manager"):
+        return None
+    r = subprocess.run(["device-manager", "warmth", "--json"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    try:
+        return json.loads(r.stdout).get("engine")
+    except ValueError:
+        return None
+
+
+def warmth_off(keep):
+    say("Warm layer", "==")
+    engine = warmth_engine()
+    if engine is None:
+        say("!! could not read the warm-layer state. If `gamma-hold` is running,")
+        say("!! every reading below is of the warm layer, not the panel.")
+        return None
+    if keep:
+        say(f"engine {engine}, LEFT RUNNING (--keep-warm): this measures the "
+            "lived state, not the panel")
+        return None
+    if engine == "off":
+        say("already released")
+        return None
+    subprocess.run(["device-manager", "warmth-engine", "off"],
+                   capture_output=True, text=True)
+    time.sleep(2)
+    now = warmth_engine()
+    if now != "off":
+        say(f"!! warm layer still reports {now!r} after the release.")
+        if input("   Continue anyway? [y/N] ").strip().lower() != "y":
+            sys.exit(1)
+    else:
+        say(f"released (was {engine}), the calibrated base alone")
+    return engine
+
+
+def warmth_restore(was):
+    if was is None:
+        return
+    say(f"restoring the warm layer to {was}", "==")
+    subprocess.run(["device-manager", "warmth-engine", was],
+                   capture_output=True, text=True)
+
+
 def launch_browser(url):
     """Chrome in app mode: no tabs, no toolbar, no URL bar to leak light onto
     the panel. Fullscreened through niri afterwards because --start-fullscreen
@@ -284,6 +344,9 @@ def main():
     ap.add_argument("-y", dest="dtype", default="l")
     ap.add_argument("--ccss", default=None,
                     help="spectral correction .ccss (overrides -y)")
+    ap.add_argument("--keep-warm", action="store_true",
+                    help="leave the warm layer running (measures the lived "
+                         "state, not the panel)")
     args = ap.parse_args()
 
     out_dir = args.out_dir or os.path.join(
@@ -296,9 +359,11 @@ def main():
     preflight()
 
     was = None
+    warm_was = None
     browser = None
     try:
         was = nightlight_off()
+        warm_was = warmth_off(args.keep_warm)
         say("settling 10s after the gamma ramp cleared")
         time.sleep(10)
 
@@ -331,6 +396,7 @@ def main():
         say("interrupted", "!!")
     finally:
         close_browser(browser)
+        warmth_restore(warm_was)
         nightlight_restore(was)
 
     print(f"""
