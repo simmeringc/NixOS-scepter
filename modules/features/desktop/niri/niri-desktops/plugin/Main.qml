@@ -3276,6 +3276,20 @@ Item {
     const wantOutput = targetLabel === active ? m.realName : parkOutput;
     if (!m.parkExists && wantOutput === parkOutput)
       return "refused: no parking output (soft mode)";
+    // The ten-lane ceiling, on the MOVE door too: a move does not mint a lane,
+    // but an eleventh workspace on one desktop still breaks the digit row's
+    // promise the moment that desktop is on screen. Same rule as every mint
+    // door: refuse and say why.
+    var targetLanes = 0;
+    for (var tc = 0; tc < m.all.length; tc++) {
+      const tn = m.all[tc].name;
+      if (tn === "" || anchorLabel(tn) !== null || m.all[tc].id === ws.id)
+        continue;
+      if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreign, tn) && foreign[tn] === targetLabel))
+        targetLanes++;
+    }
+    if (targetLanes >= 10)
+      return "refused: that desktop already holds ten workspaces (the digit row stops at Mod+0)";
     const pos = parseInt(positionStr, 10);
 
     pendingNames = [];
