@@ -176,6 +176,13 @@ gestures {
     }
 }
 
+// Don't show niri's built-in "Important Hotkeys" overlay at login. The Noctalia cheatsheet
+// (Mod+Shift+Slash) is the sheet we actually read; the built-in stays reachable on demand as
+// the shell-independent fallback (Mod+Ctrl+Shift+Slash, in binds below).
+hotkey-overlay {
+    skip-at-startup
+}
+
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, NOT spawned here (see header); this file
 // spawns nothing at startup and declares no lanes. (No mail-lane preset
