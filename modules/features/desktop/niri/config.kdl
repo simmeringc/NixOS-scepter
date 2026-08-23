@@ -404,11 +404,12 @@ binds {
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
 
-    // No picture-in-picture size keys. There were two (Hyper+P bigger, Mod+Ctrl+Alt+P
-    // smaller, both spawning `sticky-windows-resize`); they were removed on 2026-08-23
-    // because a size ladder on a keyboard is a workaround for dragging the player, and
-    // dragging is what should work. The command itself stays installed by
-    // desktop/niri/sticky-windows/ and still takes `next` / `prev` by hand.
+    // No picture-in-picture size keys, and none wanted. There were two (Hyper+P bigger,
+    // Mod+Ctrl+Alt+P smaller, both spawning `sticky-windows-resize`), removed on 2026-08-23:
+    // a size ladder on the keyboard was only ever a workaround for not being able to drag
+    // the player, dragging its edge works again (see the window rule below), and the
+    // workaround was confirmed unwanted the same day. The command itself stays installed by
+    // desktop/niri/sticky-windows/ and still takes `next` / `prev` from a shell.
 
     // #"Focus & Move"
 

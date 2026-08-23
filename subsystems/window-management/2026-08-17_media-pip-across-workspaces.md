@@ -1,15 +1,15 @@
 # Media PiP across lanes: a floating window that follows you
 
-_Snapshot: 2026-08-17. Status: **M0 measured, M1 and M2 built and verified the same day**,
-not yet activated (the system builds; `nixos-rebuild switch` is the one step left, and the
-daemon is running by hand until then). Findings are folded in below and marked so. The want, in one line: the macOS
-picture-in-picture behaviour, where a YouTube video floats above the workspace and is on
-every Space rather than on the one you opened it from. Subject:
-`modules/features/desktop/niri/config.kdl` (the window rule),
-`modules/features/browsers/firefox.nix` (the PiP prefs), and a new
-`modules/features/desktop/niri/sticky-windows/` (the daemon). Everything below marked
-"verified" was read out of niri 26.04's own source or this machine's running session on
-2026-08-17._
+_Snapshot: 2026-08-17. Status: **LIVE and confirmed working 2026-08-23.** The switch has run,
+`sticky-windows.service` is active, and in daily use the player floats, follows you across
+lanes, does not tile, resizes by dragging its edge, and pauses from the keyboard. The want,
+in one line: the macOS picture-in-picture behaviour, where a YouTube video floats above the
+workspace and is on every Space rather than on the one you opened it from. Subject:
+`modules/features/desktop/niri/config.kdl` (the window rule) and
+`modules/features/desktop/niri/sticky-windows/` (the daemon); the third subject,
+`modules/features/browsers/firefox.nix` (the PiP prefs), no longer exists. Everything below
+marked "verified" was read out of niri 26.04's own source or this machine's running session
+on 2026-08-17, and the 2026-08-23 amendments say where that turned out to be wrong._
 
 _Amended 2026-08-23: **D2 below is overtaken.** Firefox was removed and Chrome is the only
 browser (`subsystems/browsers/2026-08-23_chrome-only.md`), so "use Firefox" is no longer a
@@ -449,14 +449,19 @@ was not asked for.
 ## What is built but not yet proven
 
 Everything measured on 2026-08-17 was measured against a **hand-started binary with
-hand-passed arguments**. Two things therefore remain unproven and both resolve on the first
+hand-passed arguments**. Two things therefore remained unproven, both pending the first
 `nixos-rebuild switch`:
 
-1. **The systemd unit has never run.** The rendered `ExecStart`, the
-   `PartOf`/`After=graphical-session.target` ordering and `Restart=on-failure` are all
-   unexercised. A user service that fails at login fails quietly, so check
-   `systemctl --user status sticky-windows` before assuming it works.
-2. **The workspace-switch recovery is inference** (see the niri-desktops note above).
+1. ~~**The systemd unit has never run.**~~ **RESOLVED 2026-08-23.** `sticky-windows.service`
+   is `active (running)` as a user unit, started 06:13:44 from the store path with the
+   rendered arguments (`--match {"title":"^Picture in picture$"} --park-output DP-1`). The
+   `ExecStart`, the `PartOf`/`After=graphical-session.target` ordering and `Restart=on-failure`
+   are exercised. A user service that fails at login still fails quietly, so
+   `systemctl --user status sticky-windows` stays the first check.
+2. **The workspace-switch recovery is still inference** (see the niri-desktops note above).
+   Following across LANES is confirmed in daily use as of 2026-08-23; what has never been
+   watched is the desktops plugin parking a lane that holds the player and the daemon
+   pulling it back. Those are not the same event.
 
 The Firefox pref was in the same position, and it **never left it**: `policies.Preferences`
 was written, no Firefox ever read it, and the browser was removed on 2026-08-23 with the
@@ -524,10 +529,16 @@ Picture-in-Picture permission rather than a global pref, which is not declared h
 
 ## Next action
 
-`nixos-rebuild switch`, which starts the user service. Until then the behaviour is live only
-because the built daemon is running by hand (`pkill -f sticky-windows-daemon` to stop it).
+~~`nixos-rebuild switch`, which starts the user service.~~ **Done. Nothing outstanding.**
 
-_Amended 2026-08-23: the second half of this step — restart Firefox so it picks up the new
-policy, then check the player does not steal focus on a tab switch — is void with the
-browser. `open-focused false` is still in the rule and still untested, because the only
-behaviour that would have exercised it was the Firefox pref that never applied._
+The switch has run, `sticky-windows.service` is active, and the whole want was confirmed
+working in daily use on 2026-08-23: the player floats, follows you across lanes, does not
+tile, resizes by dragging its edge, and pauses from the keyboard. Closing this out.
+
+Two things stay open, neither blocking and neither worth chasing on its own:
+
+- **The desktops-plugin parking recovery has never been watched** (see "What is built but not
+  yet proven"). Lane-to-lane following is proven; a parked lane being pulled back is not.
+- **`open-focused false` is still untested.** The only behaviour that would have exercised it
+  was the Firefox pref that never applied, and Chrome reaches the same state through a
+  per-site Auto Picture-in-Picture permission that is not declared here.
