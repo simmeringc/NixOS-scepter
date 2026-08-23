@@ -4308,9 +4308,16 @@ Item {
   // argument-free sibling, because a keybind has nowhere to get one.
   function startCurrentDesktopRename() {
     const key = resolveFocusedSetKey(readModel());
-    const row = rowOf(key);
+    // Right after a shell restart the rows can be a beat behind the keybind;
+    // falling back to the primary row keeps the chord from reading as dead.
+    var row = rowOf(key);
+    var rKey = key;
+    if (row === null) {
+      row = rowOf("");
+      rKey = "";
+    }
     if (row !== null && row.activeIndex >= 0)
-      startRename(row.pills[row.activeIndex].label, CompositorService.overviewActive ? "strip" : "bar", key);
+      startRename(row.pills[row.activeIndex].label, CompositorService.overviewActive ? "strip" : "bar", rKey);
   }
 
   function commitBarRename() {
@@ -7217,7 +7224,17 @@ Item {
   PanelWindow {
     id: renameCapture
 
-    screen: root.sessionScreen
+    // An exclusive-grab layer only receives keys on the FOCUSED output (the lesson
+    // this file already records for the quick switcher and the overview keys), and
+    // with per-display sets a rename can start on any display: the capture follows
+    // the EDITED set's display, sessionScreen as the unplugged-display fallback.
+    // editSetKey is assigned before editOpen flips, so the screen is right before
+    // the surface maps.
+    screen: {
+      const row = root.rowOf(root.editSetKey);
+      const scr = row !== null && row.output !== null ? Quickshell.screens.find(s => s.name === row.output) : null;
+      return scr !== undefined && scr !== null ? scr : root.sessionScreen;
+    }
     visible: root.editOpen
     color: "transparent"
 
