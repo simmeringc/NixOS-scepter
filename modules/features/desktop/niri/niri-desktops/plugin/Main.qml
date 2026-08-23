@@ -6380,14 +6380,17 @@ Item {
 
               // Device title, in the shelf label's own voice — and only when a second
               // row exists, so a single-display overview stays pixel-identical to the
-              // one-set era. The display holding the KEYBOARD reads bold and full-tone:
-              // "you are here", the answer the row titles exist to give.
+              // one-set era. The row of THE SCREEN THIS OVERVIEW IS DRAWN ON reads
+              // bold and full-tone — each surface marks itself, "you are here" in the
+              // most literal sense (keyboard-focus bolding was tried first and
+              // reverted on request: it answered a different question on every
+              // screen at once).
               NText {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: stripWindow.onlineRows.length >= 2
                 text: rowBlock.modelData.title
-                font.bold: rowBlock.rowKey === root.focusedSetKey
-                color: rowBlock.rowKey === root.focusedSetKey ? Color.mOnSurface : Color.mOnSurfaceVariant
+                font.bold: rowBlock.modelData.output === stripWindow.modelData.name
+                color: rowBlock.modelData.output === stripWindow.modelData.name ? Color.mOnSurface : Color.mOnSurfaceVariant
               }
 
               Rectangle {
