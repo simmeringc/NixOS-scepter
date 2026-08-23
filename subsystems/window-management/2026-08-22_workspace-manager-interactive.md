@@ -288,6 +288,50 @@ scaling pattern in one piece:
   targets; modals gate consequences — a destructive row still confirms.
 - **The workspace hover cluster** becomes "Move to ▾" plus close. Move to
   lists every other desktop (the on-screen one hinted) and "+ New desktop"
-  (ceiling-disabled at nine), running exactly the verbs the drag runs. Two
+  (ceiling-disabled at ten), running exactly the verbs the drag runs. Two
   inline controls is the row ceiling from here on; the next action goes in
   the menu — now a style-guide rule.
+
+## Sixth pass: reorder everywhere the pills live, and a live bug run to ground
+
+The manager's workspace drag refused with "order does not match the desktop's
+lanes". Root cause, reproduced on the live session: `desk:1·2` sat empty on the
+TV — the cross-output stray class recorded above — so the model counted a lane
+the strip validation could never see, and every reorder of desktop 1 was
+unmatchable until the stray died. Two fixes, both in the plugin:
+
+- **The reconciler heals desk-named strays from ANY output** (active lanes come
+  home, hidden lanes park, anchors park; foreign-named lanes stay where the user
+  put them — moving one's own workspace to another monitor is deliberate). This
+  is the symptom-side sibling of the still-open realName pin; journal-verified
+  live: the stray came home and the cull removed the empty survivor within two
+  passes.
+- **`reorderLanes`' active branch validates by desktop MEMBERSHIP on the strip
+  and tolerates members that are elsewhere** (parked mid-heal, stranded): every
+  strip member must appear in the submitted order, off-strip members are
+  recorded but not enforced, other desktops' pre-heal strays are the
+  reconciler's to move. The previously refused reorder now answers ok.
+
+Reordering moved to where the pills live, per request:
+
+- **Bar workspace pills drag-reorder** (workspace-drag-reorder.patch, stacked
+  after the rename patch): carry a pill, drop it on a slot, release runs the
+  plugin's reorderLanes in-process — one verb under the manager's gaps, the bar,
+  and the overview strip. Session-output horizontal bars only.
+- **Overview desktop pills drag-reorder** (plugin strip), same manual-tracking
+  mechanics: nothing reflows mid-drag (pill widths head a chain that ends at the
+  layer surface), just a dim and a slot ring; release runs moveDesktop.
+- **The overview close X's are gone from both pill kinds** — middle-click was
+  already the close on both and is now the only close there. The overview lane
+  labels deliberately do not reorder: the bar pills own that.
+
+Recorded plainly: this pass collided with two parallel sessions in the same
+file. A first commit of the plugin fixes accidentally swept the quick-switcher
+rework in progress and was soft-reset before pushing; the parallel session's
+next commit (70de13d, "page-order walk, map always on") then carried these
+plugin fixes along with its own work, and was pushed — so the heal, the
+tolerant reorder, and the overview pill changes live inside that commit rather
+than under their own message. Content verified live either way. A ceiling
+raise (nine desktops to ten, Mod+0) was in flight in the same file at close
+and belongs to that other session's record.
+\n
