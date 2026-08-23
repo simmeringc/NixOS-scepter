@@ -27,8 +27,9 @@
       ...
     }:
     let
-      cfg = config.my.security.manager.updates;
-      icfg = cfg.ingest;
+      # The ingest options live under my.security.manager.ingest; a sibling of the
+      # update pipeline's .updates subtree, not a child of it.
+      icfg = config.my.security.manager.ingest;
 
       # Signature database. Kept beside the staging tree rather than in /var/lib/clamav
       # so the whole ingest surface is one directory the operator owns, and so nothing
@@ -433,7 +434,9 @@
         };
       };
 
-      config = lib.mkIf (cfg.enable && icfg.enable) {
+      # Coupled to the update pipeline's enable exactly as it was to airlock.enable
+      # before the rename: the ingest door is part of the suite, not free-standing.
+      config = lib.mkIf (config.my.security.manager.updates.enable && icfg.enable) {
         # Staging outside $HOME (phase I0). 0700 so a batch is not world-readable while
         # it sits unreviewed; the corpus is personal data before it is anything else.
         systemd.tmpfiles.rules = [

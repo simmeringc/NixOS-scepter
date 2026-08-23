@@ -6,7 +6,7 @@
 # and fwupd firmware as a second door that never shares the apply button.
 #
 # Three pieces, one concern, foldered together:
-#   - security-manager.sh, the CLI (beside this file): owns the whole pipeline; the GUI is a
+#   - update-pipeline.sh, the CLI (beside this file): owns the whole pipeline; the GUI is a
 #     face, not a brain. Installed SYSTEM-wide like privacy-status, because the
 #     Noctalia bar (a systemd user service) resolves /run/current-system/sw/bin.
 #   - this module: options, the declared policy as /etc/security-manager/config.json, the
@@ -55,7 +55,7 @@
         # the same ambient way: each is optional and its surface degrades honestly.
         # Composition order matters: security-manager.sh (pipeline) + suite.sh (whole-posture
         # collectors) + main.sh (usage + dispatch, which must come last).
-        text = builtins.readFile ./security-manager.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
+        text = builtins.readFile ./update-pipeline.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
       };
     in
     {
