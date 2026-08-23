@@ -20,31 +20,32 @@
 # does. Trade-off, and it is the intended one: the history stays a record of what was
 # COPIED, not of what was re-pasted.
 #
-# WALK STATE. Four files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the
-# snapshot of `cliphist list` taken when the walk began, the index into it, a hash of the
-# clipboard as it read back after the last step, and the time of that step. A press
-# continues the current walk when the clipboard still holds what the walk put there, OR
-# when the last step was within CLIP_STEP_WINDOW seconds; anything else starts a fresh
-# walk.
+# WALK STATE, and the one rule that governs it: THE WALK LIVES EXACTLY AS LONG AS ITS
+# CARD. Four files under $XDG_RUNTIME_DIR (tmpfs, user-only, gone at logout): the snapshot
+# of `cliphist list` taken when the walk began, the index into it, the last toast's id,
+# and the millisecond time it was sent. A press inside the card's lifetime continues the
+# walk and rewrites the card in place; any later press starts a fresh walk from a fresh
+# snapshot, with a fresh card. One clock decides both, so what the operator sees and where
+# the walk stands cannot drift apart.
 #
-# The window is there because "the clipboard changed, so the user copied something" is
-# FALSE on this machine, and that made the walk feel stuck in exactly the way it was built
-# to prevent. Voxtype dictates in paste mode (ai/voxtype/config.toml): every transcription
-# is written to the clipboard and pasted with a keystroke. Dictate a sentence mid-walk and
-# the clipboard has changed without a copy, so the walk reset and the next press landed on
-# one-back again, forever. Anything that writes the clipboard as a side effect does this -
-# dictation, shot-region-copy, the OCR bind, the eyedropper.
+# This rule is the third design, and the two it replaced each failed live. "Continue while
+# the clipboard still holds what the walk put there" reset the walk on every dictation:
+# voxtype writes the clipboard on each transcription (so does the capture ladder), so the
+# walk could never get past one-back. The 30-second grace window that fixed that kept the
+# walk alive PAST its card, silently climbing an index the operator could no longer see.
+# Position you cannot see is position you do not have: once the card is gone, the only
+# honest next step is to start over from the top.
 #
-# The snapshot is frozen, so continuing across such a write is exactly right: the walk
-# stays on the list as it was when it started and never renumbers under a new head. The
-# cost is the reverse case - copy something deliberately, press within the window, and the
-# old walk continues instead of starting from the new copy. Unwind it with the forward key
-# or wait the window out. Set CLIP_STEP_WINDOW=0 in the niri session env to get the strict
-# clipboard-only rule back.
+# Dictation still cannot strand a live walk - the snapshot is frozen, so a foreign
+# clipboard write changes nothing the walk reads - and a dictation landing after the card
+# expired coincides with a reset that was happening anyway. The forward key obeys the same
+# rule: an overshoot is unwound while the card is up; afterwards there is no position left
+# to unwind. If notify-send ever fails outright, the clock never advances and every press
+# is a fresh one-entry-back - degraded, but it degrades toward the same rule: no card, no
+# position.
 #
-# The snapshot is what makes the walk stable rather than the live list, and it also absorbs
-# entries rotating out underneath it (max-items 750): a line whose id no longer decodes is
-# skipped, and the walk carries on in the same direction.
+# The snapshot also absorbs entries rotating out underneath it (max-items 750): a line
+# whose id no longer decodes is skipped, and the walk carries on in the same direction.
 #
 # THE TOAST IS TRANSIENT ON PURPOSE. Walking blind is unusable - you cannot tell three back
 # from five - but the preview of an entry may be a password, and Noctalia persists its
@@ -105,14 +106,15 @@
 
           snapshot="$dir/snapshot"
           indexf="$dir/index"
-          hashf="$dir/hash"
-          stampf="$dir/stamp"
           notif="$dir/notif-id"
           notifstamp="$dir/notif-ms"
 
-          # How long a walk survives a clipboard write it did not make (see the header).
-          # 0 restores the strict rule: only an untouched clipboard continues a walk.
-          window="''${CLIP_STEP_WINDOW:-30}"
+          # The card's -t lifetime, and the slightly tighter continuity cutoff. The gap
+          # between them is slack for the ~100ms a run takes: a press judged inside the
+          # cutoff must still land its replace before the card actually dies, because
+          # replacing an expired card renders nothing (see the header).
+          card_ms=1500
+          cutoff_ms=1400
 
           # Two presses arriving together must not interleave two walks over one state
           # file. Each run is milliseconds, so the wait is invisible. The -w is a
@@ -145,37 +147,36 @@
             esac
           }
 
+          # THE clock: is the previous card still on screen? Computed once and used for
+          # both decisions this run makes - whether the walk continues and whether the
+          # toast replaces or starts fresh - so they cannot disagree.
+          now_ms="$(date +%s%3N)"
+          last_ms="$(read_num "$notifstamp" 0)"
+          card_live=0
+          if [ $((now_ms - last_ms)) -lt "$cutoff_ms" ]; then card_live=1; fi
+
           # One toast that rewrites itself while the previous card is still on screen:
           # -r replaces it in place, -p hands back the id for next time. Replacing an
           # EXPIRED card renders nothing at all (see the header), so -r is passed only
-          # when the last toast is younger than its 1500ms lifetime; any older and the
-          # send is fresh. transient keeps it out of the notification history file. A
-          # notify-send failure must never break the walk.
+          # while card_live says the card is up; any later and the send is fresh.
+          # transient keeps it out of the notification history file. A notify-send
+          # failure must never break the walk; it just leaves the clock unstamped, and
+          # an unstamped clock reads as "no card" next press.
           toast() {
-            local prev id now_ms last_ms
+            local prev id
             prev=0
-            now_ms="$(date +%s%3N)"
-            last_ms="$(read_num "$notifstamp" 0)"
-            if [ $((now_ms - last_ms)) -lt 1400 ]; then
+            if [ "$card_live" -eq 1 ]; then
               prev="$(read_num "$notif" 0)"
             fi
-            id="$(notify-send -a Clipboard -u low -t 1500 \
+            id="$(notify-send -a Clipboard -u low -t "$card_ms" \
                     --hint=boolean:transient:true -p -r "$prev" -- "$1" "$2" 2>/dev/null)" || return 0
             printf '%s' "$id" > "$notif"
-            printf '%s' "$now_ms" > "$notifstamp"
+            date +%s%3N > "$notifstamp"
           }
 
           # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
           # normalises a trailing newline on text, so hashing the source file and hashing
           # the clipboard would disagree on any entry that ends in one.
-          # Empty on failure rather than the hash of no bytes: an unreadable or empty
-          # clipboard must not compare equal to a stored hash of the same nothing.
-          clip_hash() {
-            local out
-            out="$(wl-paste --no-newline 2>/dev/null | sha256sum | cut -d' ' -f1)" || return 1
-            printf '%s' "$out"
-          }
-
           # cliphist renders a non-text entry as `[[ binary data 25 KiB png 800x600 ]]`,
           # which is the only place the type survives; the database itself is untyped.
           entry_mime() {
@@ -220,35 +221,14 @@
             rm -f "$tmp"
           }
 
-          cur="$(clip_hash || true)"
-          saved=""
-          if [ -f "$hashf" ]; then saved="$(<"$hashf")"; fi
-
-          # Seconds since the last step, and a number even when there has never been one
-          # (read_num: a corrupt stamp reads as 0, and 0 is treated as "no recent step").
-          now="$(date +%s)"
-          last_step="$(read_num "$stampf" 0)"
-          age=$((window + 1))
-          if [ "$last_step" -gt 0 ]; then age=$((now - last_step)); fi
-
-          # A walk continues on either signal: the clipboard is untouched since the last
-          # step, or that step was recent enough that a write by something else (dictation
-          # above all) should not count as the user copying. See the header.
+          # The walk lives exactly as long as its card (see the header): continue while
+          # the previous card is still up, start over once it has expired.
           walking=0
           index=1
-          # The window test is guarded on window > 0 so that 0 is a real off switch and not
-          # "within the same second", which is what a bare age <= 0 would mean.
-          if [ -s "$snapshot" ] && {
-            { [ -n "$cur" ] && [ "$cur" = "$saved" ]; } ||
-              { [ "$window" -gt 0 ] && [ "$age" -le "$window" ]; }
-          }; then
+          if [ -s "$snapshot" ] && [ "$card_live" -eq 1 ]; then
             walking=1
             index="$(read_num "$indexf" 1)"
           fi
-
-          # Every press is walk activity, including the ones that only toast (end of
-          # history, nothing to unwind), so a run of presses cannot age out mid-sequence.
-          printf '%s' "$now" > "$stampf"
 
           if [ "$step" = "forward" ]; then
             # Nothing to unwind: either no walk is running or it is already back at the
@@ -302,17 +282,6 @@
             exit 0
           fi
 
-          # Record the clipboard as it reads back, which is the key the next press uses to
-          # decide continue-or-restart. wl-copy owns the selection before it exits, but a
-          # short retry costs nothing and a lost walk is annoying.
-          newhash="$(clip_hash || true)"
-          waited=0
-          while [ "$newhash" = "$cur" ] && [ "$waited" -lt 5 ]; do
-            sleep 0.05
-            newhash="$(clip_hash || true)"
-            waited=$((waited + 1))
-          done
-          printf '%s' "$newhash" > "$hashf"
           printf '%s' "$target" > "$indexf"
 
           # cliphist's preview is already single-line and capped at preview-width; trim it

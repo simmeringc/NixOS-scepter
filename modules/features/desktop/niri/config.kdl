@@ -250,11 +250,12 @@ binds {
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
 
     // Clipboard walk: no popup, no look. Each press puts the next entry back on the
-    // clipboard so Cmd+V pastes it, Cmd+Alt+Shift+C unwinds an overshoot, and the walk
-    // resets itself the moment anything else copies. Copies with wl-copy --sensitive so
-    // cliphist's watcher does not record the walk and reorder the history that is being
-    // walked; see desktop/niri/niri-clipboard-step.nix. repeat=false because a held key
-    // would fire the walk faster than the toast can be read.
+    // clipboard so Cmd+V pastes it, and Cmd+Alt+Shift+C unwinds an overshoot. The walk
+    // lives exactly as long as its toast: presses while the card is up keep climbing,
+    // and once it has expired the next press starts over from the top. Copies with
+    // wl-copy --sensitive so cliphist's watcher does not record the walk and reorder
+    // the history being walked; see desktop/niri/niri-clipboard-step.nix. repeat=false
+    // because a held key would fire the walk faster than the toast can be read.
     Mod+Shift+C     repeat=false hotkey-overlay-title="Clipboard: back one entry" { spawn "clip-step" "back"; }
     Mod+Alt+Shift+C repeat=false hotkey-overlay-title="Clipboard: forward one entry" { spawn "clip-step" "forward"; }
 
