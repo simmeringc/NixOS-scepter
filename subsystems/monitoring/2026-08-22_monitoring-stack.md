@@ -5,10 +5,10 @@ in `modules/features/monitoring/`, every one installed and running. Every claim 
 taken from this hardware today with `strace`, `/proc`, and the binaries themselves, not
 from documentation. Two defects are open and neither is fixed here: btop's GPU support is
 compiled in and dead on this box, and energy is unreadable by any tool. TMOG, packaged
-today, costs about 200x btop to run and exited on its own twice without explanation.
-Subject:
+today, cost about 200x btop to run and exited on its own twice without explanation;
+**removed 2026-08-23**, kept below as a documented option. Subject:
 `monitoring/btop.nix`, `nvtop.nix`, `lm-sensors.nix`, `bandwhich.nix`, `gdu.nix`,
-`filelight.nix`, `fastfetch.nix`, `ram-alert.nix`, `tmog.nix`._
+`filelight.nix`, `fastfetch.nix`, `ram-alert.nix`._
 
 ## What this subsystem owns, and what it does not
 
@@ -34,7 +34,7 @@ are what is installed today.
 | Module | Tool | Role gate | The question it answers |
 |---|---|---|---|
 | `btop.nix` | btop 1.4.7 | cli | everything at once, the default dashboard |
-| `tmog.nix` | TMOG 0.1.1 | graphical | the same, readable, at a large cost |
+| TMOG (removed 2026-08-23) | was 0.1.1 | graphical | the same, readable, at a large cost; option note below |
 | `nvtop.nix` | nvtop 3.3.2 | cli | which process is using the GPU |
 | `bandwhich.nix` | bandwhich 0.23.1 | cli | which process is using the network, and to where |
 | `lm-sensors.nix` | lm_sensors 3.6.2 | cli | raw temperatures, fans, voltages; also btop's backend |
@@ -44,8 +44,16 @@ are what is installed today.
 | `ram-alert.nix` | local script | graphical | interrupt me before earlyoom chooses for me |
 
 `btop.nix` and `fastfetch.nix` use `programs.*` Home Manager modules; the rest are bare
-packages because no `programs.*` module exists. `tmog.nix` is the only derivation written
-here rather than taken from nixpkgs.
+packages because no `programs.*` module exists.
+
+**TMOG is removed (2026-08-23) and stays available as an option.** Removed one day after
+packaging, on three grounds measured below: 67% of a core sustained while idle, half a
+gigabyte resident with 151 MB swapped, and two unexplained exits — for a proprietary
+freemium app whose best pages are paywalled. The working module (appimageTools.wrapType2
+over the vendor AppImage, hash-pinned, launcher entry and icons lifted out) is one file:
+restore it from git history (`57d0e1a` added it, `013b12f` corrected its update-pin
+comment), rebuild, and it is back in the launcher. Its silent-pin caveat travels with the
+file. Everything measured about it in this document remains true of 0.1.1.
 
 ## Coverage by axis
 
