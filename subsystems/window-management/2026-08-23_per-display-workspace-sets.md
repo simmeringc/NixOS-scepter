@@ -1,0 +1,129 @@
+# Feature: every online display carries its own workspace set
+
+## Metadata
+- timestamp: `2026-08-23T07.45.00`
+- spec_type: `feature`
+- spec_number: `005`
+- description: `per-display-workspace-sets`
+- status: implemented 2026-08-23 across P1-P10 (commit per phase, e96ecce..d7f3c19);
+  plugin QML deployed through P3 and live-verified; P4-P8 deploy at the next shell
+  restart — HELD because the session locked mid-work (a locked niri drops IPC
+  actions with rc 0, which is also what unmasked the lock; see Verification) — and
+  the CLI/manager land with the next rebuild / next `wslayout gui`. The hands-on
+  pass is the user's.
+- subject: `modules/features/desktop/niri/niri-desktops/` (engine, bar widget,
+  launcher provider), `workspace-layout/` (CLI, manager app, bar capsule)
+
+## Problem Statement
+
+The workspace system managed ONE set of workspaces, pinned to the session display;
+the stream plug was ignored by the healing machinery and a vanished monitor's lanes
+landed on the lost-monitor shelf as anonymous lane groups. The user wants every
+online real display to carry its own isolated set with all of today's functionality:
+its own overview row, switching, quick switcher, recovery, manager, CLI.
+
+## Decisions (settled with the user)
+
+- Any online real display gets a set; the primary is always row 1. The stream plug
+  counts as online while a Moonlight session is active (streamParked false).
+- Mod+Alt chords and lane chords act on the set of the display holding the keyboard
+  (the quick switcher's per-screen rule). Clicking another row's pill in the
+  overview switches that set AND takes the keyboard there.
+- A display offline past a ~60s grace window retires its set to the RECOVERY AREA:
+  grouped by device, workspaces listed BY NAME, restored manually (click when the
+  device is back, or drag into any live row). A zero-window set never retires — it
+  stays live-parked and reattaches on reconnect, so stream blips are seamless.
+- Default workspace names are numbered: an unnamed pill reads "Workspace 3" (no
+  "3 - " prefix — the number is inside the default); a renamed one stays
+  "3 - Trading". Prose naming a non-primary workspace qualifies with the device.
+
+## Architecture
+
+- **Naming codec** (`parseDesk`/`composeDesk`, mirrored in wslayout's jq): the
+  frozen `desk:` prefix and `·` laneSep gain two separators inside the label field —
+  `desk:2@DP-2·3` is lane 3 of DP-2's workspace 2, `desk:2@DP-2~1·3` the same lane
+  retired to recovery generation 1. Absent `@` = the primary set, whose names and
+  top-level settings are UNTOUCHED (zero migration of live state). `~gen` exists
+  because niri rejects duplicate names: a returned display mints a fresh set while
+  recovery still holds the old one.
+- **Addressing**: QML IPC functions have fixed arity, so verbs keep their names and
+  signatures and the display rides inside the desktop argument as a qualified label
+  ("2", "2@DP-2"; the primary connector aliases to bare). Keybind verbs resolve
+  bare positions on the FOCUSED display; manager verbs keep the primary default.
+  New verbs only where no argument could carry the set: `createDesktopOn`,
+  `restoreSet`, `recoverWorkspace`, probes `desktopRows`/`recoveryState`.
+- **Settings**: top-level keys stay primary-only; `displays.<connector>` holds each
+  other set's records, `recovery.<connector~gen>` the retired ones. `scaffold`,
+  `lostFrom`, `monitorNames` stay global (lane names are globally unique);
+  `foreignMembers` is per-set with `fmLookup` answering ownership across maps.
+- **Reconciler**: N managed strips share the one parking output. New passes:
+  bootstrap (seed a fresh display's record, mint `desk:1@key` on its own spare, then
+  the absorb pass adopts its raw occupied lanes in place — renames only, invisible
+  to a Moonlight viewer) and offline retirement (two-strike + grace; renames lanes
+  into `~gen` and parks them, unsets anchors — the record is the structure — and
+  applies the settings move only after the batch dispatches). Stray routing, unpark,
+  both culls, anchor recreation, absorb and all recording run per set through one
+  `deskSet(key)` context, primary behavior byte-identical as the k="" case. Index
+  references resolve on the focused monitor, so cross-display mints bracket focus.
+- **Surfaces**: the overview stacks one pill row per online set (device titles only
+  at ≥2 rows; single-display layout pixel-identical), recovery area beneath as
+  device groups of NAMED workspace entries with click/drag restore; the `lost:`
+  shelf remains for unowned evacuees. The bar capsule shows its own screen's set;
+  the quick switcher walks the focused display's full strip; launcher rows carry a
+  place suffix. The manager sections its sidebar by display with per-set ceilings
+  and a RecoveryPage; the CLI model adds `sets[]`/`recovery[]`/`focusedSet` (top
+  level still means the primary set), `--display` flags, and `wslayout recover`.
+
+## config.kdl: zero diff, deliberately
+
+The lane chords (Mod+1..0, Hyper+N/R/Q, Page_Up/Down, wheels) are native niri
+actions and niri workspaces are strictly per-output — already per-set by
+construction. The Mod+Alt chords spawn IPC verbs whose bare positions now resolve
+against the focused display inside the plugin, so the same binds act per-set with
+no config change. No new bind is warranted: focus moves between displays by pointer
+or monitor binds, and every chord then acts there.
+
+## Known limits, recorded not hidden
+
+- Layout capture (`wslayout capture --desktop`, the manager's Save layout) stays
+  primary-scoped; a secondary set's shape survives through retirement/recovery
+  instead. Extending capture with `--display` is the natural follow-up.
+- Dragging a recovery ENTRY onto a live workspace pill merges its lanes
+  (recoverLanes) without trimming the recovery record's entry; the emptied entry
+  shows zero windows until the whole record retires through the hygiene cull.
+  Entry-click and drop-on-+ use recoverWorkspace, which does trim.
+- The lost-shelf pill's drop-on-+ still mints in the primary set only
+  (recoverGroupToNew has no display argument); another row's + explains and
+  refuses. Shelf drops on any row's PILLS work across sets.
+- Cross-display workspace MOVES (a whole workspace to another display outside
+  recovery) are deliberately not a strip gesture; lane moves and the recovery
+  verbs cover the intent.
+- The overview lane-label overlay stays primary-gated (the niri-overview-math
+  transcription is deliberately untouched).
+- wslayout.sh now carries the primary connector literally ("DP-3" in `sets[0]`)
+  beside its existing "DP-1" — the same files-that-cannot-read-nix list the
+  `my.desktop.niri.parkingOutput` description keeps.
+- The `offlineSinceMs` clock is in-memory: a shell restart restarts the grace
+  window, which only ever delays a retirement.
+
+## Verification
+
+Per house rule, passive checks by the agent, hands-on by the user.
+
+- P1-P3 live-verified: capsule parse against the old 6-field line; codec/model
+  refactors deployed with the workspace model byte-identical across the restart and
+  `desktopRows` reporting the primary row (1 Main / 2 Trading / 3 Media)
+  plus DP-2 managed-online with an empty set awaiting bootstrap.
+- The set-workspace-name "failures" during verification were the session LOCK: a
+  locked niri answers rc 0 and drops actions (queries still served). Worth keeping:
+  verify actions by state readback, never rc — and check `loginctl show-session 3
+  -p LockedHint` before concluding anything about action delivery.
+- P9 CLI verified against the live session from the working tree: model JSON
+  (sets/recovery/focusedSet/stats), tree render, 8-field barstate, flag parsing.
+- Deferred to the unlocked session, in order: shell restart → journal clean →
+  DP-2 bootstrap observed in `niri msg -j workspaces` (desk:1@DP-2 parked, raw
+  lanes absorbed in place) → `desktopRows` two rows → per-set switch/create/close
+  over IPC → retirement/restore exercised with the Sunshine prep's own slide
+  commands (`niri msg output DP-2 position set 20000 22000` / `-- -1728 161`),
+  only between Moonlight sessions → rebuild for the CLI → `wslayout gui` browse.
+  The fresh-session multi-set restore rides the next deliberate niri restart.
