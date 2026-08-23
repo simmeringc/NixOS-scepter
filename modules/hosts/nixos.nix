@@ -57,6 +57,7 @@
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
+        my.security.manager.enable = true; # Part 4: `security-surface`, the confinement baseline report
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
         # The Windows disk belongs to Windows and is never mounted from here. ntfs3

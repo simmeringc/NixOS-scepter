@@ -1,6 +1,7 @@
 # 2026-08-16_app-sandboxing-plan.md: application confinement plan (part 4)
 
-_Snapshot: 2026-08-16, amended 2026-08-17. Status: PLANNED, with one item of S0 landed and
+_Snapshot: 2026-08-16, amended 2026-08-17 and 2026-08-23. Status: PLANNED, with one item
+of S0 landed, the measurement baseline landed 2026-08-23 (`security-surface`, below), and
 nothing else. Part 4 of the security plan:
 `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
 `2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
@@ -176,10 +177,28 @@ still screencopy the display. Filesystem confinement and Wayland confinement are
 jobs needing separate mechanisms, and a wrapper that does only the first will read as
 finished while leaving the clipboard wide open.
 
-**Landlock.** Already active. Unprivileged, per-process, no policy files, no daemon. The
-natural fit for wrapping a *specific* command (a build, an `npm run`, a plugin host)
-rather than a whole desktop application. Worth prototyping precisely because it needs no
-system-wide change.
+**Landlock.** Already active, at ABI 7 as measured 2026-08-23 (filesystem, network,
+ioctl, signals). Unprivileged, per-process, no policy files, no daemon, and its
+restrictions are inherited by every child and cannot be dropped. The natural fit for
+wrapping a *specific* command (a build, an `npm run`, a plugin host) rather than a whole
+desktop application. Worth prototyping precisely because it needs no system-wide change.
+
+**Correction, 2026-08-23: Landlock cannot express a machine-wide floor.** A session-wide
+baseline that denies the crown jewels to everything spawned under it was proposed on the
+strength of that inheritance, and it does not work, because Landlock is ALLOWLIST-ONLY:
+a ruleset grants access to path hierarchies and there is no deny rule. "Deny the age key,
+allow everything else" therefore requires enumerating and granting every other path, after
+which any directory an application creates later is denied because no rule covers it. That
+fails in exactly the confusing way this plan warns gets security systems switched off.
+
+The salvageable form applies the ruleset PER SHELL rather than once per session, so the
+enumeration is rebuilt at every launch and never goes stale; that still covers the
+"downloaded a binary and ran it in a terminal" case, which is the one an application door
+misses. It is a different and larger design than a session floor, and it is not scheduled
+here yet. What this changes about the plan: there is no cheap universal floor, so
+per-application confinement (S4/S5) is the mechanism that actually scales, and the
+crown-jewels work (S2) carries more weight than it did, because a hardware token makes a
+stolen key inert without needing any confinement at all.
 
 **Wayland security contexts.** The other half of the bubblewrap story, and the answer to
 threat 2. niri gates its privileged protocols on one per-client predicate,
@@ -201,6 +220,36 @@ it is the one packaged thing that already sets up a security-context socket rath
 leaving that to be written. Costs a duplicate runtime and moves those apps outside the
 nixpkgs closure, which fights this repo's whole premise. Justified for one or two applications where the portal work
 would otherwise be prohibitive, never as the default.
+
+## The baseline, and the thing that measures it
+
+**Landed 2026-08-23: `security-surface`**, in
+`modules/features/security/security-manager/`. A read-only report of what is exposed right
+now: which kernel controls are actually on, which high-value files any process running as
+this user can still open, what fraction of the launchable application set is confined, and
+who can currently read the keyboard and the screen. It emits the same data as JSON so the
+app renders it rather than re-deriving it, because two implementations of a security
+number is two numbers that disagree.
+
+It measures rather than enforces, deliberately and first. Coverage is 0% today, and that
+number only means anything if it is taken the same way before and after each stage below.
+The reading on the day it landed, which is what every later stage moves:
+
+| | |
+|---|---|
+| Landlock ABI | 7 |
+| ptrace_scope | 1 (a process may read only its own children's memory) |
+| /nix/store | read-only |
+| High-value files exposed | 6 of 6 |
+| Launchable applications | 115 |
+| Confined | 0 (coverage 0%) |
+| Keyboard readers | niri, xremap, voxtype, its PTT watcher |
+
+The directory it lives in is the future home of the whole suite: Airlock is being renamed
+`security-manager` to join the manager family, and the confinement work is born under the
+final name rather than needing a second rename. The move of Airlock's own 93 files was
+deferred on the day this landed because a parallel session held 85 files dirty in the
+working tree, twelve of them inside the rename set.
 
 ## Execution phases
 
