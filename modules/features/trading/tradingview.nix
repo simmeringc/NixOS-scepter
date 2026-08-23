@@ -12,6 +12,19 @@
 # tested with another Electron app, so wayland is forced, not hinted). The wrap covers the
 # launcher path too: the package's .desktop Exec is a bare "tradingview %U", resolved via
 # PATH to this wrapped bin.
+#
+# The same missing wrapper costs the app its desktop notifications, which is why price
+# alerts fired silently. Electron has no D-Bus notification code of its own: it dlopens
+# libnotify.so.4 (then .so.1) the first time a notification is raised, and returns a null
+# presenter if neither resolves, dropping every notification with no error anywhere. The
+# snap bundles no libnotify, nixpkgs adds none to the wrapper's LD_LIBRARY_PATH, and NixOS
+# has no ldconfig cache to fall back on, so the dlopen could never succeed -- verified by
+# replaying it under the running process's exact environment. The app's own
+# alertSettings.enableShowNotification was true the whole time, and its alert sound is web
+# audio on a separate path, so the alert was audible while the card never appeared.
+# Firefox gets this right (its nixpkgs wrapper carries libnotify) and is the comparison
+# that isolated the fault to this wrapper; browsers/firefox.nix holds the other half of
+# the TradingView alert path.
 {
   flake.modules.homeManager.trading =
     {
@@ -29,7 +42,8 @@
             nativeBuildInputs = [ pkgs.makeWrapper ];
             postBuild = ''
               wrapProgram $out/bin/tradingview \
-                --add-flags "--ozone-platform=wayland --enable-features=UseOzonePlatform"
+                --add-flags "--ozone-platform=wayland --enable-features=UseOzonePlatform" \
+                --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ pkgs.libnotify ]}"
             '';
           })
         ];
