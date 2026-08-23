@@ -124,9 +124,13 @@ Rectangle {
             if (String(d.label) === root.desktopLabel)
               continue;
             (function (dd) {
+              // Ten workspaces per desktop; a full one is listed but says so and
+              // does not pretend to accept an eleventh.
+              const full = (dd.lanes || []).length >= 10;
               items.push({
                            "label": String(dd.display || dd.label),
-                           "hint": dd.active ? "on screen" : "",
+                           "hint": full ? "full" : (dd.active ? "on screen" : ""),
+                           "enabled": !full,
                            "run": function () {
                              Store.moveLane(root.laneName, dd.label, null, "Moved " + disp + " to " + String(dd.display || dd.label));
                            }

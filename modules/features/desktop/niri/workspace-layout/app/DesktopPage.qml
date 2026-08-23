@@ -235,8 +235,10 @@ Item {
 
       // The new-workspace zone, on-screen desktop only: the plugin names the
       // spare and moves the window in one batch. A hidden desktop seeds through
-      // its sidebar entry instead.
+      // its sidebar entry instead. At ten workspaces the zone says so instead of
+      // advertising an eleventh the digit row (which ends at Mod+0) cannot reach.
       Rectangle {
+        readonly property bool laneCap: root.lanes.length >= 10
         visible: root.isActive
         width: col.width
         height: 34
@@ -244,10 +246,11 @@ Item {
         color: newLaneDrop.containsDrag ? Theme.selection : "transparent"
         border.color: newLaneDrop.containsDrag ? Theme.accent : Theme.outline
         border.width: 1
+        opacity: laneCap ? 0.6 : 1
 
         Text {
           anchors.centerIn: parent
-          text: "drop a window here for a new workspace"
+          text: parent.laneCap ? "ten workspaces is the ceiling — close one to make room" : "drop a window here for a new workspace"
           color: newLaneDrop.containsDrag ? Theme.accent : Theme.disabledText
           font.pointSize: Theme.fontS
         }
@@ -256,7 +259,7 @@ Item {
           id: newLaneDrop
           anchors.fill: parent
           keys: ["window"]
-          enabled: !Store.busy
+          enabled: !Store.busy && !parent.laneCap
 
           onDropped: {
             const p = DragController.payload;

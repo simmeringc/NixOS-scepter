@@ -155,11 +155,12 @@ ShellRoot {
         } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
           win.stepPage(-1);
           event.accepted = true;
-        } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+        } else if ((event.key >= Qt.Key_1 && event.key <= Qt.Key_9) || event.key === Qt.Key_0) {
           // Digits jump to page N, the suite contract — here that is the Nth
-          // desktop's page. Switching the SESSION stays an explicit act on the
-          // page, so a browse can never yank the screen.
-          const n = event.key - Qt.Key_0;
+          // desktop's page, with 0 the tenth to match the global chords.
+          // Switching the SESSION stays an explicit act on the page, so a browse
+          // can never yank the screen.
+          const n = event.key === Qt.Key_0 ? 10 : event.key - Qt.Key_0;
           if (n <= Store.desktops.length) {
             Nav.current = "desktop:" + Store.desktops[n - 1].label;
             event.accepted = true;
@@ -347,7 +348,7 @@ ShellRoot {
             }
 
             Text {
-              text: "1-9 pages · j/k step · Ctrl+R refresh · Esc close"
+              text: "1-9,0 pages · j/k step · Ctrl+R refresh · Esc close"
               color: Theme.disabledText
               font.pointSize: Theme.fontS - 1
               width: parent.width
@@ -488,27 +489,42 @@ ShellRoot {
   // not a request to go there.
   component NewDesktopRow: Rectangle {
     id: newRow
+    // At ten desktops the row stops pretending: the digit chords end at Mod+Alt+0,
+    // so the plugin refuses an eleventh — this says so BEFORE the click instead of
+    // after it.
+    readonly property bool atCap: Store.desktops.length >= 10
     height: 30
     radius: Theme.radius - 4
-    color: newDrop.containsDrag ? Theme.selection : (newMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
+    color: newDrop.containsDrag ? Theme.selection : (newMouse.containsMouse && !atCap ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent")
     border.color: newDrop.containsDrag ? Theme.accent : "transparent"
     border.width: newDrop.containsDrag ? 1 : 0
 
     Text {
       anchors.left: parent.left
       anchors.leftMargin: 10
+      anchors.right: parent.right
+      anchors.rightMargin: 8
       anchors.verticalCenter: parent.verticalCenter
-      text: newDrop.containsDrag ? (DragController.kind === "window" ? "+ new desktop for this window" : "+ new desktop from this workspace") : "+ New desktop"
-      color: newDrop.containsDrag ? Theme.accent : (newMouse.containsMouse ? Theme.text : Theme.subtext)
-      font.pointSize: Theme.fontM
+      text: newRow.atCap ? "+ New desktop — ten is the ceiling" : (newDrop.containsDrag ? (DragController.kind === "window" ? "+ new desktop for this window" : "+ new desktop from this workspace") : "+ New desktop")
+      color: newRow.atCap ? Theme.disabledText : (newDrop.containsDrag ? Theme.accent : (newMouse.containsMouse ? Theme.text : Theme.subtext))
+      font.pointSize: newRow.atCap ? Theme.fontS : Theme.fontM
+      elide: Text.ElideRight
     }
 
     MouseArea {
       id: newMouse
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: newRow.atCap ? Qt.ArrowCursor : Qt.PointingHandCursor
       onClicked: {
+        if (newRow.atCap) {
+          Modals.push({
+                        "kind": "info-inline",
+                        "title": "Ten desktops is the ceiling",
+                        "body": "The digit chords address desktops positionally and end at Mod+Alt+0, so an eleventh desktop would be one no key can reach. Close a desktop to make room."
+                      });
+          return;
+        }
         if (!Store.busy)
           Store.createDesktop("", "", "Desktop created — it is the last entry in the sidebar");
       }
@@ -518,7 +534,7 @@ ShellRoot {
       id: newDrop
       anchors.fill: parent
       keys: ["window", "lane"]
-      enabled: !Store.busy
+      enabled: !Store.busy && !newRow.atCap
 
       onDropped: {
         const p = DragController.payload;
