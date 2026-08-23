@@ -121,6 +121,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
 │   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
+│   │   ├── virtualization/       # libvirt + podman
 │   │   └── weather/              # mousam (Open-Meteo, the same service the bar's card reads)
 │   └── hosts/                    # thin composers: one file per machine
 │       ├── mkHost.nix            # flake.lib.mkHost: the shared host wiring
@@ -149,6 +150,7 @@ consistently throughout this README and in the folder names:
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
+│   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window
