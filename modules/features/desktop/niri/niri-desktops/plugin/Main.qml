@@ -136,6 +136,9 @@ Item {
   // pill; it goes to real notifications (see quitNotify) — no toasts for quit
   // operations.
   property string toastName: ""
+  // Which set the toast's switch happened on, so the toast can show on that set's
+  // screen instead of every screen.
+  property string toastSetKey: ""
 
   Timer {
     id: toastTimer
@@ -150,25 +153,50 @@ Item {
   // way until the settle timer clears it (our model snapshots lag behind niri).
   property bool switching: false
 
-  // Where the last accepted switch request is taking us, in flight or queued, and -1
-  // once the reconciler confirms we arrived. Two things depend on it.
+  // Where the last accepted switch request is taking each set, in flight or queued,
+  // and absent once the reconciler confirms arrival. Two things depend on it.
   //
   // A switch asked for while one is already in flight must never be dropped: the
   // settle window is ~400ms, so each dropped request makes Tab cycling go deaf for most
   // of a second per hop — the whole "switching workspaces lags" complaint. It is queued
   // now and applied the moment the runner settles.
   //
-  // And step() counts from HERE rather than activeIndex, because activeIndex only moves
-  // when the debounced reconciler catches up: counting from it made every Tab in a burst
-  // compute the same neighbour, so three presses moved one workspace.
-  property int intendedIndex: -1
-  property bool switchQueued: false
+  // And step() counts from HERE rather than the row's activeIndex, because that only
+  // moves when the debounced reconciler catches up: counting from it made every Tab in
+  // a burst compute the same neighbour, so three presses moved one workspace.
+  property var setIntents: ({})
+  property var queuedSwitch: null // {key, index} | null — one queued hop, like the old single slot
+
+  function intentOf(key) {
+    return Object.prototype.hasOwnProperty.call(setIntents, key) ? setIntents[key] : -1;
+  }
+
+  function setIntent(key, i) {
+    setIntents[key] = i;
+  }
+
+  function clearIntent(key) {
+    delete setIntents[key];
+  }
+
+  function rowOf(key) {
+    for (var i = 0; i < deskRows.length; i++) {
+      if (deskRows[i].key === key)
+        return deskRows[i];
+    }
+    return null;
+  }
 
   function drainPendingSwitch() {
-    if (!switchQueued)
+    if (queuedSwitch === null)
       return;
-    switchQueued = false;
-    switchToIndex(intendedIndex);
+    const q = queuedSwitch;
+    queuedSwitch = null;
+    // A set that vanished (its display retired) while the hop was queued drops it.
+    const qRow = rowOf(q.key);
+    if (qRow === null)
+      return;
+    switchToIndex(q.index, q.key);
   }
 
   // Serial action runner. Niri.dispatch fires each action over its own IPC connection
@@ -925,6 +953,39 @@ Item {
       "act": act,
       "active": active,
       "labels": labels
+    };
+  }
+
+  // Map an explicit "@<connector>" qualifier to the internal set key: the primary
+  // display's own connector aliases to "" (its set predates the keys and its names
+  // and settings carry none).
+  function normalizeSetKey(key) {
+    if (key === "" || key === "primary")
+      return "";
+    if (deskRows.length > 0 && deskRows[0].output === key)
+      return "";
+    return key;
+  }
+
+  // A qualified positional reference ("2", "2@DP-2") against the last-built rows.
+  // Bare references resolve on the FOCUSED display when focusRelative (the keybind
+  // verbs — chords act where the keyboard is), on the primary set otherwise (the
+  // manager verbs — programs address sets explicitly or get the old behavior).
+  function resolvePosition(str, focusRelative) {
+    const q = parseQual(str);
+    var key = normalizeSetKey(q.key);
+    if (q.key === "" && focusRelative === true)
+      key = resolveFocusedSetKey(readModel());
+    const row = rowOf(key);
+    if (row === null)
+      return null;
+    const i = parseInt(q.label, 10) - 1;
+    if (isNaN(i) || i < 0 || i >= row.pills.length)
+      return null;
+    return {
+      "key": key,
+      "index": i,
+      "label": row.pills[i].label
     };
   }
 
@@ -1744,7 +1805,13 @@ Item {
         // workspace to close. Runs here (not at click time) so it retries whenever an
         // earlier batch kept the runner busy.
         if (pendingClose !== "") {
-          const closeIds = desktopWindowIds(m, pendingClose, pendingClose === active);
+          const pcr = parseQual(pendingClose);
+          var pcrActive = null;
+          for (var pca = 0; pca < setInfos.length; pca++) {
+            if (setInfos[pca].ds.key === pcr.key)
+              pcrActive = setInfos[pca].active;
+          }
+          const closeIds = desktopWindowIds(m, pcr.key, pcr.label, pcr.label === pcrActive);
           var sc = sentCloseIds;
           for (var ci = 0; ci < closeIds.length; ci++) {
             if (!sc[closeIds[ci]]) {
@@ -1763,9 +1830,15 @@ Item {
         // the moment focus moves off.
         if (pendingCloseLaneId !== -1) {
           var tgt = null;
-          for (var lz = 0; lz < m.real.length; lz++) {
-            if (m.real[lz].id === pendingCloseLaneId)
-              tgt = m.real[lz];
+          var tgtStrip = null;
+          for (var sst = 0; sst < setInfos.length; sst++) {
+            const sStrip = setInfos[sst].ds.strip(m);
+            for (var lz = 0; lz < sStrip.length; lz++) {
+              if (sStrip[lz].id === pendingCloseLaneId) {
+                tgt = sStrip[lz];
+                tgtStrip = sStrip;
+              }
+            }
           }
           if (tgt === null) {
             pendingCloseLaneId = -1;
@@ -1785,11 +1858,11 @@ Item {
             // stays, because you have to be standing somewhere.
             if (tgt.isActive) {
               var ti = -1;
-              for (var tj = 0; tj < m.real.length; tj++) {
-                if (m.real[tj].id === tgt.id)
+              for (var tj = 0; tj < tgtStrip.length; tj++) {
+                if (tgtStrip[tj].id === tgt.id)
                   ti = tj;
               }
-              const away = ti > 0 ? m.real[ti - 1] : (ti >= 0 && ti + 1 < m.real.length ? m.real[ti + 1] : null);
+              const away = ti > 0 ? tgtStrip[ti - 1] : (ti >= 0 && ti + 1 < tgtStrip.length ? tgtStrip[ti + 1] : null);
               if (away !== null) {
                 fixes.push(["focus-workspace", String(away.idx)]);
                 // Any name it carries, plugin-assigned or one you typed: you closed the
@@ -2124,8 +2197,8 @@ Item {
     // where we actually are. That also drops a stale intent if something outside the
     // plugin moved the active workspace, which would otherwise send the next Tab somewhere
     // the user never asked for.
-    if (!switchQueued)
-      intendedIndex = -1;
+    if (queuedSwitch === null)
+      setIntents = ({});
     activeName = act >= 0 ? pills[act].name : "";
     activeDeskLabel = act >= 0 ? pills[act].label : "";
     activePillText = act >= 0 ? displayLabel(pills[act]) : "";
@@ -2136,8 +2209,11 @@ Item {
     // reconcile pass closed the editor - meaning any lane event landing mid-rename
     // (a window opening, focus moving, a lane filling) silently cancelled what the user
     // was typing. Reconcile runs on every lane change, so that was often.
-    if (editOpen && editSource !== "lane" && !pills.some(p => p.label === editLabel))
-      editOpen = false;
+    if (editOpen && editSource !== "lane") {
+      const eRow = rowOf(editSetKey);
+      if (eRow === null || !eRow.pills.some(p => p.label === editLabel))
+        editOpen = false;
+    }
     if (editOpen && editSource === "lane" && !laneStrip.some(l => l.id === laneEditWsId))
       editOpen = false;
 
@@ -2145,12 +2221,15 @@ Item {
     // Closing the workspace you are standing on switches away first (macOS removes the
     // current Space the same way); the last remaining workspace is kept, just emptied.
     if (pendingClose !== "") {
+      const pcq = parseQual(pendingClose);
+      const pcRow = rowOf(pcq.key);
+      const pcPills = pcRow !== null ? pcRow.pills : [];
       var pc = -1;
-      for (var pj = 0; pj < pills.length; pj++) {
-        if (pills[pj].label === pendingClose)
+      for (var pj = 0; pj < pcPills.length; pj++) {
+        if (pcPills[pj].label === pcq.label)
           pc = pj;
       }
-      if (pc === -1) {
+      if (pcRow === null || pc === -1) {
         pendingClose = "";
         // Keyed on WINDOWS, not on the pill's count, which is a count of lanes. Every
         // window can be gone while the count sits at 1, because the lane you are standing
@@ -2160,17 +2239,17 @@ Item {
         // are also what the gesture is actually about - "close this workspace" means close
         // what is running on it - and the lane bookkeeping settles on its own once the
         // switch below parks the strip.
-      } else if (desktopWindowIds(m, pendingClose, pendingClose === active).length === 0) {
-        if (pills.length <= 1) {
+      } else if (desktopWindowIds(m, pcq.key, pcq.label, pcq.label === pcRow.activeLabel).length === 0) {
+        if (pcPills.length <= 1) {
           pendingClose = "";
-        } else if (pc === act) {
+        } else if (pc === pcRow.activeIndex) {
           // Land on the NEIGHBOUR, not on the first workspace: the strip reads left to
           // right, so closing one should leave you where it stood, which is the workspace
           // to its left. Closing the leftmost has no left to go to, so it falls right.
           // Indices here are still the pre-removal ones, since the removal is a pass
           // behind - pc - 1 is the pill you can see beside the one going away.
           if (!runnerBusy && !switching)
-            switchToIndex(pc > 0 ? pc - 1 : 1);
+            switchToIndex(pc > 0 ? pc - 1 : 1, pcq.key);
           // Removal happens on the pass after the switch settles.
         } else if (!runnerBusy && !switching) {
           // Cleared only when the removal batch actually dispatched: a refusal (an
@@ -2179,7 +2258,7 @@ Item {
           // silently orphaned the close — every window gone, the pill still there,
           // nothing retrying and nothing reported. The close watchdog remains the
           // give-up path.
-          if (removeDesktop(pendingClose))
+          if (removeDesktop(pcq.label, pcq.key))
             pendingClose = "";
         }
         // Otherwise the runner is busy; the next pass retries.
@@ -2201,29 +2280,38 @@ Item {
 
   // ---------- switching ----------
 
-  function switchToIndex(i) {
+  function switchToIndex(i, key) {
+    const k = key === undefined ? "" : key;
     // A switch retires a pending quit confirmation: the pill named what was active,
     // and it should not outlive the hop it was shown before.
     confirmCloseTimer.stop();
-    if (i < 0 || i >= desktops.length)
+    const row = rowOf(k);
+    if (row === null || i < 0 || i >= row.pills.length)
       return;
     if (switching) {
-      intendedIndex = i;
-      switchQueued = true;
+      setIntent(k, i);
+      queuedSwitch = {
+        "key": k,
+        "index": i
+      };
       return;
     }
-    if (i === activeIndex) {
-      intendedIndex = -1;
-      switchQueued = false;
+    if (i === row.activeIndex) {
+      clearIntent(k);
+      if (queuedSwitch !== null && queuedSwitch.key === k)
+        queuedSwitch = null;
       return;
     }
-    intendedIndex = i;
-    const target = desktops[i].label;
+    setIntent(k, i);
+    const target = row.pills[i].label;
     const m = readModel();
-    const labels = allLabels(m);
-    const active = activeLabel(m, labels);
+    const ds = deskSet(k);
+    const labels = ds.labels(m);
+    const active = ds.active(m, labels);
 
     if (!m.parkExists) {
+      if (k !== "")
+        return; // soft mode is single-strip; only the primary set exists there
       // Soft mode without the parking output: everything is on one strip anyway, so
       // switching is just focusing the anchor. Persist the target as active or
       // consecutive steps (Tab cycling) would never advance their base index and the
@@ -2233,15 +2321,27 @@ Item {
       Niri.dispatch(["focus-workspace", anchorPrefix + target]);
       return;
     }
+    if (!ds.online(m))
+      return;
 
     if (runnerBusy) {
       // Someone else's batch (a reconciler fix) is in flight; queue rather than drop,
       // and the runner drains it on exit.
-      switchQueued = true;
+      queuedSwitch = {
+        "key": k,
+        "index": i
+      };
       return;
     }
     pendingNames = [];
     var cmds = [];
+    const out = ds.output(m);
+    const strip = ds.strip(m);
+    // Index references and the epilogue focus both belong on this set's display. A
+    // switch driven from another screen (a strip row click) pins focus first and
+    // leaves it there — clicking another display's row IS "take me there".
+    if (m.focused !== null && m.focused.output !== out)
+      cmds.push(["focus-monitor", out]);
 
     // Make every current lane referencable by name before anything moves. Empty lanes
     // WE named get unnamed instead of parked, so niri culls them once focus leaves:
@@ -2249,16 +2349,16 @@ Item {
     // named lanes like "thunderbird" are the user's, they park even when empty, and a
     // scaffold lane parks with them until it has been used once).
     var curLanes = [];
-    for (var c = 0; c < m.real.length; c++) {
-      var lane = m.real[c];
-      if (isSpare(m.real, lane) || isDeskAnchor(lane.name))
+    for (var c = 0; c < strip.length; c++) {
+      var lane = strip[c];
+      if (isSpare(strip, lane) || isDeskAnchor(lane.name))
         continue;
       if (lane.name === "") {
         if (!lane.isOccupied)
           continue; // transient empty lane, let niri cull it
-        lane.name = freshLaneName(m, active);
+        lane.name = freshLaneName(m, active, k);
         cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
-      } else if (laneLabel(lane.name) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
+      } else if (laneLabelIn(lane.name, k) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
         cmds.push(["unset-workspace-name", lane.name]);
         continue;
       }
@@ -2267,11 +2367,11 @@ Item {
 
     // Remember the leaving workspace's arrangement, and bring the target's lanes over in
     // ITS stored arrangement (park-strip order is meaningless, see the reconciler note).
-    var lo = cfg().laneOrder || ({});
+    var lo = ds.get("laneOrder") || ({});
     lo[active] = curLanes.map(l => l.name);
-    persist("laneOrder", lo);
+    ds.set("laneOrder", lo);
 
-    var tLanes = parkedLanesOf(m, target);
+    var tLanes = ds.parkedLanesOf(m, target);
     const tOrder = lo[target] || [];
     tLanes.sort((a, b) => {
                   var ia = tOrder.indexOf(a.name);
@@ -2281,23 +2381,23 @@ Item {
                   return ia - ib;
                 });
     for (var t = 0; t < tLanes.length; t++)
-      cmds.push(["move-workspace-to-monitor", "--reference", tLanes[t].name, m.realName]);
+      cmds.push(["move-workspace-to-monitor", "--reference", tLanes[t].name, out]);
 
     // A column seeded onto the anchor of an empty workspace (moveWindowTo): give it a real
-    // lane. The real strip's spare gets named as the workspace's first lane (niri spawns a
+    // lane. The strip's spare gets named as the workspace's first lane (niri spawns a
     // fresh spare below), and the anchor's windows teleport onto it by id. The anchor
     // itself never leaves the parking output: it is a pure marker, and only
     // removeDesktop's renumber ever renames one.
     var anchorGotLane = null;
-    const tAnchorName = anchorPrefix + target;
+    const tAnchorName = ds.anchorName(target);
     var tAnchor = null;
     for (var a = 0; a < m.park.length; a++) {
       if (m.park[a].name === tAnchorName)
         tAnchor = m.park[a];
     }
-    if (tAnchor !== null && tAnchor.isOccupied && m.real.length > 0) {
-      anchorGotLane = freshLaneName(m, target);
-      const spare = m.real[m.real.length - 1];
+    if (tAnchor !== null && tAnchor.isOccupied && strip.length > 0) {
+      anchorGotLane = freshLaneName(m, target, k);
+      const spare = strip[strip.length - 1];
       cmds.push(["set-workspace-name", anchorGotLane, "--workspace", String(spare.idx)]);
       const wins = CompositorService.windows;
       for (var w = 0; w < wins.count; w++) {
@@ -2310,7 +2410,7 @@ Item {
     // Land focus on the target before the current workspace leaves. An empty target has
     // nothing to focus yet; parking the current lanes drags focus onto the parking
     // output, and the focus-monitor epilogue lands it on the real strip's fresh spare.
-    const lf = cfg().lastFocused || ({});
+    const lf = ds.get("lastFocused") || ({});
     var focusRef = null;
     if (lf[target] !== undefined) {
       for (var v = 0; v < tLanes.length; v++) {
@@ -2325,13 +2425,13 @@ Item {
     if (focusRef !== null) {
       cmds.push(["focus-workspace", focusRef]);
     } else {
-      // Empty target: focus the real strip's spare BEFORE parking. Focus must never
+      // Empty target: focus the strip's spare BEFORE parking. Focus must never
       // visit the parking output mid-switch: niri warps the pointer to a monitor's
       // center on monitor-focus changes, which read as the mouse jumping on every
       // switch (this replaces an unconditional focus-monitor epilogue that warped
       // even as a no-op; the reconciler's watchdog remains the rescue path).
-      const spareWs = m.real[m.real.length - 1];
-      if (isSpare(m.real, spareWs))
+      const spareWs = strip[strip.length - 1];
+      if (isSpare(strip, spareWs))
         cmds.push(["focus-workspace", String(spareWs.idx)]);
     }
 
@@ -2351,26 +2451,29 @@ Item {
       return;
     }
     if (!CompositorService.overviewActive) {
-      toastName = displayName(target);
+      toastName = displayNameFor(ds, target);
+      toastSetKey = k;
       toastTimer.restart();
     }
-    persist("activeDesktop", target);
+    ds.set("activeDesktop", target);
   }
 
   // Window ids living on a workspace's lanes (including a column seeded on its anchor).
-  function desktopWindowIds(m, label, isActiveDesk) {
+  function desktopWindowIds(m, key, label, isActiveDesk) {
+    const ds = deskSet(key);
     var wsIds = [];
-    if (isActiveDesk) {
-      for (var r = 0; r < m.real.length; r++) {
-        if (!isSpare(m.real, m.real[r]) && !isDeskAnchor(m.real[r].name))
-          wsIds.push(m.real[r].id);
+    if (isActiveDesk && ds.online(m)) {
+      const strip = ds.strip(m);
+      for (var r = 0; r < strip.length; r++) {
+        if (!isSpare(strip, strip[r]) && !isDeskAnchor(strip[r].name))
+          wsIds.push(strip[r].id);
       }
     } else {
-      const lanes = parkedLanesOf(m, label);
+      const lanes = ds.parkedLanesOf(m, label);
       for (var l = 0; l < lanes.length; l++)
         wsIds.push(lanes[l].id);
       for (var a = 0; a < m.park.length; a++) {
-        if (anchorLabel(m.park[a].name) === label && m.park[a].isOccupied)
+        if (anchorLabelIn(m.park[a].name, key) === label && m.park[a].isOccupied)
           wsIds.push(m.park[a].id);
       }
     }
@@ -2391,13 +2494,13 @@ Item {
   // once its last lane empties out; declared ones remain, empty.
   property var sentCloseIds: ({})
 
-  function closeDesktop(label) {
+  function closeDesktop(label, key) {
     // Never armed mid-batch: a relabel in flight renames labels under the request,
     // and a close recorded against the old numbering closes the wrong workspace.
     // Dropping the click is fine — the strip repaints inside a second.
     if (switching)
       return;
-    pendingClose = label;
+    pendingClose = qualLabel(label, key === undefined ? "" : key);
     sentCloseIds = ({});
     closeFollowupTimer.restart();
     closeWatchDeskLast = -1;
@@ -2495,19 +2598,21 @@ Item {
   // Keybind entry (Mod+Alt+Q): closeDesktop aimed at the workspace you are on, behind
   // the double-press gate.
   function closeCurrent() {
-    if (activeIndex < 0 || activeIndex >= desktops.length) {
-      Logger.i("NiriDesktops", "closeCurrent: no active workspace (activeIndex " + activeIndex + ")");
+    const key = resolveFocusedSetKey(readModel());
+    const row = rowOf(key);
+    if (row === null || row.activeIndex < 0) {
+      Logger.i("NiriDesktops", "closeCurrent: no active workspace (set " + (key === "" ? "primary" : key) + ")");
       return;
     }
-    const label = desktops[activeIndex].label;
-    if (confirmedClose("desktop", label)) {
-      closeDesktop(label);
+    const label = row.pills[row.activeIndex].label;
+    if (confirmedClose("desktop", qualLabel(label, key))) {
+      closeDesktop(label, key);
       return;
     }
     // Canonical reference: kind + number + name, so the prompt says exactly what a
     // second press takes ("Workspace 2 (work)"). displayName alone drops the number
     // once a workspace is named; the label IS the number you press to reach it.
-    const custom = customName(label);
+    const custom = customNameFor(deskSet(key), label);
     quitNotify("Press again to quit",
                defaultDeskName + " " + label + (custom !== "" ? " (" + custom + ")" : ""),
                confirmCloseTimer.interval);
@@ -2528,13 +2633,10 @@ Item {
     if (isNaN(idx))
       return;
     const m = readModel();
-    for (var i = 0; i < m.real.length; i++) {
-      if (m.real[i].idx === idx && !isSpare(m.real, m.real[i])) {
-        pendingCloseLaneId = m.real[i].id;
-        sentCloseLaneIds = ({});
-        closeWatchLaneLast = -1;
-        closeWatchTimer.restart();
-        reconcileSoon();
+    const strip = deskSet(resolveFocusedSetKey(m)).strip(m);
+    for (var i = 0; i < strip.length; i++) {
+      if (strip[i].idx === idx && !isSpare(strip, strip[i])) {
+        closeLaneById(strip[i].id);
         return;
       }
     }
@@ -2548,24 +2650,35 @@ Item {
   // press does nothing with.
   function closeCurrentLane() {
     const m = readModel();
-    for (var i = 0; i < m.real.length; i++) {
-      if (!m.real[i].isActive)
+    const strip = deskSet(resolveFocusedSetKey(m)).strip(m);
+    for (var i = 0; i < strip.length; i++) {
+      if (!strip[i].isActive)
         continue;
-      if (isSpare(m.real, m.real[i]))
+      if (isSpare(strip, strip[i]))
         return;
-      if (confirmedClose("lane", String(m.real[i].id))) {
-        closeLane(String(m.real[i].idx));
+      if (confirmedClose("lane", String(strip[i].id))) {
+        closeLaneById(strip[i].id);
       } else {
         // Canonical reference, the lane twin of closeCurrent's: kind + number + name.
         // "Lane", niri's own user-facing word, and idx is the number you press
         // (Mod+N) to reach it.
-        const nm = laneDisplayName(m.real[i].name);
+        const nm = laneDisplayName(strip[i].name);
         quitNotify("Press again to quit",
-                   "Workspace " + m.real[i].idx + (nm !== "" ? " (" + nm + ")" : ""),
+                   "Workspace " + strip[i].idx + (nm !== "" ? " (" + nm + ")" : ""),
                    confirmCloseTimer.interval);
       }
       return;
     }
+  }
+
+  function closeLaneById(id) {
+    if (switching)
+      return;
+    pendingCloseLaneId = id;
+    sentCloseLaneIds = ({});
+    closeWatchLaneLast = -1;
+    closeWatchTimer.restart();
+    reconcileSoon();
   }
 
   // "New lane" is really "go to the spare": niri keeps exactly one unnamed empty
@@ -2618,9 +2731,13 @@ Item {
     onTriggered: {
       if (root.pendingClose === "")
         return;
-      for (var i = 0; i < root.desktops.length; i++) {
-        if (root.desktops[i].label === root.pendingClose && root.desktops[i].count > 0 && i !== root.activeIndex) {
-          root.switchToIndex(i);
+      const fq = root.parseQual(root.pendingClose);
+      const fRow = root.rowOf(fq.key);
+      if (fRow === null)
+        return;
+      for (var i = 0; i < fRow.pills.length; i++) {
+        if (fRow.pills[i].label === fq.label && fRow.pills[i].count > 0 && i !== fRow.activeIndex) {
+          root.switchToIndex(i, fq.key);
           return;
         }
       }
@@ -2652,12 +2769,14 @@ Item {
       }
       const m = root.readModel();
       if (root.pendingClose !== "") {
-        const active = root.activeLabel(m, root.allLabels(m));
-        const n = root.desktopWindowIds(m, root.pendingClose, root.pendingClose === active).length;
+        const wq = root.parseQual(root.pendingClose);
+        const wDs = root.deskSet(wq.key);
+        const wActive = wDs.active(m, wDs.labels(m));
+        const n = root.desktopWindowIds(m, wq.key, wq.label, wq.label === wActive).length;
         if (n > 0 && n === root.closeWatchDeskLast) {
-          const custom = root.customName(root.pendingClose);
+          const custom = root.customNameFor(wDs, wq.label);
           root.quitNotify("Close canceled",
-                          root.defaultDeskName + " " + root.pendingClose
+                          root.defaultDeskName + " " + wq.label
                           + (custom !== "" ? " (" + custom + ")" : "")
                           + " kept " + n + (n === 1 ? " window." : " windows."), 5000);
           root.pendingClose = "";
@@ -2693,19 +2812,26 @@ Item {
   }
 
   function step(delta) {
-    if (desktops.length === 0)
+    stepIn(resolveFocusedSetKey(readModel()), delta);
+  }
+
+  function stepIn(key, delta) {
+    const row = rowOf(key);
+    if (row === null || row.pills.length === 0)
       return;
-    const cur = intendedIndex >= 0 ? intendedIndex : (activeIndex >= 0 ? activeIndex : 0);
-    switchToIndex(((cur + delta) % desktops.length + desktops.length) % desktops.length);
+    const cur = intentOf(key) >= 0 ? intentOf(key) : (row.activeIndex >= 0 ? row.activeIndex : 0);
+    switchToIndex(((cur + delta) % row.pills.length + row.pills.length) % row.pills.length, key);
   }
 
   // Send the focused window to another workspace without following it (its lanes stay
   // hidden). Lands on the workspace's last-focused lane; an empty workspace gets the window
   // seeded onto its anchor, converted into a real lane on the next switch there.
-  function moveWindowToIndex(i) {
-    if (switching || i < 0 || i >= desktops.length || i === activeIndex)
+  function moveWindowToIndex(i, key) {
+    const k = key === undefined ? "" : key;
+    const row = rowOf(k);
+    if (switching || row === null || i < 0 || i >= row.pills.length || i === row.activeIndex)
       return;
-    const target = desktops[i].label;
+    const target = row.pills[i].label;
     const m = readModel();
     if (!m.parkExists)
       return;
@@ -2713,8 +2839,9 @@ Item {
     if (!win)
       return;
 
-    const tLanes = parkedLanesOf(m, target);
-    const lf = cfg().lastFocused || ({});
+    const ds = deskSet(k);
+    const tLanes = ds.parkedLanesOf(m, target);
+    const lf = ds.get("lastFocused") || ({});
     var dest = null;
     if (lf[target] !== undefined) {
       for (var v = 0; v < tLanes.length; v++) {
@@ -2725,11 +2852,11 @@ Item {
     if (dest === null && tLanes.length > 0)
       dest = tLanes[0].name;
     if (dest === null)
-      dest = anchorPrefix + target;
+      dest = ds.anchorName(target);
     runSerial([["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", dest]]);
     // Named the way the quit prompts name a workspace: "Workspace 2", or the name you typed
     // in parentheses after it, so one workspace reads the same wherever it is announced.
-    const custom = customName(target);
+    const custom = customNameFor(ds, target);
     sendNotify(defaultDeskName + " " + target + (custom !== "" ? " (" + custom + ")" : ""), win);
   }
 
@@ -3111,8 +3238,13 @@ Item {
   IpcHandler {
     target: "plugin:sc-niri-desktops"
 
+    // Keybind verbs resolve BARE positions on the focused display's set (chords act
+    // where the keyboard is); an explicit "@<connector>" qualifier targets that
+    // display's set from anywhere.
     function switchTo(desktop: string): void {
-      root.switchToIndex(parseInt(desktop, 10) - 1);
+      const p = root.resolvePosition(desktop, true);
+      if (p !== null)
+        root.switchToIndex(p.index, p.key);
     }
 
     function next(): void {
@@ -3124,7 +3256,9 @@ Item {
     }
 
     function moveWindowTo(desktop: string): void {
-      root.moveWindowToIndex(parseInt(desktop, 10) - 1);
+      const p = root.resolvePosition(desktop, true);
+      if (p !== null)
+        root.moveWindowToIndex(p.index, p.key);
     }
 
     function shelfDebug(): string {
@@ -3174,19 +3308,21 @@ Item {
     }
 
     function addDesktop(): void {
-      root.addDesktop();
+      root.addDesktop(root.resolveFocusedSetKey(root.readModel()));
     }
 
     function renameDesktop(desktop: string, name: string): void {
       // ipcText: a multi-word name arrives split by the transport unless the
       // caller URI-encodes it; plain single-word callers pass through unchanged.
-      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
-        root.renameDesktop(root.desktops[parseInt(desktop, 10) - 1].label, root.ipcText(name));
+      const p = root.resolvePosition(desktop, false);
+      if (p !== null)
+        root.renameDesktop(p.label, root.ipcText(name), p.key);
     }
 
     function removeDesktop(desktop: string): void {
-      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
-        root.removeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
+      const p = root.resolvePosition(desktop, false);
+      if (p !== null)
+        root.removeDesktop(p.label, p.key);
     }
 
     // Manager verbs (the Workspace Layout window / wslayout CLI). Unlike the
@@ -3218,6 +3354,12 @@ Item {
       return root.createDesktop(kind, ref);
     }
 
+    // The same create aimed at another display's set; display is a connector name
+    // ("primary" or the primary connector aliases to the primary set).
+    function createDesktopOn(display: string, kind: string, ref: string): string {
+      return root.createDesktopIn(root.normalizeSetKey(display), kind, ref);
+    }
+
     // Close every window on a named lane, wherever it lives; on an already
     // empty one, remove it. The manager's per-lane close.
     function closeWorkspace(name: string): string {
@@ -3225,8 +3367,9 @@ Item {
     }
 
     function closeDesktop(desktop: string): void {
-      if (parseInt(desktop, 10) - 1 >= 0 && parseInt(desktop, 10) - 1 < root.desktops.length)
-        root.closeDesktop(root.desktops[parseInt(desktop, 10) - 1].label);
+      const p = root.resolvePosition(desktop, false);
+      if (p !== null)
+        root.closeDesktop(p.label, p.key);
     }
 
     // Mod+Alt+Q, the opposite of Mod+Alt+N: closeDesktop aimed at the workspace you are
@@ -3276,9 +3419,9 @@ Item {
     }
 
     function renameAt(desktop: string): void {
-      const i = parseInt(desktop, 10) - 1;
-      if (i >= 0 && i < root.desktops.length)
-        root.startRename(root.desktops[i].label, CompositorService.overviewActive ? "strip" : "bar");
+      const p = root.resolvePosition(desktop, false);
+      if (p !== null)
+        root.startRename(p.label, CompositorService.overviewActive ? "strip" : "bar", p.key);
     }
 
     // Rename a LANE (a real-strip lane) by its niri idx. Called by the patched
@@ -3501,18 +3644,30 @@ Item {
       Niri.dispatch(["focus-window", "--id", String(id)]);
       return;
     }
-    const foreign = cfg().foreignMembers || ({});
-    var label = laneLabel(parked.name);
-    if (label === null && foreign[parked.name] !== undefined)
-      label = foreign[parked.name];
-    if (label === null)
-      label = anchorLabel(parked.name);
-    if (label !== null) {
-      for (var d = 0; d < desktops.length; d++) {
-        if (desktops[d].label === label) {
-          pendingFocusWindowId = id;
-          switchToIndex(d);
-          return;
+    // Resolve the parked lane to its set and label, whichever display owns it, and
+    // switch that set there; the deferred focus lands once the switch settles.
+    var key = null;
+    var label = null;
+    const pd = parseDesk(parked.name);
+    if (pd !== null && pd.gen === null) {
+      key = pd.key;
+      label = pd.label;
+    } else if (pd === null) {
+      const pf = fmLookup(parked.name);
+      if (pf !== null) {
+        key = pf.key;
+        label = pf.label;
+      }
+    }
+    if (key !== null && label !== null) {
+      const fRow = rowOf(key);
+      if (fRow !== null) {
+        for (var d = 0; d < fRow.pills.length; d++) {
+          if (fRow.pills[d].label === label) {
+            pendingFocusWindowId = id;
+            switchToIndex(d, key);
+            return;
+          }
         }
       }
     }
@@ -3570,14 +3725,15 @@ Item {
     return desk.label + " - " + custom;
   }
 
-  function renameDesktop(label, name) {
-    var names = cfg().displayNames || ({});
+  function renameDesktop(label, name, key) {
+    const ds = deskSet(key === undefined ? "" : key);
+    var names = ds.get("displayNames") || ({});
     const trimmed = String(name).trim();
     if (trimmed === "")
-      delete names[label]; // back to the default "Desktop N"
+      delete names[label]; // back to the default "Workspace N"
     else
       names[label] = trimmed;
-    persist("displayNames", names);
+    ds.set("displayNames", names);
     reconcileSoon();
   }
 
@@ -3587,14 +3743,24 @@ Item {
   // and focus lands on the fresh empty strip. Remembered in settings so the reconciler
   // recreates the anchor after a niri restart (runtime-named lanes do not survive
   // one, unlike the config.kdl-declared anchors).
-  function addDesktop() {
+  function addDesktop(key) {
+    const k = key === undefined ? "" : key;
     const m = readModel();
-    if (!m.parkExists || runnerBusy || switching || m.real.length === 0)
+    const ds = deskSet(k);
+    if (!m.parkExists || runnerBusy || switching || !ds.online(m))
       return;
-    const spare = m.real[m.real.length - 1];
-    if (!isSpare(m.real, spare))
+    const strip = ds.strip(m);
+    if (strip.length === 0)
       return;
-    const labels = allLabels(m);
+    const spare = strip[strip.length - 1];
+    if (!isSpare(strip, spare))
+      return;
+    const out = ds.output(m);
+    const labels = ds.labels(m);
+    // A display with no set yet is the reconciler's bootstrap to seed, not addDesktop's:
+    // with no active label there is nothing coherent to park.
+    if (labels.length === 0)
+      return;
     // Mint max+1, never lowest-free: a new workspace always lands at the END of the
     // strip. Lowest-free filled the gap a removal left, inserting the new workspace
     // mid-strip — and because it read only the model, WHICH number it minted depended
@@ -3603,22 +3769,26 @@ Item {
     // neither side's staleness can pick the label. With removeDesktop keeping labels
     // contiguous the two mints agree in the steady state.
     var maxL = 0;
-    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l)).concat(cfg().dynamicDesktops || []);
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, k))).concat(ds.get("dynamicDesktops") || []);
     for (var mi = 0; mi < pool.length; mi++) {
       if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
         maxL = parseInt(pool[mi], 10);
     }
-    // 10-workspace ceiling: the Mod+Alt digit chords address 1-9 plus 0 for the tenth, and
-    // a workspace no key can reach is a trap. The strip's + pill dims at the same bound, and
-    // the lane strip carries the same ten for the same reason.
+    // 10-workspace-per-set ceiling: the Mod+Alt digit chords address 1-9 plus 0 for the
+    // tenth, and a workspace no key can reach is a trap. The strip's + pill dims at the
+    // same bound, and the lane strip carries the same ten for the same reason.
     if (maxL >= 10)
       return;
     const label = String(maxL + 1);
-    const active = activeLabel(m, labels);
+    const active = ds.active(m, labels);
 
     pendingNames = [];
     var cmds = [];
-    cmds.push(["set-workspace-name", anchorPrefix + label, "--workspace", String(spare.idx)]);
+    // Index references resolve on the focused monitor; a keybind add always fires with
+    // focus on this set's display, so the pin is only for programmatic callers.
+    if (m.focused !== null && m.focused.output !== out)
+      cmds.push(["focus-monitor", out]);
+    cmds.push(["set-workspace-name", ds.anchorName(label), "--workspace", String(spare.idx)]);
     // niri spawns a fresh spare right below the newly named anchor; focus it up front
     // so focus never visits the parking output during the parks below (niri warps the
     // pointer on monitor-focus changes).
@@ -3627,41 +3797,42 @@ Item {
     // Same leave-the-workspace routine as switching to an empty target: name every lane
     // first (index references stay valid while nothing moves), then park them.
     var curLanes = [];
-    for (var c = 0; c < m.real.length; c++) {
-      var lane = m.real[c];
-      if (isSpare(m.real, lane) || isDeskAnchor(lane.name))
+    for (var c = 0; c < strip.length; c++) {
+      var lane = strip[c];
+      if (isSpare(strip, lane) || isDeskAnchor(lane.name))
         continue;
       if (lane.name === "") {
         if (!lane.isOccupied)
           continue;
-        lane.name = freshLaneName(m, active);
+        lane.name = freshLaneName(m, active, k);
         cmds.push(["set-workspace-name", lane.name, "--workspace", String(lane.idx)]);
-      } else if (laneLabel(lane.name) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
+      } else if (laneLabelIn(lane.name, k) !== null && !lane.isOccupied && !isScaffold(lane.name)) {
         cmds.push(["unset-workspace-name", lane.name]);
         continue;
       }
       curLanes.push(lane);
     }
-    for (var k = 0; k < curLanes.length; k++)
-      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[k].name, parkOutput]);
-    cmds.push(["move-workspace-to-monitor", "--reference", anchorPrefix + label, parkOutput]);
+    for (var kk = 0; kk < curLanes.length; kk++)
+      cmds.push(["move-workspace-to-monitor", "--reference", curLanes[kk].name, parkOutput]);
+    cmds.push(["move-workspace-to-monitor", "--reference", ds.anchorName(label), parkOutput]);
 
     switching = true;
     if (!runSerial(cmds)) {
       switching = false;
       return;
     }
-    delete removalTombstones[label];
-    var dyn = cfg().dynamicDesktops || [];
+    delete removalTombstones[qualLabel(label, k)];
+    var dyn = ds.get("dynamicDesktops") || [];
     if (dyn.indexOf(label) === -1)
       dyn.push(label);
-    persist("dynamicDesktops", dyn);
-    var lo = cfg().laneOrder || ({});
+    ds.set("dynamicDesktops", dyn);
+    var lo = ds.get("laneOrder") || ({});
     lo[active] = curLanes.map(l => l.name);
-    persist("laneOrder", lo);
-    persist("activeDesktop", label);
+    ds.set("laneOrder", lo);
+    ds.set("activeDesktop", label);
     if (!CompositorService.overviewActive) {
-      toastName = displayName(label);
+      toastName = displayNameFor(ds, label);
+      toastSetKey = k;
       toastTimer.restart();
     }
   }
@@ -3676,6 +3847,7 @@ Item {
   property bool editOpen: false
   property string editSource: "bar" // which surface mirrors the editor: "bar" | "strip" | "lane"
   property string editLabel: ""
+  property string editSetKey: "" // whose set the edited workspace belongs to ("" = primary)
   property string barEditText: ""
   property int barEditCursor: 0
   property int barEditSelStart: 0
@@ -3684,18 +3856,20 @@ Item {
   // Seeded with the typed name, not the display name: on an unnamed workspace the editor
   // now opens empty, the way a lane rename does. Seeding "Workspace 2" there would make
   // committing it verbatim a real rename, and the pill would come back "2 - Workspace 2".
-  function startRename(label, source) {
+  function startRename(label, source, key) {
+    editSetKey = key === undefined ? "" : key;
     editLabel = label;
     editSource = source;
-    barEditText = customName(label);
+    barEditText = customNameFor(deskSet(editSetKey), label);
     editOpen = true;
   }
 
   // Right-clicking the bar capsule: always the bar, because that is the surface you
-  // clicked.
-  function startBarRename() {
-    if (activeIndex >= 0)
-      startRename(desktops[activeIndex].label, "bar");
+  // clicked. The capsule passes its own set's key once the bar is per-screen.
+  function startBarRename(key) {
+    const row = rowOf(key === undefined ? "" : key);
+    if (row !== null && row.activeIndex >= 0)
+      startRename(row.pills[row.activeIndex].label, "bar", row.key);
   }
 
   // Keybind entry (Mod+Alt+R): the workspace you are on, edited in the surface you are
@@ -3703,8 +3877,10 @@ Item {
   // otherwise. renameAt makes the same choice for a given index; this is its
   // argument-free sibling, because a keybind has nowhere to get one.
   function startCurrentDesktopRename() {
-    if (activeIndex >= 0)
-      startRename(desktops[activeIndex].label, CompositorService.overviewActive ? "strip" : "bar");
+    const key = resolveFocusedSetKey(readModel());
+    const row = rowOf(key);
+    if (row !== null && row.activeIndex >= 0)
+      startRename(row.pills[row.activeIndex].label, CompositorService.overviewActive ? "strip" : "bar", key);
   }
 
   function commitBarRename() {
@@ -3720,7 +3896,7 @@ Item {
     // cancel rather than silently deleting the display name (renameDesktop with an
     // empty string reverts to the default, which lost a name once).
     if (editLabel !== "" && barEditText.trim() !== "")
-      renameDesktop(editLabel, barEditText);
+      renameDesktop(editLabel, barEditText, editSetKey);
     editOpen = false;
   }
 
@@ -3935,61 +4111,71 @@ Item {
   // exactly how a renumber corrupts state, because a stale key resurfaces the next
   // time its label is reused. Keys are user-typed names, so every loop guards with
   // hasOwnProperty (the same prototype hazard inferredLabels documents).
-  function migrateLabels(map) {
+  function migrateLabels(map, key) {
     if (Object.keys(map).length === 0)
       return;
+    const mk = key === undefined ? "" : key;
+    const ds = deskSet(mk);
     const ren = l => map[l] !== undefined ? map[l] : l;
-    persist("dynamicDesktops", (cfg().dynamicDesktops || []).map(ren));
-    const dn0 = cfg().displayNames || ({});
+    ds.set("dynamicDesktops", (ds.get("dynamicDesktops") || []).map(ren));
+    const dn0 = ds.get("displayNames") || ({});
     var dn = ({});
     for (var k1 in dn0) {
       if (Object.prototype.hasOwnProperty.call(dn0, k1))
         dn[ren(k1)] = dn0[k1];
     }
-    persist("displayNames", dn);
+    ds.set("displayNames", dn);
     // Values here are lane NAMES (the workspace's last-focused lane), so both the
     // key and the value move.
-    const lf0 = cfg().lastFocused || ({});
+    const lf0 = ds.get("lastFocused") || ({});
     var lf = ({});
     for (var k2 in lf0) {
       if (Object.prototype.hasOwnProperty.call(lf0, k2))
-        lf[ren(k2)] = mapWsName(map, String(lf0[k2]));
+        lf[ren(k2)] = mapWsName(map, String(lf0[k2]), mk);
     }
-    persist("lastFocused", lf);
-    const lo0 = cfg().laneOrder || ({});
+    ds.set("lastFocused", lf);
+    const lo0 = ds.get("laneOrder") || ({});
     var lo = ({});
     for (var k3 in lo0) {
       if (Object.prototype.hasOwnProperty.call(lo0, k3))
-        lo[ren(k3)] = (lo0[k3] || []).map(n => mapWsName(map, String(n)));
+        lo[ren(k3)] = (lo0[k3] || []).map(n => mapWsName(map, String(n), mk));
     }
-    persist("laneOrder", lo);
-    const fm0 = cfg().foreignMembers || ({});
+    ds.set("laneOrder", lo);
+    const fm0 = ds.get("foreignMembers") || ({});
     var fm = ({});
     for (var k4 in fm0) {
       if (Object.prototype.hasOwnProperty.call(fm0, k4))
         fm[k4] = ren(String(fm0[k4]));
     }
-    persist("foreignMembers", fm);
-    // Scaffold marks are keyed by lane name; a mark left on the OLD name hands the
-    // renamed lane to the empty-lane culls, silently unmaking a restored shape.
+    ds.set("foreignMembers", fm);
+    // Scaffold marks are keyed by lane name (one GLOBAL map across sets); a mark left
+    // on the OLD name hands the renamed lane to the empty-lane culls, silently
+    // unmaking a restored shape. mapWsName's key scoping leaves other sets' marks be.
     const sc0 = cfg().scaffold || ({});
     var sc = ({});
     for (var k5 in sc0) {
       if (Object.prototype.hasOwnProperty.call(sc0, k5))
-        sc[mapWsName(map, k5)] = true;
+        sc[mapWsName(map, k5, mk)] = true;
     }
     persist("scaffold", sc);
-    const ad = cfg().activeDesktop;
+    const ad = ds.get("activeDesktop");
     if (ad !== undefined && map[ad] !== undefined)
-      persist("activeDesktop", map[ad]);
+      ds.set("activeDesktop", map[ad]);
     // Label-keyed TRANSIENT state moves too: a pending close, an armed quit
     // confirmation, or an open rename editor recorded against the old numbering
-    // would otherwise land on whatever workspace inherits the label.
-    if (pendingClose !== "" && map[pendingClose] !== undefined)
-      pendingClose = map[pendingClose];
-    if (confirmCloseKind === "desktop" && map[confirmCloseTarget] !== undefined)
-      confirmCloseTarget = map[confirmCloseTarget];
-    if (editOpen && editSource !== "lane" && map[editLabel] !== undefined)
+    // would otherwise land on whatever workspace inherits the label. All of them
+    // hold qualified labels, so only this set's entries move.
+    if (pendingClose !== "") {
+      const pq = parseQual(pendingClose);
+      if (pq.key === mk && map[pq.label] !== undefined)
+        pendingClose = qualLabel(map[pq.label], mk);
+    }
+    if (confirmCloseKind === "desktop") {
+      const cq = parseQual(confirmCloseTarget);
+      if (cq.key === mk && map[cq.label] !== undefined)
+        confirmCloseTarget = qualLabel(map[cq.label], mk);
+    }
+    if (editOpen && editSource !== "lane" && editSetKey === mk && map[editLabel] !== undefined)
       editLabel = map[editLabel];
     // The in-memory strike list is keyed by lane name too; clearing it only ever
     // delays a mark's drop by one pass.
@@ -4021,31 +4207,34 @@ Item {
   //
   // Returns whether the removal batch was dispatched; the pending-close flow keeps
   // its request armed on false and retries next pass.
-  function removeDesktop(label) {
-    if (runnerBusy || switching || desktops.length <= 1)
+  function removeDesktop(label, key) {
+    const k = key === undefined ? "" : key;
+    const row = rowOf(k);
+    if (runnerBusy || switching || row === null || row.pills.length <= 1)
       return false;
-    for (var i = 0; i < desktops.length; i++) {
-      if (desktops[i].label === label && i === activeIndex)
+    for (var i = 0; i < row.pills.length; i++) {
+      if (row.pills[i].label === label && i === row.activeIndex)
         return false;
     }
+    const ds = deskSet(k);
     const rm = readModel();
-    var cmds = [["unset-workspace-name", anchorPrefix + label]];
+    var cmds = [["unset-workspace-name", ds.anchorName(label)]];
     // One sweep over EVERY output: parked lanes, real-strip strays (an interrupted
     // switch the reconciler has not healed yet), and lanes stranded anywhere else
     // all follow the same rule — occupied refuses, empty goes with the anchor. A
     // lane missed here outlives the removal and resurrects the workspace through
     // inferredLabels.
-    const foreignRm = cfg().foreignMembers || ({});
+    const foreignRm = ds.get("foreignMembers") || ({});
     for (var r = 0; r < rm.all.length; r++) {
       const rw = rm.all[r];
       if (rw.name === "")
         continue;
-      if (anchorLabel(rw.name) === label) {
+      if (anchorLabelIn(rw.name, k) === label) {
         if (rw.isOccupied)
           return false; // a column seeded straight onto the anchor
         continue; // the unset already leads the batch
       }
-      if (laneLabel(rw.name) === label || (Object.prototype.hasOwnProperty.call(foreignRm, rw.name) && foreignRm[rw.name] === label)) {
+      if (laneLabelIn(rw.name, k) === label || (Object.prototype.hasOwnProperty.call(foreignRm, rw.name) && foreignRm[rw.name] === label)) {
         if (rw.isOccupied)
           return false;
         cmds.push(["unset-workspace-name", rw.name]);
@@ -4054,7 +4243,7 @@ Item {
 
     const removedN = parseInt(label, 10);
     var shifted = [];
-    const allNow = allLabels(rm);
+    const allNow = ds.labels(rm);
     for (var s = 0; s < allNow.length; s++) {
       if (/^\d+$/.test(allNow[s]) && !isNaN(removedN) && parseInt(allNow[s], 10) > removedN)
         shifted.push(parseInt(allNow[s], 10));
@@ -4069,7 +4258,7 @@ Item {
                    "to": String(shifted[v] - 1)
                  });
     }
-    cmds = cmds.concat(relabelCmds(steps, rm.all));
+    cmds = cmds.concat(relabelCmds(steps, rm.all, k));
 
     if (!runSerial(cmds))
       return false;
@@ -4078,34 +4267,34 @@ Item {
     // that is the pre-removal maximum (the removed label is re-occupied at once by
     // its renamed successor, and tombstoning a name that stays present would never
     // clear); only a removal of the top workspace tombstones the label itself.
-    removalTombstones[shifted.length > 0 ? String(shifted[shifted.length - 1]) : label] = true;
+    removalTombstones[qualLabel(shifted.length > 0 ? String(shifted[shifted.length - 1]) : label, k)] = true;
     // The removed label's own entries go first, THEN the shift: migrating first would
     // land a shifted entry on the removed label's stale one.
-    persist("dynamicDesktops", (cfg().dynamicDesktops || []).filter(l => l !== label));
-    var names = cfg().displayNames || ({});
+    ds.set("dynamicDesktops", (ds.get("dynamicDesktops") || []).filter(l => l !== label));
+    var names = ds.get("displayNames") || ({});
     delete names[label];
-    persist("displayNames", names);
-    var lf = cfg().lastFocused || ({});
+    ds.set("displayNames", names);
+    var lf = ds.get("lastFocused") || ({});
     delete lf[label];
-    persist("lastFocused", lf);
-    var lo = cfg().laneOrder || ({});
+    ds.set("lastFocused", lf);
+    var lo = ds.get("laneOrder") || ({});
     delete lo[label];
-    persist("laneOrder", lo);
+    ds.set("laneOrder", lo);
     // Foreign-named lanes that called this workspace home. Removal only runs on an empty
     // workspace so none of them hold windows, and inferredLabels no longer reads an absent
     // one as proof the workspace exists — but leaving them would still hand the label
     // back its old tenants the next time it is reused, which is not what "remove" means.
-    var fm = cfg().foreignMembers || ({});
+    var fm = ds.get("foreignMembers") || ({});
     var fmDirty = false;
-    for (var k in fm) {
-      if (fm[k] === label) {
-        delete fm[k];
+    for (var fk in fm) {
+      if (fm[fk] === label) {
+        delete fm[fk];
         fmDirty = true;
       }
     }
     if (fmDirty)
-      persist("foreignMembers", fm);
-    migrateLabels(map);
+      ds.set("foreignMembers", fm);
+    migrateLabels(map, k);
     return true;
   }
 
@@ -4158,11 +4347,17 @@ Item {
       return "refused: a close is pending";
     if (editOpen && editSource !== "lane")
       return "refused: a workspace rename is open";
+    const fq = parseQual(fromStr);
+    const tq = parseQual(toStr);
+    if (normalizeSetKey(fq.key) !== normalizeSetKey(tq.key))
+      return "refused: positions name two different displays";
+    const mdKey = normalizeSetKey(fq.key);
+    const mdDs = deskSet(mdKey);
     const m = readModel();
-    const labels = allLabels(m);
+    const labels = mdDs.labels(m);
     const n = labels.length;
-    const from = parseInt(fromStr, 10);
-    const to = parseInt(toStr, 10);
+    const from = parseInt(fq.label, 10);
+    const to = parseInt(tq.label, 10);
     if (isNaN(from) || isNaN(to) || from < 1 || from > n || to < 1 || to > n)
       return "refused: position out of range";
     if (from === to)
@@ -4203,7 +4398,7 @@ Item {
                });
     switching = true;
     relabelInFlight = true;
-    if (!runSerial(relabelCmds(steps, m.all))) {
+    if (!runSerial(relabelCmds(steps, m.all, mdKey))) {
       switching = false;
       relabelInFlight = false;
       return "busy";
@@ -4211,8 +4406,8 @@ Item {
     cullHoldoff = true;
     // The temp's one-pass shield: a stale post-batch model still showing desk:mv
     // must not be adopted. Clears the moment a model arrives without it.
-    removalTombstones["mv"] = true;
-    migrateLabels(map);
+    removalTombstones[qualLabel("mv", mdKey)] = true;
+    migrateLabels(map, mdKey);
     return "ok";
   }
 
@@ -4232,14 +4427,18 @@ Item {
     }
     if (!Array.isArray(order) || order.length === 0)
       return "refused: bad order JSON";
+    const rq = parseQual(desktopLabel);
+    const rKey = normalizeSetKey(rq.key);
+    const rDs = deskSet(rKey);
+    desktopLabel = rq.label;
     const m = readModel();
-    const labels = allLabels(m);
+    const labels = rDs.labels(m);
     if (labels.indexOf(desktopLabel) === -1)
       return "refused: no such workspace";
-    const active = activeLabel(m, labels);
-    const foreign = cfg().foreignMembers || ({});
+    const active = rDs.active(m, labels);
+    const foreign = rDs.get("foreignMembers") || ({});
     const orderNames = order.map(o => String(o));
-    if (desktopLabel === active) {
+    if (desktopLabel === active && rDs.online(m)) {
       // The submitted list is the WORKSPACE's lanes (the model's view), but only
       // strip positions can be assigned physically — a member parked mid-heal or
       // stranded on another output (the desk-lane-on-the-TV class) has no strip
@@ -4251,11 +4450,12 @@ Item {
       // reorder's to shuffle.
       if (runnerBusy)
         return "busy";
+      const rStrip = rDs.strip(m);
       var stripSet = ({});
       var stripCount = 0;
-      for (var i = 0; i < m.real.length; i++) {
-        const ws = m.real[i];
-        if (isSpare(m.real, ws) || isDeskAnchor(ws.name))
+      for (var i = 0; i < rStrip.length; i++) {
+        const ws = rStrip[i];
+        if (isSpare(rStrip, ws) || isDeskAnchor(ws.name))
           continue;
         if (ws.name === "") {
           // An occupied unnamed lane has no name to reference; the reconciler
@@ -4264,7 +4464,7 @@ Item {
             return "refused: an unnamed lane is settling";
           continue;
         }
-        const ll = laneLabel(ws.name);
+        const ll = laneLabelIn(ws.name, rKey);
         const mem = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(foreign, ws.name) ? foreign[ws.name] : null);
         // An unclaimed user-named lane on the active strip is this workspace's in
         // waiting (the stickiness pass claims it next); counting it keeps the
@@ -4291,23 +4491,23 @@ Item {
       // The FULL submitted order is recorded, off-strip members included, so a
       // stray coming home slots where the user put it (until the reconciler
       // re-records from the settled strip).
-      var loA = cfg().laneOrder || ({});
+      var loA = rDs.get("laneOrder") || ({});
       loA[desktopLabel] = orderNames;
-      persist("laneOrder", loA);
+      rDs.set("laneOrder", loA);
     } else {
       var current = [];
       for (var j = 0; j < m.all.length; j++) {
         const wj = m.all[j];
         if (wj.name === "" || isDeskAnchor(wj.name))
           continue;
-        if (laneLabel(wj.name) === desktopLabel || (Object.prototype.hasOwnProperty.call(foreign, wj.name) && foreign[wj.name] === desktopLabel))
+        if (laneLabelIn(wj.name, rKey) === desktopLabel || (Object.prototype.hasOwnProperty.call(foreign, wj.name) && foreign[wj.name] === desktopLabel))
           current.push(wj.name);
       }
       if (JSON.stringify(orderNames.slice().sort()) !== JSON.stringify(current.slice().sort()))
         return "refused: order does not match the workspace's lanes";
-      var lo = cfg().laneOrder || ({});
+      var lo = rDs.get("laneOrder") || ({});
       lo[desktopLabel] = orderNames;
-      persist("laneOrder", lo);
+      rDs.set("laneOrder", lo);
     }
     return "ok";
   }
@@ -4329,8 +4529,12 @@ Item {
       return "refused: the lane has no name yet";
     if (isDeskAnchor(wsName))
       return "refused: that is a workspace anchor";
+    const tq = parseQual(targetLabel);
+    const tKey = normalizeSetKey(tq.key);
+    const tDs = deskSet(tKey);
+    targetLabel = tq.label;
     const m = readModel();
-    const labels = allLabels(m);
+    const labels = tDs.labels(m);
     if (labels.indexOf(targetLabel) === -1)
       return "refused: no such workspace";
     var ws = null;
@@ -4340,25 +4544,43 @@ Item {
     }
     if (ws === null)
       return "refused: no such lane";
-    const active = activeLabel(m, labels);
-    const foreign = cfg().foreignMembers || ({});
-    const ll = laneLabel(wsName);
-    const cur = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(foreign, wsName) ? foreign[wsName] : (ws.output === m.realName ? active : null));
-    if (cur === targetLabel)
+    const active = tDs.active(m, labels);
+    // Where the lane lives now: its own name's set, its foreign membership's set, or
+    // the set of the strip it sits on.
+    const ld = parseDesk(wsName);
+    const fmemb = fmLookup(wsName);
+    var curKey = null;
+    var cur = null;
+    if (ld !== null && ld.gen === null) {
+      curKey = ld.key;
+      cur = ld.label;
+    } else if (ld === null && fmemb !== null) {
+      curKey = fmemb.key;
+      cur = fmemb.label;
+    } else if (ld === null) {
+      const wsKey = ws.output === m.realName ? "" : (m.managedKeys.indexOf(ws.output) !== -1 ? ws.output : null);
+      if (wsKey !== null) {
+        curKey = wsKey;
+        const cds = deskSet(wsKey);
+        cur = cds.active(m, cds.labels(m));
+      }
+    }
+    if (curKey === tKey && cur === targetLabel)
       return "refused: already there";
-    const wantOutput = targetLabel === active ? m.realName : parkOutput;
+    const wantOutput = (targetLabel === active && tDs.online(m)) ? tDs.output(m) : parkOutput;
     if (!m.parkExists && wantOutput === parkOutput)
       return "refused: no parking output (soft mode)";
     // The ten-lane ceiling, on the MOVE door too: a move does not mint a lane,
     // but an eleventh lane on one workspace still breaks the digit row's
     // promise the moment that workspace is on screen. Same rule as every mint
     // door: refuse and say why.
+    const tFm = tDs.get("foreignMembers") || ({});
     var targetLanes = 0;
     for (var tc = 0; tc < m.all.length; tc++) {
       const tn = m.all[tc].name;
       if (tn === "" || isDeskAnchor(tn) || m.all[tc].id === ws.id)
         continue;
-      if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreign, tn) && foreign[tn] === targetLabel))
+      if (laneLabelIn(tn, tKey) === targetLabel || (Object.prototype.hasOwnProperty.call(tFm, tn) && tFm[tn] === targetLabel))
         targetLanes++;
     }
     if (targetLanes >= 10)
@@ -4366,27 +4588,31 @@ Item {
     const pos = parseInt(positionStr, 10);
 
     pendingNames = [];
-    const newName = ll !== null ? freshLaneName(m, targetLabel) : wsName;
+    // Any plugin-named lane (retired generations included — that is what a recovery
+    // drag hands over) renames into the target's namespace; a foreign lane keeps its
+    // name.
+    const newName = ld !== null ? freshLaneName(m, targetLabel, tKey) : wsName;
     var cmds = [];
     // Parking the lane the user is TYPING on drags focus onto the invisible
     // output. Step off first: a named neighbor by name, else pin resolution to the
-    // session output and take the spare by index (the spare has no name, and a
+    // lane's own output and take the spare by index (the spare has no name, and a
     // bare index resolves on the focused monitor — which is exactly what
     // focus-monitor pins).
     if (ws.isFocused && wantOutput === parkOutput) {
+      const fStrip = ws.output === m.realName ? m.real : (m.strips[ws.output] || []);
       var stepped = false;
-      for (var s2 = 0; s2 < m.real.length; s2++) {
-        const cand = m.real[s2];
+      for (var s2 = 0; s2 < fStrip.length; s2++) {
+        const cand = fStrip[s2];
         if (cand.id !== ws.id && cand.name !== "" && !isDeskAnchor(cand.name)) {
           cmds.push(["focus-workspace", cand.name]);
           stepped = true;
           break;
         }
       }
-      if (!stepped) {
-        const spare2 = m.real[m.real.length - 1];
-        if (isSpare(m.real, spare2)) {
-          cmds.push(["focus-monitor", m.realName]);
+      if (!stepped && fStrip.length > 0) {
+        const spare2 = fStrip[fStrip.length - 1];
+        if (isSpare(fStrip, spare2)) {
+          cmds.push(["focus-monitor", ws.output]);
           cmds.push(["focus-workspace", String(spare2.idx)]);
           stepped = true;
         }
@@ -4398,39 +4624,54 @@ Item {
       cmds.push(["set-workspace-name", newName, "--workspace", wsName]);
     if (ws.output !== wantOutput)
       cmds.push(["move-workspace-to-monitor", "--reference", newName, wantOutput]);
-    if (wantOutput === m.realName) {
+    if (wantOutput !== parkOutput) {
+      const tStrip = tDs.strip(m);
       var count = 0;
-      for (var t2 = 0; t2 < m.real.length; t2++) {
-        if (!isSpare(m.real, m.real[t2]) && !isDeskAnchor(m.real[t2].name) && m.real[t2].id !== ws.id)
+      for (var t2 = 0; t2 < tStrip.length; t2++) {
+        if (!isSpare(tStrip, tStrip[t2]) && !isDeskAnchor(tStrip[t2].name) && tStrip[t2].id !== ws.id)
           count++;
       }
       const arrive = (!isNaN(pos) && pos >= 1 && pos <= count + 1) ? pos : count + 1;
       cmds.push(["move-workspace-to-index", "--reference", newName, String(arrive)]);
     }
 
-    // Bookkeeping, before dispatch.
-    var fm = cfg().foreignMembers || ({});
-    if (ll === null)
+    // Bookkeeping, before dispatch. Foreign membership moves between the two sets'
+    // maps when the move crosses displays.
+    if (ld === null) {
+      if (curKey !== null && curKey !== tKey && fmemb !== null) {
+        const sDs = deskSet(curKey);
+        var sFm = sDs.get("foreignMembers") || ({});
+        delete sFm[wsName];
+        sDs.set("foreignMembers", sFm);
+      }
+      var fm = tDs.get("foreignMembers") || ({});
       fm[wsName] = targetLabel;
-    persist("foreignMembers", fm);
-    var lf = cfg().lastFocused || ({});
-    if (cur !== null && lf[cur] === wsName) {
-      // Deleted, not rewritten: the source workspace's focus memory must not point
-      // into another workspace. It heals on the next visit.
-      delete lf[cur];
-      persist("lastFocused", lf);
+      tDs.set("foreignMembers", fm);
     }
-    var lo = cfg().laneOrder || ({});
-    if (cur !== null && lo[cur] !== undefined) {
-      const ix = lo[cur].indexOf(wsName);
-      if (ix !== -1)
-        lo[cur].splice(ix, 1);
+    if (curKey !== null && cur !== null) {
+      const srcDs = deskSet(curKey);
+      var lfS = srcDs.get("lastFocused") || ({});
+      if (lfS[cur] === wsName) {
+        // Deleted, not rewritten: the source workspace's focus memory must not point
+        // into another workspace. It heals on the next visit.
+        delete lfS[cur];
+        srcDs.set("lastFocused", lfS);
+      }
+      var loS = srcDs.get("laneOrder") || ({});
+      if (loS[cur] !== undefined) {
+        const ix = loS[cur].indexOf(wsName);
+        if (ix !== -1) {
+          loS[cur].splice(ix, 1);
+          srcDs.set("laneOrder", loS);
+        }
+      }
     }
-    var tlist = (lo[targetLabel] || []).slice();
+    var loT = tDs.get("laneOrder") || ({});
+    var tlist = (loT[targetLabel] || []).slice();
     const insAt = (!isNaN(pos) && pos >= 1 && pos <= tlist.length + 1) ? pos - 1 : tlist.length;
     tlist.splice(insAt, 0, newName);
-    lo[targetLabel] = tlist;
-    persist("laneOrder", lo);
+    loT[targetLabel] = tlist;
+    tDs.set("laneOrder", loT);
     var sc = cfg().scaffold || ({});
     var scDirty = false;
     if (Object.prototype.hasOwnProperty.call(sc, wsName)) {
@@ -4442,7 +4683,7 @@ Item {
     // within a pass of arriving. Scaffold semantics verbatim: exempt until it first
     // holds a window. Only plugin-named lanes need it — the culls never touch
     // foreign names.
-    if (!ws.isOccupied && laneLabel(newName) !== null) {
+    if (!ws.isOccupied && isDeskLane(newName)) {
       sc[newName] = true;
       scDirty = true;
     }
@@ -4450,10 +4691,10 @@ Item {
       persist("scaffold", sc);
 
     if (cmds.length > 0) {
-      // A real-strip departure or arrival is a mini-switch; the settle shield
+      // A visible-strip departure or arrival is a mini-switch; the settle shield
       // exists for exactly the mid-flight misclassification it causes. Park-side
       // renames run on runnerBusy alone.
-      const touchesReal = wantOutput === m.realName || ws.output === m.realName;
+      const touchesReal = wantOutput !== parkOutput || (ws.output !== parkOutput && (ws.output === m.realName || m.managedKeys.indexOf(ws.output) !== -1));
       if (touchesReal)
         switching = true;
       if (!runSerial(cmds)) {
@@ -4483,8 +4724,12 @@ Item {
       return gate;
     if (pendingClose !== "" || pendingCloseLaneId !== -1)
       return "refused: a close is pending";
+    const tq = parseQual(targetLabel);
+    const tKey = normalizeSetKey(tq.key);
+    const tDs = deskSet(tKey);
+    targetLabel = tq.label;
     const m = readModel();
-    const labels = allLabels(m);
+    const labels = tDs.labels(m);
     if (labels.indexOf(targetLabel) === -1)
       return "refused: no such workspace";
     var wss = [];
@@ -4503,18 +4748,18 @@ Item {
     }
     if (wss.length === 0)
       return "refused: nothing to recover";
-    const active = activeLabel(m, labels);
-    const wantOutput = targetLabel === active ? m.realName : parkOutput;
+    const active = tDs.active(m, labels);
+    const wantOutput = (targetLabel === active && tDs.online(m)) ? tDs.output(m) : parkOutput;
     if (!m.parkExists && wantOutput === parkOutput)
       return "refused: no parking output (soft mode)";
     // The ten-lane ceiling, the move door's own rule, applied to the whole group.
-    const foreignC = cfg().foreignMembers || ({});
+    const foreignC = tDs.get("foreignMembers") || ({});
     var targetLanes = 0;
     for (var tc = 0; tc < m.all.length; tc++) {
       const tn = m.all[tc].name;
       if (tn === "" || isDeskAnchor(tn) || wss.some(w => w.id === m.all[tc].id))
         continue;
-      if (laneLabel(tn) === targetLabel || (Object.prototype.hasOwnProperty.call(foreignC, tn) && foreignC[tn] === targetLabel))
+      if (laneLabelIn(tn, tKey) === targetLabel || (Object.prototype.hasOwnProperty.call(foreignC, tn) && foreignC[tn] === targetLabel))
         targetLanes++;
     }
     if (targetLanes + wss.length > 10)
@@ -4528,7 +4773,7 @@ Item {
     // moves run afterwards purely by name.
     for (var mi = 0; mi < wss.length; mi++) {
       const mws = wss[mi];
-      const nn = freshLaneName(m, targetLabel);
+      const nn = freshLaneName(m, targetLabel, tKey);
       newNames.push(nn);
       oldNames.push(mws.name);
       if (mws.name !== "") {
@@ -4542,25 +4787,26 @@ Item {
       }
     }
     var arriveBase = 0;
-    if (wantOutput === m.realName) {
-      for (var t2 = 0; t2 < m.real.length; t2++) {
-        if (!isSpare(m.real, m.real[t2]) && !isDeskAnchor(m.real[t2].name) && !wss.some(w => w.id === m.real[t2].id))
+    if (wantOutput !== parkOutput) {
+      const aStrip = tDs.strip(m);
+      for (var t2 = 0; t2 < aStrip.length; t2++) {
+        if (!isSpare(aStrip, aStrip[t2]) && !isDeskAnchor(aStrip[t2].name) && !wss.some(w => w.id === aStrip[t2].id))
           arriveBase++;
       }
     }
     for (var mv = 0; mv < wss.length; mv++) {
       if (wss[mv].output !== wantOutput)
         cmds.push(["move-workspace-to-monitor", "--reference", newNames[mv], wantOutput]);
-      if (wantOutput === m.realName)
+      if (wantOutput !== parkOutput)
         cmds.push(["move-workspace-to-index", "--reference", newNames[mv], String(arriveBase + 1 + mv)]);
     }
     // Bookkeeping mirrors moveLane: order appended at the end, shelf records dropped.
-    var lo = cfg().laneOrder || ({});
+    var lo = tDs.get("laneOrder") || ({});
     var tlist = (lo[targetLabel] || []).slice();
     for (var ap = 0; ap < newNames.length; ap++)
       tlist.push(newNames[ap]);
     lo[targetLabel] = tlist;
-    persist("laneOrder", lo);
+    tDs.set("laneOrder", lo);
     var lfR = cfg().lostFrom || ({});
     var lfDirty = false;
     for (var lc = 0; lc < oldNames.length; lc++) {
@@ -4573,7 +4819,7 @@ Item {
     }
     if (lfDirty)
       persist("lostFrom", lfR);
-    const touchesReal = wantOutput === m.realName || wss.some(w => w.output === m.realName);
+    const touchesReal = wantOutput !== parkOutput || wss.some(w => w.output !== parkOutput && (w.output === m.realName || m.managedKeys.indexOf(w.output) !== -1));
     if (touchesReal)
       switching = true;
     if (!runSerial(cmds)) {
@@ -4771,36 +5017,57 @@ Item {
     }
     if (win === null)
       return "refused: no such window";
+    const tq = parseQual(desktopLabel);
+    const tKey = normalizeSetKey(tq.key);
+    const tDs = deskSet(tKey);
+    const tLabel = tq.label;
     const m = readModel();
-    const labels = allLabels(m);
-    if (labels.indexOf(desktopLabel) === -1)
+    const labels = tDs.labels(m);
+    if (labels.indexOf(tLabel) === -1)
       return "refused: no such workspace";
-    const active = activeLabel(m, labels);
-    const foreign = cfg().foreignMembers || ({});
+    const active = tDs.active(m, labels);
+    // Where the window lives now, as a qualified label, so the comparisons hold
+    // across sets.
     var curDesk = null;
     for (var c = 0; c < m.all.length; c++) {
       if (m.all[c].id === win.workspaceId) {
         const cn = m.all[c].name;
-        curDesk = laneLabel(cn) !== null ? laneLabel(cn) : (anchorLabel(cn) !== null ? anchorLabel(cn) : (Object.prototype.hasOwnProperty.call(foreign, cn) ? foreign[cn] : (m.all[c].output === m.realName ? active : null)));
+        const cd = parseDesk(cn);
+        if (cd !== null && cd.gen === null) {
+          curDesk = qualLabel(cd.label, cd.key);
+        } else if (cd === null) {
+          const cf = fmLookup(cn);
+          if (cf !== null) {
+            curDesk = qualLabel(cf.label, cf.key);
+          } else {
+            const cKey = m.all[c].output === m.realName ? "" : (m.managedKeys.indexOf(m.all[c].output) !== -1 ? m.all[c].output : null);
+            if (cKey !== null) {
+              const cds = deskSet(cKey);
+              const ca = cds.active(m, cds.labels(m));
+              curDesk = ca !== null ? qualLabel(ca, cKey) : null;
+            }
+          }
+        }
       }
     }
-    if (curDesk === desktopLabel)
+    if (curDesk === qualLabel(tLabel, tKey))
       return "refused: already there";
     if (curDesk !== null && curDesk === pendingClose)
       return "refused: its workspace is closing";
-    const lf = cfg().lastFocused || ({});
+    const lf = tDs.get("lastFocused") || ({});
     var dest = null;
-    if (desktopLabel === active) {
+    if (tLabel === active && tDs.online(m)) {
+      const aStrip = tDs.strip(m);
       if (lf[active] !== undefined) {
-        for (var a2 = 0; a2 < m.real.length; a2++) {
-          if (m.real[a2].name === lf[active])
+        for (var a2 = 0; a2 < aStrip.length; a2++) {
+          if (aStrip[a2].name === lf[active])
             dest = lf[active];
         }
       }
       if (dest === null) {
-        for (var b2 = 0; b2 < m.real.length; b2++) {
-          if (!isSpare(m.real, m.real[b2]) && !isDeskAnchor(m.real[b2].name) && m.real[b2].name !== "") {
-            dest = m.real[b2].name;
+        for (var b2 = 0; b2 < aStrip.length; b2++) {
+          if (!isSpare(aStrip, aStrip[b2]) && !isDeskAnchor(aStrip[b2].name) && aStrip[b2].name !== "") {
+            dest = aStrip[b2].name;
             break;
           }
         }
@@ -4808,17 +5075,17 @@ Item {
       if (dest === null)
         return "refused: the active workspace has no named lane yet";
     } else {
-      const tLanes = parkedLanesOf(m, desktopLabel);
-      if (lf[desktopLabel] !== undefined) {
+      const tLanes = tDs.parkedLanesOf(m, tLabel);
+      if (lf[tLabel] !== undefined) {
         for (var v2 = 0; v2 < tLanes.length; v2++) {
-          if (tLanes[v2].name === lf[desktopLabel])
-            dest = lf[desktopLabel];
+          if (tLanes[v2].name === lf[tLabel])
+            dest = lf[tLabel];
         }
       }
       if (dest === null && tLanes.length > 0)
         dest = tLanes[0].name;
       if (dest === null)
-        dest = anchorPrefix + desktopLabel;
+        dest = tDs.anchorName(tLabel);
     }
     if (!runSerial([["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", dest]]))
       return "busy";
@@ -4850,25 +5117,31 @@ Item {
     if (win === null)
       return "refused: no such window";
     const m = readModel();
-    if (m.real.length === 0)
+    // The fresh lane lands on the FOCUSED display's on-screen workspace — the
+    // drag-in-the-window case is the user working on that screen.
+    const nKey = resolveFocusedSetKey(m);
+    const nDs = deskSet(nKey);
+    const strip = nDs.strip(m);
+    if (strip.length === 0)
       return "refused: no session strip";
-    const spare = m.real[m.real.length - 1];
-    if (!isSpare(m.real, spare))
+    const spare = strip[strip.length - 1];
+    if (!isSpare(strip, spare))
       return "refused: the strip has no spare yet";
     // The same ten-lane ceiling Hyper+N enforces (newLaneScript above): the spare sitting
     // past index 10 means ten real lanes already, and an eleventh is a lane no digit
     // reaches. Every door that can mint one carries this refusal.
     if (spare.idx > 10)
       return "refused: ten workspaces is the ceiling (the digit row stops at Mod+0)";
-    const labels = allLabels(m);
-    const active = activeLabel(m, labels);
+    const labels = nDs.labels(m);
+    const active = nDs.active(m, labels);
     if (active === null)
       return "refused: no active workspace";
     pendingNames = [];
-    const name = freshLaneName(m, active);
+    const name = freshLaneName(m, active, nKey);
     var cmds = [];
-    if (!m.focused || m.focused.output !== m.realName)
-      cmds.push(["focus-monitor", m.realName]);
+    const nOut = nDs.output(m);
+    if (!m.focused || m.focused.output !== nOut)
+      cmds.push(["focus-monitor", nOut]);
     cmds.push(["set-workspace-name", name, "--workspace", String(spare.idx)]);
     cmds.push(["move-window-to-workspace", "--window-id", String(wid), "--focus", "false", name]);
     if (!runSerial(cmds))
@@ -4883,20 +5156,28 @@ Item {
   // seeds it with a dropped window (anchor seed, converted at switch-in) or adopts
   // a dropped lane as its first lane, and leaves the session where it is.
   function createDesktop(kindStr, refStr) {
+    return createDesktopIn("", kindStr, refStr);
+  }
+
+  function createDesktopIn(key, kindStr, refStr) {
     const gate = verbGate();
     if (gate !== "")
       return gate;
     if (pendingClose !== "" || pendingCloseLaneId !== -1)
       return "refused: a close is pending";
+    const ds = deskSet(key);
     const m = readModel();
-    if (m.real.length === 0)
+    if (!ds.online(m))
+      return "refused: that display is not connected";
+    const strip = ds.strip(m);
+    if (strip.length === 0)
       return "refused: no session strip";
-    const spare = m.real[m.real.length - 1];
-    if (!isSpare(m.real, spare))
+    const spare = strip[strip.length - 1];
+    if (!isSpare(strip, spare))
       return "busy"; // niri mints the next spare within a pass; retry-now
-    const labels = allLabels(m);
+    const labels = ds.labels(m);
     var maxL = 0;
-    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, l)).concat(cfg().dynamicDesktops || []);
+    const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, key))).concat(ds.get("dynamicDesktops") || []);
     for (var mi = 0; mi < pool.length; mi++) {
       if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
         maxL = parseInt(pool[mi], 10);
@@ -4904,7 +5185,7 @@ Item {
     if (maxL >= 10)
       return "refused: ten workspaces is the ceiling (the digit chords stop at 0)";
     const label = String(maxL + 1);
-    const anchor = anchorPrefix + label;
+    const anchor = ds.anchorName(label);
 
     // Optional seed, validated before anything is named.
     const kind = String(kindStr || "");
@@ -4939,18 +5220,19 @@ Item {
       if (seedWs === null)
         return "refused: no such workspace";
       pendingNames = [];
-      seedForeign = laneLabel(ln) === null;
+      seedForeign = parseDesk(ln) === null;
       // freshLaneName even though the label is newly minted: a stray lane of a
       // recycled label stranded on some output would collide, and the scan is
       // what notices.
-      seedNewName = seedForeign ? ln : freshLaneName(m, label);
+      seedNewName = seedForeign ? ln : freshLaneName(m, label, key);
     }
 
     var cmds = [];
     // The spare is unnamed and only addressable by index, and an index resolves on
     // the focused monitor — pin it when focus sits elsewhere (a no-op otherwise).
-    if (!m.focused || m.focused.output !== m.realName)
-      cmds.push(["focus-monitor", m.realName]);
+    const cOut = ds.output(m);
+    if (!m.focused || m.focused.output !== cOut)
+      cmds.push(["focus-monitor", cOut]);
     cmds.push(["set-workspace-name", anchor, "--workspace", String(spare.idx)]);
     if (m.parkExists)
       cmds.push(["move-workspace-to-monitor", "--reference", anchor, parkOutput]);
@@ -4965,35 +5247,54 @@ Item {
 
     if (!runSerial(cmds))
       return "busy";
-    delete removalTombstones[label];
-    var dyn = cfg().dynamicDesktops || [];
+    delete removalTombstones[qualLabel(label, key)];
+    var dyn = ds.get("dynamicDesktops") || [];
     if (dyn.indexOf(label) === -1)
       dyn.push(label);
-    persist("dynamicDesktops", dyn);
+    ds.set("dynamicDesktops", dyn);
     if (kind === "lane") {
       if (seedNewName !== seedWs.name)
         cullHoldoff = true;
-      var lo = cfg().laneOrder || ({});
-      // The adopted lane's old membership, if any, lets go of it.
-      const oldLl = laneLabel(seedWs.name);
-      const foreignBefore = cfg().foreignMembers || ({});
-      const oldCur = oldLl !== null ? oldLl : (Object.prototype.hasOwnProperty.call(foreignBefore, seedWs.name) ? foreignBefore[seedWs.name] : null);
-      if (oldCur !== null && lo[oldCur] !== undefined) {
-        const oix = lo[oldCur].indexOf(seedWs.name);
-        if (oix !== -1)
-          lo[oldCur].splice(oix, 1);
+      // The adopted lane's old membership, wherever it lived, lets go of it.
+      const oldD = parseDesk(seedWs.name);
+      const oldFm = fmLookup(seedWs.name);
+      var oldKey = null;
+      var oldCur = null;
+      if (oldD !== null && oldD.gen === null) {
+        oldKey = oldD.key;
+        oldCur = oldD.label;
+      } else if (oldD === null && oldFm !== null) {
+        oldKey = oldFm.key;
+        oldCur = oldFm.label;
       }
+      if (oldKey !== null && oldCur !== null) {
+        const oDs = deskSet(oldKey);
+        var loO = oDs.get("laneOrder") || ({});
+        if (loO[oldCur] !== undefined) {
+          const oix = loO[oldCur].indexOf(seedWs.name);
+          if (oix !== -1) {
+            loO[oldCur].splice(oix, 1);
+            oDs.set("laneOrder", loO);
+          }
+        }
+        var lfO = oDs.get("lastFocused") || ({});
+        if (lfO[oldCur] === seedWs.name) {
+          delete lfO[oldCur];
+          oDs.set("lastFocused", lfO);
+        }
+        if (oldD === null && oldKey !== key) {
+          var fmO = oDs.get("foreignMembers") || ({});
+          delete fmO[seedWs.name];
+          oDs.set("foreignMembers", fmO);
+        }
+      }
+      var lo = ds.get("laneOrder") || ({});
       lo[label] = [seedNewName];
-      persist("laneOrder", lo);
-      var fm = cfg().foreignMembers || ({});
+      ds.set("laneOrder", lo);
       if (seedForeign) {
+        var fm = ds.get("foreignMembers") || ({});
         fm[seedWs.name] = label;
-        persist("foreignMembers", fm);
-      }
-      var lf = cfg().lastFocused || ({});
-      if (oldCur !== null && lf[oldCur] === seedWs.name) {
-        delete lf[oldCur];
-        persist("lastFocused", lf);
+        ds.set("foreignMembers", fm);
       }
       var sc = cfg().scaffold || ({});
       var scDirty = false;
@@ -5050,12 +5351,13 @@ Item {
       // deliberate-close rule the lane keybind established); membership and marks
       // go with it, or the reconciler reads the leftovers as evidence.
       var cmds2 = [];
-      if (ws.isActive && ws.output === m.realName) {
+      const wStrip = ws.output === m.realName ? m.real : (m.strips[ws.output] || []);
+      if (ws.isActive && wStrip.length > 0) {
         // Step off first, or the unname leaves niri holding a nameless active
         // lane it will not collect.
         var stepped = false;
-        for (var s2 = 0; s2 < m.real.length; s2++) {
-          const cand = m.real[s2];
+        for (var s2 = 0; s2 < wStrip.length; s2++) {
+          const cand = wStrip[s2];
           if (cand.id !== ws.id && cand.name !== "" && !isDeskAnchor(cand.name)) {
             cmds2.push(["focus-workspace", cand.name]);
             stepped = true;
@@ -5063,9 +5365,9 @@ Item {
           }
         }
         if (!stepped) {
-          const spare2 = m.real[m.real.length - 1];
-          if (isSpare(m.real, spare2)) {
-            cmds2.push(["focus-monitor", m.realName]);
+          const spare2 = wStrip[wStrip.length - 1];
+          if (isSpare(wStrip, spare2)) {
+            cmds2.push(["focus-monitor", ws.output]);
             cmds2.push(["focus-workspace", String(spare2.idx)]);
             stepped = true;
           }
@@ -5076,25 +5378,39 @@ Item {
       cmds2.push(["unset-workspace-name", name]);
       if (!runSerial(cmds2))
         return "busy";
-      const ll = laneLabel(name);
-      const fm2 = cfg().foreignMembers || ({});
-      const cur = ll !== null ? ll : (Object.prototype.hasOwnProperty.call(fm2, name) ? fm2[name] : null);
-      if (Object.prototype.hasOwnProperty.call(fm2, name)) {
+      // Membership bookkeeping in whichever set claimed the lane.
+      const cd = parseDesk(name);
+      const cfm = fmLookup(name);
+      var curKey2 = null;
+      var cur = null;
+      if (cd !== null && cd.gen === null) {
+        curKey2 = cd.key;
+        cur = cd.label;
+      } else if (cd === null && cfm !== null) {
+        curKey2 = cfm.key;
+        cur = cfm.label;
+      }
+      if (cd === null && cfm !== null) {
+        const fDs = deskSet(cfm.key);
+        var fm2 = fDs.get("foreignMembers") || ({});
         delete fm2[name];
-        persist("foreignMembers", fm2);
+        fDs.set("foreignMembers", fm2);
       }
-      var lo2 = cfg().laneOrder || ({});
-      if (cur !== null && lo2[cur] !== undefined) {
-        const ix2 = lo2[cur].indexOf(name);
-        if (ix2 !== -1) {
-          lo2[cur].splice(ix2, 1);
-          persist("laneOrder", lo2);
+      if (curKey2 !== null && cur !== null) {
+        const cDs = deskSet(curKey2);
+        var lo2 = cDs.get("laneOrder") || ({});
+        if (lo2[cur] !== undefined) {
+          const ix2 = lo2[cur].indexOf(name);
+          if (ix2 !== -1) {
+            lo2[cur].splice(ix2, 1);
+            cDs.set("laneOrder", lo2);
+          }
         }
-      }
-      var lf2 = cfg().lastFocused || ({});
-      if (cur !== null && lf2[cur] === name) {
-        delete lf2[cur];
-        persist("lastFocused", lf2);
+        var lf2 = cDs.get("lastFocused") || ({});
+        if (lf2[cur] === name) {
+          delete lf2[cur];
+          cDs.set("lastFocused", lf2);
+        }
       }
       var sc2 = cfg().scaffold || ({});
       if (Object.prototype.hasOwnProperty.call(sc2, name)) {
