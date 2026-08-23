@@ -58,7 +58,7 @@ the next one that is.
 
 **And pages may be a model, not a roster.** Workspace Layout's sidebar lists one entry
 per *workspace* — entries appear, vanish and reorder as the session changes — plus its
-fixed pages (Layouts, and the loose-workspaces page only while any exist). The shape is
+fixed pages (Layouts, and the loose-lanes page only while any exist). The shape is
 this section's shape; only the page list is data. What that costs and buys is §14's
 subject, including the rule that made it work: sidebar entries are themselves drop
 targets, so cross-page drags never require the destination page to be open.
@@ -442,7 +442,7 @@ styling.
 **Drop targets say so, in one language.** Insertion gaps are invisible until a
 compatible drag hovers them, then a 2px accent line. Container targets (a lane
 strip, a sidebar entry) fill with `Theme.selection` and take a 1px accent border, and
-where there is room they say what the drop will do ("send window to this desktop").
+where there is room they say what the drop will do ("send window to this workspace").
 Targets disable while `Store.busy` — a queue of half-applied gestures is how state
 diverges.
 
@@ -482,7 +482,7 @@ they see it is a scavenger hunt. Creation lives in the section that lists the no
 (a "+ New …" row), and doubles as a drop target when a drag can seed the new thing.
 
 **Success notices are sentences.** "Moved Email to 2 - Trading", never
-"move workspace: done". The caller composing the action holds the names; the Store
+"move lane: done". The caller composing the action holds the names; the Store
 displays what it is handed. Refusals stay verbatim — the refusing side wrote the
 reason.
 

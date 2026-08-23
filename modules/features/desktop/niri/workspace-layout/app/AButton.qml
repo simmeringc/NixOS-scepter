@@ -1,5 +1,5 @@
 // Action button, ported from the suite. Enablement is a courtesy; every real gate
-// lives in the CLI or the desktops plugin the action calls (same rule as the bar
+// lives in the CLI or the workspaces plugin the action calls (same rule as the bar
 // widget). A disabled button keeps a legible label and a visible fill: dimming it
 // to a ghost made it read as a rendering artefact rather than as a control that is
 // currently unavailable.

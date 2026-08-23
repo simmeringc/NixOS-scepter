@@ -35,7 +35,7 @@ Singleton {
     });
   }
 
-  // A single-field prompt (renaming a desktop). `run` takes the entered text.
+  // A single-field prompt (renaming a workspace). `run` takes the entered text.
   function prompt(o) {
     push({
       kind: "prompt",

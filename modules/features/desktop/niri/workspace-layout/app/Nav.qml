@@ -1,8 +1,8 @@
-// Which page is current. Pages here are dynamic — one per desktop, keyed
-// "desktop:<label>", plus "layouts" and "loose" — so the string is a key, not a
-// filename; shell.qml resolves it. Selection follows the session's active desktop
+// Which page is current. Pages here are dynamic — one per workspace, keyed
+// "workspace:<label>", plus "layouts" and "loose" — so the string is a key, not a
+// filename; shell.qml resolves it. Selection follows the session's active workspace
 // until the user picks a page by hand, and snaps back to following when the
-// active desktop changes underneath them (shell.qml owns that rule).
+// active workspace changes underneath them (shell.qml owns that rule).
 pragma Singleton
 import Quickshell
 

@@ -1,6 +1,6 @@
-// One desktop in the sidebar: the grip that reorders it, the name that selects
+// One workspace in the sidebar: the grip that reorders it, the name that selects
 // its page, the gold dot that says it is on screen, and a drop target — dropping
-// a workspace or a window on the entry sends it to this desktop without leaving
+// a lane or a window on the entry sends it to this workspace without leaving
 // the page you are on, which is what makes one-desktop-per-page workable.
 import QtQuick
 import qs
@@ -17,7 +17,7 @@ Rectangle {
   readonly property int laneCount: desk && desk.lanes ? desk.lanes.length : 0
   readonly property int position: desk && desk.position ? desk.position : -1
 
-  // 30, the one sidebar row height — desktop entries, nav rows and layout entries
+  // 30, the one sidebar row height — workspace entries, nav rows and layout entries
   // share it so the rail reads as one rhythm.
   height: 30
   radius: Theme.radius - 4
@@ -121,7 +121,7 @@ Rectangle {
       if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
         Store.sendWindow(p.id, root.label, "Sent " + (p.app || "the window") + " to " + disp);
       else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.label)
-        Store.moveLane(p.name, root.label, null, "Moved the workspace to " + disp);
+        Store.moveLane(p.name, root.label, null, "Moved the lane to " + disp);
     }
   }
 }

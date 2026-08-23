@@ -1,14 +1,14 @@
-// A saved layout, small: one line per desktop, one cell per workspace, slivers for
+// A saved layout, small: one line per workspace, one cell per lane, slivers for
 // its columns. Enough to recognize a layout at a glance — "the three-terminal one"
 // — without reading its name; not a diagram to study. Reads the compact `shape`
-// field `wslayout list --json` carries (column counts per lane per desktop).
+// field `wslayout list --json` carries (column counts per lane per workspace).
 import QtQuick
 import qs
 
 Column {
   id: root
 
-  // {desktops: [{label, lanes: [colCount, ...]}], loose: [colCount, ...]}
+  // {workspaces: [{label, lanes: [colCount, ...]}], loose: [colCount, ...]}
   property var shape: ({})
 
   readonly property var rows: {
@@ -89,7 +89,7 @@ Column {
 
   Text {
     visible: root.hiddenRows > 0
-    text: "+" + root.hiddenRows + (root.hiddenRows === 1 ? " more desktop" : " more desktops")
+    text: "+" + root.hiddenRows + (root.hiddenRows === 1 ? " more workspace" : " more workspaces")
     color: Theme.disabledText
     font.pointSize: Theme.fontS - 2
   }

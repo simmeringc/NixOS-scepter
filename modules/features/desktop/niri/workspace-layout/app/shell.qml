@@ -1,18 +1,18 @@
 // The workspace layout manager, in the suite shape: sidebar of pages on the left,
 // one page on the right, modal layer above both. The sidebar's pages are DYNAMIC —
-// one entry per desktop, plus the saved layouts and, when any exist, the loose
-// workspaces — so the map is never one long scroll: each desktop is its own page,
+// one entry per workspace, plus the saved layouts and, when any exist, the loose
+// lanes — so the map is never one long scroll: each workspace is its own page,
 // and cross-desktop drags land on the sidebar entries themselves.
 //
-// Selection follows the session: when the active desktop changes (a chord, a
+// Selection follows the session: when the active workspace changes (a chord, a
 // switch from this window), the shown page snaps to it; picking a page by hand
 // holds until the next external switch. The gold dot on an entry is "on screen",
 // which is a different fact from "selected here".
 //
 // Everything shown comes from `wslayout show --json` and every action leaves
-// through the wslayout CLI or the desktops plugin's IPC (Store.qml): the window is
+// through the wslayout CLI or the workspaces plugin's IPC (Store.qml): the window is
 // a view, never a second source of truth. Launch with `wslayout gui` (idempotent)
-// or the desktop entry; QML edits go live on next launch, no rebuild.
+// or the workspace entry; QML edits go live on next launch, no rebuild.
 import QtQuick
 import Quickshell
 import qs
@@ -34,7 +34,7 @@ ShellRoot {
     // has no quit method in 0.3.0 and the call fails silently in a handler.
     onClosed: Qt.quit()
 
-    // The page roster, in sidebar order: the desktops section (entries, then the
+    // The page roster, in sidebar order: the workspaces section (entries, then the
     // loose page while any exist), then the layouts section (the save-and-manage
     // hub, then one page per saved layout).
     readonly property var pageKeys: {
@@ -58,9 +58,9 @@ ShellRoot {
       Nav.current = keys[ix];
     }
 
-    // Follow the session's active desktop; hand-picked pages hold until the next
-    // external switch. Also the validity net: a page whose desktop vanished, or a
-    // loose page with nothing loose, falls back to the active desktop.
+    // Follow the session's active workspace; hand-picked pages hold until the next
+    // external switch. Also the validity net: a page whose workspace vanished, or a
+    // loose page with nothing loose, falls back to the active workspace.
     property string lastActive: ""
 
     Connections {
@@ -69,7 +69,7 @@ ShellRoot {
       function onModelChanged() {
         const act = Store.model && Store.model.activeDesktop ? String(Store.model.activeDesktop) : "";
         // A create dispatched from here selects its newborn page the moment the
-        // model shows more desktops than existed at dispatch.
+        // model shows more workspaces than existed at dispatch.
         if (Store.selectNewestOver >= 0 && Store.desktops.length > Store.selectNewestOver) {
           Store.selectNewestOver = -1;
           if (act !== "")
@@ -157,7 +157,7 @@ ShellRoot {
           event.accepted = true;
         } else if ((event.key >= Qt.Key_1 && event.key <= Qt.Key_9) || event.key === Qt.Key_0) {
           // Digits jump to page N, the suite contract — here that is the Nth
-          // desktop's page, with 0 the tenth to match the global chords.
+          // workspace's page, with 0 the tenth to match the global chords.
           // Switching the SESSION stays an explicit act on the page, so a browse
           // can never yank the screen.
           const n = event.key === Qt.Key_0 ? 10 : event.key - Qt.Key_0;
@@ -227,8 +227,8 @@ ShellRoot {
               text: {
                 var s = Store.stats;
                 var d = s.desktops || 0;
-                return d + (d === 1 ? " desktop · " : " desktops · ")
-                  + s.lanes + (s.lanes === 1 ? " workspace" : " workspaces") + "\n"
+                return d + (d === 1 ? " workspace · " : " workspaces · ")
+                  + s.lanes + (s.lanes === 1 ? " lane" : " lanes") + "\n"
                   + s.windows + (s.windows === 1 ? " window" : " windows")
                   + (s.parked > 0 ? " · " + s.parked + " off-screen" : "");
               }
@@ -242,7 +242,7 @@ ShellRoot {
             }
 
             SectionLabel {
-              text: "Desktops"
+              text: "Workspaces"
             }
 
             DeskGap {
@@ -278,7 +278,7 @@ ShellRoot {
 
             NavRow {
               visible: Store.loose.length > 0
-              label: "Not in a desktop"
+              label: "Not in a workspace"
               pageKey: "loose"
               width: sidebarTop.width
             }
@@ -483,13 +483,13 @@ ShellRoot {
     color: Theme.disabledText
   }
 
-  // "+ New desktop": click creates one in the background and this window shows its
-  // page; dropping a window or a workspace on it creates the desktop seeded with
+  // "+ New workspace": click creates one in the background and this window shows its
+  // page; dropping a window or a lane on it creates the workspace seeded with
   // what was dropped. The session never switches — creating while organizing is
   // not a request to go there.
   component NewDesktopRow: Rectangle {
     id: newRow
-    // At ten desktops the row stops pretending: the digit chords end at Mod+Alt+0,
+    // At ten workspaces the row stops pretending: the digit chords end at Mod+Alt+0,
     // so the plugin refuses an eleventh — this says so BEFORE the click instead of
     // after it.
     readonly property bool atCap: Store.desktops.length >= 10
@@ -505,7 +505,7 @@ ShellRoot {
       anchors.right: parent.right
       anchors.rightMargin: 8
       anchors.verticalCenter: parent.verticalCenter
-      text: newRow.atCap ? "+ New desktop — ten is the ceiling" : (newDrop.containsDrag ? (DragController.kind === "window" ? "+ new desktop for this window" : "+ new desktop from this workspace") : "+ New desktop")
+      text: newRow.atCap ? "+ New workspace — ten is the ceiling" : (newDrop.containsDrag ? (DragController.kind === "window" ? "+ new workspace for this window" : "+ new workspace from this lane") : "+ New workspace")
       color: newRow.atCap ? Theme.disabledText : (newDrop.containsDrag ? Theme.accent : (newMouse.containsMouse ? Theme.text : Theme.subtext))
       font.pointSize: newRow.atCap ? Theme.fontS : Theme.fontM
       elide: Text.ElideRight
@@ -520,13 +520,13 @@ ShellRoot {
         if (newRow.atCap) {
           Modals.push({
                         "kind": "info-inline",
-                        "title": "Ten desktops is the ceiling",
-                        "body": "The digit chords address desktops positionally and end at Mod+Alt+0, so an eleventh desktop would be one no key can reach. Close a desktop to make room."
+                        "title": "Ten workspaces is the ceiling",
+                        "body": "The digit chords address workspaces positionally and end at Mod+Alt+0, so an eleventh workspace would be one no key can reach. Close a workspace to make room."
                       });
           return;
         }
         if (!Store.busy)
-          Store.createDesktop("", "", "Desktop created — it is the last entry in the sidebar");
+          Store.createDesktop("", "", "Workspace created — it is the last entry in the sidebar");
       }
     }
 
@@ -539,10 +539,10 @@ ShellRoot {
       onDropped: {
         const p = DragController.payload;
         if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-          Store.createDesktop("window", p.id, "New desktop created for " + (p.app || "the window"));
+          Store.createDesktop("window", p.id, "New workspace created for " + (p.app || "the window"));
         else if (DragController.kind === "lane" && p && p.name)
           // Raw name: the CLI wrapper URI-encodes exactly once.
-          Store.createDesktop("lane", String(p.name), "New desktop created from the workspace");
+          Store.createDesktop("lane", String(p.name), "New workspace created from the lane");
       }
     }
   }
@@ -603,7 +603,7 @@ ShellRoot {
     }
   }
 
-  // A plain page entry (loose, layouts): same selection language as the desktop
+  // A plain page entry (loose, layouts): same selection language as the workspace
   // entries — accent edge bar and selection fill — minus their grip and drops.
   component NavRow: Rectangle {
     id: navRow

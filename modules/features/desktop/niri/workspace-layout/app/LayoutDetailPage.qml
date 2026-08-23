@@ -78,9 +78,9 @@ Flickable {
         var p = page.preset || {};
         var l = p.lanes || 0;
         var w = p.windows || 0;
-        return l + (l === 1 ? " workspace · " : " workspaces · ")
+        return l + (l === 1 ? " lane · " : " lanes · ")
           + w + (w === 1 ? " window" : " windows")
-          + "  ·  " + (p.scope === "all" ? "every desktop" : "desktop " + p.scope)
+          + "  ·  " + (p.scope === "all" ? "every workspace" : "workspace " + p.scope)
           + "  ·  saved " + String(p.saved || "").slice(0, 16).replace("T", " ");
       }
       color: Theme.subtext
@@ -114,7 +114,7 @@ Flickable {
         onClicked: Modals.confirm({
                                     title: "Restore \"" + page.name + "\"?",
                                     body: "Windows already open are moved into place; anything missing is launched with the command recorded when this layout was saved.",
-                                    detail: page.foreignHost ? "Saved on " + page.preset.host + " — displays and workspace names may not match this machine." : "",
+                                    detail: page.foreignHost ? "Saved on " + page.preset.host + " — displays and lane names may not match this machine." : "",
                                     actionLabel: "Restore",
                                     run: function () {
                                       Store.restore(page.name);
@@ -146,7 +146,7 @@ Flickable {
         enabled_: !Store.busy
         onClicked: Modals.confirm({
                                     title: "Overwrite \"" + page.name + "\" with the current arrangement?",
-                                    body: page.preset && page.preset.scope === "all" ? "Recaptures every desktop, replacing what this layout held." : "Recaptures desktop " + (page.preset ? page.preset.scope : "") + ", replacing what this layout held.",
+                                    body: page.preset && page.preset.scope === "all" ? "Recaptures every workspace, replacing what this layout held." : "Recaptures workspace " + (page.preset ? page.preset.scope : "") + ", replacing what this layout held.",
                                     actionLabel: "Update",
                                     run: function () {
                                       if (page.preset && page.preset.scope === "all")
@@ -174,7 +174,7 @@ Flickable {
     }
 
     Text {
-      text: "Restoring a desktop-scoped layout brings its workspaces back to the desktop NUMBER it was saved from."
+      text: "Restoring a workspace-scoped layout brings its lanes back to the workspace NUMBER it was saved from."
       color: Theme.disabledText
       font.pointSize: Theme.fontS
       width: col.width

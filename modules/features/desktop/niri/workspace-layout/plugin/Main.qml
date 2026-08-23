@@ -66,7 +66,7 @@ Item {
     return lines.join("\n");
   }
 
-  // running desktops lanes windows parked activeDesktop. The liveness bit is first
+  // running workspaces lanes windows parked activeDesktop. The liveness bit is first
   // because it is the only field that survives niri not answering, so a short line still
   // tells us whether the window is open.
   Process {
@@ -75,7 +75,7 @@ Item {
     command: ["wslayout", "barstate"]
     stdout: StdioCollector {
       onStreamFinished: {
-        // Strip only the trailing newline, not all whitespace: an empty desktop name is a
+        // Strip only the trailing newline, not all whitespace: an empty workspace name is a
         // real value, and trim() would eat the tab that marks its field.
         var parts = this.text.replace(/\n$/, "").split("\t");
         if (parts.length >= 1 && (parts[0] === "0" || parts[0] === "1"))

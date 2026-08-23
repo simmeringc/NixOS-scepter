@@ -48,8 +48,14 @@ prose sweep:
 - file and directory names (`niri-desktops/`, `workspace-layout/`,
   `hide-spare-lane/`, `noctalia-lane-rename/`) and `my.*` option names
 - patch bodies (editing one forces a noctalia rebuild)
-- the wslayout tree's own strings (mid-rework in a parallel session when this
-  pass ran - sweep it when that lands)
+- ~~the wslayout tree's own strings~~ - swept later the same day: the parallel
+  session's "changes" turned out to be pure index debris (staged deletions of 15
+  files whose on-disk copies were byte-identical to HEAD; the index was repaired
+  with `git restore --staged`), so the tree was safe all along. 106 UI strings
+  and all comments now speak workspaces/lanes; the Docs sections are keyed
+  `workspace`/`lane` with their InfoDot topics re-pointed; CLI verbs, flags,
+  preset JSON fields, and `wslayout desktop/lane` usage-verb citations stay
+  frozen (help placeholders read `<workspace>`/`<lane-name>`)
 - the niri-control Claude skill (`modules/features/ai/claude/skills/niri-control/`):
   its prose speaks niri's own IPC vocabulary and its trigger phrases are what a
   user says aloud - resweep deliberately, not mechanically, when revisited

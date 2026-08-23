@@ -1,6 +1,6 @@
 # Workspace layout manager: see how the niri scrolling layout is actually arranged,
-# rearrange it directly (drag desktops, workspaces and windows in the window; the
-# desktops plugin owns every bookkeeping mutation and renumbers so position stays the
+# rearrange it directly (drag workspaces, lanes and windows in the window; the
+# workspaces plugin owns every bookkeeping mutation and renumbers so position stays the
 # label), and put a saved arrangement back. Three jobs over one data plane, in
 # increasing order of how much they run on their own:
 #
@@ -12,9 +12,9 @@
 # THE SNAPSHOT AND ITS RESTORE ARE OFF (my.desktop.niri.sessionRecovery.enable,
 # default false). The first real reboot restored a session that was not worth having:
 # terminals came back as empty shells because a ghostty serving several windows cannot
-# describe any one of them, and a hidden desktop's grid came back squeezed because its lane
+# describe any one of them, and a hidden workspace's grid came back squeezed because its lane
 # was measured while parked on the 682x512 virtual output. Neither is a bug in the units;
-# both come from inferring a desktop's intended shape by observing it at an arbitrary
+# both come from inferring a workspace's intended shape by observing it at an arbitrary
 # moment. subsystems/recovery/2026-08-16_session-recovery-plan.md.
 #
 # THE REOPEN STACK IS ON, under its own gate
@@ -28,12 +28,12 @@
 # subsystems/recovery/2026-08-18_desktop-scaffold-restore.md.
 #
 # The manual half stays on and is what the redesign builds from: the wslayout CLI, the
-# app, the desktop entry, and the preset directory. Capture and restore by hand work
+# app, the workspace entry, and the preset directory. Capture and restore by hand work
 # exactly as before; nothing runs on its own.
 #
 # All three share one capture format and one restore path; the last two are the same
 # machinery pointed at state instead of at the repo. What comes back is every window on
-# the right lane of the right desktop, in the right column, at the right size, started
+# the right lane of the right workspace, in the right column, at the right size, started
 # by the command that made it, with terminals in the directory they were in. What was
 # INSIDE a window is the application's own business: Wayland has no session-management
 # protocol, so no compositor can ask a client to serialise itself, and any tool claiming
@@ -43,12 +43,12 @@
 #   - wslayout (wslayout.sh), the CLI. Builds the layout model from niri's IPC and
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
-#   - app/, a standalone Quickshell window (`wslayout gui` or the desktop entry):
-#     a suite-shaped sidebar of desktops — one page each, entries are drop targets —
+#   - app/, a standalone Quickshell window (`wslayout gui` or the workspace entry):
+#     a suite-shaped sidebar of workspaces — one page each, entries are drop targets —
 #     with proportionally drawn, directly rearrangeable strips, plus preset
 #     management with previews.
 #   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
-#     (desktops, lanes, windows, parked lanes) in its tooltip.
+#     (workspaces, lanes, windows, parked lanes) in its tooltip.
 #
 # STILL NOT THE MINI-MAP, and that distinction is the whole reason the capsule looks
 # the way it does. A plugin that DRAWS the focused lane on the
@@ -79,8 +79,8 @@
 # without a rebuild.
 #
 # Gated to niri and merged into flake.modules.homeManager.niri, the same call
-# backup-status makes: the tool itself is part of the niri desktop rather than a feature
-# to turn on, so the CLI, app, desktop entry and presets carry no option and follow
+# backup-status makes: the tool itself is part of the niri workspace rather than a feature
+# to turn on, so the CLI, app, workspace entry and presets carry no option and follow
 # the environment. Only the three units that run on their own take one, because a thing
 # that acts while nobody is watching needs a switch a host can find. The osConfig reads
 # use an `or` default for the standalone Home Manager path.
@@ -320,7 +320,7 @@
           })
 
           (lib.mkIf recoveryOn {
-            # Snapshots every desktop. Driven by the timer below rather than by logout: a
+            # Snapshots every workspace. Driven by the timer below rather than by logout: a
             # user service at logout races niri going away, and a snapshot taken after the
             # compositor stops answering IPC is worth nothing. Polling is the reliable
             # half of that trade, and at 0.24s per capture it costs nothing to poll often.
@@ -336,7 +336,7 @@
               };
             };
 
-            # Puts the snapshot back at login. Ordered after Noctalia because the desktops
+            # Puts the snapshot back at login. Ordered after Noctalia because the workspaces
             # plugin lives in it and recreates the desk:<label> anchors; the command waits
             # for those anchors itself, so this ordering only saves it some waiting.
             wslayout-session-restore = {

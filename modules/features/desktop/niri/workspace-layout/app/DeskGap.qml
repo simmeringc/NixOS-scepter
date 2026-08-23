@@ -1,7 +1,7 @@
-// The insertion gap between desktop rows: dropping a desktop's grip here reorders
+// The insertion gap between workspace rows: dropping a workspace's grip here reorders
 // the strip, and the plugin renumbers so position stays the label. A drop into a
-// slot the desktop already occupies is a no-op. The standard list arithmetic: a
-// desktop coming from above the gap lands at gapIndex-1, from below at gapIndex.
+// slot the workspace already occupies is a no-op. The standard list arithmetic: a
+// workspace coming from above the gap lands at gapIndex-1, from below at gapIndex.
 import QtQuick
 import qs
 

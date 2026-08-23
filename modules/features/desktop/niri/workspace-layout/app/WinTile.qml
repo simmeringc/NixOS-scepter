@@ -1,7 +1,7 @@
 // One window in the lane map. Sized by its neighbours, not by itself: the parent
 // hands it a share of the row, so a tile's size on screen is its size on screen.
 // Clicking focuses the real window; dragging the tile moves the window — onto
-// another workspace, a new-workspace zone, or another desktop. The whole tile is
+// another lane, a new-workspace zone, or another workspace. The whole tile is
 // the handle (a grip would not fit the smallest tiles), with the click threshold
 // separating the two gestures.
 import QtQuick

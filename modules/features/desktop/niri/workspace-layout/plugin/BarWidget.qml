@@ -1,6 +1,6 @@
 // Bar widget: one capsule icon, a grid, that opens the Workspace Layout window. It
 // carries almost no alarm, because the tool has almost none to carry: a parked lane is how
-// a hidden desktop is stored, not a fault, so the counts live in the tooltip. The glyph
+// a hidden workspace is stored, not a fault, so the counts live in the tooltip. The glyph
 // changes for exactly one thing, niri not answering IPC at all (layout-off in error red),
 // and even that waits for a second consecutive failed read. Main.qml explains the counter:
 // before it, the icon flashed red on every shell start while the first probe was still in

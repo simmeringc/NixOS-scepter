@@ -1,7 +1,7 @@
 // Workspace Layout theme. Same contract as the rest of the app suite (the style
 // guide in subsystems/app-design/quickshell/): read Noctalia's live color scheme
 // (~/.config/noctalia/colors.json, the Material-token file the bar renders from) so
-// this window matches the desktop, including scheme changes, with a Gunmetal
+// this window matches the workspace, including scheme changes, with a Gunmetal
 // fallback for every token so it is never unstyled. Re-read on a slow timer,
 // because schemes change rarely and a 60s lag on a recolor is invisible.
 //

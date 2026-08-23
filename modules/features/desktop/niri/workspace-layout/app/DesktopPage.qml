@@ -1,7 +1,7 @@
-// One desktop's page: its workspaces as proportional strips with insertion gaps,
-// and — when this desktop is on screen — the new-workspace drop zone. Cross-desktop
+// One workspace's page: its lanes as proportional strips with insertion gaps,
+// and — when this workspace is on screen — the new-workspace drop zone. Cross-desktop
 // moves happen by dropping on a SIDEBAR entry; this page owns arrangement within
-// the desktop, which is why it never scrolls past a handful of strips.
+// the workspace, which is why it never scrolls past a handful of strips.
 //
 // Switching the session here is an explicit button, not a click on the name: the
 // name's click selects pages in the sidebar, and a same-gesture that also moved
@@ -12,7 +12,7 @@ import qs
 Item {
   id: root
 
-  // Which desktop this page shows, read straight off the nav key so the one
+  // Which workspace this page shows, read straight off the nav key so the one
   // loaded page follows sidebar selection without a Loader round trip.
   readonly property string desktopLabel: Nav.current.indexOf("desktop:") === 0 ? Nav.current.slice(8) : ""
 
@@ -27,9 +27,9 @@ Item {
   readonly property var lanes: desk !== null && desk.lanes ? desk.lanes : []
   readonly property int position: desk !== null && desk.position ? desk.position : -1
 
-  // Divide the height between this desktop's strips. Headers and zones come off
-  // the top; floored so many workspaces scroll inside their own strips' page via
-  // the outer Flickable, capped so one workspace does not become a billboard.
+  // Divide the height between this workspace's strips. Headers and zones come off
+  // the top; floored so many lanes scroll inside their own strips' page via
+  // the outer Flickable, capped so one lane does not become a billboard.
   readonly property int stripHeight: {
     var n = Math.max(1, lanes.length);
     var overhead = 60 + n * 66 + 44;
@@ -39,7 +39,7 @@ Item {
   Text {
     visible: root.desk === null
     anchors.centerIn: parent
-    text: Store.ready ? "This desktop is gone." : "reading layout…"
+    text: Store.ready ? "This workspace is gone." : "reading layout…"
     color: Theme.disabledText
     font.pointSize: Theme.fontM
   }
@@ -82,10 +82,10 @@ Item {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
               onDoubleClicked: Modals.prompt({
-                                               title: "Rename desktop",
+                                               title: "Rename workspace",
                                                body: "The name only. Its index stays in front of it, here and on the bar.",
                                                value: root.desk ? String(root.desk.name || "") : "",
-                                               placeholder: "Desktop",
+                                               placeholder: "Workspace",
                                                run: function (name) {
                                                  Store.renameDesktop(root.position, name);
                                                }
@@ -94,7 +94,7 @@ Item {
           }
 
           InfoDot {
-            topic: "desktop"
+            topic: "workspace"
             anchors.verticalCenter: parent.verticalCenter
           }
 
@@ -134,15 +134,15 @@ Item {
             label: "Save layout"
             enabled_: !Store.busy
             onClicked: {
-              // Prefill a usable slug from the desktop's name so Save is one
+              // Prefill a usable slug from the workspace's name so Save is one
               // Enter away; the CLI enforces the same alphabet either way.
               var seed = root.desk && root.desk.name ? String(root.desk.name) : "";
               seed = seed.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
               if (seed === "")
-                seed = "desktop-" + root.desktopLabel;
+                seed = "workspace-" + root.desktopLabel;
               Modals.prompt({
-                             title: "Save this desktop as a layout",
-                             body: "Captures desktop " + root.desktopLabel + " — its workspaces, windows, sizes and launch commands — into the repo. Commit after saving.",
+                             title: "Save this workspace as a layout",
+                             body: "Captures workspace " + root.desktopLabel + " — its lanes, windows, sizes and launch commands — into the repo. Commit after saving.",
                              value: seed,
                              placeholder: "name",
                              actionLabel: "Save",
@@ -154,7 +154,7 @@ Item {
           }
 
           AButton {
-            label: "Close desktop"
+            label: "Close workspace"
             danger: true
             enabled_: !Store.busy && root.position > 0
             onClicked: {
@@ -163,12 +163,12 @@ Item {
                 n += root.lanes[i].count || 0;
               Modals.confirm({
                               title: "Close " + (root.desk ? String(root.desk.display || "") : "") + "?",
-                              body: n > 0 ? "Asks all " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt — and the desktop removes itself once empty." : "The desktop is empty; it is removed now.",
+                              body: n > 0 ? "Asks all " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt — and the workspace removes itself once empty." : "The workspace is empty; it is removed now.",
                               detail: root.isActive ? "This is the on-screen desktop: you are switched to its neighbor first. The last desktop standing is kept, just emptied." : "",
-                              actionLabel: "Close desktop",
+                              actionLabel: "Close workspace",
                               danger: true,
                               run: function () {
-                                Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the desktop removes itself when empty" : "Desktop removed");
+                                Store.closeDesktop(root.position, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " to close; the workspace removes itself when empty" : "Workspace removed");
                               }
                             });
             }
@@ -177,7 +177,7 @@ Item {
       }
 
       Text {
-        text: "Double-click the name to rename. Drag workspaces by their grips; hover one for its close button; drop windows on strips, gaps, or sidebar desktops."
+        text: "Double-click the name to rename. Drag lanes by their grips; hover one for its close button; drop windows on strips, gaps, or sidebar workspaces."
         color: Theme.disabledText
         font.pointSize: Theme.fontS
         width: col.width
@@ -226,16 +226,16 @@ Item {
 
       Text {
         visible: root.lanes.length === 0
-        text: root.isActive ? "No workspaces yet — drop a window below." : "No workspaces. Drop a window on this page or on the sidebar entry to seed one."
+        text: root.isActive ? "No lanes yet — drop a window below." : "No lanes. Drop a window on this page or on the sidebar entry to seed one."
         color: Theme.disabledText
         font.pointSize: Theme.fontS
         width: col.width
         wrapMode: Text.Wrap
       }
 
-      // The new-workspace zone, on-screen desktop only: the plugin names the
-      // spare and moves the window in one batch. A hidden desktop seeds through
-      // its sidebar entry instead. At ten workspaces the zone says so instead of
+      // The new-workspace zone, on-screen workspace only: the plugin names the
+      // spare and moves the window in one batch. A hidden workspace seeds through
+      // its sidebar entry instead. At ten lanes the zone says so instead of
       // advertising an eleventh the digit row (which ends at Mod+0) cannot reach.
       Rectangle {
         readonly property bool laneCap: root.lanes.length >= 10
@@ -250,7 +250,7 @@ Item {
 
         Text {
           anchors.centerIn: parent
-          text: parent.laneCap ? "ten workspaces is the ceiling — close one to make room" : "drop a window here for a new workspace"
+          text: parent.laneCap ? "ten lanes is the ceiling — close one to make room" : "drop a window here for a new lane"
           color: newLaneDrop.containsDrag ? Theme.accent : Theme.disabledText
           font.pointSize: Theme.fontS
         }
@@ -264,12 +264,12 @@ Item {
           onDropped: {
             const p = DragController.payload;
             if (p && p.id !== undefined && p.id !== -1)
-              Store.newLaneFor(p.id, "New workspace made for " + (p.app || "the window"));
+              Store.newLaneFor(p.id, "New lane made for " + (p.app || "the window"));
           }
         }
       }
 
-      // A hidden desktop's whole-page fallback target: the plugin's destination
+      // A hidden workspace's whole-page fallback target: the plugin's destination
       // ladder, same as dropping on the sidebar entry, for the case where you are
       // already looking at the destination.
       Rectangle {
@@ -284,7 +284,7 @@ Item {
         Text {
           anchors.centerIn: parent
           visible: bodyDrop.containsDrag
-          text: DragController.kind === "window" ? "send window to this desktop" : "move workspace to this desktop"
+          text: DragController.kind === "window" ? "send window to this workspace" : "move lane to this workspace"
           color: Theme.accent
           font.pointSize: Theme.fontS
         }
@@ -298,17 +298,17 @@ Item {
           onDropped: {
             const p = DragController.payload;
             if (DragController.kind === "window" && p && p.id !== undefined && p.id !== -1)
-              Store.sendWindow(p.id, root.desktopLabel, "Sent " + (p.app || "the window") + " to this desktop");
+              Store.sendWindow(p.id, root.desktopLabel, "Sent " + (p.app || "the window") + " to this workspace");
             else if (DragController.kind === "lane" && p && p.name && String(p.desktop) !== root.desktopLabel)
-              Store.moveLane(p.name, root.desktopLabel, null, "Moved the workspace here");
+              Store.moveLane(p.name, root.desktopLabel, null, "Moved the lane here");
           }
         }
       }
     }
   }
 
-  // The insertion gap between workspaces: reorder within this desktop, or the
-  // arrival position when the workspace comes from another one. An inline
+  // The insertion gap between lanes: reorder within this workspace, or the
+  // arrival position when the lane comes from another one. An inline
   // component is its own scope — everything arrives as a property, never through
   // an outer id (which an inline component cannot see).
   component LaneGap: Item {
@@ -338,7 +338,7 @@ Item {
         if (!p || !p.name)
           return;
         if (String(p.desktop) === gap.deskLabel) {
-          // Reorder: current display order with the dragged workspace re-seated
+          // Reorder: current display order with the dragged lane re-seated
           // at the gap. Indices are recomputed after removal, the standard
           // list-reorder arithmetic; a drop into its own slot is a no-op.
           var names = [];
@@ -360,7 +360,7 @@ Item {
           names.splice(at, 0, String(p.name));
           Store.reorderLanes(gap.deskLabel, names);
         } else {
-          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex, "Workspace moved here");
+          Store.moveLane(p.name, gap.deskLabel, gap.gapIndex, "Lane moved here");
         }
       }
     }

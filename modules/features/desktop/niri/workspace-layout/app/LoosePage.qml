@@ -1,5 +1,5 @@
-// Workspaces belonging to no desktop — usually another monitor's strips. They
-// drag (dropping one on a sidebar desktop adopts it); nothing drops here, because
+// Lanes belonging to no workspace — usually another monitor's strips. They
+// drag (dropping one on a sidebar workspace adopts it); nothing drops here, because
 // "loose" is not a destination anyone means.
 import QtQuick
 import qs
@@ -24,7 +24,7 @@ Flickable {
       spacing: Theme.padS
 
       Text {
-        text: "Not in a desktop"
+        text: "Not in a workspace"
         color: Theme.text
         font.pointSize: Theme.fontXL
         font.bold: true
@@ -32,13 +32,13 @@ Flickable {
       }
 
       InfoDot {
-        topic: "desktop"
+        topic: "workspace"
         anchors.verticalCenter: parent.verticalCenter
       }
     }
 
     Text {
-      text: "Workspaces outside the desktop system — another monitor's strips, mostly. Drag one onto a desktop in the sidebar to adopt it."
+      text: "Lanes outside the workspace system — another monitor's strips, mostly. Drag one onto a workspace in the sidebar to adopt it."
       color: Theme.disabledText
       font.pointSize: Theme.fontS
       width: col.width

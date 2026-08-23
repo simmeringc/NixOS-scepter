@@ -65,15 +65,15 @@ Rectangle {
     }
 
     Text {
-      // Same nouns and same order as the header: workspaces, then windows. "all"
+      // Same nouns and same order as the header: lanes, then windows. "all"
       // is the scope word `capture --all` writes, so it is spelled out.
       text: {
         var p = root.preset || {};
         var l = p.lanes || 0;
         var w = p.windows || 0;
-        return l + (l === 1 ? " workspace · " : " workspaces · ")
+        return l + (l === 1 ? " lane · " : " lanes · ")
           + w + (w === 1 ? " window" : " windows")
-          + "  ·  " + (p.scope === "all" ? "every desktop" : "desktop " + p.scope);
+          + "  ·  " + (p.scope === "all" ? "every workspace" : "workspace " + p.scope);
       }
       color: Theme.subtext
       font.pointSize: Theme.fontS
@@ -102,7 +102,7 @@ Rectangle {
         onClicked: Modals.confirm({
                                     title: "Restore \"" + root.name + "\"?",
                                     body: "Windows already open are moved into place; anything missing is launched with the command recorded when this layout was saved.",
-                                    detail: root.foreignHost ? "Saved on " + root.preset.host + " — displays and workspace names may not match this machine." : "",
+                                    detail: root.foreignHost ? "Saved on " + root.preset.host + " — displays and lane names may not match this machine." : "",
                                     actionLabel: "Restore",
                                     run: function () {
                                       Store.restore(root.name);

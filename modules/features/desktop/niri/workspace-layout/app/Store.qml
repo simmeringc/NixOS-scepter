@@ -1,5 +1,5 @@
 // All app state. Every read goes through `wslayout show --json` and every write
-// through the wslayout CLI or the desktops plugin's IPC (the CLI's own routing), so
+// through the wslayout CLI or the workspaces plugin's IPC (the CLI's own routing), so
 // the window has no model of its own to drift out of sync: what it draws is exactly
 // what `wslayout show` prints in a terminal.
 //
@@ -234,14 +234,14 @@ Singleton {
         const line = this.text.trim();
         if (line === "ok") {
           // A real sentence, composed by the caller who knows the names involved.
-          // "move workspace: done" told nobody anything.
+          // "move lane: done" told nobody anything.
           root.notice = root.verbDoneMsg;
           root.verbQueue = null;
         } else if (line === "busy" && root.verbTriesLeft > 0) {
           root.verbTriesLeft--;
           verbRetry.restart();
         } else {
-          root.lastError = root.verbLabel + " — " + (line === "" ? "no answer from the desktops plugin" : line);
+          root.lastError = root.verbLabel + " — " + (line === "" ? "no answer from the niri-desktops plugin" : line);
           root.verbQueue = null;
           root.selectNewestOver = -1; // a refused create must not hijack selection later
         }
@@ -294,18 +294,18 @@ Singleton {
   // Callers pass the success sentence; they are the ones holding the names.
 
   function moveDesktop(from, to) {
-    verb(["desktop", "move", String(from), String(to)], "reorder desktops", "Desktops reordered — position " + from + " is now position " + to);
+    verb(["desktop", "move", String(from), String(to)], "reorder workspaces", "Workspaces reordered — position " + from + " is now position " + to);
   }
 
   function reorderLanes(desktop, names) {
-    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder workspaces", "Workspaces reordered");
+    verb(["lane", "order", String(desktop)].concat(names.map(n => String(n))), "reorder lanes", "Lanes reordered");
   }
 
   function moveLane(name, desktop, position, doneMsg) {
     var a = ["lane", "move", String(name), String(desktop)];
     if (position !== undefined && position !== null && position > 0)
       a = a.concat(["--position", String(position)]);
-    verb(a, "move workspace", doneMsg || "Workspace moved");
+    verb(a, "move lane", doneMsg || "Lane moved");
   }
 
   function sendWindow(id, desktop, doneMsg) {
@@ -313,21 +313,21 @@ Singleton {
   }
 
   function newLaneFor(id, doneMsg) {
-    verb(["window", "newlane", String(id)], "new workspace", doneMsg || "New workspace made");
+    verb(["window", "newlane", String(id)], "new lane", doneMsg || "New lane made");
   }
 
-  // Background desktop creation ("+ New desktop", empty or seeded by a drop). The
-  // shell selects the newborn page once the model shows MORE desktops than there
+  // Background workspace creation ("+ New workspace", empty or seeded by a drop). The
+  // shell selects the newborn page once the model shows MORE workspaces than there
   // were at dispatch — selecting on the first refresh would pick the old last one.
   property int selectNewestOver: -1
 
   function createDesktop(kind, ref, doneMsg) {
     selectNewestOver = desktops.length;
-    verb(["desktop", "new"].concat(kind === "window" ? ["--for-window", String(ref)] : (kind === "lane" ? ["--with-workspace", String(ref)] : [])), "new desktop", doneMsg || "Desktop created");
+    verb(["desktop", "new"].concat(kind === "window" ? ["--for-window", String(ref)] : (kind === "lane" ? ["--with-workspace", String(ref)] : [])), "new workspace", doneMsg || "Workspace created");
   }
 
   function closeWorkspaceByName(name, doneMsg) {
-    verb(["lane", "close", String(name)], "close workspace", doneMsg || "Workspace closed");
+    verb(["lane", "close", String(name)], "close lane", doneMsg || "Lane closed");
   }
 
   // The desktop-close cascade is gesture-grade plugin machinery (asks windows to
@@ -335,7 +335,7 @@ Singleton {
   // the live map is the progress display.
   function closeDesktop(position, doneMsg) {
     Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "closeDesktop", String(position)]);
-    notice = doneMsg || "Asked the desktop's windows to close";
+    notice = doneMsg || "Asked the workspace's windows to close";
     settleRefresh.restart();
   }
 
@@ -358,7 +358,7 @@ Singleton {
 
   function moveWindowToLane(id, laneName) {
     if (!laneName || laneName === "") {
-      lastError = "move window — that workspace is still settling, try again in a second";
+      lastError = "move window — that lane is still settling, try again in a second";
       return;
     }
     rawMover.command = ["niri", "msg", "action", "move-window-to-workspace", "--window-id", String(id), "--focus", "false", String(laneName)];
@@ -368,7 +368,7 @@ Singleton {
   // ---- presets ----
 
   function capture(name, scope) {
-    // scope: "" for the active desktop, "all", or a desktop label.
+    // scope: "" for the active workspace, "all", or a workspace label.
     var a = ["capture", name];
     if (scope === "all")
       a.push("--all");
@@ -435,14 +435,14 @@ Singleton {
     focusWs.running = true;
   }
 
-  // Switching desktops is the plugin's own verb (void, keybind-shaped); detached
+  // Switching workspaces is the plugin's own verb (void, keybind-shaped); detached
   // fire-and-forget plus a settle refresh.
   function switchToDesktop(position) {
     Quickshell.execDetached(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "switchTo", String(position)]);
     settleRefresh.restart();
   }
 
-  // Renaming a DESKTOP goes through the desktops plugin, never `niri msg`: desktop
+  // Renaming a WORKSPACE goes through the workspaces plugin, never `niri msg`: workspace
   // names are that plugin's own state, not a compositor property, and it owns the
   // bookkeeping. `position` is the 1-based index the plugin's IPC expects, carried
   // in the model so nothing here guesses it. The name is URI-encoded because the

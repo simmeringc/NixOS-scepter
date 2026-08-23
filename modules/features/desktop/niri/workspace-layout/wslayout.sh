@@ -12,15 +12,15 @@
 # rather than Noctalia's CompositorService, because only niri reports
 # layout.pos_in_scrolling_layout, and the column/row grid IS the thing being observed.
 #
-# Desktop grouping is read from the niri-desktops plugin's settings (../niri-desktops/):
-# a lane named "desk:<label>·<n>" belongs to desktop <label>, an unprefixed lane belongs
-# to whichever desktop claimed it in foreignMembers, and "desk:<label>" with no lane
-# number is that desktop's ANCHOR, bookkeeping rather than a real lane. That file is
+# Workspace grouping is read from the niri-desktops plugin's settings (../niri-desktops/):
+# a lane named "desk:<label>·<n>" belongs to workspace <label>, an unprefixed lane belongs
+# to whichever workspace claimed it in foreignMembers, and "desk:<label>" with no lane
+# number is that workspace's ANCHOR, bookkeeping rather than a real lane. That file is
 # advisory: with the plugin off, every lane reads as loose and everything still works.
 #
-# Hidden desktops' lanes are parked on the DP-1 parking output (niri-desktops.nix; the
+# Hidden workspaces' lanes are parked on the DP-1 parking output (niri-desktops.nix; the
 # name must match my.desktop.niri.parkingOutput), reported parked=true. Nothing here
-# ever moves a window TO a parked output; that is the desktops plugin's business, and
+# ever moves a window TO a parked output; that is the workspaces plugin's business, and
 # doing it from a restore would strand the window off-screen.
 
 readonly STATE="${XDG_STATE_HOME:-$HOME/.local/state}/wslayout"
@@ -62,7 +62,7 @@ preset_path() {
 
 # One jq program, shared by `show` and `capture`, so a preset is by construction the
 # same shape the observer displays. Emits:
-#   { stamp, outputs[], desktops[{label,display,active,lanes[]}], loose[lanes], stats }
+#   { stamp, outputs[], workspaces[{label,display,active,lanes[]}], loose[lanes], stats }
 # and each lane carries columns[] (scrolling grid, sorted) plus floats[] (untiled).
 # shellcheck disable=SC2016  # this is a jq program; $ws/$wins/$cfg are jq variables
 readonly MODEL_JQ='
@@ -83,7 +83,7 @@ readonly MODEL_JQ='
   # on. Pixels are exact and are what a restore onto the same monitor uses. The share is
   # for the case pixels cannot survive: niri stores a pixel width as a FIXED column
   # width, so a lane parked on the 682-wide virtual output (niri-desktops.nix) would
-  # come back squeezed and STAY squeezed after the desktop unparks. A proportion moves
+  # come back squeezed and STAY squeezed after the workspace unparks. A proportion moves
   # with the lane. It is approximate, because a niri percentage is a share of the usable
   # strip and that is the logical width less gaps this cannot see, so it is used only
   # when the exact answer is unavailable.
@@ -143,20 +143,20 @@ readonly MODEL_JQ='
           id: $w.id,
           idx: $w.idx,
           name: $w.name,
-          # What to CALL this workspace: "<index> - <name>", the same shape the bar
+          # What to CALL this lane: "<index> - <name>", the same shape the bar
           # pills use (niri-desktops/plugin/Main.qml, displayLabel). The index leads
           # because it is the number you press to get here, and it is the one part
-          # that is always true. An unnamed workspace gets the noun as its stand-in,
-          # exactly as an unnamed desktop gets "Desktop".
+          # that is always true. An unnamed lane gets the noun as its stand-in,
+          # exactly as an unnamed workspace gets "Workspace".
           #
-          # The desk:<label>·<k> shape is plumbing owned by the desktops plugin (k is
+          # The desk:<label>·<k> shape is plumbing owned by the workspaces plugin (k is
           # a collision-proof allocation counter, not a position), so it counts as
           # unnamed and must never reach a human.
           display: (($w.idx | tostring) + " - "
                     + (if ($w.name == null) or (desk_of($w.name) != null)
-                       then "Workspace" else $w.name end)),
+                       then "Lane" else $w.name end)),
           # The bare name someone typed, "" when they never did. Distinct from `name`
-          # above, which is the RAW niri workspace name and is what restore hands to
+          # above, which is the RAW niri lane name and is what restore hands to
           # move-window-to-workspace; overwriting that with a display string silently
           # breaks placement, so the two never share a key.
           customName: (if ($w.name == null) or (desk_of($w.name) != null) then "" else $w.name end),
@@ -177,7 +177,7 @@ readonly MODEL_JQ='
         }
     )) as $lanes
 
-  # Lane order inside a desktop: the desktops plugin records an explicit order, so
+  # Lane order inside a workspace: the workspaces plugin records an explicit order, so
   # honour it and append anything it has not seen yet (a lane created since its last
   # save) in niri idx order rather than dropping it.
   | ([$lanes[] | select(.desktop != null) | .desktop] | unique) as $labels
@@ -196,16 +196,16 @@ readonly MODEL_JQ='
       desktops: ($labels | map(. as $l | {
         label: $l,
         # "<index> - <name>", byte for byte what the bar pill shows (displayLabel in
-        # niri-desktops/plugin/Main.qml), with "Desktop" standing in until it is
+        # niri-desktops/plugin/Main.qml), with "Workspace" standing in until it is
         # renamed. Same string in both places on purpose: the bar and this window are
-        # visible at once, and two spellings of one desktop is a puzzle nobody asked
+        # visible at once, and two spellings of one workspace is a puzzle nobody asked
         # to solve.
-        display: ($l + " - " + (if (($names[$l] // "") == "") then "Desktop" else $names[$l] end)),
+        display: ($l + " - " + (if (($names[$l] // "") == "") then "Workspace" else $names[$l] end)),
         # The bare name the user typed, "" when they never did. The rename prompt
         # seeds from this, never from `display`, or editing would re-commit the index.
         name: ($names[$l] // ""),
         named: (($names[$l] // "") != ""),
-        # 1-based position in the desktop order held by the plugin, which is the argument
+        # 1-based position in the workspace order held by the plugin, which is the argument
         # its renameDesktop IPC expects. Carried here so a caller never has to guess.
         position: (($cfg.dynamicDesktops // []) | index($l) // null | if . == null then null else . + 1 end),
         active: ($l == $active),
@@ -217,7 +217,7 @@ readonly MODEL_JQ='
                 | $known + ($set | map(select(.id as $i | ($seen | index($i)) == null)) | sort_by(.idx))),
         anchors: [$lanes[] | select(.desktop == $l and .anchor)]
       })),
-      # niri keeps one empty workspace at the end of every output at all times. Those
+      # niri keeps one empty lane at the end of every output at all times. Those
       # are scaffolding, not lanes anyone arranged, so an unnamed empty loose lane is
       # dropped rather than listed as something to look at. A NAMED empty lane stays:
       # someone named it, so it is deliberate and its emptiness is worth seeing.
@@ -252,7 +252,7 @@ live_model() {
   cfg=$(cat "$DESK_SETTINGS" 2>/dev/null) || cfg=""
   [ -n "$cfg" ] || cfg='{}'
   # A corrupt or half-written plugin settings file must not take the observer down
-  # with it: fall back to "no desktop grouping" and carry on.
+  # with it: fall back to "no workspace grouping" and carry on.
   echo "$cfg" | jq -e . >/dev/null 2>&1 || cfg='{}'
 
   jq -n \
@@ -308,7 +308,7 @@ render_tree() {
 
 # ---------------------------------------------------------------- presets
 
-# A preset is the live model plus a launch hint per window, narrowed to one desktop
+# A preset is the live model plus a launch hint per window, narrowed to one workspace
 # unless --all. The hint is resolved at CAPTURE time, while the process is alive and
 # /proc still has its cmdline; resolving it at restore would be too late.
 #
@@ -340,7 +340,7 @@ render_tree() {
 # Pids serving more than one window, newline-delimited. Rescanned per capture rather
 # than cached for the process lifetime, because `wslayout track` is long-lived and the
 # answer changes every time a window opens. Read from the LIVE window list, not the
-# narrowed model: a process shared with a window on another desktop is just as unable
+# narrowed model: a process shared with a window on another workspace is just as unable
 # to describe this one.
 SHARED_PIDS=""
 scan_shared_pids() {
@@ -458,7 +458,7 @@ launch_hint() {
       file="$d/$app.desktop"
       break
     fi
-    # StartupWMClass is the authoritative app_id <-> desktop link when the basename
+    # StartupWMClass is the authoritative app_id <-> workspace link when the basename
     # does not match (Electron apps, mostly).
     local hit
     hit=$(grep -ilx "StartupWMClass=$app" "$d"/*.desktop 2>/dev/null | head -1) || true
@@ -535,8 +535,8 @@ cmd_capture() {
     desktop:*) label="${scope#desktop:}" ;;
   esac
 
-  # Narrow to the chosen desktop. An empty label means "everything", which is also the
-  # fallback when the desktops plugin is off and there is nothing to narrow by.
+  # Narrow to the chosen workspace. An empty label means "everything", which is also the
+  # fallback when the workspaces plugin is off and there is nothing to narrow by.
   local narrowed
   narrowed=$(echo "$model" | jq --arg l "$label" '
     if $l == "" then .
@@ -545,7 +545,7 @@ cmd_capture() {
     | if (.desktops | length) == 0 and (.loose | length) == 0
       then error("no lanes matched")
       else . end
-  ') || die "nothing to capture (desktop '$label' has no lanes)"
+  ') || die "nothing to capture (workspace '$label' has no lanes)"
 
   # Attach launch hints. One pass over every window in the narrowed model.
   scan_shared_pids
@@ -599,7 +599,7 @@ cmd_capture() {
   local n
   n=$(jq '[.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length' "$(preset_path "$name")")
   printf 'saved "%s": %s windows%s\n' "$name" "$n" \
-    "$([ -n "$label" ] && printf ' from desktop %s' "$label" || printf ' (all desktops)')"
+    "$([ -n "$label" ] && printf ' from workspace %s' "$label" || printf ' (all workspaces)')"
 }
 
 cmd_list() {
@@ -616,7 +616,7 @@ cmd_list() {
         windows: ([.desktops[].lanes[], .loose[]] | map(.columns[].windows[], .floats[]) | length),
         lanes: ([.desktops[].lanes[], .loose[]] | length),
         # The layout at a glance for the window'\''s mini-map: column counts per
-        # lane per desktop, nothing more — enough to recognize a shape without
+        # lane per workspace, nothing more — enough to recognize a shape without
         # shipping every window record twice.
         shape: {
           desktops: [.desktops[] | {label, lanes: [.lanes[] | (.columns | length)]}],
@@ -727,10 +727,10 @@ cmd_restore() {
   # Flatten the preset into placement targets, in the order they must be applied:
   # by lane, then column index, then row.
   #
-  # A parked lane is kept when it belongs to a desktop and dropped when it does not.
+  # A parked lane is kept when it belongs to a workspace and dropped when it does not.
   # The distinction is who owns the parking: a desk:<label>·<k> lane sits on the virtual
-  # output because its desktop is hidden, and the desktops plugin brings it back the
-  # moment that desktop is switched to, so placing a window there is placing it where it
+  # output because its workspace is hidden, and the workspaces plugin brings it back the
+  # moment that workspace is switched to, so placing a window there is placing it where it
   # lives. A LOOSE lane on the parking output has nobody to bring it back, and a window sent there
   # is stranded off-screen with no way to reach it.
   local targets
@@ -761,7 +761,7 @@ cmd_restore() {
 
   local total
   total=$(echo "$targets" | jq 'length')
-  [ "$total" -gt 0 ] || die "layout \"$name\" has nothing placeable (every workspace off-screen?)"
+  [ "$total" -gt 0 ] || die "layout \"$name\" has nothing placeable (every lane off-screen?)"
 
   # --- spawn missing apps first, then wait, so placement sees them ---------------
   local live
@@ -983,9 +983,9 @@ cmd_restore() {
 
   # --- ensure target lanes exist ------------------------------------------------
   # A named lane that no longer exists is recreated by naming the trailing empty
-  # workspace on its output. niri always keeps one empty workspace at the end of every
+  # lane on its output. niri always keeps one empty lane at the end of every
   # output, so there is always something to name; set-workspace-name acts on the
-  # focused workspace, hence the focus/name pair.
+  # focused lane, hence the focus/name pair.
   local existing focus_before ws_before
   existing=$(niri msg --json workspaces)
   ws_before=$(echo "$existing" | jq -r '[.[] | select(.is_focused)] | .[0].name // (.[0].idx | tostring) // ""')
@@ -995,7 +995,7 @@ cmd_restore() {
   while IFS=$'\t' read -r lane out; do
     [ -n "$lane" ] && [ "$lane" != "null" ] || continue
     if ! echo "$existing" | jq -e --arg n "$lane" 'any(.[]; .name == $n)' >/dev/null; then
-      # Pick the trailing (empty) workspace on the right output and name it.
+      # Pick the trailing (empty) lane on the right output and name it.
       local target_idx
       target_idx=$(echo "$existing" | jq -r --arg o "$out" '[.[] | select(.output == $o)] | max_by(.idx) | .idx // empty')
       if [ -n "$target_idx" ]; then
@@ -1019,7 +1019,7 @@ cmd_restore() {
   # --- flatten every target lane to one window per column ------------------------
   # The build step below assumes each planned window starts as its own column. That
   # holds for a window that was just moved in, but NOT for one that was already on its
-  # target lane stacked with another: moving a window to the workspace it is already on
+  # target lane stacked with another: moving a window to the lane it is already on
   # is not guaranteed to extract it from its column. Rather than rely on that, flatten
   # explicitly first. expel-window-from-column peels the BOTTOM window of the focused
   # column into a column of its own, so n-1 expels reduce any stack to singles.
@@ -1044,7 +1044,7 @@ cmd_restore() {
       act expel-window-from-column
     done
   done < <(jq -rn --argjson w "$after_move" --argjson ids "$lane_ids" '
-    # Columns (per workspace) that hold more than one window and contain at least one
+    # Columns (per lane) that hold more than one window and contain at least one
     # window this restore is about. Everything else is left alone: a restore should not
     # rearrange windows the preset never mentioned.
     [$w[] | select(.layout.pos_in_scrolling_layout != null)]
@@ -1104,7 +1104,7 @@ cmd_restore() {
   # PROPORTION, and the difference is the whole of this block.
   #
   # A window on a PARKED lane is on the 682x512 virtual output and is going to move to a
-  # 2560x1440 one the moment its desktop is switched to. Writing pixels there pins it to
+  # 2560x1440 one the moment its workspace is switched to. Writing pixels there pins it to
   # virtual-output dimensions that then survive the move: it cost a session of windows
   # 450px tall on a 1440px monitor before this was understood. So a parked lane gets a
   # proportional width and its height handed back to niri as automatic, which is what a
@@ -1183,7 +1183,7 @@ cmd_restore() {
 # is not a bug anyone can fix here. Wayland has no session-management protocol: no
 # compositor can ask a client to serialise itself, so nothing generic restores what was
 # INSIDE a window. What comes back is every window, on the right lane of the right
-# desktop, in the right column, at the right size, launched by the command that made it.
+# workspace, in the right column, at the right size, launched by the command that made it.
 # Terminals additionally come back in the directory they were in (launch_hint). Anything
 # beyond that is the application's own business: a browser restores its tabs because
 # browsers do that, and an editor restores its buffers if it was told to.
@@ -1232,16 +1232,16 @@ cmd_session_restore() {
     return 0
   fi
 
-  # Wait for the desktops plugin to bootstrap, which means ONE anchor, not the snapshot's
-  # count. Desktops last a single niri session and a session opens with one of them
+  # Wait for the workspaces plugin to bootstrap, which means ONE anchor, not the snapshot's
+  # count. Workspaces last a single niri session and a session opens with one of them
   # (niri-desktops/plugin/Main.qml, resetForFreshSession), so waiting for the full count
   # would sit here until the timeout at every login and then restore anyway.
   #
   # One anchor is the gate that matters: it says the plugin is up and has taken the
-  # trailing workspace it wanted, and restoring before that races it for the same
-  # workspace. The snapshot's other desktops come back on their own, because their lanes
+  # trailing lane it wanted, and restoring before that races it for the same
+  # lane. The snapshot's other workspaces come back on their own, because their lanes
   # are recreated below under their "desk:<label>·<n>" names and the plugin reads a lane
-  # name as proof the desktop exists. With the plugin off the restore still goes ahead: a
+  # name as proof the workspace exists. With the plugin off the restore still goes ahead: a
   # desktop-less restore is the soft-mode case and works (wslayout.sh header).
   local want have i
   want=$(jq -r '[.desktops[].label] | length' "$SESSION" 2>/dev/null || echo 0)
@@ -1255,8 +1255,8 @@ cmd_session_restore() {
       printf 'session: no desktop anchor came up in 30s, restoring without desktops\n' >&2
     else
       # The first anchor appearing is the plugin at its BUSIEST, not at rest: it has just
-      # named the trailing workspace and still has to park it, after which niri spawns a
-      # fresh trailing workspace. Recreating lanes below names trailing workspaces too, so
+      # named the trailing lane and still has to park it, after which niri spawns a
+      # fresh trailing lane. Recreating lanes below names trailing lanes too, so
       # starting here means both sides reaching for the same one and a lane or an anchor
       # losing its name. With one anchor as the gate, this settle has to be asked
       # for explicitly; nothing else supplies it.
@@ -1275,7 +1275,7 @@ cmd_session_restore() {
 
 # ---------------------------------------------------------------- undo close
 
-# Reopening the last closed window, the Ctrl+Shift+T of the desktop.
+# Reopening the last closed window, the Ctrl+Shift+T of the workspace.
 #
 # It needs a daemon because the answer must be known BEFORE the window dies. By the time
 # niri reports WindowClosed the process is gone, /proc with it, and nothing is left to
@@ -1306,7 +1306,7 @@ cmd_track() {
   # them left: a floating window (null pos_in_scrolling_layout) recorded its pixel size
   # in its column fields, which is defect 6 of
   # subsystems/recovery/2026-08-16_session-recovery-plan.md. A non-whitespace delimiter
-  # preserves empty fields, and the free-text fields (title, workspace name) have control
+  # preserves empty fields, and the free-text fields (title, lane name) have control
   # characters scrubbed in jq so neither can smuggle a separator or a newline.
   local kind a b c d e f g h i
   while IFS=$'\x1f' read -r kind a b c d e f g h i; do
@@ -1482,13 +1482,13 @@ cmd_undo() {
   w=$(printf '%s' "$top" | jq -r '.w // ""')
   h=$(printf '%s' "$top" | jq -r '.h // ""')
 
-  # Only onto a lane that still exists. Recreating one would resurrect a workspace the
+  # Only onto a lane that still exists. Recreating one would resurrect a lane the
   # user closed on purpose, which is a bigger claim than "put my window back".
   #
   # Focus follows the window only when its lane is on screen. A parked lane belongs to a
-  # hidden desktop, and switching desktops is a bigger move than the one that was asked
+  # hidden workspace, and switching workspaces is a bigger move than the one that was asked
   # for: the window still goes back where it lived, and it is waiting there when that
-  # desktop comes up.
+  # workspace comes up.
   local ws_out follow="true"
   if [ -n "$ws" ]; then
     ws_out=$(niri msg --json workspaces | jq -r --arg n "$ws" '[.[] | select(.name == $n)][0].output // ""')
@@ -1501,8 +1501,8 @@ cmd_undo() {
   if [ -n "$ws" ] && [ -n "$ws_out" ]; then
     act move-window-to-workspace --window-id "$newid" --focus "$follow" "$ws"
     # move-column-to-index acts on the FOCUSED column, so restoring the column position
-    # means focusing the window, which on a parked lane is the very desktop switch this
-    # is avoiding. On a hidden desktop the window goes back to the lane and takes the
+    # means focusing the window, which on a parked lane is the very workspace switch this
+    # is avoiding. On a hidden workspace the window goes back to the lane and takes the
     # last column; the alternative costs more than it buys.
     if [ -n "$col" ] && [ "$follow" = "true" ]; then
       act focus-window --id "$newid"
@@ -1522,12 +1522,12 @@ cmd_undo() {
 
   printf 'reopened %s%s%s\n' "$app" \
     "$([ -n "$ws" ] && printf ' on %s' "$ws" || true)" \
-    "$([ "$follow" = "false" ] && printf ' (a hidden desktop; it is waiting there)' || true)"
+    "$([ "$follow" = "false" ] && printf ' (a hidden workspace; it is waiting there)' || true)"
 }
 
-# ---------------------------------------------------------------- desktop bookkeeping
+# ---------------------------------------------------------------- workspace bookkeeping
 
-# Thin pass-throughs to the desktops plugin's manager verbs (niri-desktops/plugin/
+# Thin pass-throughs to the workspaces plugin's manager verbs (niri-desktops/plugin/
 # Main.qml, the IpcHandler). The plugin owns every label, order and membership
 # mutation; these wrappers exist so the verbs are scriptable and testable from a
 # terminal, and so the window (Store.qml) has one spelling for them. Free-text
@@ -1539,13 +1539,13 @@ cmd_undo() {
 #
 # noctalia-shell resolves from the ambient PATH on purpose (it is the session's
 # shell binary, not a runtime input); without a Noctalia session there is no
-# desktops plugin to talk to and the die says so.
+# workspaces plugin to talk to and the die says so.
 
 ipc_verb() {
   command -v noctalia-shell >/dev/null 2>&1 || die "noctalia-shell not on PATH (is this a Noctalia session?)"
   local out
   out=$(noctalia-shell ipc call plugin:sc-niri-desktops "$@" 2>/dev/null) || out=""
-  [ -n "$out" ] || die "no answer from the desktops plugin (is it enabled?)"
+  [ -n "$out" ] || die "no answer from the niri-desktops plugin (is it enabled?)"
   printf '%s\n' "$out"
   [ "$out" = "ok" ]
 }
@@ -1603,30 +1603,30 @@ cmd_lane() {
           *)
             if [ -z "$lname" ]; then lname="$1"
             elif [ -z "$ldesk" ]; then ldesk="$1"
-            else die "lane move takes <workspace-name> <desktop> [--position N]"
+            else die "lane move takes <lane-name> <workspace> [--position N]"
             fi
             ;;
         esac
         shift
       done
-      [ -n "$lname" ] && [ -n "$ldesk" ] || die "usage: wslayout lane move <workspace-name> <desktop> [--position N]"
+      [ -n "$lname" ] && [ -n "$ldesk" ] || die "usage: wslayout lane move <lane-name> <workspace> [--position N]"
       ipc_verb moveLane "$(uri_arg "$lname")" "$ldesk" "$lpos"
       ;;
     order)
       shift
       local odesk="${1:-}"
       shift || true
-      [ -n "$odesk" ] && [ $# -gt 0 ] || die "usage: wslayout lane order <desktop> <workspace-name>..."
+      [ -n "$odesk" ] && [ $# -gt 0 ] || die "usage: wslayout lane order <workspace> <lane-name>..."
       local ojson
       ojson=$(printf '%s\n' "$@" | jq -R . | jq -sc .)
       ipc_verb reorderLanes "$odesk" "$(uri_arg "$ojson")"
       ;;
     close)
       shift
-      [ $# -eq 1 ] || die "usage: wslayout lane close <workspace-name>"
+      [ $# -eq 1 ] || die "usage: wslayout lane close <lane-name>"
       ipc_verb closeWorkspace "$(uri_arg "$1")"
       ;;
-    *) die "lane takes: move <workspace-name> <desktop> [--position N] | order <desktop> <name>... | close <name>" ;;
+    *) die "lane takes: move <lane-name> <workspace> [--position N] | order <workspace> <name>... | close <name>" ;;
   esac
 }
 
@@ -1634,7 +1634,7 @@ cmd_window() {
   case "${1:-}" in
     send)
       shift
-      [ $# -eq 2 ] || die "usage: wslayout window send <window-id> <desktop>"
+      [ $# -eq 2 ] || die "usage: wslayout window send <window-id> <workspace>"
       ipc_verb sendWindowTo "$1" "$2"
       ;;
     newlane)
@@ -1642,7 +1642,7 @@ cmd_window() {
       [ $# -eq 1 ] || die "usage: wslayout window newlane <window-id>"
       ipc_verb newLaneFor "$1"
       ;;
-    *) die "window takes: send <window-id> <desktop> | newlane <window-id>" ;;
+    *) die "window takes: send <window-id> <workspace> | newlane <window-id>" ;;
   esac
 }
 
@@ -1657,7 +1657,7 @@ cmd_window() {
 # theoretical: the same pattern killed this script's own shell during development.)
 # One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
 #
-#   running  desktops  lanes  windows  parked  activeDesktop
+#   running  workspaces  lanes  windows  parked  activeDesktop
 #
 # Same reason nixos-manager grew the same subcommand: a bar plugin runs inside
 # noctalia-shell, a systemd user service, and privacy-indicator.nix writes down why that
@@ -1671,7 +1671,7 @@ cmd_window() {
 # leaves the liveness bit printed and the rest empty, which the widget reads as "app known,
 # layout unknown" rather than throwing the line away.
 #
-# activeDesktop is last because it is the only free-text field; empty means no desktop is
+# activeDesktop is last because it is the only free-text field; empty means no workspace is
 # marked active, which is a real state and not an error.
 cmd_barstate() {
   local running=0
@@ -1729,11 +1729,11 @@ wslayout - observe and replay niri workspace layouts
               [--for-window <id>]       ...seeded with a window
               [--with-workspace <name>] ...adopting a workspace
   wslayout desktop close <position>   ask its windows to close; removes when empty
-  wslayout lane move <name> <desktop> move a workspace to another desktop
+  wslayout lane move <name> <workspace> move a workspace to another desktop
                      [--position N]
-  wslayout lane order <desktop> <name>...  set a desktop's workspace order
+  wslayout lane order <workspace> <name>...  set a desktop's workspace order
   wslayout lane close <name>          close its windows; on an empty one, remove it
-  wslayout window send <id> <desktop> send a window to a desktop
+  wslayout window send <id> <workspace> send a window to a desktop
   wslayout window newlane <id>        send a window to a fresh workspace here
 
   The four verbs above go through the desktops plugin, which owns the bookkeeping.

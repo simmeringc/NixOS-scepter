@@ -83,7 +83,7 @@ Flickable {
 
     CheckBox {
       id: scopeAll
-      text: "every desktop, not just the one on screen"
+      text: "every workspace, not just the one on screen"
       font.pointSize: Theme.fontS
       contentItem: Text {
         text: scopeAll.text

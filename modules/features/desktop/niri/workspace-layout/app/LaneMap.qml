@@ -1,4 +1,4 @@
-// One workspace, drawn as the scrolling strip it actually is: columns left to right,
+// One lane, drawn as the scrolling strip it actually is: columns left to right,
 // stacked windows top to bottom inside a column, each sized by its real share of the
 // strip. Proportional rather than uniform because the point of looking at a layout is
 // seeing which window is taking the width.
@@ -7,14 +7,14 @@
 // maximized here. A window niri reported no size for (transient, mid-move) falls back
 // to an equal share instead of collapsing to nothing.
 //
-// Interactive: the grip drags the whole workspace (reorder within its desktop, or
-// drop on another desktop to move it); the strip is a drop target for window tiles;
-// window tiles inside are themselves draggable. A workspace that has no name yet
+// Interactive: the grip drags the whole lane (reorder within its workspace, or
+// drop on another workspace to move it); the strip is a drop target for window tiles;
+// window tiles inside are themselves draggable. A lane that has no name yet
 // (just created, the plugin names it within a pass) cannot be dragged or dropped
 // on — there is no stable reference to move it by.
 //
 // Everything user-facing is a NAME, never an internal token: the model supplies
-// `display` (a real workspace name, or "Workspace 2" for the plugin's desk:*·k
+// `display` (a real lane name, or "Lane 2" for the plugin's desk:*·k
 // plumbing) and `outputLabel` (the monitor, not the connector). See wslayout.sh.
 import QtQuick
 import qs
@@ -23,14 +23,14 @@ Rectangle {
   id: root
 
   property var lane: ({})
-  // Which desktop this strip renders under ("" for the loose section — loose lanes
-  // drag nowhere because there is no desktop bookkeeping to move).
+  // Which workspace this strip renders under ("" for the loose section — loose lanes
+  // drag nowhere because there is no workspace bookkeeping to move).
   property string desktopLabel: ""
   // Height of the strip itself; the header sits above it. Set by the page from the
   // space actually available.
   property int stripHeight: 150
-  // Set on the first workspace of the page so the explainers appear once instead
-  // of on every strip: the column explainer inside, and the workspace/display
+  // Set on the first lane of the page so the explainers appear once instead
+  // of on every strip: the column explainer inside, and the lane/display
   // info dots on the header. Repetition was noise pretending to be help.
   property bool showColumnHelp: false
   property bool showLaneHelp: false
@@ -82,9 +82,9 @@ Rectangle {
     id: laneHover
   }
 
-  // The workspace's action cluster, revealed on hover — the suite's per-row rule,
+  // The lane's action cluster, revealed on hover — the suite's per-row rule,
   // and its scaling rule: two inline controls is the ceiling, so the move (a
-  // choice among N desktops) is a menu and only close stays a bare button. The
+  // choice among N workspaces) is a menu and only close stays a bare button. The
   // menu is the discoverable sibling of the grip drag: same verbs, no gesture to
   // know.
   Row {
@@ -124,7 +124,7 @@ Rectangle {
             if (String(d.label) === root.desktopLabel)
               continue;
             (function (dd) {
-              // Ten workspaces per desktop; a full one is listed but says so and
+              // Ten lanes per workspace; a full one is listed but says so and
               // does not pretend to accept an eleventh.
               const full = (dd.lanes || []).length >= 10;
               items.push({
@@ -138,10 +138,10 @@ Rectangle {
             })(d);
           }
           items.push({
-                       "label": "+ New desktop",
+                       "label": "+ New workspace",
                        "enabled": Store.desktops.length < 10,
                        "run": function () {
-                         Store.createDesktop("lane", root.laneName, "New desktop created from " + disp);
+                         Store.createDesktop("lane", root.laneName, "New workspace created from " + disp);
                        }
                      });
           const p = moveBtn.mapToItem(null, 0, moveBtn.height + 4);
@@ -151,7 +151,7 @@ Rectangle {
     }
 
     // Close: occupied asks its windows (apps may prompt) and the emptied
-    // workspace removes itself; a user-named one keeps its name until closed
+    // lane removes itself; a user-named one keeps its name until closed
     // again; an empty one is removed outright.
     Rectangle {
       width: 20
@@ -178,8 +178,8 @@ Rectangle {
           const n = root.lane && root.lane.count !== undefined ? root.lane.count : 0;
           Modals.confirm({
                           title: "Close " + disp + "?",
-                          body: n > 0 ? "Asks its " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt. The emptied workspace removes itself; one you named yourself keeps its name until you close it again." : "The workspace is empty; it is removed now.",
-                          actionLabel: "Close workspace",
+                          body: n > 0 ? "Asks its " + n + (n === 1 ? " window" : " windows") + " to close — apps with unsaved work get to prompt. The emptied lane removes itself; one you named yourself keeps its name until you close it again." : "The lane is empty; it is removed now.",
+                          actionLabel: "Close lane",
                           danger: n > 0,
                           run: function () {
                             Store.closeWorkspaceByName(root.laneName, n > 0 ? "Asked " + n + (n === 1 ? " window" : " windows") + " on " + disp + " to close" : "Removed " + disp);
@@ -202,7 +202,7 @@ Rectangle {
 
       DragHandle {
         kind: "lane"
-        // Loose lanes (desktopLabel "") drag too: dropping one on a desktop is
+        // Loose lanes (desktopLabel "") drag too: dropping one on a workspace is
         // adoption, exactly moveLane's null-membership case.
         enabled_: root.laneName !== "" && !Store.busy
         payload: ({
@@ -234,7 +234,7 @@ Rectangle {
 
       InfoDot {
         visible: root.showLaneHelp
-        topic: "workspace"
+        topic: "lane"
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -341,7 +341,7 @@ Rectangle {
                 }
 
                 InfoDot {
-                  // Once per page, on the first column of the first workspace: the
+                  // Once per page, on the first column of the first lane: the
                   // explanation is about columns in general, and repeating the dot on
                   // every column would be noise pretending to be help.
                   visible: root.showColumnHelp && colItem.index === 0
