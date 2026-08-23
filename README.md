@@ -150,6 +150,7 @@ consistently throughout this README and in the folder names:
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
+│   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
 │   └── window-management/        # the niri desktop: lanes, layout, and what places a window

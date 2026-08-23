@@ -220,3 +220,9 @@ Only these:
 - **Ideas worth stealing from Quattro**, none adopted yet: the command-metadata router that
   turns comment annotations into a discoverable verb API, the visual-verification
   acceptance-test harness, and per-event hook directories.
+
+_Amended 2026-08-22, later the same day: the items above were picked up by the
+virtualization subsystem
+([`../../virtualization/2026-08-22_plan.md`](../../virtualization/2026-08-22_plan.md)) —
+the VM and the network item as milestones, the steal-list as M1 deliverables. That plan
+owns them now; this list stays as written._
