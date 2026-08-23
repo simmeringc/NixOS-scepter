@@ -274,3 +274,20 @@ the live session — created and saved through the new verbs under a real
 pointer, by the user, mid-review. The create, save and page flows work in
 the hand they were built for. Still open beyond this effort: the realName
 cause-side fix recorded above, and the moveLane empty-scaffold branch.
+
+## Fifth pass: the anchored menu, and why it exists beside the drag
+
+Asked for "a good way to move an entire workspace to another desktop", then
+noticed mid-pass that the grip drag already does it — which is itself the
+finding: a gesture is invisible until you know it, and its author took three
+passes to meet it. So the pass shipped the discoverable sibling and the
+scaling pattern in one piece:
+
+- **`Menus` + `MenuLayer`**: the app's anchored-menu primitive, owned like the
+  modal stack (one open, window-clamped, Escape peels it first). Menus choose
+  targets; modals gate consequences — a destructive row still confirms.
+- **The workspace hover cluster** becomes "Move to ▾" plus close. Move to
+  lists every other desktop (the on-screen one hinted) and "+ New desktop"
+  (ceiling-disabled at nine), running exactly the verbs the drag runs. Two
+  inline controls is the row ceiling from here on; the next action goes in
+  the menu — now a style-guide rule.

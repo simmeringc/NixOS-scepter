@@ -491,6 +491,18 @@ reason.
 ellipsis restated the house rule as punctuation. Page-level actions sit
 right-aligned as a cluster, apart from the title they act on.
 
+**Row actions scale by collapsing into an anchored menu.** Two inline hover
+controls is a row's ceiling; an action that chooses among N targets ("Move to")
+is a menu from the start, and the third action of any kind sends the overflow
+into one. The menu is a singleton pair like the modal stack (`Menus` state,
+`MenuLayer` drawing): one open at a time, anchored to the control that opened it,
+clamped inside the window (opens upward near the bottom, leftward near the
+right edge), Escape peels it before anything else. Menus choose TARGETS; modals
+gate CONSEQUENCES — a destructive menu row still opens the confirm, in the
+danger tone in both places. Where a menu duplicates a drag, that is the point:
+the gesture is the fast path, the menu is the discoverable one, and they run
+the same verb.
+
 ## 13. Packaging
 
 The pattern, from `airlock.nix`:
