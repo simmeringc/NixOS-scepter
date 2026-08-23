@@ -419,9 +419,11 @@ binds {
     // than with the launchers. Search lives on the static menus below, same-app
     // cycling on Mod+Grave, the overview on Mod+D.
     //
-    // The hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) are PARKED as of
-    // 2026-08-22: swallowed, not unbound (the Mod+Shift+Grave lesson below - an
-    // unbound chord falls through to the focused app), and hidden from the overlay.
+    // The hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were REMOVED
+    // 2026-08-22, deliberately left unbound: the chords fall through to the focused
+    // app, which keeps its own Alt+Tab behavior (IDE switchers, VMs, games). That is
+    // wanted here - the Mod+Shift+Grave lesson below is the remedy if a fall-through
+    // ever misbehaves, not a reason to swallow these preemptively.
     // The launcher wheel they drove walked stable window-id order - neither recency
     // nor the desktop strip - flashed the menu on a quick tap, a tap faster than the
     // launcher's grab stranded the menu open, and as a searchable list it duplicated
@@ -433,9 +435,6 @@ binds {
     //
     // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
     // above); Alt+Apostrophe stays deliberately unbound beside them.
-    Alt+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
-    Alt+Shift+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
-    Mod+Ctrl+Alt+Shift+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
     // The window lists (`>win` / `>dwin`) as STATIC browsable menus (2026-08-19): open and stay open, no
     // release-commit - arrow through (the launcher's nav keys also accept their
     // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,

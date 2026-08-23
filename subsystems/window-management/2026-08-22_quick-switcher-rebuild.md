@@ -56,11 +56,13 @@ ordering.
 
 ## Decisions
 
-- D1 — **Park Alt+Tab, Alt+Shift+Tab, Hyper+Tab now** (phase 1, applied). Swallowed
-  with `spawn "true"` and hidden from the hotkey overlay, not unbound: the
-  Mod+Shift+Grave lesson says an unbound chord falls through to the focused app.
-  Search stays on the static menus; same-app cycling stays on Mod+Grave; the
-  overview stays on Mod+D.
+- D1 — **Remove Alt+Tab, Alt+Shift+Tab, Hyper+Tab now** (phase 1, applied). Left
+  unbound on purpose so the chords fall through to the focused app — apps keep
+  their native Alt+Tab behavior (IDE switchers, VMs, games). First landed as
+  swallowed no-ops the same day, unbound on reflection: the Mod+Shift+Grave
+  lesson (bind to consume) is the remedy if a specific fall-through misbehaves,
+  not a default. Search stays on the static menus; same-app cycling stays on
+  Mod+Grave; the overview stays on Mod+D.
 - D2 — **The quick switcher moves to Mod+Tab / Mod+Shift+Tab**, which config.kdl
   has deliberately kept unbound. The chord is clear of the mac-keys exact-match
   Super rewrites and of app tabbing.
@@ -116,8 +118,8 @@ the MRU walk whether or not the map got a chance to render.
 
 ## Phases
 
-- **Phase 1 — park** (applied 2026-08-22, sibling commit): config.kdl swallows the
-  three chords, hidden from the overlay, comment pointing here. No plugin changes.
+- **Phase 1 — remove** (applied 2026-08-22, sibling commit): config.kdl drops the
+  three binds; the chords fall through to apps. No plugin changes.
 - **Phase 2 — flip**: Mod+Tab / Mod+Shift+Tab → a plugin quick-switch verb.
   Fresh-anchor validation per press (the cycleSameApp detached one-shot pattern),
   mruIds filtered against the live window set, dispatch, done. State-probe IPC for
