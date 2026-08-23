@@ -86,6 +86,30 @@ device: xremap grabs the physical keyboards exclusively, so voxtype only ever he
 virtual output. Both sit below the Wayland session entirely, so no compositor-level or
 client-level mechanism reaches them.
 
+## The seal is keys and audio, not the screen
+
+The daemon has three jobs — the bind set, per-app audio, the dictation unit — and
+notifications are in none of them. Nothing under `fullscreen-focus/` touches the
+notification daemon, no do-not-disturb is keyed off the sealed state, and `config.kdl`
+carries no `layer-rule`. A card drawn over a sealed window is drawn by Noctalia, on the layer
+Noctalia asked for, and the seal never sees it.
+
+That layer is overlay. `notifications.overlayLayer` is `true` (upstream's default, and what
+is live in `settings.json`), and `Notification.qml`, `ToastScreen.qml` and `OSD.qml` all map
+it to `WlrLayer.Overlay` rather than `WlrLayer.Top`. niri's wiki states the consequence
+directly: a focused fullscreen window "will render above the top layer", and "only the
+overlay layer will show up on top of full-screen windows". So notifications, toasts and the
+OSD appear over a fullscreen game exactly as they do on the desktop, and a sticky card (the
+notifications subsystem) stays there until dismissed by hand. Suppressing them in fullscreen
+would be a new dial, not a setting already present.
+
+Sound does not come with them: `notifications.sounds.enabled` is false. Were it turned on,
+the audio rule above would not mute it either — the stream belongs to noctalia-shell and is
+attributed to no window, and an unattributed stream is deliberately left audible.
+
+Read from config, not tested live: the check is one `notify-send` while a fullscreen window
+holds focus.
+
 ## Verified
 
 1. **niri implements the inhibitor.** `zwp_keyboard_shortcuts_inhibit_manager_v1` and

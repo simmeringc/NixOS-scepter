@@ -37,6 +37,34 @@ control. That note said a notification wanting a clickable control was the one t
 would force the density back. A card that never leaves on its own is that case, and a
 calendar reminder you are meant to read wants its body rather than a two-line elision.
 
+## Where the card lands: every screen, and over fullscreen
+
+`notifications.monitors` is `[]`, which Noctalia reads as every screen (`Notification.qml`
+runs a Variants over the unfiltered screen list). Set 2026-08-23, replacing a pin to
+`[ deviceManager.primary ]`, so a card fires on the desk display AND the TV. The cost taken
+with it is the screens that are not really screens: the parked DP-1, where nothing sees it,
+and the DP-2 streaming plug, where a card can draw over a Moonlight session. Toasts read the
+same key.
+
+**A fullscreen window does not stop a card, and that is a layer choice.**
+`notifications.overlayLayer` is `true` (upstream's default, and what is live in
+`settings.json`), and `Notification.qml`, `ToastScreen.qml` and `OSD.qml` all map it to
+`WlrLayer.Overlay` rather than `WlrLayer.Top`. niri's wiki is explicit about what the two
+mean: a focused fullscreen window "will render above the top layer", and "only the overlay
+layer will show up on top of full-screen windows". So notifications, toasts and the OSD draw
+over a fullscreen game or video exactly as they do on the desktop, and a sticky card sits
+there until dismissed by hand.
+
+**Nothing on the fullscreen side takes them away.** `fullscreen-focus` (the window-management
+subsystem's seal) has three jobs — swap niri's bind set, mute unfocused audio, swap the
+dictation unit — and notifications are in none of them. There is no do-not-disturb keyed off
+the sealed state and no `layer-rule` in `config.kdl`. Suppressing cards in fullscreen would
+be a new dial, not a setting that exists.
+
+Sound does not follow the card: `notifications.sounds.enabled` is false. Were it ever turned
+on, the seal's mute would not reach it either — the stream belongs to noctalia-shell and is
+attributed to no window, and an unattributed stream is deliberately never muted.
+
 ## The daemon, verified
 
 - `org.freedesktop.Notifications` is owned by noctalia-shell (checked with `busctl
@@ -205,6 +233,9 @@ stacking them is honest.
   `notify-send -a Thunderbird test` is the one-command check for the tier; the calendar
   path additionally needs a Thunderbird restart to read the pref, and then an event
   within fifteen minutes.
+- **Fullscreen pass-through is read from config, not seen fire.** The layer values and the
+  niri wiki agree, but no card has been watched landing on a fullscreen window here. The
+  check is one `notify-send` while a fullscreen window holds focus.
 - **The floating alarm-dialog rule is unverified**, for the same reason: it needs an alarm
   to fire. If the window still takes a column, the title match is the thing to check first
   (`niri msg --json windows`), because that string is localized.
