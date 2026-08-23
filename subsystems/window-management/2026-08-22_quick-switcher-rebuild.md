@@ -318,3 +318,23 @@ person on the Moonlight side. Three changes:
   the Super release would have been invisible from the Mac. The grab now sits on
   the output holding the keyboard at session start, sessionScreen as fallback.
   Needs a hands-on check from the Moonlight side.
+
+## Revision 3: per-screen scope (2026-08-23)
+
+The cross-output walk (revision 2's amendment) lasted one hands-on look. The
+switcher is per-screen now:
+
+- **Scope = the screen holding the keyboard.** The main output walks its desktop
+  strip (hidden desktops included - they are what that screen represents); any
+  other output walks its own windows only. The grab already sits on the scope
+  output.
+- **Every screen's map draws only its own content**, and a screen with nothing
+  to show stays dark. Other outputs' pages are HEADERLESS - no connector names,
+  no display info anywhere; the cards are the content. The strays page lost its
+  "elsewhere" title the same way.
+- quickState grew a `scope` field.
+
+Verified over IPC: scope DP-3 with the DP-2 window ids absent from the walk,
+quickmap layers on DP-3 (the strip) and DP-2 (its own page) simultaneously,
+cancel back to the anchor. The Moonlight-side session (scope DP-2, grab on the
+plug) still needs the hands-on pass.

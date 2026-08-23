@@ -2072,7 +2072,10 @@ Item {
   // after the first hands-on pass (2026-08-22): every press shows the map - the
   // macOS flash, deliberately - and the walk is PAGE ORDER, not recency: a
   // desktop reads like a page (its lanes as rows, each lane's windows left to
-  // right), and finishing a page steps onto the next desktop. The first press
+  // right), and finishing a page steps onto the next desktop. The session is
+  // SCOPED to the screen holding the keyboard: the main output walks its desktop
+  // strip, any other output walks its own windows, and every screen's map draws
+  // only its own content - no display names anywhere. The first press
   // still dispatches its flip immediately (the spatially next window), so a tap
   // is an instant deterministic hop; everything after moves the highlight only
   // and commits on Super release, Return, or a card click. The map stays up for
@@ -2095,8 +2098,9 @@ Item {
   property var mruIds: []
   property bool qsActive: false
   property bool qsMapVisible: false
-  property var qsWalk: []      // frozen at session start, page order: [{id,title,appId,icon}]
-  property var qsMapDesks: []  // the map: [{label,title,active,lanes:[{title,order,wins}]}]
+  property var qsWalk: []          // frozen at session start, page order: [{id,title,appId,icon}]
+  property var qsMapByOutput: ({}) // per-screen maps: {output: [{label,title,active,lanes:[{title,order,wins}]}]}
+  property string qsScope: ""      // the output the session walks
   property int qsIndex: 0
   property int qsAnchorId: -1
   property var qsGrabScreen: null // the output holding the keyboard at session start
@@ -2168,12 +2172,12 @@ Item {
                        });
     }
     // Workspaces on OTHER outputs (the TV, the DP-2 stream plug): niri workspaces
-    // are per-output, so these belong to no desktop. Each such output becomes its
-    // own page after the desktop pages, and its windows walk - without this they
-    // were simply unreachable from the switcher. Only park stays ignored: the
-    // stream output is a REAL monitor to the person on the Moonlight side, so its
-    // windows walk and its screen shows the map (the plugin's wider
-    // ignore-the-stream doctrine is about realName/healing, not about reach).
+    // are per-output, so these belong to no desktop. Each such output gets its
+    // own screen-scoped, headerless page: firing the switcher while working
+    // there walks exactly that page, and that screen's map draws it. Only park
+    // stays ignored: the stream output is a REAL monitor to the person on the
+    // Moonlight side (the plugin's wider ignore-the-stream doctrine is about
+    // realName/healing, not about reach).
     for (var o = 0; o < m.all.length; o++) {
       const ows = m.all[o];
       if (ows.output === m.realName || ows.output === parkOutput)
@@ -2201,7 +2205,13 @@ Item {
                      });
     }
 
-    var desks = [];
+    // Partition per OUTPUT: the switcher is scoped to the screen being looked
+    // at, and each screen's map shows only its own content. The main output gets
+    // the desktop pages (strip order, hidden desktops included - they are what
+    // that screen represents); every other output gets one HEADERLESS page of
+    // its own workspaces, no display names anywhere. The walk is the focused
+    // output's pages flattened.
+    var mainDesks = [];
     var byLabel = ({});
     for (var d = 0; d < desktops.length; d++) {
       const g = ({
@@ -2210,44 +2220,56 @@ Item {
                    "active": desktops[d].label === activeDeskLabel,
                    "lanes": []
                  });
-      desks.push(g);
+      mainDesks.push(g);
       byLabel[desktops[d].label] = g;
     }
-    var outNames = [];
-    const laneKeys = Object.keys(laneOf);
-    for (var k = 0; k < laneKeys.length; k++) {
-      const dd = laneOf[laneKeys[k]].desk;
-      if (dd.startsWith("out:") && outNames.indexOf(dd) === -1)
-        outNames.push(dd);
-    }
-    outNames.sort();
-    for (var on = 0; on < outNames.length; on++) {
-      const og = ({ "label": outNames[on], "title": outNames[on].slice(4), "active": false, "lanes": [] });
-      desks.push(og);
-      byLabel[outNames[on]] = og;
-    }
-    var stray = ({ "label": "", "title": "elsewhere", "active": false, "lanes": [] });
+    var byOutput = ({});
+    byOutput[m.realName] = mainDesks;
+    var stray = ({ "label": "", "title": "", "active": false, "lanes": [] });
     const laneIds = Object.keys(laneOf);
     for (var l = 0; l < laneIds.length; l++) {
       const lane = laneOf[laneIds[l]];
       if (lane.wins.length === 0)
         continue;
       lane.wins.sort((a, b) => a.id - b.id); // column position is not in the model
-      (byLabel[lane.desk] !== undefined ? byLabel[lane.desk] : stray).lanes.push(lane);
+      if (byLabel[lane.desk] !== undefined) {
+        byLabel[lane.desk].lanes.push(lane);
+      } else if (lane.desk.startsWith("out:")) {
+        const oname = lane.desk.slice(4);
+        if (byOutput[oname] === undefined)
+          byOutput[oname] = [({ "label": lane.desk, "title": "", "active": false, "lanes": [] })];
+        byOutput[oname][0].lanes.push(lane);
+      } else {
+        stray.lanes.push(lane);
+      }
     }
     if (stray.lanes.length > 0)
-      desks.push(stray);
+      mainDesks.push(stray);
 
+    // Scope: the output holding the keyboard, falling back to the main strip.
+    var scope = m.focused !== null ? m.focused.output : m.realName;
+    if (scope === parkOutput || byOutput[scope] === undefined)
+      scope = m.realName;
     var walk = [];
-    for (var g2 = 0; g2 < desks.length; g2++) {
-      desks[g2].lanes.sort((a, b) => a.order - b.order);
-      for (var l2 = 0; l2 < desks[g2].lanes.length; l2++) {
-        const laneWins = desks[g2].lanes[l2].wins;
+    const scopeDesks = byOutput[scope];
+    for (var g2 = 0; g2 < scopeDesks.length; g2++) {
+      scopeDesks[g2].lanes.sort((a, b) => a.order - b.order);
+      for (var l2 = 0; l2 < scopeDesks[g2].lanes.length; l2++) {
+        const laneWins = scopeDesks[g2].lanes[l2].wins;
         for (var w2 = 0; w2 < laneWins.length; w2++)
           walk.push(laneWins[w2]);
       }
     }
-    return ({ "walk": walk, "desks": desks, "focusedOutput": m.focused !== null ? m.focused.output : null });
+    // Non-scope screens still draw their own maps; sort their lanes too.
+    const outs = Object.keys(byOutput);
+    for (var s = 0; s < outs.length; s++) {
+      if (outs[s] === scope)
+        continue;
+      const ds = byOutput[outs[s]];
+      for (var g3 = 0; g3 < ds.length; g3++)
+        ds[g3].lanes.sort((a, b) => a.order - b.order);
+    }
+    return ({ "walk": walk, "byOutput": byOutput, "scope": scope });
   }
 
   // Verb entry: first call starts a session (instant hop to the spatial
@@ -2276,16 +2298,16 @@ Item {
     if (model.walk.length < 2)
       return; // nowhere to go; a 1-window map is noise
     qsWalk = model.walk;
-    qsMapDesks = model.desks;
+    qsMapByOutput = model.byOutput;
+    qsScope = model.scope;
     qsLastCallMs = now;
     qsLastAppliedMs = now;
-    // The grab must sit on the output that HOLDS the keyboard, not sessionScreen:
-    // an exclusive-grab layer only receives keys on the focused output (the
-    // rename-capture lesson at the top of this file), and a Moonlight session's
-    // focus lives on the stream output while sessionScreen deliberately never
-    // does. Chosen before the surface maps; falls back to sessionScreen when the
-    // model has no focused workspace.
-    const grabScreen = model.focusedOutput !== null ? (Quickshell.screens.find(s => s.name === model.focusedOutput) ?? null) : null;
+    // The grab must sit on the SCOPE output - the one holding the keyboard - not
+    // sessionScreen: an exclusive-grab layer only receives keys on the focused
+    // output (the rename-capture lesson at the top of this file), and a
+    // Moonlight session's focus lives on the stream output while sessionScreen
+    // deliberately never does. Chosen before the surface maps.
+    const grabScreen = Quickshell.screens.find(s => s.name === model.scope) ?? null;
     qsGrabScreen = grabScreen !== null ? grabScreen : root.sessionScreen;
     qsActive = true; // before the dispatch: gates updateMru
     var anchorPos = -1;
@@ -2539,6 +2561,7 @@ Item {
       return JSON.stringify({
                               "active": root.qsActive,
                               "map": root.qsMapVisible,
+                              "scope": root.qsScope,
                               "anchor": root.qsAnchorId,
                               "index": root.qsIndex,
                               "walk": root.qsWalk.map(w => w.id),
@@ -5597,7 +5620,9 @@ Item {
   // commits the current selection.
   Variants {
     // Every screen but the parking output - the stream plug included: it is a
-    // real monitor to the person on the Moonlight side.
+    // real monitor to the person on the Moonlight side. Each screen draws ONLY
+    // its own content (per-screen model below); a screen with nothing to show
+    // stays dark.
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
     delegate: PanelWindow {
@@ -5605,8 +5630,10 @@ Item {
 
       required property ShellScreen modelData
 
+      readonly property var deskModel: root.qsMapByOutput[modelData.name] !== undefined ? root.qsMapByOutput[modelData.name] : []
+
       screen: modelData
-      visible: root.qsMapVisible
+      visible: root.qsMapVisible && deskModel.length > 0
       color: "transparent"
 
       anchors.top: true
@@ -5622,7 +5649,7 @@ Item {
       readonly property int deskW: 480
       readonly property int deskGap: Style.marginM
       readonly property int perRow: Math.max(1, Math.floor((width * 0.92 + deskGap) / (deskW + deskGap)))
-      readonly property int flowW: Math.min(Math.max(root.qsMapDesks.length, 1), perRow) * (deskW + deskGap) - deskGap
+      readonly property int flowW: Math.min(Math.max(deskModel.length, 1), perRow) * (deskW + deskGap) - deskGap
 
       MouseArea {
         anchors.fill: parent
@@ -5673,7 +5700,7 @@ Item {
             spacing: qsWindow.deskGap
 
           Repeater {
-            model: root.qsMapDesks
+            model: qsWindow.deskModel
 
             delegate: Rectangle {
               id: qsDesk
@@ -5695,6 +5722,9 @@ Item {
                 spacing: Style.marginS
 
                 Item {
+                  // Headerless pages (another output's windows, strays) carry no
+                  // title and no display info at all - the cards are the content.
+                  visible: qsDesk.modelData.title !== ""
                   width: parent.width
                   implicitHeight: qsDeskTitle.implicitHeight
 
