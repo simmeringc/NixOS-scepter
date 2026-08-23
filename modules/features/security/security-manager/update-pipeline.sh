@@ -1,5 +1,5 @@
 # Security Manager: the update-lifecycle pipeline CLI (update security plan Part 2, U1-U3).
-# Shipped by security-manager.nix as a writeShellApplication (which provides the shebang,
+# Shipped by update-pipeline.nix as a writeShellApplication (which provides the shebang,
 # `set -euo pipefail`, and PATH from runtimeInputs). Everything inbound sits in the
 # security-manager, gets inspected, and the inner door opens only on a deliberate press:
 #
@@ -730,5 +730,5 @@ cmd_firmware_apply() {
 }
 
 # Usage and dispatch live in main.sh; suite-wide commands (overview/events/config/gui)
-# in suite.sh. security-manager.nix composes security-manager.sh + suite.sh + main.sh into the one CLI,
+# in suite.sh. update-pipeline.nix composes update-pipeline.sh + suite.sh + main.sh into the one CLI,
 # in that order, so every function is defined before main.sh's dispatch runs.

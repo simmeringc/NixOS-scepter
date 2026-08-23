@@ -1,4 +1,4 @@
-# Security Manager usage + dispatch. Last file in the security-manager.nix composition (after security-manager.sh,
+# Security Manager usage + dispatch. Last file in the update-pipeline.nix composition (after update-pipeline.sh,
 # the update pipeline, and suite.sh, the whole-posture surface), so every cmd_* function
 # is defined by the time the case below executes. New subcommands register here.
 

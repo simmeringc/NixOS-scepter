@@ -1,6 +1,6 @@
 # Security Manager suite surface: whole-posture collectors behind `security-manager overview`, `security-manager
 # events`, `security-manager config`, and `security-manager gui` (the app's data plane; the app
-# window itself is QML in app/, launched by cmd_gui). Composed by security-manager.nix
+# window itself is QML in app/, launched by cmd_gui). Composed by update-pipeline.nix
 # between security-manager.sh (whose cfg()/die()/g()/branch_json() helpers these call at
 # runtime) and main.sh (dispatch).
 #
@@ -23,7 +23,7 @@
 #     `--only <sections>` emits just those keys and the app merges them into what
 #     it already has.
 #
-# Declared truth comes from /etc/security-manager/config.json (the .suite section security-manager.nix
+# Declared truth comes from /etc/security-manager/config.json (the .suite section update-pipeline.nix
 # renders from the my.security.* options); live truth comes from systemd and the logs.
 # The app shows both; disagreement is itself a finding.
 
@@ -782,7 +782,7 @@ cmd_config() {
 # ---------------------------------------------------------------- gui ----------------
 
 # The app window (app/ beside this file, symlinked to
-# ~/.config/quickshell/security-manager by security-manager.nix). qs resolves from the ambient
+# ~/.config/quickshell/security-manager by update-pipeline.nix). qs resolves from the ambient
 # PATH: the quickshell package rides the Home Manager side of the security-manager module.
 #
 # Idempotent on purpose: a second instance would be a second window polling the same

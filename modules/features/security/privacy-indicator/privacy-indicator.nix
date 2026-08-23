@@ -118,10 +118,9 @@
           screen_apps=()
 
           # Path 1. Counted, not named: no portal cast was running to verify the cast
-          # object's field layout against, so this does not guess at a shape. The dot
-          # lighting is the signal; the program name is a nicety and is left generic
-          # rather than risked on an unverified field.
-          # Path 1. Compared as a string against the empty array rather than parsed,
+          # object's field layout against, so this does not guess at a shape — the dot
+          # lighting is the signal, and a name would risk being wrong. Compared as a
+          # string against the empty array rather than parsed,
           # because a jq plus a tr to read one number would cost two more execs than the
           # whole check is worth (exec budget note below). niri emits exactly [] for no
           # casts, verified live. Counted, not named: no portal cast was running to
