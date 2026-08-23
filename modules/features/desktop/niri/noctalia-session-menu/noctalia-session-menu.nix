@@ -1,8 +1,15 @@
-# Keep Noctalia's session menu honest: an action this machine cannot perform is drawn
-# greyed and refuses to run, rather than sitting there looking live. Stock, the hibernate
-# button runs `systemctl hibernate || loginctl hibernate` detached (CompositorService.qml),
-# so on this host it finished its 10-second countdown and then did nothing at all, with no
-# error anywhere the user could see.
+# Keep Noctalia's session menu honest: an action this machine cannot perform is not
+# offered anywhere. Stock, the hibernate button runs `systemctl hibernate || loginctl
+# hibernate` detached (CompositorService.qml), so on this host it finished its 10-second
+# countdown and then did nothing at all, with no error anywhere the user could see.
+#
+# A greyed, struck-through, inert button was built first and REJECTED in use: three passes
+# at making a dead control look dead (0.38 opacity, then a struck label on the live surface
+# tone, then the vacant slate) all still read as pressable, because a full-size card in a
+# row of cards reads as a card whatever colour it is. Removing it is the answer that
+# actually works. Do not rebuild the greyed state without a good reason; the argument for
+# it, that seeing the full set of session actions is informative, lost to the fact that the
+# thing you cannot do is not information you need every time you reach for the power menu.
 #
 # Availability is DERIVED from the system, not pinned off, so a host that grows the ability
 # gets a live button back with no edit here. Two independent things break hibernation and
@@ -16,48 +23,32 @@
 # The kernel param is tested rather than the option that sets it, so a param arriving from
 # anywhere else counts too.
 #
-# TWO HALVES, and they only work together:
+# TWO HALVES:
 #
-#  1. This Home Manager module writes `unavailable` onto the hibernate entry in
-#     settings.json, and forces `enabled` back on for it - an entry has to be enabled to be
-#     drawn at all, so "visible but dead" is exactly enabled+unavailable. The consequence,
-#     accepted: hibernate cannot be hidden from the menu by hand while it is unavailable.
+#  1. This Home Manager module marks the hibernate entry in settings.json `unavailable` and
+#     turns `enabled` off. `enabled` off is all it takes to clear the action out of the two
+#     places that run it, because both already filter on it: the session menu
+#     (SessionMenu.qml) and the app launcher's session search
+#     (Launcher/Providers/SessionProvider.qml) read the same powerOptions list. The lock
+#     screen's separate hibernate button is pinned off through its own existing switch.
+#     Those three need NO patch at all - stock Noctalia does the right thing once the
+#     setting says so.
 #
-#  2. session-menu-unavailable.patch teaches the shell what `unavailable` means, because
-#     stock Noctalia has no such concept - it FILTERS on `enabled` and has no disabled
-#     state. The patch fills the button with the vacant slate, strikes its label through,
-#     gives it a forbidden cursor, drops its hover highlight, skips it in keyboard
-#     navigation, and guards startTimer(), which is the single choke point every
-#     activation path reaches. Without the patch, half 1 alone would leave a fully live
-#     hibernate button.
-#
-#     Slate, NOT faded, and NOT the live buttons' surface. Two earlier passes were wrong
-#     in opposite directions: Material's 0.38 disabled opacity left the entry too faint to
-#     read, which loses the point of keeping it on screen at all; keeping mSurface under a
-#     struck-through label left it still looking pressable. The fill is
-#     Qt.lighter(Color.mOutline, 1.15) - niri-desktops' vacantTone, the exact tone a
-#     workspace pill wears when its lane holds no windows - so "nothing here" reads the
-#     same in the session menu as it does on the bar. That tone measures 4.7:1 under
-#     mOnSurface, which is why the label stays at full-strength mOnSurface rather than
-#     dropping to the variant. Keep the two in step if the tone map ever moves.
-#
-# Everywhere ELSE the action is offered, it is removed rather than struck through, because
-# those places are for doing and configuring rather than for seeing what a session can do:
-# the app launcher's session search (Launcher/Providers/SessionProvider.qml, same
-# powerOptions list), the "Show hibernate" toggle in Settings > Lock Screen
-# (Tabs/LockScreen/BehaviorSubTab.qml), and the entry itself in Settings > Session Menu
-# (Tabs/SessionMenu/SessionMenuTab.qml). The lock screen's own hibernate button is pinned
-# off through its existing switch.
+#  2. session-menu-unavailable.patch covers the one thing settings cannot: the two places
+#     that would offer hibernate BACK. The "Show hibernate" toggle in Settings > Lock
+#     Screen (Tabs/LockScreen/BehaviorSubTab.qml) and the hibernate row in Settings >
+#     Session Menu (Tabs/SessionMenu/SessionMenuTab.qml) both disappear when the action is
+#     marked unavailable. That is what `unavailable` exists for and its only reader: a
+#     flag saying "this is not a preference, the machine cannot do it".
 #
 # The Session Menu editor needs one extra thing: it rebuilds powerOptions wholesale from
 # its own list on every save, so an entry it does not show would be DELETED the moment you
-# touched anything in that tab. The patch re-inserts unavailable entries at the index they
-# held, after the visible ones have been renumbered.
+# touched anything in that tab, taking the flag with it. The patch re-inserts unavailable
+# entries at the index they held, after the visible ones have been renumbered.
 #
 # Keybinds are renumbered over the entries that stay live, because Noctalia draws them as
-# badges (sessionMenu.showKeybinds) and skipping the third of seven would leave a visible
-# gap at 3. An unavailable entry gets no badge, which is also what makes the number keys
-# unable to reach it. Only `enabled`, `unavailable` and `keybind` are touched: order,
+# badges (sessionMenu.showKeybinds) and dropping the third of seven would otherwise leave a
+# visible gap at 3. Only `enabled`, `unavailable` and `keybind` are touched: order,
 # per-entry commands and countdown flags stay app-managed, so rearranging the menu in the
 # UI keeps working.
 #
@@ -76,7 +67,7 @@
     { config, lib, ... }:
     {
       options.my.desktop.niri.sessionMenuUnavailable.enable =
-        lib.mkEnableOption "greyed, inert session-menu entries for actions this machine cannot perform (patches noctalia-shell)";
+        lib.mkEnableOption "hide the settings that would re-offer a session action this machine cannot perform (patches noctalia-shell)";
 
       config = lib.mkIf config.my.desktop.niri.sessionMenuUnavailable.enable {
         nixpkgs.overlays = [
@@ -104,19 +95,21 @@
       randomKeySwap = builtins.any (s: s.randomEncryption.enable or false) (osConfig.swapDevices or [ ]);
       hibernateAvailable = !noHibernateParam && !randomKeySwap;
 
-      # Mark hibernate against the derived availability, then hand out keybinds 1..N over
-      # whatever is left live, in the order the menu already has. Entries that are off or
-      # unavailable get an empty keybind, which is how Noctalia's own disabled entry ships
-      # and is what keeps the number keys from reaching them.
+      # Mark hibernate against the derived availability and switch it off with it, then
+      # hand out keybinds 1..N over whatever is left on, in the order the menu already has.
+      # Entries that are off get an empty keybind, which is how Noctalia's own disabled
+      # entry ships. When hibernate is available the flag clears but `enabled` is left
+      # alone: turning the action back ON is then a preference, and preferences are the
+      # UI's to make, not this file's.
       transformExpr = ''
         .general.showHibernateOnLockScreen = ($hibernate and .general.showHibernateOnLockScreen)
         | .sessionMenu.powerOptions = (
           [ .sessionMenu.powerOptions[]?
             | if .action == "hibernate"
-              then (.unavailable = ($hibernate | not) | .enabled = (.enabled or (.unavailable == true)))
+              then (if $hibernate then .unavailable = false else (.unavailable = true | .enabled = false) end)
               else . end ]
           | reduce .[] as $o ({ "n": 0, "out": [] };
-              if ($o.enabled and ($o.unavailable != true))
+              if $o.enabled
               then { "n": (.n + 1), "out": (.out + [$o + { "keybind": ((.n + 1) | tostring) }]) }
               else { "n": .n, "out": (.out + [$o + { "keybind": "" }]) }
               end)

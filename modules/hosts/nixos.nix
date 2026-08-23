@@ -357,9 +357,9 @@
         # See desktop/niri/noctalia-lock-clock/.
         my.desktop.niri.lockClock.enable = true;
 
-        # Session menu: an action this machine cannot perform stays visible but is drawn
-        # greyed and refuses to run, rather than counting down and silently doing nothing.
-        # Hibernate is the one that qualifies here. See desktop/niri/noctalia-session-menu/.
+        # Session menu: an action this machine cannot perform is not offered at all, rather
+        # than counting its countdown down and silently doing nothing. Hibernate is the one
+        # that qualifies here. See desktop/niri/noctalia-session-menu/.
         my.desktop.niri.sessionMenuUnavailable.enable = true;
 
         # Clipboard history (Mod+Alt+C) pastes on Enter instead of only copying, and the
