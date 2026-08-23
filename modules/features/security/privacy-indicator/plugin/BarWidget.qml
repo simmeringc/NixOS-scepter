@@ -1,6 +1,6 @@
-// Bar widget: the privacy dot. Hidden while nothing is listening; when the mic or camera
-// goes live it appears as a red capsule with the relevant icon(s) only, no text: which
-// program is capturing is deliberately kept out of the bar (by decision) and lives
+// Bar widget: the privacy dot. Hidden while nothing is watching; when the mic, camera or
+// screen goes live it appears as a red capsule with the relevant icon(s) only, no text:
+// which program is capturing is deliberately kept out of the bar (by decision) and lives
 // in the click-detail popup (owned by Main.qml). State comes from Main.qml via
 // pluginApi.mainInstance.
 import QtQuick
@@ -58,6 +58,13 @@ Rectangle {
     NIcon {
       icon: "camera"
       visible: root.main !== null && root.main.camActive
+      color: Color.mError
+      pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
+      anchors.verticalCenter: parent.verticalCenter
+    }
+    NIcon {
+      icon: "cast"
+      visible: root.main !== null && root.main.screenActive
       color: Color.mError
       pointSize: Style.toOdd(Style.getCapsuleHeightForScreen(root.screen?.name) * 0.68)
       anchors.verticalCenter: parent.verticalCenter

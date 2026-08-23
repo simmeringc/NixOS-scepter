@@ -1,14 +1,15 @@
 // privacy-indicator: the OverSight port (endpoint security plan Part 1, Layer 4). This
 // singleton polls a small backend (`privacy-status`, shipped by privacy-indicator.nix)
-// that reports which applications are actively capturing the microphone or camera, and
-// exposes that state to the bar widget (BarWidget.qml). It also owns the click-detail
-// popup.
+// that reports which applications are actively capturing the microphone, camera or
+// screen, and exposes that state to the bar widget (BarWidget.qml). It also owns the
+// click-detail popup.
 //
 // Detection lives in the backend, not here, because it is testable there: the mic signal
 // is a PipeWire Stream/Input/Audio node in state "running" (the RNNoise denoise plumbing
-// is filtered out), and the camera signal is any process holding a /dev/video* fd open.
-// The backend emits {mic:{active,apps},cam:{active,apps}} JSON; this file just polls and
-// renders.
+// is filtered out), the camera signal is any process holding a /dev/video* fd open, and
+// the screen signal is a portal screencast plus the direct wlr-screencopy clients the
+// portal never sees. The backend emits {mic,cam,screen} each {active,apps} as JSON; this
+// file just polls and renders.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -23,13 +24,16 @@ Item {
   // Live state, read by BarWidget.qml via pluginApi.mainInstance.
   property bool micActive: false
   property bool camActive: false
+  property bool screenActive: false
   property var micApps: []
   property var camApps: []
+  property var screenApps: []
   // "hh:mm" the current activation began (for the detail popup); "" when inactive.
   property string micSince: ""
   property string camSince: ""
+  property string screenSince: ""
 
-  readonly property bool anyActive: micActive || camActive
+  readonly property bool anyActive: micActive || camActive || screenActive
 
   // Rows for the detail popup: [{icon, app, since}].
   property var detailModel: []
@@ -47,6 +51,17 @@ Item {
     if (!j || !j.mic || !j.cam)
       return;
 
+    // `screen` is read defensively rather than required, because the QML and the backend
+    // update through different doors: home-manager relinks this plugin, but the backend
+    // is a SYSTEM package, so between a shell restart and a system activation this file
+    // can legitimately be newer than the privacy-status it is polling. Treating a missing
+    // key as "no capture" degrades that window to the old two-signal behaviour instead of
+    // bailing out of parseStatus and freezing the mic and camera dots too.
+    var scr = j.screen || {
+      "active": false,
+      "apps": []
+    };
+
     // Latch activation start times on the false -> true transitions.
     if (j.mic.active && !micActive)
       micSince = Qt.formatDateTime(new Date(), "hh:mm");
@@ -56,11 +71,17 @@ Item {
       camSince = Qt.formatDateTime(new Date(), "hh:mm");
     if (!j.cam.active)
       camSince = "";
+    if (scr.active && !screenActive)
+      screenSince = Qt.formatDateTime(new Date(), "hh:mm");
+    if (!scr.active)
+      screenSince = "";
 
     micActive = j.mic.active;
     camActive = j.cam.active;
+    screenActive = scr.active;
     micApps = j.mic.apps || [];
     camApps = j.cam.apps || [];
+    screenApps = scr.apps || [];
 
     rebuildDetail();
 
@@ -82,6 +103,12 @@ Item {
         "icon": "camera",
         "app": camApps[k],
         "since": camSince
+      });
+    for (var s = 0; s < screenApps.length; s++)
+      rows.push({
+        "icon": "cast",
+        "app": screenApps[s],
+        "since": screenSince
       });
     detailModel = rows;
   }

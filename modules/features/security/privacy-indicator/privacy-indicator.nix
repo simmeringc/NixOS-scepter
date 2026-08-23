@@ -1,10 +1,20 @@
 # Privacy indicator (endpoint security plan Part 1, Layer 4): the OverSight port, a
-# macOS-style mic/camera privacy dot in the Noctalia bar. Three pieces:
+# macOS-style mic/camera/screen privacy dot in the Noctalia bar. Three pieces:
 #
-#   - `privacy-status`, a backend that reports which apps are capturing the mic/camera.
-#     Detection is here (testable) not in QML: mic = a PipeWire Stream/Input/Audio node
-#     in state "running" (the always-on RNNoise denoise plumbing is filtered out);
-#     camera = a process holding a /dev/video* fd open. Emits one line of JSON.
+#   - `privacy-status`, a backend that reports which apps are capturing the mic, the
+#     camera, or the screen. Detection is here (testable) not in QML: mic = a PipeWire
+#     Stream/Input/Audio node in state "running" (the always-on RNNoise denoise plumbing
+#     is filtered out); camera = a process holding a /dev/video* fd open; screen = a
+#     portal screencast plus the direct wlr-screencopy clients the portal never sees
+#     (added 2026-08-23, reasoning at the screen block below). Emits one line of JSON.
+#
+#     What the screen half does NOT catch, stated plainly because a privacy light that
+#     is silently partial is worse than none: a NOVEL wlr-screencopy client, i.e. one
+#     that is neither a named recorder below nor the portal. Nothing on Wayland lets an
+#     unprivileged observer enumerate who bound screencopy, so name matching is the
+#     ceiling here. The structural fix is a Wayland security context, which takes
+#     screencopy away from a wrapped client entirely rather than reporting on it, and it
+#     is S4 in subsystems/security/plans/2026-08-16_app-sandboxing-plan.md.
 #   - the Noctalia plugin (plugin/ beside this file), out-of-store symlinked so QML edits
 #     go live on shell restart, same as niri-desktops. Main.qml polls
 #     the backend; BarWidget.qml is the dot; a detail popup opens on click.
@@ -91,13 +101,100 @@
           done < <(find /proc/[0-9]*/fd -lname '/dev/video*' 2>/dev/null || true)
           cam_json="$(printf '%s\n' "''${cam_apps[@]:-}" | jq -R . | jq -sc '[.[]|select(length>0)]|unique|{active:(length>0),apps:.}')"
 
-          jq -cn --argjson mic "$mic_json" --argjson cam "$cam_json" '{mic:$mic,cam:$cam}'
+          # Screen: TWO protocol paths reach the framebuffer on niri, and only one of
+          # them appears in the compositor's own accounting, so both are checked.
+          #
+          # Path 1 is the portal/PipeWire screencast (a browser tab share, Zoom, Discord,
+          # OBS through the portal). niri brokers those itself, so `niri msg casts` is
+          # authoritative for them.
+          #
+          # Path 2 is a direct wlr-screencopy client, which never touches the portal and
+          # therefore never appears in `casts`. VERIFIED 2026-08-23 against a live
+          # Moonlight session: sunshine capturing this desktop at 6.2% CPU with a
+          # hardware encode session open and 1.2 MB/s of video on the wire, while
+          # `niri msg casts` printed "No screencasts." A screen dot built on the portal
+          # alone would have stayed dark through the entire stream, which is the exact
+          # failure a privacy light must not have.
+          screen_apps=()
+
+          # Path 1. Counted, not named: no portal cast was running to verify the cast
+          # object's field layout against, so this does not guess at a shape. The dot
+          # lighting is the signal; the program name is a nicety and is left generic
+          # rather than risked on an unverified field.
+          # Path 1. Compared as a string against the empty array rather than parsed,
+          # because a jq plus a tr to read one number would cost two more execs than the
+          # whole check is worth (exec budget note below). niri emits exactly [] for no
+          # casts, verified live. Counted, not named: no portal cast was running to
+          # verify the cast object's field layout against, so this does not guess at a
+          # field name that may not exist. The dot lighting is the signal; the program
+          # name is a nicety, and a wrong guess would print a wrong one.
+          if command -v niri >/dev/null 2>&1; then
+            casts_json="$(niri msg -j casts 2>/dev/null || echo "[]")"
+            if [ -n "$casts_json" ] && [ "$casts_json" != "[]" ]; then
+              screen_apps+=("Screencast")
+            fi
+          fi
+
+          # Path 2, in ONE pass over /proc with the read builtin and zero forks.
+          #
+          # The obvious spelling is a pgrep per tool, and it was written that way first;
+          # it cost six execs per poll. This backend runs every 2s and every exec it
+          # spends is an audit record, and auditd's retention on this box is a PROCESS
+          # budget rather than a duration (security/auditd.nix), so the loop below buys
+          # back flight-recorder history that the pgrep version was burning. Same reason
+          # the camera scan above is one find rather than a readlink per descriptor.
+          #
+          # Matched on comm with an optional leading dot: Nix wraps binaries and comm is
+          # capped at 15 characters, so sunshine appears as `.sunshine-wrapp` and a bare
+          # `pgrep -x sunshine` matches NOTHING here. `pgrep -f` is not the fix either -
+          # that pattern matches this scanner's own command line, and it did, reporting
+          # two phantom PIDs that were the grep seeing itself. Both traps were hit live
+          # while writing this.
+          sunshine_up=""
+          for commfile in /proc/[0-9]*/comm; do
+            read -r comm <"$commfile" 2>/dev/null || continue
+            case "$comm" in
+              # Recorders that exist only while recording, so presence IS capture.
+              wf-recorder | .wf-recorder* | wl-screenrec | .wl-screenrec* | kooha | .kooha* | obs | .obs* | gpu-screen-rec* | .gpu-screen-re*)
+                screen_apps+=("$comm")
+                ;;
+              sunshine | .sunshine-wrapp*)
+                sunshine_up=1
+                ;;
+            esac
+          done
+
+          # Remote-desktop daemons run continuously and capture only while a client is
+          # connected, so presence alone would pin the dot on permanently and train the
+          # eye to ignore it, which is the one failure a privacy light cannot afford. The
+          # discriminator is a live hardware encode session: 1 while streaming, 0 while
+          # sunshine sits idle waiting for a client. Guarded on nvidia-smi so a
+          # non-NVIDIA host degrades to "not detected" rather than erroring, and only
+          # reached when sunshine is actually up, so an idle box never pays for it.
+          #
+          # The session count is GPU-wide, not per-process, so an NVENC video export
+          # running while sunshine happens to be idle reads as a false positive. Accepted
+          # deliberately, because the two alternatives are worse: keying on the daemon
+          # being up lights the dot permanently, and dropping the path entirely leaves the
+          # one screen-capture service actually installed on this box unreported. A
+          # per-process fix wants nvidia-smi accounting mode, which is not enabled here.
+          if [ -n "$sunshine_up" ] && command -v nvidia-smi >/dev/null 2>&1; then
+            sessions="$(nvidia-smi --query-gpu=encoder.stats.sessionCount --format=csv,noheader 2>/dev/null || true)"
+            case "$sessions" in
+              *[1-9]*) screen_apps+=("sunshine") ;;
+            esac
+          fi
+
+          screen_json="$(printf '%s\n' "''${screen_apps[@]:-}" | jq -Rsc 'split("\n")|map(select(length>0))|unique|{active:(length>0),apps:.}')"
+
+          jq -cn --argjson mic "$mic_json" --argjson cam "$cam_json" --argjson screen "$screen_json" \
+            '{mic:$mic,cam:$cam,screen:$screen}'
         '';
       };
     in
     {
       options.my.security.privacyIndicator.enable =
-        lib.mkEnableOption "Noctalia mic/camera privacy dot (OverSight port; niri only)";
+        lib.mkEnableOption "Noctalia mic/camera/screen privacy dot (OverSight port; niri only)";
 
       config = lib.mkIf (cfg.enable && onNiri) {
         environment.systemPackages = [ privacyStatus ];

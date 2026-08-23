@@ -6,7 +6,7 @@
   "author": "simmeringc",
   "license": "MIT",
   "repository": "https://github.com/simmeringc/NixOS-scepter",
-  "description": "macOS-style microphone/camera privacy dot: a bar indicator that lights while the mic or camera is in use, names the program using it, and opens a detail popup on click. The OverSight port (endpoint security plan Part 1, Layer 4).",
+  "description": "macOS-style microphone/camera/screen privacy dot: a bar indicator that lights while the mic, camera or screen is in use, names the program using it, and opens a detail popup on click. The OverSight port (endpoint security plan Part 1, Layer 4).",
   "tags": [
     "Security",
     "System"
