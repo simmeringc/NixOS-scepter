@@ -1509,6 +1509,18 @@ Item {
     quitNotifyLife.restart();
   }
 
+  // A window sent to another desktop leaves without taking the focus, which is the point
+  // and also the problem: silence is indistinguishable from a chord that did not fire. So
+  // the send announces itself, in the same words the lane binds use (send-to-workspace,
+  // desktop/niri/niri-send-to-workspace.nix) - "Sent to <place>" over the window's own
+  // title. Detached and fire-and-forget: two sends are two facts with two destinations, so
+  // unlike the quit prompts above there is no -p/-r id worth keeping, and nothing here
+  // needs the id back.
+  function sendNotify(where, win) {
+    const body = win ? (win.title || win.appId || "Window") : "Window";
+    Quickshell.execDetached(["notify-send", "-a", "Windows", "-t", "3000", "Sent to " + where, body]);
+  }
+
   function confirmedClose(kind, target) {
     if (confirmCloseTimer.running && confirmCloseKind === kind && confirmCloseTarget === target) {
       confirmCloseTimer.stop();
@@ -1743,18 +1755,59 @@ Item {
     if (dest === null)
       dest = anchorPrefix + target;
     runSerial([["move-window-to-workspace", "--window-id", String(win.id), "--focus", "false", dest]]);
+    // Named the way the quit prompts name a desktop: "Desktop 2", or the name you typed
+    // in parentheses after it, so one desktop reads the same wherever it is announced.
+    const custom = customName(target);
+    sendNotify(defaultDeskName + " " + target + (custom !== "" ? " (" + custom + ")" : ""), win);
   }
 
-  // Visual window switcher (Alt+Grave): a macOS-style icon panel, scoped to the
-  // CURRENT desktop, in most-recently-used order. niri binds cannot observe modifier
-  // release, so instead of hold-to-keep-open, each press advances the selection and a
-  // short timer commits it (focuses the selected window and hides the panel) once the
-  // presses stop. First press starts on the PREVIOUS window, so a quick tap toggles
-  // between the two most recent windows like classic Alt+Tab.
+  // ---------- quick switcher: tap to flip, hold for the map ----------
+  //
+  // Mod+Tab / Mod+Shift+Tab (config.kdl). Design and trade-offs:
+  // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. The short
+  // form: the FIRST press flips to the most-recently-used other window immediately
+  // and renders NOTHING - a tap is a silent instant flip. The session only grows a
+  // UI when it lives past the show delay or sees more presses: the map, a
+  // representation of the desktop strip (desktops in bar order, each desktop's
+  // windows as cards under its pill) with the highlight walking RECENCY order
+  // across the fixed spatial layout. The quickGrab surface at the bottom of this
+  // file is up for exactly the session's lifetime; it sees what niri binds cannot:
+  // the Super RELEASE (commit), Escape (cancel back to the anchor), Return
+  // (commit), arrows (step). Steps arrive here as repeated verb calls - niri
+  // processes its binds before the grab sees anything, and bind repeat stays ON -
+  // so autorepeat bursts at the keyboard's 50Hz (repeat-rate, config.kdl) are
+  // collapsed to a readable scroll by the burst throttle below.
+  //
+  // MRU is tracked from focus changes and GATED while a session is open, so
+  // browsing cannot scramble the order the walk was frozen from; the committed
+  // target is recorded once at close. mruIds dies with the shell by design: the
+  // first chord after a restart has no recency to flip on and opens the map
+  // instead of guessing (walk falls back to strip order).
   property var mruIds: []
-  property bool vsOpen: false
-  property int vsIndex: 0
-  property var vsList: []
+  property bool qsActive: false
+  property bool qsMapVisible: false
+  property var qsWalk: []      // frozen at session start: [{id,title,appId,icon,desk,wsIdx}]
+  property var qsMapDesks: []  // walk grouped for the map: [{label,title,active,wins}]
+  property int qsIndex: 0
+  property int qsAnchorId: -1
+  property bool qsSawEvent: false  // a grab key or second verb call arrived this session
+  property double qsLastCallMs: 0
+  property double qsLastAppliedMs: 0
+
+  // Tunables. qsShowDelay: taps shorter than this render nothing at all.
+  // qsIdleClose: failsafe once interaction has been seen - a lost Super release can
+  // linger the map this long, never strand it. qsGhostClose: the same failsafe
+  // before ANY interaction, i.e. the release beat the grab entirely; shorter, so
+  // the rare ghost map dies quickly (a session someone is actually holding open
+  // gets its first event from autorepeat at ~200ms, well inside it).
+  // qsBurstGap: verb calls closer than this are keyboard autorepeat, not human
+  // taps (50Hz = 20ms apart; nobody taps at 20ms). qsBurstApply: minimum spacing
+  // of APPLIED steps inside such a burst.
+  readonly property int qsShowDelay: 180
+  readonly property int qsIdleClose: 2000
+  readonly property int qsGhostClose: 900
+  readonly property int qsBurstGap: 60
+  readonly property int qsBurstApply: 140
 
   Connections {
     target: CompositorService
@@ -1764,76 +1817,271 @@ Item {
   }
 
   function updateMru() {
+    if (qsActive)
+      return; // session flips and steps must not scramble the frozen walk's source
     const w = CompositorService.getFocusedWindow();
     if (!w)
       return;
     mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
   }
 
-  // Foreign-toplevel handle for a niri window, matched by appId+title (the foreign
-  // toplevel protocol carries no niri window id). Feeds ScreencopyView previews.
-  function matchToplevel(appId, title) {
-    const tls = ToplevelManager.toplevels.values;
-    for (var i = 0; i < tls.length; i++) {
-      if (tls[i].appId === appId && tls[i].title === title)
-        return tls[i];
+  // Every window on either strip, with its desktop resolved the way
+  // focusWindowAnywhere routes a hidden choice: real-output lanes are the active
+  // desktop; parked lanes resolve lane name, then foreign membership, then anchor
+  // name. Stream-output windows belong to neither strip and are skipped; a window
+  // whose workspace resolves to no desktop still rows up with desk "" (it walks
+  // and draws in a trailing group rather than becoming unreachable).
+  function qsWindowRows() {
+    const m = readModel();
+    var wsInfo = ({});
+    for (var r = 0; r < m.real.length; r++)
+      wsInfo[m.real[r].id] = ({ "desk": root.activeDeskLabel, "idx": m.real[r].idx });
+    const foreign = cfg().foreignMembers || ({});
+    for (var p = 0; p < m.park.length; p++) {
+      const ws = m.park[p];
+      var label = laneLabel(ws.name);
+      if (label === null && Object.prototype.hasOwnProperty.call(foreign, ws.name) && typeof foreign[ws.name] === "string")
+        label = foreign[ws.name];
+      if (label === null)
+        label = anchorLabel(ws.name);
+      wsInfo[ws.id] = ({ "desk": label === null ? "" : label, "idx": ws.idx });
     }
-    return null;
+    var rows = [];
+    const wins = CompositorService.windows;
+    for (var i = 0; i < wins.count; i++) {
+      const win = wins.get(i);
+      const info = wsInfo[win.workspaceId];
+      if (info === undefined)
+        continue;
+      var icon = win.appId;
+      const appEntry = ThemeIcons.findAppEntry(win.appId);
+      if (appEntry && appEntry.icon)
+        icon = appEntry.icon;
+      rows.push({
+                  "id": win.id,
+                  "title": win.title || win.appId || "",
+                  "appId": win.appId || "",
+                  "icon": icon || "application-x-executable",
+                  "desk": info.desk,
+                  "wsIdx": info.idx
+                });
+    }
+    return rows;
   }
 
-  function visualSwitcher() {
-    if (!vsOpen) {
-      const focused = CompositorService.getFocusedWindow();
-      if (!focused)
-        return;
-      const m = readModel();
-      var realWsIds = [];
-      for (var r = 0; r < m.real.length; r++)
-        realWsIds.push(m.real[r].id);
-      var entries = [];
-      const wins = CompositorService.windows;
-      for (var w = 0; w < wins.count; w++) {
-        const win = wins.get(w);
-        // GNOME Alt+Grave semantics: windows of the FOCUSED APPLICATION only, and
-        // only on the current desktop.
-        if (win.appId !== focused.appId || realWsIds.indexOf(win.workspaceId) === -1)
-          continue;
-        var icon = win.appId;
-        const appEntry = ThemeIcons.findAppEntry(win.appId);
-        if (appEntry && appEntry.icon)
-          icon = appEntry.icon;
-        entries.push({
-                       "id": win.id,
-                       "title": win.title || win.appId,
-                       "icon": icon || "application-x-executable",
-                       "handle": matchToplevel(win.appId, win.title),
-                       "mru": mruIds.indexOf(win.id) === -1 ? 999 : mruIds.indexOf(win.id)
-                     });
-      }
-      if (entries.length === 0)
-        return;
-      entries.sort((a, b) => a.mru - b.mru);
-      vsList = entries;
-      vsIndex = entries.length > 1 ? 1 : 0;
-      vsOpen = true;
-    } else {
-      vsIndex = (vsIndex + 1) % vsList.length;
+  // The walk: anchor first, then every MRU-ranked live window, then the rest in
+  // strip order (desktop position, lane idx, id). The map's LAYOUT is always strip
+  // order; this list is only the order the highlight travels.
+  function qsFreezeWalk(anchorId) {
+    var rows = qsWindowRows();
+    var pos = ({});
+    for (var d = 0; d < desktops.length; d++)
+      pos[desktops[d].label] = d;
+    rows.sort((a, b) => {
+      const pa = pos[a.desk] !== undefined ? pos[a.desk] : 999;
+      const pb = pos[b.desk] !== undefined ? pos[b.desk] : 999;
+      if (pa !== pb)
+        return pa - pb;
+      if (a.wsIdx !== b.wsIdx)
+        return a.wsIdx - b.wsIdx;
+      return a.id - b.id;
+    });
+    var byId = ({});
+    for (var i = 0; i < rows.length; i++)
+      byId[rows[i].id] = rows[i];
+    var walk = [];
+    if (anchorId !== -1 && byId[anchorId] !== undefined) {
+      walk.push(byId[anchorId]);
+      delete byId[anchorId];
     }
-    vsCommitTimer.restart();
+    for (var mi = 0; mi < mruIds.length; mi++) {
+      if (byId[mruIds[mi]] !== undefined) {
+        walk.push(byId[mruIds[mi]]);
+        delete byId[mruIds[mi]];
+      }
+    }
+    for (var s = 0; s < rows.length; s++) {
+      if (byId[rows[s].id] !== undefined)
+        walk.push(rows[s]);
+    }
+    return walk;
+  }
+
+  // Verb entry: first call starts a session (flip or map), later calls step it.
+  function quickSwitch(dir) {
+    if (CompositorService.overviewActive || root.editOpen)
+      return; // those surfaces own the keyboard; contending grabs help nobody
+    const now = Date.now();
+    if (qsActive) {
+      qsSawEvent = true;
+      const burst = (now - qsLastCallMs) < qsBurstGap;
+      qsLastCallMs = now;
+      if (!qsMapVisible)
+        qsShowMap();
+      if (burst && (now - qsLastAppliedMs) < qsBurstApply) {
+        qsPoke();
+        return;
+      }
+      qsLastAppliedMs = now;
+      qsStep(dir);
+      return;
+    }
+    // Fresh model reads for the walk; async, so they help the map and the next
+    // session rather than this flip - the flip's correctness rides the event
+    // stream and its reconnect layer (deviation from the plan's per-press
+    // one-shot, recorded in the subsystem doc).
+    Niri.refreshWorkspaces();
+    Niri.refreshWindows();
+    const focused = CompositorService.getFocusedWindow();
+    qsAnchorId = focused ? focused.id : -1;
+    const walk = qsFreezeWalk(qsAnchorId);
+    if (walk.length < 2)
+      return; // nowhere to go; a 1-window map is noise
+    qsWalk = walk;
+    qsLastCallMs = now;
+    qsLastAppliedMs = now;
+    qsSawEvent = false;
+    qsActive = true; // before any dispatch: gates updateMru
+    var flipIdx = -1;
+    if (dir > 0) {
+      for (var i = 0; i < walk.length; i++) {
+        if (walk[i].id !== qsAnchorId && mruIds.indexOf(walk[i].id) !== -1) {
+          flipIdx = i;
+          break;
+        }
+      }
+    }
+    if (flipIdx !== -1) {
+      // The tap path: flip now, show nothing unless the session outlives the delay.
+      qsIndex = flipIdx;
+      focusWindowAnywhere(walk[flipIdx].id);
+      qsShowTimer.restart();
+    } else {
+      // No recency to flip on (fresh shell), or an explicitly backward entry:
+      // never a blind hop - open the map at once.
+      qsIndex = dir < 0 ? walk.length - 1 : 1;
+      qsShowMap();
+    }
+    qsPoke();
+  }
+
+  function qsStep(dir) {
+    if (qsWalk.length === 0)
+      return;
+    qsIndex = (qsIndex + (dir < 0 ? qsWalk.length - 1 : 1)) % qsWalk.length;
+    qsPoke();
+  }
+
+  // Arrow/Tab keys arriving at the grab: same step, with Qt's own isAutoRepeat
+  // standing in for the burst heuristic.
+  function qsKeyStep(dir, isRepeat) {
+    qsSawEvent = true;
+    if (!qsMapVisible)
+      qsShowMap();
+    const now = Date.now();
+    if (isRepeat && (now - qsLastAppliedMs) < qsBurstApply) {
+      qsPoke();
+      return;
+    }
+    qsLastAppliedMs = now;
+    qsStep(dir);
+  }
+
+  function qsSelectId(id) {
+    for (var i = 0; i < qsWalk.length; i++) {
+      if (qsWalk[i].id === id) {
+        qsIndex = i;
+        return;
+      }
+    }
+  }
+
+  // Group the frozen walk for the map: desktops in strip order (empty ones too -
+  // the map is the strip, not a search result), a trailing "elsewhere" group for
+  // rows whose workspace resolved to no desktop.
+  function qsShowMap() {
+    var groups = [];
+    var byLabel = ({});
+    for (var d = 0; d < desktops.length; d++) {
+      const g = ({
+                   "label": desktops[d].label,
+                   "title": displayLabel(desktops[d]),
+                   "active": desktops[d].label === activeDeskLabel,
+                   "wins": []
+                 });
+      groups.push(g);
+      byLabel[desktops[d].label] = g;
+    }
+    var stray = ({ "label": "", "title": "elsewhere", "active": false, "wins": [] });
+    for (var i = 0; i < qsWalk.length; i++) {
+      const row = qsWalk[i];
+      if (byLabel[row.desk] !== undefined)
+        byLabel[row.desk].wins.push(row);
+      else
+        stray.wins.push(row);
+    }
+    // Cards draw in strip order within a desktop regardless of walk rank.
+    for (var s = 0; s < groups.length; s++)
+      groups[s].wins.sort((a, b) => a.wsIdx !== b.wsIdx ? a.wsIdx - b.wsIdx : a.id - b.id);
+    if (stray.wins.length > 0)
+      groups.push(stray);
+    qsMapDesks = groups;
+    qsMapVisible = true;
+  }
+
+  function qsPoke() {
+    qsIdleTimer.interval = qsSawEvent ? qsIdleClose : qsGhostClose;
+    qsIdleTimer.restart();
+  }
+
+  function qsCommit() {
+    if (!qsActive)
+      return;
+    const target = qsWalk[qsIndex];
+    qsClose();
+    if (target !== undefined) {
+      // Record the destination even when it is already focused (the tap already
+      // flipped, so no focus-change event will fire to do it for us).
+      mruIds = [target.id].concat(mruIds.filter(i => i !== target.id)).slice(0, 50);
+      focusWindowAnywhere(target.id);
+    }
+  }
+
+  function qsCancel() {
+    if (!qsActive)
+      return;
+    const anchor = qsAnchorId;
+    qsClose();
+    if (anchor !== -1)
+      focusWindowAnywhere(anchor);
+  }
+
+  function qsClose() {
+    qsActive = false;
+    qsMapVisible = false;
+    qsShowTimer.stop();
+    qsIdleTimer.stop();
   }
 
   Timer {
-    id: vsCommitTimer
-    interval: 900
+    id: qsShowTimer
+    interval: root.qsShowDelay
     repeat: false
-    onTriggered: root.commitVisualSwitcher()
+    onTriggered: {
+      if (root.qsActive && !root.qsMapVisible)
+        root.qsShowMap();
+    }
   }
 
-  function commitVisualSwitcher() {
-    vsCommitTimer.stop();
-    if (vsOpen && vsList[vsIndex] !== undefined)
-      Niri.dispatch(["focus-window", "--id", String(vsList[vsIndex].id)]);
-    vsOpen = false;
+  // The failsafe: commit wherever the selection sits. For a ghost session (the
+  // release beat the grab; nothing was ever pressed again) the selection is the
+  // flip target, already focused - the commit is a no-op and the map, if it ever
+  // rendered, dies quietly.
+  Timer {
+    id: qsIdleTimer
+    interval: root.qsGhostClose
+    repeat: false
+    onTriggered: root.qsCommit()
   }
 
   // macOS Cmd+` equivalent, desktop-scoped: focus the focused app's next window on the
@@ -1969,8 +2217,28 @@ Item {
       root.startCurrentDesktopRename();
     }
 
-    function visualSwitcher(): void {
-      root.visualSwitcher();
+    // Mod+Tab / Mod+Shift+Tab: the quick switcher. The first call flips (or opens
+    // the map when there is no recency to flip on); calls while a session is
+    // alive step it. Semantics live in the quick-switcher section.
+    function quickSwitch(): void {
+      root.quickSwitch(1);
+    }
+
+    function quickSwitchBack(): void {
+      root.quickSwitch(-1);
+    }
+
+    // Passive probe for verifying the session without synthetic input (the house
+    // rule): current session state and the walk's ids, JSON.
+    function quickState(): string {
+      return JSON.stringify({
+                              "active": root.qsActive,
+                              "map": root.qsMapVisible,
+                              "anchor": root.qsAnchorId,
+                              "index": root.qsIndex,
+                              "walk": root.qsWalk.map(w => w.id),
+                              "mru": root.mruIds.slice(0, 8)
+                            });
     }
 
     function renameAt(desktop: string): void {
@@ -4864,20 +5132,116 @@ Item {
   // mirror values) via PluginService.loadedPlugins["sc-niri-desktops"].mainInstance; the
   // capture window above still owns the real editor and the keyboard.
 
-  // The visual switcher panel: centered icon row of the current desktop's windows,
-  // selected one ringed in the accent color with its title below. Transient: it lives
-  // for under a second after the last press. Clicking a tile focuses it immediately;
-  // clicking anywhere else commits the current selection.
+  // Quick-switcher keyboard grab: 1x1, transparent, Exclusive for exactly the
+  // session's lifetime (the overviewKeys pattern above, same constant-Exclusive
+  // commit-ordering caution). niri consumes the chord itself before any surface
+  // sees it; what this surface exists to catch is everything a bind cannot: the
+  // Super RELEASE (commit), Escape (cancel back to the anchor), Return (commit),
+  // arrows (step). Tab/Backtab are handled defensively but normally never arrive
+  // (the compositor bind wins). A non-nav key while the map has not rendered
+  // means the release beat the grab and someone is already typing at their new
+  // window: close instantly so as little as possible is eaten.
+  PanelWindow {
+    id: quickGrab
+
+    screen: root.sessionScreen
+    visible: root.qsActive && !root.editOpen
+    color: "transparent"
+
+    anchors.top: true
+    anchors.left: true
+    exclusionMode: ExclusionMode.Ignore
+    implicitWidth: 1
+    implicitHeight: 1
+
+    WlrLayershell.namespace: "noctalia-niri-desktops-quickswitch"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    onVisibleChanged: {
+      if (visible)
+        quickGrabItem.forceActiveFocus();
+    }
+
+    Item {
+      id: quickGrabItem
+      anchors.fill: parent
+      focus: true
+      Keys.onReleased: event => {
+        event.accepted = true;
+        if (event.isAutoRepeat)
+          return;
+        if (event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R || event.key === Qt.Key_Meta)
+          root.qsCommit();
+      }
+      Keys.onPressed: event => {
+        event.accepted = true;
+        switch (event.key) {
+        case Qt.Key_Escape:
+          root.qsCancel();
+          return;
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+          root.qsCommit();
+          return;
+        case Qt.Key_Left:
+        case Qt.Key_Up:
+          root.qsKeyStep(-1, event.isAutoRepeat);
+          return;
+        case Qt.Key_Right:
+        case Qt.Key_Down:
+          root.qsKeyStep(1, event.isAutoRepeat);
+          return;
+        case Qt.Key_Tab:
+          root.qsKeyStep(1, event.isAutoRepeat);
+          return;
+        case Qt.Key_Backtab:
+          root.qsKeyStep(-1, event.isAutoRepeat);
+          return;
+        case Qt.Key_Shift:
+        case Qt.Key_Control:
+        case Qt.Key_Alt:
+        case Qt.Key_Super_L:
+        case Qt.Key_Super_R:
+        case Qt.Key_Meta:
+        case Qt.Key_CapsLock:
+          // Modifiers are chord mechanics, not typing.
+          root.qsSawEvent = true;
+          root.qsPoke();
+          return;
+        default:
+          if (!root.qsMapVisible) {
+            root.qsClose();
+            return;
+          }
+          root.qsSawEvent = true;
+          root.qsPoke();
+        }
+      }
+    }
+  }
+
+  // The quick-switcher map: the desktop strip in bar order, each desktop's windows
+  // as icon+title cards under its pill, the highlight walking the session's
+  // recency order across the FIXED layout - spatial truth for orientation, recency
+  // truth for the walk, which is the whole design (subsystem doc D4). Window
+  // PREVIEWS stay blocked at the toolkit level: this Quickshell build's
+  // ScreencopyView only captures toplevels via a Hyprland-only protocol and
+  // rejects niri's foreign-toplevel handles ("capture source set to non
+  // captureable object"), and niri's own ext-image-copy-capture window path is
+  // not wired up in noctalia-qs 0.0.12. Revisit cards-into-thumbnails when the
+  // toolkit catches up. Clicking a card commits it; clicking anywhere else
+  // commits the current selection.
   Variants {
-    model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
+    model: Quickshell.screens.filter(s => s.name !== root.parkOutput && s.name !== root.streamOutput)
 
     delegate: PanelWindow {
-      id: vsWindow
+      id: qsWindow
 
       required property ShellScreen modelData
 
       screen: modelData
-      visible: root.vsOpen
+      visible: root.qsMapVisible
       color: "transparent"
 
       anchors.top: true
@@ -4886,97 +5250,105 @@ Item {
       anchors.right: true
       exclusionMode: ExclusionMode.Ignore
 
-      WlrLayershell.namespace: "noctalia-niri-desktops-vswitch"
+      WlrLayershell.namespace: "noctalia-niri-desktops-quickmap"
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
       MouseArea {
         anchors.fill: parent
-        onClicked: root.commitVisualSwitcher()
+        onClicked: root.qsCommit()
       }
 
       Rectangle {
         anchors.centerIn: parent
-        implicitWidth: vsRow.implicitWidth + Style.margin2M * 2
-        implicitHeight: vsRow.implicitHeight + Style.margin2M * 2
+        implicitWidth: qsStrip.implicitWidth + Style.margin2M * 2
+        implicitHeight: qsStrip.implicitHeight + Style.margin2M * 2
         radius: Style.radiusL
         color: Color.mSurface
         border.color: Color.mOutline
         border.width: 1
 
         Row {
-          id: vsRow
+          id: qsStrip
           anchors.centerIn: parent
           spacing: Style.marginM
 
           Repeater {
-            model: root.vsList
+            model: root.qsMapDesks
 
-            delegate: Rectangle {
-              id: vsTile
+            delegate: Column {
+              id: qsDesk
 
               required property var modelData
-              required property int index
 
-              readonly property bool selected: index === root.vsIndex
+              spacing: Style.marginS
+              width: 236
 
-              implicitWidth: 252
-              implicitHeight: vsColumn.implicitHeight + Style.margin2S
-              radius: Style.radiusL
-              color: selected ? Color.mHover : "transparent"
-              border.color: selected ? Color.mPrimary : "transparent"
-              border.width: selected ? 2 : 0
-
-              Column {
-                id: vsColumn
-                anchors.centerIn: parent
-                spacing: Style.marginS
-                width: parent.width - Style.marginS
-
-                // Window PREVIEWS are blocked at the toolkit level today: this
-                // Quickshell build's ScreencopyView only captures toplevels via a
-                // Hyprland-only protocol and rejects niri's foreign-toplevel handles
-                // ("capture source set to non captureable object"), and niri's own
-                // ext-image-copy-capture window path is not wired up in noctalia-qs
-                // 0.0.12. Until a Quickshell with that support ships, the tile shows
-                // a large icon card; revisit when the toolkit catches up.
-                Item {
-                  anchors.horizontalCenter: parent.horizontalCenter
-                  width: 236
-                  height: 110
-
-                  Rectangle {
-                    anchors.fill: parent
-                    radius: Style.radiusL
-                    color: Color.mSurfaceVariant
-                  }
-
-                  Image {
-                    anchors.centerIn: parent
-                    width: 64
-                    height: 64
-                    sourceSize.width: 128
-                    sourceSize.height: 128
-                    source: "image://icon/" + vsTile.modelData.icon
-                    fillMode: Image.PreserveAspectFit
-                  }
-                }
+              Rectangle {
+                width: parent.width
+                implicitHeight: qsDeskLabel.implicitHeight + Style.marginS
+                radius: Style.radiusM
+                color: qsDesk.modelData.active ? Color.mPrimary : Color.mSurfaceVariant
 
                 NText {
-                  width: parent.width
-                  horizontalAlignment: Text.AlignHCenter
-                  text: vsTile.modelData.title
+                  id: qsDeskLabel
+                  anchors.centerIn: parent
+                  text: qsDesk.modelData.title
                   pointSize: Style.fontSizeM * 0.8
-                  color: vsTile.selected ? Color.mOnSurface : Color.mOnSurfaceVariant
-                  elide: Text.ElideRight
+                  color: qsDesk.modelData.active ? Color.mOnPrimary : Color.mOnSurfaceVariant
                 }
               }
 
-              MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                  root.vsIndex = vsTile.index;
-                  root.commitVisualSwitcher();
+              Repeater {
+                model: qsDesk.modelData.wins
+
+                delegate: Rectangle {
+                  id: qsCard
+
+                  required property var modelData
+
+                  readonly property bool selected: root.qsWalk[root.qsIndex] !== undefined && root.qsWalk[root.qsIndex].id === modelData.id
+
+                  width: 236
+                  implicitHeight: qsCardRow.implicitHeight + Style.marginS
+                  radius: Style.radiusM
+                  color: selected ? Color.mHover : "transparent"
+                  border.color: selected ? Color.mPrimary : "transparent"
+                  border.width: selected ? 2 : 0
+
+                  Row {
+                    id: qsCardRow
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Style.marginS
+                    spacing: Style.marginS
+
+                    Image {
+                      width: 22
+                      height: 22
+                      anchors.verticalCenter: parent.verticalCenter
+                      sourceSize.width: 44
+                      sourceSize.height: 44
+                      source: "image://icon/" + qsCard.modelData.icon
+                      fillMode: Image.PreserveAspectFit
+                    }
+
+                    NText {
+                      width: 236 - 22 - Style.marginS * 3
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: qsCard.modelData.title
+                      pointSize: Style.fontSizeM * 0.75
+                      color: qsCard.selected ? Color.mOnSurface : Color.mOnSurfaceVariant
+                      elide: Text.ElideRight
+                    }
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                      root.qsSelectId(qsCard.modelData.id);
+                      root.qsCommit();
+                    }
+                  }
                 }
               }
             }

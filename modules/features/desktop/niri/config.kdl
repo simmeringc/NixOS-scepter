@@ -415,26 +415,34 @@ binds {
     Mod+BracketRight { consume-or-expel-window-right; }
 
     // The switchers: the same job as the arrows above (reach a different window), by
-    // name or by picture instead of by direction, which is why they sit here rather
-    // than with the launchers. Search lives on the static menus below, same-app
-    // cycling on Mod+Grave, the overview on Mod+D.
+    // recency, name, or picture instead of by direction, which is why they sit here
+    // rather than with the launchers. Quick switching lives on Mod+Tab just below,
+    // search on the static menus, same-app cycling on Mod+Grave, the overview on
+    // Mod+D.
     //
-    // The hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were REMOVED
-    // 2026-08-22, deliberately left unbound: the chords fall through to the focused
-    // app, which keeps its own Alt+Tab behavior (IDE switchers, VMs, games). That is
-    // wanted here - the Mod+Shift+Grave lesson below is the remedy if a fall-through
-    // ever misbehaves, not a reason to swallow these preemptively.
-    // The launcher wheel they drove walked stable window-id order - neither recency
-    // nor the desktop strip - flashed the menu on a quick tap, a tap faster than the
-    // launcher's grab stranded the menu open, and as a searchable list it duplicated
-    // the static menus exactly. The replacement is a quick switcher on
-    // Mod+Tab / Mod+Shift+Tab (tap = instant MRU flip with no UI, hold = a map laid
-    // out like the desktop strip):
-    // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Those two
-    // chords stay unbound until it lands.
+    // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): tap = instant flip to the
+    // most-recently-used other window with NOTHING rendered; hold past the show
+    // delay, or step again, = the map - the desktop strip in bar order with the
+    // highlight walking recency across the fixed layout. Super release commits,
+    // Escape cancels back to the anchor, Return commits, arrows step, clicking a
+    // card commits it. Steps arrive as repeated bind fires (repeat stays
+    // deliberately ON; the plugin collapses the 50Hz autorepeat to a readable
+    // scroll), and the Super RELEASE - which no niri bind can observe - lands on
+    // the plugin's invisible 1x1 exclusive-grab surface. Design, trade-offs, and
+    // tunables: subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
+    //
+    // The old hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were
+    // REMOVED 2026-08-22 and deliberately left unbound: they fall through to the
+    // focused app (IDE switchers, VMs, games). The launcher wheel they drove
+    // walked stable window-id order - neither recency nor the desktop strip -
+    // flashed the menu on a quick tap, and duplicated the static menus as a
+    // searchable list. The Mod+Shift+Grave lesson below is the remedy if a
+    // fall-through ever misbehaves, not a reason to swallow them preemptively.
     //
     // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
     // above); Alt+Apostrophe stays deliberately unbound beside them.
+    Mod+Tab hotkey-overlay-title="Quick Switcher" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitch"; }
+    Mod+Shift+Tab hotkey-overlay-title="Quick Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitchBack"; }
     // The window lists (`>win` / `>dwin`) as STATIC browsable menus (2026-08-19): open and stay open, no
     // release-commit - arrow through (the launcher's nav keys also accept their
     // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,
@@ -499,21 +507,28 @@ binds {
     Mod+7 { focus-workspace 7; }
     Mod+8 { focus-workspace 8; }
     Mod+9 { focus-workspace 9; }
-    Mod+Shift+1 { move-column-to-workspace 1; }
-    Mod+Shift+2 { move-column-to-workspace 2; }
-    Mod+Shift+3 { move-column-to-workspace 3; }
-    Mod+Shift+4 { move-column-to-workspace 4; }
-    Mod+Shift+5 { move-column-to-workspace 5; }
-    Mod+Shift+6 { move-column-to-workspace 6; }
-    Mod+Shift+7 { move-column-to-workspace 7; }
-    Mod+Shift+8 { move-column-to-workspace 8; }
-    Mod+Shift+9 { move-column-to-workspace 9; }
+    // Send the focused column to a workspace and STAY where you are, with a notification
+    // naming what left and where it went. niri's bare move-column-to-workspace travels
+    // with the column; send-to-workspace (desktop/niri/niri-send-to-workspace.nix) is that
+    // action with --focus false plus the notification, so these binds match the desktop
+    // sends one section down. That file's header carries the reasoning; hotkey-overlay-title
+    // is here because the overlay would otherwise print the spawn command line.
+    Mod+Shift+1 repeat=false hotkey-overlay-title="Send Window to Workspace 1" { spawn "send-to-workspace" "1"; }
+    Mod+Shift+2 repeat=false hotkey-overlay-title="Send Window to Workspace 2" { spawn "send-to-workspace" "2"; }
+    Mod+Shift+3 repeat=false hotkey-overlay-title="Send Window to Workspace 3" { spawn "send-to-workspace" "3"; }
+    Mod+Shift+4 repeat=false hotkey-overlay-title="Send Window to Workspace 4" { spawn "send-to-workspace" "4"; }
+    Mod+Shift+5 repeat=false hotkey-overlay-title="Send Window to Workspace 5" { spawn "send-to-workspace" "5"; }
+    Mod+Shift+6 repeat=false hotkey-overlay-title="Send Window to Workspace 6" { spawn "send-to-workspace" "6"; }
+    Mod+Shift+7 repeat=false hotkey-overlay-title="Send Window to Workspace 7" { spawn "send-to-workspace" "7"; }
+    Mod+Shift+8 repeat=false hotkey-overlay-title="Send Window to Workspace 8" { spawn "send-to-workspace" "8"; }
+    Mod+Shift+9 repeat=false hotkey-overlay-title="Send Window to Workspace 9" { spawn "send-to-workspace" "9"; }
 
-    // Move up/down the workspace stack, and send the focused column with you.
+    // Move up/down the workspace stack; the Shift pair sends the focused column there and
+    // leaves you behind, same as the numbered sends above.
     Mod+Page_Up         { focus-workspace-up; }
     Mod+Page_Down       { focus-workspace-down; }
-    Mod+Shift+Page_Up   { move-column-to-workspace-up; }
-    Mod+Shift+Page_Down { move-column-to-workspace-down; }
+    Mod+Shift+Page_Up   repeat=false hotkey-overlay-title="Send Window Up the Stack"   { spawn "send-to-workspace" "up"; }
+    Mod+Shift+Page_Down repeat=false hotkey-overlay-title="Send Window Down the Stack" { spawn "send-to-workspace" "down"; }
 
     // Mouse-wheel navigation (handy on the MX Master, my.hardware.logitech): Mod+wheel
     // through the workspace stack, Mod+Shift+wheel through columns. cooldown-ms throttles
