@@ -296,11 +296,6 @@
         # See desktop/niri/hide-spare-lane/.
         my.desktop.niri.hideSpareLane.enable = false;
 
-        # One family for every workspace and lane name (2026-08-23): the bar's lane
-        # pills take the clock's font (ui.fontDefault) instead of the stock widget's
-        # hardcoded monospace. See desktop/niri/noctalia-lane-font/.
-        my.desktop.niri.laneFont.enable = true;
-
         # Every live MPRIS player as a controllable row in the media panel (patches
         # noctalia-shell) - pause one thing and resume another without blind-switching
         # by name first. See desktop/niri/noctalia-media-sessions/.
