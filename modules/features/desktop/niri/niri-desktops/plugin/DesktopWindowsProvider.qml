@@ -1,4 +1,4 @@
-// Launcher provider: the window switcher. ">dwin" is scoped to the CURRENT desktop -
+// Launcher provider: the window menus. ">dwin" is scoped to the CURRENT desktop -
 // it skips every window whose workspace is parked on the hidden output, so the list
 // only offers windows you can actually see from here. ">win" is the global list,
 // every desktop: it took the command over from Noctalia's built-in WindowsProvider
@@ -6,8 +6,9 @@
 // switcher-cycle/launcher-cycle-session.patch) because the stock activation focuses a
 // parked window in place, landing keyboard focus on the invisible parking output -
 // activation here routes through Main.qml's focusWindowAnywhere, which switches to
-// the window's desktop first. Both commands are what the Alt+Tab / Hyper+Tab
-// hold-to-cycle chords open (Main.qml switcherChord). handleSearch is on, so PLAIN
+// the window's desktop first. Both commands are what the static window menus open
+// (Main.qml windowMenu); the hold-to-cycle chords that once opened them retired for
+// the quick switcher. handleSearch is on, so PLAIN
 // launcher searches also surface current-desktop windows; the built-in provider's
 // global rows stay off for the same leak reason.
 import QtQuick
@@ -118,25 +119,20 @@ Item {
       return [];
     }
 
-    // Bare menu (no filter): a wheel with the focused window at row 0. Pinning it
-    // there is what makes a fast chord tap safe - a release that beats the preselect
-    // commits row 0, and a row-0 self-commit is redirected to the intended neighbor
-    // below. For a backward session the REST of the wheel is laid out in reverse, so
-    // the target is row 1 for both chords and stepping deeper always moves DOWN the
-    // list; without that, Alt+Shift+Tab preselected the bottom row, a jump that read
-    // as a glitch. Neighbors are captured from the forward layout, so the redirect
-    // stays direction-keyed and layout-independent.
-    var cycleNeighbors = null;
+    // Bare menu (no filter): the focused window leads and the rest follow in stable
+    // id order, so Down from rest is "next window" and the list never shuffles
+    // mid-menu. (The chord-session wheel, reverse layout and tap redirect that once
+    // lived here retired with the hold-to-cycle chords; the quick switcher in
+    // Main.qml owns hold-to-cycle now.)
     if (searchTerm.length === 0) {
-      // Rotate around the session ANCHOR, not live focus: niri reports no focused
-      // window while the menu is open, so a mid-session results rebuild keyed on
-      // isFocused would lose the rotation. Main.qml captures the anchor at chord
-      // entry; isFocused is only the fallback for a menu nobody anchored (typed
-      // ">win " by hand).
+      // Rotate around the ANCHOR, not live focus: niri reports no focused window
+      // while the menu is open, so a mid-menu results rebuild keyed on isFocused
+      // would lose the rotation. Main.qml captures the anchor at menu entry;
+      // isFocused is only the fallback for a menu nobody anchored (typed ">win "
+      // by hand).
       // Stable id order first: CompositorService.windows reorders itself across
-      // focus events, so neighbors computed from raw model order shuffle between
-      // two presses of the same chord - forward then backward did not return to the
-      // start. Sorting pins the wheel to the same predictable order as the
+      // focus events, so raw model order shuffles between two opens of the same
+      // menu. Sorting pins the list to the same predictable order as the
       // Mod+Grave app cycle.
       items.sort((a, b) => a.id - b.id);
       const main = pluginApi ? pluginApi.mainInstance : null;
@@ -150,11 +146,6 @@ Item {
       }
       if (fi > 0)
         items = items.slice(fi).concat(items.slice(0, fi));
-      if (fi !== -1 && items.length > 1) {
-        cycleNeighbors = ({ "fwd": items[1].id, "back": items[items.length - 1].id });
-        if (main && main.lastSwitcherDir !== undefined && main.lastSwitcherDir < 0)
-          items = [items[0]].concat(items.slice(1).reverse());
-      }
     }
 
     var launcherItems = [];
@@ -173,21 +164,13 @@ Item {
                            "_score": 0,
                            "provider": root,
                            "windowId": entry.id,
-                           "onActivate": createActivateHandler(entry, j === 0 ? cycleNeighbors : null)
+                           "onActivate": createActivateHandler(entry)
                          });
     }
     return launcherItems;
   }
 
-  // neighbors is non-null only on the anchor row (row 0) of a bare chord menu.
-  // Committing that row in a chord session that never stepped can only be the tap
-  // race - the Alt release landed after the keyboard grab but before the preselect
-  // moved the selection off row 0 - so the activation is redirected to the neighbor
-  // in the chord's direction (Main.qml lastSwitcherDir / switcherTapPending). Once
-  // the session steps, types, or outlives the preselect window, the flag is down and
-  // choosing the focused row deliberately stays a stay-put. Known misfire: a mouse
-  // click on the focused row inside the first ~400ms of a chord menu also redirects.
-  function createActivateHandler(windowEntry, neighbors) {
+  function createActivateHandler(windowEntry) {
     return function () {
       // closeImmediately, not close(): a commit must vanish the menu instantly, and
       // it is the finalizing instant path - an animated close suppressed to zero
@@ -202,9 +185,7 @@ Item {
                      // it; a plain focus there would land on the invisible parking
                      // output. Visible windows take the plain path inside it.
                      const main = pluginApi ? pluginApi.mainInstance : null;
-                     var targetId = windowEntry.id;
-                     if (neighbors !== null && main && main.switcherTapPending === true)
-                       targetId = main.lastSwitcherDir < 0 ? neighbors.back : neighbors.fwd;
+                     const targetId = windowEntry.id;
                      if (main && main.focusWindowAnywhere) {
                        main.focusWindowAnywhere(targetId);
                        return;

@@ -1,13 +1,18 @@
-# Hold-to-cycle window switcher: patches noctalia-shell's LauncherCore so the
-# niri-desktops plugin can run macOS Cmd+Tab sessions on the launcher - a second
-# Alt+Tab with the chord still held steps the selection (Alt+Shift+Tab steps back),
-# and releasing Alt activates the selection with no Enter. Also folds the stock
-# WindowsProvider's ">win" command under appLauncher.enableWindowsSearch, so with
-# that flag off the plugin's park-aware provider owns ">win" (the stock list leaks
-# hidden-desktop windows and focusing them lands on the invisible parking output).
-# The driving logic lives in niri-desktops/plugin/Main.qml (switcherChord) and its
-# DesktopWindowsProvider; the binds live in config.kdl (Alt+Tab, Alt+Shift+Tab,
-# Hyper+Tab).
+# Noctalia launcher patch, two halves with different fates (2026-08-22):
+#
+# 1. LauncherCore cycleSession release-commit - DEAD CODE since the hold-to-cycle
+#    chords retired for the quick switcher (niri-desktops/plugin/Main.qml,
+#    quickSwitch; subsystems/window-management/2026-08-22_quick-switcher-rebuild.md).
+#    Nothing sets cycleSession any more; the machinery is inert inside the build.
+# 2. Folds the stock WindowsProvider's ">win" command under
+#    appLauncher.enableWindowsSearch, so with that flag off the plugin's park-aware
+#    provider owns ">win" (the stock list leaks hidden-desktop windows and focusing
+#    them lands on the invisible parking output). STILL LOAD-BEARING for the static
+#    window menus (Mod+Alt+Space / Mod+Ctrl+Space).
+#
+# The patch stays for half 2; trim half 1 out of the .patch at the next noctalia
+# bump that forces a rebase anyway (editing the patch alone forces a noctalia
+# rebuild for zero behavior change).
 #
 # Overlay-with-patch, same shape as noctalia-lane-rename.nix. Written against
 # noctalia-shell 4.7.7; a bump that breaks it fails the build loudly. Rollback:

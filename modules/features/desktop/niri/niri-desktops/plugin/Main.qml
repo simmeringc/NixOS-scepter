@@ -2287,54 +2287,15 @@ Item {
       root.cycleSameApp(-1);
     }
 
-    // Window switcher chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab): open the launcher
-    // in the given mode ("win" every desktop, "dwin" this one), or STEP the selection
-    // when already open in that mode - the step is what makes the chord
-    // hold-to-cycle. The session semantics live in switcherChord.
-    function windowSwitcher(mode: string): void {
-      root.switcherChord(mode === "dwin" ? "dwin" : "win", 1);
-    }
-
-    function windowSwitcherBack(mode: string): void {
-      root.switcherChord(mode === "dwin" ? "dwin" : "win", -1);
-    }
-
-    // Mod+Alt+Space / Mod+Ctrl+Space: the same lists as static browsable menus, no
-    // release-commit.
+    // Mod+Alt+Space / Mod+Ctrl+Space: the >win / >dwin lists as static browsable
+    // menus, no release-commit.
     function windowMenu(mode: string): void {
       root.windowMenu(mode === "dwin" ? "dwin" : "win");
     }
 
-    // Verification surface: the live launcher-session state as JSON, for scripted
-    // testing of the switcher (which is otherwise only observable through focus
-    // changes on a moving desktop). Reads the first open launcher across screens.
-    function switcherState(): string {
-      const screens = Quickshell.screens;
-      for (var s = 0; s < screens.length; s++) {
-        if (!PanelService.isLauncherOpen(screens[s]))
-          continue;
-        const c = root.launcherCore(screens[s]);
-        if (c === null)
-          continue;
-        var rows = [];
-        for (var r = 0; r < c.results.length; r++)
-          rows.push(c.results[r].windowId !== undefined ? c.results[r].windowId : null);
-        return JSON.stringify({
-                                "open": true,
-                                "searchText": String(c.searchText),
-                                "selectedIndex": c.selectedIndex,
-                                "cycleSession": c.cycleSession === true,
-                                "anchor": root.switcherAnchorId,
-                                "sessionDir": root.switcherSessionDir,
-                                "tapPending": root.switcherTapPending,
-                                "rows": rows
-                              });
-      }
-      return JSON.stringify({ "open": false, "anchor": root.switcherAnchorId, "sessionDir": root.switcherSessionDir });
-    }
   }
 
-  // ---------- window switcher: hold-to-cycle launcher sessions ----------
+  // ---------- window menus: static browsable launcher lists ----------
 
   // The launcher core driving this screen's launcher, wherever it lives (SmartPanel
   // or the overlay layer).
@@ -2345,106 +2306,23 @@ Item {
     return panel ? panel.launcherCoreRef : null;
   }
 
-  // First press opens the launcher prefilled (">win " / ">dwin ") with the cycle
-  // armed from the start: releasing Alt commits the selection with no Enter
-  // (LauncherCore.cycleSession, switcher-cycle/launcher-cycle-session.patch), so a
-  // quick tap-and-release jumps straight to the preselected neighbor - classic
-  // Alt+Tab. (Arming from the first press matters: waiting for a held STEP leaves a
-  // tap sitting in a menu. The patch's prose still describes the waiting variant and
-  // can catch up on the next noctalia rebuild.) The menu opens with animations
-  // suppressed (openWithoutAnimation) and laid out as a wheel in the chord's
-  // direction; pressing the chord again while held steps the selection down it, the
-  // opposite chord reverses the wheel in place (the highlight never travels up),
-  // typing filters with the session still armed, and
-  // Escape cancels. A tap faster than the launcher's keyboard grab loses
-  // the Alt release and the menu stays open - the pre-change behavior, not a
-  // lockup. The refresh pair feeds the central model fresh state at open because
-  // the event stream may be dead (see the liveness poll above); the switcher's list
-  // and preselect both read that model. Guarded so a stock LauncherCore (patch not
-  // built yet) degrades to stepping without the release-commit rather than
-  // throwing.
-  function switcherChord(mode, dir) {
+  // Static window menus (Mod+Alt+Space every desktop, Mod+Ctrl+Space this one): the
+  // >win / >dwin provider lists opened as a plain browsable menu - arrow through,
+  // Enter, Escape, or type to filter, and the chord again closes it. The list leads
+  // with the focused window in forward order, so Down from rest is "next window".
+  // (The hold-to-cycle chord sessions that once shared these lists were retired for
+  // the quick switcher above; the subsystem doc records why.)
+  function windowMenu(mode) {
     // The session screen directly, NOT pluginApi.withCurrentScreen: that helper asks
     // the compositor model for the focused screen (null or stale whenever the menu
     // itself holds the keyboard, or the event stream is dead) and silently DROPS
     // calls while a previous detection is pending - observed live as lost steps and
-    // the menu re-opening on another screen, which dismissed the session. Every
-    // single-instance surface of this plugin is pinned to sessionScreen already.
+    // the menu re-opening on another screen. Every single-instance surface of this
+    // plugin is pinned to sessionScreen already.
     const screen = root.sessionScreen;
     if (screen === null)
       return;
     const match = mode === "dwin" ? ">dwin" : ">win";
-    const core = launcherCore(screen);
-    root.lastSwitcherDir = dir;
-    if (PanelService.isLauncherOpen(screen) && core !== null) {
-      if (String(core.searchText).startsWith(match)) {
-        // A step is the user taking over: stand the preselect enforcement down, and
-        // a self-commit is deliberate from here on.
-        root.preselState = null;
-        root.switcherTapPending = false;
-        if (core.cycleSession !== undefined)
-          core.cycleSession = true;
-        // The highlight only ever travels DOWN. A step in the session's own
-        // direction is a plain next; the OPPOSITE chord reverses the wheel in place
-        // instead of retreating upward - it re-anchors at the current selection,
-        // flips the layout, and the row below the top is the window you just came
-        // from. Spinning the wheel the other way, not walking backward up a list.
-        if (dir * root.switcherSessionDir > 0) {
-          core.selectNextWrapped();
-        } else {
-          const cur = core.results[core.selectedIndex];
-          if (cur !== undefined && cur.windowId !== undefined)
-            root.switcherAnchorId = cur.windowId;
-          root.switcherSessionDir = dir < 0 ? -1 : 1;
-          core.updateResults();
-          core.selectedIndex = core.results.length > 1 ? 1 : 0;
-          root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
-          preselTimer.restart();
-        }
-      } else {
-        // A chord into an open launcher converts it into a fresh switcher session,
-        // same as opening one. No anchor probe: the launcher already holds the
-        // keyboard, so niri has nothing to report - the last known anchor stands.
-        root.switcherSessionDir = dir < 0 ? -1 : 1;
-        PanelService.setLauncherSearchText(screen, match + " ");
-        if (core.cycleSession !== undefined)
-          core.cycleSession = true;
-        root.switcherTapPending = true;
-        root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
-        preselTimer.restart();
-      }
-      return;
-    }
-    root.switcherSessionDir = dir < 0 ? -1 : 1;
-    Niri.refreshWorkspaces();
-    Niri.refreshWindows();
-    root.withFreshAnchor(() => {
-                           root.openWithoutAnimation();
-                           PanelService.openLauncherWithSearch(screen, match + " ");
-                           const opened = core !== null ? core : launcherCore(screen);
-                           if (opened !== null && opened.cycleSession !== undefined)
-                             opened.cycleSession = true;
-                           root.switcherTapPending = true;
-                           root.preselState = ({ "screen": screen, "match": match, "dir": dir, "ticks": 0 });
-                           preselTimer.restart();
-                         });
-  }
-
-  // Static window menus (Mod+Alt+Space every desktop, Mod+Ctrl+Space this one): the
-  // same provider list as the chords, opened as a plain browsable menu. No cycle
-  // session, so nothing commits on a modifier release - arrow through, Enter,
-  // Escape, or type to filter, and the chord again closes it. The list still leads
-  // with the focused window in forward order, so Down from rest is "next window".
-  function windowMenu(mode) {
-    // sessionScreen directly, same reasoning as switcherChord.
-    const screen = root.sessionScreen;
-    if (screen === null)
-      return;
-    const match = mode === "dwin" ? ">dwin" : ">win";
-    root.lastSwitcherDir = 1;
-    root.switcherSessionDir = 1;
-    root.switcherTapPending = false;
-    root.preselState = null;
     const core = launcherCore(screen);
     if (PanelService.isLauncherOpen(screen) && core !== null) {
       if (String(core.searchText).startsWith(match)) {
@@ -2454,35 +2332,31 @@ Item {
         else
           core.close();
       } else {
-        // Launcher already holds the keyboard: the last known anchor stands (see
-        // the chord's branch).
+        // Launcher already holds the keyboard: niri has nothing to report, so the
+        // last known anchor stands.
         PanelService.setLauncherSearchText(screen, match + " ");
-        if (core.cycleSession !== undefined)
-          core.cycleSession = false;
       }
       return;
     }
+    // Fresh model reads at open: the event stream may be dead (see the liveness
+    // poll above) and the menu's list reads the central model.
     Niri.refreshWorkspaces();
     Niri.refreshWindows();
     root.withFreshAnchor(() => {
                            root.openWithoutAnimation();
                            PanelService.openLauncherWithSearch(screen, match + " ");
-                           const opened = core !== null ? core : launcherCore(screen);
-                           if (opened !== null && opened.cycleSession !== undefined)
-                             opened.cycleSession = false;
                          });
   }
 
-  // The session's fixed point. While the menu is open niri reports NO focused window
+  // The menu's fixed point. While the menu is open niri reports NO focused window
   // (the launcher holds the keyboard), so anything read from getFocusedWindow()
-  // mid-session goes null or stale - the wheel rotation, the preselect and the
-  // redirect all wobbled off it live (observed 2026-08-19: a backward tap committed
-  // the forward neighbor). Captured ONCE at chord/menu entry and never re-read for
-  // the rest of the session.
+  // mid-menu goes null or stale - the leading-row rotation wobbled off it live
+  // (observed 2026-08-19: rebuilds keyed on live focus lost the rotation).
+  // Captured ONCE at menu entry and never re-read for the rest of the menu.
   //
   // Captured FRESH, not from the model: the same dead-event-stream failure that hit
   // the app cycle also fed this a stale focus (anchor 68 with 80 focused, observed
-  // via switcherState), so the entry points hop through a one-shot
+  // live), so the entry points hop through a one-shot
   // `niri msg --json focused-window` and open the menu in its continuation - ~30ms,
   // invisible next to the open itself. A probe that finds no focused window (the
   // convert branch runs with the launcher already holding the keyboard) keeps the
@@ -2564,92 +2438,6 @@ Item {
         return;
       Settings.data.general.animationDisabled = root.animPrevDisabled;
       root.animSuppressed = false;
-    }
-  }
-
-  // Direction of the last switcher chord, and whether the session is still inside its
-  // tap window: opened (or converted) by a chord, no step, no typing, preselect still
-  // enforcing. DesktopWindowsProvider reads both to redirect a row-0 self-commit to
-  // the intended neighbor when a fast tap's Alt release beats the preselect - see its
-  // createActivateHandler. switcherSessionDir is the direction the CURRENT session's
-  // list is laid out in (the provider reads lastSwitcherDir at open): the step mapping
-  // above and the wheel layout both key off it.
-  property int lastSwitcherDir: 1
-  property int switcherSessionDir: 1
-  property bool switcherTapPending: false
-
-  // On open the selection starts one row past the focused window - and because the
-  // provider lays the bare list out in the session's direction (a wheel: row 0 is the
-  // focused window, deeper rows are further along the chord's direction), that target
-  // is row 1 for BOTH chords. No jump to the bottom of the list for the backward one.
-  // Starting on row 0 itself would spend the first step going nowhere. A short
-  // enforcing timer rather than one callLater: the
-  // launcher's own onOpened schedules an updateResults that resets selectedIndex to 0
-  // AFTER any single deferred write (observed live), so the preselect re-applies for
-  // the whole at-rest session and stands down the moment it is touched - a step
-  // (switcherChord clears preselState directly), typing (the search text leaves the
-  // bare prefix), or the user moving the selection themselves (arrows work from the
-  // first instant).
-  property var preselState: null
-
-  Timer {
-    id: preselTimer
-    interval: 60
-    repeat: true
-    onTriggered: {
-      const st = root.preselState;
-      if (st === null) {
-        preselTimer.stop();
-        return;
-      }
-      const c = root.launcherCore(st.screen);
-      // cycleSession stopped meaning "user stepped" when arming moved to open: the
-      // step now clears preselState in switcherChord, and typing still stands the
-      // enforcement down through the searchText check.
-      const done = c === null
-          || String(c.searchText) !== st.match + " ";
-      if (done) {
-        root.switcherTapPending = false;
-        root.preselState = null;
-        preselTimer.stop();
-        return;
-      }
-      // The redirect window expires on a clock, but enforcement does NOT: a results
-      // rebuild (the entry refresh landing, a window closing) resets the selection to
-      // 0 whenever it happens, and with a wall-clock cutoff a rebuild after the
-      // cutoff left the session sitting on row 0 (observed live: a 600ms-held chord
-      // showed selectedIndex 0). Enforcement runs until the session ends or the user
-      // touches it - a step, typing, or moving the selection themselves.
-      if (++st.ticks > 6)
-        root.switcherTapPending = false;
-      // Belt for the open-branch arming: the core can be null until the panel exists.
-      if (c.cycleSession !== undefined && !c.cycleSession)
-        c.cycleSession = true;
-      if (c.results.length === 0)
-        return;
-      // The user moving the selection stands enforcement down; a reset to 0 is the
-      // launcher's own updateResults and gets re-applied over.
-      if (st.applied !== undefined && c.selectedIndex !== st.applied && c.selectedIndex !== 0) {
-        root.switcherTapPending = false;
-        root.preselState = null;
-        preselTimer.stop();
-        return;
-      }
-      // The session anchor, not live focus: niri reports no focused window while the
-      // menu is open, so a live read here flips to null mid-session.
-      var idx = -1;
-      if (root.switcherAnchorId !== -1) {
-        for (var i = 0; i < c.results.length; i++) {
-          if (c.results[i].windowId === root.switcherAnchorId) {
-            idx = i;
-            break;
-          }
-        }
-      }
-      const n = c.results.length;
-      // Wheel layout: the row after the anchor is the target in either direction.
-      c.selectedIndex = idx === -1 ? 0 : (idx + 1) % n;
-      st.applied = c.selectedIndex;
     }
   }
 

@@ -276,9 +276,10 @@
         # plugin). See desktop/niri/noctalia-lane-rename/.
         my.desktop.niri.laneRename.enable = true;
 
-        # Hold-to-cycle window switcher: Alt+Tab (all desktops) / Hyper+Tab (this
-        # desktop) step the selection while the chord is held and commit on Alt
-        # release (patches noctalia-shell's launcher). See desktop/niri/switcher-cycle/.
+        # Noctalia launcher patch. Its hold-to-cycle half is dead code since the
+        # chords retired for the Mod+Tab quick switcher (2026-08-22); it stays for
+        # its second half, which keeps the stock ">win" provider from leaking
+        # hidden-desktop windows into the static menus. See desktop/niri/switcher-cycle/.
         my.desktop.niri.switcherCycle.enable = true;
 
         # Stop drawing the empty workspace niri always keeps at the bottom of the strip,
