@@ -145,6 +145,7 @@ consistently throughout this README and in the folder names:
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── portability/              # rebuilding from bare metal, and what leaving Nix would cost
+│   ├── power/                    # walking away and going down: idle, lock, suspend, shutdown
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
 │   ├── security/                 # the endpoint posture in four parts: plans, protocols, and the run outputs
