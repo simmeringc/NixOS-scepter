@@ -139,6 +139,13 @@ repository and re-proves that `restic restore --include` still needs the escapin
 `disk-manager restore` applies. That assumption cost 960 unrestorable files once; it is
 checked on every run now, for a second and no egress.
 
-**This document is the record; the run directory is the evidence.** The conclusion outlives
-the artifacts on purpose — a decision about whether a disk can be wiped belongs in prose that
-is read years later, and a log of which 45 files were sampled on one night does not.
+**This document is the argument; `outputs/2026-08-22/SUMMARY.md` is the result.** The split
+follows `subsystems/security/outputs/` exactly, and for the same reason it was invented there:
+a run's raw artifacts are a list of real files — client directories, mail trees, personal
+archives — so the directory carries a `.gitignore` of `*/*` with `!*/SUMMARY.md`, and only
+the path-free summary is committed.
+
+That guard exists because it was needed. This run's artifacts, sample lists and all, were
+committed here by hand before anyone noticed they named clients; they have since been removed
+from the tree, though they remain in the history of commit `fca23ea`. The `.gitignore` makes
+the same mistake impossible to repeat by accident.
