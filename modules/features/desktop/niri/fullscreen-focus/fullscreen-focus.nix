@@ -189,14 +189,23 @@
             // HYPER+D opens the overview, which never touches the window and always works;
             // it is the exit of last resort when an app re-asserts its own fullscreen.
             //
-            // Hyper here, not the desktop's plain Mod+D. Mod+D is one modifier
-            // away from a movement key, and while sealed in, a bind that fires by accident
-            // throws you out of the game. Hyper is Caps expanded by xremap's modmap
-            // (input/mac-keys.nix) into Ctrl+Alt+Shift+Super, which nothing presses by
-            // mistake. The cost is deliberate: Mod+D is UNBOUND in this config, so desktop
-            // muscle memory does not work here and the chord passes through to the app.
+            // MOD+D is bound to the same action, added 2026-08-23, so the desktop chord
+            // keeps working inside a sealed app. The overview is Mod+D everywhere else,
+            // and having it go dead in the one place you most want a way out was the
+            // complaint. Hyper+D stays: the two are not interchangeable, and this set's
+            // rule is that there are always at least two ways out.
+            //
+            // The trade-off, which is why Mod+D was left unbound until now: D is
+            // strafe-right in every shooter, Mod is one key from it, and sealed in, a
+            // bind that fires by accident throws you out of the game. Before this the
+            // chord passed through to the app; now a brushed Super mid-firefight lands
+            // you in the overview. Hyper cannot misfire that way — it is Caps expanded
+            // by xremap's modmap (input/mac-keys.nix) into Ctrl+Alt+Shift+Super, four
+            // modifiers no game binds and nothing presses by mistake. If the misfire
+            // shows up in play, delete the Mod+D line; Hyper+D is unaffected.
             Mod+Shift+F           allow-inhibiting=false hotkey-overlay-title="Exit Fullscreen" { fullscreen-window; }
             Mod+Ctrl+Alt+Shift+D  allow-inhibiting=false hotkey-overlay-title="Overview [Hyper+D]" { toggle-overview; }
+            Mod+D                 allow-inhibiting=false hotkey-overlay-title="Overview [Mod+D]" { toggle-overview; }
 
             // Dictation needs NO BIND HERE, and that is the point. It is hold-to-talk on
             // RIGHT Ctrl, read straight off evdev by voxtype's own listener, which is below

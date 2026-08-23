@@ -250,6 +250,10 @@ hatch is the niri bind above, which is strictly more reliable.
 - **Hyper+Escape is the single door.** Chosen over `Mod+D` because a game cannot bind four
   modifiers, and a door a game can claim is not a door. Hyper+G is the only other bind marked
   `allow-inhibiting=false`, and it is a recovery control rather than a navigation one.
+  Superseded twice: the door is now Hyper+D, not Hyper+Escape, and as of 2026-08-23 `Mod+D`
+  is bound alongside it (user's call, so the desktop chord keeps working sealed in). Hyper+D
+  remains as the door that cannot be claimed from inside; the trade-off is recorded at the
+  bind itself in `fullscreen-focus.nix`.
 - **The xremap game exemption is now optional and narrow.** With gamescope taking the
   compositor layer, the only remaining xremap rule likely to bite is `mac-nav-keys`
   (`Alt+Left/Right`). Exempt that rule with `application.not: ["/^steam_app_/", "gamescope"]`
