@@ -464,10 +464,13 @@
         };
 
         # Desktop power policy (see modules/features/power/). This workstation stays awake
-        # and at full speed: always the high-performance profile, and never auto-suspend,
-        # blank, or lock from inactivity. Applies under whichever desktop is active.
+        # and at full speed: always the high-performance profile, and never auto-suspend or
+        # blank from inactivity. Applies under whichever desktop is active. The screen still
+        # locks after 15 idle minutes - awake is a performance choice, unattended-and-unlocked
+        # is not.
         my.power.performance.enable = true;
         my.power.preventIdle.enable = true;
+        my.power.autoLock.minutes = 15;
       }
     ];
   };
