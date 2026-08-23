@@ -25,9 +25,20 @@
           modesetting.enable = true; # required for Wayland compositors
           open = true; # required for Blackwell (50-series): open kernel modules
           nvidiaSettings = true; # nvidia-settings GUI tool
-          # production = 595.80, which supports Blackwell. Switch to `.latest` only if a
-          # newer driver is needed; `.production` is the stable choice.
-          package = config.boot.kernelPackages.nvidiaPackages.production;
+          # Was `.production` (595.84) until 2026-08-23, when it hit a reproducible
+          # Xid 109 CTX SWITCH TIMEOUT on this card: two byte-identical faults in two
+          # hours, same channel 0x00000022 and same Info 0x31c01b each time, 22 and 59
+          # minutes into a session, killing the game on both. The GPU never throttled
+          # and never degraded (0 us on every slowdown counter), and NVRM raises the
+          # fault itself, so the driver is the layer to move rather than Proton or the
+          # frame rate.
+          #
+          # `.latest` is 610.57.04, a full branch ahead. Blackwell is new enough that a
+          # production branch lagging the fix is the ordinary case. Revert to
+          # `.production` if 610 is worse; either direction needs `nixos-rebuild boot`
+          # and a reboot, because the kernel modules cannot swap while a session is
+          # holding them.
+          package = config.boot.kernelPackages.nvidiaPackages.latest;
         };
 
         # Wayland + NVIDIA environment hints.
