@@ -47,7 +47,7 @@ Worth stating once, because the confusion above is going to recur otherwise.
 | Application | tabs, documents, buffers, undo stacks | each application's own session store | works, untouched, undocumented until now |
 | Work | what you were actually doing | `claude --resume`, git, files on disk | works, and is the layer that matters most |
 
-The desktop plan already made the arrangement-versus-work distinction and concluded that
+The workspace plan already made the arrangement-versus-work distinction and concluded that
 work recovery mostly happens without this subsystem. The application layer is the piece
 that argument skipped, and it is the one that carries the most state by far. Nineteen tabs
 are more of a working session than any lane arrangement is.
@@ -102,7 +102,7 @@ Landed as `01b81e6`, job 5 in `input/mac-keys.nix`:
 Both, not just the one asked for, because mapping only the tab chord leaves the case that
 prompted this still unfixable from the keyboard.
 
-**The trap, and it is load-bearing.** The desktop plan's "how to turn it back on" section
+**The trap, and it is load-bearing.** The workspace plan's "how to turn it back on" section
 says the `Mod+Shift+T` bind has to go back into `config.kdl`. That instruction is now
 wrong, and following it will produce a bind that looks correct and does nothing.
 `mac-keys.nix` runs xremap, which grabs the keyboards at evdev level and therefore acts
@@ -113,7 +113,7 @@ from the remap by app-id, so the bind would fire in a terminal and nowhere else,
 the worst of the available outcomes.
 
 If `sessionRecovery` comes back, give its reopen-window action a chord that is not T. That
-note is repeated in the desktop plan at the point where a reader would act on it.
+note is repeated in the workspace plan at the point where a reader would act on it.
 
 ## Candidate items
 
@@ -136,7 +136,7 @@ describes `recovery/` as "carrying a desktop session across a reboot", which is 
 is also what produced the wrong diagnosis. Say which layer it is, and say the other two
 exist.
 
-**A4. Audit the other applications that hold a session.** Zed buffers, Obsidian workspace,
+**A4. Audit the other applications that hold a session.** Zed buffers, Obsidian lane,
 ghostty. Each has its own store and its own defaults, and none of them is written down. Only
 worth doing if A1 turns up something.
 
@@ -146,7 +146,7 @@ two places.
 
 ## What this does not change
 
-The desktop plan stands as written. Its five verified defects are real, R1 plus R2 is still
+The workspace plan stands as written. Its five verified defects are real, R1 plus R2 is still
 the honest minimum, and nothing here argues for turning the compositor layer back on. The
 only correction it takes is the `Mod+Shift+T` instruction, which is amended in place.
 
@@ -161,7 +161,7 @@ only correction it takes is the `Mod+Shift+T` instruction, which is amended in p
   real.
 - `modules/features/browsers/firefox.nix`: sets policy and one extension, no prefs.
 - `modules/hosts/nixos.nix`: `my.desktop.niri.sessionRecovery.enable = false`, and the
-  comment pointing at the desktop plan.
+  comment pointing at the workspace plan.
 - Firefox 153.0.3 as shipped by nixpkgs. Its `omni.ja` uses Mozilla's optimized jar layout,
   which standard zip readers reject, so pref *defaults* could not be confirmed from the
   package here. Everything above is measured from the profile instead, and A1 is written as

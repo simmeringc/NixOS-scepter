@@ -33,7 +33,7 @@ Three user units, all gated to niri and bound to `graphical-session.target`:
   window, so closing one moves that record onto a 20-deep stack. It has to be a daemon:
   by the time niri reports `WindowClosed` the process is gone, `/proc` with it, and
   nothing is left to say what the window was.
-- `wslayout-session-save.timer` snapshots every desktop every two minutes.
+- `wslayout-session-save.timer` snapshots every workspace every two minutes.
 - `wslayout-session-restore.service` puts the snapshot back once, per login.
 
 The session snapshot is deliberately **not** a preset. Presets are authored config and
@@ -47,7 +47,7 @@ itself, and niri exposes none (checked the binary for `xdg_session_management` a
 friends: nothing). So nothing here restores what was *inside* a window, and any tool
 claiming otherwise is relaunching things and hoping.
 
-What does come back: every window, on the right lane of the right desktop, in the right
+What does come back: every window, on the right lane of the right workspace, in the right
 column, at the right size, started by the command that made it, with terminals in the
 directory they were in. What is inside a window is the application's own business. A
 browser restores its tabs because browsers do that; an editor restores its buffers if it
@@ -63,10 +63,10 @@ tell `lazygit` from `ssh prod` or a half-finished rebase. A terminal launched wi
 already carries its command in argv and restores it.
 
 A multiplexer was considered and rejected. niri already is the multiplexer: the Monitoring
-desktop is btop, sensors and nvtop tiled in a grid, which is what panes are, with real
+workspace is btop, sensors and nvtop tiled in a grid, which is what panes are, with real
 windows and no second keybinding layer. zellij was removed on purpose in `b7a1f6a` and
 putting it back would duplicate the compositor. It would also not help: it restores what
-is inside terminals, not which windows were on which desktop.
+is inside terminals, not which windows were on which workspace.
 
 ## Runtime evidence
 
@@ -87,12 +87,12 @@ Measured 2026-08-15, 42 hours after the units started.
 Exercised live, on this machine, with the installed binary:
 
 - Close a terminal sitting in `~/nixos/docs` at column 2, press reopen: it returns on the
-  same workspace, same column, same size, same directory.
+  same lane, same column, same size, same directory.
 - Delete a three-terminal lane entirely and restore its preset: three terminals spawn with
   their own directories and land in columns 1, 2, 3 in order, in 2.9s, with all 15
   pre-existing windows untouched.
 - Run `wslayout-session-restore.service` exactly as login will: 16 of 16 windows placed
-  across all four desktops, exit 0, layout unchanged afterwards.
+  across all four workspaces, exit 0, layout unchanged afterwards.
 - A second run reports "already restored this login" and still exits 0.
 
 **Not verified: an actual reboot.** Uptime is 5 days; the units landed 42 hours ago. Every
@@ -111,12 +111,12 @@ touching this code.
 `xwayland-satellite :0 -listenfd ...` and a restore would have spawned a second X server.
 A single-instance application reports one pid and one argv for every window it serves.
 Anything deriving per-window state from `/proc` must reject both cases; capture now does,
-and falls back to the desktop entry.
+and falls back to the workspace entry.
 
 **niri stores a pixel size as FIXED and a percentage as a PROPORTION,** and this one did
-visible damage. Hidden desktops park on the 682x512 virtual output. Sizing a lane in
+visible damage. Hidden workspaces park on the 682x512 virtual output. Sizing a lane in
 pixels while it is parked pins the window to virtual-output dimensions, and the pin
-survives the move back, so every desktop came up with windows 450px tall on a 1440px
+survives the move back, so every workspace came up with windows 450px tall on a 1440px
 monitor. A parked lane must get a proportional width and `reset-window-height`, never
 pixels. Related: a niri percentage is a share of the usable strip, so converting pixels to
 one is `(w + gaps) / (output_logical - gaps)` with gaps=16, not `w / output`. The naive
@@ -126,7 +126,7 @@ form reads 46.5 where the answer is 50 and shrinks a window slightly on every ro
 restore reach out and drag in any window of the same application from anywhere on the
 machine. Restoring a three-terminal preset whose own terminals had been closed emptied
 three unrelated lanes of theirs instead of spawning anything, mid-session, on a live
-desktop. A live window now qualifies only if this restore spawned it, or it already sits
+workspace. A live window now qualifies only if this restore spawned it, or it already sits
 on a lane the preset owns, or it still carries the exact title the preset recorded.
 
 **A spawn that fails is silent.** The desktop-entry fallback called `gtk-launch`, which is
@@ -143,13 +143,13 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
 
 ## Decisions taken deliberately
 
-- **Reopen does not switch desktops.** A window whose lane belongs to a hidden desktop
+- **Reopen does not switch workspaces.** A window whose lane belongs to a hidden workspace
   goes back where it lived and waits there; focus follows only when the lane is already on
   screen. Pressing a key to un-close a window should not move you somewhere else. The cost
   is the column position in that case, because `move-column-to-index` acts on the focused
   column and restoring it would cost the exact switch being avoided.
-- **Loose lanes parked on `Virtual-*` are still refused as restore targets.** A desktop's
-  lane is parked because its desktop is hidden and the plugin brings it back; a loose lane
+- **Loose lanes parked on `Virtual-*` are still refused as restore targets.** A workspace's
+  lane is parked because its workspace is hidden and the plugin brings it back; a loose lane
   has nobody to bring it back and a window sent there is stranded off-screen.
 - **Saving is polled, not hooked to logout.** A user service at logout races niri going
   away, and a snapshot taken after the compositor stops answering IPC is worth nothing.
@@ -166,7 +166,7 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
 2. **Godot exited during the 2026-08-14 session and nobody knows why.** It was alive after the
    size repair pass and gone by the next snapshot; nothing in this code closes windows,
    and the repair skipped Godot by name. Still not running as of this snapshot. If it
-   recurs on a desktop switch or a size change, that is a real lead and this note is the
+   recurs on a workspace switch or a size change, that is a real lead and this note is the
    record that it happened once.
 3. **The reopen stack survives a reboot.** `Mod+Shift+T` right after a restart will
    reopen something closed before it. Chrome behaves the same way with tabs, so this is

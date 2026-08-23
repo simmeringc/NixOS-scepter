@@ -9,7 +9,7 @@ which stays accurate about what was built and why._
 > **Amended 2026-08-18: "every restart starts fresh" is no longer true, and this document
 > asked the right question to get there.** The question below — restore the arrangement or
 > restore the work — was answered "the arrangement, and only the arrangement". It is
-> answered somewhere else, though: `niri-desktops` rebuilds the desktops and their lanes
+> answered somewhere else, though: `niri-desktops` rebuilds the workspaces and their lanes
 > EMPTY at every niri start, from the plugin's own settings rather than from a snapshot, so
 > none of the five defects here can apply (all five are defects in restoring window
 > contents). See [2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md).
@@ -31,9 +31,9 @@ wslayout[3129]: restored "session": placed 9 of 12 window(s), 3 unmatched
 Exit 0, 2.9 seconds, outputs already settled. The mechanism works. What came back was
 not worth having, and that is a design problem rather than a bug list.
 
-Windows returned as empty shells sitting in `$HOME`. The Monitoring desktop came back
+Windows returned as empty shells sitting in `$HOME`. The Monitoring workspace came back
 with two of its four tools running. One whole lane, `Recovery State`, took none of its
-three windows, and an empty dynamic workspace evaporates, so that desktop is simply gone.
+three windows, and an empty dynamic lane evaporates, so that workspace is simply gone.
 A second named lane, `Adjutant`, is in the reopen stack and is likewise not on the
 machine any more.
 
@@ -64,21 +64,21 @@ sole owner. The cwd flag is re-resolved on every event; argv never is.
 
 **3. Nothing normalizes the spawn, so a restore recreates the condition that poisoned it.**
 `Mod+Return` passes `--gtk-single-instance=false`. The restore path does not, and neither
-does the desktop entry, which reads `Exec=ghostty --gtk-single-instance=true`. So a
+does the workspace entry, which reads `Exec=ghostty --gtk-single-instance=true`. So a
 snapshot holding bare `ghostty` respawns a single-instance server, every plain terminal
 joins it, the next capture cannot read them either, and the next snapshot is worse. It is
 a ratchet with no floor: each reboot loses a little more than the last, and it never
 recovers on its own.
 
 **4. A parked lane is measured in the wrong place, and the number is garbage.** A hidden
-desktop's lane lives parked on `Virtual-1`, 682x512. The two-minute autosave measures it
+workspace's lane lives parked on `Virtual-1`, 682x512. The two-minute autosave measures it
 there, where a ghostty column is squeezed to its ~651px minimum and therefore reads as
 `wpct=100`. Restore applies that 100% as a proportion on the 2560-wide monitor, so the
 Monitoring 2x2 grid returns as two full-width columns you scroll between. Heights are not
 restored at all for a parked lane — `reset-window-height`, which is the deliberate and
 correct fix from `1201e58`, because writing pixels there is what pinned windows to 450px
-on a 1440px monitor. Correct, and it means a hidden desktop's row proportions are never
-saved. Most desktops are hidden most of the time.
+on a 1440px monitor. Correct, and it means a hidden workspace's row proportions are never
+saved. Most workspaces are hidden most of the time.
 
 **5. The autosave destroys the evidence needed to debug it.** `session.json` and
 `session.json.prev` are one generation apart, which is two minutes. By the time a bad
@@ -93,13 +93,13 @@ in column and row fields when `pos_in_scrolling_layout` is null.
 
 `workspace-layout/presets/` contains one file, `.gitkeep`.
 
-There is no authored definition of any desktop anywhere in this repo. The Monitoring
-desktop was built once by hand from the `niri-control` skill's recipes and never written
+There is no authored definition of any workspace anywhere in this repo. The Monitoring
+workspace was built once by hand from the `niri-control` skill's recipes and never written
 down. It existed only as whatever the two-minute timer happened to catch, and the timer
 was catching it squeezed onto a 682px screen with half its commands already unreadable.
 
 That is the actual failure. Not the ratchet, not the parked measurement. Those are
-consequences of trying to infer a desktop's intended shape from an observation of it,
+consequences of trying to infer a workspace's intended shape from an observation of it,
 taken at an arbitrary moment, in whatever state it happened to be in.
 
 ## The question to answer before building anything
@@ -124,13 +124,13 @@ server is a process and dies with the machine. It buys nothing for the case in h
 
 Pick from these; nothing is committed. Roughly in dependency order, not priority order.
 
-**R1. Declare the desktops that have a known shape.** Authored presets, in the repo, for
+**R1. Declare the workspaces that have a known shape.** Authored presets, in the repo, for
 Monitoring and anything else whose contents never vary. Restore by name at login. This
 alone makes the Monitoring failure impossible, because nothing is inferred.
 *Recommended, and the only one that fixes the real problem.*
 
 **R2. Normalize every terminal spawn.** Force `--gtk-single-instance=false` on every
-ghostty the tool spawns, and override the desktop entry so a launcher-opened terminal does
+ghostty the tool spawns, and override the workspace entry so a launcher-opened terminal does
 not create a server either. Stops the ratchet at the source. Cheap. *Recommended
 regardless of what else is chosen, because it also fixes hand-opened terminals.*
 
@@ -140,7 +140,7 @@ back off `/proc`. R2 makes this mostly moot; worth it only if terminals stay sha
 
 **R4. Distrust parked geometry.** Refuse to overwrite a lane's stored width percentages
 while it sits on a `Virtual-*` output, and carry forward the last unparked measurement
-instead. Without this any snapshot-based approach keeps rotting hidden desktops.
+instead. Without this any snapshot-based approach keeps rotting hidden workspaces.
 
 **R5. Keep more than one generation, and stop the timer during a restore.** Two minutes of
 history is not history. Also worth a hard rule: never autosave over a snapshot that a
@@ -189,12 +189,12 @@ it reopens whatever was closed before the last reboot, which is worse than doing
 > undo-stack field shift for floating windows — turned out to be bash collapsing empty
 > tab-separated fields, and the tracker's records are unit-separator delimited now. The
 > session snapshot and its restore remain off, and R7's other half arrived from outside
-> this module: the niri-desktops plugin rebuilds the desktops and lanes empty at every niri
+> this module: the niri-desktops plugin rebuilds the workspaces and lanes empty at every niri
 > start ([2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md)),
 > which answers the question this document posed with "the arrangement, declared by its own
 > bookkeeping — and only the arrangement."
 
-Everything else stays: the `wslayout` CLI, the window (`wslayout gui`), the desktop entry,
+Everything else stays: the `wslayout` CLI, the window (`wslayout gui`), the workspace entry,
 and the preset directory. Nothing runs on its own; capture and restore by hand still work,
 which is what R1 needs anyway.
 

@@ -1,8 +1,8 @@
 # 2026-08-18_notification-routing.md: one funnel for every notification
 
 _Snapshot: 2026-08-22. Status: **CONVERGED AND SHIPPED, partially verified.** Every
-user-facing event on this desktop goes through the Noctalia notification area — the
-freedesktop daemon — and nothing user-facing rides a toast except the desktop-switch name
+user-facing event on this workspace goes through the Noctalia notification area — the
+freedesktop daemon — and nothing user-facing rides a toast except the workspace-switch name
 pill. The funnel now has two lifetimes rather than one: expiring, and stays-until-dismissed
 for patterns the repo names. Calendar reminders are the first customer of the second
 lifetime and reach the funnel through `calendar.notifications.times`, not through
@@ -18,7 +18,7 @@ under Open. Subject: `desktop/niri/niri-screencapture.nix`, `desktop/niri/niri-d
 **All notifications go through the Noctalia notification window.** It is the one place a
 message can be seen late, dismissed deliberately, and found again in history. Toasts
 (Noctalia's `ToastService`, and the niri-desktops OSD pill) are fire-and-forget overlays
-with none of that, so they are reserved for exactly one job: the desktop-switch name pill,
+with none of that, so they are reserved for exactly one job: the workspace-switch name pill,
 which is ambient and worthless two seconds later. Quit confirmations used to ride that
 pill and were moved off it by explicit preference 2026-08-18: **no toasts for quitting
 operations.**
@@ -59,7 +59,7 @@ calendar reminder you are meant to read wants its body rather than a two-line el
 A notification that invites an action carries an expire timeout equal to exactly how long
 that action can land, one source of truth for both:
 
-- **Quit confirmations** (Mod+Alt+Q desktop, Hyper+Q lane): the arm prompt's `-t` is
+- **Quit confirmations** (Mod+Alt+Q workspace, Hyper+Q lane): the arm prompt's `-t` is
   `confirmCloseTimer.interval` (2500 ms) read from the same Timer that gates the second
   press, so the prompt cannot outlive or undercut the window. Sent with `notify-send -p`
   / `-r`, so re-arms and the arm→"Close canceled" sequence update ONE notification
@@ -174,14 +174,14 @@ Enter used to be silent and was repeatedly read as the hotkey being broken. Full
 map in `niri-screencapture.nix`'s header.
 
 **Window sends joined the same rule 2026-08-22.** Sending a window to a numbered
-workspace (Mod+Shift+1-9 and Mod+Shift+0 for the tenth) or to another desktop
+lane (Mod+Shift+1-9 and Mod+Shift+0 for the tenth) or to another workspace
 (Mod+Alt+Shift+1-9, Mod+Alt+Shift+0) leaves the focus behind by design, which makes the
 window's disappearance the only feedback the chord gives — the capture flows' failure
 mode exactly. Mod+Shift+Page_Up/Down are the deliberate exception and stay silent: those
 travel with the column, so arriving is the confirmation. Both send paths
-answer with "Sent to Workspace 3 (Docs)" / "Sent to Desktop 2 (Media)" over the window's
+answer with "Sent to Lane 3 (Docs)" / "Sent to Workspace 2 (Media)" over the window's
 own title, under the app name `Windows`: the lane binds from
-`niri-send-to-workspace.nix`, the desktop binds from `sendNotify` in the desktops
+`niri-send-to-workspace.nix`, the workspace binds from `sendNotify` in the workspaces
 plugin's `Main.qml`. Neither carries a replace id — two sends are two destinations, and
 stacking them is honest.
 
@@ -196,7 +196,7 @@ stacking them is honest.
   entry + popup) after a shell restart. One restart mattered beyond QML reload: a shell
   instance that predated the plugin edit sat silent even on the arm path, so "did
   noctalia-shell restart since the edit" is the first question when a plugin
-  notification is missing. The desktops plugin now logs every quit arm and every
+  notification is missing. The workspaces plugin now logs every quit arm and every
   no-active-desktop bail for exactly this diagnosis.
 - **Sticky tier built and wired, not yet seen fire.** Both patches are in the running
   shell (the QML loads clean, `stickyPatterns` reads `["Thunderbird"]`, the overflow loop

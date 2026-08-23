@@ -932,10 +932,10 @@ journalctl --user -u sunshine -n 50 | grep -E 'Screencasting|Selected monitor|en
 
 # niri workspace layout (desktop/niri/workspace-layout/; subsystems/window-management/):
 wslayout show             # the live layout as a tree (--json for the model both GUIs read)
-wslayout capture <name>   # save the active desktop's arrangement (--all for every desktop)
+wslayout capture <name>   # save the active workspace's arrangement (--all for every workspace)
 wslayout restore <name>   # put it back (--plan previews as JSON; --dry-run prints actions)
-wslayout desktop move 3 1 # reorder desktops; labels renumber (also: lane move/order,
-                          # window send/newlane — the desktops plugin owns the bookkeeping)
+wslayout desktop move 3 1 # reorder workspaces; labels renumber (also: lane move/order,
+                          # window send/newlane — the niri-desktops plugin owns the bookkeeping)
 wslayout gui              # the manager window (idempotent: raises an open one)
 
 # Session across a reboot (subsystems/recovery/). A timer snapshots and a login service

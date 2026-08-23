@@ -46,9 +46,9 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 |---|---|
 | Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D) |
 | Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), and the clipboard walk back one entry (C) |
-| Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this desktop (Space) |
-| Mod+Alt+key | Desktops 1-9, N/Q/R — plus clipboard history on C and the global window menu (Space) |
-| Mod+Alt+Shift+key | Move window to desktop 1-9, and the clipboard walk forward one entry (C) |
+| Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this workspace (Space) |
+| Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C and the global window menu (Space) |
+| Mod+Alt+Shift+key | Move window to workspace 1-9, and the clipboard walk forward one entry (C) |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
 | Alt+key | Switchers (Tab, Shift+Tab since 2026-08-19), dictation (Grave holds, Shift+Grave latches until Escape - same day, replacing Caps+Z), and the word-nav rewrites (arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
@@ -252,8 +252,8 @@ the parse cache above, one layer up.
 ## Appendix (2026-08-19): the switcher went hold-to-cycle
 
 Alt+Tab is the GLOBAL window menu now (`>win`, the plugin's park-aware provider —
-choosing a hidden window switches to its desktop first), Hyper+Tab the same menu scoped
-to the current desktop (`>dwin`). With the chord held, Tab steps down, Alt+Shift+Tab
+choosing a hidden window switches to its workspace first), Hyper+Tab the same menu scoped
+to the current workspace (`>dwin`). With the chord held, Tab steps down, Alt+Shift+Tab
 steps up, and releasing Alt commits the selection with no Enter — macOS Cmd+Tab
 semantics, possible because the launcher's search input holds keyboard focus and can
 see the Alt release that niri itself cannot
@@ -291,7 +291,7 @@ model bit here too. And the nav keys work with Alt still held: their Alt-held va
 ("Alt+Down", "Alt+Return", "Alt+Esc"…) are declared as Noctalia UI keybinds in
 noctalia-keybinds.nix, so arrow-through, Enter and Escape all work mid-chord.
 
-The same lists exist as STATIC menus: Mod+Alt+Space (every desktop) and Mod+Ctrl+Space
+The same lists exist as STATIC menus: Mod+Alt+Space (every workspace) and Mod+Ctrl+Space
 (this one) open the launcher prefilled with no cycle session, so nothing commits on a
 modifier release — arrow through, Enter, Escape, type to filter, chord again to close.
 Mod+Ctrl+Space displaced switch-focus-between-floating-and-tiling one Shift deeper, to
