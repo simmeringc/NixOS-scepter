@@ -414,40 +414,29 @@ binds {
     Mod+BracketLeft  { consume-or-expel-window-left; }
     Mod+BracketRight { consume-or-expel-window-right; }
 
-    // The three switchers: the same job as the arrows above (reach a different window),
-    // by name or by picture instead of by direction, which is why they sit here rather
-    // than with the launchers. All three are scoped to the CURRENT desktop through the
-    // niri-desktops plugin, so none of them can drop you onto a hidden desktop.
+    // The switchers: the same job as the arrows above (reach a different window), by
+    // name or by picture instead of by direction, which is why they sit here rather
+    // than with the launchers. Search lives on the static menus below, same-app
+    // cycling on Mod+Grave, the overview on Mod+D.
     //
-    // Window switcher, hold-to-cycle (macOS Cmd+Tab semantics). Alt+Tab
-    // opens the searchable menu of ALL windows on every desktop (the plugin's
-    // park-aware `>win` provider - choosing a hidden window switches to its desktop);
-    // Hyper+Tab is the same menu scoped to this desktop (`>dwin`). The cycle is armed
-    // from the first press: a quick tap-and-release commits the preselected neighbor
-    // with no Enter, classic Alt+Tab (arming from the FIRST press matters: waiting
-    // for a second Tab leaves a quick tap sitting in a menu). The menu pops with no
-    // animation and is laid out as a WHEEL in the chord's direction - your window at
-    // row 0, the target at row 1 for BOTH chords, so the backward one never jumps to
-    // the bottom of the list. With the chord HELD, repeating it steps deeper down the
-    // list; the opposite chord REVERSES THE WHEEL in place (re-anchored at the
-    // current row, so the row below is the window you just came from - the highlight
-    // never travels up); releasing Alt commits wherever the selection sits (Hyper+Tab
-    // too: releasing Caps drops LeftAlt with the rest of the synthetic Hyper). Arrows and Enter work while Alt is held - their Alt-held
-    // variants are launcher nav keys (noctalia-keybinds.nix) - typing filters with
-    // the session still armed, and Escape backs out. Sessions live in
-    // niri-desktops Main.qml (switcherChord) on the launcher-cycle patch
-    // (switcher-cycle/); repeat stays on so holding Tab scrolls. Each idle shell's
-    // title is its directory (dev/shell/zsh.nix), so the list reads as a directory
-    // menu.
+    // The hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) are PARKED as of
+    // 2026-08-22: swallowed, not unbound (the Mod+Shift+Grave lesson below - an
+    // unbound chord falls through to the focused app), and hidden from the overlay.
+    // The launcher wheel they drove walked stable window-id order - neither recency
+    // nor the desktop strip - flashed the menu on a quick tap, a tap faster than the
+    // launcher's grab stranded the menu open, and as a searchable list it duplicated
+    // the static menus exactly. The replacement is a quick switcher on
+    // Mod+Tab / Mod+Shift+Tab (tap = instant MRU flip with no UI, hold = a map laid
+    // out like the desktop strip):
+    // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Those two
+    // chords stay unbound until it lands.
     //
-    // No visual previews on Alt+Grave: redundant next to
-    // Mod+Grave / Mod+Shift+Grave app-window cycling and the hold-to-cycle switcher.
     // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
-    // above). (Mod+Tab and Alt+Apostrophe stay deliberately unbound, same reason.)
-    Alt+Tab hotkey-overlay-title="Window Switcher (all desktops)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "win"; }
-    Alt+Shift+Tab hotkey-overlay-title="Window Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcherBack" "win"; }
-    Mod+Ctrl+Alt+Shift+Tab hotkey-overlay-title="Window Switcher (this desktop) [Hyper+Tab]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "windowSwitcher" "dwin"; }
-    // The same lists as STATIC browsable menus (2026-08-19): open and stay open, no
+    // above); Alt+Apostrophe stays deliberately unbound beside them.
+    Alt+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
+    Alt+Shift+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
+    Mod+Ctrl+Alt+Shift+Tab repeat=false hotkey-overlay-title=null { spawn "true"; }
+    // The window lists (`>win` / `>dwin`) as STATIC browsable menus (2026-08-19): open and stay open, no
     // release-commit - arrow through (the launcher's nav keys also accept their
     // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,
     // type to filter, chord again to close. Mod+Ctrl+Space displaced
