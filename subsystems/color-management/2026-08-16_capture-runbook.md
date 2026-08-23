@@ -276,3 +276,54 @@ the color-managed rendering is exactly that. But it means:
 - The genuinely per-unit, unrecoverable numbers are the Mac's **white point**, its
   **luminance**, and **how far it deviates from spec**. Those come out of the same
   readings. They are the reason for the deadline.
+
+## 6. The two-arm shadow session (the measured-response LUTs)
+
+The one session the measured-response LUTs still need. What it is for and what it must
+show is results doc §19.6; this is how to run it.
+
+**Do not run only the 43-patch set.** Every ColorChecker patch sits above code 52, where
+the two curves agree within 3 %, so that run shows nothing and reads as "the change did
+nothing". The `shadow` set is the one that can see it.
+
+**Preconditions**, on top of §1: the patched niri must be the *running* binary, not merely
+the built one — its store path is baked into `ExecStart`, so it goes live at login, and a
+`nixos-rebuild switch` alone leaves the old one running. Check before spending the meter:
+
+```sh
+grep -qa srgb-clamp-response "$(readlink -f /proc/$(pgrep -x niri | head -1)/exe)" \
+  && echo "patched niri is live" || echo "STOP: relogin first"
+```
+
+**The run.** Both arms in one sitting, one panel state, nothing else touched — that is the
+whole point, and it is the comparison §18.3 could not make across two sessions.
+
+```sh
+cd subsystems/color-management/tools
+CCSS=../measurements/2026-08-20/lg-dp3/lg-27up850n-w-i1-pro-2.ccss
+
+echo srgb > ~/.config/niri/srgb-clamp-response      # arm A: the curve that shipped before
+# VT-switch away and back (Ctrl+Alt+F3, Ctrl+Alt+F1) so both 1-D stages re-read the file
+./run-lg-session.py --sets shadow --ccss "$CCSS"
+
+echo measured > ~/.config/niri/srgb-clamp-response  # arm B: the panel's own curve
+# VT-switch away and back again
+./run-lg-session.py --sets shadow --ccss "$CCSS"
+
+./analyze-shadow.py ../measurements/$(date +%F)/lg-dp3/20-shadow-{srgb,measured}.txt
+```
+
+The output filename carries the curve, read from the compositor's own state file rather
+than from the command line, so the arms cannot overwrite each other and the name cannot
+disagree with what was applied. Delete the file afterwards to return to the default
+(`measured`); an absent file and `measured` mean the same thing.
+
+**Reading the result.** `analyze-shadow.py` black-subtracts every chromaticity, and §19.6
+explains why that is not optional: the panel's leak is bluish and the old curve is
+blue-deficient at these codes, so the two partly cancel and *raw* composite chromaticity
+makes the old curve look better than the fix below code 32. Expect the `measured` arm flat
+across the ramp, the `srgb` arm drifting warm below code 48 to Δu'v' ≈ 0.016 at code 8,
+and total Y up ~1 % at the darkest steps only.
+
+**Then, cheap while the meter is set up:** the 43-patch run for the record
+(`--sets srgb`), and one warm-layer white check against §19.5's predicted d_xy 0.0002.
