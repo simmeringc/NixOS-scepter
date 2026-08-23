@@ -95,20 +95,20 @@ consistently throughout this README and in the folder names:
 │   │   ├── fmt.nix               # formatter = nixfmt
 │   │   └── shells.nix            # perSystem devShells: nixd, statix, deadnix, nvd
 │   ├── features/                 # one concern per file, in folders named for the concern
-│   │   ├── ai/                   # buzz + grok; claude/ and voxtype/ carry their own data files
+│   │   ├── ai/                   # grok; claude/ and voxtype/ carry their own data files
 │   │   ├── audio/                # pipewire, mic capture gain, and the processed mic source
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
 │   │   ├── browsers/             # firefox + chrome
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
 │   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime), then one folder per DE
-│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty, herdr
+│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
 │   │   ├── gamedev/              # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── gaming/               # steam (my.gaming.steam)
 │   │   ├── hardware/             # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*)
 │   │   ├── home-manager/         # the Home Manager baseline (stateVersion, self-management)
 │   │   ├── input/                # peripheral tuning: remaps, mouse DPI, vendor config pages
 │   │   ├── media/                # vlc, loupe, papers, calibre, yt-dlp
-│   │   ├── monitoring/           # btop, tmog, nvtop, lm-sensors, bandwhich, gdu, filelight, fastfetch, ram-alert
+│   │   ├── monitoring/           # btop, nvtop, lm-sensors, bandwhich, gdu, filelight, fastfetch, ram-alert
 │   │   ├── network/              # tailscale, mosh, syncthing, sunshine
 │   │   ├── notes/                # obsidian
 │   │   ├── office/               # libreoffice

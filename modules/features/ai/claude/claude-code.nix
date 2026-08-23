@@ -165,30 +165,6 @@
             command = "$HOME/.claude/scripts/statusline.sh";
             padding = 0;
           };
-          # herdr's Claude Code integration. The hook hands this session's id to the herdr
-          # socket at session start, which is what lets a herdr pane come back as
-          # `claude --resume <id>` after its server restarts. The script itself is placed by
-          # dev/shell/herdr.nix; only the registration lives here, because managed settings
-          # is the Nix-owned door into Claude Code's config and the user's settings.json
-          # stays app-managed like everything else in this file. herdr's own installer would
-          # write this entry into that settings.json instead, which is the imperative half
-          # this replaces.
-          #
-          # Shell form (no `args`), so Claude Code runs it through `sh -c` and $HOME
-          # expands. The hook exits immediately outside a herdr pane, so it costs a process
-          # per session start and nothing else.
-          hooks.SessionStart = [
-            {
-              matcher = "*";
-              hooks = [
-                {
-                  type = "command";
-                  command = ''bash "$HOME/.claude/hooks/herdr-agent-state.sh" session'';
-                  timeout = 10;
-                }
-              ];
-            }
-          ];
         };
       };
     };

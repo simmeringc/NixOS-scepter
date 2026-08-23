@@ -188,10 +188,7 @@ binds {
     // #"Apps & Launchers"
 
     // Terminal: ghostty is the configured terminal (dev/shell/ghostty.nix), opened on a
-    // bare shell. herdr (dev/shell/herdr/) is still installed and is started by typing
-    // `herdr` in a terminal; it is deliberately not what this key opens, because a window
-    // that attaches to herdr's one persistent session mirrors every other such window
-    // rather than being a second place to work.
+    // bare shell.
     //
     // --gtk-single-instance=false gives every terminal window its own process, and it is
     // required for session restore and for reopening a closed window (workspace-layout/).
