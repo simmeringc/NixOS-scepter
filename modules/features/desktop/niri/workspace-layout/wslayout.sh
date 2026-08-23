@@ -68,16 +68,54 @@ preset_path() {
 readonly MODEL_JQ='
   def parked: (. // "") == "DP-1";
 
-  # "desk:2·3" -> "2"; "desk:2" -> "2" (the anchor); anything else -> null.
-  def desk_of($n):
+  # The desk-name codec, mirroring the plugin (parseDesk in Main.qml): desk:2 and
+  # desk:2·3 are the primary set, desk:2@DP-2·3 another display, and
+  # desk:2@DP-2~1·3 a lane RETIRED to recovery generation 1.
+  def desk_parse($n):
     if ($n | type) != "string" then null
     elif ($n | startswith("desk:") | not) then null
     else ($n | ltrimstr("desk:")) as $r
-      | if ($r | contains("·")) then ($r | split("·") | .[0]) else $r end
+      | (if ($r | contains("·")) then ($r | split("·") | .[0]) else $r end) as $head
+      | (if ($head | contains("@")) then ($head | split("@")) else [$head, ""] end) as $hp
+      | ($hp[1] // "") as $kp
+      | { label: $hp[0],
+          key: (if ($kp | contains("~")) then ($kp | split("~") | .[0]) else $kp end),
+          gen: (if ($kp | contains("~")) then ($kp | split("~") | .[1]) else null end) }
     end;
+
+  # The QUALIFIED label of a live desk name: "2" for primary, "2@DP-2" for another
+  # display. Retired names answer null (the recovery section carries them).
+  def desk_of($n):
+    desk_parse($n) as $d
+    | if $d == null or $d.gen != null then null
+      elif $d.key == "" then $d.label
+      else ($d.label + "@" + $d.key) end;
+
+  def is_desk($n): desk_parse($n) != null;
+
+  def is_retired($n): desk_parse($n) as $d | $d != null and $d.gen != null;
 
   def is_anchor($n):
     ($n | type) == "string" and ($n | startswith("desk:")) and (($n | contains("·")) | not);
+
+  # One workspace record, parameterized over its set: $l the bare label, $q the
+  # qualified one its lanes carry in .desktop, then that set: display names, lane
+  # order, dynamicDesktops, active label. Lane order honours the recorded order and
+  # appends anything it has not seen yet in niri idx order rather than dropping it.
+  def deskrec($lanes; $l; $q; $nm; $ord; $dyn; $act):
+    { label: $l,
+      display: (if (($nm[$l] // "") == "") then ("Workspace " + $l) else ($l + " - " + $nm[$l]) end),
+      name: ($nm[$l] // ""),
+      named: (($nm[$l] // "") != ""),
+      position: (($dyn // []) | index($l) // null | if . == null then null else . + 1 end),
+      active: ($l == $act),
+      lanes: ([$lanes[] | select(.desktop == $q and (.anchor | not))] as $set
+              | (($ord[$l] // [])
+                 | map(. as $n2 | ($set | map(select(.name == $n2)) | .[0]))
+                 | map(select(. != null))) as $known
+              | ($known | map(.id)) as $seen
+              | $known + ($set | map(select(.id as $i | ($seen | index($i)) == null)) | sort_by(.idx))),
+      anchors: [$lanes[] | select(.desktop == $q and .anchor)] };
 
   # Sizes are recorded twice, in pixels and as a share of the output they were measured
   # on. Pixels are exact and are what a restore onto the same monitor uses. The share is
@@ -116,7 +154,16 @@ readonly MODEL_JQ='
            else null end)
   };
 
-  ($cfg.foreignMembers // {}) as $foreign
+  ($cfg.displays // {}) as $displaysCfg
+  | ($cfg.recovery // {}) as $recoveryCfg
+  # Foreign membership across every set, values as QUALIFIED labels: the primary
+  # map keeps bare labels, each displays.<key> map contributes label@key. A lane
+  # name is claimed at most once, so the merge cannot collide.
+  | (($cfg.foreignMembers // {})
+     + ([$displaysCfg | to_entries[] | .key as $dk
+         | ((.value.foreignMembers // {}) | to_entries[])
+         | {key: .key, value: (.value + "@" + $dk)}]
+        | from_entries)) as $foreign
   | ($cfg.displayNames // {}) as $names
   | ($cfg.laneOrder // {}) as $order
   | ($cfg.activeDesktop // "") as $active
@@ -153,14 +200,15 @@ readonly MODEL_JQ='
           # a collision-proof allocation counter, not a position), so it counts as
           # unnamed and must never reach a human.
           display: (($w.idx | tostring) + " - "
-                    + (if ($w.name == null) or (desk_of($w.name) != null)
+                    + (if ($w.name == null) or is_desk($w.name)
                        then "Lane" else $w.name end)),
           # The bare name someone typed, "" when they never did. Distinct from `name`
           # above, which is the RAW niri lane name and is what restore hands to
           # move-window-to-workspace; overwriting that with a display string silently
           # breaks placement, so the two never share a key.
-          customName: (if ($w.name == null) or (desk_of($w.name) != null) then "" else $w.name end),
-          named: (($w.name != null) and (desk_of($w.name) == null)),
+          customName: (if ($w.name == null) or is_desk($w.name) then "" else $w.name end),
+          named: (($w.name != null) and (is_desk($w.name) | not)),
+          retired: is_retired($w.name),
           output: $w.output,
           outputLabel: ($outLabels[$w.output] // $w.output),
           parked: ($w.output | parked),
@@ -179,8 +227,13 @@ readonly MODEL_JQ='
 
   # Lane order inside a workspace: the workspaces plugin records an explicit order, so
   # honour it and append anything it has not seen yet (a lane created since its last
-  # save) in niri idx order rather than dropping it.
+  # save) in niri idx order rather than dropping it. The top-level desktops array
+  # keeps its old shape and means THE PRIMARY SET, so every existing consumer is
+  # unchanged; the sets array carries every display, primary included.
   | ([$lanes[] | select(.desktop != null) | .desktop] | unique) as $labels
+  | ($labels | map(select(contains("@") | not))) as $primaryLabels
+  | ($primaryLabels | map(. as $l
+      | deskrec($lanes; $l; $l; $names; $order; ($cfg.dynamicDesktops // []); $active))) as $primaryDesks
   | {
       stamp: $stamp,
       host: $host,
@@ -193,41 +246,68 @@ readonly MODEL_JQ='
         height: (.value.logical.height // null),
         scale: (.value.logical.scale // null)
       }) | sort_by(.parked, .name)),
-      desktops: ($labels | map(. as $l | {
-        label: $l,
-        # "<index> - <name>", byte for byte what the bar pill shows (displayLabel in
-        # niri-desktops/plugin/Main.qml), with "Workspace" standing in until it is
-        # renamed. Same string in both places on purpose: the bar and this window are
-        # visible at once, and two spellings of one workspace is a puzzle nobody asked
-        # to solve.
-        display: ($l + " - " + (if (($names[$l] // "") == "") then "Workspace" else $names[$l] end)),
-        # The bare name the user typed, "" when they never did. The rename prompt
-        # seeds from this, never from `display`, or editing would re-commit the index.
-        name: ($names[$l] // ""),
-        named: (($names[$l] // "") != ""),
-        # 1-based position in the workspace order held by the plugin, which is the argument
-        # its renameDesktop IPC expects. Carried here so a caller never has to guess.
-        position: (($cfg.dynamicDesktops // []) | index($l) // null | if . == null then null else . + 1 end),
-        active: ($l == $active),
-        lanes: ([$lanes[] | select(.desktop == $l and (.anchor | not))] as $set
-                | (($order[$l] // [])
-                   | map(. as $n | ($set | map(select(.name == $n)) | .[0]))
-                   | map(select(. != null))) as $known
-                | ($known | map(.id)) as $seen
-                | $known + ($set | map(select(.id as $i | ($seen | index($i)) == null)) | sort_by(.idx))),
-        anchors: [$lanes[] | select(.desktop == $l and .anchor)]
-      })),
+      desktops: $primaryDesks,
+      # Every display carrying its own workspace set, primary first. `set` keys are
+      # connector names; the primary output mirrors the plugin pin (Main.qml
+      # sessionOutput, config.kdl 0,0) the same way `parked` mirrors DP-1.
+      sets: ([{ key: "",
+                output: "DP-3",
+                device: ($outLabels["DP-3"] // "DP-3"),
+                activeDesktop: $active,
+                desktops: $primaryDesks }]
+             + [$displaysCfg | to_entries[] | .key as $dk | .value as $dv
+                | { key: $dk,
+                    output: $dk,
+                    device: ($dv.device // ($outLabels[$dk] // $dk)),
+                    activeDesktop: (($dv.activeDesktop // "") | tostring),
+                    desktops: ((($dv.dynamicDesktops // []) | map(tostring))
+                               | map(. as $l | deskrec($lanes; $l; ($l + "@" + $dk);
+                                       ($dv.displayNames // {});
+                                       ($dv.laneOrder // {});
+                                       (($dv.dynamicDesktops // []) | map(tostring));
+                                       (($dv.activeDesktop // "") | tostring)))) }]),
+      # Retired sets waiting in the recovery area, workspaces BY NAME with their
+      # surviving lanes and window counts.
+      recovery: ([$recoveryCfg | to_entries[] | .key as $rk | .value as $rv
+                  | ($rk | split("~")) as $rp
+                  | { recKey: $rk,
+                      fromKey: ($rp[0] // $rk),
+                      device: ($rv.device // ($rp[0] // $rk)),
+                      at: ($rv.at // ""),
+                      workspaces: ((($rv.dynamicDesktops // []) | map(tostring))
+                        | map(. as $l
+                          | ([$lanes[]
+                              | select(.retired)
+                              | select((desk_parse(.name)) as $d
+                                  | $d != null and $d.key == ($rp[0] // $rk)
+                                    and $d.gen == ($rp[1] // null) and $d.label == $l)]
+                             + [$lanes[] | select(.name != null)
+                                | select(((($rv.foreignMembers // {})[.name // ""]) // null) == $l)]) as $rlanes
+                          | { label: $l,
+                              name: ((($rv.displayNames // {})[$l]) // ("Workspace " + $l)),
+                              laneCount: ($rlanes | length),
+                              winCount: ([$rlanes[].count] | add // 0) })) }]),
+      # Which set holds the keyboard, best effort from outside the plugin: the
+      # focused lane on a recorded display is that set, everything else is primary.
+      focusedSet: (($ws | map(select(.is_focused)) | .[0].output // null) as $fout
+                   | if $fout == null or ($fout | parked) then ""
+                     elif ($displaysCfg | has($fout)) then $fout
+                     else "" end),
       # niri keeps one empty lane at the end of every output at all times. Those
       # are scaffolding, not lanes anyone arranged, so an unnamed empty loose lane is
       # dropped rather than listed as something to look at. A NAMED empty lane stays:
       # someone named it, so it is deliberate and its emptiness is worth seeing.
+      # Retired recovery lanes are the recovery section above, never loose.
       loose: ([$lanes[] | select(.desktop == null)
+               | select(.retired | not)
                | select(.named or (.count > 0))] | sort_by(.output, .idx)),
       stats: {
-        desktops: ($labels | length),
-        lanes: ([$lanes[] | select((.anchor | not) and ((.desktop != null) or .named or (.count > 0)))] | length),
+        desktops: ($primaryLabels | length),
+        lanes: ([$lanes[] | select((.anchor | not) and (.retired | not) and ((.desktop != null) or .named or (.count > 0)))] | length),
         windows: ($wins | length),
-        parked: ([$lanes[] | select(.parked and (.anchor | not) and ((.desktop != null) or .named or (.count > 0)))] | length)
+        parked: ([$lanes[] | select(.parked and (.anchor | not) and (.retired | not) and ((.desktop != null) or .named or (.count > 0)))] | length),
+        sets: (1 + ($displaysCfg | length)),
+        recovery: ($recoveryCfg | length)
       }
     }
 '
@@ -292,17 +372,30 @@ render_tree() {
 
     "workspace layout  \(.stamp)",
     "",
-    ( .desktops[] | . as $d
-      | .display + (if .active then "   ← active" else "" end),
-        (.lanes[] | lane(.)),
-        "" ),
+    ( (.sets // [{key: "", desktops: .desktops}]) as $sets
+      | $sets[] | . as $s
+      | ( if ($sets | length) > 1 then (($s.device // $s.output // "primary") + ":"), "" else empty end ),
+        ( $s.desktops[] | . as $d
+          | .display + (if .active then "   ← active" else "" end),
+            (.lanes[] | lane(.)),
+            "" ) ),
+    ( if ((.recovery // []) | length) > 0 then
+        ( .recovery[] | . as $r
+          | ("in recovery from " + $r.device + ":"),
+            ( $r.workspaces[]
+              | "    " + (if .name == ("Workspace " + .label) then .name else .label + " - " + .name end)
+                + "  ·  " + (.winCount | tostring) + (if .winCount == 1 then " window" else " windows" end) ),
+            "" )
+      else empty end ),
     ( if (.loose | length) > 0 then
         "unassigned lanes", (.loose[] | lane(.)), ""
       else empty end ),
-    "\(.stats.desktops) \(if .stats.desktops == 1 then "desktop" else "desktops" end)"
-      + "  ·  \(.stats.lanes) \(if .stats.lanes == 1 then "workspace" else "workspaces" end)"
+    "\(.stats.desktops) \(if .stats.desktops == 1 then "workspace" else "workspaces" end)"
+      + "  ·  \(.stats.lanes) \(if .stats.lanes == 1 then "lane" else "lanes" end)"
       + "  ·  \(.stats.windows) \(if .stats.windows == 1 then "window" else "windows" end)"
       + (if .stats.parked > 0 then "  ·  \(.stats.parked) off-screen" else "" end)
+      + (if (.stats.sets // 1) > 1 then "  ·  \(.stats.sets) displays" else "" end)
+      + (if (.stats.recovery // 0) > 0 then "  ·  \(.stats.recovery) in recovery" else "" end)
   '
 }
 
@@ -1003,6 +1096,11 @@ cmd_restore() {
         act focus-workspace "$target_idx"
         act set-workspace-name "$lane"
         printf 'recreating lane %s on %s\n' "$lane" "$out"
+      else
+        # The recorded display is not connected; its windows stay where they are
+        # (the move below no-ops on the unresolvable name, warn-not-refuse like the
+        # host-mismatch check above).
+        printf 'skipped lane %s — display %s is not connected; restore again when it returns\n' "$lane" "$out"
       fi
     fi
   done < <(echo "$plan" | jq -r '[.[] | {lane, output}] | unique | .[] | "\(.lane // "")\t\(.output)"')
@@ -1554,37 +1652,76 @@ uri_arg() {
   jq -rn --arg s "$1" '$s|@uri'
 }
 
+# A --display flag scopes a positional reference to another display's set: the
+# plugin addresses those as qualified labels ("2@DP-2"), and the primary set stays
+# the bare form so every existing caller is unchanged.
+qual_pos() {
+  # $1 position, $2 display key ("" = primary)
+  if [ -n "${2:-}" ]; then
+    printf '%s@%s' "$1" "$2"
+  else
+    printf '%s' "$1"
+  fi
+}
+
 cmd_desktop() {
   case "${1:-}" in
     move)
       shift
-      [ $# -eq 2 ] || die "usage: wslayout desktop move <from> <to>"
-      ipc_verb moveDesktop "$1" "$2"
+      local dmf="" dmt="" dmd=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --display) shift; dmd="${1:-}" ;;
+          -*) die "unknown flag for desktop move: $1" ;;
+          *)
+            if [ -z "$dmf" ]; then dmf="$1"
+            elif [ -z "$dmt" ]; then dmt="$1"
+            else die "desktop move takes <from> <to> [--display <output>]"
+            fi
+            ;;
+        esac
+        shift
+      done
+      [ -n "$dmf" ] && [ -n "$dmt" ] || die "usage: wslayout desktop move <from> <to> [--display <output>]"
+      ipc_verb moveDesktop "$(qual_pos "$dmf" "$dmd")" "$(qual_pos "$dmt" "$dmd")"
       ;;
     new)
       shift
-      case "${1:-}" in
-        "") ipc_verb createDesktop "" "" ;;
-        --for-window)
-          shift
-          [ $# -eq 1 ] || die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]"
-          ipc_verb createDesktop window "$1"
-          ;;
-        --with-workspace)
-          shift
-          [ $# -eq 1 ] || die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]"
-          ipc_verb createDesktop lane "$(uri_arg "$1")"
-          ;;
-        *) die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>]" ;;
-      esac
+      local dnk="" dnr="" dnd=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --display) shift; dnd="${1:-}" ;;
+          --for-window) shift; dnk="window"; dnr="${1:-}" ;;
+          --with-workspace) shift; dnk="lane"; dnr="$(uri_arg "${1:-}")" ;;
+          *) die "usage: wslayout desktop new [--for-window <id> | --with-workspace <name>] [--display <output>]" ;;
+        esac
+        shift
+      done
+      if [ -n "$dnd" ]; then
+        ipc_verb createDesktopOn "$dnd" "$dnk" "$dnr"
+      else
+        ipc_verb createDesktop "$dnk" "$dnr"
+      fi
       ;;
     close)
       shift
-      [ $# -eq 1 ] || die "usage: wslayout desktop close <position>"
+      local dcp="" dcd=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --display) shift; dcd="${1:-}" ;;
+          -*) die "unknown flag for desktop close: $1" ;;
+          *)
+            [ -z "$dcp" ] || die "desktop close takes <position> [--display <output>]"
+            dcp="$1"
+            ;;
+        esac
+        shift
+      done
+      [ -n "$dcp" ] || die "usage: wslayout desktop close <position> [--display <output>]"
       # The gesture-grade cascade (asks windows to close, removes when empty); it
       # answers nothing, and the map is the progress display.
       command -v noctalia-shell >/dev/null 2>&1 || die "noctalia-shell not on PATH (is this a Noctalia session?)"
-      noctalia-shell ipc call plugin:sc-niri-desktops closeDesktop "$1" >/dev/null 2>&1 || true
+      noctalia-shell ipc call plugin:sc-niri-desktops closeDesktop "$(qual_pos "$dcp" "$dcd")" >/dev/null 2>&1 || true
       echo "asked"
       ;;
     *) die "desktop takes: move <from> <to> | new [...] | close <position>" ;;
@@ -1595,31 +1732,39 @@ cmd_lane() {
   case "${1:-}" in
     move)
       shift
-      local lname="" ldesk="" lpos=""
+      local lname="" ldesk="" lpos="" ldisp=""
       while [ $# -gt 0 ]; do
         case "$1" in
           --position) shift; lpos="${1:-}" ;;
+          --display) shift; ldisp="${1:-}" ;;
           -*) die "unknown flag for lane move: $1" ;;
           *)
             if [ -z "$lname" ]; then lname="$1"
             elif [ -z "$ldesk" ]; then ldesk="$1"
-            else die "lane move takes <lane-name> <workspace> [--position N]"
+            else die "lane move takes <lane-name> <workspace> [--position N] [--display <output>]"
             fi
             ;;
         esac
         shift
       done
-      [ -n "$lname" ] && [ -n "$ldesk" ] || die "usage: wslayout lane move <lane-name> <workspace> [--position N]"
-      ipc_verb moveLane "$(uri_arg "$lname")" "$ldesk" "$lpos"
+      [ -n "$lname" ] && [ -n "$ldesk" ] || die "usage: wslayout lane move <lane-name> <workspace> [--position N] [--display <output>]"
+      ipc_verb moveLane "$(uri_arg "$lname")" "$(qual_pos "$ldesk" "$ldisp")" "$lpos"
       ;;
     order)
       shift
-      local odesk="${1:-}"
+      local odesk="" odisp=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --display) shift; odisp="${1:-}"; shift ;;
+          *) break ;;
+        esac
+      done
+      odesk="${1:-}"
       shift || true
-      [ -n "$odesk" ] && [ $# -gt 0 ] || die "usage: wslayout lane order <workspace> <lane-name>..."
+      [ -n "$odesk" ] && [ $# -gt 0 ] || die "usage: wslayout lane order [--display <output>] <workspace> <lane-name>..."
       local ojson
       ojson=$(printf '%s\n' "$@" | jq -R . | jq -sc .)
-      ipc_verb reorderLanes "$odesk" "$(uri_arg "$ojson")"
+      ipc_verb reorderLanes "$(qual_pos "$odesk" "$odisp")" "$(uri_arg "$ojson")"
       ;;
     close)
       shift
@@ -1634,8 +1779,22 @@ cmd_window() {
   case "${1:-}" in
     send)
       shift
-      [ $# -eq 2 ] || die "usage: wslayout window send <window-id> <workspace>"
-      ipc_verb sendWindowTo "$1" "$2"
+      local wsw="" wsd="" wsdisp=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --display) shift; wsdisp="${1:-}" ;;
+          -*) die "unknown flag for window send: $1" ;;
+          *)
+            if [ -z "$wsw" ]; then wsw="$1"
+            elif [ -z "$wsd" ]; then wsd="$1"
+            else die "window send takes <window-id> <workspace> [--display <output>]"
+            fi
+            ;;
+        esac
+        shift
+      done
+      [ -n "$wsw" ] && [ -n "$wsd" ] || die "usage: wslayout window send <window-id> <workspace> [--display <output>]"
+      ipc_verb sendWindowTo "$wsw" "$(qual_pos "$wsd" "$wsdisp")"
       ;;
     newlane)
       shift
@@ -1643,6 +1802,60 @@ cmd_window() {
       ipc_verb newLaneFor "$1"
       ;;
     *) die "window takes: send <window-id> <workspace> | newlane <window-id>" ;;
+  esac
+}
+
+# The recovery area from a terminal: what is waiting, bring a whole retired set
+# back to a display, or lift one workspace of a record into a live set. Same
+# ok/busy/refused contract as the other plugin verbs.
+cmd_recover() {
+  case "${1:-}" in
+    list)
+      shift
+      command -v noctalia-shell >/dev/null 2>&1 || die "noctalia-shell not on PATH (is this a Noctalia session?)"
+      noctalia-shell ipc call plugin:sc-niri-desktops recoveryState 2>/dev/null | jq . 2>/dev/null \
+        || die "no answer from the niri-desktops plugin (is it enabled?)"
+      ;;
+    restore)
+      shift
+      local rrk="" rrt=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --to) shift; rrt="${1:-}" ;;
+          -*) die "unknown flag for recover restore: $1" ;;
+          *)
+            [ -z "$rrk" ] || die "recover restore takes <recKey> [--to <output>]"
+            rrk="$1"
+            ;;
+        esac
+        shift
+      done
+      [ -n "$rrk" ] || die "usage: wslayout recover restore <recKey> [--to <output>]"
+      # Default target: the display the set came from (the part before the ~).
+      [ -n "$rrt" ] || rrt="${rrk%%~*}"
+      ipc_verb restoreSet "$rrk" "$rrt"
+      ;;
+    workspace)
+      shift
+      local rwk="" rwl="" rwt=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --to) shift; rwt="${1:-}" ;;
+          -*) die "unknown flag for recover workspace: $1" ;;
+          *)
+            if [ -z "$rwk" ]; then rwk="$1"
+            elif [ -z "$rwl" ]; then rwl="$1"
+            else die "recover workspace takes <recKey> <label> [--to <display>]"
+            fi
+            ;;
+        esac
+        shift
+      done
+      [ -n "$rwk" ] && [ -n "$rwl" ] || die "usage: wslayout recover workspace <recKey> <label> [--to <display>]"
+      [ -n "$rwt" ] || rwt="${rwk%%~*}"
+      ipc_verb recoverWorkspace "$rwk" "$rwl" "$rwt"
+      ;;
+    *) die "recover takes: list | restore <recKey> [--to <output>] | workspace <recKey> <label> [--to <display>]" ;;
   esac
 }
 
@@ -1657,7 +1870,10 @@ cmd_window() {
 # theoretical: the same pattern killed this script's own shell during development.)
 # One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
 #
-#   running  workspaces  lanes  windows  parked  activeDesktop
+#   running  workspaces  lanes  windows  parked  sets  recovery  activeDesktop
+#
+# The capsule accepts the old 6-field line and this 8-field one side by side, so the
+# two deploy in either order; the free-text field stays last in both shapes.
 #
 # Same reason nixos-manager grew the same subcommand: a bar plugin runs inside
 # noctalia-shell, a systemd user service, and privacy-indicator.nix writes down why that
@@ -1686,6 +1902,8 @@ cmd_barstate() {
       (.stats.lanes // 0),
       (.stats.windows // 0),
       (.stats.parked // 0),
+      (.stats.sets // 1),
+      (.stats.recovery // 0),
       (([.desktops[]? | select(.active) | .display][0]) // "")
     ] | @tsv' 2>/dev/null || true
 }
@@ -1736,7 +1954,17 @@ wslayout - observe and replay niri workspace layouts
   wslayout window send <id> <workspace> send a window to a desktop
   wslayout window newlane <id>        send a window to a fresh workspace here
 
-  The four verbs above go through the desktops plugin, which owns the bookkeeping.
+  Every positional verb above also takes --display <output> to aim at another
+  display's own workspace set (each online display carries one; the bare form is
+  the primary display). desktop new --display creates in that display's set.
+
+  wslayout recover list               what offline displays left in the recovery area
+  wslayout recover restore <recKey>   bring a whole retired set back
+              [--to <output>]           ...to a different display
+  wslayout recover workspace <recKey> <label>  lift one retired workspace
+              [--to <display>]          ...into that display's live set
+
+  The verbs above go through the desktops plugin, which owns the bookkeeping.
   They answer ok, busy (retry), or refused: <reason>; only ok exits 0.
   wslayout gui                        open the observer window (raises an existing one)
   wslayout barstate                   one line for the bar capsule; see the function
@@ -1780,6 +2008,7 @@ case "${1:-show}" in
   desktop) shift; cmd_desktop "$@" ;;
   lane)    shift; cmd_lane "$@" ;;
   window)  shift; cmd_window "$@" ;;
+  recover) shift; cmd_recover "$@" ;;
   session)
     shift || true
     case "${1:-}" in
