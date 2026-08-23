@@ -1027,7 +1027,33 @@ EOF
 
   mkdir -p "$target"
   repo_env "$name"
-  restic restore "$snap" --include "$path" --target "$target"
+
+  # --include IS A GLOB, and the path handed to this command is a literal. Every `[`, `]`,
+  # `*` and `?` in a real filename is therefore read as pattern syntax: `[Gmail].sbd`
+  # becomes a character class matching one of G,m,a,i,l and matches nothing at all. That is
+  # not a corner case on this machine - the archive is full of `[B08F6D4ZPV]` product ids
+  # and `[All Episodes]` folders, and every Thunderbird IMAP tree has a `[Gmail].sbd`.
+  # Found on 2026-08-22 when three sampled files "did not come back" from a restore test and
+  # all three turned out to be bracketed. The data was never missing; the pattern was.
+  #
+  # Escape the metacharacters so the literal path matches itself. Backslash goes first or it
+  # would escape the escapes.
+  local pattern
+  pattern="$(printf '%s' "$path" |
+    sed -e 's/\\/\\\\/g' -e 's/\[/\\[/g' -e 's/\]/\\]/g' -e 's/\*/\\*/g' -e 's/?/\\?/g')"
+
+  restic restore "$snap" --include "$pattern" --target "$target"
+
+  # RESTIC EXITS 0 HAVING RESTORED NOTHING when the pattern matches no file: it prints
+  # "Summary: Restored 0 files/dirs (0 B)" and returns success. On a restore path that is
+  # the worst available outcome - the operator reads "Restored into ...", finds an empty
+  # directory much later, and by then has drawn a conclusion about the backup rather than
+  # about the command. Assert the file is actually there.
+  if [ ! -e "$target$path" ]; then
+    die "restic exited cleanly but nothing arrived at $target$path.
+The snapshot may not contain that path - check with:  disk-manager ls $name $snap"
+  fi
+
   echo
   echo "Restored into $target. Verify it before deleting anything."
 }
