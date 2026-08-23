@@ -1227,9 +1227,9 @@ cmd_stream_output() {
 # sunshine abort the launch (the message lands in its journal). Reuses collect_outputs'
 # fallback flag so "real mode" stays defined in exactly one place.
 cmd_stream_gate() {
-  local name="${1:-}" i fb
+  local name="${1:-}" fb
   [ -n "$name" ] || die "usage: device-manager stream-gate <output>"
-  for i in $(seq 1 20); do
+  for _ in $(seq 1 20); do
     fb="$(collect_outputs | jq -r --arg n "$name"       '.list[]? | select(.name == $n) | .fallback' 2>/dev/null || true)"
     [ "$fb" = "false" ] && return 0
     sleep 0.5
