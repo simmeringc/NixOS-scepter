@@ -19,14 +19,15 @@
 #   have to know about, and a calendar reminder you are meant to read wants the body, not
 #   a two-line elision. Compact's own header note called this exact case as the thing
 #   that would force the density back.
-# - monitors = [ the desk output ]. Noctalia's default is the empty list, which it reads
-#   as "every screen": Notification.qml runs a Variants over the unfiltered screen list, so
-#   one notification drew four cards on this host -- the desk display, the parked DP-1, the
-#   streaming plug on DP-2 and the TV -- including over whatever the stream or the TV was
-#   showing. The filter matches connector names, and the name comes from
-#   my.desktop.deviceManager.primary so the desk output is declared in one place. A named
-#   output that is not connected filters to nothing and Noctalia falls back to all screens,
-#   so an unplugged desk display degrades to the old behaviour rather than to silence.
+# - monitors = []. Noctalia reads the empty list as "every screen": Notification.qml
+#   runs a Variants over the unfiltered screen list. Chosen 2026-08-23 so notifications
+#   fire on every monitor (the quick-switcher/multi-monitor pass): a card on the desk
+#   display AND the TV. The cost accepted with it: cards also draw on the invisible
+#   parked DP-1 (harmless, nothing sees it) and on the DP-2 streaming plug - a card can
+#   appear over a Moonlight session. This used to pin [ deviceManager.primary ] for
+#   exactly that reason; a per-real-screen list is not expressible statically because
+#   the TV's connector name is not boot-stable (the EDID-matching rationale in
+#   config.kdl). Revisit if stream-session cards annoy.
 #   Toasts (battery, keyboard layout) read the same key and follow it.
 #
 # All three keys sit in the `notifications` subtree, so one writer owns them: a second
@@ -48,8 +49,6 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      primary = osConfig.my.desktop.deviceManager.primary or "DP-3";
-
       setNoctaliaNotifications = pkgs.writeShellApplication {
         name = "noctalia-set-notifications";
         runtimeInputs = [
@@ -58,21 +57,20 @@
         ];
         text = ''
           settings="$HOME/.config/noctalia/settings.json"
-          primary=${lib.escapeShellArg primary}
           for _ in $(seq 1 30); do
             if [ -f "$settings" ]; then
-              if jq -e --arg primary "$primary" '
+              if jq -e '
                     (.notifications.respectExpireTimeout == true)
                     and (.notifications.density == "default")
-                    and (.notifications.monitors == [ $primary ])
+                    and (.notifications.monitors == [])
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq --arg primary "$primary" '
+              if jq '
                     .notifications.respectExpireTimeout = true
                     | .notifications.density = "default"
-                    | .notifications.monitors = [ $primary ]
+                    | .notifications.monitors = []
                   ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
