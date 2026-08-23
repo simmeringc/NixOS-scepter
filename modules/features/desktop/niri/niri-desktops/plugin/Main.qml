@@ -2598,7 +2598,9 @@ Item {
       if (eRow === null || !eRow.pills.some(p => p.label === editLabel))
         editOpen = false;
     }
-    if (editOpen && editSource === "lane" && !laneStrip.some(l => l.id === laneEditWsId))
+    // Checked against the COMPOSITOR model, not the (primary-only) overview label
+    // strip: a lane edit on another display's strip is just as alive.
+    if (editOpen && editSource === "lane" && !m.all.some(l => l.id === laneEditWsId))
       editOpen = false;
 
     // Finish a middle-click close: once the closed workspace is empty it is removed.
@@ -4411,9 +4413,12 @@ Item {
   // one before filling it.
   function startCurrentLaneRename() {
     const m = readModel();
-    for (var i = 0; i < m.real.length; i++) {
-      if (m.real[i].isActive) {
-        startLaneRenameOf(String(m.real[i].idx), true);
+    // The lane you are standing on lives on the FOCUSED display's strip — with
+    // per-display sets that is not always the primary one.
+    const strip = deskSet(resolveFocusedSetKey(m)).strip(m);
+    for (var i = 0; i < strip.length; i++) {
+      if (strip[i].isActive) {
+        startLaneRenameOf(String(strip[i].idx), true);
         return;
       }
     }
@@ -4424,11 +4429,18 @@ Item {
     if (isNaN(idx))
       return;
     const m = readModel();
-    for (var i = 0; i < m.real.length; i++) {
-      if (m.real[i].idx === idx && (allowSpare || !isSpare(m.real, m.real[i]))) {
-        laneEditWsId = m.real[i].id;
-        laneEditWsName = m.real[i].name;
+    // Lane indices are per-output; the pill that was clicked (and the lane the
+    // keybind means) lives on the focused display's strip. editSetKey records the
+    // set so the capture window grabs on THAT display and the commit writes THAT
+    // set's books.
+    const key = resolveFocusedSetKey(m);
+    const strip = deskSet(key).strip(m);
+    for (var i = 0; i < strip.length; i++) {
+      if (strip[i].idx === idx && (allowSpare || !isSpare(strip, strip[i]))) {
+        laneEditWsId = strip[i].id;
+        laneEditWsName = strip[i].name;
         editLabel = "";
+        editSetKey = key;
         editSource = "lane";
         // Prefill only a USER name; the desk:* plumbing shapes are not for editing.
         barEditText = !isDeskName(laneEditWsName) ? laneEditWsName : "";
@@ -4440,10 +4452,14 @@ Item {
 
   function commitLaneRename() {
     const m = readModel();
+    // The lane was resolved on one set's strip at edit start; the commit works the
+    // same strip and writes the same set's books.
+    const ds = deskSet(editSetKey);
+    const strip = ds.strip(m);
     var ws = null;
-    for (var i = 0; i < m.real.length; i++) {
-      if (m.real[i].id === laneEditWsId) {
-        ws = m.real[i];
+    for (var i = 0; i < strip.length; i++) {
+      if (strip[i].id === laneEditWsId) {
+        ws = strip[i];
         break;
       }
     }
@@ -4457,30 +4473,31 @@ Item {
     if (name === ws.name)
       return; // unchanged (including clicked-away-empty on an unnamed lane)
     if (name !== "") {
-      const scan = m.real.concat(m.park);
-      for (var d = 0; d < scan.length; d++) {
-        if (scan[d].name === name && scan[d].id !== ws.id)
+      // Every output: niri workspace names are global, and with per-display sets a
+      // collision can live on any strip.
+      for (var d = 0; d < m.all.length; d++) {
+        if (m.all[d].name === name && m.all[d].id !== ws.id)
           return; // duplicate: niri would reject it and runSerial swallows errors
       }
     }
-    // Membership and memory migrate first: a lane on the real strip belongs to the
-    // active workspace, and the old name must stop being a key everywhere.
-    const labels = allLabels(m);
-    const act = activeLabel(m, labels.length > 0 ? labels : inferredLabels(m));
+    // Membership and memory migrate first: a lane on this strip belongs to its
+    // set's active workspace, and the old name must stop being a key everywhere.
+    const labels = ds.labels(m);
+    const act = ds.active(m, labels.length > 0 ? labels : inferredFor(m, ds));
     const oldName = ws.name;
-    var fm = cfg().foreignMembers || ({});
+    var fm = ds.get("foreignMembers") || ({});
     if (name !== "" && act !== null)
       fm[name] = (oldName !== "" && fm[oldName] !== undefined) ? fm[oldName] : act;
     if (oldName !== "" && fm[oldName] !== undefined)
       delete fm[oldName];
-    persist("foreignMembers", fm);
-    var lf = cfg().lastFocused || ({});
+    ds.set("foreignMembers", fm);
+    var lf = ds.get("lastFocused") || ({});
     for (var k in lf) {
       if (oldName !== "" && lf[k] === oldName)
         lf[k] = name; // a cleared name drops focus memory; heals on the next pass
     }
-    persist("lastFocused", lf);
-    var lo = cfg().laneOrder || ({});
+    ds.set("lastFocused", lf);
+    var lo = ds.get("laneOrder") || ({});
     for (var k2 in lo) {
       const ix = (lo[k2] || []).indexOf(oldName);
       if (ix !== -1) {
@@ -4490,15 +4507,18 @@ Item {
           lo[k2].splice(ix, 1);
       }
     }
-    persist("laneOrder", lo);
+    ds.set("laneOrder", lo);
     // The niri side, serialized like every other mutation. Clearing the name of an
     // EMPTY lane makes niri cull it: that is native "empty unnamed lanes evaporate"
-    // behavior, not data loss.
+    // behavior, not data loss. The by-index case resolves on the focused monitor, so
+    // it brackets focus when the keyboard is elsewhere (the house pattern).
     var cmd;
     if (name === "")
       cmd = [["unset-workspace-name", oldName]];
     else if (oldName !== "")
       cmd = [["set-workspace-name", name, "--workspace", oldName]];
+    else if (m.focused !== null && m.focused.output !== ws.output)
+      cmd = [["focus-monitor", ws.output], ["set-workspace-name", name, "--workspace", String(ws.idx)], ["focus-monitor", m.focused.output]];
     else
       cmd = [["set-workspace-name", name, "--workspace", String(ws.idx)]];
     if (!runSerial(cmd)) {
