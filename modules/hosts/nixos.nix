@@ -77,6 +77,10 @@
         # Also enables fwupd as the separate firmware door (airlock firmware-apply).
         my.security.airlock.enable = true;
 
+        # Auto-updating is paused while the system is being set up (2026-08-23): the
+        # weekly pull timer stays unarmed; `airlock pull` remains hand-run until then.
+        my.security.airlock.autoPull = false;
+
         # Ingest security, Part 3 (subsystems/security/plans/2026-08-11_ingest-security-plan.md):
         # the scanner toolchain and its sandbox (phases I0 + I2). The `airlock ingest`
         # pipeline itself (I1) is not built yet, so these are hand-callable building

@@ -80,6 +80,16 @@
           description = "systemd OnCalendar expression for the unattended `airlock pull` timer.";
         };
 
+        autoPull = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = ''
+            Arm the unattended weekly `airlock pull` timer. Off leaves the whole
+            pipeline hand-callable (`airlock pull`) with nothing firing on its own;
+            a host flips this off while the system is still being set up.
+          '';
+        };
+
         agent.enable = lib.mkOption {
           type = lib.types.bool;
           default = true;
@@ -221,6 +231,7 @@
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
       onGraphical = osConfig.my.roles.graphical;
       schedule = osConfig.my.security.airlock.schedule or "weekly";
+      autoPull = osConfig.my.security.airlock.autoPull or true;
 
       pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/plugin";
       appSrc = "${config.home.homeDirectory}/nixos/modules/features/security/airlock/app";
@@ -320,7 +331,7 @@
                 IOSchedulingClass = "idle";
               };
             };
-            systemd.user.timers.airlock-pull = {
+            systemd.user.timers.airlock-pull = lib.mkIf autoPull {
               Unit.Description = "Airlock weekly update pull";
               Timer = {
                 OnCalendar = schedule;
