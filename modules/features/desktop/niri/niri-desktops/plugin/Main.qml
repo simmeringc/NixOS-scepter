@@ -2071,7 +2071,7 @@ Item {
   // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Semantics
   // after the first hands-on pass (2026-08-22): every press shows the map - the
   // macOS flash, deliberately - and the walk is PAGE ORDER, not recency: a
-  // desktop reads like a page (its lanes as rows, each lane's windows left to
+  // desktop reads like a page (its workspaces as rows, each workspace's windows left to
   // right), and finishing a page steps onto the next desktop. The session is
   // SCOPED to the screen holding the keyboard: the main output walks its desktop
   // strip, any other output walks its own windows, and every screen's map draws
@@ -2132,14 +2132,14 @@ Item {
     mruIds = [w.id].concat(mruIds.filter(i => i !== w.id)).slice(0, 50);
   }
 
-  // The whole strip as pages: every occupied lane of every desktop, its windows
-  // attached, and the flattened page-order walk. Lanes resolve to desktops the
-  // way focusWindowAnywhere routes a hidden choice: real-output lanes are the
-  // active desktop; parked lanes resolve lane name, then foreign membership,
-  // then anchor name. Hidden desktops order their lanes by the recorded
+  // The whole strip as pages: every occupied workspace of every desktop, its windows
+  // attached, and the flattened page-order walk. Workspaces resolve to desktops the
+  // way focusWindowAnywhere routes a hidden choice: real-output workspaces are the
+  // active desktop; parked workspaces resolve workspace name, then foreign membership,
+  // then anchor name. Hidden desktops order their workspaces by the recorded
   // laneOrder (park idx is meaningless; switch-in applies the recording),
   // unrecorded names after recorded ones. Stream-output windows belong to
-  // neither strip; a window whose lane resolves to no desktop still rows up in
+  // neither strip; a window whose workspace resolves to no desktop still rows up in
   // a trailing "elsewhere" page rather than becoming unreachable.
   function qsBuildModel() {
     const m = readModel();
@@ -2260,7 +2260,7 @@ Item {
           walk.push(laneWins[w2]);
       }
     }
-    // Non-scope screens still draw their own maps; sort their lanes too.
+    // Non-scope screens still draw their own maps; sort their workspaces too.
     const outs = Object.keys(byOutput);
     for (var s = 0; s < outs.length; s++) {
       if (outs[s] === scope)
@@ -5607,9 +5607,9 @@ Item {
   }
 
   // The quick-switcher map: the strip as PAGES. Each desktop is a page in bar
-  // order, its occupied lanes as rows, each lane's windows as cards left to
-  // right - so the highlight reads like text: across a lane, down to the next
-  // lane, over to the next desktop, exactly the order the walk steps. Wide on
+  // order, its occupied workspaces as rows, each workspace's windows as cards left to
+  // right - so the highlight reads like text: across a workspace, down to the next
+  // workspace, over to the next desktop, exactly the order the walk steps. Wide on
   // purpose: pages flow-wrap against the screen and there is room to burn.
   // Window PREVIEWS stay blocked at the toolkit level: this Quickshell build's
   // ScreencopyView only captures toplevels via a Hyprland-only protocol and
@@ -5774,7 +5774,7 @@ Item {
                     spacing: 3
 
                     NText {
-                      text: qsLane.modelData.title !== "" ? qsLane.modelData.title : "lane " + (qsLane.index + 1)
+                      text: qsLane.modelData.title !== "" ? qsLane.modelData.title : "workspace " + (qsLane.index + 1)
                       pointSize: Style.fontSizeM * 0.65
                       font.capitalization: Font.AllUppercase
                       color: Color.mOnSurfaceVariant

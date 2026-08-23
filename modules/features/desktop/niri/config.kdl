@@ -426,7 +426,7 @@ binds {
     //
     // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
     // the macOS flash, deliberate - and the walk is PAGE ORDER: a desktop reads
-    // like a page (lanes as rows, windows left to right) and finishing a page
+    // like a page (workspaces as rows, windows left to right) and finishing a page
     // steps onto the next desktop. The first press hops to the spatially next
     // (Shift: previous) window immediately; further presses move the highlight
     // only. The map stays up for as long as Mod is held - a windows overview
@@ -485,7 +485,7 @@ binds {
     // desktop/niri/hide-spare-lane/): neither the overview nor the bar draws a lane you
     // did not make. So this key is now the only deliberate way to reach one, and pressing
     // it is what brings the lane into view.
-    Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Lane [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
+    Mod+Ctrl+Alt+Shift+N repeat=false hotkey-overlay-title="New Workspace [Hyper+N]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "newLane"; }
 
     // Name the lane you are standing on, in place: its bar pill turns into a text field
     // with the caret in it and you type straight into the bar (Enter commits, Escape
@@ -494,7 +494,7 @@ binds {
     // the pointer path refuses - Hyper+N leaves you standing on it, and naming what that
     // key just gave you is the next keystroke. Hyper, beside Hyper+N, because both keys
     // act on lanes; the desktop pair is Mod+Alt+N / Mod+Alt+R one section down.
-    Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Lane [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
+    Mod+Ctrl+Alt+Shift+R repeat=false hotkey-overlay-title="Rename Workspace [Hyper+R]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "renameCurrentLane"; }
 
     // The opposite of Hyper+N: quit the lane you are standing on, the lane-level twin
     // of Mod+Alt+Q one section down. Same behavior as middle-clicking the lane's pill -
@@ -504,7 +504,7 @@ binds {
     // Unlike the pill, the chord asks first: one press shows a confirmation naming the
     // lane, the same chord again within its window closes, letting it lapse cancels
     // (the plugin owns the gate; middle-click stays direct).
-    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Lane, press twice [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
+    Mod+Ctrl+Alt+Shift+Q repeat=false hotkey-overlay-title="Quit Workspace, press twice [Hyper+Q]" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "closeCurrentLane"; }
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
