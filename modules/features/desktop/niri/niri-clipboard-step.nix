@@ -57,6 +57,18 @@
 # counts rather than a stack. Net exposure of a secret is 1.5s on the local screen and
 # nothing on disk.
 #
+# -r IS ONLY SAFE WHILE THE PREVIOUS CARD IS STILL ON SCREEN. Noctalia keeps the
+# server-side notification object alive after its popup expires, and a replaces-id update
+# of that dead object changes nothing visible: the daemon accepts it, returns the same id,
+# and renders no popup. Verified against the live daemon by watching for the
+# noctalia-notifications-* layer surface: a fresh send maps it, a replace of a live card
+# keeps it mapped, a replace of an expired card maps NOTHING. An unconditional -r
+# therefore made every toast after the first invisible at human pressing speed - only
+# presses within the 1.5s lifetime chained visibly. The fix is sender-side: a
+# millisecond stamp of the last toast, and -r only when that stamp is younger than the
+# card lifetime; otherwise the send is fresh. A stale id after a daemon restart costs at
+# most one invisible toast, and only if it lands inside that window.
+#
 # Images ride along: an entry cliphist previews as `[[ binary data ... png ... ]]` is copied
 # with an explicit image mime type, for the same reason shot-region-copy sets one - without
 # it wl-copy offers the bytes as text and no paste target treats them as an image.
@@ -96,6 +108,7 @@
           hashf="$dir/hash"
           stampf="$dir/stamp"
           notif="$dir/notif-id"
+          notifstamp="$dir/notif-ms"
 
           # How long a walk survives a clipboard write it did not make (see the header).
           # 0 restores the strict rule: only an untouched clipboard continues a walk.
@@ -120,16 +133,36 @@
               ;;
           esac
 
-          # One toast that rewrites itself: -r replaces the previous card, -p hands back
-          # the new id to replace next time. transient keeps it out of the notification
-          # history file; see the header. A notify-send failure must never break the walk.
+          # Numeric read with a default: every state file feeds arithmetic, and under
+          # set -e a half-written or missing file must degrade to the default, never
+          # kill the run before it can toast.
+          read_num() {
+            local v
+            v="$(cat -- "$1" 2>/dev/null || true)"
+            case "$v" in
+              "" | *[!0-9]*) printf '%s' "$2" ;;
+              *) printf '%s' "$v" ;;
+            esac
+          }
+
+          # One toast that rewrites itself while the previous card is still on screen:
+          # -r replaces it in place, -p hands back the id for next time. Replacing an
+          # EXPIRED card renders nothing at all (see the header), so -r is passed only
+          # when the last toast is younger than its 1500ms lifetime; any older and the
+          # send is fresh. transient keeps it out of the notification history file. A
+          # notify-send failure must never break the walk.
           toast() {
-            local prev id
+            local prev id now_ms last_ms
             prev=0
-            if [ -f "$notif" ]; then prev="$(<"$notif")"; fi
+            now_ms="$(date +%s%3N)"
+            last_ms="$(read_num "$notifstamp" 0)"
+            if [ $((now_ms - last_ms)) -lt 1400 ]; then
+              prev="$(read_num "$notif" 0)"
+            fi
             id="$(notify-send -a Clipboard -u low -t 1500 \
                     --hint=boolean:transient:true -p -r "$prev" -- "$1" "$2" 2>/dev/null)" || return 0
             printf '%s' "$id" > "$notif"
+            printf '%s' "$now_ms" > "$notifstamp"
           }
 
           # Hash of the clipboard AS READ BACK, never of the bytes on the way in: wl-paste
@@ -191,10 +224,12 @@
           saved=""
           if [ -f "$hashf" ]; then saved="$(<"$hashf")"; fi
 
-          # Seconds since the last step, and a number even when there has never been one.
+          # Seconds since the last step, and a number even when there has never been one
+          # (read_num: a corrupt stamp reads as 0, and 0 is treated as "no recent step").
           now="$(date +%s)"
+          last_step="$(read_num "$stampf" 0)"
           age=$((window + 1))
-          if [ -f "$stampf" ]; then age=$((now - $(<"$stampf"))); fi
+          if [ "$last_step" -gt 0 ]; then age=$((now - last_step)); fi
 
           # A walk continues on either signal: the clipboard is untouched since the last
           # step, or that step was recent enough that a write by something else (dictation
@@ -208,7 +243,7 @@
               { [ "$window" -gt 0 ] && [ "$age" -le "$window" ]; }
           }; then
             walking=1
-            index="$(<"$indexf")"
+            index="$(read_num "$indexf" 1)"
           fi
 
           # Every press is walk activity, including the ones that only toast (end of
