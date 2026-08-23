@@ -4,7 +4,7 @@ _Snapshot: 2026-08-22. Status: **the gate is CLOSED. 211 checks passed, 0 failed
 both B2 repositories, and the vault's deep verify ran for the first time.** The rule this
 subsystem has held since the first backup — a repository is not a backup until something has
 been restored out of it — is now satisfied for `hdd1` as well as `ssd1`, so Phase 3 is
-unblocked. Evidence in `outputs/2026-08-22/`; the harness that produced it in `tools/`. The
+unblocked. The harness is `disk-manager restore-test` and its artifacts live with it. The
 day also found four bugs, three of them in code written to prevent exactly the kind of
 silent failure they were causing._
 
@@ -115,10 +115,30 @@ The vault has **never been scrubbed**. `services.btrfs.autoScrub` is monthly and
 the mount, so the first run is 2026-09-01, and 1.3 TiB has sat with no checksum pass since
 it landed. `sudo disk-manager scrub` runs it now; it takes hours on a spinning disk.
 
-## The apparatus
+## The apparatus, and where it lives
 
-| | |
-|---|---|
-| `tools/restore-test.sh` | the harness. Structure, inventory, sampled sha256 restores, subtree diff, streamed dump, mount read, optional deep verify. Needs root. |
-| `tools/restic-glob-semantics.sh` | no root, no network, no credentials: builds a throwaway local repository and asserts what `--include` does with brackets, stars and question marks. Run it after a restic bump — if the semantics change, that should fail loudly here rather than quietly during a recovery. |
-| `outputs/2026-08-22/` | this run's evidence, stage by stage, with `SUMMARY.md` as the entry point. |
+**`disk-manager restore-test`.** Not a script in this directory. The first version of this
+was a one-off run by hand and then a pair of files under `tools/` here, and both were the
+wrong shape: a rule that has to be remembered is a rule that stops being applied, and a test
+log is neither system configuration nor a design record, which is all this repo holds.
+
+```
+disk-manager restore-test [--deep 50G] [--repo hdd1] [--budget N] [--keep N]
+disk-manager restore-tests          every run this machine has done, with its verdict
+```
+
+Artifacts go to `/var/lib/disk-manager/restore-test/<stamp>/`, pruned to the last `--keep`
+runs, with a `result.json` the collector reads so the application can say when the last test
+ran and whether it passed. Restored data goes to scratch and is deleted; the snapshot
+inventory, which is tens of megabytes and regenerable, never lands in a retained directory
+at all.
+
+The stages are in the file header at `modules/features/storage/disk-manager/restore-test.sh`.
+Stage 0 is the one worth knowing about here: before touching B2, it builds a throwaway local
+repository and re-proves that `restic restore --include` still needs the escaping
+`disk-manager restore` applies. That assumption cost 960 unrestorable files once; it is
+checked on every run now, for a second and no egress.
+
+**This document is the record; the run directory is the evidence.** The conclusion outlives
+the artifacts on purpose — a decision about whether a disk can be wiped belongs in prose that
+is read years later, and a log of which 45 files were sampled on one night does not.

@@ -26,6 +26,9 @@ restore (root; this is what replaced Backrest):
                                                 Dolphin, unmount on Ctrl+C
   disk-manager ls <repo> [snapshot]             list what is inside a snapshot
   disk-manager mountpath <repo>                 where a browse mount lands (no root)
+  disk-manager restore-test [--deep 50G] [--repo n] [--keep n]
+                                                prove a repo gives the data back (root)
+  disk-manager restore-tests [--json]           every restore test this machine has run
   disk-manager restore <repo> <snapshot|latest> <path> <target>
                                                 pull one path out without mounting
 
@@ -61,6 +64,8 @@ case "${1:-}" in
   ls) shift; cmd_ls "$@" ;;
   mountpath) shift; cmd_mountpath "$@" ;;
   restore) shift; cmd_restore "$@" ;;
+  restore-test) shift; cmd_restore_test "$@" ;;
+  restore-tests) shift; cmd_restore_tests "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   verify) shift; cmd_verify "$@" ;;
   scrub) shift; cmd_scrub "$@" ;;

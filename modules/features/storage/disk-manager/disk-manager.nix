@@ -136,7 +136,10 @@
         name = "disk-manager";
         runtimeInputs = [
           pkgs.jq
-          pkgs.coreutils # df, mktemp, chmod, seq
+          pkgs.coreutils # df, mktemp, chmod, seq, sha256sum, base64
+          pkgs.findutils # find, for the restore test's samples and its retention prune
+          pkgs.diffutils # diff -r, the subtree half of the restore test
+          pkgs.procps # pgrep, to refuse to unlock a repository restic is writing to
           pkgs.gnugrep
           pkgs.gnused
           pkgs.gawk # the scrub-status and df parsers
@@ -155,7 +158,10 @@
         # a user package so the CLI must not pin a second copy of it into the system
         # closure, and the degradation is honest - `browse` still mounts the snapshot and
         # prints the path, it just does not open a window.
-        text = builtins.readFile ./disk-manager.sh + builtins.readFile ./main.sh;
+        text =
+          builtins.readFile ./disk-manager.sh
+          + builtins.readFile ./restore-test.sh
+          + builtins.readFile ./main.sh;
       };
     in
     {

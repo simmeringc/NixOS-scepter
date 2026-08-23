@@ -696,8 +696,9 @@ cmd_collect() {
     --argjson disks "$disks" --argjson usage "$usage" \
     --argjson vault "$vault" --argjson repos "$repos" \
     --argjson keys "$keyfiles" --argjson scrubs "$(scrub_history)" \
+    --argjson restore_tests "$(restore_test_history)" \
     '{generated: now | floor, disks: $disks, usage: $usage, vault: $vault, repos: $repos,
-      keys: $keys, scrubs: $scrubs}' \
+      keys: $keys, scrubs: $scrubs, restore_tests: $restore_tests}' \
     > "$tmp" 2>/dev/null; then
     chmod 0644 "$tmp"
     mv "$tmp" "$HEALTH"

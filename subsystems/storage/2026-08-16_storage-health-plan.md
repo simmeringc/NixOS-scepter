@@ -84,12 +84,13 @@ Two deviations from the sketch further down, both deliberate:
 
 ### What is owed
 
-1. **A switch.** Nothing here has run. No timer has fired, `/run/disk-manager/` does not exist,
-   and the window has never been opened.
-2. **A restore through `browse`.** The standard in this subsystem is that it is not a restore
-   path until a restore has succeeded, and that has not happened through this tool. The
-   underlying mechanism is the same `restic mount` that has always been there, but the wrapper,
-   the `--allow-other` mount and the hand-off to Dolphin are all new and untested.
+1. ~~A switch.~~ **Done.** Switched 2026-08-22; the collector runs every fifteen minutes and
+   all four disks read correctly, which took a bug fix of its own to achieve.
+2. ~~A restore through `browse`.~~ **Done 2026-08-22**, and it is a capability now rather
+   than a one-off: `disk-manager restore-test` proves a repository end to end, including a
+   read back through the mount, and writes its result where the collector can find it. That
+   is the answer to the standard this subsystem holds — a rule enforced by remembering to
+   run a script is a rule that eventually stops being enforced.
 3. **Airlock's duplicated backup rows**, per the cost accepted above.
 4. **The bar capsule's position.** It ensures its own presence but is not yet in
    `noctalia-bar-order.nix`'s applications group, so it lands with the status widgets rather
@@ -281,7 +282,7 @@ The polkit question was settled here as promised, and the answer was no polkit.
 `disk-manager browse`: it mounts the repository read-only, opens it in Dolphin, and unmounts
 on Ctrl+C. Files have now been read back through that mount on both repositories, and 203
 sampled files restored and matched by sha256 against their live originals
-(`2026-08-22_restore-test.md`, evidence in `outputs/2026-08-22/`). The rule was not bent:
+(`2026-08-22_restore-test.md`). The rule was not bent:
 S2 was held open for five days precisely because nothing had been restored through it, and
 when the test finally ran it found that `disk-manager restore` could not restore 960 files
 at all. Holding the phase open is what caught that.
