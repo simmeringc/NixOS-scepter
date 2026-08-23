@@ -193,11 +193,11 @@
     in
     {
       config = lib.mkMerge [
-        # The size bind is NOT gated on the follow feature, only on the session. Resizing a
-        # player is one IPC call and needs no daemon, while config.kdl's Hyper+P is
-        # unconditional; gating the binary too would leave that bind spawning a name that
-        # does not exist the moment stickyWindows.enable goes false, and niri would only
-        # say so in its log.
+        # The size binds are NOT gated on the follow feature, only on the session. Resizing a
+        # player is one IPC call and needs no daemon, while config.kdl's Hyper+P (bigger) and
+        # Mod+Ctrl+Alt+P (smaller) are unconditional; gating the binary too would leave those
+        # binds spawning a name that does not exist the moment stickyWindows.enable goes
+        # false, and niri would only say so in its log.
         (lib.mkIf onNiri { home.packages = [ resize ]; })
 
         (lib.mkIf (onNiri && (cfg.enable or false)) {

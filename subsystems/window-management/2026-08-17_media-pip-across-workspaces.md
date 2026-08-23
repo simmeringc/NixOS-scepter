@@ -21,6 +21,13 @@ real loss is that Firefox's PiP was a **native Wayland** window while Chrome's c
 Xwayland with its own size hints, so the resize ladder is a request rather than a guarantee
 now; see the sizing section._
 
+_Amended again 2026-08-23, from three complaints after a day of using the Chrome player.
+All three are `config.kdl` and all three are live (the file is an out-of-store symlink, so
+niri hot-reloaded them; nothing here needs a rebuild). See "Driving the player you never
+focus" below: a shrink key, a play/pause key, and a border. The shape they share is the
+point — everything that acts on this window has to act on it **without focusing it**, and
+each of the three is that same constraint hitting a different surface._
+
 ## The browser question, settled: Firefox, and Chrome adds nothing
 
 > **Overtaken 2026-08-23.** Firefox is gone; this section is the reasoning as it stood, and
@@ -299,6 +306,59 @@ resumes the following. That deliberately avoids a stickiness flag of our own, wh
 need somewhere to live, an IPC to toggle, and a way to stay in sync with a session that can
 close the window underneath it. `followTiled = true` gives up the hatch and follows a
 matched window whatever layout it is in.
+
+## Driving the player you never focus
+
+_Added 2026-08-23, after a day on the Chrome player. Live in `config.kdl`._
+
+The design decided early that the player is never the focused window: the rule opens it
+`open-focused false` and the daemon moves it `focus: false`, so the keyboard stays in
+whatever you are actually doing. That is right, and it is also the source of all three
+complaints below. Every ordinary way of driving a window goes through focus, so each thing
+you want to do to the player needs its own focus-free path.
+
+**Shrink, `Mod+Ctrl+Alt+P`.** `sticky-windows-resize` always took `prev` as well as `next`
+— only `next` had a key, so the ladder could go up and wrap but never step down. Hyper
+without the Shift keeps the pair on one key rather than inventing a chord.
+
+**Play/pause, `XF86AudioPlay` → `noctalia-shell ipc call media playPause`.** Chrome's PiP
+pauses two ways, and this session had shut off both: the hover controls need the pointer on
+the window, and Space needs the window focused. So there was no way to pause the video from
+where you were sitting. The keyboard has the key — the NuPhy Air75 V3's Consumer Control
+node reports `KEY_PLAYPAUSE` — and nothing was bound to it, so it fell through to the
+focused window, and Chrome does not take media keys on Wayland. Nothing caught it anywhere.
+
+Noctalia's `media` target rather than adding `playerctl`: the shell is already the MPRIS
+client here (`desktop/niri/noctalia-media-sessions/`), and `MediaService.findActivePlayer()`
+prioritises whatever is actually playing, so the key needs no player picked in advance. Note
+the verb: `media toggle` opens the panel, `media playPause` is the action. Chrome does
+publish MPRIS for this — measured, `org.mpris.MediaPlayer2.chromium.instance*` with
+`CanPause true`.
+
+**The border, and why it is not a cursor.** The complaint was that dragging the player's
+edge resizes it but nothing tells you when you are on the edge. A hover cursor cannot come
+from our side, and the reason is which end owns the gesture. niri has exactly two resize
+entry points, read out of 26.04's source:
+
+| Gesture | Owner | Zone | Cursor |
+|---|---|---|---|
+| `Mod`+right-drag | niri (`input/mod.rs`) | the outer **third** of the window | set only once the grab starts, `edges.cursor_icon()` |
+| edge drag, no modifier | **Chrome** (`_NET_WM_MOVERESIZE` → `handlers/xdg_shell.rs` `resize_request`) | Chrome's own inset | Chrome's to set |
+
+The no-modifier edge drag is the one in use, so the compositor never sees the hover at all
+and there is no niri setting that could paint a cursor for it. niri does not do a hover
+cursor for *any* window.
+
+What is ours is where the window visibly ends. Borders are off globally (the `layout` block
+declares a focus ring and nothing else), so the player was an unframed rectangle of video
+with no visible boundary against a bright frame or a bright wallpaper — you cannot aim at a
+drag zone you cannot see. The rule now carries `border { on; width 4;
+inactive-color "#7fc8ff" }`, the focus ring's own blue so no new colour enters the system,
+and `inactive-color` because the active one would never be the one on screen. Aim just
+inside it: the border is niri's paint, not part of Chrome's surface.
+
+`XF86AudioNext` / `XF86AudioPrev` stay unbound. The keyboard sends them; skipping a track
+was not asked for.
 
 ## What it collides with on this machine
 
