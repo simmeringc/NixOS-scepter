@@ -335,3 +335,21 @@ than under their own message. Content verified live either way. A ceiling
 raise (nine desktops to ten, Mod+0) was in flight in the same file at close
 and belongs to that other session's record.
 \n
+
+## Ceiling follow-through
+
+The ten-desktop / ten-workspace ceilings (the parallel session's work; digit
+rows end at Mod+0 and Mod+Alt+0) audited from the manager's side. Every mint
+door already refused; two classes were still wrong:
+
+- **`moveLane` had no target ceiling** — a move does not mint, but an eleventh
+  workspace on one desktop still breaks the digit row's promise at switch-in.
+  It now counts the target's lanes across every output, excluding the moving
+  lane, and refuses at ten. Proven live against a ten-lane fixture; the
+  fixture cleaned up untouched.
+- **The window still advertised elevenths after the fact.** Now the refusal
+  comes before the gesture: the + New desktop row dims at ten and explains on
+  click, the new-workspace zone dims at ten lanes, Move to lists full desktops
+  as "full" and disabled, in-app digits gained 0 for the tenth page, and the
+  desktop explanation states the rule.
+
