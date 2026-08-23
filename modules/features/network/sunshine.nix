@@ -102,6 +102,32 @@
           ];
         };
 
+        # Classify Sunshine's injected pointer as a trackball so niri can give the stream its
+        # own scroll direction. It is not a trackball; this is the only way to reach it.
+        #
+        # niri has no per-device input config (the nodes valid under `input` are
+        # keyboard/touchpad/mouse/trackball/trackpoint/tablet/touch plus globals), so
+        # natural-scroll written under `mouse` would also flip the MX Master and the Terra
+        # Pro on the desk, which are correct as they are. What niri DOES do is pick the block
+        # by udev classification -- ID_INPUT_TRACKBALL and ID_INPUT_POINTINGSTICK are both
+        # read out of the device's properties. Retagging here hands the stream the otherwise
+        # unused `trackball` block in desktop/niri/config.kdl, where the direction is set.
+        #
+        # Sunshine names its uinput devices "<kind> passthrough". The match is EXACT so it
+        # takes only the relative pointer: "Mouse passthrough (absolute)" is a second device
+        # and carries no wheel. ID_INPUT_MOUSE is cleared in the same rule because a device
+        # holding both tags is ambiguous, and which one wins is niri's business, not ours.
+        #
+        # extraRules lands in 99-local.rules, which sorts after the 60-input-id.rules builtin
+        # that sets ID_INPUT_MOUSE in the first place. Ordering earlier would be overwritten.
+        #
+        # The tag also moves libinput's pointer-acceleration defaults for this device off the
+        # mouse ones. If the streamed pointer ever feels wrong, correct it in the same
+        # `trackball` block rather than by removing this rule.
+        services.udev.extraRules = ''
+          ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{name}=="Mouse passthrough", ENV{ID_INPUT_TRACKBALL}="1", ENV{ID_INPUT_MOUSE}=""
+        '';
+
         # The upstream module enables avahi with mkDefault for mDNS discovery. Turned off:
         # over the tailnet the host is added by its 100.x address, and enabling it opens UDP
         # 5353 to the LAN, runs a responder daemon, and pulls in cups-browsed beside the

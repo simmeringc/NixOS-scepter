@@ -35,6 +35,29 @@ input {
         repeat-delay 200
         repeat-rate 50
     }
+
+    // Natural (macOS-direction) scrolling for the Sunshine stream ONLY. The desk mice keep
+    // the traditional direction, which is what they are set to and what they should feel
+    // like; this block never reaches them.
+    //
+    // The device this governs is not a trackball. niri has no per-device input config -- the
+    // only nodes valid under `input` are keyboard/touchpad/mouse/trackball/trackpoint/
+    // tablet/touch plus a few globals, so a setting written under `mouse` hits every mouse
+    // on the machine, the two on the desk included. niri picks WHICH of those blocks to
+    // apply from the device's udev classification, so network/sunshine.nix retags Sunshine's
+    // injected pointer as a trackball and this block becomes its private one. Nothing else
+    // on this machine is a trackball, so the section is free to be borrowed.
+    //
+    // The stream needs its own direction because Moonlight normalises the client's scroll
+    // deltas to the traditional sign before sending, and Sunshine passes them through
+    // unchanged (its only scroll setting is high_resolution_scrolling -- there is no invert).
+    // The host is therefore the only place the direction can be decided.
+    //
+    // Deleting the udev rule without deleting this block is harmless but dead. Deleting this
+    // block without the rule leaves a pointer classified as a trackball for no reason.
+    trackball {
+        natural-scroll
+    }
 }
 
 // Mode/scale are auto-detected (the LG runs 3840x2160@60 at 1.5). The position is pinned:
