@@ -1,11 +1,14 @@
 # The boot menu
 
-**Status: kernel-console design revised 2026-08-22 (§10) — the TER16x32 island is gone,
-replaced by booting the primary at the 1024x768 console floor; switched (generation 467),
-reboot pending. The menu half held at the 2026-08-21 boot (right-sized generation list,
+**Status: the island is gone and confirmed by capture (§11) — one full-screen console in
+both boot phases, tuigreet centered. What is left is glyph size, now a font problem and
+not a resolution one: `console.font = "ter-u12n"` is built and committed, reboot pending.
+The menu half held at the 2026-08-21 boot (right-sized generation list,
 operator-confirmed), but the `r` survey in §7 has still not run, so this board's mode
 list stays unknown.** Three earlier attempts at this problem were wrong in instructive
 ways (§8); the island design §6 describes is the fourth, kept as the mechanism record.
+Note when reading §3 and §6: their 800x600 handover framebuffer belongs to the old mode-2
+boots, and mode 1 now hands over 1280x1024 (§11).
 
 The boot menu is the emergency path. It is what you reach when the machine will not come
 up any other way, and until 2026-08-17 it was unusable in exactly the situation it exists
@@ -362,3 +365,45 @@ revision, generation 469) captures the geometry lines and live sysfs/tty state t
 mode not supported" rejection — can be read from the capture whenever. Its first run
 recorded the pre-reboot baseline: the island's `tty1: 24 64` under the old command
 line, and "(no matching lines)" from the journal, the retention gap it exists to close.
+
+## 11. 2026-08-23: the island is gone, and the font becomes the dial
+
+§10's revision was reached and confirmed by capture. `/var/lib/boot-console/2026-08-23_console-212704.log`,
+the first boot under `video=DP-3:1024x768@60`:
+
+| Measurement | Value |
+| --- | --- |
+| simpledrm phase | `Console: switching to colour frame buffer device 160x64` — 1280x1024 at 8x16 |
+| nvidia-drm phase | `Console: switching to colour frame buffer device 128x48` — 1024x768 at 8x16 |
+| VT1 grid | `tty1: 48 128` |
+| DP-1 top mode | 1024x768, still |
+
+Two things §10 predicted differently. The menu's handover framebuffer is **1280x1024, not
+800x600**: `consoleMode = "1"` gives a *larger* graphics mode than the mode-2 boots §3
+measured, so §6's "100x37 for seven seconds" is now 160x64. And the island is genuinely
+gone — one full-screen console in both phases, tuigreet centered on the panel — which was
+the whole point of the revision.
+
+**The remaining fault is size, and it is a font problem now.** The operator read both
+phases as "a bit large" against the boot menu, and the two phases do not match each other:
+128x48 is visibly chunkier than the 160x64 that precedes it, so the text *grows* at the
+nvidia handoff. Resolution cannot answer it — §10 established the 1024x768 floor is
+hardware (no sink on DP-1, and nvidia-drm refuses every non-EDID mode) — so the only dial
+left is the glyph.
+
+`console.font = "ter-u12n"` with `console.earlySetup = true` (`base/boot.nix`). Terminus
+6x12 takes the phases to 213x85 and 170x64: the nvidia phase lands on the density the
+simpledrm phase already had, so the two stop disagreeing, and both come down about a
+quarter. `earlySetup` puts setfont in the initrd — verified in the built closure, the
+initrd carries `/etc/kbd/consolefonts/ter-u12n.psf.gz` and `FONT=ter-u12n` in its own
+`/etc/vconsole.conf` — so the scrolling text is covered and not just tuigreet. This is a
+userspace `setfont`, not `fbcon=font:`; the cmdline stays free of font parameters, and the
+kernel's own first lines (before the initrd) keep the built-in 8x16.
+
+The 'u' variants, not 'v': tuigreet's box and systemd's status glyphs need the wider
+coverage. Nudging is one word — `ter-u14n` (8x14) is a milder cut, `ter-u16n` (8x16) is
+the old default.
+
+**Expected at the reboot:** both phases smaller and matched in density, tuigreet still
+centered full-screen, no island. Built and verified as far as a build can go; judge it at
+the boot.
