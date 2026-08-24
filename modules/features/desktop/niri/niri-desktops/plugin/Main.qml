@@ -1347,6 +1347,16 @@ Item {
   property var recoveryGroups: []
   readonly property int offlineGraceMs: 60000
 
+  // The pass that decides a retirement, armed when the offline clock starts (see the
+  // note where it is set). A second past the grace, so the pass it wakes reads a clock
+  // that has definitely expired rather than racing the boundary by a millisecond.
+  Timer {
+    id: offlineWakeTimer
+    interval: root.offlineGraceMs + 1000
+    repeat: false
+    onTriggered: root.reconcileSoon()
+  }
+
   // Next free recovery generation for a display key: live retired names and existing
   // recovery records both hold their generation, so a fresh settings file can never
   // mint a duplicate.
@@ -1673,6 +1683,13 @@ Item {
           delete offlineMissed[ck];
         } else if (offlineSinceMs[ck] === undefined) {
           offlineSinceMs[ck] = Date.now();
+          // Retirement is decided inside a reconcile pass, and nothing schedules one:
+          // parking the stream plug moves no lane, so no workspace event fires, and the
+          // 10s poll only refreshes an unchanged model, which emits nothing. Left alone,
+          // a display could go offline in front of an idle desktop and never retire at
+          // all — the pass that would have retired it only arrived when the user next
+          // touched something. This is that pass, armed the moment the clock starts.
+          offlineWakeTimer.restart();
         }
       }
     }
@@ -1850,6 +1867,13 @@ Item {
               continue;
             if (!offlineMissed[rk2]) {
               offlineMissed[rk2] = true;
+              // The second strike needs a second pass, and on an idle desktop nothing
+              // else would bring one — the same starvation the offline clock's wake
+              // timer fixes, one step further along. Exactly one extra pass follows:
+              // this branch cannot re-arm, because the strike it just set is what the
+              // next pass tests. The strikes are meant to be consecutive, not a minute
+              // apart, so this is the debounce and not another grace window.
+              reconcileSoon();
               continue;
             }
             if (setWindowCount(m, rk2) === 0)
@@ -2488,13 +2512,58 @@ Item {
       const recModel = cfg().recovery || ({});
       var rGroups = [];
       var recDirty = false;
-      for (var rmk in recModel) {
-        if (!Object.prototype.hasOwnProperty.call(recModel, rmk))
+      // Two kinds of group, one shape and one look. RETIRED records
+      // (recovery.<key~gen>) are the settled ones: lanes renamed into ~gen and parked,
+      // the record is the structure. PENDING ones are a LIVE display record
+      // (displays.<key>) whose display is not in managedKeys right now — the set is
+      // still whole, its lanes still carry their live names, and the display can come
+      // back inside the grace and simply reattach.
+      //
+      // Pending groups exist because the gap between the two was a hole you could lose
+      // work in: parking the stream plug drops its set out of every surface INSTANTLY
+      // (managedKeys is computed from streamParked), while retirement waits out a 60s
+      // grace AND a second offline pass, so in between the workspace was nowhere at
+      // all — no row, no entry, nothing to click or drag. Reported live as "when I
+      // closed Moonlight all the way that lane disappears completely". Listing the set
+      // from its first offline pass keeps it in reach the whole time, and the entry
+      // does not change under the user when the retirement behind it lands.
+      //
+      // The key tells them apart everywhere, no flag needed at the boundary: a retired
+      // key always carries "~gen", a pending key is the bare connector. liftWorkspace
+      // reads the same distinction.
+      var recSources = [];
+      for (var rmk0 in recModel) {
+        if (!Object.prototype.hasOwnProperty.call(recModel, rmk0))
           continue;
-        const rrec = recModel[rmk];
-        const rTilde = rmk.indexOf("~");
-        const rFrom = rTilde !== -1 ? rmk.slice(0, rTilde) : rmk;
-        const rGen = rTilde !== -1 ? rmk.slice(rTilde + 1) : null;
+        const rTilde0 = rmk0.indexOf("~");
+        recSources.push({
+                          "key": rmk0,
+                          "from": rTilde0 !== -1 ? rmk0.slice(0, rTilde0) : rmk0,
+                          "gen": rTilde0 !== -1 ? rmk0.slice(rTilde0 + 1) : null,
+                          "rec": recModel[rmk0],
+                          "pending": false
+                        });
+      }
+      const dispSrc = cfg().displays || ({});
+      for (var dmk0 in dispSrc) {
+        if (!Object.prototype.hasOwnProperty.call(dispSrc, dmk0))
+          continue;
+        if (m.managedKeys.indexOf(dmk0) !== -1)
+          continue;
+        recSources.push({
+                          "key": dmk0,
+                          "from": dmk0,
+                          "gen": null,
+                          "rec": dispSrc[dmk0],
+                          "pending": true
+                        });
+      }
+      for (var rsn = 0; rsn < recSources.length; rsn++) {
+        const rsrc = recSources[rsn];
+        const rmk = rsrc.key;
+        const rrec = rsrc.rec;
+        const rFrom = rsrc.from;
+        const rGen = rsrc.gen;
         const rFm = rrec.foreignMembers || ({});
         var byLabel = ({});
         var totalWins = 0;
@@ -2528,7 +2597,13 @@ Item {
                                "urgent": rw3.isUrgent
                              });
         }
-        if (totalWins === 0) {
+        if (rsrc.pending) {
+          // A live set holding no windows is ordinary, not an empty husk, so the
+          // two-pass prune below must not touch it. Retirement will not take it either
+          // — a zero-window set never retires, it waits parked and reattaches when its
+          // display comes back, which is what makes a stream blip seamless.
+          delete recoveryMissed[rmk];
+        } else if (totalWins === 0) {
           if (recoveryMissed[rmk]) {
             // Second quiet pass: retire the record. Its leftover empty lanes go
             // through the ordinary retired-lane cull below.
@@ -2562,12 +2637,19 @@ Item {
                              "lanes": rLanes
                            });
         }
-        var rPresent = Object.prototype.hasOwnProperty.call(m.outputsPresent, rFrom);
-        if (!rPresent) {
-          for (var rp = 0; rp < m.managedKeys.length; rp++) {
-            const rOut2 = m.managedKeys[rp] === "" ? m.realName : m.managedKeys[rp];
-            if (rOut2 !== null && monitorTitle(rOut2) === rrec.device)
-              rPresent = true;
+        // A PENDING group is offline by construction — if its display were back it
+        // would be in managedKeys and there would be no group. Never asked of the
+        // connector, deliberately: the stream plug's connector stays "present" while
+        // parked, so asking would offer a restore-all that means nothing.
+        var rPresent = false;
+        if (!rsrc.pending) {
+          rPresent = Object.prototype.hasOwnProperty.call(m.outputsPresent, rFrom);
+          if (!rPresent) {
+            for (var rp = 0; rp < m.managedKeys.length; rp++) {
+              const rOut2 = m.managedKeys[rp] === "" ? m.realName : m.managedKeys[rp];
+              if (rOut2 !== null && monitorTitle(rOut2) === rrec.device)
+                rPresent = true;
+            }
           }
         }
         rGroups.push({
@@ -2576,6 +2658,7 @@ Item {
                        "device": rrec.device || rFrom,
                        "at": rrec.at || "",
                        "present": rPresent,
+                       "pending": rsrc.pending,
                        "winCount": totalWins,
                        "workspaces": rWorkspaces
                      });
@@ -5572,8 +5655,16 @@ Item {
     if (pendingClose !== "" || pendingCloseLaneId !== -1)
       return "refused: a close is pending";
     const recAll = cfg().recovery || ({});
-    if (!Object.prototype.hasOwnProperty.call(recAll, recKeyStr))
+    if (!Object.prototype.hasOwnProperty.call(recAll, recKeyStr)) {
+      // The recovery area lists PENDING groups too — a display that is merely offline,
+      // whose set is still live and whole. Restore-all does not speak that shape (it
+      // moves a retired RECORD), so name the state instead of claiming the key does not
+      // exist, and point at the door that is open.
+      const dispAll = cfg().displays || ({});
+      if (Object.prototype.hasOwnProperty.call(dispAll, recKeyStr))
+        return "refused: " + monitorTitle(recKeyStr) + " is offline but not retired yet — bring its workspaces over one at a time, or reconnect it";
       return "refused: nothing in recovery under " + recKeyStr;
+    }
     const rec = recAll[recKeyStr];
     const tKey = normalizeSetKey(targetOutputStr);
     const ds = deskSet(tKey);
@@ -5694,16 +5785,35 @@ Item {
     return "ok";
   }
 
-  // Lift ONE retired workspace into a live set as a new workspace at the end of its
-  // strip — the recovery area's per-entry restore and drag-onto-a-row. Plugin lanes
-  // rename into the minted label; foreign lanes keep their names and re-member.
+  // Lift ONE workspace out of an absent display and into a live set, as a new workspace
+  // at the end of that set's strip — the recovery area's per-entry restore and its
+  // drag-onto-a-row. Plugin lanes rename into the minted label; foreign lanes keep their
+  // names and re-member.
+  //
+  // Two sources, one path, told apart by the key exactly as the recovery-area model
+  // tells them apart: a key carrying "~gen" is a RETIRED record under settings.recovery,
+  // a bare connector is the still-live record of a display that is merely offline
+  // (settings.displays), whose lanes still wear their live names. The second case is
+  // what makes an unplugged display's workspaces reachable during the grace window
+  // instead of only after retirement lands.
+  //
+  // It lands at the END of the target strip, never at the drop point: inserting at a
+  // position means renumbering the workspaces above it, and the strip's own grip drag
+  // already does that as a second gesture on proven code. One batch, no chaining — a
+  // reorder verb called straight after this one would read a model that still trails
+  // this batch by an event round trip.
   function recoverWorkspace(recKeyStr, labelStr, targetDisplayStr) {
     const gate = verbGate();
     if (gate !== "")
       return gate;
     if (pendingClose !== "" || pendingCloseLaneId !== -1)
       return "refused: a close is pending";
-    const recAll = cfg().recovery || ({});
+    const rTilde = recKeyStr.indexOf("~");
+    const rFrom = rTilde !== -1 ? recKeyStr.slice(0, rTilde) : recKeyStr;
+    const rGen = rTilde !== -1 ? recKeyStr.slice(rTilde + 1) : null;
+    const rPendingSrc = rGen === null;
+    const srcMapKey = rPendingSrc ? "displays" : "recovery";
+    const recAll = cfg()[srcMapKey] || ({});
     if (!Object.prototype.hasOwnProperty.call(recAll, recKeyStr))
       return "refused: nothing in recovery under " + recKeyStr;
     const rec = recAll[recKeyStr];
@@ -5714,9 +5824,13 @@ Item {
     const m = readModel();
     if (!m.parkExists)
       return "refused: no parking output (soft mode)";
-    const rTilde = recKeyStr.indexOf("~");
-    const rFrom = rTilde !== -1 ? recKeyStr.slice(0, rTilde) : recKeyStr;
-    const rGen = rTilde !== -1 ? recKeyStr.slice(rTilde + 1) : null;
+    // A live record is only up for grabs while its display is away. Once it is back the
+    // set owns a row of its own, and taking a workspace off a display you can see is a
+    // different gesture with a different answer (lane drags, or the strip's own).
+    if (rPendingSrc && m.managedKeys.indexOf(rFrom) !== -1)
+      return "refused: " + monitorTitle(rFrom) + " is connected — drag its lanes instead";
+    if (rPendingSrc && rFrom === tKey)
+      return "refused: that is the display it is already on — name another one";
     const labels = ds.labels(m);
     var maxL = 0;
     const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, tKey))).concat(ds.get("dynamicDesktops") || []);
@@ -5745,6 +5859,13 @@ Item {
         newNames.push(nn);
         if (w.output !== parkOutput)
           cmds.push(["move-workspace-to-monitor", "--reference", nn, parkOutput]);
+      } else if (d !== null && d.key === rFrom && d.gen === rGen && d.k === null && d.label === String(labelStr)) {
+        // The workspace's ANCHOR, which only a pending source still has (retirement
+        // unsets anchors on its way past — the record is the structure). It has to go
+        // with the workspace it marks: a desk-named lane left behind after its record
+        // is gone outlives the removal and resurrects the workspace as a phantom
+        // through inferredLabels, on a display that is not even here.
+        cmds.push(["unset-workspace-name", w.name]);
       } else if (d === null && Object.prototype.hasOwnProperty.call(rFm, w.name) && String(rFm[w.name]) === String(labelStr)) {
         fmAdopt.push(w.name);
         newNames.push(w.name);
@@ -5797,8 +5918,13 @@ Item {
     }
     if (sc7D)
       persist("scaffold", sc7);
-    // Trim the entry out of the record; an emptied record goes entirely.
-    var recTrim = cfg().recovery || ({});
+    // Trim the entry out of the source record; an emptied record goes ENTIRELY, and that
+    // deletion is the whole "reconnect and it starts fresh" behaviour: bootstrap seeds a
+    // display that has no record, so a plug that comes back after its last workspace was
+    // dragged away mints a clean set instead of resurrecting an empty husk. The offline
+    // clocks go with it or the next pass would keep counting against a record that is no
+    // longer there.
+    var recTrim = cfg()[srcMapKey] || ({});
     if (Object.prototype.hasOwnProperty.call(recTrim, recKeyStr)) {
       var tr = recTrim[recKeyStr];
       tr.dynamicDesktops = (tr.dynamicDesktops || []).filter(l => String(l) !== String(labelStr));
@@ -5814,9 +5940,18 @@ Item {
             delete tr.foreignMembers[fk2];
         }
       }
-      if (tr.dynamicDesktops.length === 0)
+      // A live record also carries the set's active workspace; it cannot keep naming one
+      // that has just moved to another display.
+      if (rPendingSrc && String(tr.activeDesktop || "") === String(labelStr))
+        tr.activeDesktop = String(tr.dynamicDesktops[0] || "");
+      if (tr.dynamicDesktops.length === 0) {
         delete recTrim[recKeyStr];
-      persist("recovery", recTrim);
+        if (rPendingSrc) {
+          delete offlineSinceMs[recKeyStr];
+          delete offlineMissed[recKeyStr];
+        }
+      }
+      persist(srcMapKey, recTrim);
     }
     cullHoldoff = true;
     return "ok";
@@ -6872,13 +7007,16 @@ Item {
           }
         }
 
-        // The recovery area: retired sets of offline displays, one group per device,
-        // each workspace a NAMED pill (the whole point — you recover "3 - Trading",
-        // not "4 lanes"). Click an entry while its device is back to lift it onto
-        // that display; drag it onto any row's pill to merge its lanes there, or
-        // onto a row's + for a new workspace in that set. The group header offers
-        // restore-all once the device is back. Grows downward beneath the rows and
-        // wraps instead of widening past them.
+        // The recovery area: the workspaces of every display that is not here, one group
+        // per device, each workspace a NAMED pill (the whole point — you recover
+        // "3 - Trading", not "4 lanes"). A group appears the moment its display goes
+        // offline and stays until something is done with it, whether or not the
+        // retirement behind it has landed yet (see the pending/retired note on the
+        // model). Click an entry while its device is back to lift it home; drag it onto
+        // any row to bring that whole workspace to that display, where it lands as the
+        // next workspace in the row and the row's own grip drag takes it from there. The
+        // group header offers restore-all once the device is back. Grows downward
+        // beneath the rows and wraps instead of widening past them.
         Repeater {
           model: root.recoveryGroups
 
@@ -6894,7 +7032,12 @@ Item {
 
               NText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: recGroup.modelData.device + (recGroup.modelData.present ? " — reconnected" : "")
+                // Say the state out loud rather than leaving a bare device name to mean
+                // it. A group is here at all because its display went away, and the one
+                // thing you need to know before reaching for it is whether the display
+                // is back (click restores it home) or still gone (drag it somewhere
+                // that is not).
+                text: recGroup.modelData.device + (recGroup.modelData.present ? " — reconnected" : " — offline")
                 color: Color.mOnSurfaceVariant
               }
 
@@ -6990,7 +7133,16 @@ Item {
                       }
                       if (recMouse.dragging) {
                         const slot = stripWindow.dropSlotAt(recMouse, mouse.x, mouse.y);
-                        stripWindow.dragTarget = slot !== null ? slot.slot : -1;
+                        // A whole workspace comes over WHOLE and lands as the next one
+                        // in whichever row you let go over — so every drop on a row aims
+                        // at that row's +, wherever in the row the pointer actually is.
+                        // Lighting the pill under the pointer would promise a merge into
+                        // it, which is what this gesture used to mean and no longer does:
+                        // the entry carries a workspace with a name, an index and its own
+                        // lanes, and pouring those lanes into someone else's workspace
+                        // threw all three away. Once it has landed, the strip's own grip
+                        // drag moves it to whatever index you want.
+                        stripWindow.dragTarget = slot !== null ? -3 : -1;
                         stripWindow.dragTargetKey = slot !== null ? slot.key : "";
                       }
                     }
@@ -7005,16 +7157,10 @@ Item {
                       stripWindow.dragTargetKey = "";
                       recMouse.dragging = false;
                       recMouse.dragConsumed = true;
-                      const toRow = root.rowOf(toKey);
                       if (to === -3) {
                         const verdictW = root.recoverWorkspace(recGroup.modelData.recKey, recPill.modelData.label, toKey === "" ? "primary" : toKey);
                         if (verdictW !== "ok")
                           ToastService.showNotice("Recover did not land", verdictW + " — try again.");
-                      } else if (toRow !== null && to >= 0 && to < toRow.pills.length) {
-                        const refs = recPill.modelData.lanes.map(l => l.name);
-                        const verdictM = root.recoverLanes(refs, root.qualLabel(toRow.pills[to].label, toKey));
-                        if (verdictM !== "ok")
-                          ToastService.showNotice("Recover did not land", verdictM + " — try again.");
                       }
                     }
 

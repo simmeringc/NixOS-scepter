@@ -104,6 +104,13 @@ or monitor binds, and every chord then acts there.
 - Cross-display workspace MOVES (a whole workspace to another display outside
   recovery) are deliberately not a strip gesture; lane moves and the recovery
   verbs cover the intent.
+- Dropping a recovery entry on a row's PILL used to merge its lanes into that
+  workspace (`recoverLanes`), which threw away the entry's name, index and shape
+  and left the record untrimmed. Amended 2026-08-23 evening: every drop on a row
+  now lifts the whole workspace through `recoverWorkspace`, landing it at the END
+  of that row — the row's own grip drag is the second gesture that puts it at an
+  index, so no renumbering happens inside the lift and the batch stays single.
+  The merge path survives only where it belongs, on the `lost:` shelf.
 - The overview lane-label overlay stays primary-gated (the niri-overview-math
   transcription is deliberately untouched).
 - wslayout.sh now carries the primary connector literally ("DP-3" in `sets[0]`)
@@ -111,6 +118,33 @@ or monitor binds, and every chord then acts there.
   `my.desktop.niri.parkingOutput` description keeps.
 - The `offlineSinceMs` clock is in-memory: a shell restart restarts the grace
   window, which only ever delays a retirement.
+- Amended 2026-08-23 evening, the hole between offline and retired. A display
+  leaving `managedKeys` dropped its set from every surface INSTANTLY while
+  retirement waited out the 60s grace and a second offline pass, so in between
+  the workspace was nowhere — no row, no recovery entry, nothing to click or
+  drag. Reported from a real Moonlight quit: "that lane disappears completely".
+  Two fixes, both in the plugin. The recovery area now lists PENDING groups —
+  a live `displays.<key>` record whose display is absent — beside the retired
+  ones, same shape, same drag, so the set is reachable from the first offline
+  pass and the entry does not change when the retirement behind it lands. And
+  nothing used to SCHEDULE the deciding pass (parking the plug moves no lane, so
+  no workspace event fires, and the 10s poll emits nothing on an unchanged
+  model), so a display could go offline in front of an idle desktop and never
+  retire at all: an `offlineWakeTimer` now fires at grace+1s, and the first
+  strike schedules the second pass itself.
+- Lifting a pending workspace also unsets its ANCHOR, which only a pending source
+  still has (retirement unsets anchors as it goes). A desk-named lane left behind
+  after its record is gone resurrects the workspace as a phantom through
+  `inferredLabels`, on a display that is not even connected.
+- An emptied source record is DELETED, pending or retired, and that deletion is
+  what makes "reconnect and it starts fresh" true: bootstrap seeds a display with
+  no record, so a plug returning after its last workspace was dragged away mints
+  a clean set instead of resurrecting an empty husk.
+- `wslayout show`'s recovery section is built by its own jq from
+  `settings.recovery`, so it lists RETIRED records only; `wslayout recover list`
+  reads `recoveryState` from the plugin and sees pending groups too. The manager's
+  sidebar has always listed offline sets (the CLI model builds `sets[]` from the
+  records, not from `managedKeys`) but does not yet mark them offline.
 
 ## Verification
 
