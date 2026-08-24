@@ -109,6 +109,14 @@
             Restart = "on-failure";
             RestartSec = 5;
 
+            # Exit 1 is the daemon refusing to start on purpose: either the bus name is
+            # already owned or the policy denies owning it. Neither improves by trying
+            # again, and retrying does active harm -- it spins at RestartSec forever, and
+            # it races any instance started by hand to debug thresholds, taking the name
+            # back the moment that one exits. Found the hard way at a restart counter of
+            # 20, having quietly stolen the name from a manual run mid-test.
+            RestartPreventExitStatus = 1;
+
             # Hardening. It reads two files in /proc and talks to one socket, so it can
             # give up nearly everything. ProcSubset is deliberately NOT set to pid, which
             # would hide /proc/meminfo, and MemoryDenyWriteExecute is deliberately absent
