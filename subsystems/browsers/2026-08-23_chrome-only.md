@@ -1,10 +1,35 @@
 # 2026-08-23_chrome-only.md: one browser, and which layer decides that
 
-_Snapshot: 2026-08-23. Status: **CODE LANDED, NOT YET SWITCHED.** The live default-browser
-change is applied and verified; the module removal and the MIME pin are committed and
-evaluate, but no `nixos-rebuild switch` has run, so the deleted package is still in the
-running profile. Subject: `browsers/chrome.nix`, `desktop/mime.nix`,
-`desktop/niri/config.kdl`._
+_Snapshot: 2026-08-23. Status: **THE ONE-BROWSER DECISION WAS REVERSED THE SAME DAY. The
+rest of this file stands.** Firefox is still gone and everything recorded here about its
+removal is still accurate, but the argument in *Why one browser* no longer holds: Brave is
+being added alongside Chrome. See *Reversed, same day*. Subject: `browsers/chrome.nix`,
+`desktop/mime.nix`, `desktop/niri/config.kdl`._
+
+## Reversed, same day
+
+The conclusion below — that this machine should run exactly one browser — lasted a matter
+of hours. On the evening of 2026-08-23 Brave was taken up as a second browser, deliberately,
+with the daily cost described in *Why one browser* accepted rather than disputed.
+
+What that does and does not invalidate:
+
+- **Dead:** the *Why one browser* argument, and only that.
+- **Live, and now more so:** *The three layers that answer "what is the default browser"*.
+  With one browser the question barely arises; with two it is the mechanism that decides
+  which of them opens a link, and it records the trap that editing `mime.nix` does not
+  change the default on an account whose user file already names one.
+- **Live:** everything about where Firefox's data lived, what its removal touched, and the
+  policies that removal dropped on the floor. Those are a record of what happened and three
+  of them are still open items.
+
+Adding Brave does not reopen the WebHID question. Brave is Chromium — 1.93.129 is
+Chromium 151.0.7922.71 against Chrome's 151.0.7922.75 — so it implements WebHID too, and
+the argument that picked Chrome over Firefox does not distinguish the two.
+
+Chrome's memory behaviour, which is the reason Brave is being tried at all, is recorded in
+`2026-08-23_chrome-memory-management.md`. Its findings apply to Brave unchanged, for the
+same reason: same engine build.
 
 ## Why one browser
 
@@ -143,10 +168,12 @@ always needed. The measurement is kept in `sticky-windows.py` as provenance.
 
 ## Open
 
-- **Not switched.** Everything above is committed and evaluates; the running system still
-  has the old profile until a `nixos-rebuild switch`. Until then `Mod+Shift+Return` opens
-  the removed browser and the `/etc/xdg` pin is not in place. The live default (layer one)
-  is already Chrome, which is why nothing is visibly broken meanwhile.
+- ~~**Not switched.**~~ Closed the same day: the system has been switched several times
+  since, so the MIME pin is in place and the removed browser is out of the profile.
+- **Which browser answers a link, now that there are two.** Nothing pins Chrome over Brave
+  at layer one, and whichever browser last offered to be the default will have written
+  itself into `~/.config/mimeapps.list`. See *The three layers* above; deciding this is not
+  a `mime.nix` edit.
 - **The two policies above**, if the behaviours are wanted back.
 - **Chrome's own hardening is undeclared.** Firefox's module set five policies; Chrome's sets
   one. Whatever the equivalent list should be — search engine, safe browsing, sign-in,
