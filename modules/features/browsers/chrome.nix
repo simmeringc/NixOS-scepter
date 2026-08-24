@@ -33,6 +33,30 @@
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.google-chrome.enable = true;
+
+        # Freeze every tab outside the few most recently used, which is the only lever here
+        # that acts on a tab count rather than on a clock. The Memory Saver policy in the
+        # NixOS half discards on a two hour idle timer, and two hours is a long time to
+        # carry a hundred-odd live renderers when the machine has 30 GiB.
+        #
+        # Freezing suspends a tab's JavaScript and background work and purges what it can;
+        # unlike a discard it keeps the renderer, so it returns less memory per tab but
+        # costs no reload when the tab comes back. Audible tabs and active calls are exempt,
+        # silent audio is not. num_protected_tabs tunes how many stay live if the default
+        # proves too tight.
+        #
+        # A command line switch rather than a policy because Chrome exposes no policy for
+        # this: it is chrome://flags/#infinite-tabs-freezing, which is per-profile state and
+        # so not declarative. Experimental, and an unrecognised feature name is ignored in
+        # silence rather than refused, so confirm it took at chrome://version.
+        #
+        # Setting NIXOS_OZONE_WL breaks this. The nixpkgs wrapper emits its own
+        # --enable-features=WaylandWindowDecorations when that variable and WAYLAND_DISPLAY
+        # are both set, and Chrome keeps switches in a map rather than merging them, so the
+        # last --enable-features on the line wins outright. This one is last, so it would
+        # silently drop the Wayland features. The variable is unset here and the branch does
+        # not fire; if it is ever turned on, the two lists have to be merged into one switch.
+        programs.google-chrome.commandLineArgs = [ "--enable-features=InfiniteTabsFreezing" ];
       };
     };
 
