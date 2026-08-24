@@ -1,6 +1,18 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: ON, AND THE REMAINING GREEN ERROR IS THE PANEL'S OWN (2026-08-23). Read §22.**
+> **Status: THE PANEL WAS IN THE WRONG PICTURE MODE; EVERYTHING REBUILT, AWAITING A
+> RELOGIN (2026-08-23). Read §23.**
+> Setting the monitor to **Picture Mode = Custom** halved what the panel was discarding of
+> the correction (red 0.49 → 0.84 beside full green, blue 0.40 → 0.90) and made what it
+> still discards even across the channels, while taking contrast from 732:1 to 973:1. The
+> green error did not move, because that fix uncovered a second one hiding behind it: the
+> matrix was aimed at primaries measured with an uncorrected meter against a panel in a
+> different picture mode. Matrix, white fold and response curve are all re-derived and
+> built (green 0.0160 → a predicted 0.0063, and the over-unity green row that clipped
+> full-scale green is gone). **It goes live at the next login, and nothing is measured
+> yet.** The warm layer and the brightness ladder both need re-fitting — §23.5.
+>
+> **Status earlier: ON, AND THE REMAINING GREEN ERROR IS THE PANEL'S OWN (2026-08-23). Read §22.**
 > The user's report — "still not close, especially the greens" — was right, and chasing it
 > found the cause. The clamp desaturates sRGB green by adding a little red and blue;
 > **only ~68 % of that light arrives, because a dim channel is worth roughly half as much
@@ -2307,3 +2319,112 @@ and it was right.
    0.0030 on red, and it removes the over-unity green row. Costs a rebuild and a relogin,
    so it should ride with whatever 1 turns up rather than going first.
 3. Only then, if anything is left: decide about compensating for suppression.
+
+---
+
+## 23. The panel was in the wrong picture mode, and everything gets rebuilt (2026-08-23)
+
+§22 said the remaining green error was the panel's own and pointed at the OSD. It was, and
+the fix was one setting: **Picture Mode → Custom.** Everything below follows from that.
+
+### §23.1 What Custom mode changed
+
+Measured at the same brightness (32), same settle, same correction, warm layer released
+and clamp off in both — so the only difference is the monitor's picture mode:
+
+| | before (VCP `0x15` = `0x0e`) | Custom (`0x0b`) |
+|---|---|---|
+| red beside full green | 0.49 | **0.84** |
+| blue beside full green | 0.40 | **0.90** |
+| suppression, per channel | 0.63 / 0.43 / 0.70 X,Y,Z | **0.83 / 0.84 / 0.84** |
+| white | 98.7 cd/m² | **110.8** |
+| black | 0.1348 | **0.1138** |
+| contrast | 732:1 | **973:1** |
+| white chromaticity | 0.3059, 0.3086 | 0.3167, 0.3188 |
+
+The panel was discarding **half** the correction and distorting what it kept — the X, Y
+and Z of the admixture were suppressed by different amounts, which is why §22.3's
+back-solve could not be reconciled with the direct measurement. In Custom mode it
+discards about 16 % and does so evenly, which a matrix can be derived against.
+
+**The remaining 16 % is not a fault to keep hunting.** Every other item on §22.5's list
+was tried and moved nothing.
+
+### §23.2 The green error did not move, and that is the real lesson
+
+Rendered green went 0.0166 → 0.0160. A fifty-percent improvement in the mechanism bought
+nothing visible, because fixing the panel uncovered a second error that had been hiding
+behind it: **the matrix is aimed at primaries measured on 2026-08-16 with an uncorrected
+meter, against a panel that has since changed picture mode.** Both inputs were stale.
+
+Worth keeping: *a large fault can mask a second one of similar size, and removing it
+changes nothing until both are gone.* The instrument said the panel improved and the
+screen looked identical, and both were true.
+
+### §23.3 The construction, recovered and validated before use
+
+`tools/derive-matrix.py` rebuilds the matrix from a clamp-off session. It refuses to
+derive anything until it has reproduced the **shipped** constants from the 2026-08-16
+readings, which is §16.4's discipline turned into a precondition rather than a habit.
+
+That took three attempts, and the failures are the useful part. §16.4's one-line
+`CTM = M_panel⁻¹ · M_sRGB` is not enough to reproduce it: normalising rows to sum 1, and
+Bradford or von Kries adaptation from D65, all miss by 0.013 to 0.03 per element. What
+reproduces it to **0.000001** is building *both* matrices from primaries scaled onto the
+panel's own measured white — which is what §16.4's prose says and its formula does not.
+
+**And one detail the doc never recorded: the shipped constants were derived from primaries
+that were not black-subtracted.** Subtracting moves each element by about 0.004. The
+rebuild subtracts, because the leak is an additive offset no linear matrix can undo and
+the drives only control the signal above it, so this is a deliberate divergence from what
+shipped rather than a discrepancy. It is recorded here because the next person to
+reproduce these constants will otherwise chase it.
+
+### §23.4 What is new
+
+Derived from `61-clamp-off-after-osd.txt`, black-subtracted, corrected meter:
+
+- **Primaries** R (0.6524, 0.3326), G (0.3062, 0.6364), B (0.1488, 0.0581).
+- **White fold, solved rather than fitted** — with green pinned at 1.0 there is exactly
+  one (sR, sB) landing white on D65: **R 0.881129 / G 1.0 / B 0.924822**, against the
+  shipped 0.930843 / 1.0 / 0.788525. It lands white on (0.3127, 0.3290) exactly.
+- **No row exceeds unity**, so §16.4's known-and-accepted green clip is gone: the shipped
+  green diagonal was 1.005887 and clipped full-scale green along with the red subtraction
+  the matrix wanted there.
+- **New `RESPONSE_KNOTS`**, from the same session's gray ramp. Custom mode moved the
+  transfer curve by up to **0.0142** against a between-session floor of 0.0044, so the
+  §19 knots describe a panel that no longer exists.
+
+Predicted against the measured panel, primaries and secondaries:
+
+| | shipped matrix | new matrix | new, including the 16 % the panel still eats |
+|---|---|---|---|
+| mean d_xy | 0.0185 | 0.0011 | **0.0105** |
+| green | 0.0123 | 0.0031 | **0.0063** |
+
+So green goes from a measured 0.0160 to a predicted 0.0063. The secondaries in the third
+column are pessimistic: the suppression figure was measured for a *dim* channel beside a
+bright one, and cyan and magenta drive their second channel near full, where it does not
+apply.
+
+### §23.5 Verification, and what is still outstanding
+
+Built and checked in the binary before switching: all nine new constants present as
+little-endian u64, all nine old ones absent, the search validated against two
+known-present controls and one known-absent, and all nine `ln(knot)` values present (the
+raw knots are correctly absent — LLVM folds the log preprocessing, §19.4).
+
+**Not yet done, and all of it needs the meter:**
+
+1. **A verification session** once the new build is live. The predictions above are
+   derivation, exactly as §19's were before §21 measured them.
+2. **The warm layer must be re-fitted.** Its multipliers were meter-fitted against the old
+   panel, and Custom mode moved white by 0.0148 and the transfer curve with it, so the
+   lived-white match to the Mac no longer holds at those numbers.
+3. **The brightness ladder is void.** 110.8 cd/m² at OSD 32 where §18 measured 100.9, on
+   top of the 5 % drift §21.5 already recorded. Every cd/m² figure in this document
+   predates Custom mode.
+
+**Do not change anything on the monitor again without re-running this.** The whole
+calibration is now specific to Custom mode, and nothing in software will notice if it
+moves.

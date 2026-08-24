@@ -61,6 +61,8 @@ make. Analysis goes into the results doc as §21; this file is the conditions.
 | `31-lived-shadow-b21.txt` | The lived state end to end: warm layer, brightness 21. |
 | `40-clamp-off-primaries.txt` | 43 readings, **clamp off** (mode file, no rebuild) — the native panel through the corrected meter. |
 | `50-crosstalk.txt` | The crosstalk set, clamp off: each dim channel alone and beside full green. |
+| `60-crosstalk-after-osd.txt` | Crosstalk set again, after Picture Mode was set to **Custom**. |
+| `61-clamp-off-after-osd.txt` | 43 readings, clamp off, in Custom mode — the inputs the new matrix is derived from. |
 | `lg-27up850n-w-i1-pro-2.ccss` | The exact correction applied. |
 
 Score them with `tools/analyze-shadow.py <srgb-arm> <measured-arm>` (it
@@ -142,3 +144,19 @@ The panel's capability list offers `0x15` values 01 06 09 10 11 13 14 28 29 32 4
 a block of manufacturer-specific features (`0xE4`–`0xE9`, `0xF4`–`0xF9`) whose meanings
 are not published. **Nothing here was written** — §17.6 stands: colour writes fail on
 this panel and corrupt its state until a modeset.
+
+
+## Third part of the session: Picture Mode
+
+The monitor was switched from its previous picture mode (VCP `0x15` = `0x0e`) to
+**Custom** (`0x0b`); nothing else on the monitor was touched, and the R/G/B gains were
+confirmed still at 50/50/50 with the preset still 6500 K. Everything from `60-` on is in
+Custom mode, everything before it is not, and the two are not comparable as a panel.
+
+`60-` and `61-` were taken at brightness 32 to match the earlier runs; the monitor was
+left at 50 afterwards, which is where the operator had put it.
+
+What changed, and what was re-derived from it, is results doc §23. Short version: the
+panel was discarding half the clamp's correction and now discards about 16 % of it evenly,
+contrast went 732:1 → 973:1, and the matrix, white fold and response curve were all
+rebuilt because every one of their inputs had moved.
