@@ -26,6 +26,15 @@
         programs.steam = {
           enable = true;
 
+          # Steam's "processing Vulkan shaders" step runs fossilize_replay, which rate-limits
+          # itself by SIGSTOPping most of its worker processes. A large Unreal pipeline cache
+          # then precompiles on about one core while the other fifteen sit idle, and because
+          # that step blocks the launch dialog it can hold a game shut for an hour. The
+          # limiter is there to keep the desktop smooth during background precompiles, so
+          # uncapping trades some responsiveness while one runs. The workers stay nice 19 and
+          # ionice idle regardless, which covers most of that.
+          package = pkgs.steam.override { extraEnv.FOSSILIZE_DISABLE_RATE_LIMITER = 1; };
+
           # Proton-GE: GloriousEggroll's Proton fork (extra media codecs, upstream Wine
           # fixes ahead of Valve's releases). Shows up in Steam's compat-tool dropdown;
           # Valve's own Proton versions remain the default until picked per game.
