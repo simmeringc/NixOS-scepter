@@ -26,12 +26,27 @@ surface under it does not, so it is connected once, at realize.
 The show path still has to place the window before it maps, when no
 output has been chosen yet, so it uses the height of the last placement --
 correct whenever focus has not crossed screens since, which is the
-ordinary case, and corrected within a frame when it has. Only the first
-show of a session has nothing to remember, and it seeds from the SHORTEST
-non-Virtual monitor rather than the tallest: too-short is visible and high
-on a big screen, too-tall is invisible on a small one. The margin is also
-clamped to leave the overlay's own height on-screen, so top_margin 1.0
-cannot push it off the bottom.
+ordinary case, and corrected within a frame when it has.
+
+That remembered height picks the POSITION but is not allowed to pick the
+BOUND, and keeping the two apart is what makes the failure above
+unreachable rather than merely unlikely. A height clamped against the
+screen it came from is not clamped at all with respect to the screen the
+overlay lands on: 1224 is comfortably inside 1440 and still past the
+bottom of 1117. So an unmapped placement is bounded by the SHORTEST real
+output, which every output survives, and enter-monitor refines it to the
+exact position within a frame. The alternative is a design where the only
+thing standing between the user and a silently absent recording indicator
+is enter-monitor arriving on time -- and when it does not arrive the state
+is self-sustaining, because a surface parked below its output has nothing
+to correct it. A guess also never overwrites `last_monitor_height_px`;
+only a height measured on the surface's own output does, or each show
+would bound itself against the previous one's fallback and drift.
+
+Only the first show of a session has no measurement to remember, and it
+seeds from the SHORTEST real monitor rather than the tallest, for the same
+reason: too-short is visible and high on a big screen, too-tall is
+invisible on a small one.
 
 Carried over from the superseded patch, both still fixed:
 
@@ -45,9 +60,17 @@ Carried over from the superseded patch, both still fixed:
    which can be a headless output rather than a panel (observed with a
    vkms parking display for hidden desktops, connector "Virtual-1" at
    1024x768: 0.85 x 768 parked the overlay dead-center on a 1440-logical
-   screen). Virtual-* connectors are still skipped in the seed scan, where
-   being the shortest attached output would otherwise make one win every
+   screen). A parking output is skipped wherever the shortest monitor is
+   computed, since being the shortest thing attached it would win every
    time.
+
+   Which connectors those are cannot be worked out from GDK. `Virtual-*`
+   catches a vkms device, but a compositor can just as well park on a real
+   connector forced connected from the kernel cmdline, and no geometry
+   test separates "parked far off-canvas" from a monitor legitimately far
+   from the origin. So the names are passed in, exact, through
+   VOXTYPE_OSD_SKIP_OUTPUTS (comma-separated); the `Virtual-*` prefix rule
+   stays as well, so a vkms parking display needs no configuration.
 
 The corner positions are untouched. They anchor to two edges with an
 absolute pixel margin, which is already relative to whichever output the
@@ -63,7 +86,7 @@ surface is on.
  use std::sync::{Arc, Mutex};
  use std::time::{Duration, Instant};
  
-@@ -304,33 +305,113 @@
+@@ -304,33 +305,184 @@
          .expect("spawn ipc worker thread");
  }
  
@@ -102,23 +125,49 @@ surface is on.
 +    monitor_height_px(&display.monitor_at_surface(&surface)?)
 +}
 +
-+/// Logical height of the SHORTEST real monitor. Used only as the seed,
-+/// before the surface has ever had an output to be measured against.
++/// Connector names that are attached but never looked at, read from
++/// `VOXTYPE_OSD_SKIP_OUTPUTS` (comma-separated, exact connector names).
 +///
-+/// Shortest, not tallest, and the asymmetry is the whole point: this value
-+/// is a guess about an output we cannot identify yet, and the two ways to
-+/// be wrong cost very different amounts. Guess too tall and
++/// A compositor can hold a real connector open purely as somewhere to put
++/// things out of sight — niri parks the lanes of inactive desktops on one —
++/// and such an output is attached, enumerated by GDK, and typically the
++/// smallest thing on the system. So it wins every "shortest monitor"
++/// comparison while being the one screen the answer must never come from.
++///
++/// It cannot be recognised by inspection, which is why the name is passed
++/// in rather than detected: `Virtual-*` catches a vkms device but not a
++/// forced-connected DP connector, and no geometry test separates "parked
++/// far off-canvas" from a monitor that is legitimately far from the origin.
++/// Whoever configured the compositor is the only one who knows.
++fn skipped_connectors() -> Vec<String> {
++    std::env::var("VOXTYPE_OSD_SKIP_OUTPUTS")
++        .unwrap_or_default()
++        .split(',')
++        .map(str::trim)
++        .filter(|name| !name.is_empty())
++        .map(str::to_owned)
++        .collect()
++}
++
++/// Logical height of the shortest monitor a user can actually see.
++///
++/// Two callers, both of which need the same "no taller than this" answer:
++/// the session seed, before the surface has ever had an output to be
++/// measured against, and the bound on every pre-map placement afterwards.
++///
++/// Shortest, not tallest, and the asymmetry is the whole point: in both
++/// cases this stands in for an output we cannot identify yet, and the two
++/// ways to be wrong cost very different amounts. Guess too tall and
 +/// `top_margin × height` lands past the bottom edge of a shorter screen,
 +/// where the overlay is not misplaced but *invisible* — the recording
 +/// indicator silently stops existing. Guess too short and it sits high on a
 +/// taller screen: still on-screen, still obviously a waveform, and
 +/// corrected as soon as the surface reports its output.
 +///
-+/// `Virtual-*` connectors are skipped. A headless parking output (niri
-+/// parks the lanes of inactive desktops on one) is never where the user is
-+/// looking, and being the shortest thing attached it would otherwise win
-+/// every time.
-+fn shortest_monitor_height_px() -> Option<i32> {
++/// Skips `Virtual-*` and anything named in [`skipped_connectors`]; being
++/// the shortest thing attached, a parking output would otherwise win every
++/// time.
++fn shortest_real_monitor_height_px() -> Option<i32> {
      use gtk4::gdk;
      let display = gdk::Display::default()?;
      let monitors = display.monitors();
@@ -126,6 +175,7 @@ surface is on.
 -    // height. On multi-monitor setups this picks whichever the compositor
 -    // ordered first, which lines up with the layer-shell default in
 -    // practice.
++    let skipped = skipped_connectors();
 +    let mut best: Option<i32> = None;
      for i in 0..monitors.n_items() {
          if let Some(obj) = monitors.item(i) {
@@ -135,7 +185,9 @@ surface is on.
 -                    return Some(h);
 +                if monitor
 +                    .connector()
-+                    .map(|c| c.starts_with("Virtual"))
++                    .map(|c| {
++                        c.starts_with("Virtual") || skipped.iter().any(|name| name == c.as_str())
++                    })
 +                    .unwrap_or(false)
 +                {
 +                    continue;
@@ -170,8 +222,13 @@ surface is on.
 +}
 +
 +impl Placement {
-+    /// Place the overlay against a known output height, and remember that
-+    /// height for the next show.
++    /// Place the overlay against the height of the output it is on, and
++    /// remember that height for the next show.
++    ///
++    /// Only for a height that was MEASURED on the surface's own output.
++    /// Both the offset and the bound come from `monitor_height`, which is
++    /// right when it names the screen the overlay is on and wrong in the
++    /// same direction twice when it does not — see [`Self::place_unmapped`].
 +    fn apply(&self, window: &ApplicationWindow, monitor_height: i32) {
 +        self.last_monitor_height_px.set(monitor_height);
 +        let top_px = (self.top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
@@ -182,18 +239,55 @@ surface is on.
 +        window.set_margin(Edge::Top, top_px.min(max_top));
 +    }
 +
++    /// Place while the surface has no output yet, using the height the last
++    /// placement measured.
++    ///
++    /// That height picks the position, because it is right whenever focus
++    /// has not crossed screens since — the ordinary case. But it describes
++    /// an output this show may not land on, so it must not also pick the
++    /// bound. Against a 1440-tall screen the margin is 1224, and 1224 on
++    /// the 1117-tall screen the overlay actually maps on is past the bottom
++    /// edge, where it is not misplaced but *gone*. Bound it by the shortest
++    /// real output instead and the body is on-screen wherever it lands,
++    /// which makes the invisible outcome unreachable rather than something
++    /// `enter-monitor` has to arrive in time to prevent.
++    ///
++    /// This deliberately does not update `last_monitor_height_px`: a guess
++    /// must never overwrite a measurement, or the next show would bound
++    /// itself against this one's fallback and drift.
++    fn place_unmapped(&self, window: &ApplicationWindow) {
++        let guessed_height = self.last_monitor_height_px.get();
++        let top_px = (self.top_margin.clamp(0.0, 1.0) * guessed_height as f32) as i32;
++        let bound = shortest_real_monitor_height_px().unwrap_or(guessed_height);
++        let max_top = (bound - self.window_height_px).max(0);
++        let top_margin_px = top_px.min(max_top);
++        // Logged because this is the placement that decides whether a
++        // recording indicator exists at all, and it is the one no user can
++        // report on: if it goes wrong the overlay is not misplaced but
++        // absent, with nothing on screen to describe. `bound` below
++        // `guessed` is the interesting case -- it means this show is
++        // landing somewhere shorter than the last one measured.
++        tracing::debug!(
++            guessed_height_px = guessed_height,
++            shortest_real_height_px = bound,
++            top_margin_px,
++            "placing OSD before it has an output"
++        );
++        window.set_margin(Edge::Top, top_margin_px);
++    }
++
 +    /// Place against the best height available right now: the surface's own
-+    /// monitor when it has one, otherwise the height the last placement
-+    /// used.
++    /// monitor when it has one, otherwise a bounded guess.
 +    fn refresh(&self, window: &ApplicationWindow) {
-+        let monitor_height =
-+            surface_monitor_height_px(window).unwrap_or_else(|| self.last_monitor_height_px.get());
-+        self.apply(window, monitor_height);
++        match surface_monitor_height_px(window) {
++            Some(monitor_height) => self.apply(window, monitor_height),
++            None => self.place_unmapped(window),
++        }
 +    }
  }
  
  /// Build the GTK window, attach layer-shell config, mount the DrawingArea,
-@@ -363,20 +444,26 @@
+@@ -363,20 +515,28 @@
          OsdPosition::BottomCenter | OsdPosition::TopCenter
      );
  
@@ -210,11 +304,13 @@ surface is on.
 +    let placement = centered.then(|| Placement {
 +        top_margin: cfg.top_margin,
 +        window_height_px: cfg.height_px as i32,
-+        // Seeded from the shortest monitor, and only until the surface
++        // Seeded from the shortest real monitor, and only until the surface
 +        // reports the output it actually entered. 1080 covers the case
 +        // where GDK has enumerated no monitors at all, which happens at a
 +        // cold-boot login where the daemon starts before the outputs are up.
-+        last_monitor_height_px: Rc::new(Cell::new(shortest_monitor_height_px().unwrap_or(1080))),
++        last_monitor_height_px: Rc::new(Cell::new(
++            shortest_real_monitor_height_px().unwrap_or(1080),
++        )),
 +    });
  
 +    if let Some(placement) = &placement {
@@ -228,7 +324,7 @@ surface is on.
      } else {
          // Corner positions: legacy anchor + uniform pixel margin behavior.
          let (anchor_top, anchor_bottom, anchor_left, anchor_right) = match cfg.position {
-@@ -423,10 +510,43 @@
+@@ -423,10 +583,43 @@
  
      // Click-through: install an empty input region on the window's surface
      // once it's realized. Until then `realize` hasn't allocated a surface.
@@ -272,7 +368,7 @@ surface is on.
          });
      }
  
-@@ -435,6 +555,7 @@
+@@ -435,6 +628,7 @@
      let redraw_state = state.clone();
      let redraw_area = drawing_area.clone();
      let redraw_window = window.clone();
@@ -280,7 +376,7 @@ surface is on.
      let last_drawn_seq = Cell::new(0u64);
      // Tracks GTK visibility. Starts true because `window.present()` below maps
      // the surface, the first tick's idle check then hides it.
-@@ -464,6 +585,14 @@
+@@ -464,6 +658,14 @@
                  cur_seq,
                  last_at.elapsed().as_secs_f32()
              );

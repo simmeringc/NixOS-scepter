@@ -126,8 +126,13 @@
         #    and HDMI-A-2 (720) cannot place it on more than one of them. The tallest-
         #    monitor scan it replaces put 0.85 x 1440 = 1224 below the bottom edge of
         #    both externals, so dictation there ran with no recording indicator.
+        #    A placement made before the surface maps is bounded by the SHORTEST real
+        #    monitor, not by the screen its remembered height came from, so landing on
+        #    a shorter output can never put the overlay past the bottom edge while it
+        #    waits for enter-monitor. Reads VOXTYPE_OSD_SKIP_OUTPUTS (set on the
+        #    service below) to know which attached outputs are not screens.
         #    Supersedes osd-late-monitor-height and keeps both of its fixes (cold-boot
-        #    1080 fallback, Virtual-* parking output).
+        #    1080 fallback, parking output excluded).
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
@@ -295,6 +300,28 @@
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
             ExecStart = "${voxtype}/bin/voxtype daemon";
+            # Which attached outputs are not screens. The OSD sizes its placement
+            # against the shortest monitor it can see, and the desktops parking
+            # output is both attached and by far the shortest (1024x768), so left
+            # unnamed it wins that comparison and the overlay is placed against a
+            # display nobody is looking at. The OSD cannot work this out alone: the
+            # parking output is a real DP connector forced connected from the kernel
+            # cmdline, so no prefix rule finds it and no geometry test separates it
+            # from a monitor that simply sits far from the origin. Inherited by the
+            # OSD child, which the daemon spawns. Source of truth for the name is
+            # my.desktop.niri.parkingOutput (desktop/niri/niri.nix).
+            Environment = [
+              "VOXTYPE_OSD_SKIP_OUTPUTS=${osConfig.my.desktop.niri.parkingOutput or "DP-1"}"
+              # Keep the OSD's two placement lines in the journal. This is the one
+              # failure in the dictation loop that leaves nothing to look at: a
+              # mis-sized top margin puts the waveform past the bottom edge of the
+              # screen it landed on, so it is absent rather than wrong, and the
+              # only account of it is this log. Cheap to leave on -- two lines per
+              # recording, since the per-frame audio logging sits on a separate
+              # target (osd::frames) that this does not enable. The bare `info`
+              # keeps every other voxtype log at its normal level.
+              "RUST_LOG=info,voxtype_osd_gtk4=debug"
+            ];
             Restart = "on-failure";
             RestartSec = 3;
           };
