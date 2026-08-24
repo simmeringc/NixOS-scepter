@@ -47,6 +47,24 @@ def patches():
     return p
 
 
+XT_R, XT_B = 47, 53
+
+
+def crosstalk_patches():
+    """Patch order of patch-display.html crosstalkSet().
+
+    Codes 47 and 53 are what the measured response encodes the clamp's green-row
+    off-diagonals to (linear 0.0270 and 0.0344). Each is read alone and again beside
+    full green, so subtracting gives its contribution in both states; the triple
+    reproduces exactly what the panel is handed for sRGB green under the clamp."""
+    return [(255, 255, 255, "white 100%"), (0, 0, 0, "black"),
+            (XT_R, 0, 0, f"R{XT_R} alone"), (0, 255, 0, "G255 alone"),
+            (XT_R, 255, 0, f"R{XT_R} + G255"),
+            (0, 0, XT_B, f"B{XT_B} alone"), (0, 255, XT_B, f"G255 + B{XT_B}"),
+            (XT_R, 255, XT_B, f"R{XT_R} + G255 + B{XT_B}"),
+            (0, 0, 0, "black (repeat)"), (255, 255, 255, "white 100% (repeat)")]
+
+
 def shadow_patches():
     """Patch order of patch-display.html shadowSet(). White brackets the run so the
     repeat is a drift check across it."""

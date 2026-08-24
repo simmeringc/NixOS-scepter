@@ -92,7 +92,7 @@ def lan_ip():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="spotread log file")
-    ap.add_argument("--set", default="srgb", choices=["srgb", "p3", "shadow"])
+    ap.add_argument("--set", default="srgb", choices=["srgb", "p3", "shadow", "crosstalk"])
     ap.add_argument("--patches", help="comma-separated indices; default is all")
     ap.add_argument("--settle", type=float, default=2.0,
                     help="seconds between patch shown and reading fired")

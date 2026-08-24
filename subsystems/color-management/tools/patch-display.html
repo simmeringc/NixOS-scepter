@@ -130,8 +130,39 @@ function shadowSet() {
   return p;
 }
 
-const SETS = { srgb: srgbSet(), p3: p3Set(), shadow: shadowSet() };
-const SET_ORDER = ["srgb", "p3", "shadow"];
+// The crosstalk set: is a low-drive channel worth the same light on its own as it is
+// beside a channel at full drive? The clamp desaturates sRGB green by adding R at
+// linear 0.0270 and B at 0.0344, which the measured response encodes to codes 47 and
+// 53. Measured 2026-08-23, only 68% of both arrives, while the clamp hits its red and
+// blue targets to 0.0007 - and the gray ramp, which drives the same channels to the
+// same levels with green LOW, is neutral to 0.002. The difference between those cases
+// is green sitting at full scale, and this set is what tells them apart.
+//
+// Pairs, each measured alone and again beside full green, so subtraction gives the
+// channel's contribution in both states. The last one reproduces exactly what the
+// panel is handed for sRGB green under the clamp, so comparing it against the
+// clamp-on reading separates the panel from the KMS pipeline.
+const XT_R = 47, XT_B = 53;
+
+function crosstalkSet() {
+  const p = [];
+  const add = (r, g, b, name) => p.push({ r, g, b, name, space: "srgb" });
+  add(255, 255, 255, "white 100%");
+  add(0, 0, 0, "black");
+  add(XT_R, 0, 0, "R" + XT_R + " alone");
+  add(0, 255, 0, "G255 alone");
+  add(XT_R, 255, 0, "R" + XT_R + " + G255");
+  add(0, 0, XT_B, "B" + XT_B + " alone");
+  add(0, 255, XT_B, "G255 + B" + XT_B);
+  add(XT_R, 255, XT_B, "R" + XT_R + " + G255 + B" + XT_B);
+  add(0, 0, 0, "black (repeat)");
+  add(255, 255, 255, "white 100% (repeat)");
+  return p;
+}
+
+const SETS = { srgb: srgbSet(), p3: p3Set(), shadow: shadowSet(),
+               crosstalk: crosstalkSet() };
+const SET_ORDER = ["srgb", "p3", "shadow", "crosstalk"];
 
 // Driven mode: measure-server.py advances the patch and fires the meter, so the
 // page takes orders instead of keypresses. Opt in with ?drive=1. Manual mode is

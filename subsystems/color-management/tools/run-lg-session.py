@@ -372,7 +372,8 @@ def main():
             # The shadow arm runs twice per session, once per transfer curve, so its
             # file is named for the curve in force — never overwrite the other arm.
             outs = {"p3": "01-p3-patches.txt", "srgb": "00-srgb-patches.txt",
-                    "shadow": f"20-shadow-{response_now()}.txt"}
+                    "shadow": f"20-shadow-{response_now()}.txt",
+                    "crosstalk": "50-crosstalk.txt"}
             out = os.path.join(out_dir, outs[name])
             # A reading is irreplaceable — the panel state that produced it is gone
             # the moment anything moves. The set name alone does not identify a run
