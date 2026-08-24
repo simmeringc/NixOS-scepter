@@ -25,43 +25,22 @@ panel. On 2026-08-23 red and blue were the second and green was neither — see 
 import sys
 from pathlib import Path
 
-# Row-major S31.32 sign-magnitude, from niri-srgb-clamp.patch const GAMUT.
-GAMUT = [0xe6b2a4b3, 0x06ebe843, 0x00ad2d1d,
-         0x8000000001bee132, 0x10181d568, 0x003d0bca,
-         0x02621bc2, 0x08ce9492, 0xbeac15eb]
-WHITE_SCALES = (0.930843, 1.0, 0.788525)          # results doc §17.8
+
+# Read from the patch, never copied: a copy of these went stale the first time the
+# matrix was re-derived, and a stale matrix in a "what it renders today" column looks
+# exactly like a measurement.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clamp_constants import MATRIX as LIVE_CTM  # noqa: E402
 OLD = {"R": (0.6494, 0.3409), "G": (0.3027, 0.6364), "B": (0.1492, 0.0592)}
 SPEC = {"R": (0.6400, 0.3300), "G": (0.3000, 0.6000), "B": (0.1500, 0.0600),
         "C": (0.2247, 0.3288), "M": (0.3209, 0.1542), "Y": (0.4193, 0.5052)}
-M_SRGB = [[0.4124564, 0.3575761, 0.1804375],
-          [0.2126729, 0.7151522, 0.0721750],
-          [0.0193339, 0.1191920, 0.9503041]]
 IDX = {"W": 1, "R": 2, "G": 3, "B": 4, "C": 5, "M": 6, "Y": 7, "K": 8}
 DRIVE = {"R": (1, 0, 0), "G": (0, 1, 0), "B": (0, 0, 1),
          "C": (0, 1, 1), "M": (1, 0, 1), "Y": (1, 1, 0), "W": (1, 1, 1)}
 
 
-def s31(w):
-    v = (w & 0x7FFFFFFFFFFFFFFF) / 2**32
-    return -v if w & (1 << 63) else v
-
-
 def mulv(A, v):
     return [sum(A[i][k] * v[k] for k in range(3)) for i in range(3)]
-
-
-def mul(A, B):
-    return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)]
-            for i in range(3)]
-
-
-def inv(A):
-    d = (A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1])
-         - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0])
-         + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]))
-    return [[(A[(j + 1) % 3][(i + 1) % 3] * A[(j + 2) % 3][(i + 2) % 3]
-              - A[(j + 1) % 3][(i + 2) % 3] * A[(j + 2) % 3][(i + 1) % 3]) / d
-             for j in range(3)] for i in range(3)]
 
 
 def xy(v):
@@ -91,7 +70,7 @@ def main():
     if not args:
         sys.exit(__doc__)
     off = load(args[0])
-    CTM = [[s31(GAMUT[3 * i + j]) for j in range(3)] for i in range(3)]
+    CTM = LIVE_CTM
     # The hardware cannot emit negative light and cannot exceed full drive.
     clip = lambda v: [min(1.0, max(0.0, x)) for x in v]  # noqa: E731
 
@@ -128,28 +107,14 @@ def main():
             print(f"  {k:5s} {pred[0]:8.4f},{pred[1]:7.4f} {meas[0]:8.4f},"
                   f"{meas[1]:7.4f} {col}   {dxy(pred, meas):.4f}")
 
-    print("\n  === 4. the matrix re-derived from these primaries ===")
-    base = mul(inv(M), M_SRGB)
-    rows = [sum(base[i]) for i in range(3)]
-    new = [[base[i][j] / rows[i] * WHITE_SCALES[i] for j in range(3)]
-           for i in range(3)]
-    for i in range(3):
-        print("   " + "  ".join(f"{new[i][j]:+.6f}" for j in range(3))
-              + f"     sum {sum(new[i]):.6f}")
-    over = [i for i in range(3) if max(new[i]) > 1.0]
-    print(f"  rows that would clip at full drive: {over if over else 'none'}"
-          f"   (the shipped green row is +1.005887, which does)")
-    print(f"\n  {'':5s} {'renders now':>17s} {'would render':>17s} {'spec':>17s}"
-          f"   d_xy now -> then")
-    for k in ("R", "G", "B", "C", "M", "Y"):
-        now = xy(mulv(M, clip(mulv(CTM, DRIVE[k]))))
-        then = xy(mulv(M, clip(mulv(new, DRIVE[k]))))
-        print(f"  {k:5s} {now[0]:8.4f},{now[1]:7.4f} {then[0]:8.4f},{then[1]:7.4f}"
-              f" {SPEC[k][0]:8.4f},{SPEC[k][1]:7.4f}"
-              f"   {dxy(now, SPEC[k]):.4f} -> {dxy(then, SPEC[k]):.4f}")
-    print("  Both columns are model predictions through an ADDITIVE panel, so they")
-    print("  do not include the near-primary suppression §22 measures. Read the")
-    print("  improvement, not the level.\n")
+    # Section 4 used to re-derive the matrix here, with its own construction — one that
+    # does NOT reproduce the shipped constants (it normalises rows instead of scaling both
+    # sides onto the panel's measured white). Two tools deriving "the matrix" two ways is
+    # how you get two answers and trust the wrong one, so the derivation lives in exactly
+    # one place now.
+    print("\n  To re-derive the matrix from this session:")
+    print(f"    ./derive-matrix.py {args[0]} --rust")
+    print("  It self-checks against the shipped constants before it will derive.\n")
 
 
 if __name__ == "__main__":
