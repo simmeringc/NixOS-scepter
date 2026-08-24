@@ -296,15 +296,15 @@ index 5368c7e..6ad56cc 100644
 +/// points are carried directly.
 +const RESPONSE_KNOTS: [(f64, f64); 11] = [
 +    (0.000000000, 0.000000000),
-+    (0.101960784, 0.007970762),
-+    (0.200000000, 0.032031961),
-+    (0.301960784, 0.071599399),
-+    (0.400000000, 0.130910421),
-+    (0.501960784, 0.213685373),
-+    (0.600000000, 0.321704954),
-+    (0.701960784, 0.450781348),
-+    (0.800000000, 0.608526802),
-+    (0.901960784, 0.794451981),
++    (0.101960784, 0.006987761),
++    (0.200000000, 0.027170667),
++    (0.301960784, 0.068063603),
++    (0.400000000, 0.130404839),
++    (0.501960784, 0.219041342),
++    (0.600000000, 0.326326581),
++    (0.701960784, 0.464979875),
++    (0.800000000, 0.619212816),
++    (0.901960784, 0.804614719),
 +    (1.000000000, 1.000000000),
 +];
 +
@@ -659,17 +659,17 @@ index 5368c7e..6ad56cc 100644
 +        let response = Response::read();
 +
 +        // Row-major S31.32 sign-magnitude sRGB->panel matrix, measured (derivation in the
-+        // repo's color-management record). Rows x0.9308/1.0/0.7885 put white on the Mac's; row i sums to round(scale_i*2^32).
++        // repo's color-management record). Rows x0.8811/1.0/0.9248 put white on D65; row i sums to round(scale_i*2^32).
 +        const GAMUT: [u64; 9] = [
-+            0xe6b2a4b3,
-+            0x06ebe843,
-+            0x00ad2d1d,
-+            0x8000000001bee132,
-+            0x10181d568,
-+            0x003d0bca,
-+            0x02621bc2,
-+            0x08ce9492,
-+            0xbeac15eb,
++            0xddba78f7,
++            0x0323ddc7,
++            0x00b34cb5,
++            0x0171e95f,
++            0xfdd4ee8f,
++            0x00b92812,
++            0x0259311b,
++            0x0bbfabde,
++            0xdea84704,
 +        ];
 +        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
 +        const SWAP: [u64; 9] = [
