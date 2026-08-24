@@ -10,7 +10,7 @@
 > different picture mode. Matrix, white fold and response curve are all re-derived and
 > built (green 0.0160 → a predicted 0.0063, and the over-unity green row that clipped
 > full-scale green is gone). **It goes live at the next login, and nothing is measured
-> yet.** The warm layer and the brightness ladder both need re-fitting — §23.5.
+> yet.** The warm layer and the brightness ladder both need re-fitting — §23.6.
 >
 > **Status earlier: ON, AND THE REMAINING GREEN ERROR IS THE PANEL'S OWN (2026-08-23). Read §22.**
 > The user's report — "still not close, especially the greens" — was right, and chasing it
@@ -2195,6 +2195,13 @@ project: the user reported the greens still looked off, and §22 found why. Read
 
 ## 22. Why green is still off: the panel fights the correction (2026-08-23)
 
+> **Read §23 first if you are here for a number.** The ~50 % suppression this section
+> measures turned out to be a **picture-mode artifact**, not a property of the panel: in
+> Custom mode it is about 16 %. The diagnosis below — that the loss is in the glass and
+> not in the pipeline — holds exactly as written, and the control that proved it is still
+> the strongest evidence in this document. Only the magnitude was specific to a monitor
+> setting nobody had checked.
+
 §21 closed the transfer curves and the user's verdict was still "not close, especially
 the greens". That is not a disagreement with the instrument — green is the largest error
 in the system by a factor of four, and the ColorChecker mean of 1.12 hides it because
@@ -2218,9 +2225,16 @@ are drive 1.0 and no transfer curve is involved. Against the 2026-08-16 primarie
 
 So §16.2 was right that the meter error lands on the saturated primaries, and it is
 **red** that carries most of it, not green. Re-deriving on today's numbers
-(`analyze-native.py` §4) would take rendered red from d_xy 0.0037 to 0.0007 and green
-from 0.0079 to 0.0016 *in an additive model*, and it also removes a defect nobody had
-noticed: **the shipped green row's diagonal is +1.005887**, over unity, so full-scale
+would take rendered red from d_xy 0.0037 to 0.0007 and green from 0.0079 to 0.0016 *in
+an additive model*, and it also removes a defect nobody had noticed:
+
+> **Corrected on review:** those two figures came from `analyze-native.py`'s own
+> re-derivation, which normalised rows instead of scaling both sides onto the panel's
+> measured white — a construction that does **not** reproduce the shipped constants. The
+> magnitudes stand, the matrix behind them does not. The derivation now lives only in
+> `derive-matrix.py`, which refuses to derive until it has reproduced what shipped, and
+> §23.4's numbers come from that.
+ **the shipped green row's diagonal is +1.005887**, over unity, so full-scale
 green clips and the −0.0068 red subtraction the matrix wants there clips with it. No row
 of the re-derived matrix exceeds 1.0.
 
@@ -2397,17 +2411,73 @@ Derived from `61-clamp-off-after-osd.txt`, black-subtracted, corrected meter:
 
 Predicted against the measured panel, primaries and secondaries:
 
-| | shipped matrix | new matrix | new, including the 16 % the panel still eats |
+| | shipped matrix, with the loss | new matrix, **loss ignored** | new matrix, with the loss |
 |---|---|---|---|
 | mean d_xy | 0.0185 | 0.0011 | **0.0105** |
 | green | 0.0123 | 0.0031 | **0.0063** |
 
-So green goes from a measured 0.0160 to a predicted 0.0063. The secondaries in the third
-column are pessimistic: the suppression figure was measured for a *dim* channel beside a
-bright one, and cyan and magenta drive their second channel near full, where it does not
-apply.
+The honest before/after is the **first against the third** — both include what the panel
+discards. The middle column is what it would be if the panel delivered perfectly, and it
+is close to tautological: the matrix is derived from the same panel measurement used to
+predict with it, so of course it lands on spec.
 
-### §23.5 Verification, and what is still outstanding
+**How much to trust the 0.0063.** Not to four figures. The same model, applied to the one
+case we have actually measured — the shipped matrix in Custom mode — predicts 0.0123 where
+the meter reads **0.0160**, so it carries about **0.004** of error. A scalar suppression
+factor is an approximation: the light that does arrive is also slightly shifted in
+chromaticity, not merely scaled. **Read the prediction as green landing somewhere around
+0.006–0.010**, against 0.0160 today.
+
+The secondaries in the third column are pessimistic for a different reason: the
+suppression was measured for a *dim* channel beside a bright one, and cyan and magenta
+drive their second channel near full, where it does not apply.
+
+### §23.5 What a clear-eyes pass added
+
+Four things the derivation above did not say, found by re-checking it from scratch rather
+than re-reading it.
+
+**The white point moves, and it will be obvious.** The running build lands white at
+**(0.3277, 0.3467)** on the Custom-mode panel — its fold was fitted to a panel whose white
+has since moved 0.0148, so the two errors compound. The new build lands on D65 exactly.
+That is **d_xy 0.0232, Δu'v' 0.0119**, about three times a just-noticeable shift: the
+screen goes from visibly warm-green to neutral at the relogin. Nothing is wrong; it is the
+fix arriving all at once. The corollary is that the screen **right now** is materially off
+white, so there is no reason to sit on the switch.
+
+**The new matrix cannot clip, for any input.** Every one of the nine entries is
+non-negative and every row sums to ≤ 1 (0.881129 / 1.0 / 0.924822), so no input in
+[0,1]³ can drive a channel outside it. The shipped matrix clipped twice over — a negative
+red-row entry that clipped to zero for saturated red, and a green row summing over unity
+that clipped for green and cyan.
+
+**And it holds the primaries' luminance far better**, which is the check that would have
+caught a botched white fold. Emitted Y as a fraction of white, against the sRGB spec:
+
+| | shipped, on the panel it was built for | shipped, on tonight's panel | new |
+|---|---|---|---|
+| red | −0.0018 | +0.0052 | **+0.0010** |
+| green | +0.0066 | +0.0064 | **−0.0015** |
+| blue | −0.0042 | −0.0110 | **+0.0005** |
+
+**§16.4's explanation of the over-unity green row was incomplete.** It blamed the
+luminance budget: the panel's green carries 69.3 % of white where sRGB's carries 71.5 %,
+so green "cannot be reached at any drive level". That fraction is essentially unchanged
+tonight (69.0 %), yet the new green diagonal is 0.9915. The driver was the white fold's
+interaction with the panel white, not the budget alone.
+
+**One check that came back clean and is worth having on record:** the calibration is
+brightness-invariant across the range in use. Custom mode at OSD 50 (live readout) and at
+OSD 32 (the capture everything is derived from) agree on rendered green to **0.0001** and
+on white to **0.0005**, so nothing here is specific to the brightness it was measured at.
+
+And one that is real but not a blocker: the response knots come from a **single** session,
+where the shipped ones were the mean of two. Every knot change except code 102 is 3–15 %
+against a 0.5–2 % session-to-session spread, so the changes are real and a single session
+is adequate — but a second clamp-off ramp would halve the noise on them, and is four
+minutes.
+
+### §23.6 Verification, and what is still outstanding
 
 Built and checked in the binary before switching: all nine new constants present as
 little-endian u64, all nine old ones absent, the search validated against two
