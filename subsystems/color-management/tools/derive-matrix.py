@@ -197,6 +197,24 @@ def main():
     w = xy(sess["W"])
     print(f"  white  {w[0]:.4f}, {w[1]:.4f}   ({sess['W'][1]:.2f} cd/m2)")
 
+    # A clamp-ON session would hand us primaries that are already corrected, and the
+    # derivation would happily fold the correction in a second time. Nothing in the file
+    # says which it is, so judge it by the primaries: the native panel sits well outside
+    # sRGB, a clamped one sits almost on it.
+    spread = sum(((prim[k][0] - SRGB_PRIM[k][0]) ** 2
+                  + (prim[k][1] - SRGB_PRIM[k][1]) ** 2) ** 0.5 for k in "RGB") / 3
+    # Measured 2026-08-23 on this panel: native 0.0173, the same panel with the clamp on
+    # 0.0069. The threshold splits those with room on both sides. It is a heuristic, so it
+    # can be overridden — but not silently.
+    if spread < 0.012 and "--allow-clamped" not in sys.argv:
+        sys.exit(f"\n  STOP: these primaries average {spread:.4f} from the sRGB spec, "
+                 f"which is where a CLAMPED panel sits (0.0069 measured) rather than a "
+                 f"native one (0.0173). Deriving from a clamped session folds the "
+                 f"correction in twice. Use a clamp-off run, or --allow-clamped if you "
+                 f"are certain.\n")
+    print(f"  primaries sit {spread:.4f} from sRGB on average — consistent with a native,"
+          f" unclamped panel")
+
     scales = solve_scales(M)
     print(f"\n  white-fold scales solved for D65: "
           f"R {scales[0]:.6f} / G {scales[1]:.6f} / B {scales[2]:.6f}")
