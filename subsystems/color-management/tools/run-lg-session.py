@@ -374,6 +374,13 @@ def main():
             outs = {"p3": "01-p3-patches.txt", "srgb": "00-srgb-patches.txt",
                     "shadow": f"20-shadow-{response_now()}.txt"}
             out = os.path.join(out_dir, outs[name])
+            # A reading is irreplaceable — the panel state that produced it is gone
+            # the moment anything moves. The set name alone does not identify a run
+            # (clamp on vs off both write 00-srgb-patches.txt), so refuse rather than
+            # silently overwrite; --out-dir is how you take a second one.
+            if os.path.exists(out):
+                fail(f"{out} already exists. Point --out-dir somewhere else, or "
+                     f"move that file first. Refusing to overwrite a reading.")
             url = f"http://127.0.0.1:{args.port}/{page}?drive=1"
 
             say(f"set '{name}' -> {os.path.basename(out)}", "==")
