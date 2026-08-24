@@ -103,24 +103,6 @@
           HighEfficiencyModeEnabled = true;
           MemorySaverModeSavings = 2;
         };
-
-        # Restore the previous session on launch. 1 = last session; the unset default is 5, the
-        # New Tab page, which is what was in force here.
-        #
-        # This is a data-loss fix before it is a memory one. Browsing on this machine runs to
-        # well over a hundred tabs at once, none of it written down anywhere else, and against
-        # the stock default a crash or an earlyoom kill discards the lot -- and earlyoom is
-        # configured to prefer chrome as its victim (base/earlyoom.nix).
-        #
-        # It is also what makes restarting Chrome a usable way to reclaim memory at all,
-        # because a restored tab is not loaded until it is clicked. That reclaims everything at
-        # once, where Memory Saver above only discards a tab after two hours idle.
-        #
-        # Chrome documents this as disabling settings that act on exit, specifically
-        # clear-browsing-data-on-exit and session-only cookies. Neither is set on this profile.
-        environment.etc."opt/chrome/policies/managed/session-restore.json".text = builtins.toJSON {
-          RestoreOnStartup = 1;
-        };
       };
     };
 }
