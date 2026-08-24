@@ -2903,6 +2903,36 @@ Item {
   // once its last lane empties out; declared ones remain, empty.
   property var sentCloseIds: ({})
 
+  // The close gesture's acknowledgment, driven by the VERBS rather than by the pills: a
+  // close asked for anywhere washes red on every surface showing that workspace or lane
+  // — bar capsule, overview strip pill, bar lane pill, overview lane label. It exists
+  // because a close is a REQUEST: the reconciler issues it a pass later, and an app with
+  // unsaved state can sit on its prompt for as long as it likes, so a middle-click on a
+  // pill that then does not visibly change reads as a click that went nowhere.
+  //
+  // Set INSIDE the verbs, past their guards, so a click they drop on purpose (a relabel
+  // in flight) never flashes — a wash for a click that did nothing would be worse than
+  // no feedback at all. One target of each kind at a time: the gesture aims at exactly
+  // one pill. Desktops are held by qualified label, lanes by the stable lane id, which
+  // is also what the bar's patched lane pill has to compare against.
+  property string closeFlashDesk: ""
+  property int closeFlashLaneId: -1
+  // Long enough to read against the pills' own 150ms tone fades, short enough to be gone
+  // before the close it acknowledges lands.
+  readonly property int closeFlashMs: 420
+
+  Timer {
+    id: closeFlashDeskTimer
+    interval: root.closeFlashMs
+    onTriggered: root.closeFlashDesk = ""
+  }
+
+  Timer {
+    id: closeFlashLaneTimer
+    interval: root.closeFlashMs
+    onTriggered: root.closeFlashLaneId = -1
+  }
+
   function closeDesktop(label, key) {
     // Never armed mid-batch: a relabel in flight renames labels under the request,
     // and a close recorded against the old numbering closes the wrong workspace.
@@ -2915,6 +2945,8 @@ Item {
     closeWatchDeskLast = -1;
     closeWatchTimer.restart();
     reconcileSoon();
+    closeFlashDesk = pendingClose;
+    closeFlashDeskTimer.restart();
   }
 
   // The quit CHORDS (Mod+Alt+Q, Hyper+Q) confirm before they sweep; the pointer paths
@@ -3095,6 +3127,8 @@ Item {
     closeWatchLaneLast = -1;
     closeWatchTimer.restart();
     reconcileSoon();
+    closeFlashLaneId = id;
+    closeFlashLaneTimer.restart();
   }
 
   // "New lane" is really "go to the spare": niri keeps exactly one unnamed empty
@@ -6454,6 +6488,28 @@ Item {
                 border.width: editing ? 1 : (dropTarget ? 2 : (pill.modelData.urgent ? 2 : 0))
                 opacity: stripWindow.dragFrom === index ? 0.55 : 1
 
+                // The closing wash (see closeFlashDesk). An OVERLAY, deliberately: the
+                // pill tones are the bar's settled tone map, shared by every pill on both
+                // surfaces, and reaching into that color chain to paint a transient red
+                // would be restyling it. Declared before the label so the wash sits over
+                // the tone and UNDER the text, which stays readable through it. Not the
+                // blink the lane labels' note forbids further down — that one was
+                // ambient, on every scroll; this is one-shot, on the pill you just hit.
+                Rectangle {
+                  anchors.fill: parent
+                  radius: pill.radius
+                  color: Color.mError
+                  opacity: root.closeFlashDesk === root.qualLabel(pill.modelData.label, rowBlock.rowKey) ? 0.7 : 0
+                  visible: opacity > 0
+
+                  Behavior on opacity {
+                    NumberAnimation {
+                      duration: Style.animationFast
+                      easing.type: Easing.OutQuad
+                    }
+                  }
+                }
+
                 NText {
                   id: pillLabel
                   anchors.verticalCenter: parent.verticalCenter
@@ -7672,6 +7728,27 @@ Item {
             y: lanePill.visible ? Math.round(lanePill.y) : 0
             width: lanePill.visible ? Math.round(lanePill.width) : 0
             height: lanePill.visible ? Math.round(lanePill.height) : 0
+          }
+
+          // The closing wash, the lane twin of the strip pill's (see closeFlashDesk for
+          // why the acknowledgment exists and why it is an overlay). Keyed on the lane
+          // ID, not the index: indexes renumber under a close. One-shot on the pill you
+          // clicked — not the ambient blink the note above rules out. An URGENT lane is
+          // already painted mError, so on that one the wash is a no-op; keeping one red
+          // across every surface is worth the edge.
+          Rectangle {
+            anchors.fill: parent
+            radius: lanePill.radius
+            color: Color.mError
+            opacity: root.closeFlashLaneId === lanePill.modelData.id ? 0.7 : 0
+            visible: opacity > 0
+
+            Behavior on opacity {
+              NumberAnimation {
+                duration: Style.animationFast
+                easing.type: Easing.OutQuad
+              }
+            }
           }
 
           NText {

@@ -52,6 +52,7 @@ Rectangle {
   // the 0.9 lane-pill ratio went with bar-density's pillSize move to 1.0 —
   // one capsule height across the whole bar, by request (2026-08-19).
   Rectangle {
+    id: capsule
     anchors.verticalCenter: parent.verticalCenter
     width: parent.width
     height: root.implicitHeight
@@ -60,6 +61,28 @@ Rectangle {
     color: root.editing ? Color.mSurface : (hoverArea.containsMouse ? Color.mHover : Style.capsuleColor)
     border.color: root.editing ? Color.mPrimary : Style.capsuleBorderColor
     border.width: root.editing ? 1 : Style.capsuleBorderWidth
+
+    // The closing wash: this capsule's copy of the overview strip pill's, driven by the
+    // plugin's closeFlashDesk so the same close flashes on whichever surface shows it
+    // (Main.qml carries the note on why the acknowledgment exists and why it overlays
+    // rather than joins the tone map). Inside the capsule, so it takes the capsule's
+    // shape and paints under the name, which is a sibling of the capsule and drawn
+    // after it. The empty-label guard is the parking output's settle: qualLabel("") is
+    // "", which would match a cleared closeFlashDesk and wash the capsule for nothing.
+    Rectangle {
+      anchors.fill: parent
+      radius: capsule.radius
+      color: Color.mError
+      opacity: root.main !== null && root.mySet !== null && root.mySet.activeLabel !== "" && root.main.closeFlashDesk === root.main.qualLabel(root.mySet.activeLabel, root.myKey) ? 0.7 : 0
+      visible: opacity > 0
+
+      Behavior on opacity {
+        NumberAnimation {
+          duration: Style.animationFast
+          easing.type: Easing.OutQuad
+        }
+      }
+    }
   }
 
   // "index - name", composed in Main.qml so this capsule and the overview switcher strip

@@ -43,6 +43,16 @@ the plugin's exclusive-grab capture editor (text, caret, selection), growing as 
 type - the same mechanism as the plugin's own desktop pills, so lane rename looks
 and feels identical to desktop rename.
 
+5. The closing wash. Middle-clicking a pill closes its lane, but the close is a
+REQUEST the plugin's reconciler serves a pass later - and an app with unsaved state
+can sit on its prompt for as long as it likes - so the pill you clicked did not
+change and the gesture read as a click that went nowhere. The plugin now publishes
+the lane it was last asked to close (closeFlashLaneId) and the pill washes red for
+as long as that names its workspace. It is an overlay, so the pill's tone map is
+untouched, and it is keyed on the lane ID rather than the index, which renumbers
+under a close. Every other surface showing that lane washes with it, from the same
+property.
+
 The plugin instance is read via PluginService.loadedPlugins["sc-niri-desktops"] and
 refreshed from that service's load signals: the entry key is mainInstance (the map
 is documented as `instance` and is not), and PluginService mutates the map in place
@@ -186,7 +196,7 @@ when the plugin is absent.
          pillHeight: isVertical ? getWorkspaceHeight(workspace, true) : fixedDimension
        }
      }
-@@ -81,25 +181,50 @@
+@@ -81,25 +181,75 @@
      y: Style.pixelAlignCenter(parent.height, height)
      radius: Style.radiusM
      z: 0
@@ -221,6 +231,31 @@ when the plugin is absent.
        return Qt.alpha(Color.resolveColorKey(emptyColor), 0.3);
      }
  
++    // Patched in by nixos noctalia-lane-rename: the closing wash. The niri-desktops
++    // plugin publishes the lane it was just asked to close (closeFlashLaneId, see the
++    // note beside it in its Main.qml) and every surface showing that lane washes red
++    // for the length of it, this pill included: a close is a REQUEST the reconciler
++    // serves a pass later, so a middle-click on a pill that does not visibly change
++    // reads as a click that went nowhere. Compared against the lane ID, never the
++    // index - indexes renumber under a close. An overlay rather than a term in the
++    // color block above, so the pill's tones are untouched, and declared before the
++    // label so the wash sits over the tone and under the text. Inert with no plugin:
++    // the two defaults below cannot match.
++    Rectangle {
++      anchors.fill: parent
++      radius: pill.radius
++      color: Color.mError
++      opacity: (pillContainer.laneEditor?.closeFlashLaneId ?? -1) === (workspace?.id ?? -2) ? 0.7 : 0
++      visible: opacity > 0
++
++      Behavior on opacity {
++        NumberAnimation {
++          duration: Style.animationFast
++          easing.type: Easing.OutQuad
++        }
++      }
++    }
++
      Loader {
 -      active: (labelMode !== "none") && (!showLabelsOnlyWhenOccupied || workspace.isOccupied || workspace.isFocused)
 +      // Patched (nixos noctalia-lane-rename): laneLabelVisible IS this condition, plus
@@ -239,7 +274,7 @@ when the plugin is absent.
              if (workspace.name && workspace.name.length > 0) {
                if (labelMode === "name") {
                  return workspace.name.substring(0, characterCount);
-@@ -119,7 +244,10 @@
+@@ -119,7 +269,10 @@
            // Size based on the fixed dimension (cross-axis) of the visual pill
            pointSize: (isVertical ? pillContainer.pillWidth : pillContainer.pillHeight) * textRatio
            applyUiScale: false
@@ -251,7 +286,7 @@ when the plugin is absent.
            font.weight: fontWeight
            horizontalAlignment: Text.AlignHCenter
            verticalAlignment: Text.AlignVCenter
-@@ -131,6 +259,11 @@
+@@ -131,6 +284,11 @@
                return Color.resolveOnColorKey(focusedColor);
              if (workspace.isUrgent)
                return Color.mOnError;
@@ -263,7 +298,7 @@ when the plugin is absent.
              if (workspace.isOccupied)
                return Color.resolveOnColorKey(occupiedColor);
              return Color.resolveOnColorKey(emptyColor);
-@@ -147,6 +280,82 @@
+@@ -147,6 +305,82 @@
        }
      }
  
@@ -346,7 +381,7 @@ when the plugin is absent.
      // Material 3-inspired smooth animations
      Behavior on scale {
        NumberAnimation {
-@@ -204,9 +413,30 @@
+@@ -204,9 +438,30 @@
    MouseArea {
      id: pillMouseArea
      anchors.fill: parent
