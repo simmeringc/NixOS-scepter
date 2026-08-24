@@ -1,0 +1,11 @@
+# Raw sweep stage dumps stay local. They carry home paths, IPs, peer addresses,
+# extension ids and process tables, and this repo is public. Only the per-run
+# SUMMARY.md is committed; it is written to be safe to publish.
+#
+# The breach-sweep protocol (protocols/2026-08-23_breach-sweep.md) has always
+# described this file as the thing enforcing that rule. It did not exist until
+# 2026-08-24, when the second run wrote its stages here and the claim was checked.
+*
+!*/
+!*/SUMMARY.md
+!.gitignore
