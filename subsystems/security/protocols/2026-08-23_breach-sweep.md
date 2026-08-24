@@ -1,9 +1,15 @@
 # 2026-08-23_breach-sweep.md: the am-I-compromised sweep
 
-_Snapshot: 2026-08-23. Status: **PROTOCOL, first executed 2026-08-23** (record:
-`subsystems/security/outputs/2026-08-23/`). A repeatable, read-only interrogation of the
+_Snapshot: 2026-08-23. Status: **PROTOCOL, executed 2026-08-23 and 2026-08-24** (records:
+`subsystems/security/outputs/<date>/`). A repeatable, read-only interrogation of the
 running system: every layer a compromise would have to touch, checked in about twenty
 minutes, no root required. Subject: the whole machine; owns no module._
+
+_The 2026-08-24 run corrected this document in four places: the shm baseline row (Steam,
+not Firefox), the taint baseline (`4096`), stage 8 (Brave exists, and `Preferences` is not
+an install list), and the escalations block (there is no outbound history to escalate to).
+Each correction is a measurement that contradicted a guess, so treat every unverified row
+below the same way: re-derive on the run where it matters._
 
 ## What it answers, and what it cannot
 
@@ -136,19 +142,31 @@ without sudo; name them with the escalation below before calling them findings.
 
 ## Stage 8: browser extensions
 
-Chrome is the only browser since 2026-08-23
-(`subsystems/browsers/2026-08-23_chrome-only.md`). The Firefox probe that stood here — a
-`extensions.json` walk under `~/.config/mozilla/firefox/`, which was where the profile lived
-via a `MOZ_LEGACY_PROFILES` relocation rather than in `~/.mozilla` — is deleted along with
-the path it read.
+Two Chromium browsers as of 2026-08-24: Chrome, and Brave alongside it (the one-browser
+decision was reversed). The Firefox probe that stood here — an `extensions.json` walk under
+`~/.config/mozilla/firefox/`, which was where the profile lived via a `MOZ_LEGACY_PROFILES`
+relocation rather than in `~/.mozilla` — is deleted along with the path it read.
 
 ```sh
 find ~/.config/google-chrome -maxdepth 5 -path '*Extensions*' -name manifest.json 2>/dev/null
+find ~/.config/BraveSoftware -maxdepth 7 -path '*Extensions*' -name manifest.json 2>/dev/null
 ```
 
-Clean: the list is short and every entry is a deliberate install. Bitwarden is force-installed
-by managed policy (`/etc/opt/chrome/policies/managed/bitwarden.json`), so it is expected and
-is NOT evidence of a user install; anything else in the list is.
+Do not glob a browser directory that may not exist: the harness shell aborts the whole
+command on a failed glob, so `~/.config/brave*` next to a real path silently kills the probe
+and reports zero extensions. Name the directories exactly, as above.
+
+**A directory on disk is the install; `Preferences` is not.** `extensions.settings` in
+`Preferences` also carries empty `{}` records for extensions this profile has never had —
+sync bookkeeping from the signed-in account, which on 2026-08-24 included MetaMask among
+others with no code anywhere on the machine. Read the manifest list for what is installed,
+and use `Preferences` only to check `location` and `from_webstore` on the ones that are.
+
+Clean: every entry is a deliberate install, from the Web Store or by policy. Bitwarden is
+force-installed by managed policy in both browsers (`/etc/opt/chrome/policies/managed/` and
+`/etc/brave/policies/managed/`), so it is expected and is NOT evidence of a user install.
+Read the permissions, not just the names — the entry that matters is whichever one holds
+`<all_urls>` with `cookies` or `scripting`.
 
 ## The benign baseline on this box
 
@@ -158,19 +176,27 @@ shape changes.
 | Observation | Explanation |
 |---|---|
 | Steam binaries outside the store | Valve's runtime self-updates into `~/.local/share/Steam` by design; games run in its pressure-vessel container |
-| Kernel taint `4608` | out-of-tree NVIDIA open module (4096) plus one logged driver WARN (512); no proprietary bit |
+| Kernel taint `4096` | out-of-tree NVIDIA open module. A `4608` reading adds one logged driver WARN (512), which is per-boot and clears at the next reboot; neither sets the proprietary bit |
 | One ARP packet socket | NetworkManager's IPv4 address-conflict detection |
-| `/dev/shm/u1000-Shm_*`, `ValveIPCSharedObj` | Firefox and Steam shared-memory IPC, own uid. The `u1000-Shm_*` shape was Firefox's and should stop appearing now the browser is gone; Chrome's shm naming has NOT been measured, so re-derive this row on the next run rather than assuming |
+| `/dev/shm/u1000-Shm_*`, `ValveIPCSharedObj` | **Steam and steamwebhelper** shared-memory IPC, own uid. Measured 2026-08-24 by matching each segment to the pid holding it in `/proc/*/maps`. The 2026-08-23 row guessed Firefox and was wrong: the shape outlived Firefox's removal because it was never Firefox's |
 | `postgres` has a login shell | NixOS standard, needed for `sudo -u postgres` |
 | Immich/Sunshine/Steam bound on `0.0.0.0` | `openFirewall = false`; unreachable, LAN sees only syncthing 22000 and the tailnet |
+| An immich listener on a high random port | immich-server's second internal listener beside 2283, renumbered every start (45657 on 2026-08-23, 44907 on 2026-08-24). Confirm by shape, not by number: it answers HTTP |
 
 ## Escalations (root, optional)
 
 ```sh
 sudo ss -tlnp 'sport = :PORT'      # name a root-owned listener
-sudo journalctl -u opensnitchd     # outbound history (log-only mode records everything)
 sudo journalctl -p warning -b      # kernel/system warnings this boot
 ```
+
+**There is no outbound history to escalate to.** This block used to offer
+`sudo journalctl -u opensnitchd` as "outbound history (log-only mode records everything)".
+Checked 2026-08-24: opensnitchd logs no connection events to the journal, writes no
+`/var/log/opensnitchd*`, and keeps only `/var/lib/opensnitch/rules`. laurel's audit logs
+rotate roughly every 30 minutes and reach back under a day. So "what did that binary send"
+is answerable only while the program is running, by bounding it live — which is what the
+TMOG analysis did. Plan for that before running something untrusted, not after.
 
 ## Limits
 
