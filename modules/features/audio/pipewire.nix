@@ -42,6 +42,39 @@
         services.pipewire.wireplumber.extraConfig."51-no-stream-restore" = {
           "wireplumber.settings"."node.stream.restore-props" = false;
         };
+
+        # Bring every output up at 50%, and do not remember what it was last set to.
+        #
+        # WirePlumber saves each device route's volume, mute and channel map to
+        # ~/.local/state/wireplumber/default-routes and reapplies it whenever that route
+        # comes back: at login, on a replug, on a profile switch. That is the device-level
+        # twin of the stream persistence turned off above, and it fails the same way. Any
+        # level a transient event leaves behind becomes the level the speakers come up at
+        # next boot, and a sink last used for something loud is loud again before anything
+        # is playing.
+        #
+        # `device.restore-routes = false` unregisters WirePlumber's STORE hook as well as
+        # its restore hook (scripts/device/state-routes.lua, toggleState), so no route state
+        # is written either. Route SELECTION then falls to find-best-routes.lua, which picks
+        # by availability and priority; jack detection still moves output between speakers
+        # and headphones, so what is actually lost is remembering a route chosen by hand on
+        # a card offering several. `device.restore-profile` is a separate setting and is
+        # left on, so the card keeps its analog-stereo+input:analog-stereo profile.
+        #
+        # 0.125 is LINEAR and 50% is not. wpctl - and Noctalia's bar, which reads
+        # `wpctl get-volume` - both show the cubic scale, so the number a person sees is the
+        # cube root: 0.5^3 = 0.125. Sources take device.routes.default-source-volume instead
+        # and are unaffected by this line (audio/mic-gain.nix pins the analog mic there).
+        # PipeWire's null sinks, Sunshine's included, have no device route at all and still
+        # come up at 1.0, which is what a capture path wants.
+        #
+        # The trade-off: a volume set by hand no longer outlives the session it was set in.
+        services.pipewire.wireplumber.extraConfig."51-default-sink-volume" = {
+          "wireplumber.settings" = {
+            "device.restore-routes" = false;
+            "device.routes.default-sink-volume" = 0.125;
+          };
+        };
       };
     };
 }

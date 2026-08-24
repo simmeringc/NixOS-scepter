@@ -1,8 +1,9 @@
 # 2026-08-21_audio-input-output.md: what this machine hears, and what it plays
 
-_Snapshot: 2026-08-21. Status: **the capture chain is rebuilt, measured and live**; the
-playback path is recorded here as found and was not changed. Two commits: `ebbf98e` built
-the chain and made it the default microphone, `4027365` re-split its gain to keep converter
+_Snapshot: 2026-08-21, amended 2026-08-23. Status: **the capture chain is rebuilt, measured
+and live**; the playback path is still uncharacterised, but no longer unmanaged - it comes
+up at a declared 50% every session (D7). Two commits built the capture chain: `ebbf98e` made
+the filtered source the default microphone, `4027365` re-split its gain to keep converter
 headroom. Subject: `modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,
 `modules/features/audio/pipewire.nix`._
 
@@ -95,6 +96,14 @@ default microphone. Every consumer that asks for the default gets the processed 
   happens in the converter where nothing downstream can undo it. Moving 5.25 dB across the
   converter buys that headroom back for free, because D1's finding says the noise does not
   originate there.
+- **D7 (2026-08-23) - the playback level is declared, not remembered.** Every sink comes up
+  at 50% (`device.routes.default-sink-volume = 0.125` linear) and `device.restore-routes` is
+  off, so no saved level is written to outrank it. Same reasoning as the stream props already
+  disabled in `pipewire.nix`: a level a transient event left behind should not become the
+  level the speakers boot at. Route *selection* falls to `find-best-routes.lua` and
+  `device.restore-profile` stays on, so the card keeps its profile and jack detection still
+  moves output between speakers and headphones. The cost is that a hand-set level dies with
+  the session, on the outputs and on the mic alike.
 
 ## Evidence
 
@@ -143,11 +152,12 @@ compensate with fixed gain.
 - **`device.routes.default-source-volume` is linear; `wpctl` is cubic.** WirePlumber's own
   sink default of `0.064` is `0.4` cubed. Pasting a wpctl reading straight into the rule
   sets it four times too hot.
-- **WirePlumber's saved state outranks both declarative settings here.** A saved route
-  volume in `default-routes` beats the rule, and a saved `default.configured.audio.source`
-  in `default-nodes` beats `priority.session` outright. On a machine that already has them,
-  the Nix values do nothing until the saved entry is cleared or replaced. Both were verified
-  by deleting the saved entry and confirming the declared value came back.
+- **WirePlumber's saved state outranks a declarative setting.** A saved
+  `default.configured.audio.source` in `default-nodes` beats `priority.session` outright, so
+  on a machine that already has that entry the Nix value does nothing until it is cleared or
+  replaced; verified by deleting it and confirming the declared source came back. The same
+  held for route volume in `default-routes` until D7 turned route state off - that file is
+  now neither written nor read, and the stale copy on disk is inert.
 - **A malformed filter graph takes `pipewire.service` down with it**, because the module is
   mandatory. Never edit the graph and rebuild blind.
 - **Anything that autoconnects to the default source now lands on `rnnoise_source`.** With
@@ -176,10 +186,10 @@ beside it. The captures themselves are not committed, for the reason given there
 
 ## Not covered
 
-- **The playback path was not touched or characterised.** As found: `Master` at 89%
-  (-7.50 dB), `Line Out` at 100%, `Headphone` off, `Auto-Mute Mode` enabled, `Loopback
-  Mixing` disabled, `PCM` at 0 dB. Recorded so a later change has a baseline, not because
-  it was assessed.
+- **The playback path is declared but not characterised.** D7 sets where it starts; nothing
+  below that was measured. As found on 2026-08-21: `Master` at 89% (-7.50 dB), `Line Out` at
+  100%, `Headphone` off, `Auto-Mute Mode` enabled, `Loopback Mixing` disabled, `PCM` at
+  0 dB. Recorded so a later change has a baseline, not because it was assessed.
 - **Headroom against a genuine shout is untested.** The confirming take peaked at a normal
   speech crest, so the 8.8 dB of headroom held but was never stressed. If a loud moment in a
   game ever clips, the single knob is the capture volume in `mic-gain.nix`.

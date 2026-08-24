@@ -24,8 +24,9 @@
 # and preamp rather than the converter, and moving gain across the converter
 # changes the signal-to-noise ratio not at all.
 #
-# This is a default, not a lock. It applies to an input route with no saved state, and a
-# level set by hand afterwards is remembered as usual.
+# This is a default, not a lock: a mixer can move it at any time. It does not persist,
+# though. audio/pipewire.nix turns device route state off, so there is never a saved input
+# level to outrank this rule, and every session and every replug starts from it again.
 {
   flake.modules.nixos.audio =
     { config, lib, ... }:
