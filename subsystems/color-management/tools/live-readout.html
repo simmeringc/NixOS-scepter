@@ -1,0 +1,161 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>live readout</title>
+<!--
+  Split screen for hunting a monitor's own picture settings with the meter attached.
+
+  Right two thirds: the patch under test, solid, full height. Sensor goes in the middle
+  of it. Left third: the numbers and the steps, so there is nothing to look at but the
+  monitor being adjusted.
+
+  The left third is kept dark deliberately. It is the only light source beside the sensor
+  that we control, and a bright panel next to a contact colorimeter is exactly the sort of
+  spill that makes an instrument lie about what it is measuring.
+
+  Type sizes are small and the whole column is sized to FIT. An earlier pass overflowed
+  and cut the steps off the bottom, which on a screen whose only job is to tell someone
+  what to do next is the same as not working at all.
+
+  The screen wake lock is not a nicety either. A live run blanked on the idle timeout six
+  cycles in, and because a blanked panel still returns readings the numbers stayed
+  plausible while meaning nothing. localhost is a secure context so the API is available;
+  the driver adds a logind inhibitor and a pointer nudge, and watches for the collapse.
+
+  Driven by live-crosstalk.py over /live: the server names a generation, the page shows it
+  and acks, and only then is a reading fired.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; }
+  body { display: flex; font: 400 16px/1.4 ui-monospace, "JetBrains Mono", monospace; }
+
+  #readout {
+    flex: 0 0 33.333%;
+    background: #050505;
+    color: #8a8a8a;
+    padding: 2.6vh 1.6vw;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #patch { flex: 1 1 66.667%; background: #000; }
+
+  h2 { margin: 0 0 .8vh; font-size: 1.35vh; letter-spacing: .18em; text-transform: uppercase;
+       color: #4a4a4a; font-weight: 400; }
+  .big { font-size: 5.6vh; line-height: 1; font-variant-numeric: tabular-nums;
+         color: #d8d8d8; }
+  .cap { font-size: 1.35vh; color: #6a6a6a; letter-spacing: .08em; margin-top: .5vh; }
+  .row { font-size: 1.5vh; color: #9a9a9a; font-variant-numeric: tabular-nums; }
+  .dim { color: #565656; }
+  .good { color: #7fd18a; }
+  .bad { color: #d18a7f; }
+  .warn { color: #d1c07f; }
+  hr { border: 0; border-top: 1px solid #1a1a1a; margin: 1.5vh 0; }
+  p { margin: 0 0 .9vh; font-size: 1.4vh; color: #8f8f8f; }
+  b { color: #ccc; font-weight: 400; }
+  table { border-collapse: collapse; font-size: 1.4vh; margin: .3vh 0 .9vh; }
+  td { padding: .28vh 0; color: #b0b0b0; }
+  td.v { color: #7fd18a; padding-left: 1.4vh; }
+  .spacer { flex: 1 1 auto; min-height: .8vh; }
+  #status { font-size: 1.3vh; color: #4a4a4a; }
+</style>
+
+<div id="readout">
+  <div id="numbers">
+    <div class="row dim">waiting for the first reading&hellip;</div>
+  </div>
+
+  <hr>
+
+  <h2>step 1 &mdash; undo what you changed</h2>
+  <p>Set <b>Red, Green and Blue back to 50</b> in the monitor's colour menu.
+  Watch the <b>white</b> line above: <b>under 0.003</b> means they're back.
+  Leave <b>Gamma</b> on whatever mode it was.</p>
+  <p class="dim">Those sliders can't fix the big number. They only trade it against white
+  &mdash; green 10 got the big number to 0.005 and pushed white to 0.066, which is a
+  pink screen.</p>
+
+  <hr>
+
+  <h2>step 2 &mdash; turn these off, one at a time</h2>
+  <table>
+    <tr><td>Smart Energy Saving</td><td class="v">OFF</td></tr>
+    <tr><td>DFC / Dynamic Contrast</td><td class="v">OFF</td></tr>
+    <tr><td>Local Dimming</td><td class="v">OFF</td></tr>
+    <tr><td>Super Resolution+</td><td class="v">OFF</td></tr>
+    <tr><td>Black Stabilizer</td><td class="v">50</td></tr>
+    <tr><td>Picture Mode</td><td class="v">Custom</td></tr>
+  </table>
+  <p>After each one: <b>close the menu completely</b>, wait about <b>20 seconds</b>,
+  then look at the big number.</p>
+
+  <hr>
+
+  <h2>step 3 &mdash; what winning looks like</h2>
+  <p>The <b>big number drops below 0.010</b> and stays, while <b>white stays under
+  0.003</b>. That means we found it.</p>
+  <p class="dim">If nothing on the list moves it, that is an answer too &mdash; say so and
+  we take a different route. Screen gone dark? Wiggle the mouse.</p>
+
+  <div class="spacer"></div>
+  <div id="status">starting&hellip;</div>
+</div>
+<div id="patch"></div>
+
+<script>
+  const patchEl = document.getElementById("patch");
+  const numbersEl = document.getElementById("numbers");
+  const statusEl = document.getElementById("status");
+  let shown = -1;
+  let lock = null;
+  let lockState = "requesting";
+
+  async function keepAwake() {
+    try {
+      lock = await navigator.wakeLock.request("screen");
+      lockState = "held";
+      lock.addEventListener("release", () => { lockState = "lost"; });
+    } catch (e) {
+      lockState = "FAILED";
+    }
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && lockState !== "held") keepAwake();
+  });
+
+  // The patch is set first and acked only once a frame has actually been presented, so
+  // the driver never reads a colour the compositor has not yet put on the glass.
+  function show(state) {
+    const [r, g, b] = state.color;
+    patchEl.style.background = `rgb(${r} ${g} ${b})`;
+    if (state.numbers) numbersEl.innerHTML = state.numbers;
+    if (state.status) {
+      statusEl.innerHTML = state.status
+        + (lockState === "held" ? "" :
+           ` &middot; <span class="warn">wake lock ${lockState}</span>`);
+    }
+    if (state.generation !== shown) {
+      shown = state.generation;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        fetch("/ack", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ generation: state.generation, wakeLock: lockState }),
+        }).catch(() => {});
+      }));
+    }
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch("/live", { cache: "no-store" });
+      show(await r.json());
+    } catch (e) { /* server gone; keep the last frame on screen */ }
+    setTimeout(poll, 120);
+  }
+  poll();
+
+  addEventListener("keydown", (e) => {
+    if (e.key === "f") document.documentElement.requestFullscreen?.();
+  });
+</script>
