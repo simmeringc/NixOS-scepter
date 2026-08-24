@@ -1,7 +1,7 @@
 # Google Chrome (official, proprietary) + the Bitwarden extension. The only browser on this
 # machine, and the default handler for the web MIME types. Cross-layer feature in one file:
-# the user-level half installs the browser; the system-level half force-installs the
-# extension.
+# the user-level half installs the browser; the system-level half writes the managed policies
+# that force-install the extension and pin Memory Saver on.
 #
 # Why the split: Google Chrome on Linux loads extensions only from a system-managed
 # enterprise policy directory (/etc/opt/chrome/policies/managed), which Home Manager cannot
@@ -48,6 +48,36 @@
           ExtensionInstallForcelist = [
             "nngceckbapebfimnlniiiahkandclblb;https://clients2.google.com/service/update2/crx"
           ];
+        };
+
+        # Memory Saver, forced on and at its most aggressive. Same managed-policy channel as
+        # the extension above, its own file because it is its own concern.
+        #
+        # Why a policy and not the chrome://settings/performance toggle: that toggle is profile
+        # state, so it is not declarative and does not survive a profile reset. Both keys apply
+        # without a browser restart.
+        #
+        # HighEfficiencyModeEnabled turns Memory Saver on. MemorySaverModeSavings only takes
+        # effect once it is on: 2 = maximum savings, the shortest idle time before a background
+        # tab is discarded. A discarded tab keeps its place in the tab strip and reloads when
+        # clicked. Set to maximum because this machine runs hundreds of tabs against 30 GiB of
+        # RAM, where Chrome at its default is the largest consumer on the system by a wide
+        # margin and discards essentially nothing.
+        #
+        # The cost is reload latency and re-fetch traffic on return, and any unsaved state in a
+        # discarded tab is lost. When one site must never be discarded, add it to
+        # TabDiscardingExceptions here (URLBlocklist pattern format) rather than lowering the
+        # savings level for every tab.
+        #
+        # Both keys grey out their chrome://settings/performance controls as managed. That is
+        # intended for the on/off -- Memory Saver must not be able to drift back off -- and it
+        # means the savings level is changed here and nowhere else.
+        #
+        # TotalMemoryLimitMb, which discards on crossing a byte ceiling, is the lever this
+        # would rather use and is deliberately absent: Windows and Mac only.
+        environment.etc."opt/chrome/policies/managed/memory-saver.json".text = builtins.toJSON {
+          HighEfficiencyModeEnabled = true;
+          MemorySaverModeSavings = 2;
         };
       };
     };
