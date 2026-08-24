@@ -27,6 +27,14 @@
 # `measured` = the panel's own, `srgb` = the curve that shipped before it. Both curves in
 # one session on one panel state is the only honest way to compare them.
 #
+# Known ceiling, measured 2026-08-23: the clamp desaturates sRGB green by adding a little
+# red and blue, and only ~68% of that light arrives, because on this panel a dim channel
+# emits about HALF as much beside a channel at full drive as it does alone. Handing the
+# panel the clamp's own output codes with the clamp off reproduces the clamp-on green to
+# d_xy 0.0003, so this pipeline delivers exactly what it asks for and the shortfall is in
+# the glass. Do not chase it in here: the lead is an in-panel enhancement to be turned off
+# on the monitor's own buttons, and the colour-management results doc carries the evidence.
+#
 # Some boots come up with every color property stored but inert at scanout, undetectably
 # (read-back lies). A VT switch does not re-arm it; only a real modeset does. The HM half
 # below ships a login oneshot that off/on-cycles each physical output once niri's IPC

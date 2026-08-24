@@ -1,6 +1,19 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: ON, AND FINISHED ON GLASS (2026-08-23). Read §21.**
+> **Status: ON, AND THE REMAINING GREEN ERROR IS THE PANEL'S OWN (2026-08-23). Read §22.**
+> The user's report — "still not close, especially the greens" — was right, and chasing it
+> found the cause. The clamp desaturates sRGB green by adding a little red and blue;
+> **only ~68 % of that light arrives, because a dim channel is worth roughly half as much
+> beside a channel at full drive as it is alone** (§22.4). Handing the panel those same
+> codes with the clamp *off* reproduces the clamp-on green to **d_xy 0.0003**, so the CTM,
+> the LUTs and the KMS pipeline are delivering exactly what they were asked to — the
+> missing light is light the panel never made. Prime suspects are an in-panel saturation
+> engine or APL-dependent processing, and the first move is the monitor's own OSD, because
+> DDC colour writes do not commit here (§17.6). Two smaller things fell out: the matrix was
+> aimed with an **uncorrected** meter and red is 0.0088 off its true primary (§22.1), and
+> the shipped green row's diagonal is **over unity**, so full-scale green clips.
+>
+> **Status earlier: ON, AND FINISHED ON GLASS (2026-08-23). Read §21.**
 > The measured-response LUTs (§19) went live at the 2026-08-23 reboot and were measured
 > the same afternoon, both transfer curves in one sitting on one panel state. They do what
 > they were built to do: deep-shadow neutrality goes from a 0.0120 Δu'v' warm drift to a
@@ -2162,3 +2175,135 @@ matrix-architecture ceiling and per-surface P3 correctness still waits on Waylan
 The two open items are both optional and both small: the linear-light warm layer in
 §21.4, and re-measuring the brightness ladder in §21.5. The meter is here for another
 ~19 days if either becomes interesting.
+
+*(Wrong, within the hour. That was true of the work §21 had scoped and false about the
+project: the user reported the greens still looked off, and §22 found why. Read §22.)*
+
+---
+
+## 22. Why green is still off: the panel fights the correction (2026-08-23)
+
+§21 closed the transfer curves and the user's verdict was still "not close, especially
+the greens". That is not a disagreement with the instrument — green is the largest error
+in the system by a factor of four, and the ColorChecker mean of 1.12 hides it because
+every CC patch is low-saturation. The error lives at the saturated end, which is where
+the eye was and which the 43-patch set does not probe.
+
+Three runs the same afternoon, meter still on the glass, answer it. Same brightness
+(32/100), same correction, warm layer released for all three.
+
+### §22.1 The matrix was aimed with an uncorrected meter
+
+`40-clamp-off-primaries.txt`: the panel with nothing in the path, so full-field primaries
+are drive 1.0 and no transfer curve is involved. Against the 2026-08-16 primaries the
+§16.4 matrix was derived from — measured four days before the ccss existed:
+
+| | corrected (today) | 08-16 uncorrected | d_xy |
+|---|---|---|---|
+| R | 0.6524, 0.3326 | 0.6494, 0.3409 | **0.0088** |
+| G | 0.3062, 0.6371 | 0.3027, 0.6364 | 0.0036 |
+| B | 0.1489, 0.0581 | 0.1492, 0.0592 | 0.0011 |
+
+So §16.2 was right that the meter error lands on the saturated primaries, and it is
+**red** that carries most of it, not green. Re-deriving on today's numbers
+(`analyze-native.py` §4) would take rendered red from d_xy 0.0037 to 0.0007 and green
+from 0.0079 to 0.0016 *in an additive model*, and it also removes a defect nobody had
+noticed: **the shipped green row's diagonal is +1.005887**, over unity, so full-scale
+green clips and the −0.0068 red subtraction the matrix wants there clips with it. No row
+of the re-derived matrix exceeds 1.0.
+
+### §22.2 The panel is additive — at full drive, which turns out not to be the question
+
+White against the sum of the primaries: **d_xy 0.0009**, luminance 1.006. On that
+evidence a 3×3 can be exact here and the architecture is not the limit.
+
+That test only ever drives a channel to 0 or to full. It says nothing about a dim channel
+beside a bright one, which is exactly what a gamut clamp is made of.
+
+### §22.3 The pipeline delivers exactly what it asks for — and green still misses
+
+Predicting the rendered primaries from the true panel and the known CTM, against the
+clamp-on run:
+
+| patch | predicted | measured | pred−meas |
+|---|---|---|---|
+| R | 0.6412, 0.3265 | 0.6418, 0.3266 | 0.0007 |
+| **G** | **0.3047, 0.6064** | **0.3051, 0.6155** | **0.0092** |
+| B | 0.1498, 0.0591 | 0.1497, 0.0594 | 0.0004 |
+| W | 0.3174, 0.3346 | 0.3168, 0.3333 | 0.0015 |
+
+Red, blue and white land on their own targets to 0.0015. Green misses by 0.0092, in the
+direction of **too saturated** — the desaturating red and blue the matrix adds are not
+arriving. Recovering the emitted channel values (`M⁻¹ · measured`) puts numbers on it:
+the matrix asks for linear 0.0270 of red and 0.0344 of blue, and **68 % and 69 % of each
+arrives**.
+
+Which was baffling for one afternoon, because the same channels at the same levels
+behave perfectly elsewhere: §21.1's gray ramp holds neutral to 0.002 Δu'v' across exactly
+these codes, and it drives R and B to 0.0298 and 0.0252. Same channels, same levels,
+correct light. The only difference in the green patch is that **green is at full scale
+while red and blue are dim**.
+
+### §22.4 The crosstalk set, and the answer
+
+`tools/patch-display.html`'s new `crosstalk` set (`50-crosstalk.txt`,
+`analyze-crosstalk.py`) measures each dim channel alone and again beside full green, so
+subtraction gives its contribution in both states. Codes 47 and 53 are what the measured
+response encodes the green row's off-diagonals to.
+
+| channel | alone | beside G255 | ratio |
+|---|---|---|---|
+| R47 | Y 0.5923 | Y 0.2892 | **0.49** |
+| B53 | Y 0.2925 | Y 0.1178 | **0.40** |
+
+**A dim channel is worth roughly half as much light beside full green as it is on its
+own.** The chromaticity of each contribution moves too — the recovered red reads
+0.7125, 0.2821 beside green against 0.6494, 0.3324 alone, i.e. what arrives is not
+simply less of the same light.
+
+And the control that makes this conclusive: the set's last patch hands the panel, with
+the clamp **off**, exactly the codes the clamp produces for sRGB green. It measures
+**(0.3050, 0.6158)** against the clamp-on green's **(0.3051, 0.6155)** — **d_xy 0.0003**.
+
+Two completely different paths, the same photons. **The CTM, the LUTs and the KMS
+pipeline are exonerated: they deliver precisely what they were asked to deliver.** The
+missing light is light the panel never made. (As a free side-effect this is the strongest
+verification yet of §19's LUTs — the encode/decode round trip reproduces a hand-picked
+code triple to 0.0003.)
+
+### §22.5 What this means
+
+The panel suppresses a small admixture in a near-primary field. The mechanism is not
+identified yet and two candidates fit:
+
+- **A saturation engine** in the scaler (LG's "6 Color", a picture-mode enhancement),
+  which would push a nearly-pure green toward the primary by discarding the admixture.
+- **Level-dependent processing keyed to average picture level** — dynamic contrast /
+  DFC. The alone patches are dark frames and the pair patches are bright ones, so an
+  APL-dependent transfer would produce this exact signature.
+
+They are distinguishable by one more run, and both point at the same first move: **get
+into the OSD and turn the enhancements off**. DDC cannot do it — §17.6 established that
+every colour write on this panel fails and corrupts state until a modeset, and picture
+mode `0x15` is one of them. This has to be the buttons on the monitor. The `crosstalk`
+set is now built and verified end to end, so re-running it after an OSD change is a
+sixty-second A/B: **the number to watch is the ratio going to 1.0.**
+
+If it cannot be turned off, the residual is a property of the glass and the options are
+to accept it, or to compensate the matrix for it — knowing a 3×3 cannot be
+saturation-dependent, so buying green would cost accuracy in the mid-saturation greens
+where the panel does not suppress. That trade is not obviously worth taking and should
+not be taken blind.
+
+**The correction to §21.7, which said nothing needs the meter: that was true of the work
+§21 had scoped, and wrong about the project.** The user's report was the missing input,
+and it was right.
+
+### §22.6 Order of work from here
+
+1. **OSD enhancements off**, then re-run `--sets crosstalk`. Cheapest, and it is the
+   only step that can move the ~0.009 rather than the ~0.004.
+2. **Re-derive the matrix** from §22.1's corrected primaries. Independent of 1, worth
+   0.0030 on red, and it removes the over-unity green row. Costs a rebuild and a relogin,
+   so it should ride with whatever 1 turns up rather than going first.
+3. Only then, if anything is left: decide about compensating for suppression.

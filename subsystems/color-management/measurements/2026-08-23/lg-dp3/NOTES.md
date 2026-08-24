@@ -59,11 +59,22 @@ make. Analysis goes into the results doc as §21; this file is the conditions.
 | `30-warm-shadow-srgb.txt` | Shadow set with the warm layer on, `srgb` curve. |
 | `30-warm-shadow-measured.txt` | Same, `measured` curve — the §19.5 white check. |
 | `31-lived-shadow-b21.txt` | The lived state end to end: warm layer, brightness 21. |
+| `40-clamp-off-primaries.txt` | 43 readings, **clamp off** (mode file, no rebuild) — the native panel through the corrected meter. |
+| `50-crosstalk.txt` | The crosstalk set, clamp off: each dim channel alone and beside full green. |
 | `lg-27up850n-w-i1-pro-2.ccss` | The exact correction applied. |
 
 Score them with `tools/analyze-shadow.py <srgb-arm> <measured-arm>` (it
-black-subtracts, which §19.6 explains is not optional) and `tools/analyze.py` for
-the 43-patch file.
+black-subtracts, which §19.6 explains is not optional), `tools/analyze.py` for the
+43-patch files, `tools/analyze-native.py 40-… 00-…` for the panel-vs-rendered
+comparison, and `tools/analyze-crosstalk.py 50-… 00-…` for the one that found the
+cause of the green residual.
+
+The `40-` and `50-` runs were taken **after** the others, with the clamp switched off
+at runtime (`echo off > ~/.config/niri/srgb-clamp-mode` plus a DP-3 modeset) and put
+back afterwards. The panel had drifted 3 % by then — white 98.7 cd/m² black-subtracted
+against the clamp-on run's 95.6 at the same OSD 32, of which the §17.8 row scaling is
+most and drift the rest — so compare their chromaticities freely and their absolute
+luminances with care.
 
 ## Whites, black-subtracted
 
@@ -100,3 +111,34 @@ Readings below **code 20 in the warm arms are leak-dominated** and carry little
 information: the signal there is under twice the panel's 0.1058–0.1378 cd/m² black
 floor. The clean arms are honest to code 12, and the deepest step (code 8) is at
 the floor in every arm.
+
+## Second half of the session: why green is still off
+
+Prompted by the user reporting the greens still looked wrong after all of the above.
+They were right, and it is not the pipeline. Full analysis in results doc §22.
+
+- **The shipped matrix was aimed with an uncorrected meter.** Native primaries through
+  the correction: R (0.6524, 0.3326), G (0.3062, 0.6371), B (0.1489, 0.0581), against
+  the 2026-08-16 values the §16.4 matrix was derived from — R off by **0.0088**, G by
+  0.0036, B by 0.0011. Most of the meter error is in red, not green.
+- **The panel is additive at full drive:** white against R+G+B is d_xy **0.0009**,
+  luminance 1.006. A 3×3 is not architecturally ruled out.
+- **The pipeline hits its own targets everywhere except green.** Predicted from the
+  true panel and the known CTM: red 0.0007, blue 0.0004, white 0.0015 — green
+  **0.0092**, too saturated. Only 68 % and 69 % of the red and blue the matrix adds to
+  desaturate green actually arrives.
+- **Because a dim channel is worth about half as much beside a bright one.** R at code
+  47 contributes Y 0.5923 alone and 0.2892 beside full green (**0.49**); B at code 53,
+  0.2925 alone and 0.1178 beside it (**0.40**).
+- **And it is the panel, not us:** handing the panel the clamp's own output codes with
+  the clamp **off** measures (0.3050, 0.6158) against the clamp-on green's
+  (0.3051, 0.6155) — **d_xy 0.0003**. Two different paths, the same photons.
+- **The shipped green row's diagonal is +1.005887**, over unity, so full-scale green
+  clips and the red subtraction the matrix wants there clips with it.
+
+OSD state during all of this, read-only over DDC, never written: brightness 32 (21 for
+`31-`), contrast 70, colour preset `0x14` = 6500 K, gains 50/50/50, VCP `0x15` = `0x0e`.
+The panel's capability list offers `0x15` values 01 06 09 10 11 13 14 28 29 32 44 48 and
+a block of manufacturer-specific features (`0xE4`–`0xE9`, `0xF4`–`0xF9`) whose meanings
+are not published. **Nothing here was written** — §17.6 stands: colour writes fail on
+this panel and corrupt its state until a modeset.

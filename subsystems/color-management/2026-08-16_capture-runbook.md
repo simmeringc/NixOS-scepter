@@ -120,8 +120,12 @@ least unchanging. Curtains shut. No lamp behind you, and nothing reflecting in t
   `gamma-hold`, not wlsunset, normally holds the ramps. `device-manager warmth-engine off`,
   confirmed with `device-manager warmth`. `run-lg-session.py` does this itself now, but it
   did not until results doc §21.6, and a warm layer left running is invisible in the output.
-- Clamp stays **off** (`my.desktop.niri.srgbClamp.enable = false`, current state). That
-  *is* the native-panel measurement condition; no rebuild needed.
+- Clamp **off if you are measuring the panel**, on if you are measuring the pipeline.
+  The Nix option has been `true` since 2026-08-17, so the lever is the runtime mode file,
+  not a rebuild: `echo off > ~/.config/niri/srgb-clamp-mode` plus a DP-3 modeset, then
+  `echo clamp` and another modeset afterwards. Confirm each switch in the journal
+  (`applying mode Off`) before spending a reading, and remember to put it back — the
+  desktop stays uncorrected until you do.
 - Record the OSD picture mode and brightness. Measure at the same brightness as the session
   you intend to compare against — everything through 2026-08-23 is at 32/100 — and re-read
   the ladder rather than trusting §18's, which had drifted 5% by 2026-08-23.
@@ -352,3 +356,37 @@ code 20.
 (`--sets srgb`), and the warm-layer checks. `--keep-warm` measures the lived state instead
 of releasing it; a shadow set run that way, both arms, is what §21.3's white check and
 §21.4's level-dependent tint came out of.
+
+---
+
+## 7. The crosstalk set (is a dim channel worth the same beside a bright one?)
+
+The set that found why green is still off (results doc §22). Ten patches, about a minute,
+and it is the A/B to re-run after **any** change to the monitor's own picture settings.
+
+**Clamp OFF for this one** — it measures the panel, not the pipeline. Runtime, no rebuild:
+
+```sh
+echo off > ~/.config/niri/srgb-clamp-mode
+niri msg output DP-3 off; sleep 3; niri msg output DP-3 on; sleep 3
+journalctl --user -b 0 -u niri --since -30s | grep -o 'applying mode [A-Za-z]*'  # expect Off
+./run-lg-session.py --sets crosstalk --ccss "$CCSS"
+./analyze-crosstalk.py ../measurements/$(date +%F)/lg-dp3/50-crosstalk.txt \
+                       ../measurements/2026-08-23/lg-dp3/00-srgb-patches.txt
+echo clamp > ~/.config/niri/srgb-clamp-mode   # and modeset again, or the desktop stays raw
+```
+
+**The number to watch is the ratio.** Each dim channel is read alone and again beside full
+green; the ratio of the two contributions was **0.49** (red) and **0.40** (blue) on
+2026-08-23. A ratio near 1.0 means the panel is channel-independent and the clamp can land
+green; anything like a half means the panel is discarding the correction as fast as the
+compositor applies it.
+
+The tenth patch hands the panel exactly the codes the clamp produces for sRGB green, so
+the second argument — any clamp-on 43-patch run — turns the last block into the control:
+if those two agree, the CTM and LUTs are delivering and the fault is in the glass.
+
+**Why this cannot be done over DDC.** Turning a picture-mode enhancement off has to happen
+on the monitor's own buttons: §17.6 established that every colour write on this panel
+fails `DDCRC_VERIFY`, commits nothing, and leaves the panel in a corrupted state until a
+modeset. Read VCPs freely; write only `0x10`.
