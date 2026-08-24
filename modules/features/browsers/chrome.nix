@@ -56,7 +56,22 @@
         # last --enable-features on the line wins outright. This one is last, so it would
         # silently drop the Wayland features. The variable is unset here and the branch does
         # not fire; if it is ever turned on, the two lists have to be merged into one switch.
-        programs.google-chrome.commandLineArgs = [ "--enable-features=InfiniteTabsFreezing" ];
+        #
+        # LinuxLowMemoryMonitor is the other half of base/low-memory-monitor, which
+        # publishes the org.freedesktop.LowMemoryMonitor signal this subscribes to. Without
+        # it Chrome has no way to learn the machine is short of memory on Linux and its
+        # pressure discarder, which is enabled by default, never runs.
+        #
+        # critical_level/100 is the policy choice. The daemon speaks the published
+        # freedesktop levels (50 medium, 100 low, 255 critical) and Chrome compares them
+        # against its own two thresholds, of which the stock critical is 255 -- an
+        # OOM-is-imminent reading that arrives far too late to be useful, and well after
+        # earlyoom would have killed the browser outright. Moving it to 100 makes the
+        # daemon's "low" rung critical to Chrome, which matters because Chrome only
+        # discards tabs on critical and does nothing but trim caches on moderate.
+        programs.google-chrome.commandLineArgs = [
+          "--enable-features=InfiniteTabsFreezing,LinuxLowMemoryMonitor:critical_level/100"
+        ];
       };
     };
 
