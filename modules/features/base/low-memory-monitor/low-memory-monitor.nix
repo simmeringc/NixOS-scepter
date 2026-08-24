@@ -22,18 +22,20 @@
   flake.modules.nixos.base =
     { config, lib, pkgs, ... }:
     let
-      python = pkgs.python3.withPackages (ps: with ps; [ dbus-python pygobject3 ]);
-
-      # Built rather than interpolated: the source is copied in by cat, so nothing in the
-      # Python can be mistaken for Nix interpolation.
-      daemon = pkgs.runCommand "low-memory-monitor" { } ''
-        mkdir -p $out/bin
-        {
-          echo '#!${python.interpreter}'
-          cat ${./low-memory-monitor.py}
-        } > $out/bin/low-memory-monitor
-        chmod +x $out/bin/low-memory-monitor
-      '';
+      # writePython3Bin compiles the source and runs flake8 AT BUILD TIME, so a syntax error
+      # or an undefined name is a failed rebuild rather than a service that fails to start
+      # after activation -- which for this daemon would be silent in the way that matters,
+      # since nothing else on the machine publishes the interface and Chrome simply carries
+      # on believing there is no pressure. It also stamps the shebang with the interpreter
+      # from this flake's locked nixpkgs. E501 is ignored because flake8 wants 79 columns
+      # and this repo formats to nixfmt's 100. Same pattern as the niri daemons.
+      daemon = pkgs.writers.writePython3Bin "low-memory-monitor" {
+        flakeIgnore = [ "E501" ];
+        libraries = with pkgs.python3Packages; [
+          dbus-python # the system bus connection, name ownership and signal
+          pygobject3 # GLib main loop, which dbus-python needs to dispatch
+        ];
+      } (builtins.readFile ./low-memory-monitor.py);
 
       # Owning a well-known name on the system bus needs a policy granting it. Sending to
       # us is allowed so the name is introspectable; the signal itself is a broadcast that

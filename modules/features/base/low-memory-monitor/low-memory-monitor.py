@@ -14,8 +14,8 @@ than something Chrome-shaped, so the published level meanings are kept: 50 mediu
 low, 255 critical. Which of those Chrome treats as its own "critical" is a Chrome-side
 decision and lives with the browser flags, not here.
 
-No shebang on purpose: the interpreter is supplied by the Nix wrapper next door, which is
-the only thing that knows where a python with dbus and gi lives.
+No shebang on purpose: writePython3Bin next door stamps one pointing at the interpreter
+from this flake's locked nixpkgs, and runs flake8 over this file at build time.
 """
 
 import argparse
