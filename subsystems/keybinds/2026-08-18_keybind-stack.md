@@ -62,13 +62,13 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 
 | Layer | Owner |
 |---|---|
-| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D) |
+| Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D), recent windows (Tab, niri's own switcher — see layer 3 above) |
 | Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), and the clipboard walk back one entry (C) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this workspace (Space) |
 | Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C and the global window menu (Space) |
 | Mod+Alt+Shift+key | Move window to workspace 1-9, and the clipboard walk forward one entry (C) |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
-| Alt+key | Switchers (Tab, Shift+Tab since 2026-08-19), dictation (Grave holds, Shift+Grave latches until Escape - same day, replacing Caps+Z), and the word-nav rewrites (arrows) |
+| Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25), dictation (Grave holds, Shift+Grave latches until Escape - 2026-08-19, replacing Caps+Z), and the word-nav rewrites (arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
 Mod+Shift+C is the one claim INTO the paste layer, and it is safe because nothing
