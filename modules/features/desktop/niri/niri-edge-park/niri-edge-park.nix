@@ -15,6 +15,14 @@
 # strip jumps the full width of the output it just entered -- the same teleport
 # directional-monitor-slot-in.patch fixes on the ordering axis, on the view axis.
 #
+# The arriving column is measured by Column::expected_width(), added here beside niri's width().
+# width() reads the cached tile sizes, which are the sizes the windows last COMMITTED, and a
+# column handed to an output of a different width has been asked for the new width but has not
+# been given it yet. Right-aligning the old width leaves the column short of the edge by the
+# difference -- moving from the LG to DP-2 that is 1256px worth of column dropped into an
+# 840px slot, which lands the window near the middle of DP-2 and reads as centered. Left
+# alignment is width-independent, so only the leftward move ever showed it.
+#
 # Parking is view state, not layout state: the column keeps its index, so anything that refits
 # the view (opening a window on that lane, for one) undoes it. Centering modes, fullscreen
 # and maximized columns, and columns at least as wide as the view are skipped -- they have no

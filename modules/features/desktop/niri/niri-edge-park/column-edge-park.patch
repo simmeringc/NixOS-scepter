@@ -9,7 +9,7 @@
          }
  
          self.move_column_to(self.active_column_idx - 1);
-@@ -1728,13 +1728,73 @@
+@@ -1728,13 +1728,76 @@
      pub fn move_right(&mut self) -> bool {
          let new_idx = self.active_column_idx + 1;
          if new_idx >= self.columns.len() {
@@ -37,6 +37,9 @@
 +    ///
 +    /// This is view state, not layout state: the column keeps its index, so anything that
 +    /// refits the view (opening a window on the workspace, for one) undoes the park.
++    ///
++    /// Measured against expected_width() rather than width(), because a column arriving from
++    /// another output has been asked for this output's width but has not committed it yet.
 +    pub fn park_active_column(&mut self, edge: ParkEdge) -> bool {
 +        if self.columns.is_empty() {
 +            return false;
@@ -57,7 +60,7 @@
 +        }
 +
 +        let area = self.working_area;
-+        let width = col.width();
++        let width = col.expected_width();
 +        if area.size.w <= width {
 +            return false;
 +        }
@@ -84,7 +87,40 @@
      pub fn move_column_to_first(&mut self) {
          self.move_column_to(0);
      }
-@@ -5464,6 +5524,20 @@
+@@ -4736,6 +4799,32 @@
+         tiles_width
+     }
+ 
++    /// Width the column is heading for, rather than the one it is still drawn at.
++    ///
++    /// width() above reads the cached tile sizes, which are the sizes the windows last
++    /// committed. A column that has just been handed to another output has already been asked
++    /// for that output's width but has not been given it yet, so width() there is still the
++    /// width of the output it left. Anything aligning the column against the RIGHT edge of the
++    /// view has to use this instead, or it right-aligns a width that is about to change and the
++    /// column lands short of the edge by the difference. (Left alignment is width-independent,
++    /// which is why only one direction ever showed it.)
++    fn expected_width(&self) -> f64 {
++        let mut tiles_width = self
++            .tiles
++            .iter()
++            .map(|tile| NotNan::new(tile.tile_expected_or_current_size().w).unwrap())
++            .max()
++            .map(NotNan::into_inner)
++            .unwrap();
++
++        if self.display_mode == ColumnDisplay::Tabbed && self.sizing_mode().is_normal() {
++            let extra_size = self.tab_indicator.extra_size(self.tiles.len(), self.scale);
++            tiles_width += extra_size.w;
++        }
++
++        tiles_width
++    }
++
+     fn focus_index(&mut self, index: u8) {
+         let idx = min(usize::from(index.saturating_sub(1)), self.tiles.len() - 1);
+         self.activate_idx(idx);
+@@ -5464,6 +5553,20 @@
      }
  }
  
@@ -105,7 +141,7 @@
  fn compute_new_view_offset(
      cur_x: f64,
      view_width: f64,
-@@ -5477,7 +5551,7 @@
+@@ -5477,7 +5580,7 @@
      }
  
      // Compute the padding in case it needs to be smaller due to large tile width.
