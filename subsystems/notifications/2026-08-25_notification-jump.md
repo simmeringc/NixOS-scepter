@@ -2,9 +2,9 @@
 
 _Snapshot: 2026-08-25. Status: **BUILT, SWITCHED, AND VERIFIED END TO END** — the
 resolution ladder against real traffic, the cross-workspace focus onto a parked workspace,
-the round trip fired through the real input pipeline, the interrupt rule isolated below the
-chord, the cheatsheet entries confirmed by replicating its parser, and the sealed bind set
-confirmed to exclude both chords. Subject: `desktop/niri/notification-jump/`
+the round trip fired through the real input pipeline, a real click on a card, the interrupt
+rule isolated below the chord, the cheatsheet entries confirmed by replicating its parser,
+and the sealed bind set confirmed to exclude both chords. Subject: `desktop/niri/notification-jump/`
 (`notification-jump.nix`, `notification-source-recorder.py`, `notify-jump.py`),
 `desktop/niri/config.kdl` `binds{}`._
 
@@ -231,6 +231,16 @@ One defect this turned up, in code the chord had been using all day: **the round
 recorded even when the focus failed**, leaving both keys pointing at a window nothing ever
 went to. `focus()` now reports whether it took the window, and a trip that never departed is
 not written down.
+
+Verified by a real pointer, after the synthetic one failed. `ydotool mousemove --absolute`
+does not address the compositor's logical coordinate space, so a scripted click could not be
+aimed at the card at all (`grim -c` showed no cursor where it was sent). The check that
+worked needs no pointer control: **clear the state file, put a card up, and let a human
+click it** — nothing else writes that file, so its appearance IS the proof. It appeared 3.4
+seconds after the card, carrying `anchor` = the Brave window the click came from and
+`target` = the terminal that sent the notification, resolved on the pid tier. And because
+the state is only written when `focus()` reports the window taken, its existence also proves
+the plugin answered `ok` rather than the focus being quietly refused.
 
 ## Neither chord fires inside a fullscreen seal
 
