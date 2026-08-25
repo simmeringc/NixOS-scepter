@@ -27,7 +27,7 @@
         extraArgs = [
           # Sacrifice the usual memory hogs first (browsers, build/tool processes)...
           "--prefer"
-          "(^|/)(chrome|chromium|electron|node|nix|rustc|cargo|clang|gcc)"
+          "(^|/)(chrome|chromium|brave|electron|node|nix|rustc|cargo|clang|gcc)"
           # ...and never the session, the terminal, or running VMs, whose loss costs
           # real state. earlyoom matches /proc/<pid>/comm (15 bytes), and the Noctalia
           # shell's actual process is the wrapped quickshell binary (comm

@@ -261,10 +261,11 @@ binds {
     // were.
     Mod+Return hotkey-overlay-title="Open Terminal" { spawn "ghostty" "--gtk-single-instance=false"; }
 
-    // Web browser: google-chrome-stable by name, not xdg-open (which needs a URL and cannot
-    // open a blank window). Chrome is the only browser installed and the default handler for
-    // the web MIME types, pinned in desktop/mime.nix.
-    Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "google-chrome-stable"; }
+    // Web browser: brave by name, not xdg-open (which needs a URL and cannot open a blank
+    // window). Brave is the daily browser and the default handler for the web MIME types,
+    // pinned in desktop/mime.nix. Chrome is still installed and still runs the --app windows
+    // (comms/fastmail.nix, input/web-configurators.nix); this key opens the daily one.
+    Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "brave"; }
 
     // GUI file manager (workspace/dolphin.nix).
     Mod+E hotkey-overlay-title="Open File Manager" { spawn "dolphin"; }

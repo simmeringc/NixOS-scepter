@@ -109,12 +109,12 @@ binds {
     Mod+Alt+BackSpace   hotkey-overlay-title="Delete to start of line (Cmd+Delete)" { spawn "true"; }
     Mod+Alt+Delete      hotkey-overlay-title="Delete to end of line" { spawn "true"; }
 
-    // Browser back/forward, scoped to Chrome by app-id. Everywhere else the same chord
-    // reaches niri as consume-or-expel, which is why it is listed twice in this sheet: to
-    // move a browser window in or out of a column, focus its neighbour and use the
+    // Browser back/forward, scoped to Brave and Chrome by app-id. Everywhere else the same
+    // chord reaches niri as consume-or-expel, which is why it is listed twice in this sheet:
+    // to move a browser window in or out of a column, focus its neighbour and use the
     // opposite direction.
-    Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
-    Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+    Mod+BracketLeft  hotkey-overlay-title="Browser back (Cmd+[). Brave and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
+    Mod+BracketRight hotkey-overlay-title="Browser forward (Cmd+]). Brave and Chrome only, elsewhere this is Consume or Expel" { spawn "true"; }
 
     // #"Fullscreen (only these, volume, and capture)"
 

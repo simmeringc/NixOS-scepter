@@ -1,7 +1,10 @@
-# Google Chrome (official, proprietary) + the Bitwarden extension. The only browser on this
-# machine, and the default handler for the web MIME types. Cross-layer feature in one file:
-# the user-level half installs the browser; the system-level half writes the managed policies
-# that force-install the extension and pin Memory Saver on.
+# Google Chrome (official, proprietary) + the Bitwarden extension. NOT the default browser
+# since 2026-08-25: Brave took the web MIME types and Mod+Shift+Return (browsers/brave.nix).
+# Chrome stays for what is still wired to it by app-id -- the Fastmail --app window
+# (comms/fastmail.nix) and the WebHID vendor pages (input/web-configurators.nix) -- and for
+# the Claude Code browser extension, which is installed in this profile and not in Brave's.
+# Cross-layer feature in one file: the user-level half installs the browser; the system-level
+# half writes the managed policies that force-install the extension and pin Memory Saver on.
 #
 # Why the split: Google Chrome on Linux loads extensions only from a system-managed
 # enterprise policy directory (/etc/opt/chrome/policies/managed), which Home Manager cannot
@@ -16,11 +19,17 @@
 # defaults for one person's browsing, so Firefox was removed 2026-08-23 and Chrome took the
 # whole job. See subsystems/browsers/2026-08-23_chrome-only.md.
 #
+# That argument does not keep Chrome here now. Brave is Chromium and implements WebHID too,
+# so no web API needs this package. What holds Chrome in place is the app-id strings other
+# modules match on and the browser extension in this profile; both are portable to Brave,
+# neither has been ported. Until they are, removing Chrome breaks the Fastmail keybind, the
+# configurator windows and the browser extension.
+#
 # Unfree license, permitted by nixpkgs.config.allowUnfree (base/nix.nix).
 #
 # The default-browser half is not here. Chrome claims the web types through its own desktop
 # entry, and which claimant wins is a MIME question rather than a package one, so the pin
-# lives with the other pins in desktop/mime.nix.
+# lives with the other pins in desktop/mime.nix -- where it now names Brave.
 #
 # Gated on the graphical role, both halves: HM reads osConfig.my.roles.graphical, NixOS
 # reads config.my.roles.graphical. See profiles/profiles.nix.

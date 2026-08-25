@@ -15,7 +15,7 @@
 # listed because callers query either the canonical type or the alias.
 #
 # images specifically: every installed claimant for the image types is an editor or a browser
-# (Aseprite, Pinta, GIMP, Krita, satty, Chrome), so with nothing pinned the first entry in
+# (Aseprite, Pinta, GIMP, Krita, satty, Chrome, Brave), so with nothing pinned the first entry in
 # mimeinfo.cache wins and a double-clicked photo opens in a sprite editor. media/loupe.nix
 # supplies the actual viewer and these lines make it the default. The family is listed out
 # rather than trusting one entry, because an unpinned type falls back to alphabetical order
@@ -71,18 +71,17 @@
 # rather than Filelight. Same landmine as before, new winner. Filelight is still reachable from
 # its own launcher; it just no longer answers for "open this folder".
 #
-# web specifically: Chrome is the browser, and since 2026-08-23 the only one (Firefox was
-# removed; see subsystems/browsers/2026-08-23_chrome-only.md). Chrome is therefore the sole
-# claimant for http, https and text/html today, which is exactly the condition under which the
-# note above says a pin earns nothing -- and it is pinned anyway, because the claimant set is
-# the thing that changes. Any Electron app, any second browser tried for an afternoon, ships a
-# desktop entry claiming these types, and an unpinned type falls back to whatever sorts first
-# the next time one lands. This block is what makes "the browser is Chrome" survive that.
+# web specifically: Brave is the browser as of 2026-08-25, replacing Chrome, which stays
+# installed for the --app windows (comms/fastmail.nix, input/web-configurators.nix) and so is
+# still a claimant for every type in this block. Two claimants is exactly the case the pin
+# exists for: unpinned, these types would fall to whatever sorts first, which is the browser
+# nobody chose. Firefox was removed 2026-08-23; see
+# subsystems/browsers/2026-08-23_chrome-only.md.
 #
-# The list runs wider than Chrome's own MimeType line: the x-extension-* spellings are Firefox's
+# The list runs wider than Brave's own MimeType line: the x-extension-* spellings are Firefox's
 # registrations, kept because a page saved by the old browser still resolves to them, and
-# x-scheme-handler/chrome is Chrome's internal scheme even though Firefox is what registered the
-# association here.
+# x-scheme-handler/chrome is Chromium's internal scheme (Brave answers it too) even though
+# Firefox is what registered the association here.
 #
 # This group is still the weakest pin in the file. Browsers write the *user* file every time you
 # click "make default", and the header's search order gives that file priority, so
@@ -108,18 +107,18 @@
       handPinned = pkgs.writeText "mimeapps-hand-pinned" ''
         inode/directory=org.kde.dolphin.desktop
 
-        x-scheme-handler/http=google-chrome.desktop
-        x-scheme-handler/https=google-chrome.desktop
-        x-scheme-handler/about=google-chrome.desktop
-        x-scheme-handler/unknown=google-chrome.desktop
-        x-scheme-handler/chrome=google-chrome.desktop
-        text/html=google-chrome.desktop
-        application/xhtml+xml=google-chrome.desktop
-        application/x-extension-htm=google-chrome.desktop
-        application/x-extension-html=google-chrome.desktop
-        application/x-extension-shtml=google-chrome.desktop
-        application/x-extension-xhtml=google-chrome.desktop
-        application/x-extension-xht=google-chrome.desktop
+        x-scheme-handler/http=brave-browser.desktop
+        x-scheme-handler/https=brave-browser.desktop
+        x-scheme-handler/about=brave-browser.desktop
+        x-scheme-handler/unknown=brave-browser.desktop
+        x-scheme-handler/chrome=brave-browser.desktop
+        text/html=brave-browser.desktop
+        application/xhtml+xml=brave-browser.desktop
+        application/x-extension-htm=brave-browser.desktop
+        application/x-extension-html=brave-browser.desktop
+        application/x-extension-shtml=brave-browser.desktop
+        application/x-extension-xhtml=brave-browser.desktop
+        application/x-extension-xht=brave-browser.desktop
 
         application/pdf=org.gnome.Papers.desktop
         image/vnd.djvu=org.gnome.Papers.desktop

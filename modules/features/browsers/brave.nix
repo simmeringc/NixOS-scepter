@@ -1,5 +1,11 @@
-# Brave, the second browser as of 2026-08-23. Same cross-layer shape as chrome.nix: the
-# user-level half installs it, the system-level half writes the managed policies.
+# Brave, added as a second browser 2026-08-23 and the daily one since 2026-08-25: it holds
+# the web MIME types (desktop/mime.nix) and Mod+Shift+Return (desktop/niri/config.kdl). Same
+# cross-layer shape as chrome.nix: the user-level half installs it, the system-level half
+# writes the managed policies.
+#
+# Chrome is still installed, and browsers/chrome.nix records what still points at it: the
+# --app windows matched by app-id, and the Claude Code browser extension, which lives in
+# Chrome's profile only. Nothing here depends on Chrome staying.
 #
 # Why a second browser at all, having removed one that morning: Chrome's memory behaviour.
 # `subsystems/browsers/2026-08-23_chrome-memory-management.md` records that Chrome cannot
