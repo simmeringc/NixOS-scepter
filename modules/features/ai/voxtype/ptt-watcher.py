@@ -59,6 +59,14 @@ Needs the "input" group (granted in voxtype.nix). Virtual devices from
 our own injection stack (dotool/ydotool/keyd) are excluded so typed
 output can never feed back into the listener; xremap's device is
 deliberately NOT excluded, it is where the chord comes from.
+
+ONE LOOP TIMES THE HOLD AND DOES THE HOUSEKEEPING, so anything slow in
+it lands on the user as a longer hold. HOLD_SECS is what the hold should
+be, not a floor: the loop sleeps to the exact threshold rather than
+polling toward it, and rescan is both cheap now and never run while a
+press is pending. Measure before adding work here - a rescan that
+re-opened every non-matching device took half a second and pushed one
+hold in ten past its threshold with nothing logged.
 """
 
 import select
@@ -85,14 +93,34 @@ TRACKED_MODS = ALT_KEYS | SHIFT_KEYS | frozenset((
 ))
 
 
-def rescan(devs):
-    """Open new devices with a middle button or the full chord; keep fds we have."""
-    for path in evdev.list_devices():
-        if path in devs:
-            continue
+def rescan(devs, seen):
+    """Open devices with a middle button or the full chord; keep the fds we have.
+
+    REJECTED paths are remembered in `seen`, not just accepted ones. Only 8 of this
+    machine's 36 event devices match, and re-opening the other 28 to re-read their
+    capabilities cost 440-520ms EVERY pass. That is the whole cost of this function:
+    examining a genuinely new path is microseconds, so a steady-state pass is free.
+
+    It mattered because this runs from the main loop, which is also what times the
+    hold: a scan landing inside a pending press blocked the threshold check for its
+    own duration and silently added half a second to that one hold. The main loop now
+    also refuses to call this while a press is pending, so the two fixes are
+    independent - either alone would do, and both together mean the hold is the hold.
+
+    A path that disappears is dropped from both maps, so re-plugging the same node
+    number as different hardware is examined afresh rather than trusted from `seen`.
+    """
+    paths = set(evdev.list_devices())
+    seen &= paths
+    for path in devs.keys() - paths:
+        devs.pop(path).close()
+    for path in paths - seen:
+        seen.add(path)
         try:
             dev = evdev.InputDevice(path)
         except OSError:
+            # Not readable yet (udev may still be settling); retry next pass.
+            seen.discard(path)
             continue
         caps = set(dev.capabilities().get(ecodes.EV_KEY, []))
         name = (dev.name or "").lower()
@@ -116,18 +144,27 @@ def voxtype(cmd):
 
 def main():
     devs = {}
+    seen = set()  # every event path already examined, matched or not (see rescan)
     last_scan = 0.0
     pressed_at = None  # middle-button press timestamp, pending the hold threshold
     mods_down = set()  # chord modifiers currently held
     owner = None  # which trigger started the active dictation: None|"mouse"|"chord"
     while True:
         now = time.monotonic()
-        if now - last_scan > RESCAN_SECS or not devs:
-            rescan(devs)
-            last_scan = now
-        # Poll fast while a press is pending so the hold threshold is sharp;
-        # otherwise just wake occasionally for hotplug rescans.
-        timeout = 0.05 if pressed_at is not None else 2.0
+        # Never scan while a press is pending: rescan blocks this loop, and a blocked
+        # loop cannot check the threshold, so its duration is added to that one hold.
+        # A deferred scan costs nothing - the press itself proves the mouse is present.
+        if pressed_at is None and (now - last_scan > RESCAN_SECS or not devs):
+            rescan(devs, seen)
+            last_scan = time.monotonic()  # re-read: a cold scan takes real time
+        # Wake EXACTLY at the threshold while a press is pending, rather than polling
+        # at a fixed interval and discovering it late; otherwise just wake occasionally
+        # for hotplug rescans. select() returns early on a real event either way, so
+        # a release is still handled the moment it arrives.
+        if pressed_at is None:
+            timeout = 2.0
+        else:
+            timeout = max(0.0, HOLD_SECS - (time.monotonic() - pressed_at))
         ready, _, _ = select.select(list(devs.values()), [], [], timeout)
         for dev in ready:
             try:
