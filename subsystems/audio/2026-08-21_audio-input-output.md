@@ -3,7 +3,9 @@
 _Snapshot: 2026-08-21, amended 2026-08-23 and 2026-08-25. Status: **the capture chain is
 rebuilt, measured and live**; the playback path is still uncharacterised, but no longer
 unmanaged - it comes up at a declared 50% every session (D7). This machine now has a **second
-microphone that is not attached to it** (D8), unmeasured and deliberately never the default.
+microphone that is not attached to it** (D8), unmeasured, deliberately never the default, and
+with nothing sending to it yet: the client half is deferred until the client
+machine is rebuilt.
 Two commits built the capture chain: `ebbf98e` made the filtered source the default
 microphone, `4027365` re-split its gain to keep converter headroom. Subject:
 `modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,

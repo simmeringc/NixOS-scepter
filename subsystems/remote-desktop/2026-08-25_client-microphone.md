@@ -1,8 +1,13 @@
 # 2026-08-25_client-microphone.md: hearing the client, not just showing it the screen
 
 _Snapshot: 2026-08-25. Status: **the receive path is built and verified in isolation on this
-host**; the sender has not yet run on the MacBook, so the end-to-end path is unproven and the
-latency figure below is arithmetic rather than measurement. Subject:
+host; the client half is DEFERRED and this document is a TODO until it lands.** The MacBook is
+due to be wiped, so installing ffmpeg and the sender on the machine as it stands would be work
+thrown away. Nothing on this host waits on that - the module is committed and takes effect at
+the next rebuild. What is owed, on the rebuilt Mac: ffmpeg, the sender script, the microphone
+permission grant, and the first end-to-end run, which is also what turns the latency figure
+below from arithmetic into measurement; those steps wait on the
+client machine being rebuilt. Subject:
 `modules/features/audio/mic-remote.nix`, `2026-08-25_mac-mic-send.sh` beside this file._
 
 **Boundary with `audio/`.** That subsystem owns the local signal path: the jack, its gain, the
