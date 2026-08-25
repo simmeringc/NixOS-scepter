@@ -400,11 +400,34 @@ Fix: anchor the match at column zero (`binds\s*\{`, no leading `\s*`). Only the 
 top-level block is unindented, and a niri release adding a third node with its own binds
 cannot break it either. The docstring already said "top-level"; the regex did not.
 
-What the seal now contains, deliberately: `recent-windows`' `Mod+Tab` survives into the
-generated config, because it is a different node and nothing swaps it. That is a third way
-out and a well-behaved one - like the overview, it never touches the window - so it stays.
-`recent-windows { off; }` in `config.kdl` is the knob if it should ever be unreachable
-mid-game.
+### The seal has to DISABLE the switcher, not just leave it alone
+
+The first fix left `recent-windows`' `Mod+Tab` alive inside the seal on the theory that a
+switcher which never touches the window is a harmless extra way out, like the overview.
+That lasted one afternoon of hands-on: **the seal stopped holding**, and the user saw the
+full desktop bind set - both switchers included - while a fullscreen window still filled
+the screen.
+
+The mechanism is this daemon's own central signal turned against it. Opening the switcher
+takes the keyboard, so niri reports **no focused window**, which is exactly what
+`effective_focus` treats as having left the fullscreen window. Past `FOCUS_GRACE_SECONDS`
+the seal lifts, the normal config loads, and now everything works - including the quick
+switcher on Alt+Tab, which is what made it obvious from the outside.
+
+Measured, with a throwaway fullscreen window:
+
+- sealed and idle for six seconds: no state change at all, the seal is stable on its own;
+- one held `Mod+Tab`: `binds: normal set` logged *during* the hold.
+
+So the generated config now carries `recent-windows { off }`, written by the daemon,
+replacing whatever the live config declares. **Off, not absent** - an absent node means
+niri's defaults, which is the switcher back on Alt+Tab, so deleting the node arms it
+rather than disarming it. The exits stay what they always were: `Mod+Shift+F`, `Mod+D`,
+`Hyper+D`.
+
+The rule this leaves: **nothing that takes the keyboard can be a way out of the seal.** Not
+because it touches the window, but because "a surface holds the keyboard" and "the user
+left the fullscreen window" are the same observation from where this daemon stands.
 
 The general lesson for this daemon: **it edits a config whose schema is not ours.** Every
 assumption it makes about `config.kdl`'s shape is a standing bet on niri's grammar not

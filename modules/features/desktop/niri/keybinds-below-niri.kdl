@@ -126,14 +126,15 @@ binds {
     // allow-inhibiting=false in that config, so an app that grabs shortcuts still cannot
     // take any of it. The volume keys survive too, unchanged from the workspace set.
     //
-    // Mod+Tab survives for a different reason: the recent-windows switcher is a separate
-    // config node, not part of the binds block that gets swapped, so it stays live inside
-    // a sealed app. That makes it a third way out, and an intentional one - it never
-    // touches the window, like the overview. `recent-windows { off; }` in config.kdl is
-    // the knob if it should not be reachable in a game. (Getting this wrong is what the
-    // column-zero anchor in fullscreen-focus.py guards: an anchor that tolerated
-    // indentation stripped THIS node's binds instead, which is not "no switcher" but
-    // "niri's defaults", and put the switcher back on Alt+Tab mid-game.)
+    // NEITHER switcher is reachable while sealed, and Mod+Tab is the interesting one: the
+    // recent-windows node is not part of the binds block that gets swapped, so the seal
+    // has to disable it explicitly (`recent-windows { off }`, written by the daemon).
+    // Leaving it live was tried on 2026-08-25 and lasted an afternoon - opening the
+    // switcher takes the keyboard, niri then reports no focused window, and that is the
+    // very signal the daemon reads as "left fullscreen", so the seal lifted mid-game and
+    // the whole desktop bind set came back. A switcher cannot be a way out of the seal
+    // even though it never touches the window, because being up is indistinguishable
+    // from having left.
     //
     // Hyper+D, not the workspace's plain Mod+D: sealed in, a bind one modifier away from a
     // movement key throws you out of the game when it fires by accident. Mod+D is

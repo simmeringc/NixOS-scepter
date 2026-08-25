@@ -239,12 +239,29 @@ def playback_streams() -> list[tuple[int, int, str, str]]:
     return streams
 
 
-def strip_binds_block(config: str) -> str | None:
-    """The config text with its top-level `binds { ... }` block removed.
+# What the seal puts in place of whatever `recent-windows` the live config declares.
+#
+# OFF, and not merely "no binds": an ABSENT node means niri's DEFAULTS, which is its
+# most-recently-used switcher back on Alt+Tab, so deleting the node would arm the switcher
+# rather than disarm it.
+#
+# It has to go, and the reason is worse than "an extra key in a game". Opening that
+# switcher takes the keyboard, and niri then reports NO focused window - which is exactly
+# the signal this daemon reads as "the fullscreen window was left". Past FOCUS_GRACE_SECONDS
+# the seal lifts and the WHOLE desktop bind set comes back while the game is still filling
+# the screen. Measured 2026-08-25: sealed and idle, the seal holds indefinitely; one held
+# Mod+Tab drops it mid-hold. A switcher that never touches the window still cannot be a way
+# out of the seal, because being up at all is indistinguishable from having left.
+SEAL_RECENT_WINDOWS = "recent-windows {\n    off\n}\n"
+
+
+def strip_top_level_block(config: str, name: str) -> str | None:
+    """The config text with its top-level `<name> { ... }` block removed.
 
     Brace counting ignores anything after `//`, because this config comments out example
-    snippets that contain braces and a naive count trips over them. Returns None if no binds
-    block is found, which means the file is not what we think it is and must be left alone.
+    snippets that contain braces and a naive count trips over them. Returns None if no such
+    block is found; for `binds` that means the file is not what we think it is and must be
+    left alone, while for an optional node it just means there was nothing to remove.
 
     TOP-LEVEL means column zero, and the anchor below is why. niri has more than one node
     that owns a `binds` block: `recent-windows` (its own most-recently-used switcher) holds
@@ -260,7 +277,7 @@ def strip_binds_block(config: str) -> str | None:
     for line in config.splitlines(keepends=True):
         code = line.split("//", 1)[0]
         if depth is None:
-            if re.match(r"binds\s*\{", code):
+            if re.match(rf"{re.escape(name)}\s*\{{", code):
                 found = True
                 depth = code.count("{") - code.count("}")
                 if depth <= 0:
@@ -560,15 +577,22 @@ class FullscreenFocus:
             log.warning("cannot read config: %s", exc)
             return None
 
-        stripped = strip_binds_block(live)
+        stripped = strip_top_level_block(live, "binds")
         if stripped is None:
             log.warning("no binds block in %s; leaving binds alone", self.niri_config)
             return None
 
+        # The switcher node is replaced, never merely dropped - see SEAL_RECENT_WINDOWS.
+        # Absent from the live config is the same case: emit the off-node regardless, or
+        # niri's defaults arm the switcher inside the seal.
+        without_switcher = strip_top_level_block(stripped, "recent-windows")
+        if without_switcher is not None:
+            stripped = without_switcher
+
         out = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-fullscreen.kdl")
         try:
             with open(out, "w", encoding="utf-8") as handle:
-                handle.write(stripped + "\n" + binds)
+                handle.write(stripped + "\n" + SEAL_RECENT_WINDOWS + "\n" + binds)
         except OSError as exc:
             log.warning("cannot write %s: %s", out, exc)
             return None
