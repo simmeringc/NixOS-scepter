@@ -529,3 +529,51 @@ is now always the one you started on.
   until Escape, an unmodified keypress, or the 45s cap. Rebuild and restart the shell.
 - Hands-on still pending: the Alt release committing, the first press not moving, stepping
   without travel, Escape, and the sheet showing both switchers after a cheatsheet refresh.
+
+## Revision 7: the shell finishes what the compositor starts (2026-08-25)
+
+`Mod+Tab` listed windows on other workspaces and could not go to them. Not a bug in
+niri's switcher - a consequence of what a workspace IS here. Every workspace but the
+active one is a set of lanes parked on the invisible output, so "focus that window" only
+means something to this shell, which knows to bring the lanes over first. niri's switcher
+commits with a plain compositor focus, which reaches the window on a display nobody can
+see; the focus watchdog then yanks the keyboard home. Measured on the event stream:
+`WorkspaceActivated 56`, `WindowFocusChanged 189`, and within the same breath both again
+back where you started. Four seconds later nothing had moved.
+
+**Any outsider hits this**, not just niri's switcher: a `niri msg action focus-window` on
+a parked window, an app raising itself, anything that has a window id and no notion of
+desktops. So the repair is general and sits at the focus event rather than at the chord:
+`completeStrayLanding` runs before `updateMru`, and when a focus lands on a parked lane
+that resolves to a desktop we manage, it re-issues the jump through
+`focusWindowAnywhere` - the same path `Alt+Tab` has always used, which is why `Alt+Tab`
+never had this problem.
+
+**It is a PAIR, and shipping one half is worse than shipping neither.** The first attempt
+added only the repair and was erratic: right desktop, wrong window, and on repeated jumps
+random lanes. The reason is that a cross-desktop jump is two steps - switch, then focus -
+and between them the keyboard is legitimately on the parking output, exactly the condition
+the focus watchdog exists to undo. The two fought over the keyboard. The watchdog now
+stands down for the span `pendingFocusWindowId` marks, bounded by the same 2s staleness
+the rest of that machinery uses, so a jump that never settles still gets evacuated a
+moment later.
+
+`strayLastId` is the third piece: `readModel()` can lag a beat behind a switch and still
+report the destination parked, which "completes" a jump that just completed. Latching the
+id per window makes the repair idempotent.
+
+### Verified
+
+On the live desktop, with TradingView the only window on desktop 2:
+
+- five raw `focus-window` hops - three within a desktop, two across - all landed on the
+  window asked for, on its lane;
+- `Mod+Tab` tapped three times in a row flipped 152 (desktop 1) to 189 (desktop 2) and
+  back, correct every time;
+- `Alt+Tab` unchanged: opens on the anchor (anchorPos 15 == index 15), steps, commits;
+- six switch batches for six deliberate jumps - no loop.
+
+One thing to know when testing this by hand: a second cross-desktop jump issued within
+about four seconds of the first lands on the wrong lane. The switching fence is still
+draining. It is not this repair - it reproduces on the unpatched plugin - and it is the
+one loose end left here.
