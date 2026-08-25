@@ -216,6 +216,29 @@ move):
   of `binds{}`, and `Mod+Ctrl+Shift+Slash` keeps niri's flat overlay as the
   zero-dependency fallback.
 
+  **It happened a second time on 2026-08-25 and is now checked rather than remembered.**
+  The Brave migration wrote a browser-generated app-id as `<browser> + "-" + host + "__" +
+  "-" + profile dir`, the line WRAPPED, and `"__"` landed first on its line: a phantom
+  section that took seven binds (Open Fastmail, Open Charts, App Launcher, both clipboard
+  walks, clipboard history, the eyedropper). Nobody wrote a quote at the start of a line —
+  the wrap did — which is why the rule above, correctly remembered, did not prevent it.
+
+  `cheatsheet-check` (`desktop/niri/keybind-cheatsheet-check/`) reimplements the plugin's
+  parser and fails on a quote-first comment with no hash, and on any bind that lands before
+  a header. It runs two places: as a CLI over the LIVE config, which is the half that
+  matters because a bind edit reaches niri with no rebuild; and as a build derivation over
+  the repo's copy whose report installs to `share/keybind-cheatsheet/sections.txt`, so a bad
+  comment fails `nixos-rebuild`. **The post-edit ritual is now `cheatsheet-check` and then
+  the refresh IPC**, in that order. The enforced rule carries no list of section names — a
+  header has a hash, a phantom does not — so adding a section needs no change to the check.
+
+  Worth knowing why a check was needed at all rather than a look: every route to verifying
+  the RENDERED sheet is closed. The panel never appears in a `grim` capture or in
+  `niri msg --json layers` however it is opened, and its parse cache lives in
+  `pluginApi.pluginSettings`, which noctalia-shell holds in memory and writes only at
+  shutdown. And the failure is subtractive rather than loud: nothing errors, the binds
+  render, just under a heading nobody wrote.
+
 ### Everything that is not a niri bind, listed anyway (2026-08-19)
 
 A key that is not in a `binds{}` block could not appear in the sheet at all, and most of
