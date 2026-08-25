@@ -1,10 +1,17 @@
 # 2026-08-25_brave-settings.md: which Brave settings Nix owns, and the ones you click
 
-_Snapshot: 2026-08-25. Status: **the Nix half is built and live; the by-hand checklist is
-NOT all applied — P3A and the daily stats ping are ON right now, and Memory Saver is
-unset.** Subject: `browsers/brave.nix`, `/etc/brave/policies/recommended/`. Companion to
-`2026-08-23_chrome-only.md` (which browser is default) and
-`2026-08-23_chrome-memory-management.md` (why Brave was installed at all)._
+_Snapshot: 2026-08-25. Status: **the Nix half is built and live, and most of the by-hand
+checklist has been applied — P3A off, daily stats ping off, startup on the New Tab page,
+Memory Saver on at Maximum. Outstanding: the password breach check, the Shields level, and
+a browser restart to reinstall the extensions.** Subject: `browsers/brave.nix`,
+`/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
+is default) and `2026-08-23_chrome-memory-management.md` (why Brave was installed at all)._
+
+A note on reading the live state: `Default/Preferences` is written on shutdown, so it lags a
+running browser. A setting changed in the UI can still read as unset on disk for hours.
+`brave://settings` is the truth while Brave is up. Separately, a value supplied by a policy
+is never written into `Preferences` at all, so an unset pref there does not mean the setting
+is unset — check `/etc/brave/policies/recommended/` before concluding anything is missing.
 
 Read this when rebuilding the machine, resetting the profile, or wondering why a setting
 that obviously ought to be in the flake is not. **The by-hand list below is longer than the
@@ -83,6 +90,23 @@ state only maintained while it is running. The profile had accumulated roughly f
 
 The daily ping is separately evidenced by `brave.stats.last_check_ymd`, and
 `brave.stats.reporting_enabled` is likewise unset and therefore on.
+
+### `brave://settings/search` — the search engine
+
+| Window | Engine |
+| --- | --- |
+| Normal | by hand; Google was carried over from Chrome |
+| Private | Brave Search, which is Brave's own default |
+
+**Deliberately not declared, 2026-08-25, and this one is a choice rather than a limit.** All
+four `DefaultSearchProvider*` policies are recommendable, so the normal window's engine
+*could* be a soft default. It is left out because the private window's engine cannot be —
+Brave keeps that in `brave.default_private_search_provider_guid` with no policy behind it —
+so declaring half of the pair would put the flake in charge of one window and not the other,
+which is worse than owning neither. Both are set in one place instead.
+
+The two differ today as an artifact of the Chrome import, not a decision. `!g` in the
+address bar reaches Google for one search from any engine.
 
 ### `brave://settings/appearance` and the new tab page
 
@@ -166,6 +190,25 @@ picture-in-picture natively and always has; the extension only added a toolbar b
 hotkey over the built-in feature, and it came across from Chrome without anyone checking
 whether it was needed. There is no PiP policy because it is a capability, not a setting.
 
+### Removing the policy uninstalled all six extensions
+
+The cost of that migration, and the reason to never take this route again. **Chromium treats
+a policy-installed extension as owned by the policy: when the policy goes away, the extension
+is uninstalled.** All six had originally been installed by hand, but the `ExtensionSettings`
+policy took ownership of them while it existed, so deleting it removed all six —
+`Default/Extensions/` was left holding nothing but `Temp`.
+
+Recovery was a browser restart and nothing else, because `extensions.external_uninstalls` was
+absent: no id was blocklisted, so the `External Extensions/` files reinstalled the five
+declared ones at next launch. Had any been removed by hand first, that id would have been
+recorded there and would NOT have come back.
+
+**The lesson is about the intermediate step, not the destination.** Going straight to
+`programs.brave.extensions` would have cost nothing; it was passing through a managed policy
+and back out that destroyed the installs. If extensions are ever moved between mechanisms
+again, check `extensions.external_uninstalls` and `Default/Extensions/` before and after, and
+expect a restart to be required.
+
 ## What is not settable at all, at either level
 
 No policy exists, so these are profile state whatever you do: the new tab page's appearance,
@@ -191,15 +234,24 @@ The trade was accepted with its cost open: telemetry-off is no longer reproducib
 flake, so a wiped profile starts with P3A on until the checklist above is applied. That is
 why the privacy section leads it.
 
+## Applied 2026-08-25
+
+- **P3A off** (`brave.p3a.enabled` false) and **daily stats ping off**
+  (`brave.stats.reporting_enabled` false). Both had been running.
+- **Startup on the New Tab page** (`session.restore_on_startup` 5). The recommendation could
+  not do this on its own: the profile already held 1, and a recommendation never overwrites
+  an existing value. A fresh profile lands there without the click.
+- **Memory Saver on at Maximum**, set in the UI.
+- Downloads to `~/inbox` and the download prompt off, both already in effect.
+
 ## Open
 
-- **P3A and the daily stats ping are on.** Two clicks in `brave://settings/privacy`. This is
-  the only item here with a live consequence rather than a fresh-profile one.
-- **Memory Saver is unset** and needs setting to on/Maximum.
-- **Startup still holds "continue where you left off"** (`session.restore_on_startup` is 1).
-  The `RestoreOnStartup` recommendation does not overwrite a value the profile already
-  holds, so this needs the radio clicked once; a fresh profile lands on the New Tab page
-  without it.
+- **The extensions need a browser restart to come back.** See the extensions section: they
+  were uninstalled by dropping the policy and reinstall from `External Extensions/` at next
+  launch. Until then there is no password manager in the browser.
+- **The password breach check is still on** (`profile.password_manager_leak_detection` unset,
+  so at its ON default). One toggle in `brave://settings/privacy`.
 - **Shields level never chosen**, and it is the measurement the browser switch was for.
 - **The memory comparison Brave was installed to run has not been run.** Until it is,
   `chrome.nix` stays as it is; see `2026-08-23_chrome-only.md`.
+- **Sync chain not joined**, so none of this is replicated anywhere.
