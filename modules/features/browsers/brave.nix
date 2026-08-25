@@ -26,7 +26,7 @@
 # hosts consume every name under flake.modules.<class> (flake/dendritic.nix).
 {
   flake.modules.homeManager.brave =
-    { osConfig, lib, pkgs, ... }:
+    { osConfig, lib, ... }:
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.brave.enable = true;
@@ -63,81 +63,26 @@
           )
         ];
 
-        # The extensions, as ORDINARY extensions, placed where Brave actually looks.
+        # EXTENSIONS ARE NOT MANAGED HERE, and that is the settled answer rather than a
+        # gap. Three mechanisms were tried on 2026-08-25 and every one of them cost
+        # something; the record in subsystems/browsers/2026-08-25_brave-settings.md has the
+        # detail, and the short version is:
         #
-        # DO NOT USE `programs.brave.extensions` HERE. It is accepted, it writes plausible
-        # files, and Brave never reads them -- which cost this profile all six extensions
-        # on 2026-08-25 before the cause was found. The option writes
-        # ~/.config/BraveSoftware/Brave-Browser/External Extensions/<id>.json, which is
-        # Chromium's DIR_USER_EXTERNAL_EXTENSIONS, and that provider is compiled in behind
+        #   ExtensionInstallForcelist / ExtensionSettings  a policy OWNS what it installs.
+        #     Removing the policy uninstalls the extension, even one installed by hand
+        #     first, which emptied Default/Extensions here. Neither installing mode leaves
+        #     a Remove button or drops the "Installed by your administrator" label.
+        #   programs.brave.extensions                      writes the profile's External
+        #     Extensions directory, which Brave never reads: that provider is gated on
+        #     CHROMIUM_BRANDING and Brave is a branded build. Accepted, plausible, inert.
+        #   a postInstall into the package's own extensions/ dir  the one path that Brave
+        #     does scan on Linux, but it costs the binary-cache hit for a 318 MB package
+        #     and was never observed installing anything.
         #
-        #     IS_MAC || ((IS_LINUX || IS_CHROMEOS) && CHROMIUM_BRANDING)
-        #
-        # (chrome/browser/extensions/external_provider_impl.cc). Brave is a branded build,
-        # so on Linux the per-user directory does not exist as far as the browser is
-        # concerned. The option is silently correct for `chromium` and silently useless
-        # for `brave`, and nothing warns, because Home Manager's only guard is an
-        # assertion against google-chrome.
-        #
-        # Linux leaves exactly two providers, and this uses the second:
-        #
-        #   DIR_STANDALONE_EXTERNAL_EXTENSIONS  /usr/share/chromium/extensions -- a fixed
-        #     absolute path outside the store, so not ours to write on NixOS.
-        #   DIR_EXTERNAL_EXTENSIONS             the browser's own module directory plus
-        #     "extensions", i.e. $out/opt/brave.com/brave/extensions -- inside the package,
-        #     so a postInstall can fill it. brave's installPhase ends in `runHook
-        #     postInstall`, so the hook fires.
-        #
-        # What lands there is the same one-line manifest either way, and the install it
-        # produces is an ordinary one: Brave fetches from the Web Store at startup on a
-        # profile that has not seen the extension, and it is then yours to enable, disable
-        # or remove. A removal sticks -- Chromium records it in
-        # extensions.external_uninstalls and does not reinstall next launch.
-        #
-        # Why not a policy, having been through two of them: BOTH ExtensionSettings
-        # installing modes hand the extension to the browser rather than to you.
-        # force_installed cannot be disabled or removed; normal_installed can be disabled
-        # but still cannot be removed, still hides the Remove button, and still labels the
-        # row "Installed by your administrator". Worse, a policy OWNS what it installs --
-        # dropping the policy uninstalls the extension, even one that had been installed
-        # by hand first. That is what emptied Default/Extensions here.
-        #
-        # Cost of the override, stated so it is not a surprise: it changes brave's
-        # derivation hash, so the package is no longer a straight binary-cache hit. There
-        # is no compilation -- brave unpacks a .deb -- so this is an unpack and a patchelf,
-        # not a build. `.override` survives `overrideAttrs`, which matters because Home
-        # Manager calls `.override { commandLineArgs = ...; }` on whatever package it is
-        # given; verified before relying on it.
-        #
-        # Picture-in-Picture (hkgfoiooedgoejojocmhlaklaeopbecg) is deliberately not in the
-        # list. Chromium implements both video and document PiP natively and always has;
-        # the extension only adds a toolbar button and a hotkey over the built-in feature,
-        # and it came across from Chrome without anyone checking whether it was needed.
-        programs.brave.package = pkgs.brave.overrideAttrs (old: {
-          postInstall =
-            (old.postInstall or "")
-            + ''
-              extdir="$out/opt/brave.com/brave/extensions"
-              install -d "$extdir"
-              for id in ${
-                lib.escapeShellArgs [
-                  "nngceckbapebfimnlniiiahkandclblb" # Bitwarden Password Manager
-                  "fcoeoabgfenejglbffodgkkbkcdhcgfn" # Claude
-                  "kbfnbcaeplbcioakkpcpgfkobkghlhen" # Grammarly
-                  "ponfpcnoihfmfllpaingbgckeeldkhle" # Enhancer for YouTube
-                  "fkkcefhhadenobhjnngfdahhlodolkjg" # Goodreads ratings for Amazon
-                ]
-              }; do
-                printf '%s' ${
-                  lib.escapeShellArg (
-                    builtins.toJSON {
-                      external_update_url = "https://clients2.google.com/service/update2/crx";
-                    }
-                  )
-                } > "$extdir/$id.json"
-              done
-            '';
-        });
+        # The profile handles this instead, and it is the right layer: Brave Sync carries
+        # `extensions` and `extension_settings` as sync types, so the browser already
+        # replicates them. Nix adding a fourth mechanism on top would be a second source of
+        # truth for state the browser is already keeping.
       };
     };
 

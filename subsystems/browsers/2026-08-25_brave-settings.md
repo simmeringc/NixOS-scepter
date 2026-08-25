@@ -2,8 +2,8 @@
 
 _Snapshot: 2026-08-25. Status: **the Nix half is built and live, and most of the by-hand
 checklist has been applied — P3A off, daily stats ping off, startup on the New Tab page,
-Memory Saver on at Maximum. Outstanding: the password breach check, the Shields level, and
-a browser restart to reinstall the extensions.** Subject: `browsers/brave.nix`,
+Memory Saver on at Maximum, extensions reinstalled by hand. Outstanding: the password breach
+check and the Shields level.** Subject: `browsers/brave.nix`,
 `/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
 is default) and `2026-08-23_chrome-memory-management.md` (why Brave was installed at all)._
 
@@ -160,97 +160,73 @@ OSCrypt-encrypted in the profile; there is no policy for it. `BraveSyncUrl` only
 browser at a different sync server. **The code belongs in Bitwarden.** No chain is joined as
 of this snapshot.
 
-## Extensions, and why they are not policy
+## Extensions: the profile owns them, Nix does not
 
-Five: Bitwarden, Claude, Grammarly, Enhancer for YouTube, Goodreads ratings for Amazon. They
-are placed by a `postInstall` on an overridden `brave` package, and the path matters more
-than anything else in this section.
+**Settled 2026-08-25 after three mechanisms were tried and all three cost something.** Nix
+declares no extensions. Install them from the Web Store like anyone else; the browser keeps
+them and Brave Sync replicates them.
 
-### `programs.brave.extensions` DOES NOT WORK. Do not use it.
+The list, for rebuilding by hand: Bitwarden, Claude, Grammarly, Enhancer for YouTube,
+Goodreads ratings for Amazon. Picture-in-Picture is also installed but is redundant —
+Chromium implements both video and document PiP natively, and the extension only adds a
+toolbar button and a hotkey over the built-in feature. It came across from Chrome without
+anyone checking whether it was needed.
 
-The option is accepted, it writes plausible files, and **Brave never reads them.** It cost
-this profile all six extensions before the cause was found, and nothing anywhere reports an
-error — the files simply sit there being ignored.
+### The three that were tried, and what each cost
 
-It writes `~/.config/BraveSoftware/Brave-Browser/External Extensions/<id>.json`, which is
-Chromium's `DIR_USER_EXTERNAL_EXTENSIONS`. That provider is compiled in behind
+**1. `ExtensionInstallForcelist`, then `ExtensionSettings`.** A policy OWNS what it installs:
+removing the policy uninstalls the extension, **even one the user installed by hand before
+the policy existed**. That is what emptied `Default/Extensions/` here — all six gone at once.
+Neither installing mode is gentle either: `force_installed` cannot be disabled or removed,
+and `normal_installed` can be disabled but still cannot be removed, still hides the Remove
+button, and still labels the row "Installed by your administrator".
+
+**2. `programs.brave.extensions`. THIS OPTION DOES NOT WORK FOR BRAVE ON LINUX.** It is
+accepted, it writes plausible files, and Brave never reads them. It writes
+`~/.config/BraveSoftware/Brave-Browser/External Extensions/<id>.json`, Chromium's
+`DIR_USER_EXTERNAL_EXTENSIONS`, and that provider is compiled in behind
 
 ```
 #if BUILDFLAG(IS_MAC) || ((BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)) && \
                           BUILDFLAG(CHROMIUM_BRANDING))
 ```
 
-in `chrome/browser/extensions/external_provider_impl.cc`. **`CHROMIUM_BRANDING` means the
-unbranded open-source build.** Brave is branded, so on Linux that per-user directory does not
-exist as far as the browser is concerned. The option is silently correct for `chromium` and
-silently useless for `brave`; Home Manager's only guard is an assertion against
-`google-chrome`, which does not fire here.
+in `chrome/browser/extensions/external_provider_impl.cc`. `CHROMIUM_BRANDING` means the
+unbranded open-source build; Brave is branded, so on Linux that directory does not exist as
+far as the browser is concerned. Home Manager's only guard is an assertion against
+`google-chrome`, which does not fire. **The option is silently correct for `chromium` and
+silently useless for `brave`.**
 
 This also corrects an assumption recorded earlier in this file — that Home Manager could do
 for Brave what it refuses for Chrome. It cannot. Chrome's assertion is honest about a
 limitation Brave shares and does not declare.
 
-### The two providers Linux actually has
+**3. A `postInstall` into the package's own `extensions/` directory.** Linux leaves two
+providers and this is the only writable one:
 
-| Constant | Path | Usable here |
+| Constant | Path | Usable |
 | --- | --- | --- |
-| `DIR_STANDALONE_EXTERNAL_EXTENSIONS` | `/usr/share/chromium/extensions` | no — fixed absolute path outside the store |
-| `DIR_EXTERNAL_EXTENSIONS` | *module dir* + `extensions` | **yes** |
+| `DIR_STANDALONE_EXTERNAL_EXTENSIONS` | `/usr/share/chromium/extensions` | no — fixed path outside the store |
+| `DIR_EXTERNAL_EXTENSIONS` | *module dir* + `extensions`, i.e. `$out/opt/brave.com/brave/extensions` | yes |
 
-The module directory is where the running binary sits, `$out/opt/brave.com/brave`, so the
-target is `$out/opt/brave.com/brave/extensions/<id>.json`. That is inside the package, which
-makes it a `postInstall` on an `overrideAttrs`; brave's `installPhase` ends in `runHook
-postInstall`, so the hook fires.
+It builds, the manifests land, and `.override` survives `overrideAttrs` (which matters,
+since Home Manager calls `.override { commandLineArgs = ...; }` on whatever package it is
+handed). But it costs the binary-cache hit on a 318 MB package for every nixpkgs bump, and
+**it was never observed actually installing an extension** — the browser was still running
+the old store path when the extensions were restored by hand, so the mechanism was removed
+unproven rather than left in on faith.
 
-Two things were verified before relying on this, both worth re-checking after a nixpkgs bump:
-`.override` survives `overrideAttrs` (Home Manager calls `.override { commandLineArgs = ...; }`
-on whatever package it is handed, and a naive chain would have thrown the `postInstall`
-away), and the final package in the profile carries **both** the extension manifests and the
-`--enable-features` switches. The cost is that brave is no longer a straight binary-cache
-hit; there is no compilation, since brave unpacks a `.deb`, so it is an unpack and a patchelf.
+### Why the profile is the right layer anyway
 
-The manifest itself is one line, `{"external_update_url": ...}` pointing at the Web Store, and
-the install it produces is ordinary: Brave fetches at startup on a profile that has not seen
-the extension, and it is then yours to enable, disable or remove. A removal sticks — Chromium
-records it in `extensions.external_uninstalls` and does not reinstall next launch.
+Brave Sync carries `extensions` and `extension_settings` as sync types, so the browser
+already replicates this state. A Nix mechanism on top would be a second source of truth for
+something the browser is keeping regardless, and every incident above came from Nix and the
+profile disagreeing about who owned the list.
 
-### Why not a policy, having been through two
-
-Both `ExtensionSettings` installing modes hand the extension to the browser rather than to
-the person: `force_installed` cannot be disabled or removed, and `normal_installed` — the
-mode that reads like the gentle one — can be disabled but still cannot be removed, still
-hides the Remove button, and still labels the row "Installed by your administrator". There is
-no mode meaning "put it there and then get out of the way". An external install is that mode.
-
-**Picture-in-Picture was dropped 2026-08-25.** Chromium implements both video and document
-picture-in-picture natively and always has; the extension only added a toolbar button and a
-hotkey over the built-in feature, and it came across from Chrome without anyone checking
-whether it was needed. There is no PiP policy because it is a capability, not a setting.
-
-### Removing the policy uninstalled all six extensions
-
-The cost of that migration, and the reason to never take this route again. **Chromium treats
-a policy-installed extension as owned by the policy: when the policy goes away, the extension
-is uninstalled.** All six had originally been installed by hand, but the `ExtensionSettings`
-policy took ownership of them while it existed, so deleting it removed all six —
-`Default/Extensions/` was left holding nothing but `Temp`.
-
-**Recovery was NOT the restart it looked like.** `extensions.external_uninstalls` was absent,
-so nothing was blocklisted and the replacement mechanism was free to reinstall — but the
-replacement was `programs.brave.extensions`, which Brave does not read, so the first restart
-brought nothing back and the profile stayed empty. That second failure is what exposed the
-`CHROMIUM_BRANDING` gate above. Real recovery needed the package-override route and a restart
-after it.
-
-**Two distinct lessons, and the second is the expensive one.** The policy removal destroyed
-the installs because a policy owns what it installs. The silence afterwards was a separate
-bug in the replacement, and it looked exactly like the first problem still failing, which is
-what made it slow to spot.
-
-If extensions are ever moved between mechanisms again: check `Default/Extensions/` and
-`extensions.external_uninstalls` before and after, expect a restart, and **prove the new
-mechanism is one Brave reads before trusting an empty result** — an ignored external
-extension directory and a blocked reinstall look identical from the profile.
+The general lesson, which outlives the extension question: **an ignored mechanism and a
+blocked one look identical from the profile.** Both leave an empty directory and no error.
+Prove a mechanism is one Brave reads before trusting an empty result, and never remove a
+working thing until the replacement has been observed working.
 
 ## What is not settable at all, at either level
 
@@ -289,14 +265,16 @@ why the privacy section leads it.
 
 ## Open
 
-- **The extensions need a browser restart to come back**, on the package-override mechanism
-  this time. The five manifests are confirmed present in the live package at
-  `opt/brave.com/brave/extensions/`; whether Brave installs from them has NOT been observed
-  yet, and that observation is the one thing still outstanding. Until then there is no
-  password manager in the browser.
 - **The password breach check is still on** (`profile.password_manager_leak_detection` unset,
   so at its ON default). One toggle in `brave://settings/privacy`.
 - **Shields level never chosen**, and it is the measurement the browser switch was for.
 - **The memory comparison Brave was installed to run has not been run.** Until it is,
   `chrome.nix` stays as it is; see `2026-08-23_chrome-only.md`.
-- **Sync chain not joined**, so none of this is replicated anywhere.
+- **Startup is on the New Tab page, so a restart does not restore the tab set.** That was
+  chosen deliberately, but it interacts with a ~130-tab session: Ctrl+Shift+T and
+  History → Recently closed are the recovery path, and neither is automatic. Worth revisiting
+  if a restart ever loses something that mattered.
+- **Sync is set up** (`sync.has_setup_completed` true, transport data polling), which is what
+  makes the profile a real layer rather than just local state. Not audited: whether the chain
+  has a second device, and where the 24-word code is kept. A single-device chain is a
+  server-side backup, not redundancy.
