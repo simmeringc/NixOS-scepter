@@ -69,7 +69,7 @@
           type = lib.types.attrsOf lib.types.str;
           default = { };
           example = {
-            "Fastmail" = "chrome-app.fastmail.com__-Default";
+            "Fastmail" = "brave-app.fastmail.com__-Default";
           };
           description = ''
             Pin a notification sender to an exact window app-id, overriding every

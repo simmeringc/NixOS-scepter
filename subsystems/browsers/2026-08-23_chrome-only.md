@@ -47,19 +47,36 @@ consume-or-expel. `base/earlyoom.nix` had no `brave` in its prefer regex, so the
 process on the machine would have been one earlyoom spared. Anything that matches a browser
 by name or app-id is this same class of thing, and the remaining ones are listed below.
 
-**Chrome stays installed**, and what holds it there is not an API. Brave is the same
-Chromium 151 build and implements WebHID, so the argument that chose Chrome over Firefox no
-longer distinguishes them. Three things still name Chrome:
+## The app windows moved the same day
 
-| What | Where | To move it |
-|---|---|---|
-| The Fastmail `--app` window | `comms/fastmail.nix`, `desktop/niri/config.kdl`, `notification-jump/` | app-id is `chrome-app.fastmail.com__-Default`; Brave's prefix is unmeasured, so open one Brave `--app` window and read `niri msg windows` before rewriting the three matchers |
-| The WebHID vendor pages | `input/web-configurators.nix` | same `--app` shape, same unmeasured app-id, one exec line |
-| The Claude Code browser extension | `~/.config/google-chrome` profile | the native-messaging host is already registered for Brave (`~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/`); the extension itself is a Web Store install into Brave, by hand, and is the one piece that cannot be done from Nix |
+Also 2026-08-25. Both `--app` windows are Brave's now: Fastmail (`comms/fastmail.nix`) and
+the WebHID configurator pages (`input/web-configurators.nix`). WebHID is why Chrome was
+installed in the first place and it stops being a reason here — Brave is the same Chromium
+151 build, and the binary carries `DefaultWebHidGuardSetting` and
+`WebHidAllowAllDevicesForUrls` like any Chromium. The hidraw `uaccess` rules in
+`web-configurators.nix` never named a browser, so they needed no change.
 
-Brave's profile carries exactly one extension, Bitwarden, force-installed by the policy in
-`brave.nix`. Chrome's carries nine. That gap, not the browser, is what a removal has to
-close.
+**The browser's own name is inside the app-id**, which is the part worth remembering.
+Measured on a live Brave `--app` window, 2026-08-25:
+
+```
+brave-app.fastmail.com__-Default        # Brave
+chrome-app.fastmail.com__-Default       # Chrome, same URL, same profile dir
+```
+
+So `<browser>-` + host + `__` + path + `-` + profile dir, and moving one window between two
+Chromium browsers is a string edit in three places, not one: the `StartupWMClass` in
+`fastmail.nix`, the `focus-app` argument in `config.kdl`, and the example in
+`notification-jump/`. `--class=fastmail` is in the argv of both and names neither; it sets
+the X11 `WM_CLASS` and nothing else. The configurator pages need none of this, because
+nothing matches those windows by app-id.
+
+**Chrome stays installed**, now for nothing in this repo — no module names it. Two things
+outside the config hold it: the browser-side extensions still live in Chrome's profile
+(Brave's has one, Bitwarden, force-installed by policy; Chrome's has nine, including the
+Claude Code browser extension whose native-messaging host is already registered for Brave),
+and the memory comparison Brave was added for has never been run. Uninstalling is a decision
+waiting on those two, not on a port.
 
 ## Why one browser
 
@@ -202,10 +219,16 @@ always needed. The measurement is kept in `sticky-windows.py` as provenance.
   since, so the MIME pin is in place and the removed browser is out of the profile.
 - ~~**Which browser answers a link, now that there are two.**~~ Closed 2026-08-25: Brave, at
   both layers. See *Brave took the default*.
-- **The Brave `--app` app-id is unmeasured**, which is what blocks moving the Fastmail and
-  configurator windows off Chrome. One window and one `niri msg windows` settles it.
-- **The browser extension has never run in Brave.** Native host registered, extension not
-  installed. Until it is, removing Chrome removes the browser tooling with it.
+- ~~**The Brave `--app` app-id is unmeasured.**~~ Measured and moved 2026-08-25. See *The app
+  windows moved the same day*.
+- **The Fastmail and configurator windows have not been opened under Brave.** The app-id is
+  measured and the `focus-app` match should hold, but the vendor pages in particular are
+  untested: Shields blocks scripts these pages may need, and a WebHID page that enumerates
+  nothing looks identical to a permissions problem.
+- **The extensions have never run in Brave.** Chrome's profile has nine, Brave's has one.
+  Until they are installed there, uninstalling Chrome takes the browser tooling with it.
+- **The memory comparison Brave was added for has not been run.** Same tab set in both,
+  which is the whole reason there are two.
 - **The two policies above**, if the behaviours are wanted back.
 - **Chrome's own hardening is undeclared.** Firefox's module set five policies; Chrome's sets
   one. Whatever the equivalent list should be — search engine, safe browsing, sign-in,

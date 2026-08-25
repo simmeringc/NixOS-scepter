@@ -1,7 +1,10 @@
-# Fastmail, as a Chrome app window: the web app with no tabs and no address bar, in the
+# Fastmail, as a Brave app window: the web app with no tabs and no address bar, in the
 # launcher next to real applications. Same mechanism as the peripheral pages in
 # input/web-configurators.nix, kept separate because that module is about WebHID
 # configurators and carries the hidraw machinery to match; this is a mailbox.
+#
+# Brave since 2026-08-25, Chrome before that. The browser is the daily one
+# (browsers/brave.nix) rather than a second one kept alive for this window.
 #
 # Chosen over pkgs.fastmail-desktop, which is Fastmail's own Electron build and was
 # working here on 1.6.0. The problem is not the app, it is the supply: Fastmail's CDN
@@ -19,7 +22,7 @@
 # picking a send-from address is the one thing the native client does better than
 # Thunderbird identities.
 #
-# Gated on the graphical role; reads it via osConfig, the same way browsers/chrome.nix
+# Gated on the graphical role; reads it via osConfig, the same way browsers/brave.nix
 # gates the browser this entry invokes. See profiles/profiles.nix.
 {
   flake.modules.homeManager.fastmail =
@@ -32,7 +35,7 @@
           # --app strips the browser chrome. --class is kept for XWayland's WM_CLASS and
           # for nothing else: it does NOT name the window on Wayland, whatever it looks
           # like it should do. See StartupWMClass below.
-          exec = "google-chrome-stable --app=https://app.fastmail.com --class=fastmail";
+          exec = "brave --app=https://app.fastmail.com --class=fastmail";
           icon = "internet-mail";
           categories = [
             "Network"
@@ -41,15 +44,19 @@
           # Ties the window back to this entry, so the bar shows the launcher's icon and
           # name rather than treating it as an unrecognised Chrome window.
           #
-          # This is the app_id Chrome actually reports, not the --class above: a Chrome
-          # --app window on Wayland is named after the web-shortcut desktop file Chrome
-          # would generate for the URL, "chrome-" + host + "__" + "-" + profile dir.
-          # Measured on the live window (2026-08-23), whose argv carried --class=fastmail
-          # and whose app_id was this. It is deterministic from the URL and the profile,
-          # so it is as stable as the name --class was supposed to pin. The niri keybind
-          # (desktop/niri/config.kdl) matches the same string to focus the window instead
-          # of opening a second one; change both together.
-          settings.StartupWMClass = "chrome-app.fastmail.com__-Default";
+          # This is the app_id Brave actually reports, not the --class above: a Chromium
+          # --app window on Wayland is named after the web-shortcut desktop file the
+          # browser would generate for the URL, <browser> + "-" + host + "__" + "-" +
+          # profile dir. Measured on the live window (2026-08-25), whose argv carried
+          # --class=fastmail and whose app_id was this. It is deterministic from the URL
+          # and the profile, so it is as stable as the name --class was supposed to pin.
+          #
+          # The BROWSER NAME IS IN THE STRING, which is why moving this window from Chrome
+          # to Brave was four edits rather than one: Chrome reported
+          # chrome-app.fastmail.com__-Default for the same URL and the same profile dir.
+          # The niri keybind (desktop/niri/config.kdl) and the notification-jump example
+          # carry the same string; change them together.
+          settings.StartupWMClass = "brave-app.fastmail.com__-Default";
         };
       };
     };

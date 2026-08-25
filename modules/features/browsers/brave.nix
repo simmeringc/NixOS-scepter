@@ -3,9 +3,11 @@
 # cross-layer shape as chrome.nix: the user-level half installs it, the system-level half
 # writes the managed policies.
 #
-# Chrome is still installed, and browsers/chrome.nix records what still points at it: the
-# --app windows matched by app-id, and the Claude Code browser extension, which lives in
-# Chrome's profile only. Nothing here depends on Chrome staying.
+# Brave also runs the --app windows: Fastmail (comms/fastmail.nix) and the WebHID vendor
+# pages (input/web-configurators.nix), both moved off Chrome 2026-08-25. Those windows are
+# matched by an app-id that contains the browser's own name --
+# brave-app.fastmail.com__-Default -- so a browser change is a string change in three files;
+# fastmail.nix carries the note. Chrome is still installed and nothing here needs it to be.
 #
 # Why a second browser at all, having removed one that morning: Chrome's memory behaviour.
 # `subsystems/browsers/2026-08-23_chrome-memory-management.md` records that Chrome cannot

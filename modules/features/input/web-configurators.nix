@@ -1,10 +1,11 @@
 # Launcher entries for peripherals whose settings live in firmware but are only reachable
-# through a vendor web page. Opens each in Chrome's app mode, so it gets its own window with
+# through a vendor web page. Opens each in Brave's app mode, so it gets its own window with
 # no tabs or address bar and sits in the launcher next to real applications.
 #
-# These pages are WebHID, which is the API Firefox never implemented and the reason Chrome was
-# installed here in the first place. Chrome is now the only browser (browsers/chrome.nix), so
-# these entries name it as the browser rather than as the exception.
+# These pages are WebHID, which is the API Firefox never implemented and the reason a second
+# browser was installed here in the first place. That reason is spent: Brave is Chromium and
+# implements WebHID too, so these entries name the daily browser (browsers/brave.nix) rather
+# than a sidecar kept alive for one API. Chrome answered them until 2026-08-25.
 # Reaching a USB device also needs its raw HID nodes opened to the logged-in user: they are
 # root-owned by default, so the page loads, enumerates nothing it can open, and reports that
 # it cannot reach the device. Set `hid` on an entry to grant that access (input/mouse-dpi/
@@ -109,7 +110,7 @@
     };
 
   # User: one desktop entry per configurator. Gated on the graphical role, read through
-  # osConfig, the same way browsers/chrome.nix gates the browser these entries invoke.
+  # osConfig, the same way browsers/brave.nix gates the browser these entries invoke.
   flake.modules.homeManager.web-configurators =
     { osConfig, lib, ... }:
     let
@@ -120,9 +121,13 @@
         xdg.desktopEntries = lib.mapAttrs (id: c: {
           inherit (c) name icon;
           comment = c.description;
-          # --app strips the browser chrome; --class pins a predictable app-id so niri window
-          # rules can match it, instead of the URL-derived one Chrome would otherwise invent.
-          exec = "google-chrome-stable --app=${c.url} --class=${id}";
+          # --app strips the browser chrome. --class does NOT pin the app-id, whatever it
+          # reads like: it sets the X11 WM_CLASS only, and a Chromium --app window on
+          # Wayland is named after the URL -- "brave-" + host + "__" + path + "-" + profile
+          # dir. Measured for the Fastmail window on 2026-08-25 (comms/fastmail.nix carries
+          # the string). Kept anyway, for XWayland; nothing here matches these windows by
+          # app-id, so unlike Fastmail no second string has to move when the browser does.
+          exec = "brave --app=${c.url} --class=${id}";
           categories = [
             "Settings"
             "HardwareSettings"

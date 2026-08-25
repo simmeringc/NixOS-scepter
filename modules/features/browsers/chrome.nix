@@ -1,8 +1,12 @@
 # Google Chrome (official, proprietary) + the Bitwarden extension. NOT the default browser
-# since 2026-08-25: Brave took the web MIME types and Mod+Shift+Return (browsers/brave.nix).
-# Chrome stays for what is still wired to it by app-id -- the Fastmail --app window
-# (comms/fastmail.nix) and the WebHID vendor pages (input/web-configurators.nix) -- and for
-# the Claude Code browser extension, which is installed in this profile and not in Brave's.
+# since 2026-08-25: Brave took the web MIME types and Mod+Shift+Return (browsers/brave.nix),
+# and the same day took the Fastmail window and the WebHID configurator pages with them.
+# Nothing in this repo names Chrome any more.
+#
+# It is kept installed on purpose, for two things that are not config: the browser-side
+# extensions still live in Chrome's profile and not Brave's, and the memory comparison Brave
+# was added for has not been run. Uninstall is a decision waiting on those, not on a port.
+#
 # Cross-layer feature in one file: the user-level half installs the browser; the system-level
 # half writes the managed policies that force-install the extension and pin Memory Saver on.
 #
@@ -20,10 +24,7 @@
 # whole job. See subsystems/browsers/2026-08-23_chrome-only.md.
 #
 # That argument does not keep Chrome here now. Brave is Chromium and implements WebHID too,
-# so no web API needs this package. What holds Chrome in place is the app-id strings other
-# modules match on and the browser extension in this profile; both are portable to Brave,
-# neither has been ported. Until they are, removing Chrome breaks the Fastmail keybind, the
-# configurator windows and the browser extension.
+# and the vendor pages were moved to it on 2026-08-25, so no web API needs this package.
 #
 # Unfree license, permitted by nixpkgs.config.allowUnfree (base/nix.nix).
 #

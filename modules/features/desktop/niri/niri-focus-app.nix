@@ -60,8 +60,8 @@
 # command runs and niri opens the new window on the lane you are already on.
 #
 # --no-relaunch turns that last part off for apps where a second launch is not a hand-off
-# but a second window. Chrome app windows are the case that forced it: the niri keybind for
-# Fastmail (workspace/niri/config.kdl) opens `google-chrome-stable --app=...`, and running
+# but a second window. Chromium app windows are the case that forced it: the niri keybind for
+# Fastmail (workspace/niri/config.kdl) opens `brave --app=...`, and running
 # that again next to a live Fastmail window opens another one rather than raising it. The
 # workspace entries above deliberately do NOT pass it, because their whole job is to carry a
 # steam:// URL or a mailto: to the client that is already running.
@@ -96,8 +96,8 @@
 
           # --no-relaunch makes the command the COLD START ONLY, never a second call
           # alongside a window that was found. Discord and Steam do not need it: a second
-          # launch hands off to the running process and exits. A Chrome app window does,
-          # because `google-chrome-stable --app=<url>` hands the command line to the
+          # launch hands off to the running process and exits. A Chromium app window does,
+          # because `brave --app=<url>` hands the command line to the
           # running browser and that browser answers by opening ANOTHER app window. Without
           # this flag, "take me to Fastmail" would produce a second Fastmail every time.
           relaunch=1

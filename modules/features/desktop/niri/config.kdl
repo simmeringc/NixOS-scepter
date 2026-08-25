@@ -282,24 +282,28 @@ binds {
     Mod+Shift+M repeat=false hotkey-overlay-title="Open Mail (Thunderbird)" { spawn "focus-app" "thunderbird" "thunderbird"; }
 
     // Fastmail (comms/fastmail.nix), the same chord one modifier further out because it is
-    // the same job in the other mailbox. It is a Chrome app window, not an app: the command
+    // the same job in the other mailbox. It is a Brave app window, not an app: the command
     // is the workspace entry's Exec verbatim.
     //
-    // The app-id is the URL-derived name Chrome invents, NOT the "fastmail" that --class
-    // asks for. --class sets the X11 WM_CLASS and nothing else; a Chrome --app window
-    // running natively on Wayland takes its app_id from the web-shortcut desktop-file name
-    // Chrome would generate for that URL, "chrome-" + host + "__" + "-" + profile dir.
-    // Measured on the live window (2026-08-23): app_id chrome-app.fastmail.com__-Default
-    // from a process whose argv carries --class=fastmail. This was wrong from the start and
-    // it made the key do the exact opposite of its name: focus-app matched nothing, so every
-    // press fell through to the cold-start command and opened ANOTHER Fastmail window.
-    // The name is deterministic from the URL and the profile, so it is as stable as the
-    // one --class was supposed to pin. Keep it in step with StartupWMClass in fastmail.nix.
+    // The app-id is the URL-derived name the browser invents, NOT the "fastmail" that
+    // --class asks for. --class sets the X11 WM_CLASS and nothing else; a Chromium --app
+    // window running natively on Wayland takes its app_id from the web-shortcut
+    // desktop-file name the browser would generate for that URL, <browser> + "-" + host +
+    // "__" + "-" + profile dir. Measured on the live window (2026-08-25):
+    // app_id brave-app.fastmail.com__-Default from a process whose argv carries
+    // --class=fastmail. This was wrong from the start and it made the key do the exact
+    // opposite of its name: focus-app matched nothing, so every press fell through to the
+    // cold-start command and opened ANOTHER Fastmail window.
     //
-    // --no-relaunch is required here and not on Thunderbird above. Chrome does not hand a
+    // The browser name is part of the string, so it changed with the browser: Chrome
+    // reported chrome-app.fastmail.com__-Default here until 2026-08-25. Otherwise it is
+    // deterministic from the URL and the profile, so it is as stable as the name --class
+    // was supposed to pin. Keep it in step with StartupWMClass in fastmail.nix.
+    //
+    // --no-relaunch is required here and not on Thunderbird above. Chromium does not hand a
     // repeat launch off to its existing window, it opens a second one, so without the flag
     // this key would answer "go to Fastmail" with another Fastmail every press.
-    Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "chrome-app.fastmail.com__-Default" "google-chrome-stable" "--app=https://app.fastmail.com" "--class=fastmail"; }
+    Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "brave-app.fastmail.com__-Default" "brave" "--app=https://app.fastmail.com" "--class=fastmail"; }
 
     // Charts (trading/tradingview.nix), through focus-app for the same reason as Thunderbird
     // above: the app takes an Electron single-instance lock (requestSingleInstanceLock in its
