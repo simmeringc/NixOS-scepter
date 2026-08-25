@@ -2,9 +2,11 @@
 
 _Snapshot: 2026-08-25. Status: **BUILT, SWITCHED, AND VERIFIED END TO END** — the
 resolution ladder against real traffic, the cross-workspace focus onto a parked workspace,
-the round trip fired through the real input pipeline, and the interrupt rule isolated
-below the chord. Subject: `desktop/niri/notification-jump/` (`notification-jump.nix`,
-`notification-source-recorder.py`, `notify-jump.py`), `desktop/niri/config.kdl` `binds{}`._
+the round trip fired through the real input pipeline, the interrupt rule isolated below the
+chord, the cheatsheet entries confirmed by replicating its parser, and the sealed bind set
+confirmed to exclude both chords. Subject: `desktop/niri/notification-jump/`
+(`notification-jump.nix`, `notification-source-recorder.py`, `notify-jump.py`),
+`desktop/niri/config.kdl` `binds{}`._
 
 `Mod+Alt+Tab` goes to the window that sent the most recent notification, wherever it
 lives — another lane, another workspace, another display — and **pressing it again puts you
@@ -196,19 +198,52 @@ jumps to the new notification instead. The general shape, worth keeping: **when 
 will not hold still enough to stage a case, drive the layer below the chord and build the
 state by hand.**
 
-## Open
+## Neither chord fires inside a fullscreen seal
 
-- **The cheatsheet entries have never been SEEN, and the panel resists being checked.**
-  `plugin:keybind-cheatsheet refresh` was called after each bind edit as the keybinds
-  subsystem requires, and the shell restarted after the first one (which re-parses
-  `config.kdl` from scratch), so the entries should be there. Confirming it defeated three
-  attempts: the panel does not appear in a `grim` capture whether opened by
-  `ipc call ... toggle` or by its own chord through ydotool, and its parse cache lives in
-  `pluginApi.pluginSettings`, which noctalia-shell holds in memory and only writes at
-  shutdown — so it cannot be read off disk either. The quick-switcher work hit the same wall
-  the same day. **Someone has to look at the panel with their eyes**; there is no scripted
-  check, and that is worth fixing before the next bind edit rather than after.
-- Nothing else outstanding.
+`fullscreen-focus` swaps niri onto a generated config that **strips the whole top-level
+`binds{}` block** and appends an allowlist, so a bind is in the sealed set only by being
+written into `fullscreen-focus.nix` — and these are not. The live generated file
+(`$XDG_RUNTIME_DIR/niri-fullscreen.kdl`, built from a config.kdl that already carried both
+chords) keeps exactly twelve keys: the two fullscreen exits, `Mod+D`, three volume keys, and
+the six-key Hyper capture ladder. No `notify-jump`, no `Mod+Alt+Tab`.
+
+That is the right answer on the merits, not just the default one. The sealed set's own test
+for admitting a bind is "four modifiers no game binds, and a bare spawn that cannot touch
+the window's state". These pass the second half and fail the first: `Mod+Alt+Tab` is two
+modifiers away from chords games use, and a misfire mid-game does not cost a notification —
+it **takes the screen away** and drops you on another window. That is the exact failure the
+cut-down set exists to prevent.
+
+## The cheatsheet, and a phantom section it was hiding
+
+Confirming the entries render defeated four attempts: the panel never appears in a `grim`
+capture, opened by `ipc call ... toggle` or by its own chord through ydotool, and
+`niri msg --json layers` shows **no new layer surface** either — while the shell's log says
+`Panel loaded for: keybind-cheatsheet`. Its parse cache lives in `pluginApi.pluginSettings`,
+which is memory-only: `cheatsheetData` appears in `settings.json` solely as an empty
+`defaultSettings` entry, so it cannot be read off disk. The quick-switcher work hit the same
+wall the same day.
+
+**Replicating the parser is the check that actually works**, and it is worth more than
+looking anyway. The plugin's niri branch is about sixty lines of JS in its `Main.qml`: a
+category regex (`/\/\/\s*#?"([^"]+)"/`), a bind regex, and a brace counter. Run the same
+three against `config.kdl` and you get exactly what the sheet will show, per section, with
+no shell involved. Doing that confirmed both chords parse into **Focus & Move** with their
+titles intact — and turned up something looking at the panel would only have shown as
+"Apps & Launchers seems short":
+
+**A wrapped comment had invented a section called `__` that swallowed seven binds** (Open
+Fastmail, Open Charts, App Launcher, and the four clipboard/eyedropper keys). The Brave
+migration's comment explained a browser-generated app-id as `<browser> + "-" + host + "__"
++ "-" + profile dir`, and the wrap put `"__"` first on its line — which is precisely the
+trap this block's own header warns about, hit for the second time. Fixed by moving to
+backticks. All 123 binds now land in the eight declared sections and nothing is orphaned.
+
+The general point: **the cheatsheet's failure mode is silent and subtractive.** It does not
+error, it renders — just with your binds filed under a section you never wrote. A parse
+replica catches that; eyes on the panel mostly do not.
+
+## Open
 - **Thunderbird calendar reminders are still unseen**, the same open item the routing doc
   carries. When one does fire it should resolve on the app-name tier; Thunderbird is one
   window, so the pid tier buys nothing there.
