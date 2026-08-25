@@ -162,28 +162,65 @@ of this snapshot.
 
 ## Extensions, and why they are not policy
 
-Five, declared in the Home Manager half as `programs.brave.extensions`: Bitwarden, Claude,
-Grammarly, Enhancer for YouTube, Goodreads ratings for Amazon.
+Five: Bitwarden, Claude, Grammarly, Enhancer for YouTube, Goodreads ratings for Amazon. They
+are placed by a `postInstall` on an overridden `brave` package, and the path matters more
+than anything else in this section.
 
-That option writes one file per id into the profile's `External Extensions/` directory,
-which is Chromium's ordinary external-install mechanism: on a profile that has never seen
-the extension, Brave installs it from the Web Store at startup as though you had clicked
-Add. It is then a normal extension — disable it, remove it, and the removal sticks, because
-Chromium records the uninstall and does not reinstall next launch.
+### `programs.brave.extensions` DOES NOT WORK. Do not use it.
 
-**This replaced an `ExtensionSettings` managed policy the same day it was written, and the
-reason generalises.** Both of that policy's installing modes hand the extension to the
-browser rather than to the person: `force_installed` cannot be disabled or removed, and
-`normal_installed` — the mode that reads like the gentle one — can be disabled but still
-cannot be removed, still hides the Remove button, and still labels the row "Installed by
-your administrator". There was no mode that meant "put it there and then get out of the
-way". The external-install mechanism is that mode.
+The option is accepted, it writes plausible files, and **Brave never reads them.** It cost
+this profile all six extensions before the cause was found, and nothing anywhere reports an
+error — the files simply sit there being ignored.
 
-Note the asymmetry with Chrome, which is real rather than an oversight: Home Manager asserts
-against `extensions` on Linux when the browser is `google-chrome`, because proprietary Chrome
-loads external extensions only from a system directory. Brave is Chromium and reads the
-profile's own directory, so the whole thing stays in the user layer. This is one more thing
-that got easier by moving off Chrome.
+It writes `~/.config/BraveSoftware/Brave-Browser/External Extensions/<id>.json`, which is
+Chromium's `DIR_USER_EXTERNAL_EXTENSIONS`. That provider is compiled in behind
+
+```
+#if BUILDFLAG(IS_MAC) || ((BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)) && \
+                          BUILDFLAG(CHROMIUM_BRANDING))
+```
+
+in `chrome/browser/extensions/external_provider_impl.cc`. **`CHROMIUM_BRANDING` means the
+unbranded open-source build.** Brave is branded, so on Linux that per-user directory does not
+exist as far as the browser is concerned. The option is silently correct for `chromium` and
+silently useless for `brave`; Home Manager's only guard is an assertion against
+`google-chrome`, which does not fire here.
+
+This also corrects an assumption recorded earlier in this file — that Home Manager could do
+for Brave what it refuses for Chrome. It cannot. Chrome's assertion is honest about a
+limitation Brave shares and does not declare.
+
+### The two providers Linux actually has
+
+| Constant | Path | Usable here |
+| --- | --- | --- |
+| `DIR_STANDALONE_EXTERNAL_EXTENSIONS` | `/usr/share/chromium/extensions` | no — fixed absolute path outside the store |
+| `DIR_EXTERNAL_EXTENSIONS` | *module dir* + `extensions` | **yes** |
+
+The module directory is where the running binary sits, `$out/opt/brave.com/brave`, so the
+target is `$out/opt/brave.com/brave/extensions/<id>.json`. That is inside the package, which
+makes it a `postInstall` on an `overrideAttrs`; brave's `installPhase` ends in `runHook
+postInstall`, so the hook fires.
+
+Two things were verified before relying on this, both worth re-checking after a nixpkgs bump:
+`.override` survives `overrideAttrs` (Home Manager calls `.override { commandLineArgs = ...; }`
+on whatever package it is handed, and a naive chain would have thrown the `postInstall`
+away), and the final package in the profile carries **both** the extension manifests and the
+`--enable-features` switches. The cost is that brave is no longer a straight binary-cache
+hit; there is no compilation, since brave unpacks a `.deb`, so it is an unpack and a patchelf.
+
+The manifest itself is one line, `{"external_update_url": ...}` pointing at the Web Store, and
+the install it produces is ordinary: Brave fetches at startup on a profile that has not seen
+the extension, and it is then yours to enable, disable or remove. A removal sticks — Chromium
+records it in `extensions.external_uninstalls` and does not reinstall next launch.
+
+### Why not a policy, having been through two
+
+Both `ExtensionSettings` installing modes hand the extension to the browser rather than to
+the person: `force_installed` cannot be disabled or removed, and `normal_installed` — the
+mode that reads like the gentle one — can be disabled but still cannot be removed, still
+hides the Remove button, and still labels the row "Installed by your administrator". There is
+no mode meaning "put it there and then get out of the way". An external install is that mode.
 
 **Picture-in-Picture was dropped 2026-08-25.** Chromium implements both video and document
 picture-in-picture natively and always has; the extension only added a toolbar button and a
@@ -198,16 +235,22 @@ is uninstalled.** All six had originally been installed by hand, but the `Extens
 policy took ownership of them while it existed, so deleting it removed all six —
 `Default/Extensions/` was left holding nothing but `Temp`.
 
-Recovery was a browser restart and nothing else, because `extensions.external_uninstalls` was
-absent: no id was blocklisted, so the `External Extensions/` files reinstalled the five
-declared ones at next launch. Had any been removed by hand first, that id would have been
-recorded there and would NOT have come back.
+**Recovery was NOT the restart it looked like.** `extensions.external_uninstalls` was absent,
+so nothing was blocklisted and the replacement mechanism was free to reinstall — but the
+replacement was `programs.brave.extensions`, which Brave does not read, so the first restart
+brought nothing back and the profile stayed empty. That second failure is what exposed the
+`CHROMIUM_BRANDING` gate above. Real recovery needed the package-override route and a restart
+after it.
 
-**The lesson is about the intermediate step, not the destination.** Going straight to
-`programs.brave.extensions` would have cost nothing; it was passing through a managed policy
-and back out that destroyed the installs. If extensions are ever moved between mechanisms
-again, check `extensions.external_uninstalls` and `Default/Extensions/` before and after, and
-expect a restart to be required.
+**Two distinct lessons, and the second is the expensive one.** The policy removal destroyed
+the installs because a policy owns what it installs. The silence afterwards was a separate
+bug in the replacement, and it looked exactly like the first problem still failing, which is
+what made it slow to spot.
+
+If extensions are ever moved between mechanisms again: check `Default/Extensions/` and
+`extensions.external_uninstalls` before and after, expect a restart, and **prove the new
+mechanism is one Brave reads before trusting an empty result** — an ignored external
+extension directory and a blocked reinstall look identical from the profile.
 
 ## What is not settable at all, at either level
 
@@ -246,9 +289,11 @@ why the privacy section leads it.
 
 ## Open
 
-- **The extensions need a browser restart to come back.** See the extensions section: they
-  were uninstalled by dropping the policy and reinstall from `External Extensions/` at next
-  launch. Until then there is no password manager in the browser.
+- **The extensions need a browser restart to come back**, on the package-override mechanism
+  this time. The five manifests are confirmed present in the live package at
+  `opt/brave.com/brave/extensions/`; whether Brave installs from them has NOT been observed
+  yet, and that observation is the one thing still outstanding. Until then there is no
+  password manager in the browser.
 - **The password breach check is still on** (`profile.password_manager_leak_detection` unset,
   so at its ON default). One toggle in `brave://settings/privacy`.
 - **Shields level never chosen**, and it is the measurement the browser switch was for.
