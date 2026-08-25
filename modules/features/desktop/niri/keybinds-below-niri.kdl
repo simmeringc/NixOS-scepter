@@ -20,7 +20,7 @@
 // because the parser needs one; the key token and the hotkey-overlay-title carry all the
 // meaning. That buys the listing at zero behavioral cost, which the obvious alternative
 // does not: no-op binds in config.kdl would turn Super+C and its siblings into dead keys
-// the moment xremap stopped, and neither a bare Right Ctrl nor a 0.25s middle-mouse hold
+// the moment xremap stopped, and neither a bare Right Ctrl nor a 1.5s middle-mouse hold
 // can be expressed as a niri bind at all.
 //
 // KEEP IT TRUE. Nothing enforces the match between a line here and the layer that
@@ -68,7 +68,7 @@ binds {
     // Titles stay short because the panel truncates a description to roughly the width of
     // its column; the reasoning lives in these comments, not in the sheet.
     RightCtrl   hotkey-overlay-title="Dictation: hold to talk, games included" { spawn "true"; }
-    MouseMiddle hotkey-overlay-title="Dictation: hold 0.25s to talk, off in fullscreen" { spawn "true"; }
+    MouseMiddle hotkey-overlay-title="Dictation: hold 1.5s to talk, off in fullscreen" { spawn "true"; }
     Escape      hotkey-overlay-title="Dictation: stops the Alt+Shift+` latch" { spawn "true"; }
 
     // #"Mac Keys"

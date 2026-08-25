@@ -21,7 +21,7 @@
 #     game is simply safe. That retired a second voxtype daemon triggered by Hyper+Space,
 #     which existed only because the old PTT key was Left Ctrl, i.e. crouch. The WATCHER
 #     triggers (middle mouse, Alt+Grave; ai/voxtype/ptt-watcher.py) are still stopped
-#     (pauseUnits): a button has no left and right side to separate, its 0.25s hold has
+#     (pauseUnits): a button has no left and right side to separate, its 1.5s hold has
 #     no movement-cancel, and the unconsumed chord would reach the game, so a melee bind
 #     or a drag would dictate into it.
 #   - xremap's Caps->Hyper and Alt+arrow rewrites (input/mac-keys.nix), also evdev. Left
@@ -136,7 +136,7 @@
 
             The watcher triggers ARE here, and the difference is the whole reason this
             option still has a default. ai/voxtype/ptt-watcher.py watches read-only: its
-            middle-mouse trigger is a 0.25s hold with no movement-cancel, so a melee bind
+            middle-mouse trigger is a 1.5s hold with no movement-cancel, so a melee bind
             held a beat too long, or any middle-drag, would start dictation, duck the game's
             audio and type the transcript into it (a mouse button cannot be given a side the
             way Ctrl can), and its Alt+Grave chords are not consumed while sealed in (the

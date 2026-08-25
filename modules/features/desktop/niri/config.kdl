@@ -364,7 +364,7 @@ binds {
     //   inside a fullscreen game, which is why there is no separate fullscreen
     //   dictation key.
     //   ALT+GRAVE (hold to talk) and ALT+SHIFT+GRAVE (latch: one tap records until a
-    //   bare Escape stops it), plus MIDDLE MOUSE (held 0.25s) - watched by
+    //   bare Escape stops it), plus MIDDLE MOUSE (held 1.5s) - watched by
     //   ai/voxtype/ptt-watcher.py calling `voxtype record`; all stop while a
     //   fullscreen window is focused.
     //
