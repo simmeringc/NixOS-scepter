@@ -1,7 +1,7 @@
-# Brave, added as a second browser 2026-08-23 and the daily one since 2026-08-25: it holds
-# the web MIME types (desktop/mime.nix) and Mod+Shift+Return (desktop/niri/config.kdl). Same
-# cross-layer shape as chrome.nix: the user-level half installs it, the system-level half
-# writes the managed policies.
+# Brave, added as a second browser 2026-08-23 and THE ONLY browser since 2026-08-25, when
+# Chrome was uninstalled and browsers/chrome.nix deleted. It holds the web MIME types
+# (desktop/mime.nix) and Mod+Shift+Return (desktop/niri/config.kdl). Cross-layer in one
+# file: the user-level half installs it, the system-level half writes the policies.
 #
 # Brave also runs the --app windows: Fastmail (comms/fastmail.nix) and the WebHID vendor
 # pages (input/web-configurators.nix), both moved off Chrome 2026-08-25. Those windows are
@@ -22,8 +22,8 @@
 # across ~130 tabs). That is the thing to measure, and it is measured by comparing the same
 # tab set in both.
 #
-# Gated on the graphical role, both halves, like chrome.nix. Picked up with no registration:
-# hosts consume every name under flake.modules.<class> (flake/dendritic.nix).
+# Gated on the graphical role, both halves. Picked up with no registration: hosts consume
+# every name under flake.modules.<class> (flake/dendritic.nix).
 {
   flake.modules.homeManager.brave =
     { osConfig, lib, ... }:
@@ -39,25 +39,37 @@
         # --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoEncoder
         # UNCONDITIONALLY, before "$@", so a second switch here would turn hardware video
         # decode off -- on a machine whose largest single group of tabs is YouTube, which is
-        # precisely backwards. Chrome's wrapper only emits its own switch behind
-        # NIXOS_OZONE_WL, which is why chrome.nix can get away with a lone switch and this
-        # cannot.
+        # precisely backwards.
         #
         # Consequence to remember: if nixpkgs ever changes the wrapper's feature list, this
         # line goes stale and drops whatever was added. Re-read
         # `${pkgs.brave}/bin/brave` after a nixpkgs bump. Same if NIXOS_OZONE_WL is ever
         # set, since the wrapper then appends WaylandWindowDecorations to its own list.
         #
-        # InfiniteTabsFreezing and LinuxLowMemoryMonitor are ported from chrome.nix so the
-        # two browsers are compared on equal settings rather than on different ones; see
-        # that file for what each does and why critical_level is moved to 100.
+        # LinuxLowMemoryMonitor subscribes Brave to the org.freedesktop.LowMemoryMonitor
+        # signal published by base/low-memory-monitor, which is the only thing on desktop
+        # Linux that can tell a Chromium it is short of memory. critical_level/100 maps that
+        # daemon's "low" rung (published at 15% MemAvailable) onto Brave's CRITICAL, because
+        # the stock threshold is 255 -- an OOM-is-imminent reading that arrives long after
+        # earlyoom would have killed the browser.
+        #
+        # MEASURED 2026-08-25 under a real 105-tab session, which is the first time this had
+        # ever been under load: the daemon fired, Brave shed 5 GiB with renderer count flat
+        # (a cache purge, not tab discarding), and PSI some-avg10 went 14.6 -> 0.0 at
+        # unchanged availability. Nothing was killed. See
+        # `subsystems/browsers/2026-08-25_brave-memory-measured.md`.
+        #
+        # InfiniteTabsFreezing WAS here and was REMOVED the same day, having been measured
+        # inert: with num_protected_tabs=5 it should have left ~120 of 127 renderers silent,
+        # and left two. No 60-second thaw cadence appeared in the burst-gap distribution
+        # either. The flag was verifiably on the command line, so it was being requested and
+        # doing nothing. Do not re-add it without re-measuring.
         programs.brave.commandLineArgs = [
           (
             "--enable-features="
             + builtins.concatStringsSep "," [
               "AcceleratedVideoDecodeLinuxGL" # from the nixpkgs wrapper, must be repeated
               "AcceleratedVideoEncoder" # from the nixpkgs wrapper, must be repeated
-              "InfiniteTabsFreezing"
               "LinuxLowMemoryMonitor:critical_level/100"
             ]
           )

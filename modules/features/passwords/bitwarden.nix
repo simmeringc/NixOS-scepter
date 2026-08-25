@@ -1,7 +1,11 @@
 # Bitwarden password manager (user app): desktop vault app + the `bw` CLI. Vault,
 # login, and settings are app-managed; nothing secret touches Nix.
-# Autofill and passkeys live in the browser extension (force-installed by chrome.nix),
-# not here: the desktop app adds vault management outside the browser and the CLI adds
+# Autofill and passkeys live in the browser extension, which Nix does NOT install: it is
+# installed from the Web Store like any other extension and the Brave profile keeps it.
+# Three Nix mechanisms were tried on 2026-08-25 and all three were dropped -- see
+# `subsystems/browsers/2026-08-25_brave-settings.md`, where the short version is that a
+# policy owns what it installs, so removing the policy uninstalls the extension.
+# The desktop app here adds vault management outside the browser and the CLI adds
 # scripted vault access. Installed as the current daily driver; keepassxc.nix remains
 # the planned migration target, and this does not block it.
 # Gated on the graphical role (GUI app); reads it via osConfig. See profiles/profiles.nix.

@@ -5,7 +5,7 @@ checklist has been applied — P3A off, daily stats ping off, startup on the New
 Memory Saver on at Maximum, extensions reinstalled by hand. Outstanding: the password breach
 check and the Shields level.** Subject: `browsers/brave.nix`,
 `/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
-is default) and `2026-08-23_chrome-memory-management.md` (why Brave was installed at all)._
+is default) and `2026-08-25_brave-memory-measured.md` (the memory stack, measured)._
 
 A note on reading the live state: `Default/Preferences` is written on shutdown, so it lags a
 running browser. A setting changed in the UI can still read as unset on disk for hours.
@@ -268,8 +268,8 @@ why the privacy section leads it.
 - **The password breach check is still on** (`profile.password_manager_leak_detection` unset,
   so at its ON default). One toggle in `brave://settings/privacy`.
 - **Shields level never chosen**, and it is the measurement the browser switch was for.
-- **The memory comparison Brave was installed to run has not been run.** Until it is,
-  `chrome.nix` stays as it is; see `2026-08-23_chrome-only.md`.
+- ~~The memory comparison Brave was installed to run has not been run.~~ **Done 2026-08-25**
+  (`2026-08-25_brave-memory-measured.md`). Chrome is uninstalled and `chrome.nix` deleted.
 - **Startup is on the New Tab page, so a restart does not restore the tab set.** That was
   chosen deliberately, but it interacts with a ~130-tab session: Ctrl+Shift+T and
   History → Recently closed are the recovery path, and neither is automatic. Worth revisiting

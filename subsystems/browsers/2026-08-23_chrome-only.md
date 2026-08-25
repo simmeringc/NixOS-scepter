@@ -1,11 +1,24 @@
 # 2026-08-23_chrome-only.md: one browser, and which layer decides that
 
-_Snapshot: 2026-08-23. Status: **THE ONE-BROWSER DECISION WAS REVERSED THE SAME DAY, and on
-2026-08-25 Brave became the default. The rest of this file stands.** Firefox is still gone
-and everything recorded here about its removal is still accurate, but the argument in *Why
-one browser* no longer holds: Brave was added alongside Chrome. See *Reversed, same day* and
-*Brave took the default*. Subject: `browsers/chrome.nix`, `browsers/brave.nix`,
+_Snapshot: 2026-08-23. Status: **ONE BROWSER AGAIN, and it is Brave. The decision recorded
+here was reversed the same day, then re-reached on 2026-08-25 from the other side: Brave took
+the default, and Chrome was uninstalled and `browsers/chrome.nix` deleted once the memory
+comparison it was being kept for was finally run.** Firefox is still gone and everything
+recorded here about its removal is still accurate. Subject: `browsers/brave.nix`,
 `desktop/mime.nix`, `desktop/niri/config.kdl`._
+
+## Chrome is gone, 2026-08-25
+
+It was kept for exactly one reason — the memory comparison Brave was adopted to run. That
+comparison happened (`2026-08-25_brave-memory-measured.md`) and nothing in it needed a second
+browser: Brave is the same Chromium build, so every engine-level finding transferred without
+re-testing, and the useful measurements were all of the live 105-tab session rather than of
+one browser against the other.
+
+So the *Why one browser* argument below is live again, and this time it was reached by
+subtraction rather than by decision. The 941 MB Chrome profile at `~/.config/google-chrome`
+is orphaned data, not config — nothing in the repo names it and removing it is a `rm`
+whenever it is wanted.
 
 ## Reversed, same day
 

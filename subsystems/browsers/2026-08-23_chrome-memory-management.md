@@ -1,9 +1,29 @@
 # 2026-08-23_chrome-memory-management.md: what Chrome will and will not reclaim on Linux
 
-_Snapshot: 2026-08-23. Status: **THREE THINGS LANDED, ONE OF THEM INERT BY DESIGN OF
-CHROME'S. Extensions planned, not written.** Subject: `browsers/chrome.nix`,
-`base/low-memory-monitor/`. Sibling record: `memory-management/` holds the ladder this
-joins._
+_Snapshot: 2026-08-23. Status: **SUPERSEDED IN PART, 2026-08-25. Chrome is uninstalled and
+`browsers/chrome.nix` is deleted, but every engine-level finding here transferred to Brave
+unchanged — same Chromium build. Two verdicts below were overturned by measurement: see
+`2026-08-25_brave-memory-measured.md`.** Subject: `base/low-memory-monitor/`,
+`browsers/brave.nix`. Sibling record: `memory-management/` holds the ladder this joins._
+
+## Two verdicts here were wrong, and one was right for the wrong reason
+
+Read this before trusting anything below.
+
+1. **"The D-Bus hook, and why it did not deliver" undersells it to the point of being
+   misleading.** The heading is true only of tab discarding. Measured under a real 105-tab
+   session on 2026-08-25, the hook shed **5 GiB with renderer count flat** and took PSI
+   `some avg10` from **14.6 to 0.0** at unchanged availability — the machine went from
+   genuinely stalling to not stalling. It is the piece of the stack that works.
+2. **The 1.5 GiB / 7.8%→22.7% pair reported below does not reconcile**, and that was never
+   caught. The re-measurement shows why: RSS and swap move separately, and both have to be
+   counted. Treat the numbers below as the browser-footprint half only.
+3. **`InfiniteTabsFreezing` was adopted here on reasoning alone and is now removed**, having
+   been measured inert: 2 of 127 renderers silent where ~120 were predicted, and no
+   60-second thaw cadence anywhere in the population.
+
+The engine-level findings — what is compiled out on Linux, the stranded discarder, the
+freeze-exemption list — were all read from the binary and all still stand.
 
 ## The problem
 
