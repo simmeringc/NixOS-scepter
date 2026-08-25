@@ -1,11 +1,13 @@
 # 2026-08-21_audio-input-output.md: what this machine hears, and what it plays
 
-_Snapshot: 2026-08-21, amended 2026-08-23. Status: **the capture chain is rebuilt, measured
-and live**; the playback path is still uncharacterised, but no longer unmanaged - it comes
-up at a declared 50% every session (D7). Two commits built the capture chain: `ebbf98e` made
-the filtered source the default microphone, `4027365` re-split its gain to keep converter
-headroom. Subject: `modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,
-`modules/features/audio/pipewire.nix`._
+_Snapshot: 2026-08-21, amended 2026-08-23 and 2026-08-25. Status: **the capture chain is
+rebuilt, measured and live**; the playback path is still uncharacterised, but no longer
+unmanaged - it comes up at a declared 50% every session (D7). This machine now has a **second
+microphone that is not attached to it** (D8), unmeasured and deliberately never the default.
+Two commits built the capture chain: `ebbf98e` made the filtered source the default
+microphone, `4027365` re-split its gain to keep converter headroom. Subject:
+`modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,
+`modules/features/audio/mic-remote.nix`, `modules/features/audio/pipewire.nix`._
 
 **Boundary with `device-management/`.** That subsystem owns the Device Manager application,
 the face over PipeWire and BlueZ that a person clicks. This one owns the signal path itself:
@@ -68,6 +70,26 @@ rear mic ──► ADC +18.00 dB, boost 0 dB ──► capture_FL (mono)
 `rnnoise_source` carries `priority.session = 3000`, above the ALSA source's 2009, and is the
 default microphone. Every consumer that asks for the default gets the processed signal.
 
+## The input that is not plugged in
+
+There is a second microphone in the device list, and it is not on this machine. When the
+desktop is driven from the MacBook over Moonlight, the mic worth talking into is on the
+MacBook, and the Moonlight protocol carries audio only outward. So the client sends its mic
+here as a separate RTP stream over the tailnet and `module-rtp-source` publishes it as
+`remote_mic`.
+
+```
+MacBook mic ──ffmpeg L16──► tailnet UDP 46998 ──► remote_mic (priority.session 1000)
+```
+
+Everything about why it is a separate stream, what it cost to establish that no protocol
+channel exists, and how to run it is in `remote-desktop/2026-08-25_client-microphone.md`.
+What belongs here is what it means for the signal path: **nothing in this document's chain
+applies to it.** The gain staging, the high-pass, RNNoise and the makeup gain all wrap the
+analog jack. `remote_mic` arrives as whatever the Mac's own input processing produced, has
+been through no stage measured on this page, and shares none of the numbers below. Treat it
+as an unmeasured input that happens to appear in the same list.
+
 ## Decisions
 
 - **D1 - turn the merged slider down; do not fork ACP's mixer path.** ACP owns these
@@ -104,6 +126,13 @@ default microphone. Every consumer that asks for the default gets the processed 
   `device.restore-profile` stays on, so the card keeps its profile and jack detection still
   moves output between speakers and headphones. The cost is that a hand-set level dies with
   the session, on the outputs and on the mic alike.
+- **D8 (2026-08-25) - the network mic ranks below both local sources and is never inherited.**
+  `remote_mic` carries `priority.session = 1000`, under the ALSA source's 2009 and well under
+  `rnnoise_source`'s 3000. The reasoning is the mirror of D2's: a processed local mic is the
+  right thing to hand an application that did not ask for anything in particular, and a source
+  that is silent whenever a process on *another machine* is not running is the wrong thing.
+  Inherited by autoconnect, its failure mode reads as "my mic stopped working" on any day the
+  sender was not started. It has to be chosen by hand, which is the point.
 
 ## Evidence
 
@@ -163,6 +192,10 @@ compensate with fixed gain.
 - **Anything that autoconnects to the default source now lands on `rnnoise_source`.** With
   the filter as default, a second filter-chain added later will chain onto it and
   double-process unless it pins its own target. This was hit while testing.
+- **`remote_mic` is present in the device list whether or not anything is sending to it.** A
+  network source exists as soon as PipeWire loads the module, so selecting it while the Mac's
+  sender is not running gives silence, not an error and not an absent device. That is normal
+  and is not a fault in this chain.
 
 ## How to re-measure
 
@@ -195,3 +228,7 @@ beside it. The captures themselves are not committed, for the reason given there
   game ever clips, the single knob is the capture volume in `mic-gain.nix`.
 - **Only this codec is tuned.** The capture rule matches PCI sound cards by regex, so a USB
   or Bluetooth mic keeps its own range and is unaffected.
+- **`remote_mic` is entirely unmeasured.** Its level, noise floor and latency are unknown, no
+  processing is applied to it, and nothing here says how it compares to the local chain. Its
+  receive path was verified to decode correctly and no further; the record of that is in
+  `remote-desktop/2026-08-25_client-microphone.md`.

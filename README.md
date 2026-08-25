@@ -96,7 +96,7 @@ consistently throughout this README and in the folder names:
 │   │   └── shells.nix            # perSystem devShells: nixd, statix, deadnix, nvd
 │   ├── features/                 # one concern per file, in folders named for the concern
 │   │   ├── ai/                   # grok; claude/ and voxtype/ carry their own data files
-│   │   ├── audio/                # pipewire, capture gain, the processed mic source, the 50% sink default
+│   │   ├── audio/                # pipewire, capture gain, the processed mic, the network mic, the 50% sink default
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
 │   │   ├── browsers/             # chrome, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
