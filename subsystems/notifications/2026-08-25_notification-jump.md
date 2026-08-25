@@ -1,8 +1,8 @@
 # 2026-08-25_notification-jump.md: the chord that takes you to the sender
 
-_Snapshot: 2026-08-25. Status: **BUILT, SWITCHED, AND LIVE. The resolution ladder and the
-cross-workspace focus are both verified end to end against real traffic; what has not
-happened is a press of the physical chord — every test drove the CLI directly.** Subject:
+_Snapshot: 2026-08-25. Status: **BUILT, SWITCHED, AND VERIFIED END TO END** — the
+resolution ladder against real traffic, the cross-workspace focus onto a parked workspace,
+and the chord itself fired through the real input pipeline. Subject:
 `desktop/niri/notification-jump/` (`notification-jump.nix`,
 `notification-source-recorder.py`, `notify-jump.py`), `desktop/niri/config.kdl` `binds{}`._
 
@@ -135,12 +135,16 @@ desktop rather than a patch of somebody else's code — nothing upstream can mov
 there is no prior behavior to roll back to — so it follows `niri-focus-app.nix` and
 `niri-screencapture.nix` in gating on `my.roles.graphical` and niri, not on a host option.
 
+## The chord itself, measured
+
+`ydotool key 125:1 56:1 15:1 15:0 56:0 125:0` with focus on a Chrome window on DP-2 moved
+focus to the Ghostty window that had sent the last notification. That is the whole stack in
+one press — xremap's grab, niri's bind matcher, the spawn, the recorder's file, the ladder,
+and the plugin's focus — and it is the layer the CLI tests cannot reach. ydotool rather than
+`wtype`, which never reaches the matcher (see the keybinds subsystem).
+
 ## Open
 
-- **The physical chord has never been pressed.** Every test drove `notify-jump` directly,
-  which exercises identical code from one layer down but not niri's bind matcher. The check
-  is one `Mod+Alt+Tab` after a notification, and ydotool is the scripted way to fire it
-  (`wtype` never reaches the matcher — see the keybinds subsystem).
 - **The cheatsheet was refreshed but not eyeballed.** `plugin:keybind-cheatsheet refresh`
   was called after the bind edit, as the keybinds subsystem requires; nobody has opened
   `Mod+Shift+Slash` to confirm the two entries render under Focus & Move.
