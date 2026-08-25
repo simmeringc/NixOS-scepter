@@ -84,14 +84,31 @@
   # file here is what decides where a FRESH profile lands.
   #
   # What is deliberately NOT here, so nobody searches for a policy that does not exist.
-  # Brave 1.93.129 has no policy for: the new tab page's appearance (background image,
-  # sponsored-image ads, clock, top sites, cards, the Brave News layout -- all of them are
-  # brave.new_tab_page.show_* prefs), Shields aggressiveness, fingerprint blocking level,
-  # or HTTPS upgrade strictness. Those live in Default/Preferences, which Brave rewrites
-  # on every shutdown, so declaring them would be a value that loses a race rather than a
-  # setting. They are set once by hand and they persist; only a wiped profile loses them.
-  # The two NTP policies that DO exist are NewTabPageLocation, which replaces the page
-  # with a URL outright, and NTPCustomBackgroundEnabled.
+  # Brave 1.93.129 has no policy for any of these, checked against the binary's own string
+  # table rather than against the documentation:
+  #
+  #   - The new tab page's appearance: background image, sponsored-image ads, clock, top
+  #     sites, cards, the Brave News layout. All brave.new_tab_page.show_* prefs. The two
+  #     NTP policies that DO exist are NewTabPageLocation, which replaces the page with a
+  #     URL outright, and NTPCustomBackgroundEnabled.
+  #   - Containers, the colour-coded tab isolation: brave.containers.{enabled,list}, so
+  #     both the feature and the names given to each container are profile state.
+  #   - Shields aggressiveness, fingerprint blocking level, HTTPS upgrade strictness.
+  #   - Every toggle under Accessibility: focus highlight, caret browsing, swipe-between-
+  #     pages and the copy confirmation are settings.a11y.* prefs. Chromium's
+  #     CaretBrowsingEnabled and OverscrollHistoryNavigationEnabled policies are not in
+  #     this build; the only accessibility policies present are
+  #     AccessibilityImageLabelsEnabled and LiveCaptionEnabled.
+  #
+  # Those live in Default/Preferences, which Brave rewrites on every shutdown, so
+  # declaring them would be a value that loses a race rather than a setting. They are set
+  # once by hand and they persist; only a wiped profile loses them.
+  #
+  # Picture-in-picture is a third case, neither declared nor undeclarable: it is native to
+  # Chromium and has no policy because it is a capability rather than a setting. Both
+  # video and document PiP are compiled into this build. The Picture-in-Picture extension
+  # in the list below came over from Chrome and adds a toolbar button and a hotkey on top
+  # of that; it is not what provides the feature.
   #
   # Brave Sync is the same class and worse: the 24-word chain code is generated per chain
   # and stored OSCrypt-encrypted in the profile, and there is no policy for it at all.
@@ -191,6 +208,38 @@
           MetricsReportingEnabled = false;
           SearchSuggestEnabled = false;
           BraveWebDiscoveryEnabled = false;
+        };
+
+        # Brave's own password, address and payment managers, off. Bitwarden is the single
+        # place credentials live on this machine, and it is force-installed a few lines up;
+        # a second store that fills the same forms is a second place a secret can end up
+        # and a second thing to keep in sync.
+        #
+        # managed/ rather than recommended/ for the same reason the extension is pinned:
+        # the point is that these cannot come back, so a greyed control is the outcome
+        # rather than a cost. Turning off Brave's manager does nothing to the Bitwarden
+        # extension, which fills forms through its own content script and never touches
+        # these prefs.
+        #
+        # PasswordManagerEnabled kills the save-password prompt and the built-in store.
+        # PasswordLeakDetectionEnabled is the breach check, which is moot with no stored
+        # passwords but is stated because it is a network call made on your behalf.
+        #
+        # AutofillAddressEnabled and AutofillCreditCardEnabled are "Save and fill
+        # addresses" and "Save and fill payment methods"; the second also covers the
+        # "Save security codes" CVC toggle underneath it. PaymentMethodQueryEnabled is the
+        # third one on that page, "Allow sites to check if you have payment methods
+        # saved", which is a fingerprinting surface rather than a convenience: it answers
+        # a question the site asks about you before you have chosen to pay for anything.
+        #
+        # All five were already off in the profile. Declared so they stay off and so a
+        # fresh profile does not start with Brave's managers on, which is the default.
+        environment.etc."brave/policies/managed/autofill.json".text = builtins.toJSON {
+          PasswordManagerEnabled = false;
+          PasswordLeakDetectionEnabled = false;
+          AutofillAddressEnabled = false;
+          AutofillCreditCardEnabled = false;
+          PaymentMethodQueryEnabled = false;
         };
 
         # Preferences, in recommended/ so every one of these stays clickable. See the
