@@ -3459,69 +3459,8 @@ Item {
   Connections {
     target: CompositorService
     function onActiveWindowChanged() {
-      root.completeStrayLanding();
       root.updateMru();
     }
-  }
-
-  // FINISH A CROSS-DESKTOP JUMP SOMEONE ELSE STARTED (2026-08-25).
-  //
-  // A workspace is a set of lanes, and every workspace but the active one is parked on
-  // the invisible output - so "focus that window" only means something to this shell,
-  // which knows to switch first. Anything that focuses a window the compositor way lands
-  // the keyboard on a display nobody can see.
-  //
-  // niri's own recent-windows switcher (Mod+Tab) is exactly that outsider: it lists every
-  // window including parked ones, and commits with a plain compositor focus. Measured on
-  // the unpatched path: WorkspaceActivated, WindowFocusChanged for the window, and then -
-  // within the same breath - both again, back where you started. Four seconds later
-  // nothing had moved, which is why the chord read as doing nothing across desktops.
-  //
-  // So the arrival is completed rather than evacuated, and this is one half of a pair:
-  // the focus watchdog above stands down for the same span, or the two fight over the
-  // keyboard and the jump lands on whatever lane the switch restored. Both halves are
-  // needed; the first attempt shipped only this one and was erratic.
-  //
-  // It runs only when the parked lane resolves to a desktop we manage, so anything
-  // unrecognised falls through to the watchdog exactly as before. The guards are the
-  // states in which a focus on a parked lane is scaffolding rather than a destination:
-  // our own switcher browsing, a jump already in flight, a batch moving lanes about, and
-  // startup. strayLastId makes it idempotent per window - readModel() can lag a beat
-  // behind the switch and still call the destination parked, and without the latch that
-  // "completes" a jump that just completed, switching a second time.
-  property int strayLastId: -1
-  property double strayLastAtMs: 0
-
-  function completeStrayLanding() {
-    if (qsActive || runnerBusy || switching || !startupGraceOver)
-      return;
-    const now = Date.now();
-    if (pendingFocusWindowId !== -1 && (now - pendingFocusAtMs) < 2000)
-      return;
-    const w = CompositorService.getFocusedWindow();
-    if (!w)
-      return;
-    if (w.id === strayLastId && (now - strayLastAtMs) < 5000)
-      return; // already completed this one; the model is just catching up
-    const wins = CompositorService.windows;
-    var wsId = -1;
-    for (var i = 0; i < wins.count; i++) {
-      if (wins.get(i).id === w.id)
-        wsId = wins.get(i).workspaceId;
-    }
-    if (wsId === -1)
-      return;
-    const m = readModel();
-    var isParked = false;
-    for (var p = 0; p < m.park.length; p++) {
-      if (m.park[p].id === wsId)
-        isParked = true;
-    }
-    if (!isParked)
-      return;
-    strayLastId = w.id;
-    strayLastAtMs = now;
-    focusWindowAnywhere(w.id);
   }
 
   function updateMru() {

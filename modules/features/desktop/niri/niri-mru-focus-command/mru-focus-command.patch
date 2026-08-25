@@ -1,0 +1,102 @@
+diff --git a/niri-config/src/recent_windows.rs b/niri-config/src/recent_windows.rs
+index 46e10f4..8416e5c 100644
+--- a/niri-config/src/recent_windows.rs
++++ b/niri-config/src/recent_windows.rs
+@@ -14,6 +14,15 @@ pub struct RecentWindows {
+     pub highlight: MruHighlight,
+     pub previews: MruPreviews,
+     pub binds: Vec<Bind>,
++    /// Command run instead of focusing the chosen window, with its id appended.
++    ///
++    /// Empty means focus it here, which is the default and the only sane thing for a
++    /// plain niri session. It exists for a shell that owns a window arrangement the
++    /// compositor cannot see: if some of its windows live on an output the user never
++    /// looks at, focusing one of them here reaches a window nobody can see, and only
++    /// the shell knows how to bring it into view first. Handing it the id and letting
++    /// it decide is the only correct division of labour.
++    pub focus_command: Vec<String>,
+ }
+ 
+ impl Default for RecentWindows {
+@@ -25,6 +34,7 @@ impl Default for RecentWindows {
+             highlight: MruHighlight::default(),
+             previews: MruPreviews::default(),
+             binds: default_binds(),
++            focus_command: Vec::new(),
+         }
+     }
+ }
+@@ -45,6 +55,8 @@ pub struct RecentWindowsPart {
+     pub previews: Option<MruPreviewsPart>,
+     #[knuffel(child)]
+     pub binds: Option<MruBinds>,
++    #[knuffel(child, unwrap(arguments))]
++    pub focus_command: Option<Vec<String>>,
+ }
+ 
+ impl MergeWith<RecentWindowsPart> for RecentWindows {
+@@ -54,7 +66,7 @@ impl MergeWith<RecentWindowsPart> for RecentWindows {
+             self.on = false;
+         }
+ 
+-        merge_clone!((self, part), debounce_ms, open_delay_ms);
++        merge_clone!((self, part), debounce_ms, open_delay_ms, focus_command);
+         merge!((self, part), highlight, previews);
+ 
+         if let Some(part) = &part.binds {
+diff --git a/src/niri.rs b/src/niri.rs
+index ec40e01..baea153 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -172,7 +172,7 @@ use crate::ui::mru::{MruCloseRequest, WindowMruUi, WindowMruUiRenderElement};
+ use crate::ui::screen_transition::{self, ScreenTransition};
+ use crate::ui::screenshot_ui::{OutputScreenshot, ScreenshotUi, ScreenshotUiRenderElement};
+ use crate::utils::scale::{closest_representable_scale, guess_monitor_scale};
+-use crate::utils::spawning::{CHILD_DISPLAY, CHILD_ENV};
++use crate::utils::spawning::{spawn, CHILD_DISPLAY, CHILD_ENV};
+ use crate::utils::vblank_throttle::VBlankThrottle;
+ use crate::utils::watcher::Watcher;
+ use crate::utils::xwayland::satellite::Satellite;
+@@ -990,9 +990,24 @@ impl State {
+     }
+ 
+     pub fn confirm_mru(&mut self) {
+-        if let Some(window) = self.niri.close_mru(MruCloseRequest::Confirm) {
++        let Some((id, window)) = self.niri.close_mru(MruCloseRequest::Confirm) else {
++            return;
++        };
++
++        // With recent-windows focus-command set, the choice is REPORTED rather than
++        // acted on: the command runs with the window id appended and nothing is focused
++        // here. Handing the whole decision over is deliberate - doing both would focus
++        // the window first and leave whatever the command does racing that, which is
++        // exactly the failure this exists to remove.
++        let command = self.niri.config.borrow().recent_windows.focus_command.clone();
++        if command.is_empty() {
+             self.focus_window(&window);
++            return;
+         }
++
++        let mut command = command;
++        command.push(id.get().to_string());
++        spawn(command, None);
+     }
+ 
+     pub fn maybe_warp_cursor_to_focus(&mut self) -> bool {
+@@ -6418,14 +6433,14 @@ impl Niri {
+         self.notified_activity_this_iteration = true;
+     }
+ 
+-    pub fn close_mru(&mut self, close_request: MruCloseRequest) -> Option<Window> {
++    pub fn close_mru(&mut self, close_request: MruCloseRequest) -> Option<(MappedId, Window)> {
+         if !self.window_mru_ui.is_open() {
+             return None;
+         }
+         self.queue_redraw_all();
+ 
+         let id = self.window_mru_ui.close(close_request)?;
+-        self.find_window_by_id(id)
++        self.find_window_by_id(id).map(|window| (id, window))
+     }
+ 
+     pub fn cancel_mru(&mut self) {

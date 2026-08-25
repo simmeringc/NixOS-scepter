@@ -577,3 +577,55 @@ One thing to know when testing this by hand: a second cross-desktop jump issued 
 about four seconds of the first lands on the wrong lane. The switching fence is still
 draining. It is not this repair - it reproduces on the unpatched plugin - and it is the
 one loose end left here.
+
+## Revision 8: niri reports the choice, the shell makes the move (2026-08-25)
+
+Revision 7 made `Mod+Tab` cross workspaces by inferring intent from a focus event: when
+focus landed on a parked lane, the shell finished the jump. It worked for a single jump
+and could not be made to work for two. A second jump arriving mid-switch is
+indistinguishable from the first jump's own scaffolding focus - same event, same shape,
+and by then the workspace you just left is parked, so ITS windows look like destinations
+too. Guard-stacking (`switching`, `runnerBusy`, `pendingFocusWindowId`, a per-window
+latch) bought one case at a time and lost another; an attempt to carry the destination
+through the switch queue fixed chained jumps and broke single ones into a double switch.
+The signal genuinely is not there. **A focus event cannot carry intent.**
+
+So the fix moved into niri, where the intent exists: `niri-mru-focus-command/`.
+
+### The patch
+
+One config node on the `recent-windows` node:
+
+```kdl
+recent-windows {
+    focus-command "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "focusWindow"
+}
+```
+
+When it is set, confirming the switcher runs that command with the chosen window's id
+appended and **focuses nothing in the compositor**. `close_mru` returns the `MappedId`
+alongside the `Window` (the id cannot be recovered from the window without a second
+search of the layout), and `confirm_mru` branches on the command being empty. Empty is
+the default and is stock behaviour, so dropping the patch degrades to upstream rather
+than breaking: `Mod+Tab` keeps working within a workspace and stops crossing them.
+
+**Reporting instead of doing is the point.** Focusing the window as well and letting the
+shell fix it up afterwards is exactly revision 7, with the race intact. The command runs
+once, carries an id, and the shell's `focusWindow` verb - the same `focusWindowAnywhere`
+path `Alt+Tab` has always used, which is why `Alt+Tab` never had this problem - owns the
+whole decision.
+
+### What came back out
+
+`completeStrayLanding` and its per-window latch are gone: the inference has nothing left
+to infer. The focus watchdog's stand-down while a jump is in flight STAYS - that guards
+this shell's own two-step jump (switch, then focus), which still puts the keyboard
+transiently on the parking output, and it fixed a real "right workspace, wrong window"
+case independent of where the jump came from.
+
+### Bump risk
+
+The patch touches `RecentWindows`/`RecentWindowsPart` in niri-config and
+`close_mru`/`confirm_mru` in `src/niri.rs`, and it changes `close_mru`'s return type. A
+niri bump that moves any of those fails the build loudly, which is the failure mode we
+want; the silent one would be a config node niri no longer reads.

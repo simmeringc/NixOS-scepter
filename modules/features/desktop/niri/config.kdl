@@ -202,6 +202,24 @@ hotkey-overlay {
 // cheatsheet cannot see this node at all (it parses binds{} blocks), so these two
 // chords are also written into keybinds-below-niri.kdl.
 recent-windows {
+    // WHO ACTUALLY MOVES YOU. niri picks the window; the shell goes there. Confirming the
+    // switcher runs this with the chosen window's id appended and focuses NOTHING in the
+    // compositor - `focusWindow` is the plugin verb Alt+Tab has always used, and the only
+    // thing that knows a hidden workspace is a set of lanes parked on an invisible output.
+    // A plain compositor focus reaches those windows on a display nobody can see, which is
+    // why Mod+Tab read as dead across workspaces until 2026-08-25.
+    //
+    // Reporting rather than doing is deliberate: focusing here as well and letting the
+    // shell correct it afterwards was tried from the plugin side, inferring the choice
+    // from the focus event, and could not tell a second jump from the first jump's own
+    // scaffolding. An id carries intent; a focus event does not.
+    //
+    // Needs the focus-command patch (niri-mru-focus-command/) - stock niri rejects this
+    // node outright, so a niri bump that drops the patch fails config validation loudly.
+    // Costs one spawn per commit, and makes the chord depend on the shell being up; the
+    // shell is a restart-on-failure systemd unit and the whole desktop already depends
+    // on it, so that is not a new single point of failure.
+    focus-command "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "focusWindow"
     binds {
         // #"Focus & Move"
         // A section header, and it earns its keep: the cheatsheet parser opens a binds
