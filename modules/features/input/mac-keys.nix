@@ -15,19 +15,34 @@
 #      suspend, so a blind Super->Ctrl would be actively harmful there; ghostty instead binds
 #      Super+C/V/Shift+V natively (dev/shell/ghostty.nix). niri frees Mod+C/V/Shift+V so the
 #      compositor never swallows them first (desktop/niri/config.kdl).
-#   3. Mac-style arrow navigation: Alt+Left/Right -> Ctrl+Left/Right (skip words, macOS
-#      Option+arrow) and Alt+Shift+Left/Right -> Home/End (line start/end). macOS uses
-#      Cmd+arrow for line jumps, but Super+Left/Right is niri's column focus, so the line
-#      jumps sit on Alt+Shift instead. Global including ghostty: Ctrl+arrow and Home/End are
-#      the standard Linux nav chords shells and TUIs already understand. Trade-offs: browser
-#      back/forward loses the Alt+Left/Right shortcut, and Alt+Shift+arrow no longer extends
-#      a selection word-wise.
+#   3. Mac-style arrow navigation, on ALT for words and SUPER+ALT for lines:
+#      Alt+Left/Right -> Ctrl+Left/Right (skip words, macOS Option+arrow) and
+#      Alt+Shift+Left/Right -> Ctrl+Shift+Left/Right (extend the selection word-wise,
+#      macOS Option+Shift+arrow). The LINE jumps sit one modifier up:
+#      Super+Alt+Left/Right -> Home/End, and Super+Alt+Shift+Left/Right ->
+#      Shift+Home/Shift+End to select to the line edge.
 #
-#      The matching DELETES sit on the same modifiers: Alt+Shift+Backspace kills to line
-#      start (macOS Cmd+Delete) and Alt+Shift+Delete kills to line end. Alt+Backspace is
-#      NOT remapped, because delete-word-back is already what readline, GTK and Qt do with
-#      it natively; only the line-wise pair was missing, which is why word delete worked
-#      and line delete silently did nothing.
+#      WHY SUPER+ALT FOR THE LINE JUMPS, not Ctrl+Alt. macOS puts them on Cmd+arrow, but
+#      plain Super+Left/Right is niri's column focus (desktop/niri/config.kdl), so
+#      Super+Alt+arrow is the nearest free chord to the macOS one. Ctrl+Alt was rejected
+#      because Ctrl is the modifier APPLICATIONS reserve, and these rules are global with
+#      no app filter: a Ctrl+Alt+arrow grab would shadow an app shortcut in every program
+#      at once. Super+Alt+arrow is bound by nothing -- niri's Super+Alt family carries the
+#      workspace switches, but on the digits and Page_Up/Page_Down, never the arrows.
+#
+#      Global including ghostty: Ctrl+arrow, Home/End and their Shift forms are the
+#      standard Linux nav chords shells and TUIs already understand. Trade-off: browser
+#      back/forward loses Alt+Left/Right, which job 4 puts back on Super+[ and Super+].
+#
+#      Plain Ctrl+Left/Right is deliberately NOT remapped and still skips words. That is
+#      not a duplicate binding of ours: it is what GTK, Qt, readline and every browser
+#      implement natively, and it is the very chord the Alt+arrow rule emits.
+#
+#      The matching DELETES sit on the line jumps' modifiers: Super+Alt+Backspace kills to
+#      line start (macOS Cmd+Delete) and Super+Alt+Delete kills to line end. Alt+Backspace
+#      is NOT remapped, because delete-word-back is already what readline, GTK and Qt do
+#      with it natively; only the line-wise pair was missing, which is why word delete
+#      worked and line delete silently did nothing.
 #
 #      Unlike the arrows, the deletes CANNOT be one global rule: no single chord means
 #      "kill to line start" in both a shell and a GUI text field. So the rule splits by
@@ -160,16 +175,22 @@
             };
           }
           # Job 3: Mac-style arrow navigation (see header). No app filter: the targets are
-          # the universal Linux nav keys. exact_match keeps Alt-Left from also swallowing
-          # Alt-Shift-Left and keeps Hyper+arrow (all four modifiers) out of these rules.
+          # the universal Linux nav keys. exact_match is what keeps the four pairs apart --
+          # each rule fires on its exact modifier set, so Alt-Left never also swallows
+          # Alt-Shift-Left, and Hyper+arrow (Ctrl+Alt+Shift+Super, all four) matches none of
+          # them. Alt = words, Super+Alt = lines; Shift extends the selection either way.
           {
             name = "mac-nav-keys";
             exact_match = true;
             remap = {
               "Alt-Left" = "Ctrl_L-Left"; # word left  (macOS Option+Left)
               "Alt-Right" = "Ctrl_L-Right"; # word right (macOS Option+Right)
-              "Alt-Shift-Left" = "Home"; # start of line
-              "Alt-Shift-Right" = "End"; # end of line
+              "Alt-Shift-Left" = "Ctrl_L-Shift-Left"; # select word left  (Option+Shift+Left)
+              "Alt-Shift-Right" = "Ctrl_L-Shift-Right"; # select word right (Option+Shift+Right)
+              "Super-Alt-Left" = "Home"; # start of line (macOS Cmd+Left)
+              "Super-Alt-Right" = "End"; # end of line   (macOS Cmd+Right)
+              "Super-Alt-Shift-Left" = "Shift-Home"; # select to line start
+              "Super-Alt-Shift-Right" = "Shift-End"; # select to line end
             };
           }
           # Job 3, delete half, terminal side (see header). Ctrl+U / Ctrl+K are readline's
@@ -182,8 +203,8 @@
             exact_match = true;
             application.only = [ "com.mitchellh.ghostty" ];
             remap = {
-              "Alt-Shift-Backspace" = "Ctrl_L-u"; # kill to line start (macOS Cmd+Delete)
-              "Alt-Shift-Delete" = "Ctrl_L-k"; # kill to line end
+              "Super-Alt-Backspace" = "Ctrl_L-u"; # kill to line start (macOS Cmd+Delete)
+              "Super-Alt-Delete" = "Ctrl_L-k"; # kill to line end
             };
           }
           # Job 3, delete half, everywhere else (see header). Select to the line edge, then
@@ -194,11 +215,11 @@
             exact_match = true;
             application.not = [ "com.mitchellh.ghostty" ];
             remap = {
-              "Alt-Shift-Backspace" = [
+              "Super-Alt-Backspace" = [
                 "Shift-Home"
                 "Backspace"
               ];
-              "Alt-Shift-Delete" = [
+              "Super-Alt-Delete" = [
                 "Shift-End"
                 "Backspace"
               ];

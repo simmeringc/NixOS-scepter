@@ -65,11 +65,25 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D), recent windows (Tab, niri's own switcher — see layer 3 above) |
 | Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), and the clipboard walk back one entry (C) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this workspace (Space) |
-| Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C and the global window menu (Space) |
-| Mod+Alt+Shift+key | Move window to workspace 1-9, and the clipboard walk forward one entry (C) |
+| Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C, the global window menu (Space), and the text LINE ops: start/end of line (arrows), delete to line start/end (BackSpace/Delete) |
+| Mod+Alt+Shift+key | Move window to workspace 1-9, the clipboard walk forward one entry (C), and select to start/end of line (arrows) |
 | Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
-| Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25), dictation (Grave holds, Shift+Grave latches until Escape - 2026-08-19, replacing Caps+Z), and the word-nav rewrites (arrows) |
+| Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25), dictation (Grave holds, Shift+Grave latches until Escape - 2026-08-19, replacing Caps+Z), and the text WORD ops: word left/right (arrows), select word left/right (Shift+arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
+
+**Text traversal is a two-rung ladder, and CTRL IS NOT A RUNG.** Alt moves by word,
+Mod+Alt moves by line, Shift extends the selection on either, and the line-wise deletes
+sit on the line-wise modifiers (Mod+Alt+BackSpace, Mod+Alt+Delete). The line jumps lived
+on Alt+Shift until 2026-08-25, which cost the word-wise selection and put two unrelated
+meanings on one modifier; Mod+Alt is both free and the nearest chord to the macOS
+original, since Cmd+arrow itself is niri's column focus.
+
+Ctrl+Alt was the other candidate and is the one to keep refusing. These rules carry NO
+app filter, so a Ctrl+Alt+arrow grab shadows that chord in every program at once, and
+Ctrl is the modifier applications reserve. Plain Ctrl+arrow is left alone for the same
+reason from the other direction: it is not a bind of ours at all, it is what GTK, Qt,
+readline and every browser implement natively, and it is the exact chord Alt+arrow is
+rewritten INTO. It looking like a duplicate of Alt+arrow is the rewrite working.
 
 Mod+Shift+C is the one claim INTO the paste layer, and it is safe because nothing
 translates it: the xremap keymap rewrites Super+C and Super+Shift+V but never

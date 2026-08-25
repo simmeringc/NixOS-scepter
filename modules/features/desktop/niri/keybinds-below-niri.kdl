@@ -90,12 +90,24 @@ binds {
     Mod+Shift+Z hotkey-overlay-title="Redo (Cmd+Shift+Z). Not in Ghostty" { spawn "true"; }
 
     // Text navigation, global including ghostty: the targets are the Linux nav chords
-    // every shell and TUI already understands. macOS puts line jumps on Cmd+arrow, but
-    // Super+Left/Right is niri's column focus, so they sit on Alt+Shift here.
-    Alt+Left        hotkey-overlay-title="Word left (Option+Left). Sends Ctrl+Left" { spawn "true"; }
-    Alt+Right       hotkey-overlay-title="Word right (Option+Right). Sends Ctrl+Right" { spawn "true"; }
-    Alt+Shift+Left  hotkey-overlay-title="Start of line. Sends Home" { spawn "true"; }
-    Alt+Shift+Right hotkey-overlay-title="End of line. Sends End" { spawn "true"; }
+    // every shell and TUI already understands. Alt moves by word, Mod+Alt by line, and
+    // Shift extends the selection either way. macOS puts line jumps on Cmd+arrow, but
+    // Mod+Left/Right is niri's column focus, so Mod+Alt is the nearest free chord to it.
+    // Not Ctrl+Alt: these rules have no app filter, and Ctrl is what applications reserve.
+    Alt+Left            hotkey-overlay-title="Word left (Option+Left). Sends Ctrl+Left" { spawn "true"; }
+    Alt+Right           hotkey-overlay-title="Word right (Option+Right). Sends Ctrl+Right" { spawn "true"; }
+    Alt+Shift+Left      hotkey-overlay-title="Select word left (Option+Shift+Left). Sends Ctrl+Shift+Left" { spawn "true"; }
+    Alt+Shift+Right     hotkey-overlay-title="Select word right (Option+Shift+Right). Sends Ctrl+Shift+Right" { spawn "true"; }
+    Mod+Alt+Left        hotkey-overlay-title="Start of line (Cmd+Left). Sends Home" { spawn "true"; }
+    Mod+Alt+Right       hotkey-overlay-title="End of line (Cmd+Right). Sends End" { spawn "true"; }
+    Mod+Alt+Shift+Left  hotkey-overlay-title="Select to start of line. Sends Shift+Home" { spawn "true"; }
+    Mod+Alt+Shift+Right hotkey-overlay-title="Select to end of line. Sends Shift+End" { spawn "true"; }
+
+    // The line-wise deletes, on the same modifiers as the line jumps. One chord, two
+    // implementations: Ctrl+U / Ctrl+K in ghostty, and select-then-delete everywhere else
+    // (input/mac-keys.nix explains why no single chord works in both).
+    Mod+Alt+BackSpace   hotkey-overlay-title="Delete to start of line (Cmd+Delete)" { spawn "true"; }
+    Mod+Alt+Delete      hotkey-overlay-title="Delete to end of line" { spawn "true"; }
 
     // Browser back/forward, scoped to Chrome by app-id. Everywhere else the same chord
     // reaches niri as consume-or-expel, which is why it is listed twice in this sheet: to
