@@ -629,3 +629,80 @@ The patch touches `RecentWindows`/`RecentWindowsPart` in niri-config and
 `close_mru`/`confirm_mru` in `src/niri.rs`, and it changes `close_mru`'s return type. A
 niri bump that moves any of those fails the build loudly, which is the failure mode we
 want; the silent one would be a config node niri no longer reads.
+
+## State as of 2026-08-25 evening, and what a fresh session needs
+
+Written as a handoff. Everything below is committed and pushed; **none of the niri half is
+running yet.**
+
+### Where things are
+
+| Piece | Committed | Live |
+|---|---|---|
+| `Alt+Tab` = quick switcher, opens in place, one move on release | `aac4d53` | yes |
+| `Mod+Tab` = niri's recent-windows | `aac4d53` | yes |
+| Seal strips the top-level binds block only | `08a9a6b` | yes |
+| Seal writes `recent-windows { off }` | `0506ddd` | yes |
+| `focus-command` niri patch + config + plugin cleanup | `5b4994a` | **NO** |
+
+### The two steps that make it real
+
+```sh
+sudo nixos-rebuild switch --flake ~/nixos
+```
+
+then **log out and back in**. niri cannot swap itself in place, so the patched binary only
+takes over at a fresh session. The plugin and `config.kdl` deploy out-of-store and are
+already on disk; the shell reloads them on restart, which the relogin does anyway.
+
+### The trap in the meantime
+
+**Do not go fullscreen before relogging.** The running niri is unpatched and rejects
+`config.kdl` outright (`unexpected node focus-command`), which it logs and then keeps its
+last good copy - harmless on its own. But the seal restores the desktop by
+`load-config-file --path ~/.config/niri/config.kdl`, and that load fails. The seal's own
+generated config is fine (the whole `recent-windows` node is replaced by `off`, so the
+new node never appears in it), so you can get INTO the cut-down bind set and not back out
+of it until a config load succeeds. `Mod+Shift+F`, `Mod+D` and `Hyper+D` still work, so it
+is recoverable, not a lockout.
+
+### Verify after the relogin
+
+- `Mod+Tab` tapped from a window on workspace 1 lands on the most recent window on
+  workspace 2, and again to come back. This is the whole point of `5b4994a`.
+- `Alt+Tab` opens with the highlight on the window you are already on, steps in page
+  order, and moves only on release.
+- Fullscreen something: neither chord opens a switcher, and coming out restores the
+  desktop binds.
+- Open the cheatsheet (`Mod+Shift+Slash`) and confirm both switchers appear under Focus &
+  Move, plus the S / A / W / O scope row. Never confirmed by eye - the plugin's parse
+  cache could not be read from outside.
+
+### Open items, from a clear-eyes pass
+
+None of these is shipped. They are ranked by what would bite first.
+
+1. **A session opened with no anchor still commits somewhere.** When the focused window is
+   not in the walk - a layer surface holds the keyboard, so `getFocusedWindow()` is null -
+   `qsIndex` starts at 0, and releasing immediately jumps to the first card. That
+   contradicts this document's own "the opening press moves nothing". Fix: record whether
+   the session ever stepped, and make commit a no-op when there was no anchor and no step.
+   Deliberately NOT written blind on the way out the door.
+2. **niri's MRU can still record scaffolding, in one case.** The 750ms `debounce_ms`
+   protects the normal path, but niri skips the debounce for a window focused for the very
+   first time (`get_focus_timestamp().is_none()`). A never-yet-focused window serving as a
+   destination workspace's landing lane would enter the recency order. Rare; the symptom
+   would be `Mod+Tab` offering a window you never chose, shortly after opening a new one.
+3. **`Mod+Tab` now depends on the shell being up.** `spawn` is fire-and-forget, so with
+   noctalia-shell down the chord silently does nothing where it used to be pure
+   compositor. The shell is restart-on-failure and the desktop already depends on it, so
+   this is noted rather than a defect.
+4. **The seal's strip is anchored at column zero.** Correct today and deliberately so, but
+   if `config.kdl`'s top-level `binds {` were ever indented, `strip_top_level_block`
+   returns None, the daemon logs a warning and does not swap, and the seal silently stops
+   engaging. The failure is logged, not surfaced.
+5. Two cross-workspace jumps under about four seconds apart still land on the wrong lane -
+   the switching fence is draining. Pre-existing, reproduces without any of today's work,
+   and it needs machine-speed input to provoke. An attempt to fix it by carrying the
+   destination through the switch queue fixed chained jumps and broke single ones into a
+   double switch; that attempt was reverted and is not in the history.
