@@ -151,20 +151,24 @@ def main():
     owner = None  # which trigger started the active dictation: None|"mouse"|"chord"
     while True:
         now = time.monotonic()
-        # Never scan while a press is pending: rescan blocks this loop, and a blocked
-        # loop cannot check the threshold, so its duration is added to that one hold.
-        # A deferred scan costs nothing - the press itself proves the mouse is present.
-        if pressed_at is None and (now - last_scan > RESCAN_SECS or not devs):
+        # PENDING means the button is down and its threshold has not fired yet. It is
+        # NOT "the button is down": once dictation is running, pressed_at is stale and
+        # counting down to a threshold that already passed yields a zero timeout, i.e.
+        # a busy loop for as long as the button is held. Measured at 1.9M passes/s and
+        # a pinned core through every recording before this was guarded on owner.
+        pending = pressed_at is not None and owner is None
+        # Never scan while pending: rescan blocks this loop, and a blocked loop cannot
+        # check the threshold, so its duration is added to that one hold. Deferring
+        # costs nothing - the press itself proves the mouse is present. Scans DO run
+        # during an active recording, so hotplug still works through a long dictation.
+        if not pending and (now - last_scan > RESCAN_SECS or not devs):
             rescan(devs, seen)
             last_scan = time.monotonic()  # re-read: a cold scan takes real time
-        # Wake EXACTLY at the threshold while a press is pending, rather than polling
-        # at a fixed interval and discovering it late; otherwise just wake occasionally
-        # for hotplug rescans. select() returns early on a real event either way, so
-        # a release is still handled the moment it arrives.
-        if pressed_at is None:
-            timeout = 2.0
-        else:
-            timeout = max(0.0, HOLD_SECS - (time.monotonic() - pressed_at))
+        # Wake EXACTLY at the threshold while pending, rather than polling toward it
+        # and discovering it late; otherwise just wake occasionally for hotplug.
+        # select() returns early on a real event either way, so a release is still
+        # handled the moment it arrives.
+        timeout = max(0.0, HOLD_SECS - (now - pressed_at)) if pending else 2.0
         ready, _, _ = select.select(list(devs.values()), [], [], timeout)
         for dev in ready:
             try:
@@ -206,8 +210,12 @@ def main():
                             voxtype("stop")
                             owner = None
             except OSError:
-                # Device unplugged; drop it, rescan picks it up on return.
+                # Device unplugged, or a transient read error. Forget it from BOTH maps:
+                # dropping it from devs alone would leave the path in seen, and rescan
+                # skips seen paths, so a device that errored while its node stayed put
+                # would never be reopened - the trigger silently dead until a replug.
                 devs.pop(dev.path, None)
+                seen.discard(dev.path)
         if (
             pressed_at is not None
             and owner is None
