@@ -28,7 +28,7 @@
 #      rule they bought are in subsystems/keybinds/2026-08-18_keybind-stack.md.
 #
 #      THREE MORE triggers bypass F13 entirely: holding the MIDDLE MOUSE BUTTON for
-#      1.5s, holding ALT+GRAVE (hold to talk), and tapping ALT+SHIFT+GRAVE (latch:
+#      0.75s, holding ALT+GRAVE (hold to talk), and tapping ALT+SHIFT+GRAVE (latch:
 #      records until a bare Escape stops it). All live in ptt-watcher.py (the
 #      voxtype-ptt-watcher service), which drives the daemon over its signal interface
 #      (`voxtype record start/stop`) instead of emitting a key. They are watcher
@@ -225,7 +225,7 @@
       # movement-cancel, and the grave chord would reach the game (the fullscreen bind set
       # is deliberately tiny and does not swallow it).
 
-      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 1.5s or Alt+Grave to
+      # Hold-to-talk watcher (header, concern 1): hold BTN_MIDDLE 0.75s or Alt+Grave to
       # dictate, or tap Alt+Shift+Grave to latch. A python-evdev watcher because voxtype's
       # listener takes one keyboard key and nothing off the shelf does "only when held past
       # a threshold" or "only this chord". Caveats in the .py header.

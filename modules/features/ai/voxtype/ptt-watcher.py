@@ -68,7 +68,7 @@ import time
 import evdev
 from evdev import ecodes
 
-HOLD_SECS = 1.5
+HOLD_SECS = 0.75
 RESCAN_SECS = 10.0
 VIRTUAL_NAMES = ("dotool", "ydotool", "keyd", "virtual")
 
