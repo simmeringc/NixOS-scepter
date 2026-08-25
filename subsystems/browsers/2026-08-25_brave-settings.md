@@ -2,8 +2,8 @@
 
 _Snapshot: 2026-08-25. Status: **the Nix half is built and live, and most of the by-hand
 checklist has been applied — P3A off, daily stats ping off, startup on the New Tab page,
-Memory Saver on at Maximum, extensions reinstalled by hand. Outstanding: the password breach
-check and the Shields level.** Subject: `browsers/brave.nix`,
+Memory Saver on at Maximum, extensions restored by Brave Sync. Outstanding: the password
+breach check, the Shields level, and one manual Bitwarden install.** Subject: `browsers/brave.nix`,
 `/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
 is default) and `2026-08-25_brave-memory-measured.md` (the memory stack, measured)._
 
@@ -223,6 +223,31 @@ already replicates this state. A Nix mechanism on top would be a second source o
 something the browser is keeping regardless, and every incident above came from Nix and the
 profile disagreeing about who owned the list.
 
+**Sync is not theoretical here — it is what restored the extensions, and an earlier draft of
+this file wrongly credited a human.** `sync.extensions` and `keep_everything_synced` are both
+true, and four extensions landed within one second of each other (16:18:52–53) immediately
+after the last Nix mechanism was removed. Four installs in the same second is a sync restore,
+not somebody in the Web Store.
+
+That also explains the symptom that made this look like an unfixed bug: **every restart
+replayed the fight.** A Nix mechanism would be removed, Chromium would uninstall the
+extensions that mechanism owned at the next startup, and sync would notice and put them back.
+Two systems disagreeing about the list, once per restart, indefinitely.
+
+**The hazard that makes this a rule rather than a preference: sync propagates uninstalls.**
+When Chromium removes an extension locally, that deletion is eligible to travel to every
+device on the sync chain. A Nix mechanism that uninstalls something is not merely a local
+annoyance — it can push the removal outward to machines that were never touched. Nothing in
+Nix may install extensions, and it is now impossible by construction: no policy, no external
+provider, verified absent at all three paths.
+
+**Bitwarden was the one real casualty, for an instructive reason.** It was `force_installed`
+by policy, and **policy-managed extensions are excluded from sync** — so unlike the other five
+it had no synced copy to be restored from, and when the policy went it was simply gone. One
+manual Web Store install fixes it permanently, after which sync carries it like the rest.
+The lesson generalises: the strongest-looking provisioning mechanism was the only one that
+left its extension unrecoverable.
+
 The general lesson, which outlives the extension question: **an ignored mechanism and a
 blocked one look identical from the profile.** Both leave an empty directory and no error.
 Prove a mechanism is one Brave reads before trusting an empty result, and never remove a
@@ -274,7 +299,11 @@ why the privacy section leads it.
   chosen deliberately, but it interacts with a ~130-tab session: Ctrl+Shift+T and
   History → Recently closed are the recovery path, and neither is automatic. Worth revisiting
   if a restart ever loses something that mattered.
-- **Sync is set up** (`sync.has_setup_completed` true, transport data polling), which is what
-  makes the profile a real layer rather than just local state. Not audited: whether the chain
-  has a second device, and where the 24-word code is kept. A single-device chain is a
-  server-side backup, not redundancy.
+- **Bitwarden needs one manual Web Store install.** It is the only extension not present;
+  see the extensions section for why sync could not restore it. Until then there is no
+  password manager in the browser.
+- **Sync is set up and actively restoring** (`sync.has_setup_completed` true, polling, and
+  observed reinstalling four extensions on 2026-08-25). Not audited: whether the chain has a
+  second device, and where the 24-word code is kept. A single-device chain is a server-side
+  backup, not redundancy — and given sync now owns the extension list, losing that code
+  matters more than it did.
