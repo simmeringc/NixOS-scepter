@@ -467,13 +467,13 @@ binds {
     // Mod+D.
     //
     // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
-    // the macOS flash, deliberate - and the walk is PAGE ORDER: a workspace reads
-    // like a page (lanes as rows, windows left to right) and finishing a page
-    // steps onto the next workspace. Tap = back, hold = browse: Mod+Tab's first
-    // press flips to the window you were on before, wherever it lives, which is
-    // what gets you home after an app chord threw you across the strip; every
-    // press after it steps in page order from there. Mod+Shift+Tab's first press
-    // is the spatially previous window, since back has only one destination.
+    // the macOS flash, deliberate - and the walk is PAGE ORDER, from the first
+    // press to the last: a workspace reads like a page (lanes as rows, windows
+    // left to right) and finishing a page steps onto the next workspace. Forward
+    // is the next window in that sequence, backward the previous, and holding the
+    // chord scrolls the sequence. This is the SPATIAL half of window switching;
+    // Alt+Tab below is the recency half, which is why the first press stopped
+    // being a recency flip on 2026-08-25.
     // The map stays up for as long as Mod is held - a windows overview
     // without Mod+D. Super release commits, Escape cancels back to the anchor,
     // Return commits, arrows step, clicking a card commits it. Steps arrive as
@@ -483,13 +483,23 @@ binds {
     // exclusive-grab surface. Design, revisions, and tunables:
     // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
     //
-    // The old hold-to-cycle chords (Alt+Tab, Alt+Shift+Tab, Hyper+Tab) were
-    // REMOVED 2026-08-22 and deliberately left unbound: they fall through to the
-    // focused app (IDE switchers, VMs, games). The launcher wheel they drove
-    // walked stable window-id order - neither recency nor the workspace strip -
-    // flashed the menu on a quick tap, and duplicated the static menus as a
-    // searchable list. The Mod+Shift+Grave lesson below is the remedy if a
-    // fall-through ever misbehaves, not a reason to swallow them preemptively.
+    // ALT+TAB IS NOT UNBOUND, and never was a bind. niri 26.04 ships its own
+    // most-recently-used switcher on Alt+Tab / Alt+Shift+Tab, drawn by the
+    // compositor (live thumbnails, no client, no layer surface) and configured by
+    // the top-level `recent-windows` node - which has a `binds` block of its own.
+    // Dropping the old Alt+Tab lines from THIS block on 2026-08-22 therefore
+    // changed nothing about that chord, and the cheatsheet could not list it
+    // either, since the sheet parses binds{} blocks. It is documented in
+    // keybinds-below-niri.kdl instead. No `recent-windows` block is declared here
+    // on purpose: writing one replaces its defaults wholesale, and the defaults
+    // are what is wanted. `recent-windows { off; }` is the off switch.
+    //
+    // Hyper+Tab, the third old hold-to-cycle chord, IS unbound and falls through
+    // to the focused app. The launcher wheel all three drove walked stable
+    // window-id order - neither recency nor the workspace strip - flashed the menu
+    // on a quick tap, and duplicated the static menus as a searchable list. The
+    // Mod+Shift+Grave lesson below is the remedy if a fall-through ever
+    // misbehaves, not a reason to swallow it preemptively.
     //
     // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
     // above); Alt+Apostrophe stays deliberately unbound beside them.

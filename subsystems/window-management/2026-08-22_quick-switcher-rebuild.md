@@ -389,3 +389,72 @@ Over IPC, with Thunderbird on workspace 1 and a Chrome window on workspace 2:
 
 The commit-on-release path is unchanged (`qsCommit` records whatever the selection
 sits on), and `Mod+Shift+Tab`'s first hop is untouched code.
+
+## Revision 5: Alt+Tab was never ours, and the walk is sequential again (2026-08-25)
+
+Two findings, one of which invalidates a decision this document has carried since D1.
+
+### D1 was never true: niri owns Alt+Tab
+
+D1 removed `Alt+Tab` / `Alt+Shift+Tab` / `Hyper+Tab` from `config.kdl` and recorded that
+they would "fall through to the focused app". For Hyper+Tab that is correct. For the
+other two it never was: **niri 26.04 ships its own most-recently-used window switcher on
+Alt+Tab, and it is not a bind.** It lives in a top-level `recent-windows` node that
+carries a `binds` block of its own (`next-window` / `previous-window`), so no edit inside
+`config.kdl`'s `binds{}` could ever have unbound it, and the 2026-08-22 removal changed
+nothing about that chord. Everything since has been written as if Alt+Tab were dead.
+
+What it is, established by probing rather than by documentation:
+
+- **The compositor draws it.** While it is up there is no new window in `niri msg
+  windows`, no new surface in `niri msg layers`, nothing in `niri msg casts`, and
+  `focused-window` reports null. The strings live in the niri binary itself
+  (`src/ui/mru.rs`, `error rendering MRU to offscreen for fade-out`), which is also why
+  it can show live thumbnails: it composites the window textures it already holds.
+- **It has a scope selector.** A header row reads `Scope: All Workspace Output` with the
+  mnemonics highlighted. Verified live: `S` cycles All -> Workspace -> Output, and `A` /
+  `W` / `O` jump straight to one. The choice sticks.
+- **Its config surface**, recovered with `niri validate` against candidate nodes:
+  `recent-windows { off; previews { ... }; highlight { ... }; binds { Alt+Tab {
+  next-window; } Alt+Shift+Tab { previous-window; } } }`. A bind there accepts
+  `hotkey-overlay-title` and `allow-inhibiting`.
+
+No `recent-windows` block is declared in `config.kdl`, deliberately: declaring one
+replaces the defaults wholesale, and the defaults are what is wanted. The chords are
+documented in `keybinds-below-niri.kdl` instead, which is the file for exactly this - keys
+that work but cannot be a `binds{}` entry, and so could never reach the cheatsheet. Its
+header said "everything handled BELOW the compositor"; it now also covers what niri owns
+from another node.
+
+Why this took a long time to find: every layer that could plausibly own a global Alt+Tab
+was ruled out first (config.kdl byte-identical to the repo and Tab-free, xremap with no
+Tab rule, no input-remapper, the niri-desktops session reporting `active: false`, no
+switcher process, no new layer surface), and the obvious binary search missed it because
+the UI strings are **split for mnemonic highlighting** - the binary holds `S`, `cope:`,
+`A`, `ll`, `W`, `orkspace`, `O`, `utput` as separate strings, so `grep "Scope: "` finds
+nothing and `grep "switcher"` finds nothing. Searching for `cope:` is what found it.
+
+### Revision 4 is reverted: the first hop is spatial again
+
+With a real MRU switcher one chord away, `Mod+Tab`'s recency flip was spending its first
+press on the window Alt+Tab already reaches, and doing it worse - one hop of recency
+against a true MRU walk. It also made the first step the one step that does not read like
+the map, which is the complaint the 2026-08-22 revision existed to fix.
+
+So `qsFlipPos` is gone and both directions are the page-order neighbour from the first
+press onward: **Mod+Tab is the spatial half of window switching, Alt+Tab the recency
+half.** `Mod+Shift+Tab` is unchanged code. `mruIds` and its `pendingFocusWindowId` gate
+stay - one array assignment per focus change, and the only recency record on this side -
+but nothing walks it again, as was the case between revisions 1 and 4.
+
+### Verified
+
+- `niri validate` clean on `config.kdl`; `keybinds-below-niri.kdl` parses with errors
+  only on its two pre-existing non-bind lines (`RightCtrl`, `CapsLock`), none in the new
+  section.
+- Alt+Tab behaviour observed directly: overlay reproducible on the output holding the
+  keyboard, absent when idle, absent for Alt alone and for Tab alone; scope keys as above;
+  Escape closes it with focus unchanged.
+- The `Mod+Tab` change is code-only and NOT live: the plugin deploys in-store
+  (`~/.config/noctalia/plugins/sc-niri-desktops/Main.qml` -> the store), so it needs a
+  rebuild and a shell restart. Same for the cheatsheet file. Hands-on pass pending.

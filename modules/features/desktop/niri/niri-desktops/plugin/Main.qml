@@ -3418,8 +3418,12 @@ Item {
   // a click commits, and the absolute session cap is the backstop.
   //
   // MRU is tracked and gated during a session, so browsing never scrambles recency.
-  // The walk itself is page order and stays that way; the one thing recency drives is
-  // the forward tap's first hop, the flip back to where you came from (qsFlipPos).
+  // Nothing in this switcher walks it as of 2026-08-25: every hop is page order, and
+  // recency belongs to niri's own `recent-windows` Alt+Tab switcher, which keeps its
+  // own order in the compositor. The ledger stays because it is one array assignment
+  // per focus change and it is the only recency record on this side; the gate below
+  // (qsActive, pendingFocusWindowId) is what makes it trustworthy, and that is worth
+  // keeping correct rather than rebuilding the next time something wants it.
   property var mruIds: []
   property bool qsActive: false
   property bool qsMapVisible: false
@@ -3642,8 +3646,8 @@ Item {
   }
 
   // Verb entry: first call starts a session (instant hop, map up at once), later
-  // calls step it. Forward, that first hop goes BACK - to the window you were on
-  // before this one, wherever it lives; see qsFlipPos.
+  // calls step it. Every hop, the first one included, is the page-order neighbour -
+  // forward the next window, backward the previous.
   function quickSwitch(dir) {
     if (CompositorService.overviewActive || root.editOpen)
       return; // those surfaces own the keyboard; contending grabs help nobody
@@ -3693,49 +3697,25 @@ Item {
       }
     }
     const n = model.walk.length;
-    // Tap = back, hold = browse. The forward chord's first hop is the RECENCY flip
-    // (2026-08-23): it lands on the window you were on before this one, which is the
-    // only thing that answers "take me back" after a chord threw you across the strip
-    // - the app chords (focus-app) do exactly that, and page order has no notion of
-    // where you came from, so getting back meant walking the whole ring. Every press
-    // after it steps in page order from wherever the flip landed, and the map is
-    // unchanged, so browsing still reads like the layout.
+    // EVERY hop is page order, the first one included (2026-08-25). The forward chord's
+    // first press used to be a recency flip - "take me back" after an app chord threw
+    // you across the strip - and that job now belongs to niri's own `recent-windows`
+    // MRU switcher on Alt+Tab, which is strictly better at it: it walks true recency,
+    // not one hop of it. Leaving the flip here would have spent this chord's first press
+    // on the same window Alt+Tab already reaches, and made the first step the one step
+    // that does not read like the map.
     //
-    // The backward chord keeps the spatial neighbour. "Back" has one destination, so
-    // flipping on Shift too would make it a second key for the same window and leave
-    // the spatially previous one unreachable in a tap.
+    // So both directions are now the spatial neighbour, and the walk is one unbroken
+    // sequence: forward steps to the next window in page order, backward to the
+    // previous, from the first press to the last.
     if (n > 0) {
-      const flipPos = dir > 0 ? qsFlipPos(model.walk) : -1;
-      qsIndex = flipPos !== -1 ? flipPos : (anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n);
+      qsIndex = anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n;
       focusWindowAnywhere(qsWalk[qsIndex].id);
     } else {
       qsIndex = 0; // map-only session: nothing to hop to, nothing dispatched
     }
     qsMapVisible = true; // every press shows the map - the macOS flash, wanted
     qsCapTimer.restart();
-  }
-
-  // Where the forward tap flips to: the most recent window in mruIds that is in THIS
-  // walk and is not the one you are standing on, as a walk position. -1 when there is
-  // no such window, which is the fresh-shell case (mruIds dies with the shell) and the
-  // never-left-this-window case; the caller falls back to the spatial neighbour there,
-  // so a tap always moves and never needs the map to explain itself.
-  //
-  // Walk membership is the filter that matters. It drops dead ids for free, and it
-  // keeps qsIndex meaning what the rest of the session assumes it means: the walk is
-  // scoped to the output holding the keyboard, so a recent window on ANOTHER output is
-  // not a position in it. Landing "at" one would leave the highlight pointing at a card
-  // the walk cannot step from.
-  function qsFlipPos(walk) {
-    for (var r = 0; r < mruIds.length; r++) {
-      if (mruIds[r] === qsAnchorId)
-        continue;
-      for (var w = 0; w < walk.length; w++) {
-        if (walk[w].id === mruIds[r])
-          return w;
-      }
-    }
-    return -1;
   }
 
   function qsStep(dir) {

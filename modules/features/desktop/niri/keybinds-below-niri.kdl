@@ -1,8 +1,10 @@
-// The keys this machine has that niri does not: everything handled BELOW the compositor,
-// plus the binds that exist only while a fullscreen window is focused. niri never reads
+// The keys this machine has that config.kdl's binds{} does not: everything handled BELOW
+// the compositor, the binds that exist only while a fullscreen window is focused, and the
+// ones niri itself owns from a DIFFERENT config node. niri never reads
 // this file; the keybind cheatsheet does, and that is the whole point of it. The sheet is
 // built by parsing binds{} blocks, so a key that is not a niri bind could never appear in
-// it, and Right Ctrl, middle-mouse dictation and the entire mac layer were invisible.
+// it, and Right Ctrl, middle-mouse dictation, the entire mac layer and niri's own
+// recent-windows switcher were invisible.
 //
 // HOW THE PLUGIN FINDS IT: having parsed ~/.config/niri/config.kdl it also tries
 // <that dir>/keybindings.common.kdl and keybindings.noctalia.kdl, skipping whichever is
@@ -28,6 +30,35 @@
 // and a quoted name opens a section, and no other comment line in this block may begin
 // with a quoted phrase.
 binds {
+    // #"Recent Windows (niri)"
+
+    // niri 26.04's OWN most-recently-used switcher, and the reason Alt+Tab kept working
+    // after config.kdl dropped its Alt+Tab binds in 2026-08-22: it was never a bind. It
+    // lives in the top-level `recent-windows` node, which carries its own `binds` block
+    // with its own actions (next-window / previous-window), so nothing in config.kdl's
+    // binds{} could ever have unbound it and the sheet could never have listed it. The
+    // chords below are that node's defaults - config.kdl declares no `recent-windows`
+    // block at all, deliberately, because writing one REPLACES the defaults wholesale.
+    //
+    // It is the compositor drawing, not a client: no window, no layer surface, live
+    // thumbnails straight off the window textures, and keyboard focus goes to nothing
+    // while it is up. `recent-windows { off; }` in config.kdl turns it off; `previews`
+    // and `highlight` are its other children.
+    //
+    // This is the recency half of window switching and Mod+Tab is the spatial half:
+    // Alt+Tab for "the thing I was just in", Mod+Tab to walk the strip in page order.
+    // See subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
+    Alt+Tab       hotkey-overlay-title="Recent Windows: hold to browse, release to switch" { spawn "true"; }
+    Alt+Shift+Tab hotkey-overlay-title="Recent Windows, backwards" { spawn "true"; }
+
+    // Scope, while the switcher is up. Its header row spells the mnemonics out
+    // (Scope: All Workspace Output) and the choice sticks until it is changed again.
+    // Titles say "hold Alt" because these do nothing on their own.
+    S hotkey-overlay-title="Recent Windows: cycle scope (hold Alt)" { spawn "true"; }
+    A hotkey-overlay-title="Recent Windows: scope All windows (hold Alt)" { spawn "true"; }
+    W hotkey-overlay-title="Recent Windows: scope this Workspace (hold Alt)" { spawn "true"; }
+    O hotkey-overlay-title="Recent Windows: scope this Output (hold Alt)" { spawn "true"; }
+
     // #"Dictation"
 
     // Push-to-talk, none of it niri's: niri fires binds on press and never reports the
