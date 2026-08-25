@@ -62,6 +62,45 @@
             ]
           )
         ];
+
+        # The extensions, as ORDINARY extensions rather than as policy.
+        #
+        # This writes one file per id to
+        # ~/.config/BraveSoftware/Brave-Browser/External Extensions/<id>.json, which is
+        # Chromium's standard external-install mechanism: on a profile that has never seen
+        # the extension, Brave fetches it from the Web Store at startup and installs it as
+        # though you had clicked Add. It is then yours -- enable it, disable it, remove
+        # it, and a removal sticks, because Chromium records the uninstall and does not
+        # reinstall on the next launch.
+        #
+        # This replaced an ExtensionSettings managed policy on 2026-08-25, and the reason
+        # is the whole point. BOTH of that policy's installing modes hand the extension to
+        # the browser rather than to you: force_installed cannot be disabled or removed,
+        # and normal_installed can be disabled but still cannot be removed. Both label the
+        # row "Installed by your administrator" and both take the Remove button away. On a
+        # single-user machine the administrator and the user are the same person, so that
+        # is a lock with nobody on the other side of it -- it only ever restricts the one
+        # who wrote it. Nothing here needs an extension to be un-removable; it needs one
+        # to be PRESENT on a fresh profile, which is exactly what an external install does.
+        #
+        # HM can do this for Brave but refuses for Chrome, and the asymmetry is real
+        # rather than an oversight: the option asserts on Linux when the browser name
+        # starts with google-chrome, because proprietary Chrome loads external extensions
+        # only from a system directory. Brave is Chromium and reads the profile's own
+        # External Extensions directory, so the whole thing stays in the user layer.
+        #
+        # Picture-in-Picture (hkgfoiooedgoejojocmhlaklaeopbecg) was in this list and was
+        # dropped on 2026-08-25. Chromium implements both video and document PiP natively
+        # and always has; the extension only adds a toolbar button and a hotkey over the
+        # built-in feature, and it came across from Chrome without anyone checking whether
+        # it was needed.
+        programs.brave.extensions = [
+          "nngceckbapebfimnlniiiahkandclblb" # Bitwarden Password Manager
+          "fcoeoabgfenejglbffodgkkbkcdhcgfn" # Claude
+          "kbfnbcaeplbcioakkpcpgfkobkghlhen" # Grammarly
+          "ponfpcnoihfmfllpaingbgckeeldkhle" # Enhancer for YouTube
+          "fkkcefhhadenobhjnngfdahhlodolkjg" # Goodreads ratings for Amazon
+        ];
       };
     };
 
@@ -70,18 +109,58 @@
   # /etc/chromium/policies). Otherwise the mechanism is identical, including that Home
   # Manager cannot write these, which is why this half is NixOS-level.
   #
-  # TWO subdirectories, and the choice between them is the whole design of this half:
+  # TWO subdirectories, and everything here is in the second one:
   #
-  #   managed/      the setting is forced. The brave://settings control greys out and says
-  #                 the browser is managed. Nothing in the profile can move it.
+  #   managed/      the setting is forced. The brave://settings control greys out, grows a
+  #                 briefcase icon and says the browser is managed. Nothing in the profile
+  #                 can move it.
   #   recommended/  the setting is a default. Brave applies it to a profile that has no
   #                 value of its own, and the control stays live and changeable.
   #
-  # `recommended` is the right channel for anything that is a preference rather than a
-  # constraint, because a greyed control is a dead control. The catch, and it is the one
-  # that surprises: a recommendation does NOT overwrite a value the profile already holds.
-  # Sending an existing profile somewhere new is a one-time click in brave://settings; the
-  # file here is what decides where a FRESH profile lands.
+  # NOTHING ON THIS MACHINE BELONGS IN managed/, and the reasoning is worth keeping because
+  # this file used it for three days and it was wrong. Enterprise policy exists so an
+  # administrator can constrain someone else's browser. Here the administrator and the user
+  # are one person, so a forced setting has nobody on the other side of it: the only person
+  # it can ever stop is the person who wrote it, at the moment they want to change their
+  # mind. That is not a safety property, it is a locked door with the key inside. Memory
+  # Saver was pinned this way and the result was a greyed radio group in brave://settings
+  # that could not be touched without a rebuild.
+  #
+  # So the rule for this file: declare the DEFAULT, never the CONSTRAINT. Nix decides where
+  # a fresh profile starts; the person driving decides where it goes from there.
+  #
+  # The catch that comes with recommended/, and it is the one that surprises: a
+  # recommendation does NOT overwrite a value the profile already holds. Sending an
+  # existing profile somewhere new is a one-time click in brave://settings; the file here
+  # is what decides where a FRESH profile lands.
+  #
+  # Second catch, and it is the one that decides what this file can contain at all: NOT
+  # EVERY POLICY ACCEPTS THE RECOMMENDED LEVEL. A policy is marked can_be_recommended or it
+  # is not, and one that is not is IGNORED when it appears here -- not applied as mandatory,
+  # not warned about, just dropped. So "declare it as a default" is unavailable for a large
+  # part of the policy list, and the choice for those is only ever lock-it or leave-it.
+  #
+  # Left, every time. That decision is recorded in
+  # `subsystems/browsers/2026-08-25_brave-settings.md`, which also carries the checklist of
+  # what to click by hand on a fresh profile, since that list is now longer than this file.
+  #
+  # Verified against Chromium's and Brave's policy_definitions sources on 2026-08-25 rather
+  # than against the documentation, which does not publish the flag. Every Brave-specific
+  # policy -- the whole BraveSoftware group, without exception -- is mandatory-only, which
+  # is why nothing named Brave* is declared here despite plenty of them being useful.
+  #
+  # Recommendable, and so usable here:  PasswordManagerEnabled, AutofillAddressEnabled,
+  #   AutofillCreditCardEnabled, DownloadDirectory, RestoreOnStartup, SearchSuggestEnabled,
+  #   MetricsReportingEnabled.
+  # Mandatory-only, and so deliberately absent:  HighEfficiencyModeEnabled,
+  #   MemorySaverModeSavings, PromptForDownloadLocation, PasswordLeakDetectionEnabled,
+  #   PaymentMethodQueryEnabled, BraveP3AEnabled, BraveStatsPingEnabled,
+  #   BraveWebDiscoveryEnabled, DefaultBraveAdblockSetting,
+  #   DefaultBraveFingerprintingV2Setting, DefaultBraveHttpsUpgradeSetting,
+  #   BraveGlobalPrivacyControlEnabled.
+  #
+  # When adding an entry, check the flag first and then confirm at brave://policy, which
+  # lists every policy with its level and flags the ignored ones.
   #
   # What is deliberately NOT here, so nobody searches for a policy that does not exist.
   # Brave 1.93.129 has no policy for any of these, checked against the binary's own string
@@ -106,9 +185,8 @@
   #
   # Picture-in-picture is a third case, neither declared nor undeclarable: it is native to
   # Chromium and has no policy because it is a capability rather than a setting. Both
-  # video and document PiP are compiled into this build. The Picture-in-Picture extension
-  # in the list below came over from Chrome and adds a toolbar button and a hotkey on top
-  # of that; it is not what provides the feature.
+  # video and document PiP are compiled into this build, which is why the extension that
+  # used to sit over it was dropped -- see the extension list in the user half above.
   #
   # Brave Sync is the same class and worse: the 24-word chain code is generated per chain
   # and stored OSCrypt-encrypted in the profile, and there is no policy for it at all.
@@ -118,128 +196,66 @@
     { config, lib, ... }:
     {
       config = lib.mkIf config.my.roles.graphical {
-        # Every extension, in one policy, at two different strengths.
-        #
-        # ExtensionSettings rather than ExtensionInstallForcelist, which is what this file
-        # used while Bitwarden was the only entry. The forcelist has exactly one strength:
-        # installed and unremovable. ExtensionSettings keys each id to its own
-        # installation_mode, so the password manager can be pinned while the five
-        # conveniences stay ordinary extensions the browser can disable.
-        #
-        #   force_installed   auto-installs, cannot be disabled or removed.
-        #   normal_installed  auto-installs, behaves like a hand-installed extension
-        #                     afterwards. A deliberate uninstall sticks: Chromium records
-        #                     it and does not reinstall on the next launch.
-        #
-        # All six are Chrome Web Store ids and all six install from that store: Brave
-        # carries the Chromium extension stack unchanged. All six are already present in
-        # the live profile, installed by hand on 2026-08-25 when Brave took over as the
-        # daily browser; this file is what puts them back on a machine that has no profile
-        # yet, and is not expected to change anything today.
-        environment.etc."brave/policies/managed/extensions.json".text = builtins.toJSON {
-          ExtensionSettings =
-            let
-              webStore = "https://clients2.google.com/service/update2/crx";
-              pinned = id: {
-                name = id;
-                value = {
-                  installation_mode = "force_installed";
-                  update_url = webStore;
-                };
-              };
-              installed = id: {
-                name = id;
-                value = {
-                  installation_mode = "normal_installed";
-                  update_url = webStore;
-                };
-              };
-            in
-            builtins.listToAttrs [
-              # Pinned: the password manager is security infrastructure and must not be
-              # able to drift off, the same reason it was the first thing this file did.
-              (pinned "nngceckbapebfimnlniiiahkandclblb") # Bitwarden Password Manager
+        # Extensions are NOT here. They install as ordinary extensions from the user half
+        # above, through Chromium's External Extensions directory, so that every one of
+        # them can be disabled and removed like any other. The ExtensionSettings policy
+        # this file used until 2026-08-25 could not offer that: its gentler mode,
+        # normal_installed, still hides the Remove button and still labels the row
+        # "Installed by your administrator". See the user half for the full reasoning.
 
-              # Installed but yours to switch off.
-              (installed "fcoeoabgfenejglbffodgkkbkcdhcgfn") # Claude
-              (installed "kbfnbcaeplbcioakkpcpgfkobkghlhen") # Grammarly
-              (installed "ponfpcnoihfmfllpaingbgckeeldkhle") # Enhancer for YouTube
-              (installed "fkkcefhhadenobhjnngfdahhlodolkjg") # Goodreads ratings for Amazon
-              (installed "hkgfoiooedgoejojocmhlaklaeopbecg") # Picture-in-Picture (by Google)
-            ];
-        };
-
-        # Telemetry off, and nothing else. Every Brave feature stays on by choice --
-        # Rewards, Wallet, VPN, Leo, News, Talk, Tor -- so the policies that would remove
-        # them (BraveRewardsDisabled, BraveWalletDisabled, BraveVPNDisabled,
-        # BraveAIChatEnabled, BraveNewsDisabled, BraveTalkDisabled, TorDisabled) are all
-        # absent on purpose. This file is about what leaves the machine, not about which
-        # parts of the browser exist.
+        # The two telemetry channels that can be defaulted rather than forced.
         #
-        # managed/ rather than recommended/ because a telemetry channel that can drift
-        # back on is not off. These three grey out their brave://settings toggles, which
-        # is the intended outcome.
+        # MetricsReportingEnabled is the inherited Chromium crash-and-usage channel; Brave
+        # points it at its own endpoint rather than Google's.
         #
-        # BraveP3AEnabled is Brave's own analytics -- "Privacy-Preserving Product
-        # Analytics", on by default, and the profile had accumulated some forty p3a_*
-        # counters across new tabs, Leo, News and ad blocking before this was written.
-        # Privacy-preserving describes the aggregation, not the absence of a transmission.
+        # SearchSuggestEnabled is "Improve search suggestions", which is the address bar
+        # and so the highest-volume channel of the set: with it on, what you type goes to
+        # the default search engine before you press enter, so every partial query is
+        # transmitted, not one report per session. Off, suggestions come from local
+        # history only.
         #
-        # BraveStatsPingEnabled is the separate daily usage ping that counts the install
-        # as active. MetricsReportingEnabled is the inherited Chromium crash-and-usage
-        # channel; Brave points it at its own endpoint rather than Google's, and it is off
-        # by default here, but it is stated so the default is not what is holding it.
+        # Brave's OWN telemetry is not here and cannot be: BraveP3AEnabled,
+        # BraveStatsPingEnabled and BraveWebDiscoveryEnabled are all mandatory-only, so
+        # declaring them would either grey their toggles or, at this level, do nothing at
+        # all. P3A is the one that matters -- "Privacy-Preserving Product Analytics", ON
+        # by default, and the profile had accumulated some forty p3a_* counters across new
+        # tabs, Leo, News and ad blocking before anyone looked. Privacy-preserving
+        # describes the aggregation, not the absence of a transmission.
         #
-        # The last two are the address bar, which is the highest-volume channel of the set
-        # because it sees a request per keystroke rather than per session.
-        #
-        # SearchSuggestEnabled=false is "Improve search suggestions": with it on, what you
-        # type in the address bar goes to the default search engine before you press
-        # enter, so every partial query is transmitted. Off, suggestions come only from
-        # local history. Already off in the profile; declared so it stays that way and so
-        # a fresh profile does not start with it on.
-        #
-        # BraveWebDiscoveryEnabled=false is Web Discovery Project, which contributes
-        # search and browsing data back to Brave Search. Off by default and off in the
-        # profile, stated for the same reason.
-        environment.etc."brave/policies/managed/telemetry.json".text = builtins.toJSON {
-          BraveP3AEnabled = false;
-          BraveStatsPingEnabled = false;
+        # All three are off in the live profile and stay off; they are simply set by hand,
+        # and the subsystem record carries them so a fresh profile can be put back.
+        environment.etc."brave/policies/recommended/telemetry.json".text = builtins.toJSON {
           MetricsReportingEnabled = false;
           SearchSuggestEnabled = false;
-          BraveWebDiscoveryEnabled = false;
         };
 
         # Brave's own password, address and payment managers, off. Bitwarden is the single
-        # place credentials live on this machine, and it is force-installed a few lines up;
-        # a second store that fills the same forms is a second place a secret can end up
-        # and a second thing to keep in sync.
+        # place credentials live on this machine; a second store that fills the same forms
+        # is a second place a secret can end up and a second thing to keep in sync.
         #
-        # managed/ rather than recommended/ for the same reason the extension is pinned:
-        # the point is that these cannot come back, so a greyed control is the outcome
-        # rather than a cost. Turning off Brave's manager does nothing to the Bitwarden
-        # extension, which fills forms through its own content script and never touches
-        # these prefs.
+        # recommended/, not managed/. Turning off Brave's manager does nothing to the
+        # Bitwarden extension either way -- it fills through its own content script and
+        # never reads these prefs -- so the only thing managed/ would buy is preventing
+        # the one person here from re-enabling a password store on purpose.
         #
         # PasswordManagerEnabled kills the save-password prompt and the built-in store.
-        # PasswordLeakDetectionEnabled is the breach check, which is moot with no stored
-        # passwords but is stated because it is a network call made on your behalf.
-        #
         # AutofillAddressEnabled and AutofillCreditCardEnabled are "Save and fill
-        # addresses" and "Save and fill payment methods"; the second also covers the
-        # "Save security codes" CVC toggle underneath it. PaymentMethodQueryEnabled is the
-        # third one on that page, "Allow sites to check if you have payment methods
-        # saved", which is a fingerprinting surface rather than a convenience: it answers
-        # a question the site asks about you before you have chosen to pay for anything.
+        # addresses" and "Save and fill payment methods"; the second also covers the "Save
+        # security codes" CVC toggle underneath it.
         #
-        # All five were already off in the profile. Declared so they stay off and so a
-        # fresh profile does not start with Brave's managers on, which is the default.
-        environment.etc."brave/policies/managed/autofill.json".text = builtins.toJSON {
+        # Two neighbours on those same pages are mandatory-only and so are set by hand
+        # instead: PasswordLeakDetectionEnabled, the breach check, which is moot with no
+        # stored passwords but is still a network call made on your behalf; and
+        # PaymentMethodQueryEnabled, "Allow sites to check if you have payment methods
+        # saved", which is a fingerprinting surface rather than a convenience -- it
+        # answers a question the site asks about you before you have chosen to pay.
+        #
+        # All five were already off in the profile. The three here are declared so a fresh
+        # profile does not start with Brave's managers on, which is the default.
+        environment.etc."brave/policies/recommended/autofill.json".text = builtins.toJSON {
           PasswordManagerEnabled = false;
-          PasswordLeakDetectionEnabled = false;
           AutofillAddressEnabled = false;
           AutofillCreditCardEnabled = false;
-          PaymentMethodQueryEnabled = false;
         };
 
         # Preferences, in recommended/ so every one of these stays clickable. See the
@@ -257,9 +273,9 @@
           # base/nh.nix and base/nixos-manager.nix already do for the same reason.
           DownloadDirectory = "/home/simmeringc/inbox";
 
-          # No "where should this go?" dialog. Already the live behaviour; stated so a
-          # fresh profile inherits it rather than re-deriving it.
-          PromptForDownloadLocation = false;
+          # PromptForDownloadLocation, the "ask where to save each file" dialog, would
+          # belong right here and cannot: it is mandatory-only. Off in the profile, and in
+          # the subsystem record with the rest of the by-hand list.
 
           # 5 = open the New Tab page. The other values are 1, restore the last session,
           # and 4, open the RestoreOnStartupURLs list.
@@ -269,13 +285,27 @@
           RestoreOnStartup = 5;
         };
 
-        # Memory Saver pinned on at maximum savings, matching chrome.nix so the comparison
-        # is between browsers rather than between settings. Two hours is the floor and it is
-        # compiled in, here as much as there.
-        environment.etc."brave/policies/managed/memory-saver.json".text = builtins.toJSON {
-          HighEfficiencyModeEnabled = true;
-          MemorySaverModeSavings = 2;
-        };
+        # MEMORY SAVER IS NOT DECLARED, and it is the most surprising absence here given
+        # that measuring memory is why Brave was installed. HighEfficiencyModeEnabled and
+        # MemorySaverModeSavings are both mandatory-only, so the only two things this file
+        # could do are force it -- which greyed the entire Memory section of
+        # brave://settings, on/off switch and all three savings radios, briefcase icons
+        # and no way to try Balanced for an afternoon -- or nothing.
+        #
+        # Nothing, deliberately, 2026-08-25. This is the one setting whose right value is
+        # an open question on this machine, so of everything here it is the worst possible
+        # candidate for freezing behind a rebuild.
+        #
+        # It is therefore set by hand and the subsystem record carries the value. Nothing
+        # else holds it: performance_tuning was {} in the profile while the policy was
+        # doing the work, so this went from forced-on to genuinely unset the moment the
+        # policy left, rather than falling back to a stored preference.
+        #
+        # Two levers to remember if it is ever revisited. TabDiscardingExceptions takes
+        # URLBlocklist patterns and exempts one site, which beats lowering the savings
+        # level for every tab -- but it is mandatory-only too. TotalMemoryLimitMb, which
+        # discards on crossing a byte ceiling, is the lever this would rather use and does
+        # not exist on Linux at all: Windows and Mac only.
       };
     };
 }
