@@ -221,10 +221,15 @@ always needed. The measurement is kept in `sticky-windows.py` as provenance.
   both layers. See *Brave took the default*.
 - ~~**The Brave `--app` app-id is unmeasured.**~~ Measured and moved 2026-08-25. See *The app
   windows moved the same day*.
-- **The Fastmail and configurator windows have not been opened under Brave.** The app-id is
-  measured and the `focus-app` match should hold, but the vendor pages in particular are
-  untested: Shields blocks scripts these pages may need, and a WebHID page that enumerates
-  nothing looks identical to a permissions problem.
+- ~~**The Fastmail and configurator windows have not been opened under Brave.**~~ Fastmail
+  and the Teevolution page confirmed working 2026-08-25. Shields did not get in the way of
+  either.
+- **The NuPhy page has never been reached at all**, under any browser. The entry pointed at
+  `nuphy.io`, the marketing site, which does not touch the keyboard; the configurator is
+  `drive.nuphy.io/v1/#/mode` and the entry now says so. So the WebHID path on this machine —
+  the API that decided which browser gets installed — is still unproven end to end, and the
+  hidraw `uaccess` rule for `19f5:1028` has never actually been exercised by a page. Replug
+  the board after a rebuild if it enumerates nothing; udev applies rules on appearance.
 - **The extensions have never run in Brave.** Chrome's profile has nine, Brave's has one.
   Until they are installed there, uninstalling Chrome takes the browser tooling with it.
 - **The memory comparison Brave was added for has not been run.** Same tab set in both,

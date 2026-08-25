@@ -462,7 +462,11 @@
           };
           nuphy = {
             name = "NuPhy Air75 V3";
-            url = "https://nuphy.io/";
+            # The configurator itself, not nuphy.io, which is the marketing page it is
+            # reached from and which does not touch the keyboard. The #/mode fragment is
+            # part of the address: the app is a hash-router, so dropping it lands on the
+            # tool's own front page instead of the mode editor.
+            url = "https://drive.nuphy.io/v1/#/mode";
             description = "Keyboard layout and lighting";
             icon = "input-keyboard";
             # The board claims four hidraw nodes and the configurator needs the
