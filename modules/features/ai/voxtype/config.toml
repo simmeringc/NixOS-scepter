@@ -75,6 +75,11 @@ height_px = 36
 [text]
 # Punctuation is dictated, not inferred: say "period", "comma", "open paren", "new line".
 # Pairs with the CTC model above, which emits none of its own.
+#
+# "tab" is NOT one of the words: upstream mapped it to a literal U+0009, which made the
+# browser tab, the tab bar and the Tab key undictatable. Removed by
+# voxtype-drop-tab-punctuation.patch in voxtype.nix, since the table is hardcoded and
+# this switch is all-or-nothing.
 spoken_punctuation = true
 
 [output]

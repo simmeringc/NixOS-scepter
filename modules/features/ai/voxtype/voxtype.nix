@@ -115,6 +115,10 @@
         #    ("fe llow") in 0.7.2 (and 0.7.5, same parakeet-rs pin); pass Words mode.
         #  - strip-model-punctuation: drop TDT's inferred punctuation before text
         #    processing, so dictated spoken punctuation is the only punctuation source.
+        #  - drop-tab-punctuation: remove "tab" from that spoken-punctuation table. Every
+        #    other entry names a symbol; "tab" is an ordinary word (browser tab, tab bar,
+        #    the Tab key) and dictating it emitted a literal U+0009. The table is
+        #    hardcoded, so this is the only way to reach it.
         #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
         #    starts (detected by the gap in the frame stream), so each press starts with
         #    a clean meter even on a quick re-press while the overlay is still visible.
@@ -136,6 +140,7 @@
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
+          ./voxtype-drop-tab-punctuation.patch
           ./voxtype-osd-fresh-waveform.patch
           ./voxtype-osd-monitor-placement.patch
         ];
