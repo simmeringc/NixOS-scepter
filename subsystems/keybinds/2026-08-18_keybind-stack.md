@@ -114,7 +114,7 @@ Voxtype's config takes exactly ONE key. Everything else drives the daemon throug
 |---|---|---|
 | Right Ctrl | modmap → F13 → voxtype's listener | **works — the only one** |
 | Caps+Z | ptt-watcher (4 left mods + Z on xremap's device), chord swallowed by a niri bind | stopped — and unswallowed, see below |
-| Middle mouse, 0.75 s hold | ptt-watcher | stopped |
+| Middle mouse, 0.5 s hold | ptt-watcher | stopped |
 | Escape | **nothing — plain Escape again** (676d200) | — |
 
 **The rule: a modmap trigger is only right when the key's native meaning has to DIE.**
@@ -263,7 +263,7 @@ Two properties are the reason it is shaped this way rather than as no-op binds i
 `config.kdl`, which was the obvious alternative:
 
 - **Zero behavioral cost.** Inert `Mod+C` binds would be dead keys the moment xremap
-  stopped, and neither a bare Right Ctrl nor a 0.75s middle-mouse hold can be written as
+  stopped, and neither a bare Right Ctrl nor a 0.5s middle-mouse hold can be written as
   a niri bind at any price.
 - **Sections merge by name across files.** `config.kdl` gained a `Dictation` header over
   the two Grave swallows, and the five dictation keys now render as one section from two

@@ -69,7 +69,7 @@ costs and very different right answers around transient events:
      stay dead.
 
      What it stops is the MIDDLE-MOUSE dictation trigger, which watches the pointer with a
-     0.75s hold and no movement-cancel: a melee bind or a drag would otherwise dictate into
+     0.5s hold and no movement-cancel: a melee bind or a drag would otherwise dictate into
      the game. Keyboard dictation is deliberately NOT stopped as of 2026-08-18 - its key is
      Right Ctrl, which no game binds - so resumeUnits is now empty, and with it went the
      second voxtype daemon this used to swap in (its trigger was Hyper+Space, needed back
