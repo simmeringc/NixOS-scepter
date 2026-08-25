@@ -6,8 +6,9 @@
 # work out the app, remember which workspace it lives on, switch, then pick the right
 # window out of however many that app has open. Mod+Alt+Tab does the whole trip, and the
 # same chord brings you home: press it again and you are back on the window you left, so
-# answering a notification never costs you your place. Mod+Alt+Shift+Tab is that return
-# half on its own.
+# answering a notification never costs you your place. Mod+Alt+Shift+Tab is the escape
+# hatch for when notifications arrive faster than you answer them — it goes to the window
+# the whole burst started from, unconditionally.
 #
 # TWO PARTS, AND THE SPLIT IS FORCED, not stylistic.
 #

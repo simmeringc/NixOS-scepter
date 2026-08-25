@@ -568,18 +568,27 @@ binds {
     //
     // THE SAME CHORD BRINGS YOU HOME. Press it again and you are back on the window you
     // left, so answering a notification costs one round trip and never loses your place.
-    // Scope is one jump at a time: one hop out, one hop home, no history to walk. The
-    // return only fires while you are still standing where the jump put you, and a NEWER
-    // notification always outranks it - something interrupting while you are away is
-    // exactly when the chord should take you there instead of back. Shift is the return
-    // half on its own, for when you would rather not think about which way the toggle is
-    // pointing. There is no time limit on either: "take me back" does not go stale.
+    // One hop out, one hop home, no history to walk. The return only fires while you are
+    // still standing where the jump put you, and a NEWER notification always outranks it -
+    // something interrupting while you are away is exactly when the chord should take you
+    // there instead of back.
+    //
+    // SHIFT IS THE ESCAPE HATCH, and that outranking rule is why it has to exist. Under a
+    // burst of notifications the plain chord answers "jump" every time - right on each
+    // press, wrong in aggregate, because you end up several windows deep with the chord
+    // still pointing outward and no trail back. Shift always goes to the ANCHOR: the
+    // window you were working in before the burst began, however many hops ago, with no
+    // condition but that it still exists. The anchor survives the whole chain, because
+    // each hop that starts where the last one landed inherits it rather than setting a new
+    // one - home is never some window you were merely passing through.
+    //
+    // No time limit on either. "Take me back" does not go stale.
     //
     // A notification whose sender owns no window is skipped rather than erroring, and the
     // chord lands on the newest one that HAS a window - which is what keeps this repo's
     // own notify-send calls out of the way without a list to maintain.
     Mod+Alt+Tab repeat=false hotkey-overlay-title="Jump to Notification (press again to return)" { spawn "notify-jump"; }
-    Mod+Alt+Shift+Tab repeat=false hotkey-overlay-title="Return from Notification Jump" { spawn "notify-jump" "back"; }
+    Mod+Alt+Shift+Tab repeat=false hotkey-overlay-title="Escape Notification Jumps: back to where you started" { spawn "notify-jump" "back"; }
 
     // #"Lanes"
 

@@ -5,8 +5,14 @@ this, a manual hunt: read the card, work out which app it was, remember which wo
 that app lives on, switch, then find the right window among however many that app has
 open. This is the one chord that does all of it, and the SAME chord brings you home:
 Mod+Alt+Tab jumps, Mod+Alt+Tab again returns you to the window you were on when you
-jumped. Mod+Alt+Shift+Tab is that return half on its own, for when you want it without
-wondering which way the toggle is pointing.
+jumped.
+
+Mod+Alt+Shift+Tab is THE ESCAPE HATCH, and it exists for the case the toggle cannot
+serve. When notifications arrive faster than you answer them, every press of the plain
+chord correctly goes to the newest one -- so it never turns around, and each press leaves
+you one window further from your work with no trail back. Shift always goes to the
+ANCHOR: the window you were in before the burst started, however many hops ago that was,
+with no conditions but that it still exists.
 
 WHAT IT RESOLVES AGAINST, in order, and why the order is this way:
 
@@ -45,17 +51,23 @@ workspaces first. Its reply is what decides the fallback, never the exit status 
 `noctalia-shell ipc call` exits 0 with no shell running and exits 0 again on
 "Function not found.".
 
-THE RETURN IS A TOGGLE ON ONE JUMP, not a walk back through history. Scope is one
-notification at a time: one hop out, one hop home. The press returns you rather than
-jumping when all three of these hold -- you are still standing on the window it took you
-to, the origin window still exists, and NO NEWER NOTIFICATION has arrived since. That
-last condition is the one that matters: something new interrupting while you are away is
-exactly when you want the chord to take you there instead of home, so a fresh notification
-always outranks the return. Returning clears the pair, so the press after it jumps again.
+THE TOGGLE IS ONE HOP OUT AND ONE HOP HOME, not a walk back through history. The plain
+chord returns you rather than jumping when all three of these hold -- you are still
+standing on the window it took you to, the anchor still exists, and NO NEWER NOTIFICATION
+has arrived since. The third is the one that matters: something new interrupting while you
+are away is exactly when you want the chord to take you there instead of home, so a fresh
+notification always outranks the return. Returning clears the state, so the press after it
+jumps again.
 
-There is deliberately no time limit on the return. "Take me back" does not go stale --
-if nothing new has notified you, going home is still the only other thing the chord could
-mean, whether that is two seconds later or twenty minutes.
+That rule is also precisely why the escape hatch is not redundant. Under a burst it keeps
+answering "jump", which is right each time and wrong in aggregate -- you end up several
+windows deep with the plain chord still pointing outward. So the ANCHOR is kept separately
+and survives the whole chain: each hop that starts from the previous hop's target inherits
+the anchor rather than setting a new one, and Shift goes there unconditionally.
+
+There is deliberately no time limit on either. "Take me back" does not go stale -- with
+nothing new to show you, home is the only other thing the chord could mean, at two seconds
+or twenty minutes.
 """
 
 import argparse
@@ -219,14 +231,29 @@ def window_by_id(wins, wid):
     return None
 
 
+def anchor_window(state, wins):
+    """Where the trip started -- the escape hatch's destination, no conditions attached.
+
+    THE ANCHOR SURVIVES A CHAIN. Jump to a notification, get pulled to a second one, then
+    a third, and the anchor is still the window you were working in before any of it. That
+    is the whole point: the deeper a burst of notifications drags you, the less able you are
+    to retrace it, and the more you need one key that just puts you back.
+    """
+    return window_by_id(wins, state.get("anchor")) if state else None
+
+
 def outstanding(state, wins, target):
-    """The window to return to, or None if this press should jump instead.
+    """The anchor if THIS press should return, or None if it should jump instead.
 
     Three conditions, and the third is the interesting one. You must still be standing on
     the window the jump took you to (otherwise you have already moved on by hand), the
-    origin must still exist (a closed window is not somewhere to go), and the notification
+    anchor must still exist (a closed window is not somewhere to go), and the notification
     that drove the jump must still be the newest one -- because a notification arriving
     while you are away is precisely when the chord should take you TO it rather than home.
+
+    That third condition is exactly what makes the escape hatch necessary rather than
+    redundant: under a burst of notifications it keeps saying "jump", so the plain chord
+    correctly never brings you home and something else has to.
     """
     if not state:
         return None
@@ -234,7 +261,7 @@ def outstanding(state, wins, target):
         return None
     if target is not None and target["record"].get("ts") != state.get("recordTs"):
         return None
-    return window_by_id(wins, state.get("origin"))
+    return anchor_window(state, wins)
 
 
 def save_state(path, data):
@@ -293,6 +320,7 @@ def main():
             "focused": focused_id(wins),
             "jump": state,
             "wouldReturnTo": home["id"] if home else None,
+            "escapeTo": (anchor_window(state, wins) or {}).get("id"),
             "targets": [{
                 "app": t["record"].get("app") or t["record"].get("desktopEntry"),
                 "summary": t["record"].get("summary"),
@@ -306,14 +334,17 @@ def main():
         print()
         return 0
 
-    # `back` is the return half on its own: it never jumps, and it does not care whether a
-    # newer notification has arrived, because the caller asked for home by name. It does
-    # still require you to be standing where the jump left you -- returning from somewhere
-    # you walked to by hand would be a jump to an unrelated window, not a return.
+    # THE ESCAPE HATCH. `back` never jumps and imposes NO conditions beyond the anchor
+    # still existing -- not "is a newer notification waiting", not "are you still standing
+    # where the jump left you". Both of those are right for the plain chord and wrong here,
+    # because the situation this key exists for is the one where they keep evaluating to
+    # "jump": notifications arriving faster than you can answer them, each press dragging
+    # you one window further from your work. One key, always the same destination, however
+    # deep the burst got.
     if args.verb == "back":
-        home = outstanding(state, wins, None)
+        home = anchor_window(state, wins)
         if home is None:
-            notify("No jump to come back from.")
+            notify("Nowhere to go back to." if state else "No jump to come back from.")
             return 1
         if args.dry_run:
             print(json.dumps({"action": "return", "windowId": home["id"],
@@ -342,23 +373,30 @@ def main():
         return 1
 
     win = target["window"]
-    origin = focused_id(wins)
+    here = focused_id(wins)
+
+    # CONTINUING A CHAIN KEEPS THE ORIGINAL ANCHOR. Standing on the last jump's target
+    # means this press is the next hop of one burst, not a fresh trip, so home is still
+    # where the burst started -- never the window one notification ago, which is somebody
+    # else's work you were passing through.
+    continuing = state.get("anchor") is not None and state.get("target") == here
+    anchor = state["anchor"] if continuing else here
 
     if args.dry_run:
         print(json.dumps({"action": "jump", "tier": target["tier"], "windowId": win["id"],
                           "appId": win.get("app_id"), "title": win.get("title"),
-                          "origin": origin,
+                          "anchor": anchor, "chained": continuing,
                           "app": target["record"].get("app") or target["record"].get("desktopEntry")}))
         return 0
 
     focus(win)
-    if origin is None or origin == win["id"]:
-        # Nothing focused, or the notification was from the window you were already on.
-        # Either way there is no round trip to remember, and storing one would leave the
-        # next press pointing at where it already is.
+    if anchor is None or anchor == win["id"]:
+        # Nothing focused, or the burst has led back to where it started. Either way there
+        # is no round trip left to remember, and storing one would point both keys at the
+        # window they are already on.
         save_state(args.state, {})
     else:
-        save_state(args.state, {"ts": int(time.time() * 1000), "origin": origin,
+        save_state(args.state, {"ts": int(time.time() * 1000), "anchor": anchor,
                                 "target": win["id"], "recordTs": target["record"].get("ts")})
     return 0
 

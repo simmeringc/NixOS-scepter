@@ -8,9 +8,10 @@ below the chord. Subject: `desktop/niri/notification-jump/` (`notification-jump.
 
 `Mod+Alt+Tab` goes to the window that sent the most recent notification, wherever it
 lives — another lane, another workspace, another display — and **pressing it again puts you
-back where you were**. `Mod+Alt+Shift+Tab` is that return on its own. This is the acting
-half of the funnel: `2026-08-18_notification-routing.md` put every event in one place to be
-*seen*, and this is how one gets *answered* without losing your place.
+back where you were**. `Mod+Alt+Shift+Tab` is the escape hatch for a burst of them: it goes
+to the window the whole trip started from, unconditionally. This is the acting half of the
+funnel: `2026-08-18_notification-routing.md` put every event in one place to be *seen*, and
+this is how one gets *answered* without losing your place.
 
 ## The problem is which window, not which app
 
@@ -120,16 +121,14 @@ the Trading View window. The desktop was restored to its exact prior state after
 
 **Press it again and you are back where you were.** Answering a notification is a round
 trip, not a departure, and a chord that only goes one way makes you pay for the trip by
-finding your own way back. Scope is one jump at a time — one hop out, one hop home, no
-history to walk. `Mod+Alt+Shift+Tab` is the return half on its own, for when you would
-rather not think about which way the toggle is pointing.
+finding your own way back. One hop out, one hop home, no history to walk.
 
 The return fires only when all three hold: you are still standing on the window the jump
-took you to, the origin window still exists, and **no newer notification has arrived since**.
+took you to, the anchor still exists, and **no newer notification has arrived since**.
 That last one is the rule worth stating, because it decides the case that actually happens:
 something interrupting while you are away is exactly when the chord should take you to IT
 rather than home, so a fresh notification always outranks the return. Returning clears the
-pair, so the press after it jumps again.
+state, so the press after it jumps again.
 
 There is deliberately no time limit. "Take me back" does not go stale — with nothing new to
 show you, home is the only other thing the chord could mean, at two seconds or twenty
@@ -138,6 +137,30 @@ minutes.
 This replaced a walk through notification history (older per press, clamped, 2 s to reset),
 built first because Tab implies a walk. It was the wrong instinct: the thing you want after
 answering a notification is your own work back, not the notification before last.
+
+## `Mod+Alt+Shift+Tab` is the escape hatch, and the outranking rule is why it must exist
+
+Under a burst — notifications arriving faster than you answer them — the plain chord
+answers "jump" every single time. **Each press is individually correct and the aggregate is
+a trap**: you end up several windows deep, the chord still pointing outward, and no trail
+back. The toggle cannot rescue you from this, because the condition that would turn it
+around is exactly the one a burst keeps falsifying.
+
+So Shift goes to the ANCHOR, with **no conditions but that the window still exists** — not
+"is a newer notification waiting", not "are you still standing where the jump left you".
+Both of those are right for the plain chord and wrong here.
+
+**The anchor survives the whole chain**, which is the part that makes it an escape rather
+than one step back. A hop that begins where the previous hop landed inherits the anchor
+instead of setting a new one, so home stays the window you were working in before any of it
+— never one you were merely passing through on the way out. It is cleared when you return,
+so the next trip anchors fresh.
+
+Verified live: anchored on a terminal, one press landed on a window that had notified in the
+meantime, focus was then moved elsewhere by hand (which is what a burst does to you, minus
+the waiting), and `Mod+Alt+Shift+Tab` went straight back to the anchor. The chain and
+no-condition rules were also isolated below the chord with hand-built state — a chained hop
+keeps the original anchor, and a dead anchor refuses with a notice rather than guessing.
 
 Targets are deduped by WINDOW, not by record, which still matters — five notifications from
 one terminal are one place to go.
