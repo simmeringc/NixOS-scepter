@@ -288,8 +288,11 @@ binds {
     // The app-id is the URL-derived name the browser invents, NOT the "fastmail" that
     // --class asks for. --class sets the X11 WM_CLASS and nothing else; a Chromium --app
     // window running natively on Wayland takes its app_id from the web-shortcut
-    // desktop-file name the browser would generate for that URL, <browser> + "-" + host +
-    // "__" + "-" + profile dir. Measured on the live window (2026-08-25):
+    // desktop-file name the browser would generate for that URL, `<browser>-<host>__-<profile
+    // dir>`. Backticks, not quotes: a comment line whose first thing after the slashes is a
+    // quoted phrase becomes a cheatsheet section (the rule at the top of this block), and
+    // wrapping put `"__"` there, inventing a section that swallowed the seven binds after
+    // it. Measured on the live window (2026-08-25):
     // app_id brave-app.fastmail.com__-Default from a process whose argv carries
     // --class=fastmail. This was wrong from the start and it made the key do the exact
     // opposite of its name: focus-app matched nothing, so every press fell through to the
