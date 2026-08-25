@@ -7,6 +7,13 @@ open. This is the one chord that does all of it, and the SAME chord brings you h
 Mod+Alt+Tab jumps, Mod+Alt+Tab again returns you to the window you were on when you
 jumped.
 
+CLICKING THE CARD does the same thing with the pointer, through the `click` verb, which
+resolves the ONE notification named by its timestamp rather than the newest. Upstream's
+own click fallback could not: it matched by app NAME (so it could not separate two Ghostty
+windows) and focused with a bare `focus-window --id` (so a window on a workspace that is
+not on screen was focused on the invisible parking output and taken straight back, which
+is why clicking a card for anything on another desktop appeared to do nothing at all).
+
 Mod+Alt+Shift+Tab is THE ESCAPE HATCH, and it exists for the case the toggle cannot
 serve. When notifications arrive faster than you answer them, every press of the plain
 chord correctly goes to the newest one -- so it never turns around, and each press leaves
@@ -83,11 +90,15 @@ NOTIFY_APP = "Notification Jump"
 
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("verb", nargs="?", default="jump", choices=["jump", "back", "state"],
+    ap.add_argument("verb", nargs="?", default="jump", choices=["jump", "back", "click", "state"],
                     help="jump = go to the notification, or home again; back = home only; "
+                         "click = go to ONE named notification, for the card's pointer path; "
                          "state = a passive probe")
     ap.add_argument("--sources", required=True, help="the recorder's state file")
     ap.add_argument("--state", required=True, help="where the outstanding jump is kept")
+    ap.add_argument("--at", type=int, default=0, metavar="EPOCH_MS",
+                    help="click: the clicked notification's timestamp")
+    ap.add_argument("--summary", default="", help="click: its summary, to break ties")
     ap.add_argument("--ignore-app", action="append", default=[],
                     help="app name or desktop entry never to jump to; repeatable")
     ap.add_argument("--map", action="append", default=[], dest="maps", metavar="NAME=APP_ID",
@@ -264,6 +275,49 @@ def outstanding(state, wins, target):
     return anchor_window(state, wins)
 
 
+def anchor_for(state, here):
+    """Where a trip that starts NOW should call home.
+
+    Standing on the previous hop's target means this is the next hop of one burst, so the
+    original anchor is kept (see the module docstring). A `here` of None means niri reports
+    nothing focused -- which happens while a Noctalia panel holds the keyboard, i.e. exactly
+    when the history list is clicked -- so the trip in progress keeps its anchor rather than
+    losing it to a momentary blank.
+    """
+    if here is None:
+        return state.get("anchor")
+    if state.get("anchor") is not None and state.get("target") == here:
+        return state["anchor"]
+    return here
+
+
+# How far apart a card's timestamp and a recorded one may be and still be the same event.
+# They are both taken when the Notify call lands, milliseconds apart, so this is slack for
+# ordering jitter rather than for how long you took to click.
+CLICK_WINDOW_MS = 10000
+
+
+def record_at(records, at, summary):
+    """The record a clicked card refers to: nearest in time, summary breaking ties.
+
+    A SUMMARY MISMATCH DEMOTES RATHER THAN VETOES. The card's text has been through
+    processNotificationText() -- markup stripped, entities decoded -- so it is not
+    byte-identical to what crossed the bus, and refusing on a mismatch would break exactly
+    the notifications that bother to format themselves. Timestamp is the real key; summary
+    only decides between two notifications close enough in time to be confused.
+    """
+    best, best_delta = None, None
+    for rec in records:
+        delta = abs((rec.get("ts") or 0) - at)
+        if delta > CLICK_WINDOW_MS:
+            continue
+        if summary.strip() and (rec.get("summary") or "").strip() != summary.strip():
+            delta += CLICK_WINDOW_MS
+        if best_delta is None or delta < best_delta:
+            best, best_delta = rec, delta
+    return best
+
+
 def save_state(path, data):
     try:
         tmp = path + ".tmp"
@@ -281,11 +335,20 @@ def notify(message, summary="Notification jump"):
 
 
 def focus(win):
-    """The plugin first (it can cross a workspace), bare niri when there is no shell."""
+    """The plugin first (it can cross a workspace), bare niri when there is no shell.
+
+    Returns whether the window was actually taken, because the caller records a round trip
+    afterwards and a trip that never departed is not one to remember: writing the pair
+    anyway leaves both keys pointing at a window nothing ever went to.
+    """
     _, out = run(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops",
                   "focusWindow", str(win["id"])])
-    if out.strip() != "ok":
-        run(["niri", "msg", "action", "focus-window", "--id", str(win["id"])])
+    if out.strip() == "ok":
+        return True
+    # Not the exit status -- `noctalia-shell ipc call` exits 0 with no shell running and
+    # exits 0 again on "Function not found.", so the reply is the only honest signal.
+    rc, _ = run(["niri", "msg", "action", "focus-window", "--id", str(win["id"])])
+    return rc == 0
 
 
 def main():
@@ -334,6 +397,41 @@ def main():
         print()
         return 0
 
+    # THE POINTER PATH. A click means THIS card, not the newest notification, which is the
+    # whole difference from the chord -- so it resolves one named record rather than walking
+    # the list. Everything downstream is shared: same ladder, same workspace-crossing focus,
+    # same anchor, so Mod+Alt+Shift+Tab brings you back from a click exactly as from a press.
+    if args.verb == "click":
+        rec = record_at(records, args.at, args.summary)
+        if rec is None:
+            # The sender was never recorded: a notification from before this session (the
+            # record dies with the session by design), or one that arrived while the
+            # recorder was down. Neither is a resolution failure and both read the same.
+            notify("That notification's sender was not recorded.")
+            return 1
+        win, why = resolve(rec, wins, overrides)
+        if win is None:
+            notify("No window for %s." % (rec.get("app") or rec.get("desktopEntry") or "that notification"))
+            return 1
+        here = focused_id(wins)
+        anchor = anchor_for(state, here)
+        if args.dry_run:
+            print(json.dumps({"action": "click", "tier": why, "windowId": win["id"],
+                              "appId": win.get("app_id"), "title": win.get("title"),
+                              "anchor": anchor,
+                              "app": rec.get("app") or rec.get("desktopEntry")}))
+            return 0
+        if not focus(win):
+            notify("Could not reach the window for %s."
+                   % (rec.get("app") or rec.get("desktopEntry") or "that notification"))
+            return 1
+        if anchor is None or anchor == win["id"]:
+            save_state(args.state, {})
+        else:
+            save_state(args.state, {"ts": int(time.time() * 1000), "anchor": anchor,
+                                    "target": win["id"], "recordTs": rec.get("ts")})
+        return 0
+
     # THE ESCAPE HATCH. `back` never jumps and imposes NO conditions beyond the anchor
     # still existing -- not "is a newer notification waiting", not "are you still standing
     # where the jump left you". Both of those are right for the plain chord and wrong here,
@@ -350,7 +448,9 @@ def main():
             print(json.dumps({"action": "return", "windowId": home["id"],
                               "appId": home.get("app_id"), "title": home.get("title")}))
             return 0
-        focus(home)
+        if not focus(home):
+            notify("Could not reach the window you started from.")
+            return 1
         save_state(args.state, {})
         return 0
 
@@ -359,7 +459,9 @@ def main():
             print(json.dumps({"action": "return", "windowId": home["id"],
                               "appId": home.get("app_id"), "title": home.get("title")}))
             return 0
-        focus(home)
+        if not focus(home):
+            notify("Could not reach the window you started from.")
+            return 1
         save_state(args.state, {})
         return 0
 
@@ -374,22 +476,19 @@ def main():
 
     win = target["window"]
     here = focused_id(wins)
-
-    # CONTINUING A CHAIN KEEPS THE ORIGINAL ANCHOR. Standing on the last jump's target
-    # means this press is the next hop of one burst, not a fresh trip, so home is still
-    # where the burst started -- never the window one notification ago, which is somebody
-    # else's work you were passing through.
-    continuing = state.get("anchor") is not None and state.get("target") == here
-    anchor = state["anchor"] if continuing else here
+    anchor = anchor_for(state, here)
 
     if args.dry_run:
         print(json.dumps({"action": "jump", "tier": target["tier"], "windowId": win["id"],
                           "appId": win.get("app_id"), "title": win.get("title"),
-                          "anchor": anchor, "chained": continuing,
+                          "anchor": anchor, "chained": anchor != here,
                           "app": target["record"].get("app") or target["record"].get("desktopEntry")}))
         return 0
 
-    focus(win)
+    if not focus(win):
+        notify("Could not reach the window for %s."
+               % (target["record"].get("app") or target["record"].get("desktopEntry") or "that notification"))
+        return 1
     if anchor is None or anchor == win["id"]:
         # Nothing focused, or the burst has led back to where it started. Either way there
         # is no round trip left to remember, and storing one would point both keys at the

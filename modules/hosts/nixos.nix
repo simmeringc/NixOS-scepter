@@ -355,6 +355,13 @@
         my.desktop.niri.stickyNotifications.enable = true;
         my.desktop.niri.stickyNotifications.patterns = [ "Thunderbird" ];
 
+        # Clicking a notification card takes you to the window that sent it, the same way
+        # Mod+Alt+Tab does. Stock Noctalia already tries, by app name and with a plain
+        # focus-window, which cannot separate two windows of one app and cannot cross a
+        # workspace at all: so a click on anything living on another desktop read as the
+        # click doing nothing. See desktop/niri/notification-jump/.
+        my.desktop.niri.notificationJump.clickToJump = true;
+
         # Lock screen clock: folded into the header card's date line in the same format
         # the bar uses, replacing the stock stacked 24-hour block in the card's corner.
         # See desktop/niri/noctalia-lock-clock/.

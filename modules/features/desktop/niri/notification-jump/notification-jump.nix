@@ -46,7 +46,7 @@
 {
   # ---- Options: host-facing, read by the Home Manager layer below via osConfig ----
   flake.modules.nixos.notification-jump =
-    { lib, ... }:
+    { config, lib, ... }:
     {
       options.my.desktop.niri.notificationJump = {
         ignoreApps = lib.mkOption {
@@ -66,6 +66,11 @@
           '';
         };
 
+        clickToJump = lib.mkEnableOption ''
+          routing a CLICK on a notification through the same resolver as the chord, so the
+          card takes you to its sender across workspaces (patches noctalia-shell)
+        '';
+
         appIdMap = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = { };
@@ -81,6 +86,80 @@
             fall-through to the guesses: it was written because one of them was wrong.
           '';
         };
+      };
+
+      # THE POINTER PATH. Upstream already tries to focus the sender when a card is clicked
+      # and no default action takes it -- `focusSenderWindow(appName)` in
+      # NotificationService.qml -- and it fails in the two ways this whole feature exists to
+      # fix. It matches by app NAME, so it cannot separate seven Ghostty windows and takes
+      # whichever the model lists first. And it focuses with a bare `focus-window --id`,
+      # which CANNOT CROSS A WORKSPACE: the window sits on a lane parked on the invisible
+      # output, the focus lands there, and the plugin's watchdog takes it straight back. So
+      # clicking a card for anything on another desktop looks like the click did nothing --
+      # which is exactly how it was reported.
+      #
+      # Both call sites route to notify-jump's `click` instead: same ladder, same
+      # workspace-crossing focus through the desktops plugin, same anchor, so the escape
+      # hatch brings you back from a click as it does from a press.
+      #
+      # KEYED ON THE NOTIFICATION ID, not on `model.timestamp`. Both call sites already hold
+      # the internal id (they pass it to invokeAction on the line above), whereas `model` in
+      # the history panel's nested MouseArea is a context property whose reachability is an
+      # assumption rather than a fact. The service looks the id up in its own two models and
+      # reads the timestamp there, which needs nothing to be in scope at the call site.
+      #
+      # The timestamp is what identifies WHICH notification, and that is the whole
+      # difference from the chord: a click means this card, not the newest one.
+      #
+      # Spawned by BARE NAME from the session PATH, the same way the niri-desktops plugin
+      # spawns notify-send, and it works for the same reason: notify-jump is in
+      # home.packages, which is what puts it on that PATH (subsystems/notifications/).
+      #
+      # --replace-fail on all three: if a version bump moves either call site or renames
+      # focusSenderWindow, the build stops rather than quietly restoring the behaviour that
+      # made a click look broken.
+      config = lib.mkIf config.my.desktop.niri.notificationJump.clickToJump {
+        nixpkgs.overlays = [
+          (_final: prev: {
+            noctalia-shell = prev.noctalia-shell.overrideAttrs (old: {
+              postPatch = (old.postPatch or "") + ''
+                substituteInPlace Services/System/NotificationService.qml \
+                  --replace-fail 'function focusSenderWindow(appName) {' ${lib.escapeShellArg ''
+                    // Take the pointer to the sender the way the chord does: by the process
+                      // that sent the notification, and through the workspaces plugin. See
+                      // desktop/niri/notification-jump/ for why the function below cannot.
+                      function jumpToSenderWindow(internalId) {
+                        var stamp = 0;
+                        var summary = "";
+                        const models = [popupModel, historyModel];
+                        for (var m = 0; m < models.length; m++) {
+                          for (var i = 0; i < models[m].count; i++) {
+                            const item = models[m].get(i);
+                            if (item.id === internalId) {
+                              stamp = (item.timestamp && item.timestamp.getTime) ? item.timestamp.getTime() : 0;
+                              summary = item.summary || "";
+                              m = models.length;
+                              break;
+                            }
+                          }
+                        }
+                        Quickshell.execDetached(["notify-jump", "click", "--at", String(stamp), "--summary", String(summary)]);
+                        return true;
+                      }
+
+                      function focusSenderWindow(appName) {''}
+
+                substituteInPlace Modules/Notification/Notification.qml \
+                  --replace-fail 'NotificationService.focusSenderWindow(model.appName);' \
+                                 'NotificationService.jumpToSenderWindow(notificationId);'
+
+                substituteInPlace Modules/Panels/NotificationHistory/NotificationHistoryPanel.qml \
+                  --replace-fail 'NotificationService.focusSenderWindow(notificationDelegate.appName);' \
+                                 'NotificationService.jumpToSenderWindow(notificationDelegate.notificationId);'
+              '';
+            });
+          })
+        ];
       };
     };
 

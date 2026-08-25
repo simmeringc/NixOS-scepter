@@ -198,6 +198,40 @@ jumps to the new notification instead. The general shape, worth keeping: **when 
 will not hold still enough to stage a case, drive the layer below the chord and build the
 state by hand.**
 
+## Clicking the card does the same thing, and upstream's attempt is why it did not
+
+Noctalia already tries this. `focusSenderWindow(appName)` runs when a clicked card has no
+default action to invoke, and it fails in both of the ways this whole feature exists to
+fix: it matches by app NAME, so it cannot separate seven Ghostty windows and takes whichever
+the model lists first, and it focuses with a bare `focus-window --id`, **which cannot cross
+a workspace** — the window sits on a lane parked on the invisible output, the focus lands
+there, and the plugin's watchdog takes it straight back. Hence the report: clicking a card
+does nothing, *especially when the thing is on another desktop*. Not a broken click. A click
+that worked, aimed somewhere you cannot see, undone before you saw it.
+
+So both call sites — the popup card and the history panel — now route to `notify-jump
+click`: same ladder, same workspace-crossing focus, same anchor, so the escape hatch brings
+you back from a click exactly as from a press. The `click` verb differs from the chord in
+one way that matters: it resolves the ONE notification named by its timestamp, because a
+click means *this* card and not the newest.
+
+**Keyed on the notification id, not on `model.timestamp`.** Both call sites already hold the
+internal id — they pass it to `invokeAction` on the line above — whereas `model` in the
+history panel's nested MouseArea is a context property whose reachability is an assumption.
+The service looks the id up in its own two models and reads the timestamp there, so nothing
+has to be in scope at the call site.
+
+Matching a card back to a recorded sender is by timestamp, with the summary only breaking
+ties. **A summary mismatch demotes rather than vetoes**, because the card's text has been
+through `processNotificationText()` — markup stripped, entities decoded — so it is not
+byte-identical to what crossed the bus. Vetoing on it would break precisely the
+notifications that bother to format themselves.
+
+One defect this turned up, in code the chord had been using all day: **the round trip was
+recorded even when the focus failed**, leaving both keys pointing at a window nothing ever
+went to. `focus()` now reports whether it took the window, and a trip that never departed is
+not written down.
+
 ## Neither chord fires inside a fullscreen seal
 
 `fullscreen-focus` swaps niri onto a generated config that **strips the whole top-level
