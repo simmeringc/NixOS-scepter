@@ -102,6 +102,20 @@
       # workspace-crossing focus through the desktops plugin, same anchor, so the escape
       # hatch brings you back from a click as it does from a press.
       #
+      # THE JUMP MUST RUN EVEN WHEN THE NOTIFICATION HAS A DEFAULT ACTION, which is why the
+      # `if (false)` is there rather than a plain call in the else branch. Upstream treats
+      # focusing the sender as a FALLBACK for a card with no action to invoke, and that is
+      # the wrong shape here: 42 of 42 Ghostty notifications on this machine carry a
+      # `default` action, so every Claude-waiting-for-input card -- the exact case this
+      # feature exists for -- took the action branch and never reached the jump. The action
+      # is the app's business (Ghostty selects the right tab with it) and taking you there
+      # is ours, and the app CANNOT do our half: a Wayland present() with no activation
+      # token does not raise a window. So both run, the action first, our focus last.
+      #
+      # This is also a warning about how it was tested. `notify-send` attaches no actions,
+      # so every probe took the else branch and passed while the real senders did not.
+      # A probe that does not carry what the real thing carries proves nothing.
+      #
       # KEYED ON THE NOTIFICATION ID, not on `model.timestamp`. Both call sites already hold
       # the internal id (they pass it to invokeAction on the line above), whereas `model` in
       # the history panel's nested MouseArea is a context property whose reachability is an
@@ -150,10 +164,14 @@
                       function focusSenderWindow(appName) {''}
 
                 substituteInPlace Modules/Notification/Notification.qml \
+                  --replace-fail 'if (hasDefault && NotificationService.invokeActionAndSuppressClose(notificationId, "default")) {' \
+                                 'if (hasDefault) NotificationService.invokeActionAndSuppressClose(notificationId, "default"); if (false) { // the jump below runs EITHER WAY -- desktop/niri/notification-jump/' \
                   --replace-fail 'NotificationService.focusSenderWindow(model.appName);' \
                                  'NotificationService.jumpToSenderWindow(notificationId);'
 
                 substituteInPlace Modules/Panels/NotificationHistory/NotificationHistoryPanel.qml \
+                  --replace-fail 'if (hasDefault && NotificationService.invokeAction(notificationDelegate.notificationId, "default")) {' \
+                                 'if (hasDefault) NotificationService.invokeAction(notificationDelegate.notificationId, "default"); if (false) { // the jump below runs EITHER WAY -- desktop/niri/notification-jump/' \
                   --replace-fail 'NotificationService.focusSenderWindow(notificationDelegate.appName);' \
                                  'NotificationService.jumpToSenderWindow(notificationDelegate.notificationId);'
               '';

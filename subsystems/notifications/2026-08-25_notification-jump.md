@@ -232,6 +232,29 @@ recorded even when the focus failed**, leaving both keys pointing at a window no
 went to. `focus()` now reports whether it took the window, and a trip that never departed is
 not written down.
 
+### The first version of this was broken, and the test is what hid it
+
+Upstream treats focusing the sender as a FALLBACK — it runs only when a card has no default
+action to invoke — and the first patch kept that shape, replacing the fallback and leaving
+the branch alone. **42 of 42 Ghostty notifications on this machine carry a `default` action.**
+So every Claude-waiting-for-input card, the exact case this feature was built for, took the
+action branch and never reached the jump. Trading View is 10 of 14. What was fixed was the
+minority.
+
+It passed every test because **`notify-send` attaches no actions**. Each probe fell into the
+else branch and worked, while nothing a real sender emits did. A probe that does not carry
+what the real thing carries proves nothing, and "verified end to end" on that basis was
+wrong — the check that would have caught it costs one line: count how many of the last
+hundred notifications carry the field the code branches on.
+
+The fix is structural rather than conditional. The action still fires when there is one —
+that is the app's business, and Ghostty uses it to select the right tab — but the branch
+that could swallow the jump is dead (`if (false)`), so the jump always runs. **The app cannot
+do our half anyway**: a Wayland `present()` with no activation token does not raise a window,
+which is why invoking the action alone looked like nothing happening.
+
+### Verifying the click
+
 Verified by a real pointer, after the synthetic one failed. `ydotool mousemove --absolute`
 does not address the compositor's logical coordinate space, so a scripted click could not be
 aimed at the card at all (`grim -c` showed no cursor where it was sent). The check that
@@ -241,6 +264,12 @@ seconds after the card, carrying `anchor` = the Brave window the click came from
 `target` = the terminal that sent the notification, resolved on the pid tier. And because
 the state is only written when `focus()` reports the window taken, its existence also proves
 the plugin answered `ok` rather than the focus being quietly refused.
+
+**That check was sound and still missed the bug above**, because the card it clicked was a
+`notify-send` probe with no default action. The state file proves the click reached
+`jumpToSenderWindow`; it says nothing about whether a card carrying an action would have.
+Worth keeping as the shape of the mistake: a genuine end-to-end check, run against an input
+that was not representative, reads exactly like a passing one.
 
 ## Neither chord fires inside a fullscreen seal
 
