@@ -127,7 +127,15 @@
           # dir. Measured for the Fastmail window on 2026-08-25 (comms/fastmail.nix carries
           # the string). Kept anyway, for XWayland; nothing here matches these windows by
           # app-id, so unlike Fastmail no second string has to move when the browser does.
-          exec = "brave --app=${c.url} --class=${id}";
+          #
+          # The URL is double-quoted because a desktop entry's Exec key reserves a set of
+          # characters that includes '#', and the validator that runs at build time
+          # REFUSES the entry rather than warning: the nuphy configurator lives at a
+          # fragment path (drive.nuphy.io/v1/#/mode), so an unquoted URL fails the whole
+          # home-manager-path derivation and with it every rebuild. Quote it here rather
+          # than avoiding fragments in the option, since which URL a vendor uses is not
+          # this file's choice to make.
+          exec = ''brave --app="${c.url}" --class=${id}'';
           categories = [
             "Settings"
             "HardwareSettings"
