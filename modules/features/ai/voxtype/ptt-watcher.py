@@ -69,6 +69,7 @@ re-opened every non-matching device took half a second and pushed one
 hold in ten past its threshold with nothing logged.
 """
 
+import os
 import select
 import subprocess
 import time
@@ -96,10 +97,10 @@ TRACKED_MODS = ALT_KEYS | SHIFT_KEYS | frozenset((
 def rescan(devs, seen):
     """Open devices with a middle button or the full chord; keep the fds we have.
 
-    REJECTED paths are remembered in `seen`, not just accepted ones. Only 8 of this
-    machine's 36 event devices match, and re-opening the other 28 to re-read their
-    capabilities cost 440-520ms EVERY pass. That is the whole cost of this function:
-    examining a genuinely new path is microseconds, so a steady-state pass is free.
+    REJECTED paths are remembered, not just accepted ones. Only 8 of this machine's
+    36 event devices match, and re-opening the other 28 to re-read their capabilities
+    cost 430-490ms EVERY pass, 423ms of it in the four USB keyboard nodes alone.
+    Remembering rejections takes a steady-state pass to 0.1ms.
 
     It mattered because this runs from the main loop, which is also what times the
     hold: a scan landing inside a pending press blocked the threshold check for its
@@ -107,21 +108,37 @@ def rescan(devs, seen):
     also refuses to call this while a press is pending, so the two fixes are
     independent - either alone would do, and both together mean the hold is the hold.
 
-    A path that disappears is dropped from both maps, so re-plugging the same node
-    number as different hardware is examined afresh rather than trusted from `seen`.
+    seen maps path -> INODE, because A PATH IS NOT AN IDENTITY. /dev/input/eventN is
+    handed out by number and reused, so a node this rejected can come back as the
+    mouse. Keyed on the path alone that mouse was lost permanently and silently: the
+    node never read as absent at a scan, so nothing ever invalidated the rejection,
+    and only a service restart brought the trigger back. devtmpfs allocates inodes
+    from a counter that only increases, so a recreated node always reads as new. One
+    stat() per node, 30us for all 36 - which is what buys the identity check.
     """
-    paths = set(evdev.list_devices())
-    seen &= paths
-    for path in devs.keys() - paths:
-        devs.pop(path).close()
-    for path in paths - seen:
-        seen.add(path)
+    stamps = {}
+    for path in evdev.list_devices():
+        try:
+            stamps[path] = os.stat(path).st_ino
+        except OSError:
+            continue  # vanished between the listing and the stat
+    # Forget every path whose node is gone or has been RECREATED, closing any fd held
+    # for it: that fd refers to hardware that no longer exists.
+    for path in [p for p, ino in seen.items() if stamps.get(p) != ino]:
+        del seen[path]
+        stale = devs.pop(path, None)
+        if stale is not None:
+            stale.close()
+    for path, ino in stamps.items():
+        if path in seen:
+            continue
         try:
             dev = evdev.InputDevice(path)
         except OSError:
-            # Not readable yet (udev may still be settling); retry next pass.
-            seen.discard(path)
+            # Not readable yet (udev may still be settling). Deliberately NOT recorded
+            # in seen, so the next pass retries it.
             continue
+        seen[path] = ino
         caps = set(dev.capabilities().get(ecodes.EV_KEY, []))
         name = (dev.name or "").lower()
         wanted = ecodes.BTN_MIDDLE in caps or (
@@ -144,9 +161,10 @@ def voxtype(cmd):
 
 def main():
     devs = {}
-    seen = set()  # every event path already examined, matched or not (see rescan)
+    seen = {}  # examined path -> its inode, matched or not (see rescan)
     last_scan = 0.0
     pressed_at = None  # middle-button press timestamp, pending the hold threshold
+    mouse_dev = None  # path of the device holding that button down
     mods_down = set()  # chord modifiers currently held
     owner = None  # which trigger started the active dictation: None|"mouse"|"chord"
     while True:
@@ -179,8 +197,10 @@ def main():
                     if ev.code == ecodes.BTN_MIDDLE:
                         if ev.value == 1:
                             pressed_at = time.monotonic()
+                            mouse_dev = dev.path
                         elif ev.value == 0:
                             pressed_at = None
+                            mouse_dev = None
                             if owner == "mouse":
                                 voxtype("stop")
                                 owner = None
@@ -215,7 +235,17 @@ def main():
                 # skips seen paths, so a device that errored while its node stayed put
                 # would never be reopened - the trigger silently dead until a replug.
                 devs.pop(dev.path, None)
-                seen.discard(dev.path)
+                seen.pop(dev.path, None)
+        # The device holding the button is gone - unplugged, or dropped by a read
+        # error - so no release can ever arrive from it. Left alone, a recording it
+        # started ran until voxtype's own max_duration_secs cap: two minutes of every
+        # other app ducked, then a two-minute transcript pasted at the cursor.
+        if mouse_dev is not None and mouse_dev not in devs:
+            mouse_dev = None
+            pressed_at = None
+            if owner == "mouse":
+                voxtype("stop")
+                owner = None
         if (
             pressed_at is not None
             and owner is None
