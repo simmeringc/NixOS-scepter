@@ -2,14 +2,15 @@
 
 _Snapshot: 2026-08-25. Status: **BUILT, SWITCHED, AND VERIFIED END TO END** — the
 resolution ladder against real traffic, the cross-workspace focus onto a parked workspace,
-and the chord itself fired through the real input pipeline. Subject:
-`desktop/niri/notification-jump/` (`notification-jump.nix`,
+the round trip fired through the real input pipeline, and the interrupt rule isolated
+below the chord. Subject: `desktop/niri/notification-jump/` (`notification-jump.nix`,
 `notification-source-recorder.py`, `notify-jump.py`), `desktop/niri/config.kdl` `binds{}`._
 
 `Mod+Alt+Tab` goes to the window that sent the most recent notification, wherever it
-lives — another lane, another workspace, another display. `Mod+Alt+Shift+Tab` walks back
-toward the newest. This is the acting half of the funnel: `2026-08-18_notification-routing.md`
-put every event in one place to be *seen*, and this is how one gets *answered*.
+lives — another lane, another workspace, another display — and **pressing it again puts you
+back where you were**. `Mod+Alt+Shift+Tab` is that return on its own. This is the acting
+half of the funnel: `2026-08-18_notification-routing.md` put every event in one place to be
+*seen*, and this is how one gets *answered* without losing your place.
 
 ## The problem is which window, not which app
 
@@ -115,15 +116,34 @@ the hidden workspace "2 - Trading", one jump switched DP-3 to that workspace and
 the Trading View window. The desktop was restored to its exact prior state afterwards
 (DP-3 back on "1 - Main" with lane 7 active, focus back on the Chrome window).
 
-## The walk
+## The same chord brings you home
 
-Repeat presses go older, Shift goes back toward the newest, and both clamp instead of
-wrapping — leaning on the chord parks you on the oldest resolvable notification rather than
-cycling forever. Two seconds of quiet ends the walk, so the next press is a fresh jump to the
-newest. Targets are deduped by WINDOW, not by record: five notifications from one terminal
-are one place to go, and without the dedup a walk would spend five presses standing still.
+**Press it again and you are back where you were.** Answering a notification is a round
+trip, not a departure, and a chord that only goes one way makes you pay for the trip by
+finding your own way back. Scope is one jump at a time — one hop out, one hop home, no
+history to walk. `Mod+Alt+Shift+Tab` is the return half on its own, for when you would
+rather not think about which way the toggle is pointing.
 
-`notify-jump state` is the passive probe — the resolved walk, the tier each target matched
+The return fires only when all three hold: you are still standing on the window the jump
+took you to, the origin window still exists, and **no newer notification has arrived since**.
+That last one is the rule worth stating, because it decides the case that actually happens:
+something interrupting while you are away is exactly when the chord should take you to IT
+rather than home, so a fresh notification always outranks the return. Returning clears the
+pair, so the press after it jumps again.
+
+There is deliberately no time limit. "Take me back" does not go stale — with nothing new to
+show you, home is the only other thing the chord could mean, at two seconds or twenty
+minutes.
+
+This replaced a walk through notification history (older per press, clamped, 2 s to reset),
+built first because Tab implies a walk. It was the wrong instinct: the thing you want after
+answering a notification is your own work back, not the notification before last.
+
+Targets are deduped by WINDOW, not by record, which still matters — five notifications from
+one terminal are one place to go.
+
+`notify-jump state` is the passive probe — the outstanding jump and where it would return
+to, the resolved targets, the tier each one matched
 on, and every record that resolved to nothing with the reason. `notify-jump --dry-run`
 resolves and reports without focusing anything.
 
@@ -137,17 +157,35 @@ there is no prior behavior to roll back to — so it follows `niri-focus-app.nix
 
 ## The chord itself, measured
 
-`ydotool key 125:1 56:1 15:1 15:0 56:0 125:0` with focus on a Chrome window on DP-2 moved
-focus to the Ghostty window that had sent the last notification. That is the whole stack in
-one press — xremap's grab, niri's bind matcher, the spawn, the recorder's file, the ladder,
+The round trip, fired four times through `ydotool` from a Trading View window: press one
+landed on the Ghostty window that had notified, press two came back to Trading View, press
+three jumped out again, and `Mod+Alt+Shift+Tab` came back a second time. That is the whole
+stack per press — xremap's grab, niri's bind matcher, the spawn, the recorder's file, the ladder,
 and the plugin's focus — and it is the layer the CLI tests cannot reach. ydotool rather than
 `wtype`, which never reaches the matcher (see the keybinds subsystem).
 
+**The interrupt rule was measured separately, and had to be**, because it cannot be staged on
+a live desktop: every attempt to make a third window notify mid-trip had that window take
+focus as it opened, which ends the trip by the first condition rather than the third and
+proves nothing. Driving the resolver directly with a hand-built state file isolates it —
+`recordTs` equal to the newest record returns you home, `recordTs` one millisecond behind it
+jumps to the new notification instead. The general shape, worth keeping: **when the desktop
+will not hold still enough to stage a case, drive the layer below the chord and build the
+state by hand.**
+
 ## Open
 
-- **The cheatsheet was refreshed but not eyeballed.** `plugin:keybind-cheatsheet refresh`
-  was called after the bind edit, as the keybinds subsystem requires; nobody has opened
-  `Mod+Shift+Slash` to confirm the two entries render under Focus & Move.
+- **The cheatsheet entries have never been SEEN, and the panel resists being checked.**
+  `plugin:keybind-cheatsheet refresh` was called after each bind edit as the keybinds
+  subsystem requires, and the shell restarted after the first one (which re-parses
+  `config.kdl` from scratch), so the entries should be there. Confirming it defeated three
+  attempts: the panel does not appear in a `grim` capture whether opened by
+  `ipc call ... toggle` or by its own chord through ydotool, and its parse cache lives in
+  `pluginApi.pluginSettings`, which noctalia-shell holds in memory and only writes at
+  shutdown — so it cannot be read off disk either. The quick-switcher work hit the same wall
+  the same day. **Someone has to look at the panel with their eyes**; there is no scripted
+  check, and that is worth fixing before the next bind edit rather than after.
+- Nothing else outstanding.
 - **Thunderbird calendar reminders are still unseen**, the same open item the routing doc
   carries. When one does fire it should resolve on the app-name tier; Thunderbird is one
   window, so the pid tier buys nothing there.

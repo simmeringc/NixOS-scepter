@@ -562,13 +562,20 @@ binds {
     // as each notification is sent (desktop/niri/notification-jump/), and each Ghostty
     // window is its own process here, so it lands on the session that actually called.
     //
-    // Repeat presses walk older, Shift walks back toward the newest, and both clamp
-    // rather than wrap. Two seconds of quiet ends the walk, so the next press is a fresh
-    // jump to the newest notification. A notification whose sender owns no window is
-    // skipped, not an error, which is what keeps this repo's own notify-send calls out
-    // of the walk without a list to maintain.
-    Mod+Alt+Tab repeat=false hotkey-overlay-title="Jump to Notification" { spawn "notify-jump"; }
-    Mod+Alt+Shift+Tab repeat=false hotkey-overlay-title="Jump to Notification, back toward newest" { spawn "notify-jump" "back"; }
+    // THE SAME CHORD BRINGS YOU HOME. Press it again and you are back on the window you
+    // left, so answering a notification costs one round trip and never loses your place.
+    // Scope is one jump at a time: one hop out, one hop home, no history to walk. The
+    // return only fires while you are still standing where the jump put you, and a NEWER
+    // notification always outranks it - something interrupting while you are away is
+    // exactly when the chord should take you there instead of back. Shift is the return
+    // half on its own, for when you would rather not think about which way the toggle is
+    // pointing. There is no time limit on either: "take me back" does not go stale.
+    //
+    // A notification whose sender owns no window is skipped rather than erroring, and the
+    // chord lands on the newest one that HAS a window - which is what keeps this repo's
+    // own notify-send calls out of the way without a list to maintain.
+    Mod+Alt+Tab repeat=false hotkey-overlay-title="Jump to Notification (press again to return)" { spawn "notify-jump"; }
+    Mod+Alt+Shift+Tab repeat=false hotkey-overlay-title="Return from Notification Jump" { spawn "notify-jump" "back"; }
 
     // #"Lanes"
 

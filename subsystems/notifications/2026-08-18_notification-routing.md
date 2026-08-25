@@ -217,7 +217,8 @@ stacking them is honest.
 
 Everything above is about a notification being SEEN. The chord is about it being answered:
 it takes you to the window that sent the most recent one, across lanes, workspaces and
-displays, and Shift walks back toward the newest. It inherits this document's contract
+displays, and the same chord presses again to put you back where you were. It inherits
+this document's contract
 rather than widening it — it sends nothing, changes no lifetime, and its own two notices
 ("nothing has notified you this session", "nothing that notified you has a window open")
 are ordinary short-timeout cards in the funnel.

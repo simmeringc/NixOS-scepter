@@ -3,8 +3,10 @@
 A notification tells you something happened somewhere else. Getting there was, until
 this, a manual hunt: read the card, work out which app it was, remember which workspace
 that app lives on, switch, then find the right window among however many that app has
-open. This is the one chord that does all of it (Mod+Alt+Tab; Mod+Alt+Shift+Tab walks
-back toward the newest).
+open. This is the one chord that does all of it, and the SAME chord brings you home:
+Mod+Alt+Tab jumps, Mod+Alt+Tab again returns you to the window you were on when you
+jumped. Mod+Alt+Shift+Tab is that return half on its own, for when you want it without
+wondering which way the toggle is pointing.
 
 WHAT IT RESOLVES AGAINST, in order, and why the order is this way:
 
@@ -29,11 +31,11 @@ way into the wrong app.
 Where a tier matches several windows, the MOST RECENTLY FOCUSED one wins
 (`focus_timestamp`, which niri reports per window). Same rule as focus-app.
 
-A RECORD THAT RESOLVES TO NOTHING IS SKIPPED, not an error, and the walk moves to the
-next one down. This is what keeps the repo's own notifications out of the way without a
-list to maintain: a capture script's notify-send has niri for a parent and ram-alert has
-systemd, and neither ancestor owns a window, so those records can never resolve and the
-chord walks straight past them to the last thing that really wants you.
+A RECORD THAT RESOLVES TO NOTHING IS SKIPPED, not an error: the chord looks past it to
+the next one down and lands on the newest notification that HAS a window. This is what
+keeps the repo's own notifications out of the way without a list to maintain -- a capture
+script's notify-send has niri for a parent and ram-alert has systemd, neither ancestor
+owns a window, so those records can never resolve.
 
 THE FOCUS GOES THROUGH THE PLUGIN, not straight to niri, for the reason focus-app
 records at length: a window on a workspace that is not on screen sits on a lane parked
@@ -43,10 +45,17 @@ workspaces first. Its reply is what decides the fallback, never the exit status 
 `noctalia-shell ipc call` exits 0 with no shell running and exits 0 again on
 "Function not found.".
 
-Repeat presses walk older, and only for as long as the walk is plainly still one
-gesture: past --reset-ms (2 s) with no press, the next one is a fresh jump to the newest
-notification again. The walk clamps at both ends rather than wrapping, so leaning on the
-chord parks you on the oldest resolvable notification instead of cycling forever.
+THE RETURN IS A TOGGLE ON ONE JUMP, not a walk back through history. Scope is one
+notification at a time: one hop out, one hop home. The press returns you rather than
+jumping when all three of these hold -- you are still standing on the window it took you
+to, the origin window still exists, and NO NEWER NOTIFICATION has arrived since. That
+last condition is the one that matters: something new interrupting while you are away is
+exactly when you want the chord to take you there instead of home, so a fresh notification
+always outranks the return. Returning clears the pair, so the press after it jumps again.
+
+There is deliberately no time limit on the return. "Take me back" does not go stale --
+if nothing new has notified you, going home is still the only other thing the chord could
+mean, whether that is two seconds later or twenty minutes.
 """
 
 import argparse
@@ -63,11 +72,10 @@ NOTIFY_APP = "Notification Jump"
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("verb", nargs="?", default="jump", choices=["jump", "back", "state"],
-                    help="jump = older/newest, back = toward the newest, state = a passive probe")
+                    help="jump = go to the notification, or home again; back = home only; "
+                         "state = a passive probe")
     ap.add_argument("--sources", required=True, help="the recorder's state file")
-    ap.add_argument("--state", required=True, help="where the walk's position is kept")
-    ap.add_argument("--reset-ms", type=int, default=2000,
-                    help="quiet time after which the next press is a fresh jump (default 2000)")
+    ap.add_argument("--state", required=True, help="where the outstanding jump is kept")
     ap.add_argument("--ignore-app", action="append", default=[],
                     help="app name or desktop entry never to jump to; repeatable")
     ap.add_argument("--map", action="append", default=[], dest="maps", metavar="NAME=APP_ID",
@@ -197,16 +205,46 @@ def build_targets(records, wins, ignored, overrides):
     return targets, misses
 
 
-def step_index(args, count):
-    """Where this press lands. A press inside --reset-ms continues the last walk."""
-    if count == 0:
-        return 0
-    prev = load_json(args.state, {})
-    fresh = (time.time() * 1000 - (prev.get("ts") or 0)) > args.reset_ms
-    if fresh:
-        return 0
-    index = (prev.get("index") or 0) + (1 if args.verb == "jump" else -1)
-    return max(0, min(index, count - 1))
+def focused_id(wins):
+    for win in wins:
+        if win.get("is_focused"):
+            return win["id"]
+    return None
+
+
+def window_by_id(wins, wid):
+    for win in wins:
+        if win["id"] == wid:
+            return win
+    return None
+
+
+def outstanding(state, wins, target):
+    """The window to return to, or None if this press should jump instead.
+
+    Three conditions, and the third is the interesting one. You must still be standing on
+    the window the jump took you to (otherwise you have already moved on by hand), the
+    origin must still exist (a closed window is not somewhere to go), and the notification
+    that drove the jump must still be the newest one -- because a notification arriving
+    while you are away is precisely when the chord should take you TO it rather than home.
+    """
+    if not state:
+        return None
+    if state.get("target") != focused_id(wins):
+        return None
+    if target is not None and target["record"].get("ts") != state.get("recordTs"):
+        return None
+    return window_by_id(wins, state.get("origin"))
+
+
+def save_state(path, data):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass  # a forgotten jump still jumped; it just cannot bring you home
 
 
 def notify(message, summary="Notification jump"):
@@ -244,11 +282,17 @@ def main():
     wins = windows()
     targets, misses = build_targets(records, wins, ignored, overrides)
 
+    state = load_json(args.state, {})
+    target = targets[0] if targets else None
+    home = outstanding(state, wins, target)
+
     if args.verb == "state":
         json.dump({
             "records": len(records),
             "windows": len(wins),
-            "walk": load_json(args.state, {}),
+            "focused": focused_id(wins),
+            "jump": state,
+            "wouldReturnTo": home["id"] if home else None,
             "targets": [{
                 "app": t["record"].get("app") or t["record"].get("desktopEntry"),
                 "summary": t["record"].get("summary"),
@@ -262,7 +306,33 @@ def main():
         print()
         return 0
 
-    if not targets:
+    # `back` is the return half on its own: it never jumps, and it does not care whether a
+    # newer notification has arrived, because the caller asked for home by name. It does
+    # still require you to be standing where the jump left you -- returning from somewhere
+    # you walked to by hand would be a jump to an unrelated window, not a return.
+    if args.verb == "back":
+        home = outstanding(state, wins, None)
+        if home is None:
+            notify("No jump to come back from.")
+            return 1
+        if args.dry_run:
+            print(json.dumps({"action": "return", "windowId": home["id"],
+                              "appId": home.get("app_id"), "title": home.get("title")}))
+            return 0
+        focus(home)
+        save_state(args.state, {})
+        return 0
+
+    if home is not None:
+        if args.dry_run:
+            print(json.dumps({"action": "return", "windowId": home["id"],
+                              "appId": home.get("app_id"), "title": home.get("title")}))
+            return 0
+        focus(home)
+        save_state(args.state, {})
+        return 0
+
+    if target is None:
         # Say which of the two silences this is: nothing has notified, or everything
         # that did belongs to a window that is gone. They call for different reactions.
         if records:
@@ -271,24 +341,25 @@ def main():
             notify("Nothing has notified you this session.")
         return 1
 
-    index = step_index(args, len(targets))
-    target = targets[index]
     win = target["window"]
+    origin = focused_id(wins)
 
     if args.dry_run:
-        print(json.dumps({"index": index, "tier": target["tier"], "windowId": win["id"],
+        print(json.dumps({"action": "jump", "tier": target["tier"], "windowId": win["id"],
                           "appId": win.get("app_id"), "title": win.get("title"),
+                          "origin": origin,
                           "app": target["record"].get("app") or target["record"].get("desktopEntry")}))
         return 0
 
     focus(win)
-    try:
-        tmp = args.state + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump({"ts": int(time.time() * 1000), "index": index, "windowId": win["id"]}, f)
-        os.replace(tmp, args.state)
-    except OSError:
-        pass  # a walk that forgets its place still jumps; it just starts fresh next press
+    if origin is None or origin == win["id"]:
+        # Nothing focused, or the notification was from the window you were already on.
+        # Either way there is no round trip to remember, and storing one would leave the
+        # next press pointing at where it already is.
+        save_state(args.state, {})
+    else:
+        save_state(args.state, {"ts": int(time.time() * 1000), "origin": origin,
+                                "target": win["id"], "recordTs": target["record"].get("ts")})
     return 0
 
 

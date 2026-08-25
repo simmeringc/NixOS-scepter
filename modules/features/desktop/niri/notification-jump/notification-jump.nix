@@ -4,8 +4,10 @@
 # place to be seen. This is the other half of that: acting on one. A card says something
 # happened somewhere else, and until this the trip there was manual — read the card,
 # work out the app, remember which workspace it lives on, switch, then pick the right
-# window out of however many that app has open. Mod+Alt+Tab does the whole trip;
-# Mod+Alt+Shift+Tab walks back toward the newest.
+# window out of however many that app has open. Mod+Alt+Tab does the whole trip, and the
+# same chord brings you home: press it again and you are back on the window you left, so
+# answering a notification never costs you your place. Mod+Alt+Shift+Tab is that return
+# half on its own.
 #
 # TWO PARTS, AND THE SPLIT IS FORCED, not stylistic.
 #
