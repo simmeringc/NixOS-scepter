@@ -1,9 +1,10 @@
 # 2026-08-23_chrome-only.md: one browser, and which layer decides that
 
-_Snapshot: 2026-08-23. Status: **THE ONE-BROWSER DECISION WAS REVERSED THE SAME DAY. The
-rest of this file stands.** Firefox is still gone and everything recorded here about its
-removal is still accurate, but the argument in *Why one browser* no longer holds: Brave is
-being added alongside Chrome. See *Reversed, same day*. Subject: `browsers/chrome.nix`,
+_Snapshot: 2026-08-23. Status: **THE ONE-BROWSER DECISION WAS REVERSED THE SAME DAY, and on
+2026-08-25 Brave became the default. The rest of this file stands.** Firefox is still gone
+and everything recorded here about its removal is still accurate, but the argument in *Why
+one browser* no longer holds: Brave was added alongside Chrome. See *Reversed, same day* and
+*Brave took the default*. Subject: `browsers/chrome.nix`, `browsers/brave.nix`,
 `desktop/mime.nix`, `desktop/niri/config.kdl`._
 
 ## Reversed, same day
@@ -30,6 +31,35 @@ the argument that picked Chrome over Firefox does not distinguish the two.
 Chrome's memory behaviour, which is the reason Brave is being tried at all, is recorded in
 `2026-08-23_chrome-memory-management.md`. Its findings apply to Brave unchanged, for the
 same reason: same engine build.
+
+## Brave took the default
+
+2026-08-25. Brave holds the twelve web types at both layers and `Mod+Shift+Return`. The pin
+in `mime.nix` was rewritten and the live user file was set with `xdg-settings set
+default-web-browser brave-browser.desktop` plus `xdg-mime default` over the twelve, because
+the user file wins and the Nix half only decides where a fresh account lands — the trap this
+file records in *The three layers*.
+
+Two matchers travel with the browser rather than with the pin, and both were missed until
+this switch made them visible. `input/mac-keys.nix` scoped its Cmd+[ / Cmd+] job to app-id
+`google-chrome` alone, so in Brave the chord would have fallen through to niri as
+consume-or-expel. `base/earlyoom.nix` had no `brave` in its prefer regex, so the largest
+process on the machine would have been one earlyoom spared. Anything that matches a browser
+by name or app-id is this same class of thing, and the remaining ones are listed below.
+
+**Chrome stays installed**, and what holds it there is not an API. Brave is the same
+Chromium 151 build and implements WebHID, so the argument that chose Chrome over Firefox no
+longer distinguishes them. Three things still name Chrome:
+
+| What | Where | To move it |
+|---|---|---|
+| The Fastmail `--app` window | `comms/fastmail.nix`, `desktop/niri/config.kdl`, `notification-jump/` | app-id is `chrome-app.fastmail.com__-Default`; Brave's prefix is unmeasured, so open one Brave `--app` window and read `niri msg windows` before rewriting the three matchers |
+| The WebHID vendor pages | `input/web-configurators.nix` | same `--app` shape, same unmeasured app-id, one exec line |
+| The Claude Code browser extension | `~/.config/google-chrome` profile | the native-messaging host is already registered for Brave (`~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/`); the extension itself is a Web Store install into Brave, by hand, and is the one piece that cannot be done from Nix |
+
+Brave's profile carries exactly one extension, Bitwarden, force-installed by the policy in
+`brave.nix`. Chrome's carries nine. That gap, not the browser, is what a removal has to
+close.
 
 ## Why one browser
 
@@ -170,10 +200,12 @@ always needed. The measurement is kept in `sticky-windows.py` as provenance.
 
 - ~~**Not switched.**~~ Closed the same day: the system has been switched several times
   since, so the MIME pin is in place and the removed browser is out of the profile.
-- **Which browser answers a link, now that there are two.** Nothing pins Chrome over Brave
-  at layer one, and whichever browser last offered to be the default will have written
-  itself into `~/.config/mimeapps.list`. See *The three layers* above; deciding this is not
-  a `mime.nix` edit.
+- ~~**Which browser answers a link, now that there are two.**~~ Closed 2026-08-25: Brave, at
+  both layers. See *Brave took the default*.
+- **The Brave `--app` app-id is unmeasured**, which is what blocks moving the Fastmail and
+  configurator windows off Chrome. One window and one `niri msg windows` settles it.
+- **The browser extension has never run in Brave.** Native host registered, extension not
+  installed. Until it is, removing Chrome removes the browser tooling with it.
 - **The two policies above**, if the behaviours are wanted back.
 - **Chrome's own hardening is undeclared.** Firefox's module set five policies; Chrome's sets
   one. Whatever the equivalent list should be — search engine, safe browsing, sign-in,
