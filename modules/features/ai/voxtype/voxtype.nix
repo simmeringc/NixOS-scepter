@@ -38,9 +38,9 @@
 #      Ctrl does. All stop while a fullscreen
 #      window is focused (fullscreen-focus pauseUnits); Right Ctrl stays.
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
-#      RNNoise-denoised source. TDT's inferred punctuation is stripped by the
-#      strip-model-punctuation patch below, so punctuation is dictated ("period",
-#      "comma") via voxtype's spoken-punctuation processing. Model files are app-managed
+#      RNNoise-denoised source. NO PUNCTUATION from any source: the model's inferred
+#      punctuation is stripped by the strip-model-punctuation patch below, and voxtype's
+#      spoken-punctuation words are off in config.toml. Model files are app-managed
 #      cache, not in Nix: downloaded once into
 #      ~/.local/share/voxtype/models/ (sources and the CTC alternative in config.toml).
 #   3. Output: paste mode (config.toml): the transcription goes to the clipboard and one
@@ -113,12 +113,9 @@
         # Behavior patches (headers in each file):
         #  - ctc-words-mode: CTC transcriptions come out as space-joined subword tokens
         #    ("fe llow") in 0.7.2 (and 0.7.5, same parakeet-rs pin); pass Words mode.
-        #  - strip-model-punctuation: drop TDT's inferred punctuation before text
-        #    processing, so dictated spoken punctuation is the only punctuation source.
-        #  - drop-tab-punctuation: remove "tab" from that spoken-punctuation table. Every
-        #    other entry names a symbol; "tab" is an ordinary word (browser tab, tab bar,
-        #    the Tab key) and dictating it emitted a literal U+0009. The table is
-        #    hardcoded, so this is the only way to reach it.
+        #  - strip-model-punctuation: drop TDT's inferred punctuation. Paired with
+        #    spoken_punctuation = false in config.toml this leaves NO punctuation at all,
+        #    which is the point: it is typed by hand afterwards.
         #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
         #    starts (detected by the gap in the frame stream), so each press starts with
         #    a clean meter even on a quick re-press while the overlay is still visible.
@@ -140,7 +137,6 @@
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
-          ./voxtype-drop-tab-punctuation.patch
           ./voxtype-osd-fresh-waveform.patch
           ./voxtype-osd-monitor-placement.patch
         ];

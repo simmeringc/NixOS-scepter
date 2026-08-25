@@ -5,8 +5,8 @@
 # Engine: Parakeet TDT 0.6B v3 over ONNX Runtime on CPU, the accuracy pick (the CTC
 # variant emits no punctuation but its accuracy is a class below; a live test read as
 # "inaccurate"). TDT's own inferred punctuation is stripped by the
-# voxtype-strip-model-punctuation.patch in voxtype.nix, so the only punctuation is what
-# is dictated via spoken punctuation below ("period", "comma", ...). Models are
+# voxtype-strip-model-punctuation.patch in voxtype.nix, and spoken punctuation is off
+# below, so transcripts carry NO punctuation at all. Models are
 # app-managed cache in ~/.local/share/voxtype/models/:
 #   parakeet-tdt-0.6b-v3/  from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 #   parakeet-ctc-0.6b/     kept on disk (model_type = "ctc" to try it again)
@@ -73,14 +73,17 @@ width_px = 300
 height_px = 36
 
 [text]
-# Punctuation is dictated, not inferred: say "period", "comma", "open paren", "new line".
-# Pairs with the CTC model above, which emits none of its own.
+# OFF: no punctuation at all. Dictation is for speech, and punctuating it means stopping
+# to say "period" every sentence; typing the marks by hand afterwards is faster than
+# saying them. With voxtype-strip-model-punctuation.patch also on, nothing inserts a
+# punctuation mark from any source.
 #
-# "tab" is NOT one of the words: upstream mapped it to a literal U+0009, which made the
-# browser tab, the tab bar and the Tab key undictatable. Removed by
-# voxtype-drop-tab-punctuation.patch in voxtype.nix, since the table is hardcoded and
-# this switch is all-or-nothing.
-spoken_punctuation = true
+# The switch is all or nothing, and turning it on turns on the WHOLE hardcoded word list,
+# which is why it is off rather than trimmed. That list includes "tab" (a literal U+0009,
+# so the browser tab and the Tab key could not be dictated) alongside the ones that
+# genuinely name symbols; a patch dropping just that entry was written and then reverted
+# once the whole feature went off.
+spoken_punctuation = false
 
 [output]
 # "paste" so the whole transcription lands at once (clipboard + one paste keystroke)
