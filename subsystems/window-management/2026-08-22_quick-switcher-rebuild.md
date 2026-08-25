@@ -458,3 +458,74 @@ but nothing walks it again, as was the case between revisions 1 and 4.
 - The `Mod+Tab` change is code-only and NOT live: the plugin deploys in-store
   (`~/.config/noctalia/plugins/sc-niri-desktops/Main.qml` -> the store), so it needs a
   rebuild and a shell restart. Same for the cheatsheet file. Hands-on pass pending.
+
+## Revision 6: the two switchers swap chords, and the map stops travelling (2026-08-25)
+
+Revision 5 gave recency to niri and space to us but left them on the chords they happened
+to be on. Same day, on the first hands-on look, both halves of that were wrong.
+
+### Alt+Tab is ours, Mod+Tab is niri's
+
+Alt+Tab is the chord a person reaches for when they mean "show me my windows and let me
+pick one". That is the quick switcher's job, not the MRU switcher's, and putting the map
+there is what makes it feel like the switcher on every other desktop. So:
+
+- `config.kdl`'s `binds{}` now holds `Alt+Tab` / `Alt+Shift+Tab` -> `quickSwitch` /
+  `quickSwitchBack`.
+- A top-level `recent-windows { binds { Mod+Tab { next-window; } Mod+Shift+Tab {
+  previous-window; } } }` moves niri's switcher off its default Alt+Tab. Declaring that
+  block REPLACES the node's defaults rather than adding to them, which is how the move
+  works and also means those two lines are now the whole set.
+
+Two things fall out of that block that are worth knowing before touching it again:
+
+- **The cheatsheet reads it.** The parser opens a binds block on any line that *trims* to
+  `binds {`, so the nested block is parsed like the top-level one and both chords reach
+  the sheet from `config.kdl` with their `hotkey-overlay-title`s. A `// #"Focus & Move"`
+  header as the block's first line files them beside the quick switcher instead of in an
+  uncategorised bucket. `keybinds-below-niri.kdl` therefore documents only the scope row
+  (`S` / `A` / `W` / `O`), which is not a bind under any arrangement.
+- **The modifier is named in the plugin's code, once.** The grab surface commits on the
+  modifier release, and that release is the only way a chord's end is observable at all -
+  no niri bind reports it. It watched `Qt.Key_Super_L/R/Meta` and now watches
+  `Qt.Key_Alt`, with the ghost discriminator moving from `Qt.MetaModifier` to
+  `Qt.AltModifier` alongside it. **Moving this chord again means editing that surface**,
+  or the session never commits and hangs on until the 45s cap.
+
+Hyper is not a hazard here even though xremap's Caps->Hyper asserts LeftAlt: niri matches
+modifiers exactly, so Hyper+Tab is not Alt+Tab and still falls through to the app.
+
+### Look first, then move
+
+The switcher no longer moves anything while you browse. Three changes, one idea:
+
+- **The opening press selects nothing new.** It draws the map with the highlight on the
+  window you are already standing on. Both earlier designs hopped on that press - first to
+  the most recent window (revision 4), then to the spatial neighbour (revision 5) - and
+  both spent the press that OPENS the map on a move nobody had chosen yet. `dir` is
+  deliberately unused on the first press: forward and backward open identically, and
+  direction starts meaning something on the second press.
+- **Steps move the highlight only.** Revision 2's live focus-follow is gone. It was added
+  so stepping onto a hidden workspace's page switched there in real time, which sounded
+  right and read as the screen being dragged through every workspace between here and the
+  destination. The map exists precisely so you do not have to travel to look.
+- **Release is the one focus change.** `qsCommit` was already the commit path; it is now
+  the *only* dispatch in the session. Escape became free as a result - there is nothing to
+  rewind, so `qsCancel` just closes - and the 45s cap's commit is a no-op re-focus rather
+  than a real jump.
+
+The trade-off recorded in the original design (that a held session leaves you looking at
+the MRU-previous window rather than the origin) is gone with it: the window behind the map
+is now always the one you started on.
+
+### Verified
+
+- `niri validate` clean on `config.kdl` with both nodes; the swapped layout validated
+  standalone first, `hotkey-overlay-title` accepted on a `recent-windows` bind.
+- `keybinds-below-niri.kdl` parses with errors only on its two pre-existing non-bind lines.
+- Not live: `config.kdl` is an out-of-store symlink and hot-reloads, but the plugin is
+  in-store. **Between saving this and rebuilding, Alt+Tab opens the old plugin build,
+  whose grab still waits for a Super release that will never come** - the session hangs
+  until Escape, an unmodified keypress, or the 45s cap. Rebuild and restart the shell.
+- Hands-on still pending: the Alt release committing, the first press not moving, stepping
+  without travel, Escape, and the sheet showing both switchers after a cheatsheet refresh.

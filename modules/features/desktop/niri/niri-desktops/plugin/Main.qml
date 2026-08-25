@@ -3390,25 +3390,27 @@ Item {
     sendNotify(defaultDeskName + " " + target + (custom !== "" ? " (" + custom + ")" : ""), win);
   }
 
-  // ---------- quick switcher: flip and browse in page order ----------
+  // ---------- quick switcher: browse in page order, travel once ----------
   //
-  // Mod+Tab / Mod+Shift+Tab (config.kdl). Design and revisions:
-  // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. Semantics
-  // after the first hands-on pass (2026-08-22): every press shows the map - the
-  // macOS flash, deliberately - and the walk is PAGE ORDER, not recency: a
-  // workspace reads like a page (its lanes as rows, each lane's windows left to
-  // right), and finishing a page steps onto the next workspace. The session is
-  // SCOPED to the screen holding the keyboard: the main output walks its workspace
-  // strip, any other output walks its own windows, and every screen's map draws
-  // only its own content - no display names anywhere. The first press
-  // still dispatches its flip immediately (the spatially next window), so a tap
-  // is an instant deterministic hop; everything after moves the highlight only
-  // and commits on Super release, Return, or a card click. The map stays up for
-  // as long as Mod is held - it doubles as a windows overview without Mod+D.
+  // Alt+Tab / Alt+Shift+Tab (config.kdl). Design and revisions:
+  // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md. The walk is
+  // PAGE ORDER, not recency: a workspace reads like a page (its lanes as rows, each
+  // lane's windows left to right), and finishing a page steps onto the next
+  // workspace. Recency is the other switcher - niri's own recent-windows on
+  // Mod+Tab. The session is SCOPED to the screen holding the keyboard: the main
+  // output walks its workspace strip, any other output walks its own windows, and
+  // every screen's map draws only its own content - no display names anywhere.
+  //
+  // LOOK FIRST, THEN MOVE (2026-08-25). The opening press only draws the map, on the
+  // window you are already on. Presses after it move the highlight, and nothing else:
+  // focus does not follow, so the screen never travels while you are reading it. The
+  // one focus change happens at commit - Alt release, Return, or a card click - which
+  // is also what makes Escape free. The map stays up for as long as Alt is held; it
+  // doubles as a windows overview without Mod+D.
   //
   // The quickGrab surface at the bottom of this file is up for exactly the
-  // session's lifetime; it sees what niri binds cannot: the Super RELEASE
-  // (commit), Escape (cancel back to the anchor), Return (commit), arrows
+  // session's lifetime; it sees what niri binds cannot: the ALT RELEASE
+  // (commit), Escape (cancel), Return (commit), arrows
   // (step). Steps arrive here as repeated verb calls - niri processes its binds
   // before the grab sees anything, and bind repeat stays ON - so autorepeat
   // bursts at the keyboard's 50Hz are collapsed to a readable scroll by the
@@ -3419,8 +3421,8 @@ Item {
   //
   // MRU is tracked and gated during a session, so browsing never scrambles recency.
   // Nothing in this switcher walks it as of 2026-08-25: every hop is page order, and
-  // recency belongs to niri's own `recent-windows` Alt+Tab switcher, which keeps its
-  // own order in the compositor. The ledger stays because it is one array assignment
+  // recency belongs to niri's own `recent-windows` switcher on Mod+Tab, which keeps
+  // its own order in the compositor. The ledger stays because it is one array assignment
   // per focus change and it is the only recency record on this side; the gate below
   // (qsActive, pendingFocusWindowId) is what makes it trustworthy, and that is worth
   // keeping correct rather than rebuilding the next time something wants it.
@@ -3645,9 +3647,10 @@ Item {
     return ({ "walk": walk, "byOutput": byOutput, "scope": scope });
   }
 
-  // Verb entry: first call starts a session (instant hop, map up at once), later
-  // calls step it. Every hop, the first one included, is the page-order neighbour -
-  // forward the next window, backward the previous.
+  // Verb entry: the FIRST call only opens the map, on the window you are already
+  // standing on. Later calls move the selection in page order, forward or backward.
+  // Nothing is focused until the session commits (Alt release, Return, or a click),
+  // so the screen holds still for the whole browse - see qsStep.
   function quickSwitch(dir) {
     if (CompositorService.overviewActive || root.editOpen)
       return; // those surfaces own the keyboard; contending grabs help nobody
@@ -3671,9 +3674,9 @@ Item {
     const model = qsBuildModel();
     // The session opens even with one or zero windows in this display's walk: each
     // display carries its own (often small) set now, and a chord that silently does
-    // nothing reads as broken from that display's side. With nothing to hop to the
-    // press is MAP-ONLY — the map still says what this display holds, Mod release
-    // commits as a no-op, Escape cancels.
+    // nothing reads as broken from that display's side. With nothing to step to the
+    // map still says what this display holds, Alt release commits as a no-op re-focus,
+    // Escape cancels.
     if ((model.byOutput[model.scope] || []).length === 0)
       return; // not even a page to draw (no set on this output at all)
     qsWalk = model.walk;
@@ -3688,7 +3691,7 @@ Item {
     // deliberately never does. Chosen before the surface maps.
     const grabScreen = Quickshell.screens.find(s => s.name === model.scope) ?? null;
     qsGrabScreen = grabScreen !== null ? grabScreen : root.sessionScreen;
-    qsActive = true; // before the dispatch: gates updateMru
+    qsActive = true; // gates updateMru for the session
     var anchorPos = -1;
     for (var a = 0; a < model.walk.length; a++) {
       if (model.walk[a].id === qsAnchorId) {
@@ -3696,39 +3699,30 @@ Item {
         break;
       }
     }
-    const n = model.walk.length;
-    // EVERY hop is page order, the first one included (2026-08-25). The forward chord's
-    // first press used to be a recency flip - "take me back" after an app chord threw
-    // you across the strip - and that job now belongs to niri's own `recent-windows`
-    // MRU switcher on Alt+Tab, which is strictly better at it: it walks true recency,
-    // not one hop of it. Leaving the flip here would have spent this chord's first press
-    // on the same window Alt+Tab already reaches, and made the first step the one step
-    // that does not read like the map.
+    // The opening press SELECTS NOTHING NEW: it lands on the window you are already
+    // standing on and draws the map around it (2026-08-25). It used to hop on the
+    // first press - first to the most recent window, then to the spatial neighbour -
+    // and both spent the press that opens the map on a move you had not chosen yet,
+    // which is the wrong order: look first, then move. Recency lives on Mod+Tab now
+    // (niri's own recent-windows switcher), so this chord has no reason to guess.
     //
-    // So both directions are now the spatial neighbour, and the walk is one unbroken
-    // sequence: forward steps to the next window in page order, backward to the
-    // previous, from the first press to the last.
-    if (n > 0) {
-      qsIndex = anchorPos === -1 ? (dir < 0 ? n - 1 : 0) : (anchorPos + (dir < 0 ? n - 1 : 1)) % n;
-      focusWindowAnywhere(qsWalk[qsIndex].id);
-    } else {
-      qsIndex = 0; // map-only session: nothing to hop to, nothing dispatched
-    }
-    qsMapVisible = true; // every press shows the map - the macOS flash, wanted
+    // anchorPos == -1 means the focused window is not in this walk at all (focus on a
+    // layer surface, or on another output): index 0 is then the only honest start.
+    // dir is deliberately unused here - forward and backward open identically, and the
+    // direction only starts meaning something on the second press.
+    qsIndex = anchorPos === -1 ? 0 : anchorPos;
+    qsMapVisible = true;
     qsCapTimer.restart();
   }
 
+  // Selection only. Focus does NOT follow a step any more (2026-08-25): stepping used
+  // to dispatch focus on every applied step, which meant browsing dragged the screen
+  // through every workspace on the way - the map is there so you do not have to travel
+  // to look. The whole session is now one move, made once at commit.
   function qsStep(dir) {
     if (qsWalk.length === 0)
       return;
     qsIndex = (qsIndex + (dir < 0 ? qsWalk.length - 1 : 1)) % qsWalk.length;
-    // Focus follows every step in real time, not just the first hop - stepping
-    // onto a hidden workspace's page switches there live (focusWindowAnywhere
-    // queues through the switching fence). The burst throttle above keeps the
-    // dispatch rate readable under autorepeat.
-    const cur = qsWalk[qsIndex];
-    if (cur !== undefined)
-      focusWindowAnywhere(cur.id);
   }
 
   // Arrow/Tab keys arriving at the grab: same step, with Qt's own isAutoRepeat
@@ -3750,26 +3744,30 @@ Item {
     }
   }
 
+  // The session's ONE focus change: the selection is where you have been looking, and
+  // this is the moment you travel to it. Committing onto the window you started on is
+  // a no-op re-focus, which is what an opened-and-released chord should do.
   function qsCommit() {
     if (!qsActive)
       return;
     const target = qsWalk[qsIndex];
     qsClose();
     if (target !== undefined) {
-      // Record the destination even when it is already focused (the first hop
-      // landed while MRU was gated, so no focus-change event will do it for us).
+      // Record the destination even when it is already focused: MRU was gated for the
+      // whole session, so no focus-change event will do it for us.
       mruIds = [target.id].concat(mruIds.filter(i => i !== target.id)).slice(0, 50);
       focusWindowAnywhere(target.id);
     }
   }
 
+  // Escape. Nothing to rewind since 2026-08-25 - focus never moved during the session,
+  // so cancelling is just closing the map. Kept as its own verb because that is what
+  // Escape means, and because quickCancel over IPC is how a keyboard-less session
+  // (scripted verification) is ended.
   function qsCancel() {
     if (!qsActive)
       return;
-    const anchor = qsAnchorId;
     qsClose();
-    if (anchor !== -1)
-      focusWindowAnywhere(anchor);
   }
 
   function qsClose() {
@@ -3778,11 +3776,11 @@ Item {
     qsCapTimer.stop();
   }
 
-  // The absolute backstop only. While Mod is held the map deliberately stays up
+  // The absolute backstop only. While Alt is held the map deliberately stays up
   // with NO idle timeout - it doubles as a windows overview - and the grab sees
   // the release whenever it arrives. This fires for a wedged grab or a ghost
   // session nobody touched, committing wherever the selection sits (a no-op
-  // re-focus for the ghost).
+  // re-focus for the ghost, which now never moved the focus at all).
   Timer {
     id: qsCapTimer
     interval: root.qsSessionCap
@@ -4026,9 +4024,9 @@ Item {
       root.startCurrentDesktopRename();
     }
 
-    // Mod+Tab / Mod+Shift+Tab: the quick switcher. The first call flips (or opens
-    // the map when there is no recency to flip on); calls while a session is
-    // alive step it. Semantics live in the quick-switcher section.
+    // Alt+Tab / Alt+Shift+Tab: the quick switcher. The first call opens the map on
+    // the current window; calls while a session is alive move the selection.
+    // Semantics live in the quick-switcher section.
     function quickSwitch(): void {
       root.quickSwitch(1);
     }
@@ -4039,7 +4037,7 @@ Item {
 
     // Dismiss a session from outside the grab: scripted verification, and an
     // emergency escape hatch should a session ever wedge. Same semantics as
-    // Escape - back to the anchor.
+    // Escape - close without committing, leaving focus where it already was.
     function quickCancel(): void {
       root.qsCancel();
     }
@@ -8014,12 +8012,16 @@ Item {
   // session's lifetime (the overviewKeys pattern above, same constant-Exclusive
   // commit-ordering caution). niri consumes the chord itself before any surface
   // sees it; what this surface exists to catch is everything a bind cannot: the
-  // Super RELEASE (commit), Escape (cancel back to the anchor), Return (commit),
-  // arrows (step). Tab/Backtab are handled defensively but normally never arrive
-  // (the compositor bind wins). A real key WITHOUT the Meta modifier is the
-  // ghost discriminator: the release beat the grab and someone is typing at
-  // their new window - close instantly so as little as possible is eaten. With
-  // Meta held it is chord mechanics, and the session stays as long as Mod does.
+  // ALT RELEASE (commit, and the session's only focus change), Escape (cancel),
+  // Return (commit), arrows (step). Tab/Backtab are handled defensively but
+  // normally never arrive (the compositor bind wins).
+  //
+  // ALT, not Super, since the chord moved to Alt+Tab on 2026-08-25 - this is the
+  // one place the modifier is named in code, and naming the wrong one costs the
+  // release, which is the commit. A real key WITHOUT the Alt modifier is the ghost
+  // discriminator: the release beat the grab and someone is typing at their new
+  // window - close instantly so as little as possible is eaten. With Alt held it is
+  // chord mechanics, and the session stays as long as Alt does.
   PanelWindow {
     id: quickGrab
 
@@ -8050,7 +8052,10 @@ Item {
         event.accepted = true;
         if (event.isAutoRepeat)
           return;
-        if (event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R || event.key === Qt.Key_Meta)
+        // Qt folds both Alts onto Key_Alt; xremap's Hyper asserts LeftAlt too, but a
+        // Hyper chord never opens this session in the first place (niri matches
+        // modifiers exactly, so Hyper+Tab is not Alt+Tab).
+        if (event.key === Qt.Key_Alt)
           root.qsCommit();
       }
       Keys.onPressed: event => {
@@ -8087,9 +8092,9 @@ Item {
           // Modifiers are chord mechanics, not typing.
           return;
         default:
-          if (event.modifiers & Qt.MetaModifier)
-            return; // Mod held: a stray key mid-session, ignore
-          root.qsClose(); // no Mod on a real key = ghost session, someone is typing
+          if (event.modifiers & Qt.AltModifier)
+            return; // Alt held: a stray key mid-session, ignore
+          root.qsClose(); // no Alt on a real key = ghost session, someone is typing
         }
       }
     }

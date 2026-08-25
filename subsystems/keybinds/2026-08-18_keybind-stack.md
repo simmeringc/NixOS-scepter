@@ -20,8 +20,26 @@ the map of the whole input stack, which no single module header holds._
 |---|---|---|---|
 | 1 | Physical boards | NuPhy Air75 V3, compx Teevo Terra Pro | — |
 | 2 | xremap | The ONLY grabber (EVIOCGRAB on every keyboard). modmap first, whole keys: Caps→Hyper, RightCtrl→F13. Then keymap, chords: Super-c→Ctrl_L-c and friends, app-aware over niri IPC | `input/mac-keys.nix` |
-| 3 | niri `binds{}` | compositor chords. **A bound key is CONSUMED — never forwarded to any client**, which makes this the only layer that can hide a chord from every app at once | `desktop/niri/config.kdl` |
+| 3 | niri binds, in **two** config nodes | compositor chords. **A bound key is CONSUMED — never forwarded to any client**, which makes this the only layer that can hide a chord from every app at once | `desktop/niri/config.kdl` |
 | 4 | Focused app | whatever falls through | — |
+
+**Layer 3 is not only `binds{}`** (learned 2026-08-25, the hard way). niri 26.04 ships a
+most-recently-used window switcher of its own in a top-level `recent-windows` node that
+carries a **second `binds` block**, with its own actions (`next-window` /
+`previous-window`) and its own defaults — Alt+Tab and Alt+Shift+Tab until this repo moved
+them to Mod+Tab. Consequences, each of which cost real time before it was understood:
+
+- **Editing `binds{}` cannot unbind those chords.** Alt+Tab was deleted from `binds{}` on
+  2026-08-22 and kept working for three days, because it had never been there.
+- **The cheatsheet parses binds blocks, so it silently listed neither.** It does now, and
+  by accident of implementation rather than design: the parser opens a block on any line
+  that *trims* to `binds {`, so the nested one is read too.
+- **Reading the niri binary for the feature name finds nothing.** Its UI strings are split
+  for mnemonic highlighting (`S` + `cope:`, `A` + `ll`, `W` + `orkspace`), and there is no
+  "switcher" literal anywhere. `niri validate` against candidate node names is the
+  reliable way to discover config surface; guessing at strings is not.
+- The general rule this leaves behind: **before concluding a chord is unbound, check that
+  the compositor has only one place to bind it.** A niri release can add another.
 
 Beside the stack, not in it: two READ-ONLY evdev taps that consume nothing. Voxtype's
 own listener holds F13; `ptt-watcher.py` reads xremap's *virtual* device (the physical
@@ -191,11 +209,14 @@ this stack is not: push-to-talk is a hold, the mac layer is rewritten by xremap 
 niri sees the chord, and the fullscreen exits live in a config swapped in at runtime.
 Two of them arrived by accident — the Alt+Grave and Alt+Shift+Grave swallows *are* binds,
 so their `hotkey-overlay-title` puts those triggers in the sheet for free — and the rest
-were simply missing.
+were simply missing. A third kind turned up on 2026-08-25: keys that are only keys while
+a surface is already open (the recent-windows scope row, `S` / `A` / `W` / `O`), which
+could not be bound globally without eating four letters.
 
 `desktop/niri/keybinds-below-niri.kdl` now documents them: an ordinary `binds{}` block
 that niri never loads, holding Right Ctrl, the middle-mouse hold, the Escape that stops
-the latch, all thirteen mac-layer chords, Caps→Hyper, and the two fullscreen exits. The
+the latch, all thirteen mac-layer chords, Caps→Hyper, the two fullscreen exits, and the
+recent-windows scope row. The
 plugin finds it without an include and without a line in `config.kdl`: after parsing
 `config.kdl` it also tries `keybindings.common.kdl` beside it and skips it silently when
 absent, so `noctalia-keybind-cheatsheet.nix` symlinks the repo file to that name. niri
@@ -250,6 +271,13 @@ the parse cache above, one layer up.
 - Right Ctrl inside a Steam game: unverified since the switch.
 
 ## Appendix (2026-08-19): the switcher went hold-to-cycle
+
+**Superseded — kept as the record of a design that is gone.** The launcher-backed
+hold-to-cycle switcher described here was retired on 2026-08-22, and window switching now
+splits in two: `Mod+Tab` is niri's own recent-windows (recency), `Alt+Tab` is the plugin's
+quick switcher (the workspace strip as pages). Read
+`subsystems/window-management/2026-08-22_quick-switcher-rebuild.md` for what is true.
+Nothing below describes current behaviour.
 
 Alt+Tab is the GLOBAL window menu now (`>win`, the plugin's park-aware provider —
 choosing a hidden window switches to its workspace first), Hyper+Tab the same menu scoped

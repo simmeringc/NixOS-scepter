@@ -183,6 +183,38 @@ hotkey-overlay {
     skip-at-startup
 }
 
+// niri's OWN most-recently-used window switcher, moved off its default Alt+Tab so the
+// quick switcher (binds below) can have that chord. Two switchers, one each way of
+// remembering where a window is:
+//
+//   Mod+Tab  RECENCY - this one. niri draws it in the compositor: live thumbnails, no
+//            client, no layer surface, and its order is true MRU, so a tap lands on
+//            the window you were just in no matter where it lives. Its header row
+//            picks the scope (S cycles, A/W/O jump to All / Workspace / Output).
+//   Alt+Tab  SPACE - the quick switcher, in binds below: the workspace strip drawn as
+//            pages, walked in page order.
+//
+// Declaring `binds` here REPLACES this node's defaults rather than adding to them,
+// which is exactly how the chord gets moved - but it also means these two lines are
+// now the whole set, so a new one has to be written here to exist. `recent-windows
+// { off; }` turns the switcher off entirely; `previews` and `highlight` are its other
+// children. The titles are what niri's own hotkey overlay shows; the Noctalia
+// cheatsheet cannot see this node at all (it parses binds{} blocks), so these two
+// chords are also written into keybinds-below-niri.kdl.
+recent-windows {
+    binds {
+        // #"Focus & Move"
+        // A section header, and it earns its keep: the cheatsheet parser opens a binds
+        // block on any line that TRIMS to `binds {`, so it reads this node's block too
+        // and these two chords reach the sheet on their own - filed beside the quick
+        // switcher rather than in whatever bucket an uncategorised bind lands in.
+        // What the sheet still cannot see is the scope row (S / A / W / O), which is
+        // not a bind at all; that lives in keybinds-below-niri.kdl.
+        Mod+Tab hotkey-overlay-title="Recent Windows (niri): most recently used" { next-window; }
+        Mod+Shift+Tab hotkey-overlay-title="Recent Windows (niri): backwards" { previous-window; }
+    }
+}
+
 // The session shell (Noctalia), wallpaper (swaybg), and polkit agent are systemd user
 // services started from niri-session.nix, NOT spawned here (see header); this file
 // spawns nothing at startup and declares no lanes. (No mail-lane preset
@@ -462,40 +494,34 @@ binds {
 
     // The switchers: the same job as the arrows above (reach a different window), by
     // recency, name, or picture instead of by direction, which is why they sit here
-    // rather than with the launchers. Quick switching lives on Mod+Tab just below,
-    // search on the static menus, same-app cycling on Mod+Grave, the overview on
+    // rather than with the launchers. Recency is Mod+Tab (niri's own recent-windows
+    // node, above binds), space is Alt+Tab just below, search is the static menus,
+    // same-app cycling is Mod+Grave, the overview is Mod+D.
+    //
+    // The QUICK SWITCHER (Alt+Tab / Alt+Shift+Tab): the workspace strip drawn as
+    // PAGES and walked in page order - a workspace reads like a page (lanes as rows,
+    // windows left to right) and finishing a page steps onto the next workspace.
+    // It took the traditional chord on 2026-08-25 because this is the switcher you
+    // reach for to go somewhere, and Mod+Tab took the recency job it used to fake.
+    //
+    // LOOK FIRST, THEN MOVE. The opening press only draws the map, highlighting the
+    // window you are already on - it does not move you and does not pre-select the
+    // next window. Each further press moves the highlight one window (Shift for
+    // backwards), and the screen stays where it is while you read. RELEASING ALT is
+    // what travels: one focus change, to whatever is highlighted. Escape cancels for
+    // free, since nothing moved. Return commits, arrows step, clicking a card commits
+    // it, and the map stays up as long as Alt is held - a windows overview without
     // Mod+D.
     //
-    // The QUICK SWITCHER (Mod+Tab / Mod+Shift+Tab): every press shows the map -
-    // the macOS flash, deliberate - and the walk is PAGE ORDER, from the first
-    // press to the last: a workspace reads like a page (lanes as rows, windows
-    // left to right) and finishing a page steps onto the next workspace. Forward
-    // is the next window in that sequence, backward the previous, and holding the
-    // chord scrolls the sequence. This is the SPATIAL half of window switching;
-    // Alt+Tab below is the recency half, which is why the first press stopped
-    // being a recency flip on 2026-08-25.
-    // The map stays up for as long as Mod is held - a windows overview
-    // without Mod+D. Super release commits, Escape cancels back to the anchor,
-    // Return commits, arrows step, clicking a card commits it. Steps arrive as
-    // repeated bind fires (repeat stays deliberately ON; the plugin collapses
-    // the 50Hz autorepeat to a readable scroll), and the Super RELEASE - which
-    // no niri bind can observe - lands on the plugin's invisible 1x1
-    // exclusive-grab surface. Design, revisions, and tunables:
+    // Steps arrive as repeated bind fires (repeat stays deliberately ON; the plugin
+    // collapses the 50Hz autorepeat to a readable scroll), and the ALT RELEASE - which
+    // no niri bind can observe - lands on the plugin's invisible 1x1 exclusive-grab
+    // surface, which is the one place the modifier is named in code. Changing this
+    // chord's modifier means changing it there too. Design, revisions, and tunables:
     // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
     //
-    // ALT+TAB IS NOT UNBOUND, and never was a bind. niri 26.04 ships its own
-    // most-recently-used switcher on Alt+Tab / Alt+Shift+Tab, drawn by the
-    // compositor (live thumbnails, no client, no layer surface) and configured by
-    // the top-level `recent-windows` node - which has a `binds` block of its own.
-    // Dropping the old Alt+Tab lines from THIS block on 2026-08-22 therefore
-    // changed nothing about that chord, and the cheatsheet could not list it
-    // either, since the sheet parses binds{} blocks. It is documented in
-    // keybinds-below-niri.kdl instead. No `recent-windows` block is declared here
-    // on purpose: writing one replaces its defaults wholesale, and the defaults
-    // are what is wanted. `recent-windows { off; }` is the off switch.
-    //
-    // Hyper+Tab, the third old hold-to-cycle chord, IS unbound and falls through
-    // to the focused app. The launcher wheel all three drove walked stable
+    // Hyper+Tab, the third retired hold-to-cycle chord, stays unbound and falls
+    // through to the focused app. The launcher wheel all three drove walked stable
     // window-id order - neither recency nor the workspace strip - flashed the menu
     // on a quick tap, and duplicated the static menus as a searchable list. The
     // Mod+Shift+Grave lesson below is the remedy if a fall-through ever
@@ -503,8 +529,8 @@ binds {
     //
     // Alt+Grave / Alt+Shift+Grave belong to dictation (see the voxtype swallows
     // above); Alt+Apostrophe stays deliberately unbound beside them.
-    Mod+Tab hotkey-overlay-title="Quick Switcher" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitch"; }
-    Mod+Shift+Tab hotkey-overlay-title="Quick Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitchBack"; }
+    Alt+Tab hotkey-overlay-title="Quick Switcher" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitch"; }
+    Alt+Shift+Tab hotkey-overlay-title="Quick Switcher Backwards" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "quickSwitchBack"; }
     // The window lists (`>win` / `>dwin`) as STATIC browsable menus (2026-08-19): open and stay open, no
     // release-commit - arrow through (the launcher's nav keys also accept their
     // Alt-held variants, noctalia-keybinds.nix), Enter to focus, Escape to back out,
