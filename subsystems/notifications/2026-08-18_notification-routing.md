@@ -213,6 +213,22 @@ own title, under the app name `Windows`: the lane binds from
 plugin's `Main.qml`. Neither carries a replace id — two sends are two destinations, and
 stacking them is honest.
 
+## Acting on one: `Mod+Alt+Tab` goes to the sender
+
+Everything above is about a notification being SEEN. The chord is about it being answered:
+it takes you to the window that sent the most recent one, across lanes, workspaces and
+displays, and Shift walks back toward the newest. It inherits this document's contract
+rather than widening it — it sends nothing, changes no lifetime, and its own two notices
+("nothing has notified you this session", "nothing that notified you has a window open")
+are ordinary short-timeout cards in the funnel.
+
+The one thing worth knowing here rather than there: it does NOT read the funnel. Which
+window sent a notification is knowable only from the D-Bus sender, and Quickshell's
+`Notification` type exposes `hints` but never the sender, so the shell cannot see it at
+any price — the chord is fed by a separate bus monitor. That is also why it can tell two
+Ghostty windows apart when the notification names only the app.
+`2026-08-25_notification-jump.md` has the mechanism, the wire evidence, and the ladder.
+
 ## Open
 
 - ~~Expiry honoring~~ **RESOLVED 2026-08-18, and the doubt was right**: Noctalia's

@@ -513,6 +513,26 @@ binds {
     Mod+Grave repeat=false hotkey-overlay-title="Cycle App Windows (this workspace)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameApp"; }
     Mod+Shift+Grave repeat=false hotkey-overlay-title="Cycle App Windows Backwards (this workspace)" { spawn "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "cycleSameAppBack"; }
 
+    // The NOTIFICATION JUMP: take me to the window that just notified me, wherever it
+    // lives - another lane, another workspace, another display. The third way to reach a
+    // window, beside the quick switcher's map and the menus' search, and the only one
+    // that needs no idea where you are going: the notification IS the address.
+    //
+    // Precise rather than approximate, which is the whole point. A notification names an
+    // app and not a window, and this desktop runs seven Ghostty windows at once, so an
+    // app-id match lands on whichever one you used last - the one you were already
+    // looking at. The chord resolves the SENDER'S PROCESS instead, recorded off the bus
+    // as each notification is sent (desktop/niri/notification-jump/), and each Ghostty
+    // window is its own process here, so it lands on the session that actually called.
+    //
+    // Repeat presses walk older, Shift walks back toward the newest, and both clamp
+    // rather than wrap. Two seconds of quiet ends the walk, so the next press is a fresh
+    // jump to the newest notification. A notification whose sender owns no window is
+    // skipped, not an error, which is what keeps this repo's own notify-send calls out
+    // of the walk without a list to maintain.
+    Mod+Alt+Tab repeat=false hotkey-overlay-title="Jump to Notification" { spawn "notify-jump"; }
+    Mod+Alt+Shift+Tab repeat=false hotkey-overlay-title="Jump to Notification, back toward newest" { spawn "notify-jump" "back"; }
+
     // #"Lanes"
 
     // Lanes (niri stacks lanes vertically). Mod+N focuses a lane;
