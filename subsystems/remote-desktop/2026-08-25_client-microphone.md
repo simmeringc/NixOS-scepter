@@ -56,9 +56,11 @@ On the Mac, once: `brew install ffmpeg`, copy `2026-08-25_mac-mic-send.sh` over,
 macOS raises a microphone permission prompt against the terminal on first launch; grant it.
 
 On the host, nothing. The receiver is declarative and already listening. Pick
-**Remote Mic (Moonlight client)** in whatever application wants it, or make it the default
-for a session with `wpctl set-default $(wpctl status | grep remote_mic | ...)`, and put it
-back afterward.
+**Remote Mic (Moonlight client)** in whatever application wants it. To hand it to something
+that offers no device choice, read its node id out of `wpctl status` and make it the default
+for the session with `wpctl set-default <id>`, then put the default back to `rnnoise_source`
+afterward - WirePlumber writes that choice to `default-nodes` and it outranks the priorities
+in D4 until it is changed back.
 
 Verifying it works, in the order that isolates the fault fastest:
 
