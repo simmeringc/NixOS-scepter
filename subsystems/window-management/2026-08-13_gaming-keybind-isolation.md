@@ -380,3 +380,34 @@ pattern silently disables the daemon:
 niri msg --json windows | jq '.[] | {app_id, title, pid}'
 journalctl --user -u game-focus -f
 ```
+
+## Amendment (2026-08-25): the seal has to know niri binds in two places
+
+`strip_binds_block` removed the wrong block, and the bug arrived from outside this
+subsystem entirely. niri 26.04 ships a most-recently-used window switcher in a top-level
+`recent-windows` node that carries a **second `binds` block** of its own; the day
+`config.kdl` started declaring that node, the stripper's `\s*binds\s*\{` anchor matched the
+nested, indented one.
+
+The failure is quiet and the wrong way round. It did not open the seal - the top-level
+block was still removed, because the loop resets and strips *every* match - but it left
+`recent-windows { }` behind, and an empty node is not "no switcher": it is **the node's
+defaults**, which put the switcher back on its stock Alt+Tab. So sealing into a game
+silently added a compositor window switcher on the one chord a game is most likely to
+have its own meaning for.
+
+Fix: anchor the match at column zero (`binds\s*\{`, no leading `\s*`). Only the real
+top-level block is unindented, and a niri release adding a third node with its own binds
+cannot break it either. The docstring already said "top-level"; the regex did not.
+
+What the seal now contains, deliberately: `recent-windows`' `Mod+Tab` survives into the
+generated config, because it is a different node and nothing swaps it. That is a third way
+out and a well-behaved one - like the overview, it never touches the window - so it stays.
+`recent-windows { off; }` in `config.kdl` is the knob if it should ever be unreachable
+mid-game.
+
+The general lesson for this daemon: **it edits a config whose schema is not ours.** Every
+assumption it makes about `config.kdl`'s shape is a standing bet on niri's grammar not
+growing, and this one lost within a day of the grammar growing. The other such assumption
+still in place is that the exits it substitutes are spelled the way the current niri
+expects.

@@ -245,6 +245,14 @@ def strip_binds_block(config: str) -> str | None:
     Brace counting ignores anything after `//`, because this config comments out example
     snippets that contain braces and a naive count trips over them. Returns None if no binds
     block is found, which means the file is not what we think it is and must be left alone.
+
+    TOP-LEVEL means column zero, and the anchor below is why. niri has more than one node
+    that owns a `binds` block: `recent-windows` (its own most-recently-used switcher) holds
+    an indented one, and an anchor that tolerated leading whitespace ate that instead -
+    leaving `recent-windows { }`, which is not "no switcher" but "the node's DEFAULTS", so
+    the switcher reappeared on its default Alt+Tab inside a sealed game. A future niri
+    release can add a third such node; column zero is what keeps this honest for all of
+    them, since only the real one is unindented.
     """
     kept: list[str] = []
     depth: int | None = None
@@ -252,7 +260,7 @@ def strip_binds_block(config: str) -> str | None:
     for line in config.splitlines(keepends=True):
         code = line.split("//", 1)[0]
         if depth is None:
-            if re.match(r"\s*binds\s*\{", code):
+            if re.match(r"binds\s*\{", code):
                 found = True
                 depth = code.count("{") - code.count("}")
                 if depth <= 0:

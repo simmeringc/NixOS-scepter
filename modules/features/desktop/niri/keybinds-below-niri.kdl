@@ -107,12 +107,21 @@ binds {
     // #"Fullscreen (only these, volume, and capture)"
 
     // While a fullscreen window is focused, fullscreen-focus swaps niri onto a cut-down
-    // config and every other bind in this sheet stops firing
-    // (desktop/niri/fullscreen-focus/). The first two are the way out, and there are two
-    // of them because niri can consider a window fullscreen while the app's own UI does
-    // not. Everything here carries allow-inhibiting=false in that config, so an app that
-    // grabs shortcuts still cannot take any of it. The volume keys survive too, unchanged
-    // from the workspace set.
+    // config: it removes the top-level binds{} block and substitutes its own, so every
+    // bind from THAT block stops firing (desktop/niri/fullscreen-focus/). The first two
+    // are the way out, and there are two of them because niri can consider a window
+    // fullscreen while the app's own UI does not. Everything here carries
+    // allow-inhibiting=false in that config, so an app that grabs shortcuts still cannot
+    // take any of it. The volume keys survive too, unchanged from the workspace set.
+    //
+    // Mod+Tab survives for a different reason: the recent-windows switcher is a separate
+    // config node, not part of the binds block that gets swapped, so it stays live inside
+    // a sealed app. That makes it a third way out, and an intentional one - it never
+    // touches the window, like the overview. `recent-windows { off; }` in config.kdl is
+    // the knob if it should not be reachable in a game. (Getting this wrong is what the
+    // column-zero anchor in fullscreen-focus.py guards: an anchor that tolerated
+    // indentation stripped THIS node's binds instead, which is not "no switcher" but
+    // "niri's defaults", and put the switcher back on Alt+Tab mid-game.)
     //
     // Hyper+D, not the workspace's plain Mod+D: sealed in, a bind one modifier away from a
     // movement key throws you out of the game when it fires by accident. Mod+D is
