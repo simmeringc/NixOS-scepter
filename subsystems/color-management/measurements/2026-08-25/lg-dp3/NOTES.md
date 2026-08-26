@@ -209,3 +209,69 @@ paying for it on each row's diagonal so every row sum is held to the LSB. Predic
 | File | Contents |
 |---|---|
 | `50-crosstalk.txt` | Crosstalk set, clamp OFF, driven at codes 35/65. |
+
+## Third part of the session: the crosstalk-corrected matrix, measured
+
+After the relogin that made results doc §25 live. Running niri
+**`7vyaa1k8bqpf4zg0r3z5blc532pxyv0w`**, confirmed by finding the corrected `GAMUT` words in
+the running binary and by `applying mode Clamp, response Measured` in the new boot's
+journal. Same meter, same `.ccss`, same Custom mode, brightness 32, warm layer released,
+night light off.
+
+Warm-up (`60-warmup.txt`) settled in **4.6 min at −0.06 % from cold** — the monitor stayed
+powered through the relogin, so only the GPU side restarted and the backlight never cooled.
+Unlike the first warm-up of the evening the readings varied step to step (−0.027, +0.001,
+−0.031 %), which is one more sign the earlier byte-identical run was a stable panel and not
+a stuck meter.
+
+### It did what §25 predicted
+
+Black-subtracted, the basis the predictions were stated on:
+
+| | §24 matrix | d_xy | §25 matrix | d_xy | predicted |
+|---|---|---|---|---|---|
+| R | 0.6404, 0.3303 | 0.0005 | 0.6403, 0.3302 | **0.0004** | 0.0010 |
+| G | 0.3007, 0.6060 | 0.0061 | 0.3006, 0.6026 | **0.0026** | 0.0031 |
+| B | 0.1499, 0.0601 | 0.0002 | 0.1498, 0.0601 | **0.0002** | 0.0002 |
+| W | 0.3113, 0.3277 | 0.0020 | 0.3111, 0.3275 | **0.0022** | unchanged |
+
+- **Green 0.0061 → 0.0026, a little better than the predicted 0.0031.**
+- **White moved 0.0002 between the two matrices**, which is the meter's own resolution. The
+  row sums were forced to the shipped integers, so this was a guarantee rather than a
+  prediction, and it held.
+- **Red did not pay the predicted 0.0010** — it came out 0.0004, marginally better than
+  before. The prediction was pessimistic there.
+
+Unsubtracted, from `analyze.py`, which is where the secondaries live:
+
+| | §24 matrix | §25 matrix |
+|---|---|---|
+| red | 0.0020 | 0.0022 |
+| green | 0.0048 | **0.0014** |
+| blue | 0.0008 | 0.0008 |
+| cyan | 0.0024 | 0.0024 |
+| magenta | 0.0034 | 0.0033 |
+| **yellow** | 0.0032 | **0.0015** |
+| ColorChecker mean ΔE00 | 1.01 | **0.98** |
+| ColorChecker max ΔE00 | 1.42 (CC14 green) | **1.33** (CC10 purple) |
+| shadow worst Δu'v' | 0.0033 | 0.0036 |
+| contrast | 930:1 | 917:1 |
+
+**Yellow was the open question in §25.4 and it resolved the optimistic way**, 0.0032 →
+0.0015. Yellow holds green at full and therefore takes the green-column boost in full, and
+its own crosstalk was never measured; the two bounding assumptions were "improves to
+~0.0002" and "stays about where it is". It improved. Cyan is unchanged, which is inside the
+noise at that size either way.
+
+**The ColorChecker maximum moved off green.** The worst patch was CC14 green; it is now
+CC10 purple. Green is no longer the largest error anywhere in the set.
+
+The shadow ramp and contrast did not move, which is the row-sum guarantee showing up a
+second way: the correction moves light between each row's diagonal and its green entry
+without changing the row's total, and a gray ramp only sees the total.
+
+| File | Contents |
+|---|---|
+| `60-warmup.txt` | White held after the relogin, settled in 4.6 min. |
+| `70-srgb-patches.txt` | 43 readings, clamp ON, **crosstalk-corrected matrix**. |
+| `71-shadow-measured.txt` | Shadow set, same. |

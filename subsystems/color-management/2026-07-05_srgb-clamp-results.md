@@ -1,6 +1,15 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: SWITCHED, AWAITING ONLY THE RELOGIN (2026-08-25). Read §26 first, then §24-§25.**
+> **Status: DONE AND MEASURED — the gamut correction is finished (2026-08-25). Read §27.**
+> The crosstalk correction went live at the second relogin and did what §25 predicted:
+> **green d_xy 0.0061 → 0.0026** (predicted 0.0031), **yellow 0.0032 → 0.0015**, ColorChecker
+> mean ΔE00 **0.98**, max **1.33** — and the worst patch in the set is no longer green. White
+> moved 0.0002, which was a guarantee rather than a prediction. Since 2026-08-23 green has
+> gone **0.0163 → 0.0061 → 0.0026**. **Nothing here needs another rebuild.** What is left is
+> not gamut: the warm layer has never been re-fitted (§27.3), and the brightness ladder still
+> predates Custom mode.
+>
+> **Status earlier: SWITCHED, AWAITING ONLY THE RELOGIN. Read §26 first, then §24-§25.**
 > The crosstalk correction is BUILT and the switch is DONE — `niri.service` points at
 > `7vyaa1k8…`, verified in the binary — but the running compositor is still the §24 build.
 > **§26 is the resume point: what to check first, and the prediction to hold it to.**
@@ -2788,3 +2797,70 @@ because they sit on top of it:
 
 And still unmeasured from §25.4: cyan and yellow hold green at full and take the crosstalk
 boost in full, with their own crosstalk never characterised.
+
+## 27. The crosstalk correction, measured (2026-08-25, after the relogin)
+
+§26's relogin took: running niri **`7vyaa1k8bqpf4zg0r3z5blc532pxyv0w`**, corrected `GAMUT`
+words found in the running binary, `applying mode Clamp, response Measured` in the journal.
+Conditions in `measurements/2026-08-25/lg-dp3/NOTES.md`, files `60-`, `70-`, `71-`.
+
+### §27.1 The prediction held, and two parts of it were wrong in the useful direction
+
+Black-subtracted:
+
+| | §24 matrix | §25 matrix | predicted |
+|---|---|---|---|
+| R | 0.0005 | **0.0004** | 0.0010 |
+| G | 0.0061 | **0.0026** | 0.0031 |
+| B | 0.0002 | **0.0002** | 0.0002 |
+| W | 0.0020 | **0.0022** | unchanged |
+
+- **Green 0.0061 → 0.0026**, slightly better than the 0.0031 predicted.
+- **White moved 0.0002**, the meter's own resolution. This was a guarantee rather than a
+  prediction — the integer row sums were forced to the shipped values, so the correction
+  moves light between a row's diagonal and its green entry without changing the row's
+  total. It held, and the shadow ramp and contrast not moving say the same thing a second
+  way: a gray ramp only ever sees the total.
+- **Red did not pay.** §25 predicted 0.0005 → 0.0010; it measured 0.0004. The cost model
+  was pessimistic about the diagonal.
+
+Since 2026-08-23, green has gone **0.0163 → 0.0061 → 0.0026**, a factor of 6.3 across the
+two changes.
+
+### §27.2 Yellow resolved the way §25.4 hoped and could not promise
+
+§25.4 flagged cyan and yellow as the weak point: both hold green at full and take the
+green-column boost in full, and neither had had its crosstalk measured, so they were scored
+optimistically with the pessimistic case reasoned to be "no worse than today".
+
+**Yellow 0.0032 → 0.0015.** The optimistic case. Cyan is unchanged at 0.0024, which is
+inside the noise at that size either way. So the boost is not being eaten at yellow, and the
+open question in §25.4 is closed for the one of the two where it was large enough to see.
+
+| | §24 matrix | §25 matrix |
+|---|---|---|
+| red / green / blue | 0.0020 / 0.0048 / 0.0008 | 0.0022 / **0.0014** / 0.0008 |
+| cyan / magenta / yellow | 0.0024 / 0.0034 / 0.0032 | 0.0024 / 0.0033 / **0.0015** |
+| ColorChecker mean ΔE00 | 1.01 | **0.98** |
+| ColorChecker max ΔE00 | 1.42 (CC14 green) | **1.33** (CC10 purple) |
+| over ΔE 2.0 | 0 of 24 | 0 of 24 |
+
+**The ColorChecker maximum moved off green.** The worst patch in the set was CC14 green and
+is now CC10 purple. Green is no longer the largest error anywhere in the 43-patch run, which
+is the thing the user's original complaint was about.
+
+### §27.3 Where this leaves the saga
+
+The gamut correction is finished to the limits of this architecture. Every primary and
+secondary is at or under d_xy 0.0033, the ColorChecker mean is 0.98 against the MacBook
+reference's 0.73, and the worst patch in the set is 1.33 ΔE00.
+
+**What remains is not gamut**, and none of it needs another rebuild:
+
+1. **The warm layer has never been re-fitted.** It is back on at R 1.0000 / G 0.7013 /
+   B 0.4337, multipliers fitted against the old picture mode and two matrices ago. This is
+   the one item that touches what the screen looks like day to day.
+2. **The brightness ladder still predates Custom mode** — white at OSD 32 is 105.6 cd/m²
+   where §18 built the ladder on 100.9.
+3. **Cyan's crosstalk is still unmeasured**, and at 0.0024 the measurement would be chasing
+   noise. Left alone deliberately.
