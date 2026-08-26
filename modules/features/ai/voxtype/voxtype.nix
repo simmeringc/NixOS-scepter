@@ -119,26 +119,28 @@
         #  - osd-fresh-waveform: wipe the waveform ring whenever a new recording session
         #    starts (detected by the gap in the frame stream), so each press starts with
         #    a clean meter even on a quick re-press while the overlay is still visible.
-        #  - osd-monitor-placement: place the bottom-center overlay against the output
-        #    it actually landed on, read from GdkSurface::enter-monitor, instead of
-        #    against a scan of every attached monitor. The overlay is not pinned to an
-        #    output, so it follows the compositor's active one and changes screens
-        #    whenever focus does; one height for all three of DP-3 (1440), DP-2 (1117)
-        #    and HDMI-A-2 (720) cannot place it on more than one of them. The tallest-
-        #    monitor scan it replaces put 0.85 x 1440 = 1224 below the bottom edge of
-        #    both externals, so dictation there ran with no recording indicator.
-        #    A placement made before the surface maps is bounded by the SHORTEST real
-        #    monitor, not by the screen its remembered height came from, so landing on
-        #    a shorter output can never put the overlay past the bottom edge while it
-        #    waits for enter-monitor. Reads VOXTYPE_OSD_SKIP_OUTPUTS (set on the
-        #    service below) to know which attached outputs are not screens.
-        #    Supersedes osd-late-monitor-height and keeps both of its fixes (cold-boot
-        #    1080 fallback, parking output excluded).
+        #  - osd-edge-anchor: anchor the bottom-center overlay to the bottom EDGE with
+        #    an absolute margin, the model the corner positions always used, instead of
+        #    to the top edge at `top_margin x monitor_height`. The overlay is not pinned
+        #    to an output -- it follows the compositor's active one and changes screens
+        #    whenever focus does -- and its margin is committed before the surface maps,
+        #    so the height it needs belongs to a screen not yet chosen. One height for
+        #    all three of DP-3 (1440), DP-2 (1117) and HDMI-A-2 (720) can only be right
+        #    on one of them. An absolute margin needs no height at all: layer-shell
+        #    resolves it against whatever output the surface lands on.
+        #    Supersedes osd-monitor-placement, which guessed and then corrected from
+        #    GdkSurface::enter-monitor -- a signal that fires on DP-3 and never once
+        #    fired on DP-2 in three days of journal, so on the streamed output the guess
+        #    was final AND the remembered height never advanced. Its two inherited fixes
+        #    survive (cold-boot 1080 fallback, parking output excluded); it still reads
+        #    VOXTYPE_OSD_SKIP_OUTPUTS (set on the service below) to know which attached
+        #    outputs are not screens. Trade-off: the gap is a fixed distance from the
+        #    edge on every output rather than a fraction of each.
         patches = (old.patches or [ ]) ++ [
           ./voxtype-ctc-words-mode.patch
           ./voxtype-strip-model-punctuation.patch
           ./voxtype-osd-fresh-waveform.patch
-          ./voxtype-osd-monitor-placement.patch
+          ./voxtype-osd-edge-anchor.patch
         ];
       });
 
@@ -301,10 +303,10 @@
           Install.WantedBy = [ "graphical-session.target" ];
           Service = {
             ExecStart = "${voxtype}/bin/voxtype daemon";
-            # Which attached outputs are not screens. The OSD sizes its placement
-            # against the shortest monitor it can see, and the desktops parking
-            # output is both attached and by far the shortest (1024x768), so left
-            # unnamed it wins that comparison and the overlay is placed against a
+            # Which attached outputs are not screens. The OSD reads the tallest and
+            # shortest monitors it can see to size its margin, and the desktops
+            # parking output is both attached and by far the shortest (1024x768), so
+            # left unnamed it wins that comparison and drags the margin down toward a
             # display nobody is looking at. The OSD cannot work this out alone: the
             # parking output is a real DP connector forced connected from the kernel
             # cmdline, so no prefix rule finds it and no geometry test separates it
@@ -313,11 +315,13 @@
             # my.desktop.niri.parkingOutput (desktop/niri/niri.nix).
             Environment = [
               "VOXTYPE_OSD_SKIP_OUTPUTS=${osConfig.my.desktop.niri.parkingOutput or "DP-1"}"
-              # Keep the OSD's two placement lines in the journal. This is the one
-              # failure in the dictation loop that leaves nothing to look at: a
-              # mis-sized top margin puts the waveform past the bottom edge of the
-              # screen it landed on, so it is absent rather than wrong, and the
-              # only account of it is this log. Cheap to leave on -- two lines per
+              # Keep the OSD's placement line in the journal. This is the one
+              # failure in the dictation loop that can leave nothing to look at: an
+              # oversized margin puts the waveform past the far edge of the screen it
+              # landed on, so it is absent rather than wrong, and the only account of
+              # it is this log. (Edge-anchoring makes that unreachable rather than
+              # unlikely, and the log is what proved the previous design was not
+              # reaching every output.) Cheap to leave on -- one line per
               # recording, since the per-frame audio logging sits on a separate
               # target (osd::frames) that this does not enable. The bare `info`
               # keeps every other voxtype log at its normal level.

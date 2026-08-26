@@ -1,0 +1,294 @@
+Anchor the centered OSD to its own edge, not to a monitor height.
+
+Supersedes voxtype-osd-monitor-placement.patch, and with it the whole idea
+that the overlay can be placed by resolving the height of the screen it is
+about to appear on. It cannot, and the reason is structural rather than a
+bug to find: the surface is never pinned to an output (`set_monitor` is
+never called, hiding destroys the layer surface, showing creates a new one),
+so the compositor re-picks the active output on every recording -- and the
+margin has to be committed BEFORE that surface maps. At the moment the
+number is needed, the screen it describes is not yet decided.
+
+The superseded patch answered that with a guess plus a correction: place
+against the height the last recording measured, bound it by the SHORTEST
+attached screen so an overguess can never land past a bottom edge, and let
+`GdkSurface::enter-monitor` refine it within a frame of mapping.
+
+The correction does not arrive everywhere. Three days of journal on a
+three-output desk: 82 `enter-monitor` placements, every one of them the
+primary, and not a single one for the streamed output -- where the guess was
+therefore also the final answer. Worse, `enter-monitor` is what feeds the
+remembered height forward, so a screen it never fires on is a screen the
+overlay never learns, and the remembered height stays pinned to a monitor
+the overlay left long ago. The failure only became visible when a third
+screen was switched on: a 720-tall TV became the shortest attached output,
+the bound dropped to 684, and a waveform that had been sitting flush against
+the bottom of the 1117-tall stream output jumped a quarter of the way up it.
+Three screens, and the placement was computed from two of them, neither the
+one it was on.
+
+So stop resolving a height. Anchor the centered positions to the edge they
+are named after and give them an absolute margin -- exactly the model the
+corner positions have always used, and exactly why the corner positions were
+never touched by any of this. Layer-shell resolves an absolute margin
+against whatever output the surface lands on, so the placement is right on
+the first frame, on every output, without anything having to be known,
+guessed, remembered or corrected.
+
+The trade-off, stated plainly: the gap is now a fixed distance from the edge
+rather than a fraction of the screen, so it is the same on every output
+instead of proportional on each, and on a short screen the overlay sits
+proportionally higher than on a tall one. `top_margin` still sets that
+distance, read against the TALLEST attached screen because the big screen is
+the one whose proportions were set by eye; the shortest attached screen only
+bounds it, so a fraction that would push the overlay off the far edge of the
+smallest display cannot.
+
+Carried over from the superseded patches, both still fixed:
+
+1. The height was originally queried exactly once, at daemon startup, which
+   at a cold-boot login can run before GDK has enumerated any monitor. The
+   margin is re-resolved on every show instead, so the first recording of a
+   session self-corrects rather than holding a 1080 fallback all session.
+
+2. A parking output -- attached, enumerated by GDK, and the smallest thing
+   on the system -- would otherwise skew the scan at both ends. Which
+   connectors those are cannot be worked out from GDK: `Virtual-*` catches a
+   vkms device, but a compositor can just as well park on a real connector
+   forced connected from the kernel cmdline, and no geometry test separates
+   "parked far off-canvas" from a monitor legitimately far from the origin.
+   So the names are passed in, exact, through VOXTYPE_OSD_SKIP_OUTPUTS
+   (comma-separated); the `Virtual-*` prefix rule stays as well, so a vkms
+   parking display needs no configuration.
+
+One debug line per show survives, and is still the only account of a
+placement going wrong.
+
+--- a/src/bin/voxtype_osd_gtk4.rs
++++ b/src/bin/voxtype_osd_gtk4.rs
+@@ -304,33 +304,146 @@
+         .expect("spawn ipc worker thread");
+ }
+ 
+-/// Best-effort monitor height in physical pixels for translating the
+-/// fractional `top_margin` config into a layer-shell pixel offset.
++/// Connector names that are attached but are not screens anyone looks at,
++/// read from `VOXTYPE_OSD_SKIP_OUTPUTS` (comma-separated, exact connector
++/// names).
+ ///
+-/// Tries the GDK display's currently-focused monitor first (which is the
+-/// monitor the user is most likely looking at, and the one swayosd targets
+-/// via `--monitor`). If that fails — display unavailable, no monitors
+-/// enumerated — returns None and the caller falls back to a conservative
+-/// default.
+-fn focused_monitor_height_px() -> Option<i32> {
++/// A compositor can hold a real connector open purely as somewhere to put
++/// things out of sight — niri parks the lanes of inactive desktops on one —
++/// and such an output is attached, enumerated by GDK, and typically the
++/// smallest thing on the system, so it skews the scan below at both ends.
++///
++/// It cannot be recognised by inspection, which is why the name is passed in
++/// rather than detected: `Virtual-*` catches a vkms device but not a
++/// forced-connected DP connector, and no geometry test separates "parked far
++/// off-canvas" from a monitor legitimately far from the origin. Whoever
++/// configured the compositor is the only one who knows.
++fn skipped_connectors() -> Vec<String> {
++    std::env::var("VOXTYPE_OSD_SKIP_OUTPUTS")
++        .unwrap_or_default()
++        .split(',')
++        .map(str::trim)
++        .filter(|name| !name.is_empty())
++        .map(str::to_owned)
++        .collect()
++}
++
++/// Logical heights of the monitors a user can actually see, as
++/// `(tallest, shortest)`.
++///
++/// GDK reports monitor geometry in application pixels and layer-shell margins
++/// are in surface-local pixels, so the two are the same unit on a fractionally
++/// scaled output and no scale conversion belongs here.
++///
++/// None while GDK has enumerated no monitors at all, which happens at a
++/// cold-boot login where the daemon starts before the outputs are up. Skips
++/// `Virtual-*` and anything named in [`skipped_connectors`].
++fn real_monitor_heights_px() -> Option<(i32, i32)> {
+     use gtk4::gdk;
+     let display = gdk::Display::default()?;
+     let monitors = display.monitors();
+-    // `monitors` is a GListModel; pull the first item with a non-zero
+-    // height. On multi-monitor setups this picks whichever the compositor
+-    // ordered first, which lines up with the layer-shell default in
+-    // practice.
++    let skipped = skipped_connectors();
++    let mut bounds: Option<(i32, i32)> = None;
+     for i in 0..monitors.n_items() {
+         if let Some(obj) = monitors.item(i) {
+             if let Ok(monitor) = obj.downcast::<gdk::Monitor>() {
++                if monitor
++                    .connector()
++                    .map(|c| {
++                        c.starts_with("Virtual") || skipped.iter().any(|name| name == c.as_str())
++                    })
++                    .unwrap_or(false)
++                {
++                    continue;
++                }
+                 let h = monitor.geometry().height();
+                 if h > 0 {
+-                    return Some(h);
++                    bounds = Some(match bounds {
++                        Some((tall, short)) => (tall.max(h), short.min(h)),
++                        None => (h, h),
++                    });
+                 }
+             }
+         }
+     }
+-    None
++    bounds
++}
++
++/// Placement for the centered positions: an absolute distance from the edge
++/// the position is named after.
++///
++/// The overlay is not pinned to an output. `set_monitor` is never called,
++/// hiding destroys the layer surface and showing creates a new one, so the
++/// compositor re-picks the active output on every recording — and the margin
++/// has to be set BEFORE that surface maps. Anchoring to the top edge with a
++/// margin of `top_margin × monitor_height`, which is what the fractional
++/// model requires, therefore needs the height of a screen whose identity is
++/// not yet knowable, and every way of guessing it is wrong on some output.
++/// Guess too tall and the margin lands past the bottom edge, where the
++/// overlay is not misplaced but absent.
++///
++/// Asking the surface afterwards does not rescue it either, and that is the
++/// lesson this replaces (2026-08-26). `GdkSurface::enter-monitor` was used to
++/// correct the guess within a frame, and it does fire — on the primary. It
++/// never once fired for the streamed output in three days of journal, so on
++/// that screen the guess was also the final answer, and the remembered height
++/// it fed forward stayed stuck on a monitor the overlay had long since left.
++/// A correction that arrives on some outputs is not a correction.
++///
++/// So stop measuring the screen. Anchor to the named edge and give it an
++/// absolute margin, which layer-shell resolves against whatever output the
++/// surface lands on — the same model the corner positions have always used,
++/// and the reason they were never affected by any of this. The trade-off,
++/// stated plainly: the gap is now a fixed distance from the edge rather than
++/// a fraction of the screen, so it is identical on every output instead of
++/// proportional on each. On a short screen the overlay sits proportionally
++/// higher. It is always visible, always in the same place, and never depends
++/// on knowing which screen it is on.
++///
++/// `top_margin` still sets that distance, read against the TALLEST attached
++/// screen, because the big screen is the one whose proportions were tuned by
++/// eye and the others inherit the distance from it. The shortest screen only
++/// bounds it, so a fraction that would push the overlay off the far edge of
++/// the smallest display cannot.
++#[derive(Clone, Copy)]
++struct Placement {
++    /// Anchored to the bottom edge (`BottomCenter`) rather than the top.
++    from_bottom: bool,
++    top_margin: f32,
++    window_height_px: i32,
++}
++
++impl Placement {
++    /// Re-resolve the margin against the monitors attached right now and
++    /// apply it. Cheap, and run on every show so a screen plugged in since
++    /// the last recording is accounted for.
++    fn apply(&self, window: &ApplicationWindow) {
++        // 1080 covers the case where GDK has enumerated nothing yet; the next
++        // show re-runs this and picks up the real numbers.
++        let (tallest, shortest) = real_monitor_heights_px().unwrap_or((1080, 1080));
++        let fraction = self.top_margin.clamp(0.0, 1.0);
++        let wanted = if self.from_bottom {
++            ((1.0 - fraction) * tallest as f32) as i32 - self.window_height_px
++        } else {
++            (fraction * tallest as f32) as i32
++        };
++        // Keep the whole body on-screen on the smallest attached display.
++        let max_margin = (shortest - self.window_height_px).max(0);
++        let margin_px = wanted.clamp(0, max_margin);
++        let edge = if self.from_bottom {
++            Edge::Bottom
++        } else {
++            Edge::Top
++        };
++        tracing::debug!(
++            from_bottom = self.from_bottom,
++            tallest_px = tallest,
++            shortest_px = shortest,
++            margin_px,
++            "placing OSD"
++        );
++        window.set_margin(edge, margin_px);
++    }
+ }
+ 
+ /// Build the GTK window, attach layer-shell config, mount the DrawingArea,
+@@ -350,33 +463,28 @@
+     window.set_keyboard_mode(KeyboardMode::None);
+     window.set_namespace(Some("voxtype-osd"));
+ 
+-    // Centered positions use swayosd-style fractional placement:
+-    // anchor only to Edge::Top with a margin of `top_margin × monitor_height`
+-    // and let the layer shell center horizontally. Matches what users
+-    // already see for volume/brightness/media-key feedback so the voxtype
+-    // OSD lands in the familiar band.
++    // Centered positions anchor to the edge they are named after with an
++    // absolute margin, and let the layer shell center them horizontally.
++    // `top_margin` sets that margin; see [`Placement`] for why it is a
++    // distance rather than the fraction-of-this-screen it reads as.
+     //
+-    // Corner positions still use the absolute `margin_px` model — fractional
+-    // doesn't make sense there.
+-    let centered = matches!(
+-        cfg.position,
+-        OsdPosition::BottomCenter | OsdPosition::TopCenter
+-    );
+-
+-    if centered {
+-        // Resolve monitor height to translate the fractional offset into
+-        // pixels. Falls back to a conservative 1080 if the display can't be
+-        // queried (extremely rare on Wayland-only systems where layer-shell
+-        // is supported at all).
+-        let monitor_height = focused_monitor_height_px().unwrap_or(1080);
+-        let top_px = (cfg.top_margin.clamp(0.0, 1.0) * monitor_height as f32) as i32;
+-
+-        window.set_anchor(Edge::Top, true);
+-        window.set_anchor(Edge::Bottom, false);
++    // Corner positions use the absolute `margin_px` model, unchanged.
++    let placement = match cfg.position {
++        OsdPosition::BottomCenter | OsdPosition::TopCenter => Some(Placement {
++            from_bottom: matches!(cfg.position, OsdPosition::BottomCenter),
++            top_margin: cfg.top_margin,
++            window_height_px: cfg.height_px as i32,
++        }),
++        _ => None,
++    };
++
++    if let Some(placement) = placement {
++        window.set_anchor(Edge::Top, !placement.from_bottom);
++        window.set_anchor(Edge::Bottom, placement.from_bottom);
+         // Don't anchor Left/Right -> layer shell auto-centers horizontally.
+         window.set_anchor(Edge::Left, false);
+         window.set_anchor(Edge::Right, false);
+-        window.set_margin(Edge::Top, top_px);
++        placement.apply(&window);
+     } else {
+         // Corner positions: legacy anchor + uniform pixel margin behavior.
+         let (anchor_top, anchor_bottom, anchor_left, anchor_right) = match cfg.position {
+@@ -464,6 +572,12 @@
+                 cur_seq,
+                 last_at.elapsed().as_secs_f32()
+             );
++            // Re-resolve before mapping, so the surface carries the right
++            // margin from its first frame and a monitor that appeared since
++            // the last recording is picked up.
++            if let Some(placement) = placement {
++                placement.apply(&redraw_window);
++            }
+             redraw_window.set_visible(true);
+             visible.set(true);
+         }
