@@ -1,6 +1,6 @@
 # 2026-08-25_log-retention-plan.md: keeping the whole record, for decades
 
-_Snapshot: 2026-08-25. Status: **Phase 1 LIVE AND VERIFIED ON THE RUNNING SYSTEM.** The
+_Snapshot: 2026-08-25. Status: **Phase 1 LIVE, VERIFIED ON THE RUNNING SYSTEM, AND PROVEN ACROSS A REBOOT.** The
 nightly archiver ran for real against the vault (6 archives, 9.8s, `Result=success`), the
 raw auditd log is confirmed stopped by measurement, and 99 GB is back. Occasion: the
 2026-08-24 breach sweep needed TMOG's execution history from two days earlier and very
@@ -143,11 +143,21 @@ archive's own numbers to any rate derived from window arithmetic.
 5. Archive scoped to `/mnt/hdd-1/nixos/logs`, under a top-level directory named for the
    host rather than sitting at the vault root beside `movies` and `business`. **Moved.**
 
-**Still owed, and small:** the machine has not rebooted since any of this landed. Both
-daemons are running on config applied by signal (`pkill -HUP auditd`, `pkill -x laurel`),
-which is exactly right but is runtime state. A reboot re-reads the same files from scratch,
-so the next boot is what proves the change is durable rather than merely applied. Nothing
-is expected to differ; verify by effect anyway, per the activation section above.
+**Proven durable, 2026-08-25 21:53.** The machine rebooted, and everything above was
+applied by signal beforehand (`pkill -HUP auditd`, `pkill -x laurel`) — which is runtime
+state, so a cold boot re-reading the same files from scratch is what proves it holds. It
+does. auditd came up as pid 882 with LAUREL as its child on 889, the raw log measured
+`grew 0 bytes in 20s`, and LAUREL passed 68 MB without rotating where the old setting cut
+at exactly 64,000,000. Note the asymmetry that made the earlier failure possible: a cold
+start *cannot* exhibit it, because a starting daemon has no prior config to keep using.
+The signal path is the fragile one; the boot path was never in doubt, only unverified.
+
+**The live window fills in over about a week, and that is expected.** Immediately after the
+reboot LAUREL held 100 generations spanning ~2 days, not the 7 the new budget buys: 98 of
+those files are 64 MB generations written before the change, so the stored bytes (6.3 GB)
+still reflect the old budget. The window grows by roughly a day per day as those cycle out
+and are replaced at 256 MB, reaching the cap around 2026-08-30. Nothing is lost in the
+meantime — every completed day older than the window is already permanent on the vault.
 
 **Phase 2 (only after Phase 1 is proven to hold days).**
 
@@ -184,6 +194,7 @@ Every claim below was measured, not inferred from configuration.
 | Survives a vault outage | 5 archives staged with the destination unreachable, all 5 placed when it returned |
 | Reader spans both tiers | `security-manager logs --since 2026-08-24 --grep tmog` returns 564 events from the archive |
 | `ld_preload` query fixed | last error 18:01:13, osqueryd restarted 18:08:30, none since |
+| Durable across a reboot | boot 2026-08-25 21:53: raw log `grew 0 bytes in 20s`, LAUREL unrotated at 68 MB on the 256 MB setting, archiver timer armed for 03:01 |
 
 **The archive is already doing its job.** 2026-08-23 archived as 392 MB, where a test run
 hours earlier had captured 453 MB of the same day: LAUREL deleted 60 MB in between, and
