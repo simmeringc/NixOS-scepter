@@ -1,6 +1,17 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: DONE. Gamut finished, warm layer re-fitted, ladder re-derived (2026-08-26).
+> **Status: CALIBRATION FINISHED. The remaining gap is not calibration (2026-08-26). Read §29.**
+> For sRGB content the LG is now essentially exact — red **0.0003**, green **0.0018**, blue
+> **0.0002** from spec, gamut **1.003× sRGB**, which is *more* accurate than the MacBook's own
+> screen (1.03×). The correction is now tighter than the panel holds overnight (0.0019 drift
+> in seven hours), so further matrix work buys nothing.
+> **What the eye is reacting to is wide-gamut content**: we render P3-tagged content at
+> 1.004×, identical to sRGB, where the MacBook renders it at **1.35×**. Half that gap is
+> software (niri 26.04 has NO colour-management protocol, so one correction covers every
+> pixel) and half is the panel (this LG is a **1.11× sRGB** display, not the P3 its EDID
+> claims). **The next move is the Mac→LG comparison (§29.3), which has never been run.**
+>
+> **Status earlier: DONE. Gamut finished, warm layer re-fitted, ladder re-derived (2026-08-26).
 > Read §27 then §28.**
 > Gamut: green d_xy **0.0026**, red 0.0004, blue 0.0002, yellow 0.0015, ColorChecker mean
 > ΔE00 **0.98** / max **1.33**, and the worst patch is no longer green. §28 then closed the
@@ -2963,3 +2974,83 @@ LUTs can express.
 Nothing outstanding needs the meter. The warm-layer multipliers and the two brightness
 presets need a `nixos-rebuild switch` to become the defaults; both are already live at
 runtime, so the screen is correct now either way.
+
+## 29. Re-characterised, and the real gap named (2026-08-26)
+
+Run overnight after the switch, prompted by the user reporting that the colours still did not
+look like the Mac's. Everything in the subsystem re-measured in one sitting:
+`measurements/2026-08-26/lg-dp3/`.
+
+### §29.1 The calibration is finished, and finished is not the same as matching
+
+**For sRGB content this display is now essentially exact.** Black-subtracted, clamp on:
+red **0.0003**, green **0.0018**, blue **0.0002** from spec, rendered gamut **1.003× sRGB**.
+The MacBook's own screen renders sRGB at 1.03×. On sRGB content the LG is now *more* accurate
+than the reference it has been chased against for six weeks.
+
+The 43-patch mean came out 1.05 against last night's 0.98, and that is the panel: clean white
+drifted 0.3111,0.3274 → 0.3103,0.3261 over the seven hours between the runs, d_xy 0.0019,
+which costs about 0.07 ΔE00. **The correction is now tighter than the monitor holds
+overnight.** That is the floor for anything static, and it means further matrix work has
+nothing left to buy.
+
+### §29.2 What the eye is actually reacting to
+
+The sRGB set cannot see it. The P3 set can:
+
+| | gamut area |
+|---|---|
+| this machine, P3-tagged content | **1.004× sRGB** — identical to its sRGB rendering |
+| this panel's native maximum (clamp off) | 1.106× |
+| the MacBook's own screen, same P3 page | **1.35×** |
+
+**Wide-gamut content gets nothing extra here.** The browser converts P3 to sRGB before
+scanout because there is no protocol to tell it otherwise, and the clamp then squashes what
+is left. Photographs, video and a large share of modern web content are P3-tagged.
+
+The gap splits, and only half is ours:
+
+- **1.004 → 1.106 is software.** Recovering the panel's own excess for wide-gamut content
+  needs per-surface colour management. **niri 26.04 has none** — the running binary carries
+  `zwlr_gamma_control` and not one colour-management protocol (checked for
+  `wp_color_manager_v1`, `wp_color_management_surface`, `xx_color_manager`,
+  `frog_color_management`). This is §13's finding, now with a number on it.
+- **1.106 → 1.35 is the panel.** The LG is a 1.11× sRGB display; §14.6 established that its
+  EDID overstates its excess by 3.3×. Custom mode did not change it (1.107× measured). No
+  software reaches this. **Saturated colour on the MacBook's own screen is beyond what this
+  monitor can produce**, and no amount of work here will change that.
+
+### §29.3 The comparison this project has never made
+
+The user's acceptance test is not "the LG against the MacBook's screen" — it is *"when we
+plug the Mac into the LG we see those colours perfectly on the LG."* Those are different
+tests, and the second is far better: it puts both pipelines on **one panel**, so the 1.11×
+ceiling cancels and whatever remains is this machine's software.
+
+It has never been run. It is written up in `2026-08-26_mac-into-the-lg.md` and needs a cable
+and fifteen minutes. Note what it implies: if Mac→LG looks right and NixOS→LG does not, on
+the same panel and the same picture mode, the difference cannot be gamut — both are bounded
+at 1.106×. It would have to be tone, the warm layer, brightness, or the monitor keeping a
+different picture mode per input, which is worth checking before anything else.
+
+### §29.4 The correction to the record
+
+**The MacBook has not been sold.** It answers on the LAN in 0.4 ms
+(`174-macbook-pro-2024`, active). Since §15 this document has said it was leaving, and the
+urgency of that shaped the whole capture strategy; two tools and a device-manager option
+description had since hardened it into "not re-derivable" and "the only reference left".
+Both were wrong, and the second one was used as a reason not to re-measure. Corrected in the
+tools; the historical sections stand as what was believed at the time.
+
+### §29.5 What is left, in order of what it would actually change
+
+1. **Run the Mac→LG comparison.** Cheap, decisive, and the only test that isolates software
+   from panel.
+2. **Decide the clamp trade deliberately.** On: sRGB exact, wide-gamut flat. Off: everything
+   at 1.106×, so sRGB runs ~10 % oversaturated but wide-gamut content stops being squashed.
+   The mode is a runtime file plus a modeset — no rebuild — so this can be a toggle rather
+   than a decision. That is the honest shape of §13's trade-off, and it has never been
+   offered as a choice.
+3. **Per-surface colour management, when niri has it.** That converts item 2 from a trade
+   into having both. Nothing to do but watch for it.
+4. Nothing else needs the meter.

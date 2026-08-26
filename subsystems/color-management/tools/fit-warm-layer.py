@@ -55,7 +55,12 @@ WHITE_HTML = """<!doctype html><meta charset="utf-8"><title>warm fit</title>
 """
 
 # The MacBook's lived white (True Tone + f.lux), measured through the corrected meter and
-# recorded in results doc section 21. The Mac has been sold; this reading is the reference.
+# recorded in results doc section 21.
+#
+# This was written as "the Mac has been sold; this reading is the reference". It has not
+# been sold — it answers on the LAN in under a millisecond (checked 2026-08-26). The whole
+# project has been treating one 2026-08-16 reading as irreplaceable since 2026-08-15, and
+# it is replaceable: re-measure the Mac rather than defending this number.
 MAC_LIVED = (0.4557, 0.4108)
 
 LO, HI = 0.05, 1.0

@@ -7,9 +7,10 @@ picture-mode change, and both drive decisions:
   the ladder     OSD 18 = 69.9, 20 = 74.4, 21 = 77.4, 32 = 100.9 (results doc section 18).
                  The mode coupling picks OSD 21 for warm and 18 for clean FROM these
                  numbers, so if they moved, the coupling is aimed at the wrong targets.
-  the warm layer R 1.0000 / G 0.7013 / B 0.4337, fitted on a panel two matrices and one
-                 picture mode ago, to land the lived white on the MacBook's lived white.
-                 The Mac has been sold; that reading is the only reference left.
+  the warm layer Multipliers fitted to land the lived white on the MacBook's lived white,
+                 measured once on 2026-08-16. That reading is NOT the only reference left:
+                 the Mac is still here and answers on the LAN (checked 2026-08-26). Prefer
+                 re-measuring it to defending a stored number.
 
 Both are measured here in a single sitting on one panel state, which is the only way the
 transmission figure (lived / clean at the same OSD) means anything.
