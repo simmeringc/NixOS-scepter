@@ -1,13 +1,40 @@
 # 2026-08-25_log-retention-plan.md: keeping the whole record, for decades
 
-_Snapshot: 2026-08-25. Status: **Phase 1 BUILT AND COMMITTED (b53d523), NOT YET ACTIVE** —
-it needs a rebuild, and `write_logs = no` needs auditd to re-read its config. The archiver
-itself is proven: run by hand against a scratch destination it produced correct day files,
-was idempotent on a second run, staged through a simulated vault outage and drained when
-the vault returned. Occasion: the 2026-08-24 breach sweep needed TMOG's execution history
-from two days earlier and very nearly did not have it. Subject: what the machine records
-about itself, how long that survives, and where it lives. Owns `log-archive.nix`; amends
-`auditd.nix` and `osquery.nix`._
+_Snapshot: 2026-08-25. Status: **Phase 1 LIVE AND VERIFIED ON THE RUNNING SYSTEM.** The
+nightly archiver ran for real against the vault (6 archives, 9.8s, `Result=success`), the
+raw auditd log is confirmed stopped by measurement, and 99 GB is back. Occasion: the
+2026-08-24 breach sweep needed TMOG's execution history from two days earlier and very
+nearly did not have it. Subject: what the machine records about itself, how long that
+survives, and where it lives. Owns `log-archive.nix`; amends `auditd.nix` and
+`osquery.nix`._
+
+## Activating it took more than a rebuild, and that is the lesson
+
+The rebuild wrote both config files correctly and **neither daemon read them.** For an hour
+afterwards `/etc/audit/auditd.conf` said `write_logs = no` while auditd kept writing its own
+log at 8.5 GB/day, and `/etc/laurel/config.toml` said 256 MB while LAUREL kept rotating at
+64. No error, no warning; `systemctl cat` and `nix eval` both agreed with the config and
+both were blind to it. This was reported as done on the strength of the generated config,
+and the user's own `sudo ls -la` is what showed the file had refilled to 102 MB.
+
+Verify by EFFECT, not by config readback — `stat` the file twice twenty seconds apart:
+
+```sh
+A=$(stat -c %s /var/log/audit/audit.log); sleep 20; B=$(stat -c %s /var/log/audit/audit.log)
+echo "grew $((B-A)) bytes"     # 0 = the setting is actually live
+```
+
+What made each one live, neither of which a rebuild does:
+
+- **auditd**: `pkill -HUP auditd`. auditd(8) — "causes auditd to reconfigure... re-reads
+  the configuration file". Confirmed: growth went to 0 bytes in 20s.
+- **LAUREL**: SIGHUP to auditd does NOT reload its plugins. `pkill -x laurel` instead, and
+  the dispatcher respawns it on the new config (`max_restarts`, default 10). Costs a few
+  seconds of dropped audit events; the journal keeps recording across the gap.
+
+Suspect this class whenever a unit carries `RefuseManualStop=yes` — that is precisely the
+set systemd will not restart during activation, and therefore the set where a rebuild is
+silently a no-op. auditd carries it deliberately, because a restart is a gap in the record.
 
 ## The problem, stated once
 
@@ -122,6 +149,43 @@ archive's own numbers to any rate derived from window arithmetic.
 `name` column that `process_envs` does not have, so it has errored every hour since it was
 written and has never checked anything. Differential logging makes a silently failing query
 look exactly like a passing one. Drop `name` from the SELECT.
+
+## Verified on the running system, 2026-08-25
+
+Every claim below was measured, not inferred from configuration.
+
+| Claim | Evidence |
+|---|---|
+| Raw auditd log stopped | `grew 0 bytes in 20s` after `pkill -HUP auditd`; had been 1,965,497 bytes/20s (8.5 GB/day) |
+| 99 GB reclaimed | root filesystem 56% → 45%, 485 GiB free, held after truncate |
+| 17 days of raw history preserved | 98.9 GiB → 2.34 GiB (42x), `zstd -t` passed before anything was truncated |
+| Archiver works on real hardware | `Result=success`, 6 archives, 9.8s wall clock, 7.2 GB read |
+| Correct layout | `audit/2026/08/2026-08-24.jsonl.zst`, `journal/2026/08/…` on the vault |
+| Exact day boundaries | complete day runs `00:00:00.020` → `23:59:59.976` |
+| Idempotent | second run: `placed 0 archive(s)` |
+| Survives a vault outage | 5 archives staged with the destination unreachable, all 5 placed when it returned |
+| Reader spans both tiers | `security-manager logs --since 2026-08-24 --grep tmog` returns 564 events from the archive |
+| `ld_preload` query fixed | last error 18:01:13, osqueryd restarted 18:08:30, none since |
+
+**The archive is already doing its job.** 2026-08-23 archived as 392 MB, where a test run
+hours earlier had captured 453 MB of the same day: LAUREL deleted 60 MB in between, and
+that day is now permanently archived incomplete. Not a fault — a measurement of exactly what
+was being lost every day before this existed.
+
+## Two bugs found by reviewing this work, both false-negative shaped
+
+Recorded because they share a shape with the `ld_preload` bug this same plan fixes: a check
+that answers "nothing found" when the truth is "nothing was checked".
+
+1. **`--list` claimed live coverage it did not have.** When a day was not archived it fell
+   through to `live` without testing whether the live window reached that far, so a day
+   predating both tiers returned nothing and read as a quiet day. Now reports `gone`, and
+   2026-08-22 audit correctly does.
+2. **Day arithmetic broke across DST.** The reader advanced by adding 86,400 seconds. A local
+   day is 23 or 25 hours at a transition, so 2026-11-01 + 86400 lands at 23:00 the same
+   date — one hour misattributed and the date emitted twice. Fixed by asking `date` for the
+   next midnight. The Python archiver was already safe: it does calendar arithmetic on
+   `date` objects, never on seconds.
 
 ## The ordering, and why it is not negotiable
 
