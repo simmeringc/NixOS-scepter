@@ -99,6 +99,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── audio/                # pipewire, capture gain, the processed mic, the network mic, the 50% sink default
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
 │   │   ├── browsers/             # brave, the only one
+│   │   ├── calculator/           # gnome-calculator, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
 │   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime), then one folder per DE
 │   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
