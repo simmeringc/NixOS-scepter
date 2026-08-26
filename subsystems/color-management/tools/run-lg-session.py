@@ -39,6 +39,7 @@ import signal
 import subprocess
 import tempfile
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +82,90 @@ def meter_present():
 
 def niri(*args):
     return subprocess.run(["niri", "msg", *args], capture_output=True, text=True)
+
+
+def keep_awake():
+    """Hold the session awake for the whole capture.
+
+    A capture is long and completely silent as far as an idle timer is concerned,
+    and an idled-out panel keeps returning readings that look plausible — a lock
+    screen reads around 0.5 cd/m2, not 0. live-crosstalk.py lost six cycles that
+    way, and this session locked itself once while its tooling was being fixed,
+    so the same three defences apply here.
+
+    The logind inhibitor covers idle and sleep; the one-pixel pointer nudge is
+    what an idle timer actually watches for, and on the run that prompted this
+    the inhibitor alone did not hold.
+    """
+    procs = []
+    if shutil.which("systemd-inhibit"):
+        procs.append(subprocess.Popen(
+            ["systemd-inhibit", "--what=idle:sleep", "--who=run-lg-session",
+             "--why=colour measurement in progress", "sleep", "infinity"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    else:
+        say("!! no systemd-inhibit; the session may idle out mid-capture")
+
+    stop = threading.Event()
+
+    def nudge():
+        if not shutil.which("ydotool"):
+            say("!! no ydotool; the pointer nudge is not running")
+            return
+        while not stop.wait(30):
+            for dx in (1, -1):
+                subprocess.run(["ydotool", "mousemove", "--", str(dx), "0"],
+                               capture_output=True)
+                time.sleep(0.05)
+
+    threading.Thread(target=nudge, daemon=True).start()
+    return procs, stop
+
+
+def release_awake(handle):
+    if not handle:
+        return
+    procs, stop = handle
+    stop.set()
+    for p in procs:
+        p.terminate()
+
+
+def locked():
+    """True/False if the graphical session is locked, None if it cannot be told.
+
+    A locked niri answers `msg action` with rc 0 and does nothing, so a capture
+    started against one opens a patch window that can never be raised and then
+    measures the lock screen — a directory full of readings that look like a
+    very dark panel rather than an error.
+
+    Sessions are enumerated rather than asked for as 'self': this runs from a
+    shell whose own session logind does not recognise ("Caller does not belong
+    to any known session"), and the self form fails there. A check that can only
+    ever answer False is the failure it is meant to catch, so an indeterminate
+    answer is None and says so rather than passing.
+    """
+    r = subprocess.run(["loginctl", "list-sessions", "--no-legend"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    seen = False
+    for line in r.stdout.splitlines():
+        sid = line.split()[0] if line.split() else None
+        if not sid:
+            continue
+        s = subprocess.run(["loginctl", "show-session", sid,
+                            "-p", "LockedHint", "-p", "Type", "-p", "Active"],
+                           capture_output=True, text=True)
+        if s.returncode != 0:
+            continue
+        f = dict(kv.split("=", 1) for kv in s.stdout.splitlines() if "=" in kv)
+        if f.get("Type") not in ("wayland", "x11") or f.get("Active") != "yes":
+            continue
+        seen = True
+        if f.get("LockedHint") == "yes":
+            return True
+    return False if seen else None
 
 
 def windows():
@@ -159,6 +244,17 @@ def preflight(expect_clamp):
 
     if not shutil.which("spotread"):
         fail("spotread not on PATH (my.hardware.argyllcms.enable)")
+
+    lock = locked()
+    if lock:
+        fail("the session is LOCKED. niri accepts actions and discards them "
+             "while locked, so the patch window could never be raised and the "
+             "capture would measure the lock screen. Unlock and rerun.")
+    elif lock is None:
+        say("!! could not tell whether the session is locked; if the panel is "
+            "showing a lock screen, stop now")
+    else:
+        say("session unlocked")
 
     r = niri("-j", "outputs")
     if r.returncode != 0:
@@ -476,7 +572,9 @@ def main():
     was = None
     warm_was = None
     browser = None
+    awake = None
     try:
+        awake = keep_awake()
         was = nightlight_off()
         warm_was = warmth_off(args.keep_warm)
         say("settling 10s after the gamma ramp cleared")
@@ -519,6 +617,7 @@ def main():
         say("interrupted", "!!")
     finally:
         close_browser(browser)
+        release_awake(awake)
         warmth_restore(warm_was)
         nightlight_restore(was)
 

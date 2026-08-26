@@ -48,6 +48,9 @@ launch_browser = _session.launch_browser
 close_browser = _session.close_browser
 meter_present = _session.meter_present
 warmth_engine = _session.warmth_engine
+keep_awake = _session.keep_awake
+release_awake = _session.release_awake
+locked = _session.locked
 
 WHITE_HTML = """<!doctype html><meta charset="utf-8"><title>warm-up</title>
 <style>html,body{margin:0;height:100%;background:#fff}</style>
@@ -102,6 +105,13 @@ def main():
     if not meter_present():
         sys.exit("no i1Display3 on USB.")
 
+    lock = locked()
+    if lock:
+        sys.exit("the session is LOCKED — the patch window cannot be raised and "
+                 "the meter would read the lock screen. Unlock and rerun.")
+    if lock is None:
+        print("  !! could not tell whether the session is locked")
+
     mode = clamp_mode()
     warm = warmth_engine()
     b = brightness()
@@ -123,10 +133,16 @@ def main():
 
     browser = None
     meter = None
+    awake = None
     log = open(args.log, "w") if args.log else None
     reads = []
     settled_at = None
     try:
+        # A warm-up watch is the longest idle-looking stretch of the whole
+        # session, and it is the one that must not be interrupted: an idle-out
+        # here does not just lose readings, it takes the backlight down and
+        # restarts the very warm-up being measured.
+        awake = keep_awake()
         browser = launch_browser("file://" + html)
         time.sleep(2.0)
 
@@ -198,6 +214,7 @@ def main():
         if meter:
             meter.close()
         close_browser(browser)
+        release_awake(awake)
         if log:
             log.close()
 
