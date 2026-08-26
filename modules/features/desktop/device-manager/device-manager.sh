@@ -590,7 +590,7 @@ collect_lanes() {
     printf '{"available":false,"reason":"pw-dump did not answer (is PipeWire up?)","sinks":[],"capture":null,"duo":{"active":false,"target":null},"labels":{},"defaultSink":null}'
     return 0
   fi
-  labels="$(cfg_raw audioLanes '{"alsa_output.pci-0000_01_00.1.hdmi-stereo":"TV speakers (HDMI)","alsa_output.pci-0000_10_00.6.analog-stereo":"Headphones (rear jack)","sink-sunshine-stereo":"Moonlight stream (Mac)"}')"
+  labels="$(cfg_raw audioLanes '{"alsa_output.pci-0000_01_00.1.hdmi-stereo-extra1":"TV speakers (HDMI)","alsa_output.pci-0000_01_00.1.hdmi-stereo":"Monitor speakers (LG, DP-3)","alsa_output.pci-0000_10_00.6.analog-stereo":"Headphones (rear jack)","sink-sunshine-stereo":"Moonlight stream (Mac)"}')"
   parsed="$(jq -c --argjson labels "$labels" '
     . as $all
     | [ $all[] | select(.type == "PipeWire:Interface:Node") ] as $nodes

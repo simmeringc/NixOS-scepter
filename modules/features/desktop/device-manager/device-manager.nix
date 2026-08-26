@@ -110,7 +110,13 @@
           default = {
             # Node names, not descriptions: wpctl's human strings move with driver
             # updates, the PipeWire node name is the stable key.
-            "alsa_output.pci-0000_01_00.1.hdmi-stereo" = "TV speakers (HDMI)"; # 5080 HDMI carries the TV
+            #
+            # The 5080's HDMI/DP pins produce ONE sink at a time and the suffix says
+            # which pin (audio/hdmi-tv-sink.nix pins it to the TV's). Both are named
+            # here because both are reachable: the plain name is what comes back when
+            # the TV is off, and it was mislabelled the TV until 2026-08-26.
+            "alsa_output.pci-0000_01_00.1.hdmi-stereo-extra1" = "TV speakers (HDMI)";
+            "alsa_output.pci-0000_01_00.1.hdmi-stereo" = "Monitor speakers (LG, DP-3)";
             "alsa_output.pci-0000_10_00.6.analog-stereo" = "Headphones (rear jack)";
             "sink-sunshine-stereo" = "Moonlight stream (Mac)"; # exists only during a session
           };
