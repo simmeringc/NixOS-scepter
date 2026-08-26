@@ -335,6 +335,19 @@ binds {
     // matching StartupWMClass in the upstream entry; the match is case-insensitive.
     Mod+Shift+B repeat=false hotkey-overlay-title="Open Charts (TradingView)" { spawn "focus-app" "TradingView" "tradingview"; }
 
+    // Notes (notes/obsidian.nix), through focus-app on the same terms as TradingView above.
+    // Read the second-launch behavior out of obsidian.asar rather than assuming it: the main
+    // process calls requestSingleInstanceLock(), and the copy that loses connects to the CLI
+    // socket and exits without ever opening a window. So a relaunch is the cold start and a
+    // no-op otherwise, never a second window, which is why this is NOT --no-relaunch.
+    //
+    // app_id is "md.Obsidian" and it cannot be read off the package: the upstream desktop
+    // entry ships no StartupWMClass, unlike Thunderbird's and TradingView's. Taken instead
+    // from a real window the workspace-layout session recorded (~/.local/state/wslayout/
+    // session.json, "app": "md.Obsidian"). The match is case-insensitive, so the capital O
+    // is not what holds it together; the "md." prefix is.
+    Mod+Shift+O repeat=false hotkey-overlay-title="Open Notes (Obsidian)" { spawn "focus-app" "md.Obsidian" "obsidian"; }
+
     // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
