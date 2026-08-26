@@ -1,6 +1,18 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: CALIBRATION FINISHED. The remaining gap is not calibration (2026-08-26). Read §29.**
+> **Status: FINISHED. Brightness and warmth match the Mac exactly; the remaining gap is not
+> calibration (2026-08-26). Read `2026-08-26_matching-the-mac.md`, then §29-§31.**
+> Lived state measured against the Mac: brightness **−0.01 %**, white **Δu'v' 0.00006**,
+> warmth **+0.8 K** — 51x inside a just-noticeable step, and in the config since the switch.
+> For sRGB content the panel renders **1.003x sRGB** with primaries within 0.002, which is
+> *more* accurate than the MacBook's own screen. **What is left is wide-gamut content**: we
+> render P3 at 1.004x where the Mac renders 1.35x, and half that gap is the panel (this LG is
+> **1.11x sRGB**) rather than the software (niri 26.04 has **no colour-management protocol**).
+> §31 corrects two things the instrument was hiding: **every black level and therefore every
+> contrast ratio in this document is room light**, and the overnight white drift is real but
+> **sub-visible** (Δu'v' 0.0012), which makes it the floor rather than a problem.
+>
+> **Status earlier: CALIBRATION FINISHED. The remaining gap is not calibration. Read §29.**
 > For sRGB content the LG is now essentially exact — red **0.0003**, green **0.0018**, blue
 > **0.0002** from spec, gamut **1.003× sRGB**, which is *more* accurate than the MacBook's own
 > screen (1.03×). The correction is now tighter than the panel holds overnight (0.0019 drift
@@ -3103,3 +3115,57 @@ landing.** The value of doing it exactly was never the last 1 % of brightness; i
 confirming the two dials are separable — 2 % of brightness moved warmth by 1 K — and that
 the three-target solve converges in a single step, so re-aiming is a two-minute job whenever
 it is wanted.
+
+## 31. Two things the instrument was hiding (2026-08-26)
+
+Measured while answering "why would our white point drift". Both change how earlier numbers
+in this document should be read. The readable summary of where the whole effort stands is
+`2026-08-26_matching-the-mac.md`; this section is the evidence.
+
+### §31.1 Every black level here is room light
+
+With the screen showing black the meter reads **0.0878 cd/m²**. With the output disabled and
+the connector's `dpms` confirmed `Off` — first attempt got this wrong by reading after three
+seconds, before the monitor had blanked — it reads **0.0878 cd/m²**. Identical.
+
+**The panel's true black is below the room light reflecting off the glass into the meter**, so
+every "black" in this document is the room. The consequences:
+
+- **Every contrast ratio quoted here is white ÷ room light.** 699:1, 903:1, 917:1, 930:1,
+  973:1 — none of them are panel specifications, and they move with the lamps and the hour.
+  §16.3's "contrast 733:1 vs the Mac's unmeasurable black is the one gap that is NOT fixable"
+  is still true in conclusion but wrong in evidence: the number was never the panel's.
+- **The black subtraction is unaffected and stays.** Subtracting a flare term before judging
+  chromaticity is exactly right whether the flare is the panel's or the room's, so every
+  black-subtracted result in this document stands.
+- The Mac's 0.0000 cd/m² black (§14.6) was measured on a different day in a different room
+  position; it is not evidence that the Mac leaks less, only that it was read below the floor
+  that day.
+
+### §31.2 The white drift is real, sub-visible, and not the room
+
+Clean white at a fixed OSD, three readings in twelve hours: 0.3111,0.3274 → 0.3103,0.3261 →
+0.3112,0.3276. Out and back.
+
+**Ambient is ruled out by measurement.** Adding the measured room term to a white reading moves
+it 0.00009 — **21× smaller** than the 0.0019 observed. What remains is backlight LED
+temperature (blue emitter behind a yellow phosphor, shifting at different rates as the junction
+warms), room temperature, and the meter's own thermal drift, which cannot be separated without
+a second instrument.
+
+**In perceptual units the drift is Δu'v' 0.0012, below the 0.002–0.004 threshold for noticing.**
+§29.1 called it "the same size as the entire remaining white-point error" and let that imply it
+mattered; the correction is that it is measurable and invisible. Its significance is as a
+floor: **the calibration is tighter than the panel holds overnight**, so static correction has
+nothing left to buy.
+
+### §31.3 The lived state, confirmed after the switch
+
+| | this machine | the Mac | difference |
+|---|---|---|---|
+| brightness | 41.80 cd/m² | 41.80 | −0.01 % |
+| white | 0.4557, 0.4109 | 0.4557, 0.4108 | Δu'v' **0.00006** |
+| warmth | 2761 K | 2760 K | +0.8 K |
+
+51× inside a just-noticeable step. `warmLayer` reference reads 0.9854 / 0.6762 / 0.4046 with
+`atReference: true`, OSD 21, so this is what the machine boots into.

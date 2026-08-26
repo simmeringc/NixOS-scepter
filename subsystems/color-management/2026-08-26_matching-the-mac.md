@@ -1,0 +1,151 @@
+# Matching the Mac: where this actually stands
+
+> **Status: brightness and warmth are matched exactly and are in the config. Colour accuracy
+> is at the panel's floor. The one real gap left is wide-gamut content, and half of that gap
+> is the monitor rather than the software (2026-08-26).**
+
+The chronological record is `2026-07-05_srgb-clamp-results.md`, now thirty sections long.
+This document is the short answer to the question that record exists to serve: **does the LG
+look like the Mac, and where does it not.** Numbers here are measured, not derived; each one
+points at the session that produced it.
+
+## The goal, stated properly
+
+Two different things have been called "matching the Mac" and they are not the same test:
+
+1. **The LG against the MacBook's own screen.** Two different panels — a 1.11× sRGB IPS and a
+   1.35× mini-LED — bridged by the sRGB standard. Every measurement in this project until now.
+2. **The LG driven by this machine against the LG driven by the Mac.** One panel. The
+   difference is purely the software.
+
+The user's actual acceptance test is the second one: *"when we plug the Mac into the LG we see
+those colours perfectly on the LG."* **It has never been run.** Procedure in
+`2026-08-26_mac-into-the-lg.md`; it needs a cable and fifteen minutes.
+
+This matters because the two tests have different ceilings. Test 1 can never pass on saturated
+content — the panels are different hardware. Test 2 can.
+
+## What matches
+
+### Brightness and warmth: exactly
+
+| | this machine | the Mac | difference |
+|---|---|---|---|
+| brightness | **41.80 cd/m²** | 41.80 | −0.01 % |
+| white point | **0.4557, 0.4109** | 0.4557, 0.4108 | **Δu'v' 0.00006** |
+| warmth | **2761 K** | 2760 K | +0.8 K |
+
+That colour difference is **51× smaller than the smallest step the eye can detect** and 20×
+smaller than the drift the panel does overnight on its own.
+
+Getting both at once needed a solve rather than a dial. The monitor's brightness control is
+integer 0–100 and one step is ~2.4 %, so 41.80 falls *between* two notches (OSD 20 = 41.21,
+OSD 21 = 42.84). The warm layer's three multipliers are the fine dial, and with three targets
+— x, y and cd/m² — against three multipliers the problem is exactly determined.
+`fit-warm-layer.py --luminance` solves it on a measured 3×3 Jacobian and converged in one
+iteration. Live values, in the config since the 2026-08-26 switch:
+
+    OSD 21, multipliers R 0.9854 / G 0.6762 / B 0.4046
+
+Red is below unity, which the module used to describe as an invariant. It never was — it was
+a consequence of only ever solving colour. Hitting a luminance between two notches means
+trimming down from the notch above, and that headroom has to come from somewhere.
+
+### Ordinary colour: at or past the reference
+
+For sRGB content the LG now renders a gamut area of **1.003× sRGB** with primaries within
+0.002 of spec. The MacBook's own screen renders sRGB at 1.03×. **On ordinary content this
+monitor is now more accurate than the machine it was chased against.**
+
+The ColorChecker average still favours the Mac — 0.73 against our 1.05 — and that comparison
+is the trustworthy one, because it is measured relative to each screen's own white and so
+cancels most of the meter's error. The per-primary comparison is *not* trustworthy across the
+two machines: our meter has a spectral correction built for this LG's panel and there is no
+such correction for the Mac's mini-LED, so much of the Mac's apparent primary error is
+probably the instrument.
+
+## What does not match, and why
+
+### Wide-gamut content — the whole of the visible gap
+
+| | gamut area rendered |
+|---|---|
+| this machine, ordinary (sRGB) content | 1.003× sRGB |
+| this machine, **wide-gamut (P3) content** | **1.004×** — identical |
+| this panel's native maximum, clamp off | 1.106× |
+| **the MacBook's own screen, same P3 page** | **1.35×** |
+
+Photographs, video and much of the modern web are P3-tagged. We render them exactly as if they
+were ordinary content. The gap splits in two and **only half of it is ours**:
+
+- **1.004 → 1.106 is software.** niri applies one correction to the whole screen, so it cannot
+  treat a photo differently from a menu bar, and the browser has already converted P3 down
+  before scanout because no protocol tells it otherwise. **niri 26.04 has no colour-management
+  protocol at all** — verified by searching the running binary for `wp_color_manager_v1`,
+  `wp_color_management_surface`, `xx_color_manager` and `frog_color_management`; it carries
+  `zwlr_gamma_control` and nothing else.
+- **1.106 → 1.35 is the panel and is unfixable.** This LG is a **1.11× sRGB display**, not the
+  ~95 % DCI-P3 its EDID advertises — the EDID overstates its excess by 3.3× (§14.6). Custom
+  picture mode did not change it. Saturated colour on the MacBook's own screen is beyond what
+  this monitor can physically produce.
+
+### Clean-mode white: 268 K cooler, by choice
+
+With the warm layer off we sit at 6598 K and the Mac sits at 6330 K — Δu'v' **0.0063**, which
+is visible. This is deliberate: since §18 the clean white has been aimed at the **D65 standard**
+rather than at the Mac, on the grounds that the Mac's white was measured with an uncorrected
+meter and an uncorrected meter puts most of its error into white. We are 5× closer to correct
+(0.0011 from D65 against the Mac's 0.0056).
+
+**Nobody has decided this deliberately as a matching question.** If the goal is "be correct",
+it is right. If the goal is "look like the Mac", we are 268 K off on purpose. It only shows in
+clean mode; the warm layer swamps it entirely. The Mac→LG test settles it for free, because
+there the LG's own correction file applies to both arms.
+
+## Two things the instrument was hiding
+
+### The black floor is the room, not the panel
+
+Measured 2026-08-26: with the screen showing black the meter reads **0.0878 cd/m²**. With the
+output disabled and the connector's `dpms` confirmed `Off`, it reads **0.0878 cd/m²** —
+identical.
+
+**Every "black level" in this project is room light reflecting off the glass into the meter**,
+and the panel's true black is somewhere below it. The consequence: every contrast figure ever
+quoted here — 699:1, 903:1, 930:1, 973:1 — is white divided by room light. They are not panel
+specifications and they change with the time of day and the lamps. The black *subtraction* in
+the analysis tools is unaffected and remains correct, because subtracting that term is exactly
+the right thing to do; only the contrast ratios are meaningless.
+
+### The white point drifts, and it is not the room
+
+Clean white at a fixed OSD, three times in twelve hours: 0.3111,0.3274 (22:17) →
+0.3103,0.3261 (05:39) → 0.3112,0.3276 (afternoon). It moved out and came back.
+
+Ambient was the obvious suspect and is **ruled out by measurement**: adding the measured room
+term to a white reading moves it 0.00009, which is **21× too small**. What is left is
+backlight LED temperature (a blue emitter behind a yellow phosphor, the two shifting at
+different rates as the junction warms), room temperature, and the meter's own thermal drift.
+These cannot be separated without a second instrument.
+
+**The magnitude is Δu'v' 0.0012 — below the 0.002–0.004 threshold for noticing.** An earlier
+version of this analysis called it "the same size as our entire remaining error" and implied it
+mattered; that was overstated. It is measurable and invisible.
+
+Its real significance is as a floor: **the calibration is now tighter than the panel holds
+overnight**, so further static correction has nothing left to buy.
+
+## What is left
+
+1. **Run the Mac→LG comparison.** The only test that separates our software from the monitor's
+   limits, and the user's actual acceptance criterion. Check first whether the monitor keeps
+   picture mode *per input* — if the Mac's input is not also on Custom, that alone explains a
+   difference.
+2. **Decide the clamp trade deliberately.** ON (today): ordinary colour exact, wide-gamut flat.
+   OFF: everything at the panel's native 1.106×, so ordinary content runs ~10 % oversaturated
+   but wide-gamut content stops being squashed. It is a runtime file plus a modeset, no
+   rebuild, so it can be a toggle rather than a decision. This is §13's trade-off and it has
+   never been offered as a choice.
+3. **Per-surface colour management**, when niri has it. That turns item 2 from a trade into
+   having both. Nothing to do but watch.
+4. **Nothing else needs the meter.**
