@@ -3054,3 +3054,52 @@ tools; the historical sections stand as what was believed at the time.
 3. **Per-surface colour management, when niri has it.** That converts item 2 from a trade
    into having both. Nothing to do but watch for it.
 4. Nothing else needs the meter.
+
+## 30. The lived state solved against the Mac exactly (2026-08-26)
+
+The user asked for the Mac's brightness *and* the Mac's warmth, permanently. Both are now
+solved for together rather than one at a time, and written into the config.
+
+### §30.1 Why one dial could not do it
+
+The panel's brightness control is integer 0–100 and one step is about 2.4 %, so the Mac's
+41.80 cd/m² falls between two notches: OSD 20 measured 41.21, OSD 21 measured 42.84. Neither
+is reachable, and the earlier presets were chosen as "whichever notch is closest".
+
+The warm layer's three multipliers are the finer dial. Scaling all three together moves
+luminance while holding the channel ratio — that is `tools/trim-luminance.py`, which landed
+41.804 in one step from OSD 21. But that only fixes luminance; the white was still
+0.4572,0.4109 against the Mac's 0.4557,0.4108.
+
+**Three targets, three dials, exactly determined.** `fit-warm-layer.py --luminance` now
+solves x, y and cd/m² at once on a measured 3×3 Jacobian, with the same divergence guard as
+the 2-D path. It converged in one iteration:
+
+| | R | G | B | white | cd/m² |
+|---|---|---|---|---|---|
+| before | 1.0000 | 0.6826 | 0.4065 | 0.4570, 0.4112 | 41.21 (OSD 20) |
+| **solved** | **0.9854** | **0.6762** | **0.4046** | **0.4554, 0.4109** | **41.77** (OSD 21) |
+| the Mac | | | | 0.4557, 0.4108 | 41.80 |
+
+Confirmed by an independent read after applying: **41.773 cd/m², 0.4554,0.4109** — −0.06 % on
+luminance and d_xy 0.0003 on colour.
+
+**Red comes off unity to do this**, which the module had described as an invariant ("red is
+the anchor and stays at unity"). It is not an invariant, it was a consequence of only ever
+solving chromaticity: hitting an exact luminance *between* notches means trimming down from
+the notch above, and that headroom has to come from somewhere.
+
+### §30.2 What is now permanent, and what still is not
+
+In the config and evaluated from the flake: `warmLayer.red/green/blue` = 0.9854 / 0.6762 /
+0.4046, and the `warm-matched` preset moves **19 → 21** (80.2 cd/m² base, 41.8 on glass).
+Needs a `nixos-rebuild switch`; no relogin, since gamma-hold is a user service.
+
+**The exactness is not permanent and cannot be.** Clean white was measured three times in the
+twelve hours around this: 0.3111,0.3274 at 22:17, 0.3103,0.3261 at 06:00, and 0.3112,0.3276
+at 07:00 — it moved out and came back. Luminance at a fixed OSD drifted 2.4 % overnight,
+which is forty times the 0.06 % gap just closed. **What is permanent is the aim, not the
+landing.** The value of doing it exactly was never the last 1 % of brightness; it was
+confirming the two dials are separable — 2 % of brightness moved warmth by 1 K — and that
+the three-target solve converges in a single step, so re-aiming is a two-minute job whenever
+it is wanted.

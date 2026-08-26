@@ -1,0 +1,9 @@
+# trimming to 41.8 cd/m2
+
+  as it stands     k=1.00000  R 1.0000 G 0.6826 B 0.4065    42.840 cd/m2  0.4570,0.4113   off by +1.040
+  step 1           k=0.98889  R 0.9889 G 0.6750 B 0.4020    41.804 cd/m2  0.4572,0.4109   off by +0.004
+
+  === closest ===
+    R 0.9889  G 0.6750  B 0.4020   (x0.98889 on the fitted values)
+    41.80 cd/m2, white 0.4572,0.4109
+    was R 1.0000 G 0.6826 B 0.4065

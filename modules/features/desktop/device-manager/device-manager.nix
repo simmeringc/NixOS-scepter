@@ -147,8 +147,8 @@
           default = [
             {
               label = "warm-matched";
-              value = "19";
-              note = "77.1 cd/m2 base, 41.4 on glass under the warm layer";
+              value = "21";
+              note = "80.2 cd/m2 base, 41.8 on glass under the warm layer -- the Mac exactly";
             }
             {
               label = "clean-matched";

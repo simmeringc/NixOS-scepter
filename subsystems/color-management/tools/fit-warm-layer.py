@@ -13,8 +13,16 @@ multipliers scale the ENCODED signal, that signal has already been through the c
 and its response LUT, and the panel decodes it with a curve of its own. A measured Jacobian
 sidesteps all of it — perturb each multiplier, see where white goes, solve, step, verify.
 
-Red is pinned at 1.0. The multipliers only attenuate (0.05-1.0), so one channel has to stay
-at the top or the whole layer just dims; red is the one the warm direction wants most of.
+Two modes. Without --luminance it solves chromaticity only, with red pinned at 1.0: the
+multipliers only attenuate, so one channel has to stay at the top or the whole layer just
+dims, and red is the one the warm direction wants most of.
+
+With --luminance it solves all THREE — x, y and cd/m2 — against all three multipliers, which
+is exactly determined. Red comes off its pin to do it, so the layer dims slightly and the
+OSD notch has to be the one ABOVE the target luminance for there to be anything to give
+back. The Jacobian becomes 3x3 and is still measured rather than modelled, for the same
+reason: the multipliers scale the encoded signal, the panel decodes with a curve that is not
+a power, and nothing about that composition is worth deriving when it can be probed.
 
 Divergence guard, which this project has needed before: every step is measured, the best
 point so far is kept, and a step that makes things worse is halved rather than followed. The
@@ -103,11 +111,103 @@ def clamp(v):
     return max(LO, min(HI, v))
 
 
+
+def solve_three(args, start, meter, emit, target):
+    """Hit x, y and cd/m2 at once. Three dials, three targets, exactly determined.
+
+    Newton on a MEASURED 3x3 Jacobian. Each multiplier is perturbed in turn and the whole
+    (x, y, Y) response recorded, so nothing about how the ramp composes with the clamp's LUT
+    and the panel's curve has to be modelled -- which matters, because that composition is
+    an encoded-space scale through a non-power decode and the analytic form is not worth
+    trusting.
+
+    The same divergence guard as the 2-D path: keep the best measured point, halve a step
+    that makes things worse, and restore the best on the way out.
+    """
+    tx, ty, tY = target[0], target[1], args.luminance
+
+    def err(p, Y):
+        # Chromaticity in xy and luminance in percent, so the three are comparable.
+        return ((p[0] - tx) ** 2 + (p[1] - ty) ** 2) ** 0.5 + abs(Y / tY - 1.0)
+
+    best = [None, float("inf"), None]
+
+    def probe(m, label):
+        apply_multipliers(m)
+        v = meter.read()
+        p, e = xy(v), err(xy(v), v[1])
+        emit(f"  {label:16} R {m[0]:.4f} G {m[1]:.4f} B {m[2]:.4f}   "
+             f"{p[0]:.4f},{p[1]:.4f}  {v[1]:7.3f} cd/m2   score {e:.5f}")
+        if e < best[1]:
+            best[0], best[1], best[2] = m, e, (p, v[1])
+        return p, v[1], e
+
+    emit(f"# three-target fit: x {tx:.4f}, y {ty:.4f}, {tY:.2f} cd/m2\n")
+    m = start
+    p0, y0, e0 = probe(m, "as it stands")
+
+    for it in range(args.iters):
+        if e0 <= 0.0008:
+            break
+        emit(f"\n  --- iteration {it + 1} ---")
+        cols = []
+        for i, name in enumerate(("red", "green", "blue")):
+            step = args.step if m[i] + args.step <= HI else -args.step
+            mp = list(m)
+            mp[i] = clamp(mp[i] + step)
+            if mp[i] == m[i]:
+                emit(f"  {name} is pinned at a limit; cannot probe it")
+                return best
+            pp, yp, _ = probe(tuple(mp), f"probe {name}")
+            d = mp[i] - m[i]
+            cols.append(((pp[0] - p0[0]) / d, (pp[1] - p0[1]) / d, (yp - y0) / d))
+
+        # Solve J . delta = residual by Cramer's rule on the 3x3.
+        J = [[cols[c][r] for c in range(3)] for r in range(3)]
+        res = [tx - p0[0], ty - p0[1], tY - y0]
+
+        def det3(a):
+            return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+                    - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                    + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+
+        D = det3(J)
+        if abs(D) < 1e-12:
+            emit("  the Jacobian is singular here; the three dials are not independent")
+            return best
+        delta = []
+        for c in range(3):
+            Jc = [row[:] for row in J]
+            for r in range(3):
+                Jc[r][c] = res[r]
+            delta.append(det3(Jc) / D)
+
+        scale = 1.0
+        for _ in range(4):
+            cand = tuple(clamp(m[i] + delta[i] * scale) for i in range(3))
+            if cand == m:
+                emit("  step pinned at a limit; stopping")
+                return best
+            p1, y1, e1 = probe(cand, f"step x{scale:.2f}")
+            if e1 < e0:
+                m, p0, y0, e0 = cand, p1, y1, e1
+                break
+            emit(f"    worse than {e0:.5f}; halving")
+            scale /= 2
+        else:
+            emit("  no improving step found; stopping")
+            return best
+    return best
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ccss")
     ap.add_argument("-y", dest="dtype", default="l")
     ap.add_argument("--target", default=None, help="x,y (default the Mac's lived white)")
+    ap.add_argument("--luminance", type=float, default=None,
+                    help="also hit this cd/m2, solving all three multipliers. Needs the OSD "
+                         "notch ABOVE the target, since the multipliers only attenuate.")
     ap.add_argument("--step", type=float, default=0.03,
                     help="multiplier perturbation for the Jacobian")
     ap.add_argument("--iters", type=int, default=4)
@@ -165,6 +265,10 @@ def main():
                 best = (m, e, p)
             return p, e
 
+        if args.luminance is not None:
+            best = solve_three(args, start, meter, emit, target)
+            return
+
         emit(f"# warm-layer fit, target {target[0]:.4f},{target[1]:.4f}\n")
         m = start
         p0, e0 = probe(m, "as it stands")
@@ -216,6 +320,18 @@ def main():
         print(s)
         if log:
             log.write(s + "\n")
+
+    if isinstance(best, list):        # three-target path
+        m, _, (p, Y) = best
+        report("  === closest ===")
+        report(f"    R {m[0]:.4f}  G {m[1]:.4f}  B {m[2]:.4f}")
+        report(f"    white {p[0]:.4f},{p[1]:.4f}   {Y:.2f} cd/m2")
+        report(f"    target {target[0]:.4f},{target[1]:.4f}   {args.luminance:.2f} cd/m2")
+        report(f"    was R {start[0]:.4f} G {start[1]:.4f} B {start[2]:.4f}")
+        apply_multipliers(m)
+        if log:
+            log.close()
+        return
 
     if best[0] is None:
         report("  nothing measured; multipliers untouched.")

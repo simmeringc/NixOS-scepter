@@ -1,0 +1,9 @@
+# three-target fit: x 0.4557, y 0.4108, 41.80 cd/m2
+
+  as it stands     R 0.9889 G 0.6750 B 0.4020   0.4572,0.4109   41.812 cd/m2   score 0.00180
+
+  --- iteration 1 ---
+  probe red        R 0.9689 G 0.6750 B 0.4020   0.4534,0.4123   41.139 cd/m2   score 0.01862
+  probe green      R 0.9889 G 0.6950 B 0.4020   0.4536,0.4169   43.471 cd/m2   score 0.04640
+  probe blue       R 0.9889 G 0.6750 B 0.4220   0.4525,0.4055   41.899 cd/m2   score 0.00856
+  step x1.00       R 0.9854 G 0.6762 B 0.4046   0.4557,0.4107   41.774 cd/m2   score 0.00078
