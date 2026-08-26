@@ -173,13 +173,13 @@ Expected: `Selected monitor [PNP(LLV) - WOIEYEK 4K120 - DP-2]` (seen live
 `Virtual-1` historically), §3 did not save.
 
 Both settings live in `~/.config/sunshine/sunshine.conf`. The live, verified state since
-the dongle swap 2026-08-21:
+the dongle swap 2026-08-21, with the TV slide removed 2026-08-26:
 
 ```
 output_name = DP-2
 adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
 encoder = nvenc
-global_prep_cmd = [{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
+global_prep_cmd = [{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
 capture = wlr
 ```
 
@@ -240,16 +240,27 @@ comparison), so X11 apps are unaffected.
 What remains session-scoped is *position*. Moonlight sends relative pointer motion, so the
 cursor can only enter it by sliding across a shared edge — but an always-adjacent
 invisible output would eat the cursor at the desk. The `global_prep_cmd` in
-`sunshine.conf` arranges the room's physical order, TV / MacBook / LG left to right
+`sunshine.conf` arranges the room's physical order, MacBook / LG / TV left to right
 (the `--` before a negative x is required or niri parses it as a flag). Session start:
-the TV (HDMI-A-2, resting flush against DP-3's left edge at -1280,360 by config.kdl so
-it is pointer-reachable at the desk) slides one slot further left to -3008,360, and the
-stream output takes the adjacent spot at -1728,161. Quit: the stream re-parks
-(20000,22000) and the TV returns to the LG's edge.
+the stream output takes the spot adjacent to DP-3's left edge at -1728,161. Quit: it
+re-parks (20000,22000). One output moves, and only that one.
+
+**Amendment 2026-08-26: the prep no longer moves the TV, because a two-output dance
+cannot survive a hotplug.** The TV used to rest flush against DP-3's *left* edge
+(-1280,360) and slide one slot further left to -3008,360 to clear the spot the stream
+output wanted. That works only when the TV is already attached when a session starts.
+Power it on mid-session and the `do` has long since run: niri applies the config.kdl
+position against a stream output already sitting at -1728,161, finds a 1280x720 rect
+overlapping a 1728x1117 one, logs `falling back to automatic placement` at WARN, and
+puts the TV wherever it likes. Observed that evening at 22:16, having started the
+session at 21:55. config.kdl now rests the TV on DP-3's RIGHT edge (2560,360), which is
+where the room actually has it, and the two rects can no longer contend in either
+order. Removing a moving part beat sequencing it.
 
 The TV's numbers follow from its scale: 1.5 (it must never be the smallest scale across
 outputs, or satellite pins every X11 app to 1x), which makes 1920x1080 into 1280x720
-logical — so edge-flush is -1280, not the -1920 of its native size. The y offsets are
+logical — so on DP-3's right edge it starts at x=2560 and ends at 3840, not the 4480 of
+its native size. The y offsets are
 vertical centering, and they are what makes crossing feel right: the Mac (1117 logical
 rows) and the TV (720) are both shorter than the LG (1440), and top-aligned at y=0 the
 pointer hit a wall anywhere in the LG's bottom half. Centered, the crossing band is the

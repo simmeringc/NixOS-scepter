@@ -126,20 +126,28 @@ output "PNP(LLV) WOIEYEK 4K120 0x03F92F10" {
 
 // The VIZIO TV, on the 5080's HDMI port with a plain cable (the plug chain holds its old
 // DP port and adapter). Matched by EDID identity for the same reason as the plug above:
-// HDMI-A-* numbering is not boot-stable. Pinned adjacent to DP-3's left edge, vertically
+// HDMI-A-* numbering is not boot-stable. Pinned adjacent to DP-3's RIGHT edge, vertically
 // centered, so the pointer can reach it at the desk — the physical order of the room is
-// TV, MacBook, LG, left to right. During a Moonlight session the prep command slides it
-// one slot further left so the stream output can take the adjacent spot, and the undo
-// returns it here; the logical order then matches the desk exactly.
+// LG then TV, left to right, and the stream output takes the free slot on DP-3's left.
+//
+// It sits on the right SO THAT nothing has to move per session. Until 2026-08-26 it was
+// pinned left of DP-3 and the Moonlight prep command slid it one slot further left to
+// make room for the stream output, which only works when the TV is already attached when
+// a session starts. Hotplug it mid-session instead and niri applies THIS position against
+// a stream output already sitting there, finds the two overlap, and falls back to
+// automatic placement — a WARN in the journal and nothing else, so the TV lands wherever
+// the compositor decides (2560x0, as it happens, which is where it now belongs anyway).
+// Two outputs that never contend cannot produce that, in either order, so the prep
+// command no longer touches this output at all.
 //
 // Its scale must MATCH DP-3 for exactly the reason DP-1's must (see above): satellite
 // hands every X11 client the SMALLEST scale across outputs, and at the TV's natural 1.0
 // it pinned all of X11 to 1x, so Steam rendered at 2/3 size on the LG. 1.5 costs the TV
 // logical room — 1280x720 — the right trade at couch distance; the desk is what has to
-// be correct. The position matches that logical size: right edge flush with DP-3's left
-// edge, centered against its 1440 rows.
+// be correct. The position matches that logical size: left edge flush with DP-3's right
+// edge (x=2560), centered against its 1440 rows (y=(1440-720)/2).
 output "VIZIO, Inc E550i-B2 0x01010101" {
-    position x=-1280 y=360
+    position x=2560 y=360
     scale 1.5
 }
 

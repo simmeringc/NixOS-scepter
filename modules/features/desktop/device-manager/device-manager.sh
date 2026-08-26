@@ -1280,13 +1280,21 @@ cmd_stream_output() {
   fi
   local prep
   if [ "$target" = "DP-2" ]; then
-    # The room's physical order, TV / MacBook / LG left to right: the TV slides one
-    # slot further left so the stream output can take the spot adjacent to DP-3, and
-    # the undo returns both. Must match sunshine.conf and the config.kdl blocks (the
-    # resting coordinates repeat in all three; the pairing runbook is the ledger).
-    # The stream-gate entry runs before either slide: while DP-2 is mid-blink or at
-    # its fallback the session is refused, not pointed at the first monitor.
-    prep='[{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -3008 360","undo":"/run/current-system/sw/bin/niri msg output HDMI-A-2 position set -- -1280 360"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
+    # The room's physical order, MacBook / LG / TV left to right: the stream output
+    # takes the spot adjacent to DP-3's left edge, and the undo re-parks it. Must match
+    # sunshine.conf and the config.kdl blocks (the resting coordinates repeat in all
+    # three; the pairing runbook is the ledger).
+    # The stream-gate entry runs first: while DP-2 is mid-blink or at its fallback the
+    # session is refused, not pointed at the first monitor.
+    #
+    # NOTHING here moves the TV, and that is the fix for a hotplug race, not a
+    # simplification (2026-08-26). It used to slide the TV from DP-3's left edge one
+    # slot further left to clear this spot, which holds only if the TV is attached when
+    # the session STARTS: power it on mid-session and niri applies the config.kdl
+    # position against a stream output already parked there, sees the overlap, and
+    # silently auto-places the TV somewhere else entirely. config.kdl now rests the TV
+    # on DP-3's RIGHT edge, so the two never contend and neither has to move.
+    prep='[{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]'
   else
     prep='[]'
   fi
@@ -1305,9 +1313,9 @@ cmd_stream_output() {
   mv "$tmp" "$SUNSHINE_CONF"
   if [ "$target" = "DP-3" ]; then
     # The emptied prep never runs an undo, so a session that died mid-stream leaves
-    # the stream adjacent and the TV slid left; put both back.
+    # the stream output sitting adjacent to DP-3; put it back. The TV needs no such
+    # repair since 2026-08-26 — the prep no longer moves it.
     cmd_park DP-2 >/dev/null 2>&1 || true
-    niri msg output HDMI-A-2 position set -- -1280 360 >/dev/null 2>&1 || true
   fi
   systemctl --user restart sunshine
   echo "device-manager: streaming $target ($([ "$target" = DP-3 ] && echo mirror || echo 'dedicated desktop')), sunshine restarted"
