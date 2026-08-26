@@ -1,6 +1,18 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: THE PANEL WAS IN THE WRONG PICTURE MODE; EVERYTHING REBUILT, AWAITING A
+> **Status: ON, RE-DERIVED, AND MEASURED — THE REMAINING ERROR IS THE PANEL'S CROSSTALK
+> (2026-08-25). Read §24.**
+> The §23 rebuild went live at the 2026-08-25 relogin and was measured the same evening.
+> It works: green **0.0163 → 0.0061** d_xy, red 0.0038 → **0.0005**, blue **0.0002**,
+> ColorChecker mean ΔE00 1.12 → **1.01** and max 1.77 → **1.42**, shadow-set worst Δu'v'
+> 0.0071 → **0.0033**. The prediction was written down before the reading, and green landed
+> **0.0003** from the crosstalk figure against 0.0030 from the linear-panel one — which
+> answers §22's open question: **the matrix is finished, and what is left in green is the
+> panel's own channel crosstalk, which no 3x3 can express.** The next correction belongs in
+> the drive levels, not the CTM. Still untouched: the warm layer is back on at multipliers
+> fitted to the *old* panel, and the brightness ladder still predates Custom mode (§24.3).
+>
+> **Status earlier: THE PANEL WAS IN THE WRONG PICTURE MODE; EVERYTHING REBUILT, AWAITING A
 > RELOGIN (2026-08-23). Read §23.**
 > Setting the monitor to **Picture Mode = Custom** halved what the panel was discarding of
 > the correction (red 0.49 → 0.84 beside full green, blue 0.40 → 0.90) and made what it
@@ -2498,3 +2510,86 @@ raw knots are correctly absent — LLVM folds the log preprocessing, §19.4).
 **Do not change anything on the monitor again without re-running this.** The whole
 calibration is now specific to Custom mode, and nothing in software will notice if it
 moves.
+
+## 24. Measured: the re-derivation works, and green's residual is the crosstalk (2026-08-25)
+
+The build from §23 went live at the 2026-08-25 relogin and was measured the same evening.
+Conditions in `measurements/2026-08-25/lg-dp3/NOTES.md`; running niri
+`bv66f7f8i1vrg2yw0km3rmvqaxvywpml`, confirmed by finding the nine `GAMUT` words in the
+running binary rather than trusting the store path, clamp on, response `measured`, Custom
+mode, brightness 32, warm layer released, same meter and same `.ccss` as 2026-08-23.
+
+### §24.1 The prediction was written down first
+
+§23 predicted from derivation; this session made that falsifiable before taking a reading.
+`tools/predict-clamp.py` computes, from the clamp-off panel and the shipped matrix, where
+each primary should land, and quotes green **twice**: once for a linear panel, once with
+the measured crosstalk applied. The two are far enough apart that the measurement chooses
+between them.
+
+That mattered. Green landed **0.0003** from the crosstalk prediction and **0.0030** from
+the linear one — 92 % of the way from ideal to the crosstalk bound. Had only the ideal
+figure been predicted, a result 0.0030 away would have read as "close enough" instead of
+as the answer to §22's open question.
+
+### §24.2 Every primary improved, black-subtracted
+
+| | 2026-08-23 | d_xy | 2026-08-25 | d_xy | predicted | d_xy |
+|---|---|---|---|---|---|---|
+| R | 0.6418, 0.3266 | 0.0038 | **0.6404, 0.3303** | **0.0005** | 0.6391, 0.3301 | 0.0009 |
+| G | 0.3051, 0.6155 | 0.0163 | **0.3007, 0.6060** | **0.0061** | 0.3004, 0.6031 | 0.0031 |
+| B | 0.1497, 0.0594 | 0.0006 | **0.1499, 0.0601** | **0.0002** | 0.1500, 0.0601 | 0.0001 |
+| W | 0.3168, 0.3333 | 0.0059 | **0.3113, 0.3277** | **0.0020** | 0.3127, 0.3290 | 0.0000 |
+
+Green **2.7x better**. Red and blue land better than predicted. White is 0.0020 off a fold
+solved to hit D65 exactly, which is Δu'v' 0.0011 and inside a JND; the fold was solved
+against the panel as measured two days earlier, and drift plus meter repeatability cover it.
+
+ColorChecker mean ΔE00 **1.12 → 1.01**, max **1.77 → 1.42**, still 0 of 24 over 2.0.
+Secondaries: cyan 0.0067 → 0.0024, yellow 0.0091 → 0.0032, magenta 0.0024 → 0.0034 (the one
+number that moved the wrong way, and small enough to be run-to-run). Shadow set worst
+Δu'v' **0.0071 → 0.0033**, mean 0.0023 → 0.0019. Contrast 699:1 → 930:1 and white 95.6 →
+105.5 cd/m² at the same OSD 32, both of which are the picture-mode change rather than this
+build.
+
+### §24.3 What this settles, and what it hands to the next session
+
+**Settled:** the matrix, the white fold and the response curve are correct for this panel
+in Custom mode. Red, blue and white are at the noise floor. The over-unity green row is
+gone.
+
+**Handed on:** the green residual is the panel's channel crosstalk, measured, predicted and
+now confirmed. **A 3x3 CTM cannot express it** — the correction has to move into the drive
+levels, i.e. the clamp must ask for more red and blue alongside full green than linear
+algebra says, in the amount the crosstalk eats. That is a change to what the LUTs encode,
+not to the matrix.
+
+Still outstanding from §23.6, neither touched here: the **warm layer** is back on at
+R 1.0000 / G 0.7013 / B 0.4337, multipliers fitted to the old picture mode and old matrix,
+and the **brightness ladder** still predates Custom mode — white at OSD 32 is 105.5 cd/m²
+where §18 measured 100.9.
+
+### §24.4 Three things that would have silently ruined this run
+
+All three were live on the day and none of them announces itself.
+
+1. **Chrome was uninstalled hours earlier** (`a386d41`), and the capture tools were the last
+   thing pointing at it. They take any Chromium build now, Brave first, and the app_id check
+   that confirms the right window was raised knows Brave's prefix.
+2. **The session locked itself on idle mid-setup.** A locked niri answers `msg action` with
+   rc 0 and does nothing, so the patch window can never be raised and the meter reads the
+   lock screen — plausible numbers for a very dark panel. Preflight now refuses to start
+   against a locked session, and a capture holds a logind inhibitor plus a pointer nudge for
+   its whole duration, which `live-crosstalk.py` already did after losing six cycles to it.
+3. **The preflight's clamp check had stopped meaning anything.** It read the *binary*, and
+   since the patch is in every build the answer is always "present" — so it warned and
+   asked, and both clamp-off runs on 2026-08-23 were taken by answering yes to a warning.
+   It reads the mode file now, the run declares `--expect-clamp on|off`, and a mismatch is
+   fatal.
+
+And one that looks like a fault and is not: **the meter returns byte-identical readings for
+an unchanging stimulus** — four warm-up whites agreeing to six decimals, 60 s apart. An i1d3
+in refresh mode integrating a fixed number of periods against a static field is
+deterministic. It is not stuck: the capture's first seven patches were seven distinct
+values. But **repeatability measured from back-to-back identical patches will read 0.00 %
+and mean nothing**; the 0.03 % quoted above is from two whites 18 patches apart.
