@@ -78,10 +78,17 @@ the redundant half.
 One complete day per file, compressed, in year/month folders, kept effectively forever.
 
 ```
-/mnt/hdd-1/logs/
+/mnt/hdd-1/nixos/logs/
   audit/2026/08/2026-08-25.jsonl.zst
+  audit-raw/2026-08-08_to_2026-08-25_raw-auditd.log.zst
   journal/2026/08/2026-08-25.export.zst
 ```
+
+Scoped under a top-level directory named for the HOST. The vault's other top-level entries
+(`movies`, `photos_videos`, `business`) are content this machine merely stores; these are a
+record of the machine itself, and if a second machine ever archives here its logs must not
+merge into these. `nixos` is the hostname, lowercase per the repo's naming rule — it names
+this box, not the NixOS project.
 
 Projected at 105 MB/day when this was written. **Superseded by measurement from the first
 real archive run, 2026-08-25** — one complete day (2026-08-24, itself a heavy day of

@@ -57,12 +57,22 @@
 
         destination = lib.mkOption {
           type = lib.types.str;
-          default = "/mnt/hdd-1/logs";
+          default = "/mnt/hdd-1/nixos/logs";
           description = ''
             Archive root. Anything under the vault mount is picked up by the hdd1 restic
             job, which carries `exclude = [ ]` and `prune = [ ]`, so archives reach B2 and
             are never expired. That is deliberate for logs; point this outside the vault
             to keep them local-only.
+
+            Scoped under a top-level directory named for the HOST, not for the kind of
+            data. The vault's other top-level entries (movies, photos_videos, business)
+            are content this machine merely stores; these logs are a record of the machine
+            ITSELF, and if a second machine ever archives here its logs must not merge
+            into these. `nixos` is the hostname, and lowercase per the repo's naming rule
+            -- it names this box, not the NixOS project.
+
+            `security-manager logs` carries the same default independently, in suite.sh.
+            Change both together.
           '';
         };
 
