@@ -1,6 +1,18 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: DONE AND MEASURED — the gamut correction is finished (2026-08-25). Read §27.**
+> **Status: DONE. Gamut finished, warm layer re-fitted, ladder re-derived (2026-08-26).
+> Read §27 then §28.**
+> Gamut: green d_xy **0.0026**, red 0.0004, blue 0.0002, yellow 0.0015, ColorChecker mean
+> ΔE00 **0.98** / max **1.33**, and the worst patch is no longer green. §28 then closed the
+> three non-gamut items: the warm layer had drifted to **0.0096** from its reference and is
+> re-fitted to **0.0006** (G 0.6826 / B 0.4065); the ladder reads uniformly +4.8 % since
+> Custom mode, so both brightness presets came down (**warm 21→19, clean 18→16**); and the
+> secondaries' 0.002–0.003 residual turns out to be **two bright channels not being
+> additive** (~1 % luminance, d_xy 0.003), which no CTM or 1-D LUT can express.
+> **Nothing outstanding needs the meter.** A rebuild makes the warm multipliers and the
+> presets the defaults; both are already live at runtime.
+>
+> **Status earlier: DONE AND MEASURED — the gamut correction is finished (2026-08-25). Read §27.**
 > The crosstalk correction went live at the second relogin and did what §25 predicted:
 > **green d_xy 0.0061 → 0.0026** (predicted 0.0031), **yellow 0.0032 → 0.0015**, ColorChecker
 > mean ΔE00 **0.98**, max **1.33** — and the worst patch in the set is no longer green. White
@@ -2864,3 +2876,90 @@ reference's 0.73, and the worst patch in the set is 1.33 ΔE00.
    where §18 built the ladder on 100.9.
 3. **Cyan's crosstalk is still unmeasured**, and at 0.0024 the measurement would be chasing
    noise. Left alone deliberately.
+
+## 28. The three items that were not gamut (2026-08-26)
+
+Section 27.3 closed the gamut work and left three things. All three are done, and one of
+them turned out to be the answer to a question section 27 had filed as noise.
+
+### §28.1 The warm layer had drifted a long way, and is re-fitted
+
+Its multipliers were fitted 2026-08-21 and had survived a picture-mode change and two matrix
+re-derivations untouched. Measured, the lived white sat **d_xy 0.0096** from the MacBook
+reading it exists to match — the reference it hit to 0.0004 when it was new.
+
+Re-fitted on glass with a measured Jacobian, converging in one Newton step:
+**G 0.7013 → 0.6826, B 0.4337 → 0.4065**, lived white **0.4463,0.4087 → 0.4552,0.4106**,
+d_xy **0.0096 → 0.0006**, confirmed at three brightnesses. In `warm-layer.nix`, so it
+survives a rebuild.
+
+**The bug this uncovered is worth more than the fit.** `device-manager warmth-engine off`
+discards runtime multipliers and re-acquiring reloads the module's reference values rather
+than restoring what was there. Releasing the layer for one clean reading therefore reverted
+the fit, and the next measurement reported the freshly-fitted white as the old one — no
+error, just the previous answer. This is the accepted-but-ignored shape: the write succeeded
+and the state was replaced by something else later. Caught only because the number was
+recognisably the *old* number. Both `measure-ladder.py` and `run-lg-session.py` now capture
+the multipliers before releasing and restore them explicitly.
+
+### §28.2 The ladder moved uniformly, and both presets came down
+
+Every step reads **+4.7 to +4.9 %** brighter than section 18, which is the picture-mode
+change and nothing else — the ratio is the same at 18, 20, 21 and 32.
+
+Warm-layer transmission at the new multipliers is **0.5371–0.5372** across OSD 16, 17, 19
+and 21: four brightnesses agreeing to one part in five thousand, which is the strongest
+evidence yet that brightness does not drag chromaticity on this panel.
+
+Both presets were aimed above their targets. `warm-matched` **21 → 19** (41.4 lived against
+a 41.8 target, −1.0 %); `clean-matched` **18 → 16** (68.6 clean against 69.8, −1.7 %). OSD 17
+was measured rather than interpolated to settle the clean pick — it reads 71.74, +2.8 %, so
+16 wins. Both are in `device-manager.nix`, whose own description had gone stale: it claimed
+the meter had left and the values were not re-derivable, which stopped being true when the
+meter came back.
+
+### §28.3 The secondary residual is two bright channels, not the dim one
+
+Section 27 recorded that cyan sat at 0.0024 and called measuring it "chasing noise". That
+was wrong, and the thing that showed it was looking at **magenta**: black-subtracted, every
+secondary sits 0.002–0.003 further from spec than a model built from the primaries predicts,
+and magenta holds nothing at the drive level the green-column boost touches. Whatever the
+cause is, it is common to all three and it is not dim-channel starvation.
+
+Measured, driving cyan and yellow at the codes the clamp actually emits:
+
+| | summed alone | measured together | d_xy | luminance ratio |
+|---|---|---|---|---|
+| yellow, R240 + G255 | 0.4333, 0.5248 | 0.4312, 0.5267 | **0.0029** | **0.9900** |
+| cyan, G254 + B245 | 0.2199, 0.3199 | 0.2209, 0.3232 | **0.0035** | **0.9898** |
+
+**Two channels near full are not additive on this panel: about 1 % of the luminance goes
+missing and chromaticity shifts 0.003.** That is the size and the shape of the residual.
+Section 22 measured additivity only at full white (R+G+B, d_xy 0.0009) and that turns out to
+be the one case where it holds — a three-channel sum can be additive while a two-channel one
+is not.
+
+**This one no correction reaches.** It is not a matrix error and not a drive-level error: the
+panel emits less than the sum of what it emits separately, which is a nonlinearity in the
+panel, and the clamp has no term for it. It bounds the secondaries at their current
+0.002–0.003 and there is nothing in this architecture to spend on it.
+
+Two cautions recorded with the data. The **dim-channel** ratios from the same run are
+differentials of ~0.5 cd/m² on ~140 cd/m² totals and sit at the meter's floor — cyan's reads
+1.4832, more light beside its neighbours than alone, which is not a shape starvation can
+take, so it is noise rather than a finding. And the **control reproduces for yellow (0.0018
+against the clamp-on 0.0021) and not for cyan (0.0049 against 0.0024)**, because yellow's
+dominant channel is exactly code 255 while cyan's two bright channels are 254.35 and 244.55
+rounded to integers; the clamp's own path is not 8-bit quantised, so this method reproduces
+it only where the bright codes land on integers.
+
+### §28.4 Where the project stands
+
+Gamut is finished (§27). The warm layer is re-fitted and the ladder re-derived, both with
+the meter still on the glass. The one error left with any size in it — the secondaries'
+0.002–0.003 — now has a measured cause, and that cause is outside what a CTM and two 1-D
+LUTs can express.
+
+Nothing outstanding needs the meter. The warm-layer multipliers and the two brightness
+presets need a `nixos-rebuild switch` to become the defaults; both are already live at
+runtime, so the screen is correct now either way.

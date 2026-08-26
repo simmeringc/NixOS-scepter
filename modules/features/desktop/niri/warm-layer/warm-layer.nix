@@ -18,7 +18,10 @@
 #
 #   gamma-hold   per-channel multipliers R/G/B. Two axes, so it can hold a white that is
 #                both warm and untinted. Meter-exact against the MacBook's lived white
-#                (True Tone + f.lux) at 1.0000 / 0.7013 / 0.4337.
+#                (True Tone + f.lux) at 1.0000 / 0.6826 / 0.4065, re-fitted on glass
+#                2026-08-25 after the panel moved to Custom picture mode and the sRGB
+#                matrix was re-derived: the old 0.7013 / 0.4337 had drifted to d_xy
+#                0.0096 from that white, and the re-fit lands 0.0009.
 #   wlsunset     one temperature dial, driven by Noctalia's night light
 #                (noctalia-nightlight.nix). One axis, so its best match still misses y by
 #                +0.0072 - a green tint, visible in a side-by-side of whites. Kept as the
@@ -59,7 +62,7 @@
         enable = lib.mkEnableOption "the warm layer (gamma-hold ramps, with Noctalia's wlsunset night light as the fallback engine)";
 
         # Strings, not floats: these are measured constants and their trailing digits are
-        # meaningful. Nix would render 0.7013 as 0.701300, which reads like precision
+        # meaningful. Nix would render 0.6826 as 0.682600, which reads like precision
         # nobody measured.
         red = lib.mkOption {
           type = lib.types.str;
@@ -69,14 +72,14 @@
 
         green = lib.mkOption {
           type = lib.types.str;
-          default = "0.7013";
-          description = "Green multiplier. Meter-derived 2026-08-20; the measured anchors are tabulated in the lived-white doc.";
+          default = "0.6826";
+          description = "Green multiplier. Re-fitted on glass 2026-08-25 against the same lived white; the measured anchors are tabulated in the lived-white doc.";
         };
 
         blue = lib.mkOption {
           type = lib.types.str;
-          default = "0.4337";
-          description = "Blue multiplier. Meter-derived 2026-08-20; the measured anchors are tabulated in the lived-white doc.";
+          default = "0.4065";
+          description = "Blue multiplier. Re-fitted on glass 2026-08-25 against the same lived white; the measured anchors are tabulated in the lived-white doc.";
         };
 
         nightTemp = lib.mkOption {
@@ -186,7 +189,7 @@
           pkgs.gawk
         ];
         text = ''
-          fallback="${cfg.red or "1.0000"} ${cfg.green or "0.7013"} ${cfg.blue or "0.4337"}"
+          fallback="${cfg.red or "1.0000"} ${cfg.green or "0.6826"} ${cfg.blue or "0.4065"}"
           state="''${XDG_CONFIG_HOME:-$HOME/.config}/niri/warm-layer"
 
           want="$fallback"

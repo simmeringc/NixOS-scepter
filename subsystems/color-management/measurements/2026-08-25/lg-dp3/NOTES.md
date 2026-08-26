@@ -275,3 +275,114 @@ without changing the row's total, and a gray ramp only sees the total.
 | `60-warmup.txt` | White held after the relogin, settled in 4.6 min. |
 | `70-srgb-patches.txt` | 43 readings, clamp ON, **crosstalk-corrected matrix**. |
 | `71-shadow-measured.txt` | Shadow set, same. |
+
+## Fourth part: the warm layer, the ladder, and the secondaries
+
+Taken in the same sitting, running past midnight — files `80-` through `90-` are dated
+2026-08-26 by the clock even though they belong to this run and this panel state. The
+directory keeps the date the session opened.
+
+### The warm layer, re-fitted (its multipliers were two matrices old)
+
+`81-warm-fit.txt`. The lived white measured **0.4463, 0.4087** at the shipped
+R 1.0000 / G 0.7013 / B 0.4337 — **d_xy 0.0096** from the MacBook's lived white it was
+fitted to match, against 0.0004 when it was new. Custom picture mode and two matrix changes
+moved it.
+
+Re-fitted on glass with a measured Jacobian (perturb each multiplier, see where white goes,
+solve, verify) rather than modelled: the multipliers scale the *encoded* signal, which has
+already been through the CTM and the response LUT, and the panel decodes it with a curve of
+its own. It converged in **one Newton step**:
+
+| | before | after |
+|---|---|---|
+| green multiplier | 0.7013 | **0.6826** |
+| blue multiplier | 0.4337 | **0.4065** |
+| lived white | 0.4463, 0.4087 | **0.4552, 0.4106** |
+| d_xy from reference | 0.0096 | **0.0006** |
+
+Confirmed twice more at other brightnesses (0.0006 at OSD 17, 0.0007 at OSD 19), so it is
+not a single lucky reading.
+
+**A bug found on the way, and it is the silent kind.** `device-manager warmth-engine off`
+discards runtime multipliers, and re-acquiring reloads the module's *reference* values
+instead of restoring what was there. So releasing the layer for one clean reading reverted
+the fit, and the next run measured the freshly-fitted white as the old one — no error, just
+the previous answer again. Caught because the lived chromaticity read 0.4465 when the fit
+had just measured 0.4566. Both `measure-ladder.py` and `run-lg-session.py` now capture the
+multipliers before releasing and put them back explicitly.
+
+### The brightness ladder, and both presets moved
+
+`80-`, `82-`, `83-`, `84-`. The panel reads **+4.7 to +4.9 % brighter at every step** than
+results doc section 18 measured, which is the picture-mode change:
+
+| OSD | now | section 18 | |
+|---|---|---|---|
+| 16 | 68.61 | — | |
+| 17 | 71.74 | — | |
+| 18 | 73.30 | 69.9 | +4.9 % |
+| 19 | 76.50 / 77.08 | — | |
+| 20 | 78.00 | 74.4 | +4.8 % |
+| 21 | 81.06 / 81.70 | 77.4 | +4.7 % |
+| 32 | 105.69 | 100.9 | +4.7 % |
+
+Warm-layer transmission at the **new** multipliers is **0.5371–0.5372**, flat across OSD
+16, 17, 19 and 21 — four brightnesses agreeing to one part in five thousand. (At the old
+multipliers it was 0.5565.)
+
+So both presets were aimed above their targets and both come down:
+
+| preset | was | now | measured | target | |
+|---|---|---|---|---|---|
+| warm-matched | 21 | **19** | 41.4 lived | 41.8 | −1.0 % |
+| clean-matched | 18 | **16** | 68.6 clean | 69.8 | −1.7 % |
+
+OSD 17 was measured in the same sitting to settle the clean pick rather than interpolating
+it: 71.74, which is +2.8 %, against 16's −1.7 %. Both written into
+`device-manager.nix`, whose description had also gone stale — it said the meter had left and
+these were not re-derivable, which stopped being true when the meter came back.
+
+### The secondaries: it is two bright channels, not the dim one
+
+`90-secondary.txt`, clamp off, driven at the codes the clamp emits — cyan R42/G254/B245,
+yellow R240/G255/B73. Note the bright channels are **not** 255; a set driving them at full
+would measure a panel state the clamp never produces.
+
+**The panel is not additive when two channels are both near full:**
+
+| | summed alone | measured together | d_xy | luminance |
+|---|---|---|---|---|
+| yellow, R240 + G255 | 0.4333, 0.5248 | 0.4312, 0.5267 | **0.0029** | **0.9900** |
+| cyan, G254 + B245 | 0.2199, 0.3199 | 0.2209, 0.3232 | **0.0035** | **0.9898** |
+
+Both lose **~1 %** of their luminance and shift chromaticity by 0.003. That is the size and
+the shape of the residual: every secondary in the 43-patch runs sits 0.002–0.003 further
+from spec than a model built from the primaries predicts, **magenta included** — and magenta
+holds nothing at the drive level the green-column boost touches, so dim-channel starvation
+never could have explained it. This can.
+
+It is well conditioned, unlike the dim-channel numbers beside it: a ~1 cd/m² difference on a
+~100 cd/m² total against 0.03 % repeatability.
+
+**The dim-channel ratios from the same run should not be leaned on.** Yellow's blue reads
+0.8548, in line with the green set. Cyan's red reads **1.4832** — more light beside its
+neighbours than alone, which is not a shape starvation can take. Both are differences of
+~0.5 cd/m² extracted from ~140 cd/m² totals, i.e. 0.5 % differentials at the meter's floor,
+so the cyan figure is noise-dominated and the yellow one is only suggestive.
+
+**The control reproduces for yellow and not for cyan, and the reason is 8-bit codes.**
+Yellow's triple measures 0.0018 from spec against 0.0021 for the clamp-on rendering; cyan's
+measures 0.0049 against 0.0024. Yellow's dominant channel is exactly 255 while cyan's two
+bright channels are 254.35 and 244.55 rounded to integers — the clamp's own path is not
+8-bit quantised, so this method reproduces the clamp only where the bright codes land on
+integers. Roughly half the cyan gap is accounted for by that rounding.
+
+| File | Contents |
+|---|---|
+| `80-ladder.txt` | Ladder at OSD 18/20/21/32, clean and lived, old multipliers. |
+| `81-warm-fit.txt` | The warm-layer Jacobian fit. |
+| `82-ladder-refit.txt` | OSD 19/21 at the new multipliers; the transmission figure. |
+| `83-ladder-presets.txt` | OSD 16, the clean-matched candidate. |
+| `84-ladder-osd17.txt` | OSD 17, measured to settle 16-vs-17 rather than interpolate. |
+| `90-secondary.txt` | The secondary set, clamp off. |

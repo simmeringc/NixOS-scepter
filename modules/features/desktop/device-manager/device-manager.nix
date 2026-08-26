@@ -147,19 +147,21 @@
           default = [
             {
               label = "warm-matched";
-              value = "21";
-              note = "77.4 cd/m2 base, 41.7 on glass under the warm layer";
+              value = "19";
+              note = "77.1 cd/m2 base, 41.4 on glass under the warm layer";
             }
             {
               label = "clean-matched";
-              value = "18";
-              note = "69.9 cd/m2, the no-warm-layer pair";
+              value = "16";
+              note = "68.6 cd/m2, the no-warm-layer pair";
             }
           ];
           description = ''
             Named DDC brightness values with what they measured, offered as one click
-            on the Brightness page. From the brightness ladder in the lived-white doc; the
-            meter that produced them has left, so these are not re-derivable.
+            on the Brightness page. Re-measured 2026-08-26 and both moved down: the panel
+            reads about 5% brighter at a given OSD value since it was set to Custom picture
+            mode, so 21 and 18 had drifted above the luminances they were chosen to match.
+            Re-derive with tools/measure-ladder.py in the colour-management subsystem.
 
             Deliberately NOT coupled to the warm layer: brightness and warmth are
             separate dials that happen to have been measured as a pair.

@@ -1,0 +1,21 @@
+# ladder, settle 20s, two readings per step
+
+  === clean: the warm layer released ===
+  clean  OSD  17      71.74 cd/m2   0.3101,0.3253   settle drift +0.00%
+
+  === lived: the warm layer as it runs day to day ===
+  lived  OSD  17      38.54 cd/m2   0.4551,0.4106   settle drift -0.00%
+
+  === warm-layer transmission, same OSD, same sitting ===
+    OSD  17     71.74 ->   38.54 cd/m2   transmission 0.5371
+
+  === the lived white, which is what the warm layer is FOR ===
+    measured  0.4551, 0.4106   at OSD 17
+    reference 0.4557, 0.4108   (the Mac's lived white)
+    d_xy 0.0006
+    -> no re-fit needed; this is at or inside the meter's own resolution
+
+  === the ladder, against results doc section 18 ===
+    OSD  17     71.74 cd/m2   (not in section 18)
+
+  brightness back to 32

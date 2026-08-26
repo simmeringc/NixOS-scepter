@@ -1,0 +1,33 @@
+# ladder, settle 20s, two readings per step
+
+  === clean: the warm layer released ===
+  clean  OSD  18      73.30 cd/m2   0.3109,0.3267   settle drift +0.00%
+  clean  OSD  20      78.00 cd/m2   0.3112,0.3267   settle drift +0.04%
+  clean  OSD  21      81.06 cd/m2   0.3110,0.3269   settle drift +0.05%
+  clean  OSD  32     105.69 cd/m2   0.3111,0.3274   settle drift -0.03%
+
+  === lived: the warm layer as it runs day to day ===
+  lived  OSD  18      40.81 cd/m2   0.4467,0.4083   settle drift -0.00%
+  lived  OSD  20      43.39 cd/m2   0.4465,0.4085   settle drift -0.00%
+  lived  OSD  21      45.10 cd/m2   0.4463,0.4087   settle drift +0.00%
+  lived  OSD  32      58.84 cd/m2   0.4465,0.4088   settle drift +0.00%
+
+  === warm-layer transmission, same OSD, same sitting ===
+    OSD  18     73.30 ->   40.81 cd/m2   transmission 0.5568
+    OSD  20     78.00 ->   43.39 cd/m2   transmission 0.5563
+    OSD  21     81.06 ->   45.10 cd/m2   transmission 0.5564
+    OSD  32    105.69 ->   58.84 cd/m2   transmission 0.5567
+
+  === the lived white, which is what the warm layer is FOR ===
+    measured  0.4463, 0.4087   at OSD 21
+    reference 0.4557, 0.4108   (the Mac's lived white)
+    d_xy 0.0096
+    -> worth re-fitting: the multipliers no longer land where they were fitted to land
+
+  === the ladder, against results doc section 18 ===
+    OSD  18     73.30 cd/m2   was   69.9   +4.9%
+    OSD  20     78.00 cd/m2   was   74.4   +4.8%
+    OSD  21     81.06 cd/m2   was   77.4   +4.7%
+    OSD  32    105.69 cd/m2   was  100.9   +4.7%
+
+  brightness back to 32

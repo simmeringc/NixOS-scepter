@@ -1,0 +1,15 @@
+# warm-layer fit, target 0.4557,0.4108
+
+  as it stands           G 0.7013 B 0.4337   0.4463,0.4088   d_xy 0.0096
+
+  --- iteration 1 ---
+  probe green            G 0.7313 B 0.4337   0.4414,0.4176   d_xy 0.0158
+  probe blue             G 0.7013 B 0.4637   0.4393,0.4004   d_xy 0.0194
+  step x1.00             G 0.6826 B 0.4065   0.4566,0.4110   d_xy 0.0009
+
+  === best measured ===
+    R 1.0000  G 0.6826  B 0.4065
+    lived white 0.4566, 0.4110   d_xy 0.0009 from target
+    was R 1.0000 G 0.7013 B 0.4337
+    applied. This is a RUNTIME change; to keep it across a rebuild it has to go
+    into the warm-layer module's reference values.
