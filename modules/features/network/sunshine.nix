@@ -176,4 +176,99 @@
         # until capSysAdmin is set true.
       };
     };
+
+  # Bring Sunshine's per-session sinks up at the same 50% every other output starts at.
+  #
+  # Sunshine creates its three null sinks fresh per session and makes the stereo one the
+  # DEFAULT, so during a session it is what the bar reads and what the volume keys move.
+  # It comes up at 1.0 while every real output comes up at 50%, because
+  # `device.routes.default-sink-volume` (audio/pipewire.nix) applies to a device ROUTE and a
+  # null sink has none. So every reconnect jumped the volume to 100, and any level set by
+  # hand vanished with the sink it was set on. The tell is the two surround sinks nobody
+  # ever touches sitting at 1.00 while the stereo one carries whatever it was last dragged
+  # to.
+  #
+  # A watcher rather than config, because there is nowhere to declare it. WirePlumber has no
+  # rule section that sets a node's volume, `pulse.rules` are matched per CLIENT and both the
+  # sinks and the capture stream come from the same one (so a volume there would land on the
+  # capture too), and the sinks do not exist yet when the session's prep commands run.
+  #
+  # All three are normalised, not just the stereo: which one Sunshine promotes to default
+  # depends on the layout the client negotiates, and a surround client would hit the same
+  # 1.0. Setting a volume neither blocks nor unloads them, so the "never touch the two
+  # surround sinks" constraint in the design doc is intact -- that one is about their
+  # existence, which Sunshine counts.
+  flake.modules.homeManager.sunshine =
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      # 0.50 is what wpctl prints and takes; the 0.125 in pipewire.nix is the same level
+      # expressed linearly (0.5^3). Comparing against the printed string keeps this
+      # idempotent, which matters because pw-mon repeats the property on every change.
+      normalizeStreamSinks = pkgs.writeShellApplication {
+        name = "sunshine-sink-volume";
+        runtimeInputs = [
+          pkgs.pipewire # pw-dump, pw-mon
+          pkgs.wireplumber # wpctl
+          pkgs.jq
+          pkgs.gawk
+          pkgs.coreutils
+        ];
+        text = ''
+          target="0.50"
+
+          apply() {
+            pw-dump 2>/dev/null | jq -r '
+              .[] | select(.info.props."media.class" == "Audio/Sink")
+                  | select(.info.props."node.name" // "" | startswith("sink-sunshine-"))
+                  | .id
+            ' | while read -r id; do
+              cur="$(wpctl get-volume "$id" 2>/dev/null | awk '{print $2}')"
+              [ "$cur" = "$target" ] && continue
+              wpctl set-volume "$id" "$target" 2>/dev/null || true
+              echo "sunshine-sink-volume: node $id $cur -> $target"
+            done
+          }
+
+          # Catch sinks that already exist (a restart mid-session).
+          apply
+
+          # One line per object add carries the name, so this fires about three times per
+          # session start rather than on every property of every changed object.
+          pw-mon 2>/dev/null | while read -r line; do
+            case "$line" in
+              *'node.name = "sink-sunshine-'*)
+                # The add event can land a hair before WirePlumber has finished with the
+                # node; a beat here is cheaper than a retry loop.
+                sleep 0.3
+                apply
+                ;;
+            esac
+          done
+        '';
+      };
+    in
+    {
+      config = lib.mkIf (osConfig.my.network.sunshine.enable or false) {
+        systemd.user.services.sunshine-sink-volume = {
+          Unit = {
+            Description = "Hold Sunshine's stream sinks at the default output volume";
+            PartOf = [ "graphical-session.target" ];
+            # Explicit target ordering, same reason as the voxtype units: it prevents the
+            # implicit reverse edge that creates an ordering cycle.
+            After = [ "graphical-session.target" ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            ExecStart = "${normalizeStreamSinks}/bin/sunshine-sink-volume";
+            Restart = "on-failure";
+            RestartSec = 3;
+          };
+        };
+      };
+    };
 }
