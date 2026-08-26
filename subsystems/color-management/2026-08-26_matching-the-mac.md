@@ -135,17 +135,55 @@ mattered; that was overstated. It is measurable and invisible.
 Its real significance is as a floor: **the calibration is now tighter than the panel holds
 overnight**, so further static correction has nothing left to buy.
 
+## Which layer owns what, and why the clamp is not a free toggle
+
+Measured 2026-08-26 in all four combinations, white only, OSD 21 throughout:
+
+| | brightness | white | warmth |
+|---|---|---|---|
+| **A — clamp ON, warm ON** (the lived state) | 41.85 | 0.4555, 0.4109 | **2764 K** |
+| **B — clamp ON, warm OFF** | 80.28 | 0.3111, 0.3272 | 6607 K |
+| **C — clamp OFF, warm OFF** (raw panel) | 83.37 | 0.3169, 0.3193 | 6338 K |
+| **D — clamp OFF, warm ON** | 44.37 | 0.4654, 0.4014 | **2542 K** |
+
+Three separate mechanisms:
+
+- **Brightness is resident in the monitor**, set over DDC (VCP `0x10`), and nothing in the
+  compositor touches it. The clamp does cost light as a side effect, though — its row sums
+  scale the channels down, so **turning the clamp off makes the panel 3.7 % brighter**
+  (B vs C).
+- **Warmth is the warm layer**, a `zwlr_gamma_control` client ramp held by `gamma-hold`. It is
+  a different mechanism from the clamp and survives the clamp being toggled — D is still warm.
+- **Colour accuracy is the clamp**, i.e. the CTM.
+
+**But they are chained, not stacked side by side, and that is the operationally important
+part.** The warm multipliers act on the signal *after* the clamp has reshaped it, and they
+were fitted with the clamp on. Toggle the clamp and they are applying to a different signal:
+
+**A vs D — same multipliers, clamp toggled — moves white Δu'v' 0.0110 and warmth 2764 K →
+2542 K.** That is roughly four times the threshold for noticing, and it does not read as
+"less accurate colour"; it reads as the screen going visibly more orange and brighter.
+
+So **the clamp is not a free switch.** An earlier version of this document called it "a
+runtime file plus a modeset, no rebuild, so it can be a toggle rather than a decision" — true
+of the clamp alone, wrong about the result, because flipping it breaks the warmth match
+outright. A real toggle needs a **second set of warm multipliers fitted for the clamp-off
+state**, switched together with the mode. That is about ten minutes of measurement with
+`fit-warm-layer.py --luminance`, and it has to happen before the toggle is worth offering.
+
 ## What is left
 
 1. **Run the Mac→LG comparison.** The only test that separates our software from the monitor's
    limits, and the user's actual acceptance criterion. Check first whether the monitor keeps
    picture mode *per input* — if the Mac's input is not also on Custom, that alone explains a
    difference.
-2. **Decide the clamp trade deliberately.** ON (today): ordinary colour exact, wide-gamut flat.
-   OFF: everything at the panel's native 1.106×, so ordinary content runs ~10 % oversaturated
-   but wide-gamut content stops being squashed. It is a runtime file plus a modeset, no
-   rebuild, so it can be a toggle rather than a decision. This is §13's trade-off and it has
-   never been offered as a choice.
+2. **Fit warm multipliers for the clamp-off state, then offer the trade as a toggle.** ON
+   (today): ordinary colour exact, wide-gamut flat. OFF: everything at the panel's native
+   1.106×, so ordinary content runs ~10 % oversaturated but wide-gamut content stops being
+   squashed — and 3.7 % brighter. The mode itself is a runtime file plus a modeset with no
+   rebuild, but **flipping it breaks the warmth match** (above), so the toggle needs a second
+   warm fit before it is a real choice rather than a regression. This is §13's trade-off and
+   it has still never been offered.
 3. **Per-surface colour management**, when niri has it. That turns item 2 from a trade into
    having both. Nothing to do but watch.
 4. **Nothing else needs the meter.**

@@ -8,6 +8,8 @@
 > *more* accurate than the MacBook's own screen. **What is left is wide-gamut content**: we
 > render P3 at 1.004x where the Mac renders 1.35x, and half that gap is the panel (this LG is
 > **1.11x sRGB**) rather than the software (niri 26.04 has **no colour-management protocol**).
+> §32: the clamp is **not** a free toggle — flipping it moves white Δu'v' **0.0110** because
+> the warm multipliers are fitted clamp-on, so a real toggle needs a second warm fit.
 > §31 corrects two things the instrument was hiding: **every black level and therefore every
 > contrast ratio in this document is room light**, and the overnight white drift is real but
 > **sub-visible** (Δu'v' 0.0012), which makes it the floor rather than a problem.
@@ -3169,3 +3171,52 @@ nothing left to buy.
 
 51× inside a just-noticeable step. `warmLayer` reference reads 0.9854 / 0.6762 / 0.4046 with
 `atReference: true`, OSD 21, so this is what the machine boots into.
+
+## 32. Which layer owns what: the clamp is not a free toggle (2026-08-26)
+
+§29.5 and §31 both proposed offering the clamp as a user-facing toggle, on the grounds that
+the mode is a runtime file plus a modeset. The mode is. The *result* is not, and this measures
+why. Readable version in `2026-08-26_matching-the-mac.md`.
+
+White measured in all four combinations at OSD 21, nothing else touched:
+
+| | brightness | white | warmth |
+|---|---|---|---|
+| **A — clamp ON, warm ON** (lived) | 41.85 | 0.4555, 0.4109 | **2764 K** |
+| **B — clamp ON, warm OFF** | 80.28 | 0.3111, 0.3272 | 6607 K |
+| **C — clamp OFF, warm OFF** (raw panel) | 83.37 | 0.3169, 0.3193 | 6338 K |
+| **D — clamp OFF, warm ON** | 44.37 | 0.4654, 0.4014 | **2542 K** |
+
+### §32.1 Three mechanisms, cleanly separated
+
+- **Brightness is resident in the monitor** over DDC `0x10` and no compositor stage touches
+  it. The clamp does cost light as a by-product: its row sums (0.8811 / 1.0 / 0.9248) scale
+  the channels down, so **clamp off is 3.7 % brighter** (B vs C) at the same OSD value. Worth
+  remembering when comparing any luminance across a mode change.
+- **Warmth is the warm layer**, a `zwlr_gamma_control` ramp, and it survives a clamp toggle —
+  D is still warm. The two are genuinely different mechanisms.
+- **Gamut accuracy is the clamp.** C vs B is the clamp's whole job on white: 269 K and
+  Δu'v' 0.0079.
+
+### §32.2 But they compose in series, and the warm fit is clamp-specific
+
+The multipliers act on the signal *after* the CTM has reshaped it — `set_gamma` composes them
+into the same GAMMA_LUT that carries the re-encode (`lut[i] = ramp[OETF(i)]`). They were
+fitted in §30 with the clamp on. With it off they are applying to a different signal:
+
+**A vs D, identical multipliers, clamp toggled: white moves Δu'v' 0.0110 and warmth
+2764 K → 2542 K.** That is about 4× the noticing threshold, and it does not present as
+degraded colour — it presents as the screen going visibly more orange and brighter.
+
+**So the clamp toggle as proposed would have been a regression, not a choice.** A real toggle
+needs a *second* set of warm multipliers fitted for the clamp-off state and switched together
+with the mode — roughly ten minutes with `fit-warm-layer.py --luminance`. Until that exists,
+the mode file is a diagnostic lever, not a user-facing switch. §29.5 item 2 and §31 are
+corrected accordingly.
+
+### §32.3 The clamp-off white is also not what §14.6 measured
+
+C reads 0.3169, 0.3193 — 6338 K. §14.6's native panel was 7237 K before any correction, and
+the Custom-mode clamp-off runs put it near 0.3167, 0.3188. C agrees with the latter, so the
+panel's native white has not moved; the 7237 K figure belongs to the pre-Custom, pre-ccss era
+and should not be quoted as current.
