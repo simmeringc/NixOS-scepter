@@ -659,17 +659,17 @@ index 5368c7e..6ad56cc 100644
 +        let response = Response::read();
 +
 +        // Row-major S31.32 sign-magnitude sRGB->panel matrix, measured (derivation in the
-+        // repo's color-management record). Rows x0.8811/1.0/0.9248 put white on D65; row i sums to round(scale_i*2^32).
++        // repo's color-management record). Row sums x0.8811/1.0/0.9248 put white on D65, held to the LSB; the green column is boosted for panel crosstalk.
 +        const GAMUT: [u64; 9] = [
-+            0xddba78f7,
-+            0x0323ddc7,
++            0xdce2552c,
++            0x03fc0192,
 +            0x00b34cb5,
 +            0x0171e95f,
 +            0xfdd4ee8f,
 +            0x00b92812,
 +            0x0259311b,
-+            0x0bbfabde,
-+            0xdea84704,
++            0x0ce7f25e,
++            0xdd800084,
 +        ];
 +        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
 +        const SWAP: [u64; 9] = [

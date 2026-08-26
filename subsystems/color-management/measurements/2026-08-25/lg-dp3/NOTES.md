@@ -118,8 +118,12 @@ table below is the one to compare against a prediction:
 - **Green landed 0.0003 from the crosstalk prediction** (0.3007, 0.6063) and 0.0030
   from the linear-panel one — 92 % of the way from ideal to the crosstalk bound.
   That is the question §23 left open, answered: the matrix is doing its job, and
-  what is left in green is the panel's channel crosstalk, which a 3x3 cannot
-  express. **The next correction has to move into the drive levels, not the CTM.**
+  what is left in green is the panel's channel crosstalk. **The clamp has to ask
+  for more red and blue beside full green than linear algebra says.** (Written
+  here first as "which a 3x3 cannot express, so the correction has to move into
+  the drive levels" — see the second part of this session below, and results doc
+  §24.3.1: a matrix cannot *model* the crosstalk, but it can *carry* the
+  compensation, and the one built later the same evening does.)
 - **Red and blue are effectively exact**, 0.0005 and 0.0002, both better than
   predicted.
 - **White is 0.0020 off D65** where the fold was solved to land on it exactly
@@ -178,3 +182,30 @@ readings sit 18 patches apart.
 - **The brightness ladder still predates Custom mode.** White at brightness 32 is
   105.5 cd/m² against the 95.6 the ladder was built on, so every cd/m² figure in
   §18 is now low by about 10 %.
+
+## Second part of the session: crosstalk at the levels the clamp actually uses
+
+`50-crosstalk.txt`, taken **clamp off** (mode file, no rebuild) after the runs above, with
+the warm layer released and restored by the runner. Analysis is results doc §25.
+
+**Driven at codes 35 and 65, not the set's frozen 47 and 53.** Those were chosen for the
+matrix that shipped before the re-derivation, and the new green row asks red for less than
+half that level, so the old codes measured the ratio somewhere the clamp never operates.
+They are derived from the shipped matrix and response curve now — score this file with
+`--codes 35,65`, because the matrix has since moved again and the derived codes with it.
+
+- **R x0.7881, B x0.9103** beside full green, against 0.8347 / 0.9045 at the old codes.
+  Red's crosstalk is worse at the lower drive the clamp now uses.
+- **The pipeline is exonerated exactly, for the second matrix running:** handing the panel
+  the clamp's own output codes with the clamp off measures green **0.3007, 0.6060** — the
+  same four decimals as the clamp-on green measured an hour earlier.
+- **Headroom:** the three channels summed alone give **0.3000, 0.6015**, d_xy 0.0015 from
+  sRGB green, against the 0.0061 rendered. The whole gap is crosstalk.
+
+A corrected matrix is built from this (results doc §25.3), boosting the green column and
+paying for it on each row's diagonal so every row sum is held to the LSB. Predicted green
+**0.0061 → 0.0031**. Not measured — it needs a rebuild and a relogin.
+
+| File | Contents |
+|---|---|
+| `50-crosstalk.txt` | Crosstalk set, clamp OFF, driven at codes 35/65. |

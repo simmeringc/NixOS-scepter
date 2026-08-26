@@ -1,7 +1,18 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: ON, RE-DERIVED, AND MEASURED — THE REMAINING ERROR IS THE PANEL'S CROSSTALK
-> (2026-08-25). Read §24.**
+> **Status: MEASURED AND WORKING, AND A CROSSTALK CORRECTION IS BUILT ON TOP AWAITING A
+> RELOGIN (2026-08-25). Read §24 then §25.**
+> §24 measured the re-derivation on glass and it works: green d_xy **0.0163 → 0.0061**, red
+> **0.0005**, blue **0.0002**, ColorChecker mean ΔE00 1.12 → **1.01**. §25 then measured the
+> crosstalk at the levels the clamp actually drives — which the frozen patch codes had been
+> getting wrong — and folded the compensation into the matrix by boosting the green column
+> and paying for it on each row's diagonal, so **every row sum is held to the LSB and white
+> and the grays cannot move**. Predicted green **0.0061 → 0.0031**, nothing else worse.
+> **Built, not measured: it needs a switch and a relogin.** The warm layer and the
+> brightness ladder are still on the old panel's numbers (§24.3).
+>
+> **Status earlier: ON, RE-DERIVED, AND MEASURED — THE REMAINING ERROR IS THE PANEL'S
+> CROSSTALK (2026-08-25). Read §24.**
 > The §23 rebuild went live at the 2026-08-25 relogin and was measured the same evening.
 > It works: green **0.0163 → 0.0061** d_xy, red 0.0038 → **0.0005**, blue **0.0002**,
 > ColorChecker mean ΔE00 1.12 → **1.01** and max 1.77 → **1.42**, shadow-set worst Δu'v'
@@ -2559,10 +2570,18 @@ in Custom mode. Red, blue and white are at the noise floor. The over-unity green
 gone.
 
 **Handed on:** the green residual is the panel's channel crosstalk, measured, predicted and
-now confirmed. **A 3x3 CTM cannot express it** — the correction has to move into the drive
-levels, i.e. the clamp must ask for more red and blue alongside full green than linear
-algebra says, in the amount the crosstalk eats. That is a change to what the LUTs encode,
-not to the matrix.
+now confirmed. The clamp must ask for more red and blue alongside full green than linear
+algebra says, in the amount the crosstalk eats.
+
+**§24.3.1 correction (same evening): "a 3x3 CTM cannot express it" is wrong, and §24.5
+builds the 3x3 that does.** The reasoning behind that sentence was that crosstalk is
+level-dependent and a matrix is not, so a fixed matrix cannot carry a correction that
+applies at full green and not at white. The step it missed is that a matrix has somewhere
+to put the difference: hold every row sum fixed and the boost cancels exactly at white,
+where all three channels are full, while applying in full at green, where only the green
+column is. The claim should have been the narrower one — a 3x3 cannot model the crosstalk,
+which is still true, and is not the same as being unable to compensate it at the operating
+points that matter.
 
 Still outstanding from §23.6, neither touched here: the **warm layer** is back on at
 R 1.0000 / G 0.7013 / B 0.4337, multipliers fitted to the old picture mode and old matrix,
@@ -2593,3 +2612,94 @@ in refresh mode integrating a fixed number of periods against a static field is
 deterministic. It is not stuck: the capture's first seven patches were seven distinct
 values. But **repeatability measured from back-to-back identical patches will read 0.00 %
 and mean nothing**; the 0.03 % quoted above is from two whites 18 patches apart.
+
+## 25. The crosstalk folded into the matrix, built (2026-08-25)
+
+Measured on the same evening as §24, with the meter still on the glass, and it corrects
+§24.3's parting claim rather than following it.
+
+### §25.1 The crosstalk set was being driven at the wrong levels
+
+`XT_R` and `XT_B` — the codes the crosstalk set drives R and B at beside full green — were
+frozen at 47 and 53, chosen for the matrix that shipped before the re-derivation. The
+re-derived green row asks red for linear 0.0123 where the old one asked 0.0270, so **code 47
+was measuring red at more than twice the level the clamp actually drives it at.** That is
+why §24.1's crosstalk prediction was quoted as a bound.
+
+They are derived now, from the shipped matrix and the shipped response curve:
+`DEGAMMA(0,1,0)` is `(0,1,0)` in linear light, the CTM gives the green row, and
+`GAMMA = P inverse` encodes it back to codes. They came out **35 and 65**. They have now
+moved 47,53 → 35,65 → 39,67 across two matrix changes in a single day, which is the
+argument for deriving them rather than choosing them once.
+
+The page carries its own copy because it is JavaScript, so it reports them in `/hello` and
+**the driver refuses to run the crosstalk set if the page and the matrix disagree**. That
+guard fired on its own first change, exactly as intended.
+
+### §25.2 On-level, the crosstalk is worse than it looked
+
+At codes 35 and 65: **R x0.7881, B x0.9103**, against 0.8347 and 0.9045 at the old codes.
+Red's crosstalk is worse at the lower drive the clamp now uses.
+
+Two results from the same ten patches:
+
+- **The pipeline is exonerated again, exactly.** Handing the panel the clamp's own output
+  codes with the clamp **off** measures green at **0.3007, 0.6060** — the same four decimals
+  as the clamp-on green measured an hour earlier. Two paths, the same photons, for the
+  second matrix running.
+- **The headroom is real.** Summing the three channels measured alone gives
+  **0.3000, 0.6015**, d_xy 0.0015 from sRGB green, against the 0.0061 the panel actually
+  renders. The whole difference is crosstalk.
+
+### §25.3 A matrix can carry the correction after all
+
+Divide the green column's off-diagonals by the ratios and the clamp asks for enough that
+what *arrives* is what it intended. The objection is white, which has green at full too and
+needs no compensation, so the boost would push white off D65.
+
+`tools/derive-crosstalk-fix.py` scores the ways out against the panel:
+
+| | R | G | B | W | C | M | Y | mean |
+|---|---|---|---|---|---|---|---|---|
+| leave (live now) | 0.0009 | **0.0062** | 0.0001 | 0.0000 | 0.0003 | 0.0004 | 0.0016 | 0.0014 |
+| refold | 0.0009 | 0.0033 | 0.0001 | 0.0000 | 0.0001 | 0.0003 | 0.0000 | 0.0007 |
+| **diagonal** | 0.0010 | **0.0031** | 0.0001 | 0.0000 | 0.0001 | 0.0003 | 0.0002 | **0.0007** |
+
+**Diagonal**: boost the green column, and take the same amount off each row's own diagonal.
+Every row sum is unchanged, so white and the gray ramp cannot move at all, while full green
+— where only the green column contributes — gets the boost in full. Red and blue pay, and
+the bill is 0.0009 → 0.0010 on red and nothing measurable on blue.
+
+Refold (boost, then re-solve the white fold against the panel) converges to the same row
+sums and within 0.0002 of the same answer, which is a useful check on both.
+
+**Predicted: green 0.0062 → 0.0031, and nothing else worse.**
+
+### §25.4 What is built, and what is unverified
+
+Four elements change, and only four: `[0][0]`, `[0][1]`, `[2][1]`, `[2][2]`. The integer row
+sums are forced to the **shipped** values rather than merely recomputed, so "white cannot
+move" is exact to the LSB rather than an argument about floats.
+
+    +0.862829  +0.015564  +0.002736     sum 0.881129
+    +0.005644  +0.991530  +0.002825     sum 1.000000
+    +0.009173  +0.050414  +0.865234     sum 0.924822
+
+**Unverified, and stated because it is the weak point:**
+
+1. **Cyan and yellow hold green at full and take the boost in full, and neither has had its
+   crosstalk measured.** They are scored above with no crosstalk term, which is the
+   optimistic case. Worked the other way — if the panel eats the boost there as it does
+   beside green — both land about where they do today. So neither can regress; the true
+   answer is between the two columns. Measuring it needs a patch set that does for cyan and
+   yellow what the crosstalk set does for green.
+2. **The ratio was measured at the drive the OLD matrix used.** The corrected matrix drives
+   red at code 39 rather than 35, where the ratio is slightly higher, so the compensation
+   overshoots by roughly 1.5 % of the added red. Second-order against a 2x gain, and it
+   closes itself: the derived codes now follow the matrix, so the next crosstalk run is
+   automatically taken at the new operating point.
+3. **The panel used for scoring is 2026-08-23's clamp-off run**, two days old. Chromaticities
+   hold across that; luminances do not.
+
+Needs a `nixos-rebuild switch` and a **relogin**. Nothing is measured until then, and the
+prediction above is what the next session should hold it to.
