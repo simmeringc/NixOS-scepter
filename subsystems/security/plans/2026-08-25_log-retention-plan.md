@@ -1,9 +1,13 @@
 # 2026-08-25_log-retention-plan.md: keeping the whole record, for decades
 
-_Snapshot: 2026-08-25. Status: **PLANNED, Phase 1 building.** Occasion: the 2026-08-24
-breach sweep needed TMOG's execution history from two days earlier and very nearly did not
-have it. Subject: what the machine records about itself, how long that survives, and where
-it lives. Owns `log-archive.nix`; amends `auditd.nix`._
+_Snapshot: 2026-08-25. Status: **Phase 1 BUILT AND COMMITTED (b53d523), NOT YET ACTIVE** —
+it needs a rebuild, and `write_logs = no` needs auditd to re-read its config. The archiver
+itself is proven: run by hand against a scratch destination it produced correct day files,
+was idempotent on a second run, staged through a simulated vault outage and drained when
+the vault returned. Occasion: the 2026-08-24 breach sweep needed TMOG's execution history
+from two days earlier and very nearly did not have it. Subject: what the machine records
+about itself, how long that survives, and where it lives. Owns `log-archive.nix`; amends
+`auditd.nix` and `osquery.nix`._
 
 ## The problem, stated once
 
@@ -52,16 +56,26 @@ One complete day per file, compressed, in year/month folders, kept effectively f
   journal/2026/08/2026-08-25.export.zst
 ```
 
-| | Per day | Per year |
-|---|---|---|
-| audit (laurel) | 72 MB | 26 GB |
-| journal (once audit is out of it) | 33 MB | 12 GB |
-| **total** | **105 MB** | **38 GB** |
+Projected at 105 MB/day when this was written. **Superseded by measurement from the first
+real archive run, 2026-08-25** — one complete day (2026-08-24, itself a heavy day of
+scanning) came out at:
 
-At B2's $6.95/TB/month, one terabyte is about **26 years** of complete system history for
-about **$7/month at the far end**, and cents for the first decade. The vault's restic job
-(`hdd1`) already carries `prune = [ ]` deliberately, so it is append-only by design — which
-is exactly log semantics, and means a day, once uploaded, is permanent.
+| | Raw | Archived | Ratio |
+|---|---|---|---|
+| audit (laurel), 1,167,831 events | 2,871 MB | **49 MB** | 58.6x |
+| journal, non-audit only | ~99 MB | **~1 MB** | 24.5x |
+| **total per day** | | **~50 MB** | |
+
+So **~18 GB/year**, and at B2's $6.95/TB/month one terabyte is about **56 years** of
+complete system history — roughly double the original estimate, because both streams
+compress better than the sample predicted. The vault's restic job (`hdd1`) already carries
+`prune = [ ]` deliberately, so it is append-only by design — which is exactly log
+semantics, and means a day, once uploaded, is permanent.
+
+The projection was wrong in the safe direction, but it was wrong: the 165 MB/hour figure
+came from dividing LAUREL's 6.1 GB budget by its 37-hour span, and that span included the
+heaviest scanning hours of the sweep. A complete day measures 120 MB/hour. Prefer the
+archive's own numbers to any rate derived from window arithmetic.
 
 ## Decisions taken 2026-08-25
 
