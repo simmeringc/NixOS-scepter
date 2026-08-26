@@ -1,6 +1,6 @@
 # 2026-08-18_keybind-stack.md: every layer between a keypress and an action
 
-_Snapshot: 2026-08-18, amended 2026-08-19. Status: **lock moved to `Mod+Shift+L`, LIVE and
+_Snapshot: 2026-08-18, amended 2026-08-19 and 2026-08-25. Status: **lock moved to `Mod+Shift+L`, LIVE and
 verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the
 Escape restore LIVE and verified after the switch (a3009c0, 676d200); Hyper+Z now SWALLOWED by
 a niri bind so no app sees the chord (1c127e8), after it backgrounded terminals for a day.
@@ -63,7 +63,7 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Layer | Owner |
 |---|---|
 | Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D), recent windows (Tab, niri's own switcher — see layer 3 above) |
-| Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), and the clipboard walk back one entry (C) |
+| Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), the clipboard walk back one entry (C), and the named-app openers M/B/O (mail, charts, notes - see below) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this workspace (Space) |
 | Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C, the global window menu (Space), and the text LINE ops: start/end of line (arrows), delete to line start/end (BackSpace/Delete) |
 | Mod+Alt+Shift+key | Move window to workspace 1-9, the clipboard walk forward one entry (C), and select to start/end of line (arrows) |
@@ -104,6 +104,42 @@ keymap, Mod stays purely the niri key), so an unclaimed chord is the whole fix.
 Mod+Shift+Grave was the second instance of that, claimed 2026-08-19: unbound it reached
 the focused app as a shifted backtick and apps acted on it. It now carries the backward
 half of the Cmd+backtick cycle, so one bind is both the fix and the feature.
+
+### Openers: three keys make a window, four travel to one (2026-08-25)
+
+Every bind in Apps & Launchers is titled `Open X`, and for four of them that is not what
+the key does. The split is not a policy this repo set; it is the app's own single-instance
+behavior showing through, and it is worth having in one place because the titles hide it.
+
+| Key | Target | Second press, app already running |
+|---|---|---|
+| `Mod+Return` | ghostty | another window |
+| `Mod+Shift+Return` | brave | another window |
+| `Mod+E` | dolphin | another window (the one row here never measured) |
+| `Mod+Shift+M` | Thunderbird | travels to the running one |
+| `Mod+Alt+Shift+M` | Fastmail (brave `--app`) | travels to the running one |
+| `Mod+Shift+B` | TradingView | travels to the running one |
+| `Mod+Shift+O` | Obsidian | travels to the running one |
+
+**Exactly one row is a decision, and it is Fastmail.** Thunderbird, TradingView and
+Obsidian each refuse a second instance on their own — the loser of
+`requestSingleInstanceLock()` exits without ever making a window — so `focus-app`
+restricts nothing there. It exists because those apps also never tell the compositor they
+were re-activated, which made the key look dead. Only Fastmail is a Chromium `--app`
+window, which WOULD open a second one, and `--no-relaunch` is this repo saying no. Even
+that is scoped to the chord: `comms/fastmail.nix` still ships a desktop entry, so the
+launcher opens a second Fastmail window whenever one is wanted.
+
+**`--gtk-single-instance=false` on `Mod+Return` is not the mirror of that**, though it
+reads like it. A single-instance ghostty serves multiple windows from one process, so the
+flag changes process identity, not window count. It is there for session restore
+(`workspace-layout/`), which needs one pid and one argv per window, and so that `-e CMD`
+lands in the new window.
+
+**Travelling is not "one window" either.** `focus-app` picks the most recently focused
+window matching the app_id, so a Thunderbird compose window or an Obsidian pop-out is
+reached like any other; the key declines to CREATE a second top-level window, it does not
+police them.
 
 ## Dictation triggers, and the rule that settled them
 
