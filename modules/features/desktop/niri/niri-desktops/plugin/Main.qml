@@ -137,6 +137,21 @@ Item {
   // text. At 1.15 the fill measures 4.7:1 under the shared mOnSurface white text.
   readonly property color vacantTone: Qt.lighter(Color.mOutline, 1.15)
 
+  // Linear RGBA blend, the same interpolation ColorAnimation performs, exposed as a
+  // function so a painted color can depend on two SEPARATELY animated inputs without a
+  // Behavior of its own. A Behavior on the painted color would re-couple them: whichever
+  // input moved, the whole result would ease at that one Behavior's duration, which is
+  // exactly the coupling the lane pill's hover wash was stuck in. Callers pass a 0..1
+  // mix factor; the ends are short-circuited so a resting surface returns its own tone
+  // object untouched rather than a reconstructed copy of it.
+  function blendTone(a, b, t) {
+    if (t <= 0)
+      return a;
+    if (t >= 1)
+      return b;
+    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t);
+  }
+
 
   // Desktop-switch toast: a transient OSD-style pill with the target workspace's name.
   // The swap itself is instant (a full-screen fade was tried first and felt heavy).
@@ -7801,11 +7816,18 @@ Item {
           // 30%-wash empty pair was the last surface still speaking the old language).
           // While editing the pill becomes a text field, matching the bar and strip
           // editors.
-          color: {
+          //
+          // Hover is deliberately NOT in these two expressions. It used to be, which put
+          // the resting tone and the hover wash behind one Behavior and forced them to
+          // share one duration - animationNormal, the 300ms the selection crossfade
+          // wants, spent on a pointer that had already moved on. They are two dials now:
+          // restTone crossfades at animationNormal, hoverMix washes at animationFast
+          // (the bar's WorkspacePill and the context menus, so all three read as one
+          // surface again), and the pill paints the blend. Put hover back in here and
+          // the coupling comes back with it.
+          readonly property color restTone: {
             if (editing)
               return Color.mSurface;
-            if (laneMouse.containsMouse)
-              return Color.mHover;
             if (lanePill.isActive)
               return Color.mPrimary;
             if (lanePill.isUrgent)
@@ -7814,14 +7836,10 @@ Item {
               return Style.capsuleColor;
             return root.vacantTone;
           }
-          border.color: editing ? Color.mPrimary : "transparent"
-          border.width: editing ? 1 : 0
 
-          readonly property color contentColor: {
+          readonly property color restContentTone: {
             if (editing)
               return Color.mOnSurface;
-            if (laneMouse.containsMouse)
-              return Color.mOnHover;
             if (lanePill.isActive)
               return Color.mOnPrimary;
             if (lanePill.isUrgent)
@@ -7830,14 +7848,47 @@ Item {
             return Color.mOnSurface;
           }
 
+          // The animated halves. Carriers, because the Behaviors have to sit on the
+          // inputs and not on the painted result - see root.blendTone. A Behavior does
+          // intercept a binding-driven write, so these ease on a selection change exactly
+          // as the old single Behavior did, and they are skipped on the initial
+          // assignment exactly as it was.
+          property color toneNow: lanePill.restTone
+          property color contentToneNow: lanePill.restContentTone
+          // 0 resting, 1 hovered. laneMouse is inert while editing so this would fall to
+          // 0 on its own; gated anyway, so the wash can never sit over the edit field on
+          // the strength of a pointer the MouseArea has stopped tracking.
+          property real hoverMix: (laneMouse.containsMouse && !lanePill.editing) ? 1 : 0
+
           // The tone -> primary crossfade as the selection scrolls through the lanes.
-          Behavior on color {
+          Behavior on toneNow {
             enabled: !Color.isTransitioning
             ColorAnimation {
               duration: Style.animationNormal
               easing.type: Easing.InOutQuad
             }
           }
+          Behavior on contentToneNow {
+            enabled: !Color.isTransitioning
+            ColorAnimation {
+              duration: Style.animationNormal
+              easing.type: Easing.InOutQuad
+            }
+          }
+          // The hover wash, on and off. animationFast in both directions: a wash that
+          // lingers behind the pointer reads as lag, not as polish.
+          Behavior on hoverMix {
+            NumberAnimation {
+              duration: Style.animationFast
+              easing.type: Easing.InOutQuad
+            }
+          }
+
+          color: root.blendTone(lanePill.toneNow, Color.mHover, lanePill.hoverMix)
+          border.color: editing ? Color.mPrimary : "transparent"
+          border.width: editing ? 1 : 0
+
+          readonly property color contentColor: root.blendTone(lanePill.contentToneNow, Color.mOnHover, lanePill.hoverMix)
           // No Behavior on y, deliberately. The lane SLOTS are fixed - the selected lane
           // always sits centered, the next one always a step below - so what a scroll
           // changes is which lane occupies which slot, not where the slots are. Gliding
@@ -7896,15 +7947,11 @@ Item {
             // No forced capitalisation: the stock bar pill uppercases its labels, which
             // is a no-op on a bare index but throws away the case of a name you typed.
             font.weight: Font.Bold
+            // No Behavior here. contentColor arrives already animated - its two inputs
+            // carry their own, at two different durations - and a Behavior on top would
+            // ease a value that is mid-ease, which both re-couples hover to the slower
+            // duration and adds a second lag on every selection change.
             color: lanePill.contentColor
-
-            Behavior on color {
-              enabled: !Color.isTransitioning
-              ColorAnimation {
-                duration: Style.animationNormal
-                easing.type: Easing.InOutQuad
-              }
-            }
           }
 
           // Mirror of the exclusive-grab capture editor, identical mechanism to the bar
