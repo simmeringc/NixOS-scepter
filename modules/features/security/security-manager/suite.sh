@@ -927,7 +927,10 @@ cmd_logs() {
   day_s="$start_s"
   while [ "$day_s" -le "$end_s" ]; do
     day="$(date -d "@$day_s" +%Y-%m-%d)"
-    day_end=$((day_s + 86400))
+    # NOT day_s + 86400. A local day is 23 or 25 hours across a DST transition,
+    # so fixed arithmetic lands at 23:00 of the same day every November here and
+    # would both mislabel an hour and emit the same date twice. Ask date.
+    day_end="$(date -d "$day +1 day 00:00:00" +%s)"
 
     if [ "$stream" = audit ] || [ "$stream" = all ]; then
       archive="$archive_root/audit/$(date -d "@$day_s" +%Y/%m)/$day.jsonl.zst"
@@ -948,7 +951,10 @@ cmd_logs() {
             # The live files are not split by day, so filter on LAUREL's own
             # timestamp. Its ID is the first key, so the unix seconds always sit
             # at a fixed offset -- slicing beats parsing JSON across tens of GB.
-            cat -- "$laurel_dir"/audit.log* 2>/dev/null |
+            # `|| true`: under `set -euo pipefail` a vanished generation (LAUREL
+            # rotates while this reads) would otherwise abort the whole range
+            # instead of skipping one file.
+            { cat -- "$laurel_dir"/audit.log* 2>/dev/null || true; } |
               awk -v s="$day_s" -v e="$day_end" 'substr($0,8,10)+0 >= s && substr($0,8,10)+0 < e'
           fi
         } | _logs_filter "$pattern"
