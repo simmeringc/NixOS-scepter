@@ -39,8 +39,22 @@
                 interval = 3600;
               };
               # Infostealer/hijack primitive: LD_PRELOAD set in any process environment.
+              #
+              # `process_envs` has exactly three columns: pid, key, value. The original
+              # query selected a `name` column that does not exist there, so osqueryd
+              # failed it every hour and logged nothing -- and under differential logging
+              # a query that logs nothing is indistinguishable from a query that found
+              # nothing. This check had therefore never run once since it was written.
+              # Found 2026-08-25 in the breach-sweep follow-up; the tell was
+              # `Error executing scheduled query ld_preload: no such column: name` in the
+              # journal, which nothing was reading either.
+              #
+              # The join restores the intent, which was always to know WHICH process
+              # carries the variable. Expect benign rows: Gecko applications (Thunderbird
+              # here) set LD_PRELOAD=libmozsandbox.so for their own sandbox, so a healthy
+              # system reads as a handful of those rather than zero.
               ld_preload = {
-                query = "SELECT pid, name, key, value FROM process_envs WHERE key = 'LD_PRELOAD';";
+                query = "SELECT pe.pid, p.name, pe.key, pe.value FROM process_envs pe JOIN processes p USING (pid) WHERE pe.key = 'LD_PRELOAD';";
                 interval = 3600;
               };
               # New setuid binaries are a classic privilege-persistence trick.

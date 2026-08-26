@@ -37,30 +37,38 @@
         laurel.enable = lib.mkEnableOption "LAUREL audisp plugin (raw audit -> enriched JSON at /var/log/laurel)";
         laurel.rotateSize = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 64000000;
+          default = 256000000;
           description = ''
-            Bytes per LAUREL log generation. With generations below, this is the whole
-            retention budget of the flight recorder.
+            Bytes per LAUREL log generation. With generations below, this is the LIVE
+            window on the SSD -- the span you can grep without decompressing anything.
+            It is no longer the whole retention budget: log-archive.nix compresses each
+            completed day out to the vault before it ages out of here.
           '';
         };
         laurel.generations = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 96;
+          default = 112;
           description = ''
-            Rotated LAUREL generations to keep. 96 x 64 MB = ~6 GB, and with rotateSize
-            this is the entire retention window of the flight recorder.
+            Rotated LAUREL generations to keep on the SSD. 112 x 256 MB = ~28 GB, which
+            at the measured rate is about 7 days live.
 
             Size this by MEASUREMENT, not by feel. The window is not a duration, it is a
             process budget: execve dominates the stream, so it collapses the moment
             anything on this box spawns processes in a loop, and a desktop widget on a
-            short timer is enough to do it. For calibration, 50 MB has measured as
-            little as six minutes here. Re-measure after any change to a polling
+            short timer is enough to do it. Re-measure after any change to a polling
             component, with:
 
               journalctl --since -1h | grep -c 'audit: EXECVE'
 
-            A recorder whose window is shorter than the time it takes to notice a
-            problem answers no question. Six gigabytes on a 900 GB root is not a cost.
+            Measured 2026-08-25: 51,437 execve/hour, 2.38 KB per LAUREL event, 165 MB/hour.
+            The previous 96 x 64 MB (~6 GB) bought only 37 HOURS, and that is not a
+            hypothetical: the 2026-08-24 breach sweep went looking for what TMOG did on
+            2026-08-22 and LAUREL had already deleted it. The investigation survived on
+            journald's thinner copy alone.
+
+            A recorder whose window is shorter than the time it takes to notice a problem
+            answers no question. Twenty-eight gigabytes on a 900 GB root is not a cost,
+            and the archive behind it makes this number a convenience rather than a limit.
           '';
         };
       };
@@ -68,6 +76,34 @@
       config = lib.mkMerge [
         (lib.mkIf cfg.enable {
           security.auditd.enable = true; # also sets security.audit.enable (the kernel side)
+
+          # auditd's OWN log file, OFF. Its shipped defaults are `write_logs = yes` with
+          # `num_logs = 0`, and the man page is explicit that "if the number is < 2, logs
+          # are not rotated" -- so merely enabling auditd starts an unbounded file that
+          # nothing ever truncates. Nobody chose this; it is a default nobody overrode.
+          #
+          # Measured 2026-08-25: /var/log/audit/audit.log had reached 98.7 GiB since
+          # 2026-08-08, growing 5.89 GiB/day, on course to fill the root filesystem (which
+          # also carries /home and /nix) in about 66 days. It was 17x the size of LAUREL
+          # and the journal combined, in the least useful format of the three, and nothing
+          # read it. Archived to the vault at 42x (2.34 GiB) before being truncated.
+          #
+          # This setting governs DISK WRITING ONLY and does not touch the dispatcher, so
+          # LAUREL is unaffected: it is auditd's child, fed events on stdin. `write_logs`
+          # is also the documented replacement for the deprecated `log_format = NOLOG`,
+          # whose entire purpose was "keep auditing, keep no file".
+          #
+          # Verified before flipping it that LAUREL is not a subset. Across a full
+          # generation it captures every record type the kernel emits here: SYSCALL,
+          # EXECVE, CWD, PATH, PROCTITLE, BPF, BPRM_FCAPS, SERVICE_START, SERVICE_STOP,
+          # USER_ACCT, USER_START, USER_END, CRED_REFR, CRED_DISP. The package's own
+          # `laurel2audit` converts its JSON back into native audit format, so ausearch
+          # and aureport stay available from the archive whenever they are wanted.
+          #
+          # What genuinely goes: auditd's own DAEMON_START/DAEMON_END records, which it
+          # writes in userspace rather than reading from the kernel. systemd already
+          # journals auditd starting and stopping, so nothing ends up unobserved.
+          security.auditd.settings.write_logs = false;
 
           security.audit.rules = [
             # Buffer and failure handling. Drop events instead of stalling the machine

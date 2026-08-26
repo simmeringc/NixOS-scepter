@@ -55,6 +55,7 @@
         my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
+        my.security.logArchive.enable = true; # Nightly day-archive of audit + journal to the vault (~27 GB/year)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.manager.enable = true; # Part 4: `security-surface`, the confinement baseline report
