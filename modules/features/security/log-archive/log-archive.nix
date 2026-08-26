@@ -44,7 +44,7 @@
       cfg = config.my.security.logArchive;
 
       # writePython3Bin compiles the source and runs flake8 AT BUILD TIME, so a typo is a
-      # failed rebuild rather than a timer that fails quietly at 03:00 and is noticed
+      # failed rebuild rather than a timer that fails quietly at 14:00 and is noticed
       # weeks later by the absence of files nobody was watching for. E501 is ignored
       # because flake8 wants 79 columns and this repo formats to 100.
       archiver = pkgs.writers.writePython3Bin "log-archive" {
@@ -107,10 +107,19 @@
 
         startAt = lib.mkOption {
           type = lib.types.str;
-          default = "03:00";
+          default = "14:00";
           description = ''
-            When to run. Ahead of the hdd1 restic job at 03:30 on purpose, so a day
-            archived tonight also reaches B2 tonight rather than waiting until tomorrow.
+            When to run. Mid-afternoon on purpose: this is a workstation, and 14:00 is the
+            hour it is most reliably awake. The obvious slot is just before the hdd1 restic
+            job at 03:30, which would push a day to B2 the same night — but that only helps
+            on the nights the machine happens to be on, and a run that actually happens is
+            worth more than one that lands early. A day archived at 14:00 waits for the
+            following 03:30 restic run, so it reaches B2 about half a day later; it is on
+            the vault, which is a real disk, the whole time.
+
+            `Persistent = true` on the timer still catches a missed slot at the next boot,
+            so this choice is about how often that fallback is needed, not whether the
+            archive survives being asleep.
           '';
         };
       };
@@ -128,7 +137,7 @@
 
           # Root, and deliberately lightly confined. It reads LAUREL's logs and the full
           # journal, and writes through an automount that a strict ProtectSystem would
-          # complicate. A confinement mistake here fails silently at 03:00 in a way nobody
+          # complicate. A confinement mistake here fails silently at 14:00 in a way nobody
           # would notice for weeks, which is a worse outcome than the narrow exposure of a
           # nightly job that only reads logs and writes compressed copies of them.
           serviceConfig = {
@@ -138,8 +147,10 @@
             StateDirectoryMode = "0700";
             Nice = 10;
             IOSchedulingClass = "idle";
-            # One pass reads the whole live window (~28 GB). Idle IO keeps that off the
-            # critical path of anything else awake at 03:00, restic included.
+            # One pass reads the whole live window (~28 GB). Since the run now lands at
+            # 14:00 the machine is usually in use, so idle IO and a positive nice keep it
+            # behind the user's own work. Measured at 9.8s wall clock for a full day, so
+            # this is a blip rather than something to schedule around.
           };
 
           environment = {
@@ -153,13 +164,13 @@
         };
 
         systemd.timers.log-archive = {
-          description = "Nightly log archive to the vault";
+          description = "Daily log archive to the vault";
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnCalendar = cfg.startAt;
-            # The machine is a workstation and is often off at 03:00. Without this the run
-            # is simply skipped and days age out of the live window unarchived, which is
-            # the one way this design loses data.
+            # A workstation is not always on, even at 14:00. Without this the run is
+            # simply skipped and days age out of the live window unarchived, which is the
+            # one way this design loses data.
             Persistent = true;
             RandomizedDelaySec = "2m";
           };
