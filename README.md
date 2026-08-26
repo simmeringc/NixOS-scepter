@@ -161,7 +161,8 @@ consistently throughout this README and in the folder names:
     ├── 2026-06-21_recommendations.md          # apps, tooling and hardening to consider; done items struck out
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
     ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
-    └── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
+    ├── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
+    └── 2026-08-26_job-watcher-app.md          # a manager for the 18 periodic timers nothing currently watches
 ```
 
 **Rules of the tree:**
