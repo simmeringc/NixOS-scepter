@@ -87,10 +87,27 @@
         # state.restore-* opt-outs keep WirePlumber from ever remembering one. The full
         # capture model is subsystems/remote-desktop/2026-08-17_sunshine-design.md; the
         # runtime watchdog and repair live in the Device Manager (lanes, stream-repin).
+        #
+        # MATCH THE CLIENT, NOT THE STREAM. This matched `media.name = sunshine-record`
+        # until 2026-08-26 and therefore matched nothing, so the guard above was never
+        # armed and every claim about it was untested. `pulse.rules` are evaluated
+        # against a pulse CLIENT's properties when it connects, before any stream of its
+        # exists - every example in the stock pipewire-pulse.conf matches client.name,
+        # application.name or application.process.binary, and none matches a per-stream
+        # key. Proof it was inert: with the rule loaded and merged (confirmed in
+        # `pw-config -n pipewire-pulse.conf list`), NONE of the three properties below
+        # appeared on the live capture stream, and clearing the poisoned metadata by hand
+        # saw it rewritten 2 seconds later, twice, with nobody touching a mixer. The
+        # rewriter is Sunshine's own client: clearing the override makes WirePlumber
+        # re-link the capture to its sink, that re-link is a move to what is currently
+        # the default sink, and PulseAudio spells that "unset preference" - so the repair
+        # triggered the damage and stream-repin could never hold while the stream sink
+        # was default. `application.name` is a client property and is present (verified
+        # on the live client), so the props reach the streams that client opens.
         services.pipewire.extraConfig.pipewire-pulse."50-sunshine-capture-pin" = {
           "pulse.rules" = [
             {
-              matches = [ { "media.name" = "sunshine-record"; } ];
+              matches = [ { "application.name" = "sunshine"; } ];
               actions = {
                 update-props = {
                   "node.dont-reconnect" = true;

@@ -522,6 +522,27 @@ capture to its own sink. A reconnect fixes it too, since the metadata dies with 
 stream node. The rule loads when pipewire-pulse (re)starts, so it arms at the next
 login or a manual `systemctl --user restart pipewire-pulse` between sessions.
 
+**Amendment 2026-08-26: the first of those two answers was never armed, and the
+second one caused the damage it was repairing.** The `pulse.rules` fragment matched
+`media.name = "sunshine-record"`, and `pulse.rules` are evaluated against a pulse
+CLIENT's properties at connect time, before any of its streams exist — every example
+in the stock `pipewire-pulse.conf` matches `client.name`, `application.name` or
+`application.process.binary`, and none matches a per-stream key. So it matched
+nothing. Confirmed on a live session: the fragment was loaded and merged (visible in
+`pw-config -n pipewire-pulse.conf list` as `override.2.0.pulse.rules`) while none of
+`node.dont-reconnect`, `state.restore-props` or `state.restore-target` appeared on
+the capture stream. Now matched on `application.name = "sunshine"`.
+
+Worse, with the guard inert, `stream-repin` could not hold. Clearing the override
+makes WirePlumber re-link the capture to `sink-sunshine-stereo`; that re-link is a
+move to whatever is *currently* the default sink, which during a session is that same
+sink; and PulseAudio spells "move to the current default" as "unset preference".
+Measured twice on 2026-08-26: metadata cleared at 02:45:32, `target.node = -1` back
+at 02:45:34, then stable for 90 seconds with nobody touching a mixer. The repair
+triggered the damage. So the ordering matters even by hand — move the default off the
+stream sink first, then repin — and the sequence in section 6 that reads "select the
+TV in any audio UI and the Mac goes silent" only holds once the guard actually arms.
+
 Constraints that must survive future cleanups:
 
 - **Never block or unload the two surround sinks at the PipeWire level.** Sunshine
