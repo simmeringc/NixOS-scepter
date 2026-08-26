@@ -47,21 +47,45 @@ def patches():
     return p
 
 
-XT_R, XT_B = 47, 53
+def crosstalk_codes():
+    """The codes the clamp actually emits for R and B when handed full sRGB green.
+
+    DEGAMMA(0,1,0) is (0,1,0) in linear light, the CTM turns that into the green row,
+    and GAMMA = P inverse encodes it back to codes. So the drive levels follow from the
+    shipped matrix and the shipped response curve, and both are read from the patch.
+
+    They were frozen at 47 and 53 until 2026-08-25, which was right for the matrix of
+    the day and wrong for the one that replaced it: the re-derived green row asks red for
+    linear 0.0123 where the old one asked 0.0270, so 47 measured red at more than twice
+    the level the clamp now drives it at. The crosstalk ratio read off that patch was
+    quoted as a bound for exactly this reason. Derived, it cannot drift again.
+    """
+    from clamp_constants import MATRIX, RESPONSE_KNOTS
+    from response_curve import make_knot_response, invert
+    encode = invert(make_knot_response(RESPONSE_KNOTS))
+    green_row = [MATRIX[i][1] for i in range(3)]   # CTM . (0,1,0)
+    return tuple(round(encode(v) * 255.0) for v in (green_row[0], green_row[2]))
 
 
-def crosstalk_patches():
+# What the 2026-08-23 crosstalk runs were taken at. Any file from that day is indexed by
+# POSITION, so it still reads correctly, but its patches were these codes and not the
+# derived ones — do not relabel those readings with today's numbers.
+LEGACY_XT = (47, 53)
+
+
+def crosstalk_patches(codes=None):
     """Patch order of patch-display.html crosstalkSet().
 
-    Codes 47 and 53 are what the measured response encodes the clamp's green-row
-    off-diagonals to (linear 0.0270 and 0.0344). Each is read alone and again beside
-    full green, so subtracting gives its contribution in both states; the triple
-    reproduces exactly what the panel is handed for sRGB green under the clamp."""
+    Each dim channel is read alone and again beside full green, so subtracting gives its
+    contribution in both states; the triple reproduces exactly what the panel is handed
+    for sRGB green under the clamp. Pass `codes` to score a run taken at other levels.
+    """
+    xt_r, xt_b = codes if codes else crosstalk_codes()
     return [(255, 255, 255, "white 100%"), (0, 0, 0, "black"),
-            (XT_R, 0, 0, f"R{XT_R} alone"), (0, 255, 0, "G255 alone"),
-            (XT_R, 255, 0, f"R{XT_R} + G255"),
-            (0, 0, XT_B, f"B{XT_B} alone"), (0, 255, XT_B, f"G255 + B{XT_B}"),
-            (XT_R, 255, XT_B, f"R{XT_R} + G255 + B{XT_B}"),
+            (xt_r, 0, 0, f"R{xt_r} alone"), (0, 255, 0, "G255 alone"),
+            (xt_r, 255, 0, f"R{xt_r} + G255"),
+            (0, 0, xt_b, f"B{xt_b} alone"), (0, 255, xt_b, f"G255 + B{xt_b}"),
+            (xt_r, 255, xt_b, f"R{xt_r} + G255 + B{xt_b}"),
             (0, 0, 0, "black (repeat)"), (255, 255, 255, "white 100% (repeat)")]
 
 

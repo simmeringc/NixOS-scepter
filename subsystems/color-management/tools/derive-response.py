@@ -24,6 +24,12 @@ import math
 import sys
 from pathlib import Path
 
+HERE_ = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE_))
+
+from clamp_constants import MATRIX  # noqa: E402
+from response_curve import make_knot_response, invert  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 MEAS = HERE.parent / "measurements"
 
@@ -47,16 +53,11 @@ SESSIONS = [
     ("2026-08-18 clamp on", "2026-08-18/lg-dp3/00-srgb-patches.txt", False),
 ]
 
-# Section 17.8's shipped CTM, decoded back to floats: diag(white scales) . M_16.4.
-WHITE_SCALES = (0.930843, 1.0, 0.788525)
-M_16_4 = (
-    (0.968115, 0.029046, 0.002839),
-    (-0.006819, 1.005887, 0.000931),
-    (0.011806, 0.043628, 0.944565),
-)
-CTM = tuple(
-    tuple(WHITE_SCALES[i] * v for v in row) for i, row in enumerate(M_16_4)
-)
+# The CTM the compositor is actually running, read from the patch. This used to be a
+# frozen copy of the 17.8 constants, and it went stale the moment the matrix was
+# re-derived -- silently, in the column of a report that claims to say what the clamp
+# renders today. clamp_constants parses the file the build consumes, so it cannot.
+CTM = tuple(tuple(v for v in row) for row in MATRIX)
 
 SRGB_SPEC = {"red": (0.640, 0.330), "green": (0.300, 0.600), "blue": (0.150, 0.060)}
 
@@ -134,95 +135,6 @@ def fit_gog(points):
     best_g = lambda b_: ternary(lambda g_: rms(b_, g_), 1.5, 3.0)  # noqa: E731
     b = ternary(lambda b_: rms(b_, best_g(b_)), -0.05, 0.05)
     return b, best_g(b)
-
-
-def pchip_slopes(xs, ys):
-    """Fritsch-Carlson monotone slopes: C1, no overshoot, no invented extrema."""
-    n = len(xs)
-    h = [xs[i + 1] - xs[i] for i in range(n - 1)]
-    delta = [(ys[i + 1] - ys[i]) / h[i] for i in range(n - 1)]
-    m = [0.0] * n
-    m[0], m[-1] = delta[0], delta[-1]
-    for i in range(1, n - 1):
-        if delta[i - 1] * delta[i] <= 0:
-            m[i] = 0.0
-        else:
-            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
-            m[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i])
-    return m
-
-
-class Pchip:
-    """Monotone cubic through (xs, ys)."""
-
-    def __init__(self, xs, ys):
-        self.xs, self.ys, self.m = xs, ys, pchip_slopes(xs, ys)
-
-    def __call__(self, x):
-        xs, ys, m = self.xs, self.ys, self.m
-        if x <= xs[0]:
-            return ys[0] + m[0] * (x - xs[0])
-        if x >= xs[-1]:
-            return ys[-1] + m[-1] * (x - xs[-1])
-        lo, hi = 0, len(xs) - 1
-        while hi - lo > 1:
-            mid = (lo + hi) // 2
-            if xs[mid] <= x:
-                lo = mid
-            else:
-                hi = mid
-        h = xs[hi] - xs[lo]
-        t = (x - xs[lo]) / h
-        t2, t3 = t * t, t * t * t
-        return (
-            (2 * t3 - 3 * t2 + 1) * ys[lo]
-            + (t3 - 2 * t2 + t) * h * m[lo]
-            + (-2 * t3 + 3 * t2) * ys[hi]
-            + (t3 - t2) * h * m[hi]
-        )
-
-
-def make_knot_response(points):
-    """P from the measured knots: monotone cubic in log-log.
-
-    Log-log is the domain a power law is straight in, so interpolation between knots and
-    the run down to black both behave like the power law the panel physically is, instead
-    of like a chord across a curve. Endpoints are exact: P(0) = 0, P(1) = 1.
-    """
-    interior = [(s, l) for s, l in points if 0.0 < s < 1.0 and l > 0.0]
-    xs = [math.log(s) for s, _ in interior] + [0.0]
-    ys = [math.log(l) for _, l in interior] + [0.0]
-    curve = Pchip(xs, ys)
-
-    def decode(s):
-        if s <= 0.0:
-            return 0.0
-        if s >= 1.0:
-            return 1.0
-        return math.exp(curve(math.log(s)))
-
-    return decode
-
-
-def invert(f, lo=0.0, hi=1.0, iters=60):
-    """Numeric inverse by bisection — the encode LUT must invert the exact decode LUT,
-    not some other model of it, or grays stop passing through."""
-
-    def g(y):
-        if y <= f(lo):
-            return lo
-        if y >= f(hi):
-            return hi
-        a, b = lo, hi
-        for _ in range(iters):
-            mid = (a + b) / 2
-            if f(mid) < y:
-                a = mid
-            else:
-                b = mid
-        return (a + b) / 2
-
-    return g
 
 
 # ------------------------------------------------------------------------ prediction

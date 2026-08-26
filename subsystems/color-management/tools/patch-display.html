@@ -131,18 +131,27 @@ function shadowSet() {
 }
 
 // The crosstalk set: is a low-drive channel worth the same light on its own as it is
-// beside a channel at full drive? The clamp desaturates sRGB green by adding R at
-// linear 0.0270 and B at 0.0344, which the measured response encodes to codes 47 and
-// 53. Measured 2026-08-23, only 68% of both arrives, while the clamp hits its red and
-// blue targets to 0.0007 - and the gray ramp, which drives the same channels to the
-// same levels with green LOW, is neutral to 0.002. The difference between those cases
-// is green sitting at full scale, and this set is what tells them apart.
+// beside a channel at full drive? The clamp desaturates sRGB green by adding a little R
+// and B, and measurement says most of it never arrives - while the clamp hits its red
+// and blue targets to 0.0007, and the gray ramp, which drives the same channels to the
+// same levels with green LOW, is neutral to 0.002. The difference between those cases is
+// green sitting at full scale, and this set is what tells them apart.
 //
 // Pairs, each measured alone and again beside full green, so subtraction gives the
 // channel's contribution in both states. The last one reproduces exactly what the
 // panel is handed for sRGB green under the clamp, so comparing it against the
 // clamp-on reading separates the panel from the KMS pipeline.
-const XT_R = 47, XT_B = 53;
+//
+// THESE TWO CODES ARE DERIVED, NOT CHOSEN. They are what the shipped matrix's green row
+// encodes to through the shipped response curve, i.e. what the clamp really drives R and
+// B at beside full green. They were 47 and 53 for the matrix that shipped before
+// 2026-08-25; the re-derived green row asks red for less than half that, so the old
+// codes measured the ratio at the wrong level and its result was only ever a bound.
+// They moved 47,53 -> 35,65 -> 39,67 across two matrix changes in one day, which is
+// the argument for deriving them. analyze.py:crosstalk_codes() computes them and
+// measure-server.py refuses to run this set if this page disagrees with it, so a matrix
+// change cannot leave a stale number here again.
+const XT_R = 39, XT_B = 67;
 
 function crosstalkSet() {
   const p = [];
@@ -268,6 +277,11 @@ if (DRIVE) {
   post("/hello", {
     counts: Object.fromEntries(
       Object.entries(SETS).map(([name, set]) => [name, set.length])),
+    // The crosstalk drive codes, so the driver can check them against the matrix the
+    // compositor is actually running. They are derived from that matrix, so a stale
+    // number here means the page is measuring the wrong levels -- which is silent
+    // otherwise, and produces a ratio for a drive level the clamp never uses.
+    crosstalkCodes: [XT_R, XT_B],
   });
 
   let lastGen = -1;

@@ -74,6 +74,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/hello":
             with lock:
                 counts.update(body.get("counts", {}))
+                if body.get("crosstalkCodes"):
+                    counts["_crosstalkCodes"] = list(body["crosstalkCodes"])
         elif self.path == "/ack":
             with lock:
                 acked["generation"] = body.get("generation", -1)
@@ -121,6 +123,21 @@ def main():
     total = counts.get(args.set)
     if not total:
         sys.exit(f"page did not report a size for set '{args.set}'")
+
+    # The crosstalk codes are derived from the shipped matrix, and the page carries its
+    # own copy because it is JavaScript. Check them rather than trust them: a stale code
+    # measures a drive level the clamp does not use, and nothing downstream can tell.
+    if args.set == "crosstalk":
+        import analyze
+        want = list(analyze.crosstalk_codes())
+        got = counts.get("_crosstalkCodes")
+        if got is None:
+            sys.exit("the page did not report its crosstalk codes; it is older than "
+                     "the matrix check and cannot be trusted for this set")
+        if got != want:
+            sys.exit(f"crosstalk codes disagree: the page drives {got}, the shipped "
+                     f"matrix encodes to {want}. Fix XT_R/XT_B in patch-display.html "
+                     f"(or the matrix changed and the page was not updated).")
     if args.patches:
         order = [int(v) for v in args.patches.split(",")]
         bad = [i for i in order if not 0 <= i < total]

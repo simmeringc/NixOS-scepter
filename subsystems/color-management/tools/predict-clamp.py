@@ -37,6 +37,9 @@ import importlib.util  # noqa: E402
 # matrix that shipped BEFORE the re-derivation, so if the current green row asks
 # for something far from these, the measured ratios are being read off-level.
 XT_LINEAR = {"R": 0.0270, "B": 0.0344}
+# ...which correspond to the frozen codes 47 and 53. A run taken at the DERIVED codes is
+# on-level by construction and this warning will not fire for it.
+LEGACY_LINEAR_CODES = (47, 53)
 
 _spec = importlib.util.spec_from_file_location(
     "derive_matrix", HERE / "derive-matrix.py")
@@ -52,7 +55,7 @@ INPUTS = {"R": (1.0, 0.0, 0.0), "G": (0.0, 1.0, 0.0),
           "B": (0.0, 0.0, 1.0), "W": (1.0, 1.0, 1.0)}
 
 
-def crosstalk_ratios(path):
+def crosstalk_ratios(path, codes=None):
     """(R, B) contribution beside full green, as a fraction of the same drive alone.
 
     Patches are located by the RGB they were drawn with, not by position. Hardcoding
@@ -66,8 +69,8 @@ def crosstalk_ratios(path):
         if len(p) >= 4 and p[0].strip().isdigit():
             raw[int(p[0])] = [float(v) for v in p[1:4]]
 
-    order = _analyze.crosstalk_patches()
-    xt_r, xt_b = _analyze.XT_R, _analyze.XT_B
+    order = _analyze.crosstalk_patches(codes)
+    xt_r, xt_b = codes if codes else _analyze.crosstalk_codes()
 
     def at(rgb):
         # 1-based patch numbers in the file; first match wins, so the repeats at
@@ -99,6 +102,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("clamp_off", help="43-patch run, clamp OFF, panel as it is now")
     ap.add_argument("--crosstalk", help="crosstalk run from the same panel state")
+    ap.add_argument("--crosstalk-codes", default=None,
+                    help="the R,B codes that run was actually driven at. Defaults to "
+                         "what the shipped matrix encodes to; pass 47,53 for anything "
+                         "captured before 2026-08-25, whose codes were frozen.")
     args = ap.parse_args()
 
     sess = load(args.clamp_off)
@@ -115,12 +122,16 @@ def main():
 
     ratios = None
     if args.crosstalk:
-        ratios, codes = crosstalk_ratios(args.crosstalk)
+        want = ([int(v) for v in args.crosstalk_codes.split(",")]
+                if args.crosstalk_codes else None)
+        ratios, codes = crosstalk_ratios(args.crosstalk, want)
         print(f"  crosstalk beside full green: R x{ratios[0]:.4f}, "
               f"B x{ratios[1]:.4f}  (codes {codes[0]}, {codes[1]})")
-        want = mulv(MATRIX, INPUTS["G"])
+        drive_now = mulv(MATRIX, INPUTS["G"])
         for ch, i in (("R", 0), ("B", 2)):
-            was, now = XT_LINEAR[ch], want[i]
+            if tuple(codes) != LEGACY_LINEAR_CODES:
+                continue          # derived codes are on-level by construction
+            was, now = XT_LINEAR[ch], drive_now[i]
             if not 0.6 < now / was < 1.6:
                 print(f"  !! the green row now asks {ch} for linear {now:.4f}, "
                       f"but the ratio was measured at {was:.4f} "
