@@ -10,7 +10,9 @@ The screen is fullscreen and unreadable for the whole run, which is the point.
 
 What it does, in order:
 
-  1. Preflight. Meter present, niri running, DP-3 connected, clamp off.
+  1. Preflight. Meter present, niri running, DP-3 connected, and the clamp in the
+     state --expect-clamp declares. Both states are real sessions: off
+     characterises the native panel, on verifies what shipped.
   2. Night light OFF. It is Noctalia's, forced 3100K and effectively 24/7, and it
      writes GAMMA_LUT continuously. Measuring through it would characterize
      wlsunset rather than the panel. Restored on the way out, including on Ctrl-C.
@@ -23,8 +25,9 @@ What it does, in order:
   5. The capture, one set at a time.
   6. Restore, then a reminder of what to write in NOTES.md.
 
-The one thing it deliberately does NOT check is warm-up, because it cannot: give
-the panel 30 minutes before you start it.
+The one thing it does not check is warm-up. Run warmup-watch.py first: it holds
+white and reads until the drift settles, which is the same 30 minutes every set
+of notes has asked for, except measured rather than assumed.
 """
 
 import argparse
@@ -32,6 +35,7 @@ import datetime
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import sys
@@ -40,6 +44,17 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = os.path.expanduser("~/.config/noctalia/settings.json")
 VENDOR = "0765"
+
+# Which browser draws the patches, first found wins. Any Chromium build will do —
+# what the measurement needs is app mode, an isolated profile and a passthrough
+# colour path, and they share all three. Named rather than assumed because Chrome
+# was uninstalled on 2026-08-25 (`feat(browsers): drop InfiniteTabsFreezing and
+# uninstall chrome`) and this list was the only thing still pointing at it, which
+# stopped every patch session dead. live-crosstalk.py carries the same list.
+BROWSERS = ("brave", "google-chrome-stable", "chromium")
+# app_id prefixes those browsers give an --app window, for confirming the window
+# that took focus is the one about to be measured.
+BROWSER_APP_IDS = ("brave", "chrom")
 
 
 def say(msg, kind="  "):
@@ -68,7 +83,36 @@ def niri(*args):
     return subprocess.run(["niri", "msg", *args], capture_output=True, text=True)
 
 
+def windows():
+    """Every window niri knows about, or [] if it will not say."""
+    r = niri("-j", "windows")
+    if r.returncode != 0:
+        return []
+    try:
+        return json.loads(r.stdout or "[]")
+    except ValueError:
+        return []
+
+
 RESPONSE_FILE = os.path.expanduser("~/.config/niri/srgb-clamp-response")
+MODE_FILE = os.path.expanduser("~/.config/niri/srgb-clamp-mode")
+
+
+def mode_now():
+    """Whether the clamp is correcting right now: 'on' or 'off'.
+
+    The mode file is the only thing that answers this. Asking the binary instead —
+    which this preflight used to do — stopped working the day the patch became
+    permanent: every build carries it now, so the binary reads 'clamp present' in
+    both states and the check degenerated into a prompt the operator clicked
+    through. Both clamp-off runs on 2026-08-23 were taken that way.
+    """
+    try:
+        with open(MODE_FILE) as fh:
+            value = fh.read().strip()
+    except OSError:
+        value = ""
+    return "off" if value == "off" else "on"
 
 
 def response_now():
@@ -105,7 +149,7 @@ def clamp_patched():
     return any(n in data for n in (b"applied sRGB-clamp", b"srgb-clamp-mode"))
 
 
-def preflight():
+def preflight(expect_clamp):
     say("Preflight", "==")
 
     mid = meter_present()
@@ -125,27 +169,36 @@ def preflight():
     lg = outs["DP-3"]
     say(f"DP-3 {lg['make']} {lg['model']} serial {lg['serial']}")
 
-    # The clamp must be off, because "measure the native panel" IS the clamp-off
-    # state (results doc §14.4).
+    # Which state the panel is being measured in is declared on the command line
+    # and then CHECKED, rather than warned about and confirmed by hand. Both are
+    # legitimate sessions now: clamp off characterises the native panel, clamp on
+    # verifies what shipped. A run whose files say one and whose compositor was
+    # doing the other is unrecoverable after the fact, so a mismatch is fatal.
     #
-    # Checked by looking for the patch's own string literals in the running
-    # binary, which is ground truth and cheap. The documented check in §8 is
-    # `journalctl -b 0 | grep srgb-clamp`, and that is now WRONG on this host:
-    # LAUREL logs every executed command to the audit journal, so any shell
-    # command naming an srgb-clamp file matches and the check reads as a
-    # positive forever after.
+    # Note this reads the mode FILE. The binary check below can no longer answer
+    # it: the patch is in every build now, so it is only good for "is the clamp
+    # available at all".
     patched = clamp_patched()
     if patched is None:
         say("!! could not identify the running niri; check the clamp by hand")
-    elif patched:
-        say("!! the running niri IS the sRGB-clamp patched build.")
-        say("!! This session is supposed to measure the NATIVE panel.")
-        if input("   Continue anyway? [y/N] ").strip().lower() != "y":
-            sys.exit(1)
-    else:
-        say("clamp off (running niri is the stock build)")
+    elif not patched:
+        say("!! the running niri has no sRGB-clamp patch — the mode file does "
+            "nothing and this is the stock pipeline")
+        if expect_clamp == "on":
+            fail("asked for a clamp-ON session on a build with no clamp.")
 
-    say("panel warm-up is NOT checked. 30 minutes on before you started, yes?")
+    actual = mode_now()
+    if actual != expect_clamp:
+        want = "clamp" if expect_clamp == "on" else "off"
+        fail(f"asked for a clamp-{expect_clamp.upper()} session, but "
+             f"{MODE_FILE} says the clamp is {actual}.\n"
+             f"         Fix it with: echo {want} > {MODE_FILE} && "
+             f"niri msg output DP-3 off && niri msg output DP-3 on\n"
+             f"         (the modeset is what makes the compositor re-read it)")
+    say(f"clamp {actual}"
+        + (f", response {response_now()}" if actual == "on" else ""))
+
+    say("panel warm-up is NOT checked here — warmup-watch.py does that.")
     return lg
 
 
@@ -263,26 +316,29 @@ def warmth_restore(was):
 
 
 def launch_browser(url):
-    """Chrome in app mode: no tabs, no toolbar, no URL bar to leak light onto
-    the panel. Fullscreened through niri afterwards because --start-fullscreen
-    is unreliable under ozone/Wayland."""
-    exe = shutil.which("google-chrome-stable") or shutil.which("chromium")
+    """A Chromium browser in app mode: no tabs, no toolbar, no URL bar to leak
+    light onto the panel. Fullscreened through niri afterwards because
+    --start-fullscreen is unreliable under ozone/Wayland."""
+    exe = next((p for p in map(shutil.which, BROWSERS) if p), None)
     if not exe:
-        fail("no Chrome/Chromium found to display the patches")
+        fail(f"none of {', '.join(BROWSERS)} found to display the patches")
 
     # The dedicated profile directory is what makes this an INDEPENDENT process,
-    # and it is load-bearing rather than tidiness. Chrome is normally already
-    # running on this host; without it the new --app window is opened by the
-    # EXISTING Chrome, Popen returns a stub that exits immediately, terminate()
-    # kills nothing, and the run ends with a fullscreen patch window stranded
-    # over the desktop. The fresh profile also guarantees no extension and no
-    # per-profile colour setting sits in the measurement path.
-    profile = tempfile.mkdtemp(prefix="patch-chrome-")
+    # and the run depends on it rather than it being tidiness. The browser is
+    # normally already running on this host; without a separate profile the new
+    # --app window is opened by the EXISTING process, Popen returns a stub that
+    # exits immediately, terminate() kills nothing, and the run ends with a
+    # fullscreen patch window stranded over the desktop. The fresh profile also
+    # guarantees no extension and no per-profile colour setting sits in the
+    # measurement path.
+    profile = tempfile.mkdtemp(prefix="patch-browser-")
 
     # Put it on the LG rather than wherever focus happens to be — Virtual-1, the
     # parked vkms output, is a real possibility and would measure nothing.
     niri("action", "focus-monitor", "DP-3")
     time.sleep(0.5)
+
+    before = {w["id"] for w in windows()}
 
     proc = subprocess.Popen([
         exe,
@@ -299,22 +355,39 @@ def launch_browser(url):
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # Fullscreen the browser, not whatever else had focus. fullscreen-window
-    # acts on the focused window and is a TOGGLE, so firing it blind can
+    # acts on the FOCUSED window and is a TOGGLE, so firing it blind can
     # fullscreen the terminal or un-fullscreen something already full.
-    for _ in range(40):
+    #
+    # Waiting for the new window to take focus by itself is what this used to do,
+    # and it deadlocked: `focused-window` can be null for as long as niri has no
+    # focus anywhere, which is the state the session was in when a run was started
+    # from a terminal on another output. So the window is found by diffing the
+    # window list — exact, since only one window opens here — and focused by id.
+    new = None
+    for _ in range(60):
         time.sleep(0.5)
-        r = niri("-j", "focused-window")
-        try:
-            w = json.loads(r.stdout) if r.stdout.strip() else None
-        except ValueError:
-            w = None
-        if w and "chrom" in (w.get("app_id") or "").lower():
+        fresh = [w for w in windows() if w["id"] not in before
+                 and any(n in (w.get("app_id") or "").lower()
+                         for n in BROWSER_APP_IDS)]
+        if fresh:
+            new = fresh[0]
             break
-    else:
-        proc.terminate()
-        shutil.rmtree(profile, ignore_errors=True)
-        fail("the Chrome window never took focus. Refusing to fullscreen a "
-             "random window and measure it.")
+    if new is None:
+        close_browser((proc, profile))
+        fail(f"no {os.path.basename(exe)} window appeared in 30s. Refusing to "
+             f"fullscreen a random window and measure it.")
+
+    niri("action", "focus-window", "--id", str(new["id"]))
+    time.sleep(0.5)
+    r = niri("-j", "focused-window")
+    try:
+        focused = json.loads(r.stdout) if r.stdout.strip() else None
+    except ValueError:
+        focused = None
+    if not focused or focused.get("id") != new["id"]:
+        close_browser((proc, profile))
+        fail("the patch window would not take focus, so fullscreen-window would "
+             "act on something else. Is a menu or the lock screen up?")
 
     niri("action", "fullscreen-window")
     time.sleep(1.5)
@@ -322,6 +395,14 @@ def launch_browser(url):
 
 
 def close_browser(handle):
+    """Terminate the browser, then make sure it is actually gone.
+
+    Popen.terminate() alone is not enough: the process it holds is the launcher,
+    and the browser that survives it keeps a fullscreen white window over the
+    desktop with the meter still on it. Every process carrying this run's profile
+    path is swept, which is precise — the path is a fresh mkdtemp nothing else
+    can be using.
+    """
     if not handle:
         return
     proc, profile = handle
@@ -330,7 +411,37 @@ def close_browser(handle):
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         proc.kill()
+
+    for sig, wait in ((signal.SIGTERM, 3.0), (signal.SIGKILL, 1.0)):
+        strays = pids_using(profile)
+        if not strays:
+            break
+        for pid in strays:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        time.sleep(wait)
+    if pids_using(profile):
+        say(f"!! a browser process is still holding {profile}; "
+            f"a patch window may be stranded on the panel")
+
     shutil.rmtree(profile, ignore_errors=True)
+
+
+def pids_using(profile):
+    """PIDs whose command line names this profile directory."""
+    found = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/cmdline", "rb") as fh:
+                if profile.encode() in fh.read():
+                    found.append(int(entry))
+        except OSError:
+            continue
+    return found
 
 
 def main():
@@ -344,6 +455,10 @@ def main():
     ap.add_argument("-y", dest="dtype", default="l")
     ap.add_argument("--ccss", default=None,
                     help="spectral correction .ccss (overrides -y)")
+    ap.add_argument("--expect-clamp", choices=("on", "off"), default="off",
+                    help="the state the panel is to be measured in, checked "
+                         "against ~/.config/niri/srgb-clamp-mode before "
+                         "anything is captured (default off)")
     ap.add_argument("--keep-warm", action="store_true",
                     help="leave the warm layer running (measures the lived "
                          "state, not the panel)")
@@ -356,7 +471,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     print(f"\n  LG capture session -> {out_dir}\n")
-    preflight()
+    preflight(args.expect_clamp)
 
     was = None
     warm_was = None

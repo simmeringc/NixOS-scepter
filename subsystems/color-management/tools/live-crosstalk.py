@@ -165,11 +165,17 @@ def warmth_restore(was):
         subprocess.run(["device-manager", "warmth-engine", was], capture_output=True)
 
 
+# Kept in step with run-lg-session.py's list of the same name: any Chromium build
+# will do, and Chrome stopped being one of them when it was uninstalled 2026-08-25.
+BROWSERS = ("brave", "google-chrome-stable", "chromium")
+BROWSER_APP_IDS = ("brave", "chrom")
+
+
 def launch_browser(url):
-    exe = shutil.which("google-chrome-stable") or shutil.which("chromium")
+    exe = next((p for p in map(shutil.which, BROWSERS) if p), None)
     if not exe:
-        sys.exit("no Chrome/Chromium found")
-    profile = tempfile.mkdtemp(prefix="live-chrome-")
+        sys.exit(f"none of {', '.join(BROWSERS)} found")
+    profile = tempfile.mkdtemp(prefix="live-browser-")
     niri("action", "focus-monitor", "DP-3")
     time.sleep(0.5)
     proc = subprocess.Popen([
@@ -184,7 +190,8 @@ def launch_browser(url):
             w = json.loads(r.stdout) if r.stdout.strip() else None
         except ValueError:
             w = None
-        if w and "chrom" in (w.get("app_id") or "").lower():
+        app_id = (w or {}).get("app_id") or ""
+        if any(n in app_id.lower() for n in BROWSER_APP_IDS):
             break
     else:
         proc.terminate()
