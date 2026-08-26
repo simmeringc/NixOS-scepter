@@ -7,6 +7,16 @@ the running system** (generation built 12:07, switched 12:12, plugin migration c
 lives in each document's own status block, which stays authoritative — this is the
 one-page picture of a single day that touched all of them._
 
+_**Amended 2026-08-25: the flight recorder changed shape, and one number below was
+badly wrong in a way nothing surfaced.** auditd had been keeping its own raw log since
+2026-08-08 — 98.7 GiB, unrotated because `num_logs` defaults to 0, growing 8.5 GB/day and
+on course to fill the root filesystem in about two months. It was a third copy of the
+stream LAUREL and journald already carried, in the least useful format, and nothing read
+it. It is off, its 17 days were archived at 42x first, and 99 GB came back. In the same
+pass LAUREL went from a 37-hour window to 7 days and every completed day now archives
+permanently to the vault. See `plans/2026-08-25_log-retention-plan.md`; the sweep protocol
+grew a Stage 9 for reading it._
+
 ## Live as of this snapshot
 
 - **The suite is `security-manager`.** Airlock renamed 2026-08-23: one directory

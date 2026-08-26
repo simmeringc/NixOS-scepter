@@ -127,16 +127,27 @@ archive's own numbers to any rate derived from window arithmetic.
 
 ## Execution
 
-**Phase 1 (coverage only increases; nothing is removed).**
+**Phase 1 — DONE 2026-08-25, every step verified on the running system.**
 
 1. `auditd.nix`: laurel `rotateSize` 64 MB → 256 MB, `generations` 96 → 112. That is
-   28.7 GB ≈ 7.2 days at the measured rate.
+   28.7 GB ≈ 7.2 days at the measured rate. **Live**: the current file passed 72 MB without
+   rotating, where the old setting cut at exactly 64,000,000.
 2. New `log-archive.nix`: a nightly 03:00 timer that takes the *previous complete day*,
    splits events by their own timestamps, compresses at `-12`, and writes one file per day
    per stream. Idempotent (skips a day already written), and a no-op when the vault is not
    mounted. It runs at 03:00 so the day lands before restic's 03:30 `hdd1` run and ships to
    B2 the same night.
-3. Verify: a real day appears, decompresses, and contains the expected span.
+3. Verify: a real day appears, decompresses, and contains the expected span. **Done** — see
+   the verification table above.
+4. `security-manager logs` reads both tiers, resolving the seam itself. **Live.**
+5. Archive scoped to `/mnt/hdd-1/nixos/logs`, under a top-level directory named for the
+   host rather than sitting at the vault root beside `movies` and `business`. **Moved.**
+
+**Still owed, and small:** the machine has not rebooted since any of this landed. Both
+daemons are running on config applied by signal (`pkill -HUP auditd`, `pkill -x laurel`),
+which is exactly right but is runtime state. A reboot re-reads the same files from scratch,
+so the next boot is what proves the change is durable rather than merely applied. Nothing
+is expected to differ; verify by effect anyway, per the activation section above.
 
 **Phase 2 (only after Phase 1 is proven to hold days).**
 

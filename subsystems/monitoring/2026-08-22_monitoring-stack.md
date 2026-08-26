@@ -234,10 +234,17 @@ a live desktop.
 
 Named so they are not rediscovered as surprises.
 
-1. **No history and no retention.** Every tool here is instantaneous. Nothing answers "what
-   happened at 3am" or "is this worse than last week". `btop.nix`'s comment already flags
-   `services.netdata` as the shape of that answer; it is a NixOS-class service and would be
-   a new module, not a change to an existing one.
+1. **No history and no retention, for METRICS.** Every tool here is instantaneous. Nothing
+   answers "was the GPU pinned at 3am" or "is memory worse than last week". `btop.nix`'s
+   comment already flags `services.netdata` as the shape of that answer; it is a
+   NixOS-class service and would be a new module, not a change to an existing one.
+
+   Narrowed 2026-08-25: this gap used to be stated for observability generally, and the
+   EVENT half of it is now closed. Every program that runs is recorded and archived
+   indefinitely (`subsystems/security/plans/2026-08-25_log-retention-plan.md`), so "what
+   ran at 3am, on any past date" is answerable with `security-manager logs`. What is still
+   missing is the continuous numeric series — CPU, memory, temperature over time — which is
+   a different kind of data and the only thing netdata would add here.
 2. **No alerting except memory.** `ram-alert.nix` is the only thing that interrupts. Disk
    fill, thermal events, and a GPU pinned at 100% all pass unremarked. Disk health is the
    exception and it is covered next door by disk-manager's smartd.

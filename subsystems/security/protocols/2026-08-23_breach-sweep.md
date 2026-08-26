@@ -198,6 +198,27 @@ rotate roughly every 30 minutes and reach back under a day. So "what did that bi
 is answerable only while the program is running, by bounding it live — which is what the
 TMOG analysis did. Plan for that before running something untrusted, not after.
 
+## Stage 9: what actually ran, on the day in question
+
+Added 2026-08-25. Stages 0–8 answer "is anything wrong NOW". This one answers "what happened
+THEN", which is the question the 2026-08-24 run could not answer and nearly failed on: it
+went looking for what TMOG did two days earlier and LAUREL had already deleted it, leaving
+journald's thinner copy as the only surviving record by luck.
+
+That gap is closed. Every completed day of audit and non-audit journal is now compressed to
+`/mnt/hdd-1/nixos/logs/` and kept indefinitely
+(`subsystems/security/plans/2026-08-25_log-retention-plan.md`). Read either tier through one
+command, which resolves the seam itself:
+
+```sh
+security-manager logs --since 2026-08-22 --until 2026-08-24 --list   # what covers each day
+security-manager logs --since 2026-08-22 --grep <name> --stream audit
+```
+
+`--list` reports `archive`, `live`, or **`gone`**. Treat `gone` as a finding about the
+SWEEP, not about the day: it means nothing can answer for that date, and a search across it
+returning nothing must never be read as "nothing happened".
+
 ## Limits
 
 Stated once so the sweep is never oversold. It proves integrity of what is on disk and
@@ -209,3 +230,16 @@ should follow when suspicion is real. The standing mitigations for what it canno
 the Security Manager quarantine, the weekly store verify, and the app-sandboxing plan
 (`subsystems/security/plans/2026-08-16_app-sandboxing-plan.md`), which bounds what a
 compromised application could reach in the first place.
+
+**One limit was retired 2026-08-25.** This document used to treat the recorder as volatile
+and scoped to the current boot, which was true: LAUREL held 37 hours and journald's audit
+copy about four days, so a question asked a week late had no answer at all. Stage 9 replaces
+that with a permanent archive. What remains true is narrower and worth keeping straight —
+the archive answers *what ran and when*, never *what was in that file* or *what crossed the
+wire inside TLS*.
+
+**And a limit was added.** The archive inherits the trust of the host that writes it.
+Nothing here defends against a root attacker rewriting a day and its backup together; no
+tamper-evidence was added, on the reasoning that a hash manifest the same root can rewrite
+is theatre. The B2 copy is the real mitigation, because it is append-only by configuration
+(`prune = [ ]` on the hdd1 repo) rather than by permission.
