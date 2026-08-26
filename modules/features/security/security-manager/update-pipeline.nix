@@ -47,6 +47,8 @@
           pkgs.fwupd # fwupdmgr client (daemon comes from services.fwupd below)
           pkgs.procps # sysctl, for the suite's hardening spot-checks
           pkgs.iproute2 # ss, for the inbound surface's listening-socket table
+          pkgs.zstd # `logs` reads the vault's compressed day archives
+          pkgs.gawk # `logs` slices LAUREL timestamps out of the live window
         ];
         # sudo, nixos-rebuild and the user's `claude` CLI resolve from the ambient PATH
         # (writeShellApplication prepends, not replaces); claude is deliberately not a

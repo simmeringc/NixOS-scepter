@@ -810,3 +810,207 @@ cmd_gui() {
   fi
   exec qs -c security-manager
 }
+
+# ---------------------------------------------------------------------------
+# logs: read the flight recorder across the live window AND the vault archive.
+#
+# The recorder now has two tiers -- roughly a week uncompressed on the SSD, then
+# one compressed file per day on the vault, forever (see
+# subsystems/security/plans/2026-08-25_log-retention-plan.md). Without this verb
+# that split is the user's problem: knowing which tier a date lives in, finding
+# the right YYYY/MM folder, and remembering to zstd -dc it. An archive nobody can
+# search is an archive nobody reads, so this makes the seam invisible.
+#
+# Resolution rule per day, and it matters: the ARCHIVE WINS wherever it exists.
+# The two tiers overlap (a day can be both archived and still live), and the
+# archived copy was written when that day sat fully inside the live window, so it
+# cannot be less complete than what the live files hold now. Same "older wins"
+# principle the archiver itself uses when placing files.
+# ---------------------------------------------------------------------------
+# Pass stdin through, filtered when a pattern was given. `grep` returns 1 on no
+# match, and writeShellApplication runs everything under `set -euo pipefail`, so
+# a day with no hits would abort the whole range without the `|| true`.
+_logs_filter() {
+  if [ -n "${1:-}" ]; then
+    grep -a -- "$1" || true
+  else
+    cat
+  fi
+}
+
+# Unix seconds of the OLDEST event each live tier still holds, or empty when that
+# cannot be determined. Without these, a day that is neither archived nor still
+# live reports as "live" and returns nothing, which reads as "I looked and the
+# system was quiet" when the truth is "that day is gone". For a forensic tool
+# those are opposite answers, so the distinction is worth the two extra reads.
+_logs_oldest_audit() {
+  local dir="$1" gen='' first='' f n
+  # LAUREL shifts generations up on rotate, so the HIGHEST number is the oldest.
+  for f in "$dir"/audit.log.*; do
+    [ -e "$f" ] || continue
+    n="${f##*.}"
+    case "$n" in
+      '' | *[!0-9]*) continue ;;
+    esac
+    if [ -z "$gen" ] || [ "$n" -gt "$gen" ]; then gen="$n"; fi
+  done
+  if [ -n "$gen" ] && [ -r "$dir/audit.log.$gen" ]; then
+    first="$(head -1 "$dir/audit.log.$gen" 2>/dev/null | cut -c8-17)" || true
+  elif [ -r "$dir/audit.log" ]; then
+    first="$(head -1 "$dir/audit.log" 2>/dev/null | cut -c8-17)" || true
+  fi
+  case "$first" in
+    '' | *[!0-9]*) return 0 ;;
+    *) printf '%s' "$first" ;;
+  esac
+}
+
+_logs_oldest_journal() {
+  local ts=''
+  # journalctl streams oldest-first, so head stops it after one record.
+  ts="$(journalctl --no-pager -o json 2>/dev/null | head -1 |
+    sed -n 's/.*"__REALTIME_TIMESTAMP"[[:space:]]*:[[:space:]]*"\([0-9]*\)".*/\1/p')" || true
+  case "$ts" in
+    '' | *[!0-9]*) return 0 ;;
+    *) printf '%s' "$((ts / 1000000))" ;;
+  esac
+}
+
+cmd_logs() {
+  local since='' until='' pattern='' stream=all list_only=false a next=''
+  for a in "$@"; do
+    if [ -n "$next" ]; then
+      case "$next" in
+        since) since="$a" ;;
+        until) until="$a" ;;
+        pattern) pattern="$a" ;;
+        stream) stream="$a" ;;
+      esac
+      next=''
+      continue
+    fi
+    case "$a" in
+      --since) next='since' ;;
+      --since=*) since="${a#--since=}" ;;
+      --until) next='until' ;;
+      --until=*) until="${a#--until=}" ;;
+      --grep) next='pattern' ;;
+      --grep=*) pattern="${a#--grep=}" ;;
+      --stream) next='stream' ;;
+      --stream=*) stream="${a#--stream=}" ;;
+      --list) list_only=true ;;
+      -h | --help) cmd_logs_usage; return 0 ;;
+      *) die "logs: unknown argument $a" ;;
+    esac
+  done
+  [ -n "$next" ] && die "logs: --$next needs a value"
+  [ -n "$since" ] || die "logs: --since is required (YYYY-MM-DD)"
+  until="${until:-$since}"
+  case "$stream" in
+    audit | journal | all) ;;
+    *) die "logs: --stream takes audit, journal or all" ;;
+  esac
+
+  local archive_root="${LOG_ARCHIVE_DEST:-/mnt/hdd-1/logs}"
+  local laurel_dir="${LOG_ARCHIVE_LAUREL_DIR:-/var/log/laurel}"
+
+  local start_s end_s
+  start_s="$(date -d "$since 00:00:00" +%s 2>/dev/null)" || die "logs: cannot parse --since $since"
+  end_s="$(date -d "$until 00:00:00" +%s 2>/dev/null)" || die "logs: cannot parse --until $until"
+  [ "$start_s" -le "$end_s" ] || die "logs: --since is after --until"
+
+  local oldest_audit oldest_journal
+  oldest_audit="$(_logs_oldest_audit "$laurel_dir")"
+  oldest_journal="$(_logs_oldest_journal)"
+
+  local day day_s day_end tier archive found_any=false
+  day_s="$start_s"
+  while [ "$day_s" -le "$end_s" ]; do
+    day="$(date -d "@$day_s" +%Y-%m-%d)"
+    day_end=$((day_s + 86400))
+
+    if [ "$stream" = audit ] || [ "$stream" = all ]; then
+      archive="$archive_root/audit/$(date -d "@$day_s" +%Y/%m)/$day.jsonl.zst"
+      if [ -f "$archive" ]; then
+        tier=archive
+      elif [ -n "$oldest_audit" ] && [ "$day_end" -gt "$oldest_audit" ]; then
+        tier=live
+      else
+        tier=gone
+      fi
+      $list_only && printf '%s  audit    %s\n' "$day" "$tier"
+      if ! $list_only && [ "$tier" != gone ]; then
+        found_any=true
+        {
+          if [ "$tier" = archive ]; then
+            zstd -dc -- "$archive" 2>/dev/null
+          else
+            # The live files are not split by day, so filter on LAUREL's own
+            # timestamp. Its ID is the first key, so the unix seconds always sit
+            # at a fixed offset -- slicing beats parsing JSON across tens of GB.
+            cat -- "$laurel_dir"/audit.log* 2>/dev/null |
+              awk -v s="$day_s" -v e="$day_end" 'substr($0,8,10)+0 >= s && substr($0,8,10)+0 < e'
+          fi
+        } | _logs_filter "$pattern"
+      fi
+    fi
+
+    if [ "$stream" = journal ] || [ "$stream" = all ]; then
+      archive="$archive_root/journal/$(date -d "@$day_s" +%Y/%m)/$day.export.zst"
+      if [ -f "$archive" ]; then
+        tier=archive
+      elif [ -n "$oldest_journal" ] && [ "$day_end" -gt "$oldest_journal" ]; then
+        tier=live
+      else
+        tier=gone
+      fi
+      $list_only && printf '%s  journal  %s\n' "$day" "$tier"
+      if ! $list_only && [ "$tier" != gone ]; then
+        found_any=true
+        {
+          if [ "$tier" = archive ]; then
+            zstd -dc -- "$archive" 2>/dev/null
+          else
+            journalctl --no-pager -o short-iso \
+              --since "$day 00:00:00" \
+              --until "$(date -d "@$day_end" +%Y-%m-%d) 00:00:00" 2>/dev/null
+          fi
+        } | _logs_filter "$pattern"
+      fi
+    fi
+
+    day_s="$day_end"
+  done
+
+  if ! $list_only && ! $found_any; then
+    printf 'security-manager: no log tier covers %s..%s\n' "$since" "$until" >&2
+    return 1
+  fi
+  return 0
+}
+
+cmd_logs_usage() {
+  cat <<'EOF'
+security-manager logs --since <YYYY-MM-DD> [options]
+
+  Read the flight recorder across both tiers. Days archived to the vault are read
+  from there; days still only in the live window are read from LAUREL/journald.
+  Where a day exists in both, the archive wins: it was written while that day was
+  fully inside the live window, so it cannot be less complete.
+
+  --since <date>    first day (required)
+  --until <date>    last day (default: same as --since)
+  --grep <pattern>  only lines matching
+  --stream <what>   audit | journal | all   (default: all)
+  --list            show which tier covers each day, read nothing
+
+  --list reports one of: archive (on the vault, permanent), live (still in the
+  uncompressed window), or gone (neither -- that day predates both, and no
+  answer about it is available). "gone" is the one worth noticing: a search that
+  silently covered nothing would otherwise read as a quiet day.
+
+Examples:
+  security-manager logs --since 2026-08-22 --grep tmog --stream audit
+  security-manager logs --since 2026-08-01 --until 2026-08-31 --list
+EOF
+}

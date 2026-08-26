@@ -21,6 +21,9 @@ suite (Part 1 + Part 2, the app's data plane):
                                      USB, network, audit, persistence, integrity,
                                      privacy, secrets, backups
   security-manager events [--json] [--days N] recent security records from the journal + audit
+  security-manager logs --since <date>        read the flight recorder across the live
+                        [--until <date>]      window and the vault archive; --list shows
+                        [--grep P] [--list]   which tier covers each day
                                      log (default: last 7 days)
   security-manager generations [--json]       system generations, newest first (rollback targets)
   security-manager config get                 active vs declared values of the curated toggles
@@ -44,6 +47,7 @@ case "${1:-}" in
   firmware-apply) shift; cmd_firmware_apply "$@" ;;
   overview) shift; cmd_overview "$@" ;;
   events) shift; cmd_events "$@" ;;
+  logs) shift; cmd_logs "$@" ;;
   generations) shift; cmd_generations "$@" ;;
   config) shift; cmd_config "$@" ;;
   gui) shift; cmd_gui "$@" ;;
