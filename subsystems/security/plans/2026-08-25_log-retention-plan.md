@@ -132,17 +132,11 @@ archive's own numbers to any rate derived from window arithmetic.
 1. `auditd.nix`: laurel `rotateSize` 64 MB → 256 MB, `generations` 96 → 112. That is
    28.7 GB ≈ 7.2 days at the measured rate. **Live**: the current file passed 72 MB without
    rotating, where the old setting cut at exactly 64,000,000.
-2. New `log-archive.nix`: a daily timer that takes the *previous complete day*, splits
-   events by their own timestamps, compresses at `-12`, and writes one file per day per
-   stream. Idempotent (skips a day already written), and a no-op when the vault is not
-   mounted. **It runs at 14:00** — moved there 2026-08-26 from an original 03:00, which had
-   been chosen to land a day just before restic's 03:30 `hdd1` run so it reached B2 the same
-   night. That ordering only pays off on the nights the machine is on, and this is a
-   workstation; 14:00 is the hour it is most reliably awake. The cost is that a day now
-   waits for the *following* 03:30 restic run and reaches B2 roughly half a day later,
-   while sitting on the vault the whole time. `Persistent = true` catches a missed slot at
-   the next boot either way, so this trades a little B2 latency for the run happening at
-   all.
+2. New `log-archive.nix`: a nightly 03:00 timer that takes the *previous complete day*,
+   splits events by their own timestamps, compresses at `-12`, and writes one file per day
+   per stream. Idempotent (skips a day already written), and a no-op when the vault is not
+   mounted. It runs at 03:00 so the day lands before restic's 03:30 `hdd1` run and ships to
+   B2 the same night.
 3. Verify: a real day appears, decompresses, and contains the expected span. **Done** — see
    the verification table above.
 4. `security-manager logs` reads both tiers, resolving the seam itself. **Live.**
