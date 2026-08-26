@@ -376,6 +376,21 @@ def warmth_engine():
         return None
 
 
+def warmth_multipliers():
+    """The per-channel multipliers gamma-hold is holding right now."""
+    if not shutil.which("device-manager"):
+        return None
+    r = subprocess.run(["device-manager", "warmth", "--json"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    try:
+        m = json.loads(r.stdout).get("multipliers") or {}
+        return (m["red"], m["green"], m["blue"])
+    except (ValueError, KeyError):
+        return None
+
+
 def warmth_off(keep):
     say("Warm layer", "==")
     engine = warmth_engine()
@@ -390,6 +405,12 @@ def warmth_off(keep):
     if engine == "off":
         say("already released")
         return None
+    # Captured BEFORE the release, because releasing loses it: `warmth-engine off`
+    # discards runtime multipliers and re-acquiring reloads the module's reference
+    # values instead. A session that fits new multipliers and then takes one clean
+    # reading would otherwise hand the desktop back the OLD warm white and say
+    # nothing about it.
+    held = warmth_multipliers()
     subprocess.run(["device-manager", "warmth-engine", "off"],
                    capture_output=True, text=True)
     time.sleep(2)
@@ -400,14 +421,19 @@ def warmth_off(keep):
             sys.exit(1)
     else:
         say(f"released (was {engine}), the calibrated base alone")
-    return engine
+    return (engine, held)
 
 
 def warmth_restore(was):
+    """Put back the engine AND the multipliers it was holding, not just the engine."""
     if was is None:
         return
-    say(f"restoring the warm layer to {was}", "==")
-    subprocess.run(["device-manager", "warmth-engine", was],
+    engine, held = was
+    say(f"restoring the warm layer to {engine}"
+        + (f" at {' '.join(held)}" if held else ""), "==")
+    if held:
+        subprocess.run(["device-manager", "warmth-set", *held], capture_output=True)
+    subprocess.run(["device-manager", "warmth-engine", engine],
                    capture_output=True, text=True)
 
 
@@ -586,7 +612,8 @@ def main():
             # file is named for the curve in force — never overwrite the other arm.
             outs = {"p3": "01-p3-patches.txt", "srgb": "00-srgb-patches.txt",
                     "shadow": f"20-shadow-{response_now()}.txt",
-                    "crosstalk": "50-crosstalk.txt"}
+                    "crosstalk": "50-crosstalk.txt",
+                    "secondary": "90-secondary.txt"}
             out = os.path.join(out_dir, outs[name])
             # A reading is irreplaceable — the panel state that produced it is gone
             # the moment anything moves. The set name alone does not identify a run

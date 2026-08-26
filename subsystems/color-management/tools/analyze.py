@@ -89,6 +89,83 @@ def crosstalk_patches(codes=None):
             (0, 0, 0, "black (repeat)"), (255, 255, 255, "white 100% (repeat)")]
 
 
+def _encode():
+    from clamp_constants import RESPONSE_KNOTS
+    from response_curve import make_knot_response, invert
+    return invert(make_knot_response(RESPONSE_KNOTS))
+
+
+def _drive(vec):
+    from clamp_constants import MATRIX
+    return [sum(MATRIX[i][j] * vec[j] for j in range(3)) for i in range(3)]
+
+
+def secondary_codes():
+    """The codes the clamp emits for cyan and yellow, all three channels of each.
+
+    Unlike the green case, the bright channels here are NOT at full scale — cyan runs blue
+    at 0.9156 and yellow runs red at 0.8784 — so a set that drove them at 255 would measure
+    a panel state the clamp never produces. Every code below is what the matrix and the
+    response curve actually ask for.
+    """
+    enc = _encode()
+    code = lambda lin: max(0, min(255, round(enc(max(0.0, lin)) * 255)))  # noqa: E731
+    return {"cyan": [code(v) for v in _drive((0.0, 1.0, 1.0))],
+            "yellow": [code(v) for v in _drive((1.0, 1.0, 0.0))]}
+
+
+def secondary_patches(codes=None):
+    """Patch order of patch-display.html secondarySet().
+
+    Answers two questions the green crosstalk set cannot. First, whether two channels at
+    HIGH drive are additive: the 43-patch runs put every secondary 0.002-0.003 further from
+    spec than a model built from the primaries predicts, including magenta, which holds no
+    channel at the level the green-column boost touches — so the residual is probably not
+    the dim-channel effect at all. Second, the dim-channel effect at these levels, which is
+    the question section 25.4 left open for cyan and yellow.
+
+    Each pair is measured alone and together, and the full triple reproduces exactly what
+    the panel is handed for that secondary under the clamp.
+    """
+    c = codes or secondary_codes()
+    cy, ye = c["cyan"], c["yellow"]
+    return [(255, 255, 255, "white 100%"), (0, 0, 0, "black"),
+            (ye[0], 0, 0, f"R{ye[0]} alone"),
+            (0, ye[1], 0, f"G{ye[1]} alone"),
+            (ye[0], ye[1], 0, f"R{ye[0]} + G{ye[1]}"),
+            (0, 0, ye[2], f"B{ye[2]} alone"),
+            (ye[0], ye[1], ye[2], "yellow as the clamp drives it"),
+            (0, cy[1], 0, f"G{cy[1]} alone"),
+            (0, 0, cy[2], f"B{cy[2]} alone"),
+            (0, cy[1], cy[2], f"G{cy[1]} + B{cy[2]}"),
+            (cy[0], 0, 0, f"R{cy[0]} alone"),
+            (cy[0], cy[1], cy[2], "cyan as the clamp drives it"),
+            (0, 0, 0, "black (repeat)"), (255, 255, 255, "white 100% (repeat)")]
+
+
+# Every set the page can display, and the function that defines each one's patch order.
+# The two drivers take their --set choices from here rather than repeating the list: a set
+# added to the page and to this table used to still fail at the meter, with the session set
+# up, because an argparse `choices` somewhere had never heard of it.
+SETS = {
+    "srgb": lambda: patches(),
+    "p3": None,                      # defined on patch-display-p3.html, not here
+    "shadow": lambda: shadow_patches(),
+    "crosstalk": lambda: crosstalk_patches(),
+    "secondary": lambda: secondary_patches(),
+}
+
+
+def set_names():
+    return list(SETS)
+
+
+def derived_codes():
+    """Every drive level this tool derives from the shipped clamp, for the page check."""
+    return {"crosstalk": list(crosstalk_codes()),
+            "secondary": secondary_codes()["cyan"] + secondary_codes()["yellow"]}
+
+
 def shadow_patches():
     """Patch order of patch-display.html shadowSet(). White brackets the run so the
     repeat is a drift check across it."""

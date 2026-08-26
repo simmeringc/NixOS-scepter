@@ -169,9 +169,49 @@ function crosstalkSet() {
   return p;
 }
 
+// The secondary set: cyan and yellow, driven exactly as the clamp drives them.
+//
+// Two questions the green crosstalk set cannot answer. The 43-patch runs put every
+// secondary 0.002-0.003 further from spec than a model built from the primaries predicts
+// -- magenta included, and magenta holds nothing at the level the green-column boost
+// touches -- so the residual is probably NOT the dim-channel effect. The likely candidate
+// is that two channels at HIGH drive are not additive, which has never been measured here:
+// only R+G+B at full white was, at d_xy 0.0009.
+//
+// So each pair is read alone and together, and the full triple reproduces exactly what the
+// panel is handed for that secondary. Note the bright channels are NOT 255 -- cyan runs
+// blue at 245 and yellow runs red at 240 -- because that is what the matrix asks for, and
+// a set driving them at full would measure a state the clamp never produces.
+//
+// DERIVED, like XT_R/XT_B: analyze.py:secondary_codes() computes these and the driver
+// refuses the set if this page disagrees.
+const SEC_CY = [42, 254, 245];   // cyan  as R,G,B codes
+const SEC_YE = [240, 255, 73];   // yellow as R,G,B codes
+
+function secondarySet() {
+  const p = [];
+  const add = (r, g, b, name) => p.push({ r, g, b, name, space: "srgb" });
+  const [cr, cg, cb] = SEC_CY, [yr, yg, yb] = SEC_YE;
+  add(255, 255, 255, "white 100%");
+  add(0, 0, 0, "black");
+  add(yr, 0, 0, "R" + yr + " alone");
+  add(0, yg, 0, "G" + yg + " alone");
+  add(yr, yg, 0, "R" + yr + " + G" + yg);
+  add(0, 0, yb, "B" + yb + " alone");
+  add(yr, yg, yb, "yellow as the clamp drives it");
+  add(0, cg, 0, "G" + cg + " alone");
+  add(0, 0, cb, "B" + cb + " alone");
+  add(0, cg, cb, "G" + cg + " + B" + cb);
+  add(cr, 0, 0, "R" + cr + " alone");
+  add(cr, cg, cb, "cyan as the clamp drives it");
+  add(0, 0, 0, "black (repeat)");
+  add(255, 255, 255, "white 100% (repeat)");
+  return p;
+}
+
 const SETS = { srgb: srgbSet(), p3: p3Set(), shadow: shadowSet(),
-               crosstalk: crosstalkSet() };
-const SET_ORDER = ["srgb", "p3", "shadow", "crosstalk"];
+               crosstalk: crosstalkSet(), secondary: secondarySet() };
+const SET_ORDER = ["srgb", "p3", "shadow", "crosstalk", "secondary"];
 
 // Driven mode: measure-server.py advances the patch and fires the meter, so the
 // page takes orders instead of keypresses. Opt in with ?drive=1. Manual mode is
@@ -277,11 +317,14 @@ if (DRIVE) {
   post("/hello", {
     counts: Object.fromEntries(
       Object.entries(SETS).map(([name, set]) => [name, set.length])),
-    // The crosstalk drive codes, so the driver can check them against the matrix the
-    // compositor is actually running. They are derived from that matrix, so a stale
-    // number here means the page is measuring the wrong levels -- which is silent
-    // otherwise, and produces a ratio for a drive level the clamp never uses.
-    crosstalkCodes: [XT_R, XT_B],
+    // Every derived drive level, so the driver can check them against the matrix the
+    // compositor is actually running. They follow from that matrix, so a stale number
+    // here means the page is measuring the wrong levels -- silent otherwise, and it
+    // produces a ratio for a drive level the clamp never uses.
+    driveCodes: {
+      crosstalk: [XT_R, XT_B],
+      secondary: SEC_CY.concat(SEC_YE),
+    },
   });
 
   let lastGen = -1;

@@ -31,6 +31,8 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import analyze  # noqa: E402
 from meter import Meter, spotread_argv  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,8 +76,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/hello":
             with lock:
                 counts.update(body.get("counts", {}))
-                if body.get("crosstalkCodes"):
-                    counts["_crosstalkCodes"] = list(body["crosstalkCodes"])
+                if body.get("driveCodes"):
+                    counts["_driveCodes"] = dict(body["driveCodes"])
         elif self.path == "/ack":
             with lock:
                 acked["generation"] = body.get("generation", -1)
@@ -94,7 +96,7 @@ def lan_ip():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="spotread log file")
-    ap.add_argument("--set", default="srgb", choices=["srgb", "p3", "shadow", "crosstalk"])
+    ap.add_argument("--set", default="srgb", choices=analyze.set_names())
     ap.add_argument("--patches", help="comma-separated indices; default is all")
     ap.add_argument("--settle", type=float, default=2.0,
                     help="seconds between patch shown and reading fired")
@@ -127,17 +129,18 @@ def main():
     # The crosstalk codes are derived from the shipped matrix, and the page carries its
     # own copy because it is JavaScript. Check them rather than trust them: a stale code
     # measures a drive level the clamp does not use, and nothing downstream can tell.
-    if args.set == "crosstalk":
-        import analyze
-        want = list(analyze.crosstalk_codes())
-        got = counts.get("_crosstalkCodes")
+    derived = analyze.derived_codes()
+    if args.set in derived:
+        reported = counts.get("_driveCodes") or {}
+        got = reported.get(args.set)
+        want = derived[args.set]
         if got is None:
-            sys.exit("the page did not report its crosstalk codes; it is older than "
-                     "the matrix check and cannot be trusted for this set")
-        if got != want:
-            sys.exit(f"crosstalk codes disagree: the page drives {got}, the shipped "
-                     f"matrix encodes to {want}. Fix XT_R/XT_B in patch-display.html "
-                     f"(or the matrix changed and the page was not updated).")
+            sys.exit(f"the page did not report drive codes for '{args.set}'; it is older "
+                     f"than the matrix check and cannot be trusted for this set")
+        if list(got) != list(want):
+            sys.exit(f"drive codes disagree for '{args.set}': the page drives {list(got)}, "
+                     f"the shipped matrix encodes to {list(want)}. Update the constants in "
+                     f"patch-display.html (or the matrix changed and the page did not).")
     if args.patches:
         order = [int(v) for v in args.patches.split(",")]
         bad = [i for i in order if not 0 <= i < total]
