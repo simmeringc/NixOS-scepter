@@ -1,7 +1,12 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: MEASURED AND WORKING, AND A CROSSTALK CORRECTION IS BUILT ON TOP AWAITING A
-> RELOGIN (2026-08-25). Read §24 then §25.**
+> **Status: SWITCHED, AWAITING ONLY THE RELOGIN (2026-08-25). Read §26 first, then §24-§25.**
+> The crosstalk correction is BUILT and the switch is DONE — `niri.service` points at
+> `7vyaa1k8…`, verified in the binary — but the running compositor is still the §24 build.
+> **§26 is the resume point: what to check first, and the prediction to hold it to.**
+>
+> **Status earlier the same day: MEASURED AND WORKING, AND A CROSSTALK CORRECTION IS BUILT
+> ON TOP AWAITING A RELOGIN. Read §24 then §25.**
 > §24 measured the re-derivation on glass and it works: green d_xy **0.0163 → 0.0061**, red
 > **0.0005**, blue **0.0002**, ColorChecker mean ΔE00 1.12 → **1.01**. §25 then measured the
 > crosstalk at the levels the clamp actually drives — which the frozen patch codes had been
@@ -2703,3 +2708,83 @@ move" is exact to the LSB rather than an argument about floats.
 
 Needs a `nixos-rebuild switch` and a **relogin**. Nothing is measured until then, and the
 prediction above is what the next session should hold it to.
+
+## 26. State at the 2026-08-25 restart (the resume point)
+
+Written immediately before the relogin that makes §25 live. Everything below was verified,
+not remembered.
+
+### §26.1 Where the machine is
+
+- **`nixos-rebuild switch` is DONE.** `niri.service` ExecStart points at
+  **`/nix/store/7vyaa1k8bqpf4zg0r3z5blc532pxyv0w-niri-26.04`**, which carries the §25
+  crosstalk-corrected matrix — checked by finding the nine corrected `GAMUT` words in that
+  binary, confirming the nine superseded ones are absent, and validating the search itself
+  against a known-present control (an element the correction did not touch) and a
+  known-absent one.
+- **The running compositor is still `bv66f7f8i1vrg2yw0km3rmvqaxvywpml`**, the §24 matrix.
+  **Only the relogin is outstanding.** A switch never puts a niri patch live: the store path
+  is baked into ExecStart.
+- Clamp `clamp`, response `measured` (by absence of the response file), warm layer
+  `gamma-hold` at R 1.0000 / G 0.7013 / B 0.4337, idle lock back on at 900 s, monitor in
+  **Custom** picture mode at brightness 32, meter on the glass.
+- Repo clean and pushed through `3bb479d`.
+
+### §26.2 The first thing to do on return
+
+Confirm the new build is actually the one running, before spending a single reading:
+
+    grep -ao '/nix/store/[a-z0-9]*-niri[^/]*' /proc/$(pgrep -x niri)/maps | sort -u
+    journalctl --user -b -u niri.service | grep 'srgb-clamp: applying'
+
+Want `7vyaa1k8…` and `applying mode Clamp, response Measured`. If the store path is still
+`bv66f7f8…`, the relogin did not take and nothing below is worth measuring.
+
+### §26.3 The prediction to hold it to
+
+§25's correction is falsifiable, which is the point of writing it here first:
+
+| | live before (§24 measured) | predicted after §25 |
+|---|---|---|
+| green | 0.0061 | **0.0031** |
+| red | 0.0005 | 0.0010 |
+| blue | 0.0002 | 0.0002 |
+| white | 0.0020 | **unchanged, exactly** |
+
+White and the gray ramp are not a prediction but a guarantee: the integer row sums were
+forced to the shipped values to the LSB, so if white moves at all, something other than this
+change moved it.
+
+**If green does not land near 0.0031, the crosstalk model is wrong**, and that is worth more
+than the improvement. The fallback is `echo off > ~/.config/niri/srgb-clamp-mode` plus a
+DP-3 modeset, which needs no rebuild.
+
+### §26.4 The session to run
+
+The panel will be cold after a relogin, and brightness must be at 32 to compare with
+anything:
+
+    ddcutil setvcp 0x10 32
+    device-manager warmth-engine off
+    cd subsystems/color-management/tools
+    ./warmup-watch.py --ccss ../measurements/2026-08-25/lg-dp3/lg-27up850n-w-i1-pro-2.ccss \
+        --interval 60 --log ../measurements/<today>/lg-dp3/10-warmup.txt
+    ./run-lg-session.py --expect-clamp on --sets srgb,shadow \
+        --ccss ... --out-dir ../measurements/<today>/lg-dp3
+
+Score with `analyze.py` and `analyze-shadow.py`, and compare primaries **black-subtracted**
+via `derive-matrix.py`'s loader — `analyze.py` prints them unsubtracted and those are not
+the numbers any prediction here is on.
+
+### §26.5 Then, and only then
+
+Both are runtime-only and need no further rebuild, and both must wait for the new matrix
+because they sit on top of it:
+
+1. **Re-fit the warm layer.** Its multipliers were fitted against the old picture mode and
+   the old matrix and have never been redone.
+2. **Re-measure the brightness ladder.** White at OSD 32 is 105.5 cd/m² where §18 built the
+   ladder on 100.9.
+
+And still unmeasured from §25.4: cyan and yellow hold green at full and take the crosstalk
+boost in full, with their own crosstalk never characterised.
