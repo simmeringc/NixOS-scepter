@@ -162,7 +162,8 @@ consistently throughout this README and in the folder names:
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
     ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
     ├── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
-    └── 2026-08-26_job-watcher-app.md          # a manager for the 18 periodic timers nothing currently watches
+    ├── 2026-08-26_job-watcher-app.md          # a manager for the 18 periodic timers nothing currently watches
+    └── 2026-08-26_mac-camera-as-webcam.md     # the client's camera as a local V4L2 device, since this machine has none
 ```
 
 **Rules of the tree:**
