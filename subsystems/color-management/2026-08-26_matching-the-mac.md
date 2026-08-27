@@ -1,8 +1,13 @@
 # Matching the Mac: where this actually stands
 
-> **Status: brightness and warmth are matched exactly and are in the config. Colour accuracy
-> is at the panel's floor. The one real gap left is wide-gamut content, and half of that gap
-> is the monitor rather than the software (2026-08-26).**
+> **Status: RECALIBRATED FOR CUSTOM GAME, awaiting a switch and relogin (2026-08-26 evening).**
+> The monitor's picture mode moved from Custom to **Custom Game** — the mode the Mac's input
+> has been in all along, which makes it the one the "plug the Mac in and it looks perfect"
+> comparison was always against. Everything below about *colour accuracy* was measured in
+> Custom and is historical until the new build is measured; the sections on the goal, the
+> wide-gamut gap, the black floor and the drift all still hold, because none of them depend
+> on the picture mode. **Brightness and warmth must be re-fitted after the relogin** — the
+> multipliers below are Custom-mode. See `measurements/2026-08-26/lg-dp3-customgame/NOTES.md`.
 
 The chronological record is `2026-07-05_srgb-clamp-results.md`, now thirty sections long.
 This document is the short answer to the question that record exists to serve: **does the LG

@@ -21,6 +21,7 @@ Usage:
 """
 
 import math
+import pathlib
 import sys
 from pathlib import Path
 
@@ -47,11 +48,26 @@ WHITE, RED, GREEN, BLUE, BLACK = 1, 2, 3, 4, 8
 # repeatability. One of the two is a stale readback, so that session has no independent
 # white anchor and its NOTES' "repeatability 0.00 %" is an artifact, not a result. It
 # still agrees with the others, so it stays as corroboration.
+# The sessions the shipped knots were the mean of. These are all in the monitor's OLD
+# picture mode; a mode change invalidates the response curve as surely as it invalidates
+# the matrix, so pass --session to derive from a run in the current one instead.
 SESSIONS = [
     ("2026-08-16 clamp off", "2026-08-16/lg-dp3/00-srgb-patches.txt", True),
     ("2026-08-20 clamp+fold, corrected", "2026-08-20/lg-dp3/00-srgb-patches.txt", True),
     ("2026-08-18 clamp on", "2026-08-18/lg-dp3/00-srgb-patches.txt", False),
 ]
+
+def _sessions_from_argv():
+    """--session PATH [--session PATH ...] replaces the list entirely.
+
+    Every path given is treated as an independent white anchor and the knots are their
+    mean, which is what the `shipped` flag selects for in the default set.
+    """
+    picked = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--session"]
+    if not picked:
+        return SESSIONS
+    return [(pathlib.Path(p).parent.name + "/" + pathlib.Path(p).name, p, True)
+            for p in picked]
 
 # The CTM the compositor is actually running, read from the patch. This used to be a
 # frozen copy of the 17.8 constants, and it went stale the moment the matrix was
@@ -220,8 +236,8 @@ def dxy(a, b):
 
 def main():
     loaded = []
-    for label, rel, shipped in SESSIONS:
-        path = MEAS / rel
+    for label, rel, shipped in _sessions_from_argv():
+        path = pathlib.Path(rel) if pathlib.Path(rel).exists() else MEAS / rel
         if not path.exists():
             print(f"missing: {path}", file=sys.stderr)
             continue

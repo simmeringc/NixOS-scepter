@@ -151,7 +151,7 @@ function shadowSet() {
 // the argument for deriving them. analyze.py:crosstalk_codes() computes them and
 // measure-server.py refuses to run this set if this page disagrees with it, so a matrix
 // change cannot leave a stale number here again.
-const XT_R = 39, XT_B = 67;
+const XT_R = 33, XT_B = 55;
 
 function crosstalkSet() {
   const p = [];
@@ -185,8 +185,8 @@ function crosstalkSet() {
 //
 // DERIVED, like XT_R/XT_B: analyze.py:secondary_codes() computes these and the driver
 // refuses the set if this page disagrees.
-const SEC_CY = [42, 254, 245];   // cyan  as R,G,B codes
-const SEC_YE = [240, 255, 73];   // yellow as R,G,B codes
+const SEC_CY = [37, 254, 233];   // cyan  as R,G,B codes
+const SEC_YE = [244, 255, 60];   // yellow as R,G,B codes
 
 function secondarySet() {
   const p = [];

@@ -54,7 +54,10 @@ D65 = (0.3127, 0.3290)
 M_16_4 = [[0.968115, 0.029046, 0.002839],
           [-0.006819, 1.005887, 0.000931],
           [0.011806, 0.043628, 0.944565]]
-SHIPPED_SCALES = (0.930843, 1.0, 0.788525)
+# What the patch actually carries, so the "(shipped: ...)" line beside a freshly solved
+# fold compares against the live clamp rather than a frozen copy of the 17.8 values.
+# It printed 0.930843/1.0/0.788525 through two matrix re-derivations that had moved it.
+from clamp_constants import WHITE_SCALES as SHIPPED_SCALES  # noqa: E402
 IDX = {"W": 1, "R": 2, "G": 3, "B": 4, "K": 8}
 
 

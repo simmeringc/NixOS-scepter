@@ -1,7 +1,17 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: FINISHED. Brightness and warmth match the Mac exactly; the remaining gap is not
-> calibration (2026-08-26). Read `2026-08-26_matching-the-mac.md`, then §29-§31.**
+> **Status: RECALIBRATED FOR CUSTOM GAME, awaiting a switch and relogin (2026-08-26 evening).
+> Read §33.**
+> The monitor moved to the **Custom Game** picture mode — the one the Mac's input has been in
+> all along, which makes it the mode the acceptance test was always against. Everything was
+> re-derived for it: response curve, matrix, white fold, crosstalk correction. **Predicted
+> green 0.0183 → 0.0057.** The mode is measurably harder to correct (only 36 % of the red the
+> matrix asks for arrives, against 76 % in Custom) so its best is about half of Custom's
+> 0.0026 — a deliberate trade, because it is what the reference uses and what looks right.
+> **Brightness and warmth must be re-fitted after the relogin.**
+>
+> **Status earlier: FINISHED. Brightness and warmth match the Mac exactly; the remaining gap is
+> not calibration (2026-08-26). Read `2026-08-26_matching-the-mac.md`, then §29-§31.**
 > Lived state measured against the Mac: brightness **−0.01 %**, white **Δu'v' 0.00006**,
 > warmth **+0.8 K** — 51x inside a just-noticeable step, and in the config since the switch.
 > For sRGB content the panel renders **1.003x sRGB** with primaries within 0.002, which is
@@ -3220,3 +3230,64 @@ C reads 0.3169, 0.3193 — 6338 K. §14.6's native panel was 7237 K before any c
 the Custom-mode clamp-off runs put it near 0.3167, 0.3188. C agrees with the latter, so the
 panel's native white has not moved; the 7237 K figure belongs to the pre-Custom, pre-ccss era
 and should not be quoted as current.
+
+## 33. Recalibrated for Custom Game (2026-08-26 evening)
+
+The monitor's picture mode moved from **Custom (`0x0b`) to Custom Game (`0x0e`)** and the whole
+calibration was re-derived. Conditions and full numbers in
+`measurements/2026-08-26/lg-dp3-customgame/NOTES.md`.
+
+### §33.1 The mode was the wrong target all along
+
+**The Mac's input on this monitor has been in Custom Game the entire time.** So "plug the Mac
+into the LG and it looks perfect" — the acceptance test this whole effort exists to satisfy —
+was always a statement about a panel state this machine was not using. §23 moved the monitor
+to Custom because the panel accepted the correction better there (crosstalk 0.49 → 0.84), which
+optimised for the arithmetic rather than for the thing being matched. That was the same class
+of error as §14's: choosing the target that measures well over the one being compared against.
+
+The user also identified part of why it looks better, and it is not colour: **Custom Game runs
+sharpness 100 where Custom runs 50.** Two things follow. **VCP `0x87` reads 50 in both modes** —
+it does not track the per-mode value, exactly as `0x15` is undeclared yet readable, so DDC
+cannot see this and the OSD was the only route. And **a colorimeter reading a flat field cannot
+detect edge enhancement at all**, so no measurement in this document would ever have found it.
+Worth keeping: when a perceptual report and the instrument disagree, check whether the
+instrument is even sensitive to the thing being reported.
+
+### §33.2 What the mode changes, and what it costs
+
+The primaries are **identical** between the modes — same colour filters, gamut 1.107× vs
+1.106×. Custom Game changes the white (0.3059,0.3085 against 0.3162,0.3186), runs **11 %
+dimmer**, and lifts black 19 %.
+
+**It is also about half as correctable:**
+
+| beside full green | Custom Game | Custom |
+|---|---|---|
+| red arriving | **0.359** | 0.763 |
+| blue arriving | **0.600** | 0.923 |
+| yellow 2-channel additivity | 0.974 (d_xy 0.0072) | 0.990 (0.0029) |
+| cyan 2-channel additivity | 0.988 (d_xy 0.0092) | 0.990 (0.0034) |
+
+Only 36 % of the red the matrix asks for arrives. This is §23's original finding, now the
+accepted price of the mode rather than a reason to leave it.
+
+### §33.3 What was built
+
+Response curve re-derived from this panel's ramp (power fit 2.1034, monotone, round trip
+2e-16, **one session only** — a second ramp would halve the knot noise). Matrix and fold
+re-solved: rows **0.913188 / 1.0 / 0.828124**, blue moving 0.9248 → 0.8281 because the native
+white is much cooler here. Crosstalk folded in by §25's diagonal method: green column
+0.013187 → 0.036734 on red, 0.037858 → 0.063116 on blue, every row sum held to the LSB.
+
+**Predicted: green 0.0183 → 0.0057, mean of all seven 0.0035 → 0.0025.** Cyan and yellow are
+predicted *worse* (0.0003 → 0.0027, 0.0037 → 0.0073) because the boost is 2.8× here against
+Custom's 1.3×; both are scored without a crosstalk term and this mode has strong crosstalk
+there, so some of it will be eaten. The measurement decides.
+
+**Custom's best was green 0.0026. Custom Game's predicted best is 0.0057.** That is the
+deliberate trade, made with the numbers in hand.
+
+Built and verified in `6k777ly387aizn7yqqi7qfiz93ams18x`. **Needs a switch and a relogin.**
+Then: verify, re-fit the warm layer (its multipliers are Custom-mode), re-derive the ladder and
+both presets (11 % dimmer moves every cd/m² figure).
