@@ -198,7 +198,7 @@ Flickable {
       // of whether this machine is doing what it was told. A dot here would make the
       // sidebar permanently amber for work that is queued rather than broken.
       title: "Undeclared families"
-      info: "typography.unplaced"
+      info: "typography.undeclared"
       constrain: false
       width: parent.width
       visible: page.observed.length > 0

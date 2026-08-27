@@ -181,7 +181,7 @@ Flickable {
         v: {
           var n = (typo.t.aliases || []).length;
           if (n === 0)
-            return "no alias rules read";
+            return "no placements read";
           return typo.misplaced.length === 0 ? (n + " of " + n + " families resolve as declared") : (typo.misplaced.length + " of " + n + " not resolving as declared");
         }
         vColor: typo.misplaced.length > 0 ? Theme.warn : Theme.text
