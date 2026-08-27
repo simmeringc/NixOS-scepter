@@ -117,17 +117,25 @@
             #
             # background-opacity makes the whole terminal lightly translucent over the desktop
             # (window blur is unavailable on GNOME Wayland, so the desktop shows through
-            # unblurred). 1.0 is fully opaque; 0.2 is 80% transparent, the setting in use.
-            # It applies to the window background only, not to the cells
-            # (background-opacity-cells stays false), so text keeps full contrast while
-            # everything behind it washes out. background-image-opacity is 1, which means
-            # the amber image is composited ONTO the background color first and the pair is
-            # then faded together - so the image fades with this number rather than masking
-            # it, and at 0.2 it is only just visible.
+            # unblurred). 1.0 is fully opaque; 0.8 is the setting in use. It applies to the
+            # window background only, not to the cells (background-opacity-cells stays
+            # false), so text keeps full contrast at any value here.
+            #
+            # background-image-opacity is 1, which means the amber image is composited ONTO
+            # the background color first and the pair is then faded together. So the image
+            # fades with this number rather than masking it: the amber tint and the
+            # see-through are one dial, not two, and 0.2 (tried 2026-08-27) left the image
+            # only just visible. Raising background-image-opacity above 1 would multiply the
+            # image back up - at the cost of making the window that much more solid, since
+            # `stretch` means the image covers every pixel.
+            #
+            # A prerequisite lives in desktop/niri/config.kdl: niri would otherwise draw its
+            # focus ring as a solid #7fc8ff rectangle BEHIND the window, which any value
+            # below 1.0 here turns into a blue wash over the amber.
             background-image = "${./shell-background/amber-terminal-100.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
-            background-opacity = 0.2;
+            background-opacity = 0.8;
 
             # Clipboard: macOS-style, so Super (Cmd) copy/paste works here exactly as it does in
             # every GUI app. Super+C copies the selection; Super+V and Super+Shift+V paste. This
