@@ -225,6 +225,18 @@
         # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
         my.desktop.environment = "niri";
 
+        # Plasma installed as a SECOND session at the greeter, not as the desktop. niri stays
+        # the default and nothing of it is removed; tuigreet becomes a picker (F2 cycles,
+        # --remember-session keeps the last choice, so a normal login is still one Enter).
+        #
+        # This is an evaluation with a written end: measure KWin's colour management on this
+        # panel, which is the side-session test that
+        # subsystems/color-management/2026-08-20_compositor-color-landscape.md named as the
+        # condition for reopening "stay on niri". Plan, tests and decision criteria are in
+        # 2026-08-26_kde-color-evaluation.md. REMOVE THIS LINE once that concludes -- if it
+        # stays, the greeter keeps a picker nobody uses.
+        my.desktop.extraSessions = [ "plasma" ];
+
         # Device Manager: the session peripherals - displays, sound, microphone, Bluetooth -
         # and the Moonlight stream, one window over the device-manager CLI (fifth app).
         # See desktop/device-manager/ and subsystems/device-management/.
@@ -286,7 +298,13 @@
         # desktop/fonts.nix; the measurements are in
         # subsystems/typography/2026-08-15_font-improvements.md.
         my.desktop.fontRendering.subpixel.enable = false;
-        my.desktop.fontRendering.stemDarkening.enable = false;
+        # ON as of 2026-08-26, never yet seen: it needs a rebuild AND a full login, because
+        # FREETYPE_PROPERTIES is read from the PAM environment at session start. The Plasma
+        # relogin above is that login. It is a FreeType setting, not a compositor one, so it
+        # applies to both sessions -- judge it by toggling within ONE session, and do not
+        # retune monitor sharpness (currently 80) until it has been seen, since thicker stems
+        # and edge enhancement buy the same apparent weight two different ways.
+        my.desktop.fontRendering.stemDarkening.enable = true;
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
@@ -299,14 +317,17 @@
         # hidden-desktop windows into the static menus. See desktop/niri/switcher-cycle/.
         my.desktop.niri.switcherCycle.enable = true;
 
-        # The spare lane is DRAWN again (2026-08-23): hiding it made the below-the-last
-        # "next lane" slot invisible, which on a fresh empty workspace is the ONLY lane
-        # (Hyper+N and going down both landed on a slot nothing showed, reading as
-        # "cannot add lanes at all") and leaving the spare reaped it with a visible
-        # lag (the patch's own documented rough edge). The visible slot IS the
-        # new-lane affordance. Machinery kept; flip back on to re-hide.
+        # Stop drawing the empty lane niri always keeps at the bottom of every output,
+        # in the overview and in the bar pills, until it is the lane you are standing on.
+        # Going down from the last lane brings it in, going back up takes it away, and
+        # that step IS the new-lane affordance.
+        #
+        # Off for a day (2026-08-23) because leaving the spare left it on screen for the
+        # whole switch animation and then popped it, which read as a lane lingering
+        # behind you. The patch now cuts it on the frame the switch starts when the
+        # overview is up, so it goes when you go. Patches niri and noctalia-shell.
         # See desktop/niri/hide-spare-lane/.
-        my.desktop.niri.hideSpareLane.enable = false;
+        my.desktop.niri.hideSpareLane.enable = true;
 
         # Every live MPRIS player as a controllable row in the media panel (patches
         # noctalia-shell) - pause one thing and resume another without blind-switching

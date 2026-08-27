@@ -73,9 +73,20 @@
 
         # greetd with the tuigreet front-end. tuigreet runs on the console (no X, no Qt) and
         # launches niri-session, the systemd-managed session that programs.niri registers.
-        # --time shows a clock; --remember keeps the last username. Only the niri session is
-        # installed on this host (the gnome/plasma modules are gated off when niri is selected),
-        # so launching it directly via --cmd is unambiguous; no session picker is needed.
+        # --time shows a clock; --remember keeps the last username.
+        #
+        # Two shapes, chosen by whether my.desktop.extraSessions is empty:
+        #
+        #   empty      --cmd niri-session. Only the niri session is installed (the
+        #              gnome/plasma modules are gated off when niri is selected), so
+        #              launching it directly is unambiguous and no picker is needed.
+        #   non-empty  --sessions, a picker over the installed .desktop session files.
+        #              --remember-session keeps the last choice, so picking niri once means
+        #              a normal login stays one Enter. F2 cycles sessions in tuigreet.
+        #
+        # The path is /run/current-system/sw/share/wayland-sessions rather than /usr/share:
+        # NixOS puts session files in the system profile, and tuigreet's built-in default
+        # points at FHS paths that do not exist here.
         services.greetd = {
           enable = true;
           # tuigreet is a TUI on VT1, which is also the console systemd and the kernel
@@ -87,7 +98,15 @@
           # would mean moving the console off VT1 and losing visible boot output.
           useTextGreeter = true;
           settings.default_session = {
-            command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd niri-session";
+            command =
+              let
+                base = "${pkgs.tuigreet}/bin/tuigreet --time --remember";
+              in
+              if config.my.desktop.extraSessions == [ ] then
+                "${base} --cmd niri-session"
+              else
+                "${base} --remember-session "
+                + "--sessions /run/current-system/sw/share/wayland-sessions";
             user = "greeter";
           };
         };
