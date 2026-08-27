@@ -3338,10 +3338,17 @@ From the user's OSD, neither visible from here:
   colour preset and RGB gains, while DDC reports 6500 K and 50/50/50 for *both* modes. This
   accounts for the white shift with no further theory.
 
-That makes three controls in one day whose DDC value is not what the panel is doing: `0x15`
-(undeclared but readable), `0x87` (reads 50 in both modes), and now the colour controls
-(reported but ignored). **On this panel, a VCP read is evidence about the bus, not about the
-glass.**
+**Corrected 2026-08-26 late.** This section first read "three controls whose DDC value is not
+what the panel is doing … a VCP read is evidence about the bus, not the glass". Too broad.
+`0x87` reads **80** once the user set 80 **in Custom** — it tracks fine there. What it reported
+while *Custom Game* was active and using 100 was 50, i.e. not the value in effect.
+
+The accurate finding is narrower and more useful: **Custom Game LOCKS several controls — the
+colour settings are greyed out in its menu entirely — and DDC then reports values that are not
+what the panel is using.** In Custom the reads are trustworthy. So the rule is not "distrust
+DDC on this panel", it is **"a mode that locks a control also lies about it"**, and the OSD is
+the only ground truth while such a mode is active. `0x15` and `0x87` remain undeclared in the
+capability list yet readable, which is a separate quirk and unrelated to accuracy.
 
 ### §34.3 The generalisable mistake
 

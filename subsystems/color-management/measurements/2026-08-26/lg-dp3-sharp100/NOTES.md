@@ -60,9 +60,11 @@ place; its constants remain in git at `e46b4dd` if the mode is ever revisited.
   looked better.
 - **The colour settings are LOCKED OUT in Custom Game.** The user could not open them. So that
   mode ignores the colour preset and the RGB gains — while DDC reports 6500 K and 50/50/50 for
-  *both* modes. That accounts for the white shift with no further theory, and it is the third
-  control in one day that reads one value and does another, after `0x15` (picture mode,
-  undeclared) and `0x87` (sharpness, reads 50 in both).
+  *both* modes. That accounts for the white shift with no further theory.
+- **Corrected:** it was written here that `0x87` "reads 50 in both modes" and does not track.
+  It does track — it reads **80** once the user set 80 **in Custom**. What it reported while
+  *Custom Game* was active and using 100 was 50. **A mode that locks a control also lies about
+  it over DDC**; in Custom the reads are trustworthy.
 
 ## One optional refinement, not done
 

@@ -13,6 +13,66 @@ This document is the short answer to the question that record exists to serve: *
 look like the Mac, and where does it not.** Numbers here are measured, not derived; each one
 points at the session that produced it.
 
+## The state this calibration assumes
+
+Every number in this subsystem is only true for the machine in this exact configuration.
+Verify against this before trusting a measurement or deriving anything new; a mismatch means
+the calibration is aimed somewhere the panel no longer is, and **nothing in software will
+notice** (§23 lost three days to exactly that).
+
+### The monitor, over DDC — readable, and verified 2026-08-26
+
+| VCP | setting | value |
+|---|---|---|
+| `0x15` | **picture mode** | **`0x0b` = Custom** (NOT `0x0e` = Custom Game) |
+| `0x10` | brightness | **21** — lands the Mac's 41.80 cd/m² exactly with the warm layer on |
+| `0x12` | contrast | 70 |
+| `0x14` | colour preset | 6500 K (`sl=0x05`) |
+| `0x87` | sharpness | **80** — a preference, not a calibration input (see below) |
+
+    ddcutil getvcp 0x10 0x12 0x14 0x15 0x87
+
+`0x15` and `0x87` are **not in the panel's capability list** but read and track correctly in
+Custom. **In Custom Game they do not** — that mode locks controls and DDC reports values that
+are not in effect, which is how `0x87` read 50 while the panel was using 100.
+
+### The monitor, OSD only — invisible to DDC, so it must be checked by eye
+
+| | value | why it matters |
+|---|---|---|
+| **Super Resolution+** | **Off** | LG's edge enhancement, separate from sharpness. |
+| **Black Stabilizer** | **50** | Custom Game runs 60, which lifts black 0.1157 → 0.1379 and is a real tone change. |
+| RGB gains | 50 / 50 / 50 | Never written — DDC colour writes fail here and corrupt the panel until a modeset (§17.6). |
+
+### The pipeline
+
+| | value |
+|---|---|
+| niri | `7vyaa1k8bqpf4zg0r3z5blc532pxyv0w-niri-26.04`, running **and** in the unit |
+| clamp mode | `~/.config/niri/srgb-clamp-mode` = `clamp` |
+| response curve | `srgb-clamp-response` **absent**, which the patch reads as Measured |
+| journal confirms | `srgb-clamp: applying mode Clamp, response Measured` |
+| matrix rows | 0.881129 / 1.000000 / 0.924822 |
+| warm layer | `gamma-hold`, R 0.9854 / G 0.6762 / B 0.4046, `atReference: true` |
+
+The matrix and the warm multipliers are both in the config and evaluate from the flake, so a
+rebuild reproduces them. **The clamp constants only go live at a login** — the store path is
+baked into `ExecStart`, so a switch alone never activates a patch change.
+
+    grep -ao '/nix/store/[a-z0-9]*-niri[^/]*' /proc/$(pgrep -x niri)/maps | sort -u
+    journalctl --user -b -u niri.service | grep 'srgb-clamp: applying'
+    device-manager warmth --json
+
+### What is a calibration input and what is taste
+
+**Inputs** — change any of these and the calibration is invalid until re-derived: picture
+mode, contrast, colour preset, RGB gains, Black Stabilizer, and the panel itself.
+
+**Not inputs** — free to change: **brightness** (chromaticity is invariant across the range,
+transmission flat to 1 part in 5000 over OSD 16/17/19/21) and **sharpness** (measured at 50,
+80 and 100 with every flat patch unchanged; it is pure edge overshoot and touches nothing the
+colour work depends on).
+
 ## How this subsystem is laid out
 
 Six weeks of work and it had no map. Statuses are deliberately absent here — every document
