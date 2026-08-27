@@ -109,6 +109,46 @@ surrounding config.** That was the fact that made the declarative route viable, 
 tested before committing to it: a hook script present with no settings entry still reports
 `current`. It is why Nix can own these paths without herdr thinking they are missing.
 
+## The background image, and the one palette entry it costs
+
+_Added 2026-08-27, when the background moved from green to amber._
+
+`dev/shell/ghostty.nix` sets `background-image` from `shell-background/`, which holds four
+bakes: `green-terminal.png` and three amber ones. The live choice is
+**`amber-terminal-100.png`**; the rest stay as spares. Swapping is one filename.
+
+**The bake numbers run backwards to what the file comment used to claim.** Measured mean
+luminance, higher number means DARKER:
+
+| image | mean L | contrast vs `#f5f5f5` text |
+|---|---|---|
+| `amber-terminal-90.png` | 0.0211 | 13.5:1 |
+| **`amber-terminal-100.png`** (live) | **0.0183** | **14.1:1** |
+| `amber-terminal-110.png` | 0.0158 | 14.6:1 |
+| `green-terminal.png` | 0.0208 | 13.6:1 |
+
+So amber-100 is slightly *darker* than the green it replaced and reads at marginally higher
+contrast. Contrast was not the reason to switch and does not argue against it either — every
+option here is far past any legibility threshold, and the brightest 5% of each image (the
+glow patch) still clears 7.4:1.
+
+**What the warm ground actually costs is hue separation, and it is not evenly spread.**
+Against an amber ground at roughly hue 35, the Afterglow-custom palette splits in two:
+
+- **Yellow (`#e5b567`) is 2 degrees off the ground** — the same hue. Red is 36 degrees away
+  and green 38. Six of the sixteen entries sit within 45 degrees and lose separation, and
+  yellow is the one that matters, because it carries warnings and diff markers. On the green
+  ground yellow had 83 degrees.
+- **Blue (`#5087ac`) and cyan (`#7dd6cf`) gain**, going from 84 and 55 degrees of separation
+  to 169 and 140. Those are paths and strings, the most-read colours on screen, and they
+  separate harder than they ever did on green.
+
+That is a trade rather than an upgrade, and it was taken deliberately. **If yellow ever reads
+muddy, retune it toward hue 60** — still yellow, clear of the ground — rather than reaching
+for a different background. The palette is the adjustable half; the image is a gradient with
+no text or straight lines in it, which is also why `background-image-fit = "stretch"` is safe
+here and would not be for artwork.
+
 ## Config ownership
 
 Three files, three different doors, for three different reasons.

@@ -100,9 +100,12 @@
 
             # Amber CRT-glow background image. The available images live in
             # shell-background/ (amber and green); swap the filename below to switch. Amber
-            # comes in three bakes of increasing brightness (-90, -100, -110) and -100 is the
-            # one in use; green-terminal.png is the spare it replaced on 2026-08-27. The
-            # relative path copies the chosen one into the store.
+            # comes in three bakes and the numbers run BACKWARDS to what they look like:
+            # measured mean luminance falls as the number rises, so -110 is the DARKEST, not
+            # the brightest (0.0211 / 0.0183 / 0.0158 for -90 / -100 / -110). -100 is in use
+            # and is slightly darker than the green it replaced on 2026-08-27, which stays as
+            # the spare. The relative path copies the chosen one into the store. The measured
+            # table and the palette cost are in subsystems/terminal/2026-08-21_terminal-stack.md.
             # `stretch` fills the window with the WHOLE image, not preserving aspect. `cover`
             # was the previous setting and crops: the image is 600x423, squarer than any
             # terminal here, so filling the width overflows the height and the excess is cut.
