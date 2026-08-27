@@ -193,6 +193,7 @@ consistently throughout this README and in the folder names:
 │   ├── browsers/                 # which browser is default, and which settings Nix can and cannot own
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── communications/           # mail, calendars, contacts: one declared client for every identity
+│   ├── cursors/                  # the pointer: which theme draws it, and why it is declared at all
 │   ├── desktop-shell/            # the bar, launcher, notifications and lock screen: which shell draws them
 │   ├── device-management/        # the session peripherals: displays, sound, mic, bluetooth, streams
 │   ├── documentation-maintenance/ # how the repo's prose is kept true: what drifted, and the fixes
