@@ -125,6 +125,25 @@ substitution count, and a "log out and back in" row that appears only on drift.
   do. `shellcheck` clean, which the `writeShellApplication` build enforces anyway.
 - `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable. `Store.qml` carries
   the same nine unqualified-access warnings before and after, so nothing was added to it.
+- **The app was rendered and looked at, which is the only check that found anything.** Run in
+  a nested headless compositor so nothing touches the real session:
+
+  ```sh
+  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 cage -- sh -c \
+    'PATH=<built device-manager>/bin:$PATH qs -p <app dir> & sleep 12; grim out.png; kill %1'
+  ```
+
+  `qs -p` runs a config by path, so it registers under no config name and cannot collide with
+  a running Device Manager. Copying the app dir first and editing `Nav.qml`'s default lets a
+  specific page be rendered without any input device.
+
+  This caught three runtime faults that `qmllint`, `qmlformat` and `nix flake check` all pass
+  clean. Two were `visible:` bound to a value that is `undefined` until the first read lands,
+  which QML refuses to assign to a bool, so the row silently never appears. The third was
+  subtler and is worth remembering: `rasterKnown` and `raster` were two bindings derived from
+  one source, and a row combining them could be evaluated in the frame where one had updated
+  and the other had not, handing QML an `undefined` where it wanted a string. Every value row
+  now reads one property. **A QML page that passes every static check has not been checked.**
 - The compositor-selection loop was run against the live process table: it picks the
   `--session` process and rejects both live `niri msg` followers.
 - The `rendering: null` branch and the `DEFAULT`/`OVERRIDE` parse were exercised directly.

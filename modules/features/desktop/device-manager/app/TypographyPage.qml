@@ -27,8 +27,13 @@ Flickable {
   // The collector sends rendering as null rather than a block of falses when its probe
   // came back empty, so this is the difference between "off" and "nobody answered" and
   // every row below keys off it rather than off the section merely existing.
+  // Every VALUE row below reads `raster` alone, never `raster` and `rasterKnown`
+  // together. They are two bindings off one source, so there is a frame where one has
+  // updated and the other has not, and a row with no fallback of its own then hands
+  // QML an undefined where it wants a string. Only the card dot uses rasterKnown,
+  // where a ternary makes a stale frame harmless.
   readonly property bool rasterKnown: !!(typo && typo.rendering)
-  readonly property var raster: rasterKnown ? typo.rendering : ({})
+  readonly property var raster: (typo && typo.rendering) ? typo.rendering : ({})
   readonly property var stem: typo ? (typo.stemDarkening || {}) : {}
   readonly property var aliases: typo ? (typo.aliases || []) : []
   readonly property var observed: typo ? (typo.observed || []) : []
@@ -75,16 +80,16 @@ Flickable {
 
         KVRow {
           k: "Antialiasing"
-          v: page.rasterKnown ? (page.raster.antialias ? (page.raster.rgba === "none" ? "grayscale" : "subpixel, " + page.raster.rgba) : "off") : "unknown"
+          v: page.raster.antialias === undefined ? "unknown" : (page.raster.antialias ? (page.raster.rgba === "none" ? "grayscale" : "subpixel, " + page.raster.rgba) : "off")
           info: "typography.subpixel"
         }
         KVRow {
           k: "Hinting"
-          v: page.rasterKnown ? (page.raster.hinting ? page.raster.hintstyle : "off") + (page.raster.autohint ? " (autohint forced)" : "") : "unknown"
+          v: page.raster.hinting === undefined ? "unknown" : (page.raster.hinting ? page.raster.hintstyle : "off") + (page.raster.autohint ? " (autohint forced)" : "")
         }
         KVRow {
           k: "LCD filter"
-          v: page.rasterKnown ? page.raster.lcdfilter : "unknown"
+          v: page.raster.lcdfilter || "unknown"
           // Only does anything with subpixel antialiasing on, so say so rather than
           // showing a value that reads as active when it is inert.
           vColor: page.raster.rgba === "none" ? Theme.subtext : Theme.text
@@ -119,7 +124,9 @@ Flickable {
         }
 
         Text {
-          visible: page.stem.drift
+          // !! for the same reason as the Overview card's session row: undefined is not
+          // a bool, and this is the row that only ever shows when something is wrong.
+          visible: !!page.stem.drift
           width: parent.width
           text: "A rebuild has landed that this session predates. Log out and back in; nothing else is wrong and nothing needs rebuilding again."
           color: Theme.warn

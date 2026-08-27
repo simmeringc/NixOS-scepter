@@ -187,7 +187,10 @@ Flickable {
         vColor: typo.misplaced.length > 0 ? Theme.warn : Theme.text
       }
       KVRow {
-        visible: typo.stem.drift
+        // !! because stem is an empty object until the read lands, so drift is undefined
+        // and QML refuses to assign undefined to a bool. Static checks do not catch this;
+        // the app warns at runtime and the row silently never appears.
+        visible: !!typo.stem.drift
         k: "Session"
         v: "predates the configuration - log out and back in"
         vColor: Theme.warn

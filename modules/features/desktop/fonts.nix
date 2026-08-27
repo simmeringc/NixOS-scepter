@@ -38,18 +38,27 @@
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
 #   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
-#   colour fringing, and its reach is narrower than "a fontconfig setting" implies. Two
-#   exclusions are certain, both read from source rather than assumed. GTK never consults
-#   fontconfig for this at all: it builds its cairo font options from gtk-xft-rgba
-#   (gtksettings.c), which on Wayland arrives from the settings portal key
+#   colour fringing. Its reach was MEASURED, not reasoned about, because reasoning about it
+#   got it wrong twice. Rendering one page under both settings, coloured glyph-edge pixels
+#   went from 4.8% to 30.7% in Chromium, and at high zoom every stem carries an orange and
+#   cyan fringe. So Brave and Obsidian move, and that is the whole of what moves.
+#
+#   Nothing else does, including the thing that looks like it should. GTK never consults
+#   fontconfig here at all: it builds its cairo font options from gtk-xft-rgba
+#   (gtksettings.c), fed on Wayland by the settings portal key
 #   org.gnome.desktop.interface font-rgba-order (gdksettings-wayland.c), and GTK4 then
 #   resets the order to CAIRO_SUBPIXEL_ORDER_DEFAULT in gsk_reload_font regardless. Ghostty
-#   rasterises through its own freetype-load-flags and exposes no subpixel setting. What
-#   should be left is the fontconfig-driven half, Qt and Chromium, which is believed here
-#   rather than verified and is the first thing the A/B settles. Either way this splits the
-#   desktop rather than sharpening it, so judge it app by app. Two further costs: the colour it puts
-#   into edges that are meant to be neutral is then transformed by the niri sRGB CTM, so it
-#   must not be switched during a colour measurement run, and the fringes survive
+#   rasterises through its own freetype-load-flags and exposes no subpixel setting. And Qt
+#   QUICK does not honour it either, which is the correction that matters most here: the
+#   same measurement on the Quickshell apps moved 345 pixels against a 102-pixel
+#   run-to-run noise floor, where swapping the font family outright moved 32955. The bar and
+#   all five shell apps are Qt Quick, so the desktop's own furniture does not change. Dolphin
+#   is Qt Widgets, a different text path, and is the one app here still unmeasured.
+#
+#   So the honest trade is "sharpen the browser, leave the desktop around it alone", not
+#   "sharper text". Two further costs: the colour it puts into edges that are meant to be
+#   neutral is then transformed by the niri sRGB CTM, so it must not be switched during a
+#   colour measurement run, and the fringes survive
 #   resampling into screenshots and the Sunshine stream. lcdfilter stays at its default,
 #   whose own documentation names "none" as the choice above 200 DPI; this panel is below.
 #
@@ -61,8 +70,8 @@
 #   auto-hinter (measured, not assumed), while cff, type1 and t1cid are inert until a CFF or
 #   Type 1 face arrives and are set so that face is not silently exempt. The size of the
 #   effect is per face, not global: Inter and MesloLG gain about 9% ink, JetBrainsMono about
-#   19%, and JetBrainsMono is the terminal's face. Upstream calls the
-#   auto-hinter half experimental, and warns that without linear-space compositing with
+#   19%, and JetBrainsMono is the terminal's face. Upstream calls the auto-hinter half
+#   experimental, and warns that without linear-space compositing with
 #   gamma correction glyphs "appear heavy and fuzzy". Ghostty composites that way on Linux
 #   by default (alpha-blending = linear-corrected); Qt, GTK and Chromium do not. So the
 #   terminal takes twice the effect AND composites in the space that flatters it: it is the

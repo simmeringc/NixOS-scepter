@@ -66,8 +66,11 @@ has not been done.
 3. **Measure, do not impress.** Same page, same zoom, a screenshot before and after. Outside
    the terminal the effect is around nine percent more ink, roughly half a weight step, and
    an impression at that size is not reliable a day later.
-4. **A day, then keep or revert.** Then subpixel, alone, the same way. Expect it to reach
-   only Brave, Obsidian and Dolphin: Ghostty and the GTK surfaces will not move at all.
+4. **A day, then keep or revert.** Then subpixel, alone, the same way. Its reach is now
+   measured rather than guessed, and it is small: **the browser and nothing else you look
+   at.** Brave and Obsidian change; Ghostty, the GTK surfaces, this desktop's own bar and
+   every Quickshell app do not. Dolphin is the one app still unmeasured. So judge that
+   toggle purely on whether web text reads better, because nothing else will have moved.
 
 **Never turn both on in one rebuild.** Stem darkening and LCD filtering interact, and the
 result would say nothing about either.
@@ -322,14 +325,27 @@ effective, below the line.
 
 Three reasons to expect this one to lose, all of which the A/B should confirm or overturn:
 
-- **It reaches less of the desktop than "a fontconfig setting" suggests.** GTK does not take
-  antialiasing from fontconfig at all, it takes it from its own `gtk-xft-rgba`, and GTK4
-  discards a configured subpixel order regardless: `gsk_reload_font` resets cairo to
-  `CAIRO_SUBPIXEL_ORDER_DEFAULT` before rasterising into the glyph atlas (read in GTK
-  4.22.4). Ghostty rasterises through its own `freetype-load-flags` and exposes no subpixel
-  setting, so the terminal does not move either. What is left is the fontconfig-driven half,
-  Qt and Chromium, which here means Dolphin, Brave and Obsidian. So this does not sharpen
-  the desktop, it sharpens part of it, and it has to be judged app by app.
+- **It reaches almost nothing, and this was measured rather than argued.** Rendering the
+  same content under `rgba=none` and `rgba=rgb` in a nested headless compositor:
+
+  | surface | coloured glyph-edge pixels, none → rgb | honours it |
+  | --- | --- | --- |
+  | Chromium (Brave, Obsidian) | 4.8% → 30.7% | **yes** |
+  | Qt Quick (this app, the bar, all five shell apps) | 345 changed px, noise floor 102 | no |
+  | GTK | not applicable, reads `gtk-xft-rgba`, and GTK4 forces the order to default | no |
+  | Ghostty | no subpixel setting exists | no |
+  | Dolphin (Qt Widgets) | not measured | unknown |
+
+  The Qt Quick row is the one that overturned an earlier assumption here. "Qt honours
+  fontconfig" is true of the widget stack and false of Qt Quick, and Qt Quick is what this
+  entire desktop shell is written in. Control for that measurement: swapping the font family
+  outright moved 32955 pixels in the same region, so the harness was demonstrably reaching
+  the app.
+
+  The GTK reasoning is source-read rather than measured: `gsk_reload_font` resets cairo to
+  `CAIRO_SUBPIXEL_ORDER_DEFAULT` before rasterising into the glyph atlas (GTK 4.22.4), and
+  the antialias settings come from `gtksettings.c`, fed on Wayland by the settings portal
+  key `org.gnome.desktop.interface font-rgba-order`.
 - **It puts real colour into edges that are meant to be neutral,** and the niri sRGB CTM then
   transforms that colour along with everything else. It must not be switched during a colour
   measurement run, and a run taken with it on is not comparable to one taken with it off.
