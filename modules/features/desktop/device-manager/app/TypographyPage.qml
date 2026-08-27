@@ -123,7 +123,7 @@ Flickable {
         Text {
           visible: !page.typo
           width: parent.width
-          text: !Store.typographyRead ? "Reading…" : "Nothing came back. Either fontconfig is not on the CLI's path, or this CLI predates the typography section and the rebuild that adds it has not been switched to yet."
+          text: !Store.typographyRead ? "Waiting for the first read." : "Nothing came back. Either fontconfig is not on the CLI's path, or this CLI predates the typography section and the rebuild that adds it has not been switched to yet."
           color: Theme.subtext
           font.pointSize: Theme.fontM
           wrapMode: Text.Wrap

@@ -145,7 +145,7 @@ Singleton {
   // and again whenever the page opens.
   // The read having HAPPENED is tracked separately from its result, because "still
   // loading" and "asked and got nothing" look identical from the snapshot alone and the
-  // page would otherwise say "Reading" forever. It is also the honest state right after
+  // page would otherwise wait for a first read forever. It is also the honest state after
   // a rebuild that added this section: the QML is a live symlink and the CLI is not, so
   // the page can exist for a moment against a CLI that has no typography to give it.
   property bool typographyRead: false

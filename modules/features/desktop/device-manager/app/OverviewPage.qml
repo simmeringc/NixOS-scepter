@@ -3,8 +3,8 @@
 //
 //   a card appears where its page appears in the nav, and carries the same dot.
 //
-// So VIDEO reads displays (Layout) -> Screen (Color) -> Streaming, AUDIO reads Output
-// then Input, BLUETOOTH reads Devices, and a card's dot is `Store.health(<nav key>)` -
+// So VIDEO reads displays (Layout) -> Screen (Color) -> Typography -> Streaming, AUDIO
+// reads Output then Input, BLUETOOTH reads Devices, and a card's dot is `Store.health(<nav key>)` -
 // the identical call the sidebar entry makes. A dot here and a dot there can then never
 // tell different stories, and finding the page that owns a card is reading downward.
 //
@@ -145,6 +145,50 @@ Flickable {
         k: "Calibration"
         v: screen.c.effective === "clamp" ? "sRGB clamp on" : (screen.c.effective || "not collected yet")
         vColor: screen.c.effective === "clamp" ? Theme.text : Theme.warn
+      }
+    }
+
+    // Typography earns a card by the same rule as the rest: it is a nav page and it is in
+    // the health rollup, so leaving it off would let the wordmark dot go amber with nothing
+    // on this page saying why. The Brightness exception does not apply - its section is read
+    // once at app start and is already here for free.
+    Card {
+      id: typo
+      title: "Typography"
+      dotState: Store.health("typography")
+      info: "typography.rasterisation"
+      width: parent.width
+      readonly property var t: Store.overview.typography || {}
+      readonly property var stem: typo.t.stemDarkening || {}
+      readonly property var misplaced: (typo.t.aliases || []).filter(a => !a.ok)
+      visible: typo.t.available !== undefined
+
+      KVRow {
+        k: "Rendering"
+        v: {
+          if (!typo.t.rendering)
+            return "not collected yet";
+          var r = typo.t.rendering;
+          return (r.antialias ? (r.rgba === "none" ? "grayscale" : "subpixel " + r.rgba) : "no antialiasing") + ", " + (r.hinting ? r.hintstyle : "no hinting") + ", stem darkening " + (typo.stem.on ? "on" : "off");
+        }
+        vColor: typo.stem.drift ? Theme.warn : Theme.text
+      }
+      KVRow {
+        k: "Substitution"
+        v: {
+          var n = (typo.t.aliases || []).length;
+          if (n === 0)
+            return "no alias rules read";
+          return typo.misplaced.length === 0 ? (n + " of " + n + " families resolve as declared") : (typo.misplaced.length + " of " + n + " not resolving as declared");
+        }
+        vColor: typo.misplaced.length > 0 ? Theme.warn : Theme.text
+      }
+      KVRow {
+        visible: typo.stem.drift
+        k: "Session"
+        v: "predates the configuration - log out and back in"
+        vColor: Theme.warn
+        wrap: true
       }
     }
 

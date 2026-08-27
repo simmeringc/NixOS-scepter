@@ -58,13 +58,14 @@ has not been done.
 1. **Stem darkening alone.** Flip it, `nixos-rebuild switch`, then **log out and back in**.
    The Typography page shows "Applies at next login" until you do, and an app carrying an
    older environment keeps the old rendering, which makes the comparison worthless.
-2. **Judge it in the browser, not the terminal.** Ghostty composites in linear-corrected
-   space by default on Linux, which is the condition FreeType's stem darkening is designed
-   for; Qt, GTK and Chromium do not. So the terminal is the surface most likely to flatter
-   the setting and the least representative of everything else.
-3. **Measure, do not impress.** Same page, same zoom, a screenshot before and after. The
-   effect is about nine percent more ink, roughly half a weight step, and an impression at
-   that size is not reliable a day later.
+2. **Judge it in the browser, not the terminal.** Two independent reasons, and they compound.
+   Ghostty composites in linear-corrected space by default on Linux, which is the condition
+   FreeType's stem darkening is designed for, while Qt, GTK and Chromium do not. And the
+   terminal's face takes about twice the effect: JetBrainsMono gains 19% ink where Inter
+   gains 9%. The terminal will look the most changed and represent the least.
+3. **Measure, do not impress.** Same page, same zoom, a screenshot before and after. Outside
+   the terminal the effect is around nine percent more ink, roughly half a weight step, and
+   an impression at that size is not reliable a day later.
 4. **A day, then keep or revert.** Then subpixel, alone, the same way. Expect it to reach
    only Brave, Obsidian and Dolphin: Ghostty and the GTK surfaces will not move at all.
 
@@ -257,9 +258,20 @@ judge it fairly.
 Three things about that property string were verified rather than assumed, by rendering
 `nHomeReading` through freetype-py at `FT_LOAD_TARGET_LIGHT` and summing bitmap coverage:
 
-- **It engages, and by about 9%.** Inter at 11 px went from 49534 to 54047 units of ink, and
-  at 16 px from 108630 to 118464. MesloLG moved by the same proportion. So it is a visible
-  change, not a no-op, and roughly the size of half a weight step.
+- **It engages, and the size of the effect is per face, not global.** Summed bitmap coverage
+  over `nHomeReading`, off then on:
+
+  | face | 11 px | 16 px | change |
+  | --- | --- | --- | --- |
+  | Inter (the UI and browser face) | 49534 → 54047 | 108630 → 118464 | +9.1% |
+  | MesloLG (installed, not selected) | 49049 → 53507 | 107833 → 117464 | +9.1% |
+  | **JetBrainsMono (the terminal's face)** | **47786 → 57120** | **104446 → 124653** | **+19.4%** |
+
+  So it is a visible change rather than a no-op, and it is roughly **twice as strong in the
+  terminal as everywhere else**. That is not a curiosity: it compounds with the compositing
+  caveat below, and together they are the reason the terminal is the wrong place to judge
+  this setting from. The first version of this measurement stopped at Inter and MesloLG and
+  reported "about 9%" as if it were a property of the toggle. It is a property of the face.
 - **The `autofitter` module is the one that acts here; the other three are inert.** Both
   Inter and MesloLG are TrueType with `fpgm`/`prep`/`cvt` present, so there was a real
   question whether `hintslight` would route them through the native TrueType interpreter (no

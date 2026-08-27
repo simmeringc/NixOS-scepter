@@ -30,7 +30,16 @@ kind of thing a person does not guess.
 ## What the page reports
 
 Four cards, in the Video group between Color and Streaming (how it is arranged, how bright,
-how correct, how text is drawn, who else is watching).
+how correct, how text is drawn, who else is watching), plus a rollup card on the Overview.
+
+The Overview card is not optional. That page states one rule for itself, that a card appears
+where its page appears in the nav and carries the same dot, with exactly one documented
+exception: Brightness, whose read is real I2C that must not fire on the page that opens by
+default. Typography has no such excuse, because its section is read once at app start and is
+already in the snapshot. Leaving it off would also have broken the promise the health help
+makes about the wordmark dot: typography is in the rollup, so it can turn that dot amber, and
+the Overview is where you go to find out why. It carries the rendering summary, the
+substitution count, and a "log out and back in" row that appears only on drift.
 
 - **Rasterisation** — antialiasing and its subpixel order, hinting style, LCD filter, stem
   darkening, and the primary's pixel density. Everything is read from the live system, never

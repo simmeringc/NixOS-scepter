@@ -5,9 +5,10 @@
 # only worth arguing about once the right face is the one being drawn.
 #
 # A Nerd Font is required for the terminal stack: Powerlevel10k's prompt glyphs and eza's
-# file-type icons render as boxes without one. MesloLGS Nerd Font is the family selected in
-# Ghostty (dev/shell/ghostty.nix); it is the Nerd Fonts build of the font Powerlevel10k
-# recommends ("MesloLGS NF"). JetBrainsMono stays available for other apps.
+# file-type icons render as boxes without one. JetBrainsMono Nerd Font is the family Ghostty
+# actually selects (dev/shell/ghostty.nix pins Ghostty's own embedded default explicitly).
+# MesloLGS Nerd Font is installed beside it because it is the font Powerlevel10k recommends
+# ("MesloLGS NF") and is the one-line alternative that file's comment offers.
 #
 # Inter exists for the browser. Web pages name the macOS and Windows UI fonts directly
 # (-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue"), none of which ship on
@@ -30,9 +31,10 @@
 #
 # The two rasterisation toggles default OFF, and that is the recommendation, not an
 # oversight. The panel here is 4K at scale 1.5, roughly 163 DPI effective, and grayscale
-# antialiasing with slight hinting at that density is what macOS itself settled on. Each
-# toggle exists to be turned on alone, looked at for a day, and kept or reverted. Turning
-# both on at once tells you nothing about either.
+# antialiasing is what macOS itself settled on at this kind of density when it dropped
+# subpixel rendering (its rasteriser does no grid-fitting at all, so the light hinting here
+# has no macOS counterpart either way). Each toggle exists to be turned on alone, looked at
+# for a day, and kept or reverted. Turning both on at once tells you nothing about either.
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
 #   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
@@ -54,11 +56,14 @@
 #   module and the four modules do not share it, so all four are set: autofitter is the one
 #   that acts here, because slight hinting routes the installed TrueType faces through the
 #   auto-hinter (measured, not assumed), while cff, type1 and t1cid are inert until a CFF or
-#   Type 1 face arrives and are set so that face is not silently exempt. Upstream calls the
+#   Type 1 face arrives and are set so that face is not silently exempt. The size of the
+#   effect is per face, not global: Inter and MesloLG gain about 9% ink, JetBrainsMono about
+#   19%, and JetBrainsMono is the terminal's face. Upstream calls the
 #   auto-hinter half experimental, and warns that without linear-space compositing with
 #   gamma correction glyphs "appear heavy and fuzzy". Ghostty composites that way on Linux
-#   by default (alpha-blending = linear-corrected); Qt, GTK and Chromium do not, so the
-#   terminal and the rest of the desktop may disagree about whether this helped.
+#   by default (alpha-blending = linear-corrected); Qt, GTK and Chromium do not. So the
+#   terminal takes twice the effect AND composites in the space that flatters it: it is the
+#   surface least like the rest of the desktop, and the wrong place to judge this from.
 #   Measurements are in subsystems/typography/2026-08-15_font-improvements.md.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the
@@ -108,8 +113,8 @@
       config = lib.mkIf config.my.roles.graphical {
         fonts = {
           packages = [
-            pkgs.nerd-fonts.meslo-lg # terminal/prompt font (MesloLGS Nerd Font)
-            pkgs.nerd-fonts.jetbrains-mono # kept for other apps that reference it
+            pkgs.nerd-fonts.jetbrains-mono # the terminal/prompt font Ghostty selects
+            pkgs.nerd-fonts.meslo-lg # P10k's own recommendation, the offered alternative
             pkgs.inter # UI face the web's system-font stacks are retargeted onto
             pkgs.noto-fonts # broad Latin and symbol coverage behind Inter
             pkgs.roboto # named directly by Material and Android-styled sites
