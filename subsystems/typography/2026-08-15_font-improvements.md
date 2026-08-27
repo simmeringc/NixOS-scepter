@@ -55,22 +55,32 @@ Both toggles shipped off because off is the recommendation, not because the ques
 settled. The question is whether either reads better on this desk. That takes a day each and
 has not been done.
 
+**First, what each toggle actually does, because both were measured and both turned out to
+be the opposite of what their names suggest.** Neither is a desktop-wide setting.
+
+| toggle | what changes | what does not |
+| --- | --- | --- |
+| `subpixel` | the browser (Brave, Obsidian) | terminal, bar, every Quickshell app, GTK |
+| `stemDarkening` | the terminal (Ghostty) | browser, bar, every Quickshell app |
+
+So this is not one decision about "text on this machine". It is two unrelated decisions:
+one about web pages and one about the terminal. Run them separately and judge each on its
+own surface.
+
 1. **Stem darkening alone.** Flip it, `nixos-rebuild switch`, then **log out and back in**.
    The Typography page shows "Applies at next login" until you do, and an app carrying an
    older environment keeps the old rendering, which makes the comparison worthless.
-2. **Judge it in the browser, not the terminal.** Two independent reasons, and they compound.
-   Ghostty composites in linear-corrected space by default on Linux, which is the condition
-   FreeType's stem darkening is designed for, while Qt, GTK and Chromium do not. And the
-   terminal's face takes about twice the effect: JetBrainsMono gains 19% ink where Inter
-   gains 9%. The terminal will look the most changed and represent the least.
-3. **Measure, do not impress.** Same page, same zoom, a screenshot before and after. Outside
-   the terminal the effect is around nine percent more ink, roughly half a weight step, and
-   an impression at that size is not reliable a day later.
-4. **A day, then keep or revert.** Then subpixel, alone, the same way. Its reach is now
-   measured rather than guessed, and it is small: **the browser and nothing else you look
-   at.** Brave and Obsidian change; Ghostty, the GTK surfaces, this desktop's own bar and
-   every Quickshell app do not. Dolphin is the one app still unmeasured. So judge that
-   toggle purely on whether web text reads better, because nothing else will have moved.
+2. **Judge it in the terminal, because that is the only place it shows.** Ghostty gained
+   2.9% ink across a whole window of text. Chromium did not change by one pixel, and neither
+   did the shell. The typeface matters too and the terminal draws the worst case:
+   JetBrainsMono gains 19% ink where Inter gains 9%, and JetBrainsMono is what Ghostty uses.
+   In practice this toggle means "make terminal text about a fifth heavier".
+3. **Measure, do not impress.** Same content, same size, a screenshot before and after. An
+   impression of weight is not reliable a day later.
+4. **A day, then keep or revert. Then subpixel, alone, and judge it in the browser** for the
+   same reason in reverse: web text is the only thing that changes. Brave and Obsidian pick
+   up coloured fringes on every stem; Ghostty, the GTK surfaces, the bar and every Quickshell
+   app do not move at all. Dolphin is the one app still unmeasured for either toggle.
 
 **Never turn both on in one rebuild.** Stem darkening and LCD filtering interact, and the
 result would say nothing about either.
@@ -267,8 +277,28 @@ judge it fairly.
 Three things about that property string were verified rather than assumed, by rendering
 `nHomeReading` through freetype-py at `FT_LOAD_TARGET_LIGHT` and summing bitmap coverage:
 
-- **It engages, and the size of the effect is per face, not global.** Summed bitmap coverage
-  over `nHomeReading`, off then on:
+- **It reaches the terminal and, as far as could be measured, nothing else.** This overturns
+  what this document said in its first version, which was that stem darkening reaches
+  everything because everything rasterises through FreeType. Everything does rasterise
+  through FreeType; most things do not read FreeType's environment. Rendered under a nested
+  headless compositor, off then on:
+
+  | surface | result | honours it |
+  | --- | --- | --- |
+  | Ghostty | +2.9% ink across the window | **yes** |
+  | Chromium (Brave, Obsidian) | 0 pixels changed | no |
+  | Qt Quick (the bar, all five shell apps) | 307 px vs a 102 px noise floor, 0.00% ink | no |
+  | GTK | not measured | unknown |
+  | Dolphin (Qt Widgets) | not measured | unknown |
+
+  The Chromium row was tested against two different FreeType properties, with the sandbox on
+  and off, in the same harness where `FONTCONFIG_FILE` changed its rendering dramatically. So
+  the environment reaches it and it declines to use it: Chromium and Qt set these properties
+  programmatically at library init. The consequence for the A/B is above and it is the whole
+  shape of the decision.
+
+- **Where it does land, the size of the effect is per face, not global.** Summed bitmap
+  coverage over `nHomeReading`, off then on:
 
   | face | 11 px | 16 px | change |
   | --- | --- | --- | --- |
@@ -276,11 +306,10 @@ Three things about that property string were verified rather than assumed, by re
   | MesloLG (installed, not selected) | 49049 → 53507 | 107833 → 117464 | +9.1% |
   | **JetBrainsMono (the terminal's face)** | **47786 → 57120** | **104446 → 124653** | **+19.4%** |
 
-  So it is a visible change rather than a no-op, and it is roughly **twice as strong in the
-  terminal as everywhere else**. That is not a curiosity: it compounds with the compositing
-  caveat below, and together they are the reason the terminal is the wrong place to judge
-  this setting from. The first version of this measurement stopped at Inter and MesloLG and
-  reported "about 9%" as if it were a property of the toggle. It is a property of the face.
+  JetBrainsMono is Ghostty's face, so the strongest number is the one that applies to the
+  only surface that changes. The first version of this measurement stopped at Inter and
+  MesloLG and reported "about 9%" as if it were a property of the toggle. It is a property of
+  the face, and the face that matters here is the 19% one.
 - **The `autofitter` module is the one that acts here; the other three are inert.** Both
   Inter and MesloLG are TrueType with `fpgm`/`prep`/`cvt` present, so there was a real
   question whether `hintslight` would route them through the native TrueType interpreter (no
@@ -301,9 +330,9 @@ Two caveats come from FreeType's own documentation and are easy to miss:
   at the smallest sizes (9 ppem and below), which is the opposite of where it is wanted.
 - **It assumes the consumer composites in linear space with gamma correction.** Without that,
   upstream says glyphs "appear heavy and fuzzy". Ghostty does composite that way on Linux
-  (`alpha-blending` defaults to `linear-corrected`); Qt, GTK and Chromium do not. So the
-  terminal is the surface most likely to flatter this setting and the least representative of
-  the rest of the desktop. Judge it in the browser.
+  (`alpha-blending` defaults to `linear-corrected`). That reads as luck rather than a caveat
+  now: the one surface this setting reaches is also the one rendering it under the conditions
+  it was designed for.
 
 The old warning that it interacts badly with LCD filtering was written when `rgba=none` was
 the only possibility. It is now conditional: it applies exactly when the subpixel toggle

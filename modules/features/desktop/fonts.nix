@@ -63,19 +63,30 @@
 #   whose own documentation names "none" as the choice above 200 DPI; this panel is below.
 #
 #   stemDarkening.enable emboldens stems during rasterisation, the part of the macOS look
-#   that font substitution cannot reach. Unlike the toggle above it reaches everything,
-#   because all of these apps rasterise through FreeType. FreeType keeps this property per
-#   module and the four modules do not share it, so all four are set: autofitter is the one
-#   that acts here, because slight hinting routes the installed TrueType faces through the
-#   auto-hinter (measured, not assumed), while cff, type1 and t1cid are inert until a CFF or
-#   Type 1 face arrives and are set so that face is not silently exempt. The size of the
-#   effect is per face, not global: Inter and MesloLG gain about 9% ink, JetBrainsMono about
-#   19%, and JetBrainsMono is the terminal's face. Upstream calls the auto-hinter half
-#   experimental, and warns that without linear-space compositing with
-#   gamma correction glyphs "appear heavy and fuzzy". Ghostty composites that way on Linux
-#   by default (alpha-blending = linear-corrected); Qt, GTK and Chromium do not. So the
-#   terminal takes twice the effect AND composites in the space that flatters it: it is the
-#   surface least like the rest of the desktop, and the wrong place to judge this from.
+#   that font substitution cannot reach. Its reach was measured the same way, and it is the
+#   MIRROR IMAGE of the toggle above: this one changes the terminal and, so far as measured,
+#   nothing else. Ghostty gained 2.9% ink over the whole window. Chromium did not move by a
+#   single pixel, under two different FreeType properties, with the sandbox on and off, in
+#   the same harness where FONTCONFIG_FILE changed its rendering dramatically. Qt Quick did
+#   not move either (307 pixels against a 102-pixel noise floor, 0.00% ink). Chromium and Qt
+#   set these properties programmatically and do not read the environment. GTK is unmeasured.
+#
+#   So between the two toggles: subpixel is a browser setting and stem darkening is a
+#   terminal setting. Neither is a desktop-wide one, which is the opposite of how both read.
+#
+#   The size of the effect is also per face, and that now matters more, not less: Inter and
+#   MesloLG gain about 9% ink but JetBrainsMono gains 19%, and JetBrainsMono is exactly the
+#   face Ghostty uses. This toggle is, in practice, "make terminal text 19% heavier".
+#
+#   FreeType keeps the property per module and the four modules do not share it, so all four
+#   are set: autofitter is the one that acts here, because slight hinting routes the
+#   installed TrueType faces through the auto-hinter (measured, not assumed), while cff,
+#   type1 and t1cid are inert until a CFF or Type 1 face arrives and are set so that face is
+#   not silently exempt. Upstream calls the auto-hinter half experimental, and warns that
+#   without linear-space compositing with gamma correction glyphs "appear heavy and fuzzy".
+#   Ghostty composites that way on Linux by default (alpha-blending = linear-corrected),
+#   which is a piece of luck: the one surface this reaches is also the one rendering it under
+#   the conditions it was designed for.
 #   Measurements are in subsystems/typography/2026-08-15_font-improvements.md.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the
