@@ -14,6 +14,86 @@ This document is the short answer to the question that record exists to serve: *
 look like the Mac, and where does it not.** Numbers here are measured, not derived; each one
 points at the session that produced it.
 
+## How this subsystem is laid out
+
+Six weeks of work and it had no map. Statuses are deliberately absent here — every document
+opens with its own and that block is the only copy, per the repo README.
+
+### Documents, and what each is for
+
+| | |
+|---|---|
+| `2026-06-22_srgb-clamp-design.md` | The original design: what a CTM clamp is and why one was built. |
+| `2026-07-05_srgb-clamp-results.md` | **The chronological record**, 33 sections. Every derivation, measurement and correction in order. Long by design — it is the audit trail, not the answer. |
+| `2026-08-16_capture-runbook.md` | The procedure for a patch session, including the manual flow for a display this machine does not drive. |
+| `2026-08-20_compositor-color-landscape.md` | What other compositors do about colour management, and when niri might. |
+| `2026-08-21_lived-white-match.md` | The warm layer: every white this work rests on, tabulated with which correction produced it. |
+| `2026-08-26_mac-into-the-lg.md` | Procedure for the one-panel comparison. Not yet run. |
+| **`2026-08-26_matching-the-mac.md`** | **This file — the entry point.** Where the match stands and what is left. |
+
+**Read this file first, then the results doc only for the evidence behind a specific claim.**
+
+### Measurements
+
+`measurements/<date>/<subject>/`, one directory per sitting, `NOTES.md` in each recording the
+conditions — a reading without its conditions is not a measurement. Subjects are `lg-dp3`,
+`macbook`, and where a sitting covers two panel states, a suffix (`lg-dp3-customgame`).
+
+Files are numbered in execution order: `00-` the 43-patch sRGB set, `01-` P3, `10-` warm-up,
+`20-` shadow ramp, `50-` crosstalk, `61-` clamp-off, `80-`+ ladder and fits, `90-` secondary.
+The `.ccss` in use is copied into every session directory, so a run is scoreable years later
+without guessing what correction it carried.
+
+### Tools
+
+**Capture** — drive the display and the meter together:
+
+| | |
+|---|---|
+| `run-lg-session.py` | The session runner. Preflight, night light off, warm layer released and restored, browser fullscreen, capture, restore. `--expect-clamp on` or `off` is checked, not assumed. |
+| `measure-server.py` | Serves the page and drives meter + patch with an ack handshake. Verifies the page's drive codes against the shipped matrix. |
+| `measure-paced.py` | Manual/paced capture, for a display this machine does not drive — the Mac. |
+| `meter.py` | One `spotread` session over a pty. |
+| `patch-display.html` | The patch page: sRGB, P3, shadow, crosstalk and secondary sets. |
+| `warmup-watch.py` | Holds white and reads until the drift settles, so warm-up is measured rather than waited out. |
+| `measure-ladder.py` | Brightness ladder, warm-layer transmission, and the lived white in one sitting. |
+
+**Analysis** — score a run:
+
+| | |
+|---|---|
+| `analyze.py` | The 43-patch: white, primaries, gray ramp, ColorChecker. **Also the one patch-order source** — every set's order lives here and the drivers read it. |
+| `analyze-shadow.py` | The deep-shadow ramp, black-subtracted. |
+| `analyze-crosstalk.py` | A dim channel alone versus beside full green. |
+| `analyze-secondary.py` | Two bright channels: additive or not. |
+| `analyze-native.py` | Clamp-off against clamp-on. |
+
+**Derivation** — produce the constants the patch carries:
+
+| | |
+|---|---|
+| `clamp_constants.py` | **Reads the live constants out of the patch.** The single source; nothing else may hold a copy. |
+| `derive-matrix.py` | Primaries plus white fold to `GAMUT`. Self-checks against a known-good historical derivation before it will run. |
+| `derive-response.py` | Gray ramp to `RESPONSE_KNOTS`. `--session <path>` to derive from a chosen run. |
+| `derive-crosstalk-fix.py` | Folds measured crosstalk into the matrix, holding every row sum to the LSB. |
+| `response_curve.py` | The monotone log-log spline and its inverse, shared by the above. |
+| `predict-clamp.py` | Where the clamp *should* land, computed before it is measured. |
+
+**Fitting** — solve against the glass:
+
+| | |
+|---|---|
+| `fit-warm-layer.py` | Warm multipliers on a measured Jacobian. `--luminance` solves x, y and cd/m² together, which is exactly determined. |
+| `trim-luminance.py` | Luminance only, holding the channel ratio, for a target between two OSD notches. |
+| `calibrate-white.py` | **Superseded and unusable on this panel** — it solves via DDC colour writes, which fail here and corrupt the panel until a modeset (results doc §17.6). |
+
+**Live** — for hunting settings by eye:
+
+| | |
+|---|---|
+| `live-crosstalk.py`, `live-readout.html` | Split-screen real-time readout, built for finding OSD settings with the meter running. |
+| `gamma-hold.c` | Not a tool — the warm layer itself, built by `modules/features/desktop/niri/warm-layer/`. |
+
 ## The goal, stated properly
 
 Two different things have been called "matching the Mac" and they are not the same test:
