@@ -302,6 +302,13 @@
           Unit = {
             Description = "Scope niri binds, audio, and dictation to a focused fullscreen window";
             PartOf = [ "graphical-session.target" ];
+            # graphical-session.target is reached by EVERY desktop, so without this the
+            # whole niri stack also starts under the Plasma session that
+            # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
+            # second wallpaper, and plugins talking to a niri IPC socket that is not there.
+            # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
+            # systemd can skip the unit instead of starting it into a session it does not fit.
+            ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
             # graphical-session.target is listed explicitly for the same reason as the
             # voxtype units (ai/voxtype/voxtype.nix): without it systemd infers the reverse
             # ordering and creates a cycle that drops a start job at login. voxtype.service

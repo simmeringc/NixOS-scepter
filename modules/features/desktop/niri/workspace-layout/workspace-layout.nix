@@ -301,6 +301,13 @@
               Unit = {
                 Description = "Remember closed windows so they can be reopened";
                 PartOf = [ "graphical-session.target" ];
+                # graphical-session.target is reached by EVERY desktop, so without this the
+                # whole niri stack also starts under the Plasma session that
+                # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
+                # second wallpaper, and plugins talking to a niri IPC socket that is not there.
+                # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
+                # systemd can skip the unit instead of starting it into a session it does not fit.
+                ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
                 After = [ "graphical-session.target" ];
                 # niri disconnects event-stream readers it deems slow (measured: three
                 # kicks in one evening under TV-hotplug load), and each kick is a tracker
@@ -328,6 +335,13 @@
               Unit = {
                 Description = "Snapshot the niri session layout";
                 PartOf = [ "graphical-session.target" ];
+                # graphical-session.target is reached by EVERY desktop, so without this the
+                # whole niri stack also starts under the Plasma session that
+                # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
+                # second wallpaper, and plugins talking to a niri IPC socket that is not there.
+                # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
+                # systemd can skip the unit instead of starting it into a session it does not fit.
+                ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
                 After = [ "graphical-session.target" ];
               };
               Service = {
@@ -343,6 +357,13 @@
               Unit = {
                 Description = "Restore the niri session layout from the last snapshot";
                 PartOf = [ "graphical-session.target" ];
+                # graphical-session.target is reached by EVERY desktop, so without this the
+                # whole niri stack also starts under the Plasma session that
+                # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
+                # second wallpaper, and plugins talking to a niri IPC socket that is not there.
+                # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
+                # systemd can skip the unit instead of starting it into a session it does not fit.
+                ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
                 After = [
                   "graphical-session.target"
                   "noctalia-shell.service"
@@ -361,6 +382,13 @@
           Unit = {
             Description = "Snapshot the niri session layout every two minutes";
             PartOf = [ "graphical-session.target" ];
+            # graphical-session.target is reached by EVERY desktop, so without this the
+            # whole niri stack also starts under the Plasma session that
+            # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
+            # second wallpaper, and plugins talking to a niri IPC socket that is not there.
+            # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
+            # systemd can skip the unit instead of starting it into a session it does not fit.
+            ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
           };
           # Wanted by the graphical session, not by timers.target: a snapshot needs niri
           # answering IPC, so on a plain console login the timer should not exist at all
