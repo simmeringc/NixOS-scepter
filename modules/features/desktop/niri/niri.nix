@@ -84,9 +84,13 @@
         #              --remember-session keeps the last choice, so picking niri once means
         #              a normal login stays one Enter. F2 cycles sessions in tuigreet.
         #
-        # The path is /run/current-system/sw/share/wayland-sessions rather than /usr/share:
-        # NixOS puts session files in the system profile, and tuigreet's built-in default
-        # points at FHS paths that do not exist here.
+        # The path is services.displayManager.sessionData.desktops, the derivation NixOS
+        # assembles from every sessionPackage. NOT the system profile and NOT tuigreet's
+        # built-in FHS default, and this was got wrong once: the system profile happens to
+        # carry niri.desktop (programs.niri puts it there) but NOT plasma.desktop, so a
+        # picker aimed at it silently showed one session and the extra session was invisible.
+        # Verify after any change to this line by listing that directory and counting the
+        # .desktop files against extraSessions.
         services.greetd = {
           enable = true;
           # tuigreet is a TUI on VT1, which is also the console systemd and the kernel
@@ -106,7 +110,7 @@
                 "${base} --cmd niri-session"
               else
                 "${base} --remember-session "
-                + "--sessions /run/current-system/sw/share/wayland-sessions";
+                + "--sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions";
             user = "greeter";
           };
         };

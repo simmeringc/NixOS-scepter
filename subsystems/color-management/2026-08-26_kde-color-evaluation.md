@@ -49,7 +49,17 @@ not to replace the desktop. Concretely:
   tests. Quickshell apps, the bar, workspace sets, the switcher and the slide are all expected
   to be absent or broken and **that is not a finding.**
 - **Nothing is removed from the niri side.** If the KDE session is unusable, log out and pick
-  niri.
+  niri. Confirmed 2026-08-26: `niri.desktop` carries `Exec=niri-session`, identical to what the
+  greeter ran before it became a picker, so niri starts exactly as it always has.
+- **The warm layer is inert under KDE and needs no gate.** `gamma-hold` is wired to
+  `graphical-session.target`, which Plasma also reaches, so it will start there — but **KWin
+  does not implement `zwlr_gamma_control`** (checked in the 6.7.4 binary: no match anywhere in
+  the package), so it finds no manager to bind and does nothing. Two things follow: our ramp
+  cannot contaminate a KDE measurement, and **KDE's night light is definitively not a gamma
+  ramp**, which is the entire premise of test T2.
+- **KWin's colour management is confirmed in the binary, not just the release notes:**
+  `wp_color_manager_v1` is present in kwin 6.7.4. The mirror of the niri check, where only
+  `zwlr_gamma_control_manager_v1` appears.
 
 ## Stem darkening: session-agnostic, and test it both ways
 
@@ -75,9 +85,29 @@ running anything here.** The parts that change what we do:
 **THE TRAP THAT WOULD INVALIDATE EVERY MEASUREMENT.** Atomic DRM properties persist until
 something overwrites them, and **KWin is not guaranteed to reset a CTM it did not set**. Boot
 Plasma with our clamp still programmed on the CRTC and every reading is KDE *on top of* our
-correction. **Before metering under Plasma: set `~/.config/niri/srgb-clamp-mode` to `off` and
-re-arm, or read the CTM blob off the CRTC (§17.2 method) and confirm it is identity.** Do this
-as an explicit check with recorded output, not an assumption.
+correction.
+
+**This is not hypothetical — it was checked on 2026-08-26 and the CTM is live on all four
+CRTCs of card1**, decoding to the shipped clamp constants exactly. Logging into Plasma without
+clearing it first would have produced exactly this contamination.
+
+`tools/read-ctm.py` was written for this and is the check to run. It reads the CTM blob off
+every CRTC of every card (`DRM_IOCTL_MODE_GETPROPBLOB` needs no DRM master, and the card number
+drifts across boots so nothing is assumed), decodes S31.32 sign-magnitude, and exits non-zero
+if any CTM is programmed. It is verified in the only way that counts: it reads back the shipped
+matrix bit for bit.
+
+**The procedure, and writing the file is not enough:**
+
+    echo off > ~/.config/niri/srgb-clamp-mode
+    niri msg output DP-3 off && niri msg output DP-3 on   # the re-arm: rebuilds the
+                                                          # surface, re-reads the mode
+                                                          # file, forces a full modeset
+    python3 tools/read-ctm.py                             # must report identity
+
+The off/on is the documented revival trick (results doc §17.1). **A VT switch does NOT re-arm**
+— it reprograms properties but skips the full modeset — so logging out is not sufficient
+either. Verify with the tool, do not assume.
 
 **The profile:** DisplayCAL-py3, **profile-only, tone curve as measured, no embedded
 calibration curves**, verified with the Rec.709 simulation recipe. Not a hand-built profile
