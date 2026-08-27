@@ -6,14 +6,14 @@
 > aligned with the paradigm instead of fighting it. It also serves as this repo's Claude
 > instructions: the global `~/.claude/CLAUDE.md` points here for project-specific rules.
 >
-> **How to read it.** Straight through, once. *How Nix works here* and *Why this
+> **How to read it.** Straight through, once. *How the system works* and *Why this
 > paradigm* are what this repo is and why it is shaped that way. *Repository layout* is
 > where everything lives. The rest is mechanics, conventions, and operations. The two to
 > come back to are the layout tree and *Conventions*.
 
 ---
 
-## How Nix works here
+## How the system works
 
 NixOS builds the whole machine from text files: which programs are installed, which
 services run, the kernel, and the settings inside each app. You edit a file, run one
