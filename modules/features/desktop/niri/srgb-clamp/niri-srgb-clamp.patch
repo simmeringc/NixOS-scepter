@@ -13,7 +13,7 @@ index 5368c7e..6ad56cc 100644
      /// Gamma change to apply upon session resume.
      pending_gamma_change: Option<Option<Vec<u16>>>,
      /// Tracy frame that goes from vblank to vblank.
-@@ -399,6 +403,118 @@ struct GammaProps {
+@@ -399,6 +403,128 @@ struct GammaProps {
      gamma_lut: property::Handle,
      gamma_lut_size: property::Handle,
      previous_blob: Option<NonZeroU64>,
@@ -52,6 +52,15 @@ index 5368c7e..6ad56cc 100644
 +    /// Contingency: like Clamp but the decode lives in NV_PLANE_DEGAMMA_LUT, for the case
 +    /// where the CRTC DEGAMMA_LUT turns out not to reach scanout.
 +    ClampPlane,
++    /// Warmth as a COLOUR MATRIX rather than a per-channel gamma ramp. Same pipeline as
++    /// Clamp, but the CTM carries a white-point adaptation instead of the gamut correction.
++    ///
++    /// Why: a ramp multiplies the ENCODED value, which is not what a colour-managed
++    /// compositor does, and the difference is visible. KWin's night light was measured on
++    /// this panel with its warmth on and off; the transform between the two fits a 3x3 to a
++    /// 1.7% median residual, so it IS a matrix and a ramp cannot express it. Chasing it with
++    /// gamma-hold multipliers left 17 of 24 ColorChecker patches visibly off however tuned.
++    Warm,
 +}
 +
 +impl ClampMode {
@@ -73,6 +82,7 @@ index 5368c7e..6ad56cc 100644
 +            "plane-degamma-invert" => ClampMode::PlaneDegammaInvert,
 +            "phase2" => ClampMode::Phase2,
 +            "clamp-plane" => ClampMode::ClampPlane,
++            "warm" => ClampMode::Warm,
 +            other => {
 +                warn!("srgb-clamp: unknown mode {other:?}; treating as off");
 +                ClampMode::Off
@@ -132,7 +142,7 @@ index 5368c7e..6ad56cc 100644
  }
  
  struct ConnectorProperties<'a> {
-@@ -697,11 +813,18 @@ impl Tty {
+@@ -697,11 +823,18 @@ impl Tty {
                              if let Err(err) = res {
                                  warn!("error applying pending gamma change: {err:?}");
                              }
@@ -153,7 +163,7 @@ index 5368c7e..6ad56cc 100644
                      }
                  }
  
-@@ -1332,6 +1455,16 @@ impl Tty {
+@@ -1332,6 +1465,16 @@ impl Tty {
              debug!("couldn't reset gamma: {err:?}");
          }
  
@@ -170,7 +180,7 @@ index 5368c7e..6ad56cc 100644
          let surface = device
              .drm
              .create_surface(crtc, mode, &[connector.handle()])?;
-@@ -1531,6 +1664,7 @@ impl Tty {
+@@ -1531,6 +1674,7 @@ impl Tty {
              compositor,
              dmabuf_feedback,
              gamma_props,
@@ -178,7 +188,7 @@ index 5368c7e..6ad56cc 100644
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2718,601 @@ impl Tty {
+@@ -2584,6 +2728,647 @@ impl Tty {
      }
  }
  
@@ -376,6 +386,36 @@ index 5368c7e..6ad56cc 100644
 +        + (-2.0 * t3 + 3.0 * t2) * ys[hi]
 +        + (t3 - t2) * hseg * m[hi];
 +    y.exp()
++}
++
++/// An optional CTM read from `$XDG_CONFIG_HOME/niri/srgb-clamp-matrix`: nine
++/// whitespace-separated floats, row-major, in signal space.
++///
++/// The patch's store path is baked into niri's ExecStart, so a constant change costs a
++/// rebuild AND a full logout before it can be looked at. Tuning a white point that way is
++/// unworkable. A missing or malformed file falls back to the baked constants, so a bad edit
++/// degrades to the shipped matrix instead of breaking the session.
++fn matrix_override() -> Option<[u64; 9]> {
++    let dir = std::env::var_os("XDG_CONFIG_HOME")
++        .map(std::path::PathBuf::from)
++        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
++    let text = std::fs::read_to_string(dir.join("niri/srgb-clamp-matrix")).ok()?;
++    let vals: Vec<f64> = text
++        .split_whitespace()
++        .filter_map(|t| t.parse::<f64>().ok())
++        .collect();
++    if vals.len() != 9 {
++        warn!("srgb-clamp: matrix override needs 9 floats, got {}; using built-in", vals.len());
++        return None;
++    }
++    let mut out = [0u64; 9];
++    for (i, v) in vals.iter().enumerate() {
++        // S31.32 sign-magnitude: bit 63 is the sign, NOT two's complement.
++        let mag = (v.abs() * 4_294_967_296.0).round() as u64;
++        out[i] = if *v < 0.0 { mag | (1 << 63) } else { mag };
++    }
++    debug!("srgb-clamp: CTM taken from srgb-clamp-matrix override");
++    Some(out)
 +}
 +
 +/// Numeric inverse of panel_decode by bisection.
@@ -671,6 +711,21 @@ index 5368c7e..6ad56cc 100644
 +            0x0ce7f25e,
 +            0xdd800084,
 +        ];
++        // Warmth as a matrix, solved from 43 patches measured under KWin with its night
++        // light on and off (colour-management record, measurements/2026-08-27/). Row sums
++        // 1.0132 / 0.5091 / 0.1690; keeps ~60% of the panel's light, so the monitor's own
++        // brightness is expected to be raised to compensate.
++        const WARM: [u64; 9] = [
++            0x00000000bff5a533,
++            0x000000003d1fe64f,
++            0x00000000064e379b,
++            0x80000000020c8cd6,
++            0x00000000831c7582,
++            0x0000000001464dc2,
++            0x8000000000a59c06,
++            0x8000000001db877b,
++            0x000000002dc74752,
++        ];
 +        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
 +        const SWAP: [u64; 9] = [
 +            0,
@@ -694,6 +749,7 @@ index 5368c7e..6ad56cc 100644
 +            ClampMode::Phase2 => (Some(GAMUT), Decode, Encode, Clear),
 +            ClampMode::Clamp => (Some(GAMUT), Decode, Clear, Clear),
 +            ClampMode::ClampPlane => (Some(GAMUT), Clear, Clear, Decode),
++            ClampMode::Warm => (Some(matrix_override().unwrap_or(WARM)), Decode, Clear, Clear),
 +        };
 +
 +        debug!("srgb-clamp: applying mode {mode:?}, response {response:?}");
@@ -780,7 +836,7 @@ index 5368c7e..6ad56cc 100644
  impl GammaProps {
      fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
          let mut gamma_lut = None;
-@@ -2628,6 +3357,7 @@ impl GammaProps {
+@@ -2628,6 +3413,7 @@ impl GammaProps {
              gamma_lut,
              gamma_lut_size,
              previous_blob: None,
@@ -788,7 +844,7 @@ index 5368c7e..6ad56cc 100644
          })
      }
  
-@@ -2640,6 +3370,25 @@ impl GammaProps {
+@@ -2640,6 +3426,25 @@ impl GammaProps {
      fn set_gamma(&mut self, device: &DrmDevice, gamma: Option<&[u16]>) -> anyhow::Result<()> {
          let _span = tracy_client::span!("GammaProps::set_gamma");
  
@@ -814,7 +870,7 @@ index 5368c7e..6ad56cc 100644
          let blob = if let Some(gamma) = gamma {
              let gamma_size = self
                  .gamma_size(device)
-@@ -2706,19 +3455,13 @@ impl GammaProps {
+@@ -2706,19 +3511,13 @@ impl GammaProps {
          Ok(())
      }
  
