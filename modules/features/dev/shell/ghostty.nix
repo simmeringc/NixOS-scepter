@@ -130,8 +130,8 @@
             # `stretch` means the image covers every pixel.
             #
             # A prerequisite lives in desktop/niri/config.kdl: niri would otherwise draw its
-            # focus ring as a solid #7fc8ff rectangle BEHIND the window, which any value
-            # below 1.0 here turns into a blue wash over the amber.
+            # focus ring as a solid rectangle BEHIND the window, which any value below 1.0
+            # here turns into a wash of the ring color over the amber.
             background-image = "${./shell-background/amber-terminal-100.png}";
             background-image-fit = "stretch";
             background-image-position = "center";

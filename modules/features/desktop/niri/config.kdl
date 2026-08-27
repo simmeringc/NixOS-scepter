@@ -170,10 +170,16 @@ prefer-no-csd
 layout {
     // Focus ring around the focused window. Width is niri's own default of 4, stated
     // explicitly rather than left implicit; only the color departs from stock. That color
-    // is a deep teal instead of niri's light blue (#7fc8ff), dark enough to read as a
-    // frame around the terminal's amber background (dev/shell/ghostty.nix) rather than as
-    // a second light source next to it. inactive-color is left at niri's default - it
-    // only paints the ring on a monitor that does not hold focus.
+    // is teal instead of niri's light blue (#7fc8ff), muted enough to read as a frame
+    // around the terminal's amber background (dev/shell/ghostty.nix) rather than as a
+    // second light source next to it. inactive-color is left at niri's default - it only
+    // paints the ring on a monitor that does not hold focus.
+    //
+    // ghostty's GTK client-side decoration lays two pixels of white (7.5% then 15%) over
+    // the inner edge of the ring, because niri excludes the CSD margin from window
+    // geometry and the ring runs under it. That overlay is constant, so how visible it is
+    // depends entirely on the color chosen here: on a near-white ring it vanishes, on a
+    // very dark one it reads as a gradient. This value is picked to sit above that line.
     //
     // niri would draw the ring as a solid rectangle BEHIND the window rather than an
     // outline, which a transparent window shows as a wash of this color. The unmatched
@@ -182,7 +188,7 @@ layout {
     // belongs to `shadow`).
     focus-ring {
         width 4
-        active-color "#006064"
+        active-color "#26787B"
     }
 }
 
