@@ -10,12 +10,13 @@
 > gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
 > The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
 >
-> **OPEN AND UNEXPLAINED: colours are reported wrong in ordinary use while the white point
-> matches to 0.0004.** §36 found a real defect — the warm layer scales in encoded space — but
-> measured it at **1.21x excess blue in the darks, Δu'v' 0.0036, right at the visibility
-> threshold**. Too small to be the answer. Three mechanisms have now been proposed and
-> measured away; the report still has no explanation, and **no ColorChecker set has ever been
-> run with the warm layer ON**, which remains the one obvious gap in the data.
+> **OPEN AND UNEXPLAINED, with §36 now refuted by measurement (§37).** The warm-layer
+> ColorChecker finally ran. The encoded-space multiply is **not** the defect: correcting it
+> made every targeted patch worse (2.90 → 3.10 mean against a modelled ideal), so
+> `gamma-linear.c` must not ship. The raw warm ΔE00 of 7.58 is a metric artefact — **a perfect
+> warm display scores 7.32 on it.** Four mechanisms proposed, four measured away. **Next and
+> unrun: the same panel driven by the Mac in its LIVED state (True Tone + Night Shift ON)** —
+> the only reference that assumes nothing about our own pipeline.
 >
 > **Monitor as it actually sits: CUSTOM, SHARPNESS 80.** The OSD moves sharpness in steps of
 > 10, and 80 is where the user settled after finding 100 over-sharp. Every "this machine"
@@ -3568,3 +3569,64 @@ naming the output) would have shown the warm layer live on DP-3 at the start.
 
 **The rule §34.3 already stated, in a new form: before explaining a discrepancy, read the
 state of every stage that could produce it.** Not the intended state — the applied one.
+
+
+## 37. §36 refuted by measurement (2026-08-26)
+
+The ColorChecker set with the warm layer ON, the one gap in the data since §18, finally ran —
+twice, minutes apart, same panel and sensor placement: once with the shipped `gamma-hold`, once
+with `gamma-linear` swapped in. Full record in
+`measurements/2026-08-26/lg-dp3-warm-on/NOTES.md`.
+
+### §37.1 The raw number is a trap
+
+The standard analysis reports **mean ΔE00 7.58, 21 of 24 over threshold** for the warm state.
+Nearly all of it is artefact. The metric divides XYZ by the measured white, which is a crude
+adaptation, and it breaks down at Δu'v' 0.0849 from D65. **A mathematically perfect warm
+display scores 7.32 by the same metric.** The black floor contributes almost nothing
+(7.58 → 7.16 when subtracted), which finally kills the first explanation offered this session.
+
+### §37.2 The correction made it worse
+
+Scored against a modelled ideal — the cold run's primaries scaled per channel in linear light
+to the same white:
+
+| | mean | max | over 2.0 |
+|---|---|---|---|
+| shipped, multiply in encoded space | **2.90** | 6.27 | 20/24 |
+| `gamma-linear`, scale linear light | **3.10** | 7.28 | 16/24 |
+
+Worse, and worse on precisely the patches the fix targeted: orange yellow 6.27 → 7.28, orange
+6.26 → 7.26, yellow 5.70 → 6.36.
+
+**§36 is refuted. `gamma-linear.c` must not ship.** It is kept in `tools/` as the record of a
+tested and rejected hypothesis, not as a pending fix.
+
+### §37.3 The model is what failed, and that matters more
+
+If the encoded-space multiply were the defect, `gamma-linear` — built on the same assumption as
+the ideal it was scored against — would have landed near zero. It landed further away than the
+thing it replaced. **Two implementations that differ from each other while sitting equidistant
+from a reference are evidence against the reference**, not evidence of two similar defects.
+
+The likely gap: the ramp is composed into the clamp's re-encode as `lut[i] = ramp[OETF(i)]`, so
+it does not act on the signal that model describes. **Nothing further should be built on it,
+and the 2.90 must not be quoted as a display error.**
+
+### §37.4 The lesson, on its fourth repetition today
+
+Four mechanisms were proposed for one report — blue black floor, chromatic adaptation to a warm
+white, encoded-space multiply, and the raw warm ΔE00. Each was argued from a model. Every one
+died the moment it met a measurement, and the fourth died to a control that took two minutes:
+*score a known-perfect display with the same metric and see what it gets.*
+
+§34.3 asked whether the instrument can see the quantity being reported. **§37 adds the
+companion: before trusting a number, run the null case through the same pipeline.** A metric
+that gives 7.32 for perfection cannot be read as an error bar.
+
+### §37.5 What the warm state still needs
+
+A reference that assumes nothing about our pipeline: **the same panel driven by the Mac in its
+lived state, True Tone ON and Night Shift ON.** Both machines warm, both as actually used, one
+panel, per patch. That is the comparison behind the original report and it has never been run —
+§35 measured the Mac with everything switched off, which answers a different question.
