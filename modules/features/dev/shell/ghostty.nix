@@ -102,10 +102,11 @@
             # shell-background/ (amber and green); swap the filename below to switch. Amber
             # comes in three bakes and the numbers run BACKWARDS to what they look like:
             # measured mean luminance falls as the number rises, so -110 is the DARKEST, not
-            # the brightest (0.0211 / 0.0183 / 0.0158 for -90 / -100 / -110). -100 is in use
-            # and is slightly darker than the green it replaced on 2026-08-27, which stays as
-            # the spare. The relative path copies the chosen one into the store. The measured
-            # table and the palette cost are in subsystems/terminal/2026-08-21_terminal-stack.md.
+            # the brightest (0.0211 / 0.0183 / 0.0158 for -90 / -100 / -110). -110 is in use,
+            # the darkest bake, taken on 2026-08-27 over -100; the green it replaced earlier
+            # that day stays as the spare. The relative path copies the chosen one into the
+            # store. The measured table and the palette cost are in
+            # subsystems/terminal/2026-08-21_terminal-stack.md.
             # `stretch` fills the window with the WHOLE image, not preserving aspect. `cover`
             # was the previous setting and crops: the image is 600x423, squarer than any
             # terminal here, so filling the width overflows the height and the excess is cut.
@@ -132,7 +133,7 @@
             # A prerequisite lives in desktop/niri/config.kdl: niri would otherwise draw its
             # focus ring as a solid rectangle BEHIND the window, which any value below 1.0
             # here turns into a wash of the ring color over the amber.
-            background-image = "${./shell-background/amber-terminal-100.png}";
+            background-image = "${./shell-background/amber-terminal-110.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
             background-opacity = 0.8;
