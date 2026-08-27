@@ -41,6 +41,19 @@
             name = "Papirus-Dark";
             package = pkgs.papirus-icon-theme;
           };
+          # Names the face GTK was already landing on, rather than changing it. Unset, GTK
+          # falls back to "Sans 10", and desktop/fonts.nix points the sans-serif default at
+          # Inter, so the result was right by accident. This makes it a declaration.
+          #
+          # The GTK surface here is small and worth knowing before anyone retunes this: the
+          # Ghostty tab bar and titlebar, the blueman tray menus, the polkit password dialog
+          # and the voxtype OSD. Dolphin is Qt Widgets and all five shell apps are Qt Quick,
+          # so none of them read this.
+          font = {
+            name = "Inter";
+            size = 10;
+          };
+
           # Nudge apps that read the hint to their dark variant (GTK3 apps generally).
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
