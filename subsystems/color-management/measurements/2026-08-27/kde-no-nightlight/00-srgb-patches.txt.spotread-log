@@ -1,0 +1,482 @@
+Please read an 80% white patch first to calibrate refresh frequency
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 82.991664 83.537438 95.102292, Yxy: 83.537438 0.317208 0.319294
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 38.373153 19.594939 1.037616, Yxy: 19.594939 0.650330 0.332085
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 27.798369 57.627556 5.338545, Yxy: 57.627556 0.306269 0.634913
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 16.619641 6.554681 88.366106, Yxy: 6.554681 0.149001 0.058765
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 44.317998 63.817107 94.461900, Yxy: 63.817107 0.218750 0.314995
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 55.853559 26.514721 90.368166, Yxy: 26.514721 0.323346 0.153498
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 66.396897 77.061907 6.191793, Yxy: 77.061907 0.443679 0.514946
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 0.088527 0.088529 0.165478, Yxy: 0.088529 0.258447 0.258453
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 0.088417 0.088417 0.165375, Yxy: 0.088417 0.258371 0.258370
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 0.962263 0.972974 1.169192, Yxy: 0.972974 0.309965 0.313415
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 2.645667 2.664111 3.131712, Yxy: 2.664111 0.313412 0.315597
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 5.901466 5.971569 6.815250, Yxy: 5.971569 0.315784 0.319535
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 10.946602 11.065827 12.643021, Yxy: 11.065827 0.315870 0.319310
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 18.050146 18.201823 20.786901, Yxy: 18.201823 0.316453 0.319113
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 26.633671 26.961362 30.842781, Yxy: 26.961362 0.315424 0.319304
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 37.643097 37.970535 43.571569, Yxy: 37.970535 0.315837 0.318584
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 50.985917 51.329521 59.215409, Yxy: 51.329521 0.315642 0.317769
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 66.099267 66.765571 76.939587, Yxy: 66.765571 0.315052 0.318228
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 82.973553 83.536862 95.016806, Yxy: 83.536862 0.317265 0.319419
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 9.828959 8.480706 5.582316, Yxy: 8.480706 0.411392 0.354960
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 33.604165 30.097153 21.949537, Yxy: 30.097153 0.392339 0.351393
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 15.748142 15.839645 32.022740, Yxy: 15.839645 0.247571 0.249010
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 8.627796 10.877453 5.680559, Yxy: 10.877453 0.342566 0.431888
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 22.611945 20.043026 41.469221, Yxy: 20.043026 0.268792 0.238255
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 26.118212 35.140414 38.738107, Yxy: 35.140414 0.261191 0.351416
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 32.743052 25.687786 3.793619, Yxy: 25.687786 0.526209 0.412825
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 12.284930 9.933105 35.433738, Yxy: 9.933105 0.213089 0.172295
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 26.021614 17.291489 11.981587, Yxy: 17.291489 0.470599 0.312715
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 7.973941 5.627314 14.052602, Yxy: 5.627314 0.288348 0.203491
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 27.935645 36.480627 7.081730, Yxy: 36.480627 0.390719 0.510233
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 39.665720 36.012189 4.792294, Yxy: 36.012189 0.492924 0.447522
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 8.015814 5.411326 28.677786, Yxy: 5.411326 0.190377 0.128520
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 11.589522 18.890271 7.153543, Yxy: 18.890271 0.307959 0.501956
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 18.658043 10.965425 4.371034, Yxy: 10.965425 0.548855 0.322565
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 47.142109 49.128269 4.826376, Yxy: 49.128269 0.466307 0.485953
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 27.479501 17.359170 28.571541, Yxy: 17.359170 0.374328 0.236468
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 12.748767 16.113908 33.566403, Yxy: 16.113908 0.204212 0.258115
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 74.184605 75.341707 85.257198, Yxy: 75.341707 0.315970 0.320899
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 48.811377 49.192298 56.623692, Yxy: 49.192298 0.315671 0.318134
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 29.413796 29.767294 34.054708, Yxy: 29.767294 0.315477 0.319269
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 16.089280 16.312881 18.301435, Yxy: 16.312881 0.317320 0.321730
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 7.364328 7.458129 8.551251, Yxy: 7.458129 0.315069 0.319082
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 2.768801 2.815402 3.249988, Yxy: 2.815402 0.313419 0.318694
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 

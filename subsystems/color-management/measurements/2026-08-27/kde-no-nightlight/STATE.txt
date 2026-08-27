@@ -1,0 +1,58 @@
+KDE Plasma 6.7.4, LG on DP-3, night light OFF. Measured 2026-08-27T00:49:44-06:00
+
+  Identical to ../kde-raw-nightlight/ except: NIGHT LIGHT DISABLED by the operator.
+  Verified: NightLight.running=false, currentTemperature=6500, no ramp on the LG's CRTC.
+  (CRTC 63 still holds a stale warm ramp -- that is DP-1, the parking output, disabled
+  under KDE, displaying nothing, on a different CRTC to the LG.)
+
+  gamut correction  KWin, in shaders. No ICC profile assigned, so it falls back to the
+                    EDID. NOT visible as a CTM -- see the correction in the sibling run.
+  DP-3              3840x2160@60, logical 2560x1440 at scale 1.5
+  monitor OSD       Custom, brightness 21, contrast 70, sharpness 80
+
+  This is the clean gamut run: comparable to measurements/2026-08-16/macbook/00-srgb-patches
+  (the MacBook with True Tone and Night Shift off) and to 2026-08-26/lg-dp3-sharp100
+  (niri + our clamp, warm layer off).
+
+RESULT
+------
+  white     0.3172, 0.3193   6320 K   83.5 cd/m2   d_uv 0.0083 from D65
+  black     0.0885 cd/m2     contrast 944:1
+  green     0.3065, 0.6363   <- the panel's NATIVE green, unclamped
+  gamut     1.107x sRGB      <- exactly the panel's native gamut
+
+KDE APPLIES NO GAMUT CORRECTION. The earlier 0.774x reading from the sibling run was
+the NIGHT LIGHT, not KWin: with the blue channel driven to 0.578 the primaries dim
+enough that the black floor drags their chromaticity toward the floor, and a "pure
+primary keeps its chromaticity when you scale it" argument does not survive contact
+with a real black level. The original claim was right; the correction of it was wrong.
+
+EVERY AXIS, ALL FIVE STATES
+---------------------------
+  path                       gamut    dE00   over/24   white d_uv FROM THE MACBOOK
+  MacBook's own screen       1.027x   0.73    0        (reference)
+  LG, niri + our clamp       1.000x   1.00    0        0.0065
+  LG, KDE, night light off   1.107x   1.73    7        0.0133
+  LG driven by the Mac       1.053x   2.76   15        0.0184
+
+  Luminance is NOT comparable across these: the niri run was taken at a higher OSD
+  brightness. Chromaticity is, since this panel holds within 0.001 across its
+  brightness ladder (2026-08-21_lived-white-match.md).
+
+THE CONTRADICTION IS NOW FULLY CHARACTERISED, AND STILL UNEXPLAINED
+--------------------------------------------------------------------
+Our niri clamp beats KDE on gamut, on ColorChecker accuracy, AND on white point, and is
+the closest of everything measured to the MacBook on all three. The operator
+consistently prefers KDE.
+
+Gamut is ruled out. White point is ruled out. Overall accuracy is ruled out. The
+preference is real and reproducible, and none of the quantities measured over two nights
+explain it.
+
+NEXT, AND NOTHING ELSE UNTIL IT IS DONE
+----------------------------------------
+Measure the actual reported object: the terminal's dark green background, on this panel
+and on the MacBook. Every measurement so far has been full-screen test patches, and the
+report has always been about a specific dark colour inside a specific application. Those
+are not the same thing, and section 34.3's rule applies -- ask whether the instrument is
+being pointed at the quantity being described.
