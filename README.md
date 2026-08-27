@@ -1,20 +1,16 @@
-# nixos configuration: architecture and paradigm
+# NixOS configuration: paradigm and architecture
 
 > **Read this first.** This file is the source of truth for *how* this NixOS
-> configuration is structured and *why*. Any agent (Claude included) editing this
-> repo should read this before touching modules, so changes stay aligned with the
-> paradigm instead of fighting it. It also serves as this repo's Claude instructions:
-> the global `~/.claude/CLAUDE.md` points here for project-specific rules.
+> configuration is structured and *why*, for a human reader and for an agent alike. Any
+> agent (Claude included) editing this repo should read it before touching modules, so
+> changes stay aligned with the paradigm instead of fighting it. It also serves as this
+> repo's Claude instructions: the global `~/.claude/CLAUDE.md` points here for
+> project-specific rules.
 >
-> **How to read it.** *TL;DR* and *Why this paradigm* are what this repo is and why it is
-> shaped this way. *Repository layout* is where everything lives — the tree is exhaustive and
-> checked, and *The record* explains the two documentation directories it lists. *The dendritic
-> mechanics* is the machinery that makes that layout work, and *Conventions* the rules for
-> writing inside it. The last four are operational: what it is built on, which machine this is,
-> what to run, and the checklist for an agent about to change something.
->
-> Read straight through once. After that, the layout tree and the conventions are the two you
-> come back to.
+> **How to read it.** Straight through, once. *TL;DR* and *Why this paradigm* are what
+> this repo is and why it is shaped that way; *Repository layout* is where everything
+> lives; everything after that is mechanics, conventions, and operations. The two you come
+> back to are the layout tree and *Conventions*.
 >
 > **Sections are referenced by name, never by number.** Nothing outside this file cites a
 > section, so this document can be reordered freely, which is the point.
@@ -23,16 +19,36 @@
 
 ## TL;DR
 
-- **One flake** is the single source of truth for every machine and user environment.
-- **Dendritic pattern**: every `.nix` file (except `flake.nix`) is a `flake-parts`
-  module, auto-imported by `import-tree`. There is no manual import wiring.
-- **Feature/aspect-oriented**, not `nixos/` vs `home/`. A single feature file can
-  configure the NixOS layer *and* the Home Manager layer for the same concern.
-- **Structure and data are separated.** Features declare `options.my.*`; hosts are
-  thin files that *flip options*. Reuse means "import the module, set the option,"
-  never copy-paste between hosts.
-- **Staged rollout.** The advanced layers are stubbed and enabled **one at a time**,
-  verifying boot between each, never all at once on a fresh install
+NixOS builds the entire machine from text files: packages, services, kernel, dotfiles.
+Edit a file, rebuild, and the machine becomes what the files say. That makes the *organization*
+of those files the whole design problem, and the five rules below are this repo's answer.
+
+- **One flake is the single source of truth.** Everything about every machine and user
+  environment is described in this one repo, from one pinned set of versions.
+  *In Nix terms:* one `flake.nix`, with a `flake.lock` pinning every input revision.
+
+- **Dendritic pattern: the file tree is the wiring.** Dropping a `.nix` file into
+  `modules/` is all it takes to make it part of the system. There is no list of files to
+  keep updated, so no file can be forgotten.
+  *In Nix terms:* every `.nix` file (except `flake.nix`) is a `flake-parts` module,
+  auto-imported by `import-tree`. There is no manual import wiring.
+
+- **Grouped by feature, not by layer.** One file owns one concern — audio, the browser,
+  the mouse — and configures everything that concern needs, machine-wide settings and the
+  user's own dotfiles alike.
+  *In Nix terms:* feature/aspect-oriented, not `nixos/` vs `home/`. A single feature file
+  can configure the NixOS layer *and* the Home Manager layer for the same concern.
+
+- **Features offer switches; hosts flip them.** A feature file holds the how; a machine's
+  file says only which parts it wants. Putting a feature on a second machine is one line,
+  never a copy-paste.
+  *In Nix terms:* features declare `options.my.*`; hosts are thin files that *flip
+  options*. Reuse means "import the module, set the option," never copy-paste between hosts.
+
+- **Staged rollout.** The riskier layers ship switched off and are turned on one at a
+  time, checking the machine still boots in between, so a failure has exactly one suspect.
+  *In Nix terms:* the advanced layers are stubbed and enabled **one at a time**, verifying
+  boot between each, never all at once on a fresh install
   (`backlog/2026-08-19_staged-rollout.md`).
 
 If you only remember one rule: **add behavior by writing a feature module that
@@ -45,19 +61,33 @@ config into shared modules.
 
 This config moved from a single inline `configuration.nix` to a modular flake because:
 
-1. **Scale.** One repo is meant to manage every machine and user environment, not only
-   this one, so nothing may assume there is a single host.
-2. **Reuse over duplication.** Hardware-agnostic features with per-host overrides
-   beat copy-pasting blocks between machines.
-3. **AI ergonomics.** Small, single-concern modules with clear feature boundaries
-   mean an agent can make a precise, low-risk edit with minimal context and a low
-   hallucination surface. This is a primary design goal, not an afterthought.
-4. **Auditability and reproducibility.** `nix flake check` makes the whole system
-   reviewable. Declarative secrets (sops-nix) landed; declarative storage (disko) is
-   staged and has not landed (`backlog/2026-08-19_staged-rollout.md`).
+1. **Scale.** The starting point was one big file describing one machine. This repo is
+   meant to manage every machine and user environment, so nothing in it may assume there
+   is a single host.
+   *In this repo:* features are written host-agnostic, and machine facts live in
+   `modules/hosts/`.
+
+2. **Reuse over duplication.** The same feature on two machines should be written once and
+   adjusted per machine, not pasted twice and then edited twice forever after.
+   *In this repo:* hardware-agnostic features with per-host overrides, beating
+   copy-pasted blocks between machines.
+
+3. **AI ergonomics.** An agent edits well when the file it needs is small, obvious, and
+   self-contained, and badly when it has to hold the whole system in its head. This is a
+   primary design goal, not an afterthought.
+   *In this repo:* small, single-concern modules with clear feature boundaries mean a
+   precise, low-risk edit from minimal context, with a low hallucination surface.
+
+4. **Auditability and reproducibility.** One command checks the whole system before
+   anything is built, so review catches a mistake instead of the next boot doing it.
+   *In this repo:* `nix flake check`. Declarative secrets (sops-nix) landed; declarative
+   storage (disko) is staged and has not landed
+   (`backlog/2026-08-19_staged-rollout.md`).
 
 The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
-options namespace yields composable, movable, reusable building blocks.
+options namespace yields composable, movable, reusable building blocks. In practice that
+means a single file can be moved, reused on another machine, or switched off without
+rewiring anything around it.
 
 ---
 
