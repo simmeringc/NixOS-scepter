@@ -98,10 +98,11 @@
               "15=#f5f5f5"
             ];
 
-            # Green CRT-glow background image. The available images live in
-            # shell-background/ (green and amber); swap the filename below to switch. The amber
-            # bakes (amber-terminal-90.png, -100, -110, increasing brightness) are kept for
-            # when we want them. The relative path copies the chosen one into the store.
+            # Amber CRT-glow background image. The available images live in
+            # shell-background/ (amber and green); swap the filename below to switch. Amber
+            # comes in three bakes of increasing brightness (-90, -100, -110) and -100 is the
+            # one in use; green-terminal.png is the spare it replaced on 2026-08-27. The
+            # relative path copies the chosen one into the store.
             # `stretch` fills the window with the WHOLE image, not preserving aspect. `cover`
             # was the previous setting and crops: the image is 600x423, squarer than any
             # terminal here, so filling the width overflows the height and the excess is cut.
@@ -114,7 +115,7 @@
             # background-opacity makes the whole terminal lightly translucent over the desktop
             # (window blur is unavailable on GNOME Wayland, so the desktop shows through
             # unblurred). 1.0 is fully opaque.
-            background-image = "${./shell-background/green-terminal.png}";
+            background-image = "${./shell-background/amber-terminal-100.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
             background-opacity = 1;
