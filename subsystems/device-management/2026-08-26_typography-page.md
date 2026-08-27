@@ -56,11 +56,32 @@ how correct, how text is drawn, who else is watching).
   and `Georgia` all land somewhere worse than they should, and those are open items in the
   typography record rather than breakage. Grading them would pin the sidebar amber for work
   that is queued, and a dot that is always amber teaches you to stop reading it.
-- **D4. Live is read from niri's environment, not from the CLI's own.** The CLI inherits
-  whatever launched it, which could be a stale terminal and would then report drift that no
-  GUI app has. niri is started by the login session and every app spawned from the session
-  inherits its environment, so niri's `environ` is the honest answer to "what would a program
-  started right now get".
+
+  The card is headed "names with no alias rule of their own" rather than "names nobody
+  placed", because `Arial` is in the list and its resolution to Liberation Sans is a
+  deliberate decision, not a gap: the two are metric-compatible, so a page measuring against
+  Arial's metrics still lays out right. The earlier heading read as an accusation about a
+  row that is correct. The help text carries the distinction.
+- **D4. Live is read from the compositor's environment, not from the CLI's own.** The CLI
+  inherits whatever launched it, which could be a stale terminal and would then report drift
+  that no GUI app has. niri is started by the login session and every app spawned from the
+  session inherits its environment, so the compositor's `environ` is the honest answer to
+  "what would a program started right now get".
+
+  **Finding the compositor needs more than `pgrep -x niri`, and this is a bug rather than a
+  tolerable race.** Every `niri msg` invocation is the same binary under the same process
+  name, and this desktop keeps *long-lived* ones: two `niri msg --json event-stream`
+  followers were up for over an hour when this was checked. Taking the first pgrep line
+  happens to land on the compositor today only because it has the lowest pid, and a follower's
+  environment is whatever spawned it, not the session's. The collector therefore skips any
+  process whose `argv[1]` is `msg`.
+- **D4a. A probe that comes back empty reports null, not false.** `fc-match` failing after
+  the presence check would otherwise map an empty antialias value to `false` and the page
+  would state "antialiasing: off" as a fact when the truth is that nothing answered. The
+  collector sends `rendering: null` instead and the page says "unknown", which is the same
+  never-a-false-green rule every other surface here follows. Note that the CLI is a
+  `writeShellApplication` with fontconfig pinned into its PATH, so this branch is close to
+  unreachable in practice and was verified by exercising the jq directly rather than in situ.
 - **D5. Read once at app start, then on page open.** About twenty `fc-match` execs, ~140 ms.
   Off the poll path not because it is slow but because nothing it reads can move inside a
   session: both sources are `/etc` and a process environment, and changing either needs a
@@ -82,7 +103,14 @@ how correct, how text is drawn, who else is watching).
   non-zero at EOF and `set -e` takes the collector down.
 - `overview --json` does not carry the section; `--typography` and `--only typography` both
   do. `shellcheck` clean, which the `writeShellApplication` build enforces anyway.
-- `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable.
+- `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable. `Store.qml` carries
+  the same nine unqualified-access warnings before and after, so nothing was added to it.
+- The compositor-selection loop was run against the live process table: it picks the
+  `--session` process and rejects both live `niri msg` followers.
+- The `rendering: null` branch and the `DEFAULT`/`OVERRIDE` parse were exercised directly.
+  Attempting to test them through the CLI does not work and is worth knowing: a
+  `writeShellApplication` prepends its `runtimeInputs` to PATH, so neither a shadowing fake
+  binary nor an emptied PATH reaches the script.
 
 ## Known rough edge
 

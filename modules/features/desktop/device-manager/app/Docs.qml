@@ -85,7 +85,7 @@ Singleton {
       },
       "typography.unplaced": {
         title: "Names nobody placed",
-        body: "These are families this configuration does not claim to position, shown without a verdict because there is no rule for them to break. Where they land is whatever fontconfig's own ordering decides.\n\nThey are here because that is still worth seeing. Several of them are known to land somewhere poor, and the open items about them live in the typography record. Grading them would make the sidebar permanently amber for work that is queued rather than broken, which would teach the dot to mean nothing."
+        body: "These are families with no alias rule of their own, shown without a verdict because there is no rule for them to break. Where they land is whatever fontconfig's own ordering decides.\n\nThey are here because that is still worth seeing. Several of them are known to land somewhere poor, and the open items about them live in the typography record. Grading them would make the sidebar permanently amber for work that is queued rather than broken, which would teach the dot to mean nothing.\n\nOne of them is not a gap at all. Arial resolves to Liberation Sans, and that is deliberate: the two are metric-compatible, so a page that positions text against Arial's measurements still lays out correctly. Retargeting it at a nicer-looking face would spend that for nothing. It is listed here because seeing it move would matter, not because it is wrong."
       },
       "typography.declarative": {
         title: "Why there are no switches here",

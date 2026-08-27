@@ -24,7 +24,11 @@ Flickable {
   Component.onCompleted: Store.refreshTypography()
 
   readonly property var typo: Store.overview.typography || null
-  readonly property var render_: typo ? (typo.rendering || {}) : {}
+  // The collector sends rendering as null rather than a block of falses when its probe
+  // came back empty, so this is the difference between "off" and "nobody answered" and
+  // every row below keys off it rather than off the section merely existing.
+  readonly property bool rasterKnown: !!(typo && typo.rendering)
+  readonly property var raster: rasterKnown ? typo.rendering : ({})
   readonly property var stem: typo ? (typo.stemDarkening || {}) : {}
   readonly property var aliases: typo ? (typo.aliases || []) : []
   readonly property var observed: typo ? (typo.observed || []) : []
@@ -56,7 +60,7 @@ Flickable {
     Card {
       title: "Rasterisation (fontconfig, FreeType)"
       info: "typography.rasterisation"
-      dotState: page.stem.drift ? "warn" : (page.typo ? "ok" : "off")
+      dotState: page.stem.drift ? "warn" : (page.rasterKnown ? "ok" : "off")
       width: parent.width
 
       Column {
@@ -65,19 +69,19 @@ Flickable {
 
         KVRow {
           k: "Antialiasing"
-          v: page.typo ? (page.render_.antialias ? (page.render_.rgba === "none" ? "grayscale" : "subpixel, " + page.render_.rgba) : "off") : "unknown"
+          v: page.rasterKnown ? (page.raster.antialias ? (page.raster.rgba === "none" ? "grayscale" : "subpixel, " + page.raster.rgba) : "off") : "unknown"
           info: "typography.subpixel"
         }
         KVRow {
           k: "Hinting"
-          v: page.typo ? (page.render_.hinting ? page.render_.hintstyle : "off") + (page.render_.autohint ? " (autohint forced)" : "") : "unknown"
+          v: page.rasterKnown ? (page.raster.hinting ? page.raster.hintstyle : "off") + (page.raster.autohint ? " (autohint forced)" : "") : "unknown"
         }
         KVRow {
           k: "LCD filter"
-          v: page.typo ? page.render_.lcdfilter : "unknown"
+          v: page.rasterKnown ? page.raster.lcdfilter : "unknown"
           // Only does anything with subpixel antialiasing on, so say so rather than
           // showing a value that reads as active when it is inert.
-          vColor: page.render_.rgba === "none" ? Theme.subtext : Theme.text
+          vColor: page.raster.rgba === "none" ? Theme.subtext : Theme.text
         }
         KVRow {
           k: "Stem darkening"
@@ -199,7 +203,7 @@ Flickable {
 
         Text {
           width: parent.width
-          text: "Names this configuration does not claim to place. Where they land is whatever fontconfig's own ordering decides, which is worth seeing but is not a verdict."
+          text: "Names with no alias rule of their own. Where they land is whatever fontconfig's own ordering decides, which is worth seeing but is not a verdict: one of these is a deliberate choice and the rest are open items."
           color: Theme.subtext
           font.pointSize: Theme.fontM
           wrapMode: Text.Wrap

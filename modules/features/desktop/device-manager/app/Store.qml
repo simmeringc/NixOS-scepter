@@ -150,8 +150,11 @@ Singleton {
   // the page can exist for a moment against a CLI that has no typography to give it.
   property bool typographyRead: false
 
+  // running at declaration is this file's existing idiom for "start with the app" (the
+  // udev and log followers do the same), and it needs no second mechanism to arrange it.
   Process {
     id: typographyProc
+    running: true
     command: ["device-manager", "overview", "--json", "--only", "typography"]
     stdout: StdioCollector {
       onStreamFinished: root.mergeSnapshot(this.text)
@@ -163,8 +166,6 @@ Singleton {
     if (!typographyProc.running)
       typographyProc.running = true;
   }
-
-  Component.onCompleted: refreshTypography()
 
   // ---- event-driven triggers -------------------------------------------------------
 

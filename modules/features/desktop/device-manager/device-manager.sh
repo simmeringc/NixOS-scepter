@@ -822,9 +822,22 @@ collect_typography() {
   # from this session actually inherits. They differ exactly when a rebuild has landed
   # that the session predates, which is the state this is here to name: nothing is broken,
   # the screen simply is not showing what the configuration says.
-  local declared session="" nipid
-  declared="$(sed -n 's/^FREETYPE_PROPERTIES[[:space:]]*DEFAULT="\(.*\)"$/\1/p' /etc/pam/environment 2>/dev/null | head -1 || true)"
-  nipid="$(pgrep -x niri 2>/dev/null | head -1 || true)"
+  # DEFAULT is the form NixOS generates; OVERRIDE is the only other one pam_env accepts,
+  # and reading just one would report the variable absent while it was in fact set.
+  local declared session="" nipid="" pid arg1
+  declared="$(sed -n 's/^FREETYPE_PROPERTIES[[:space:]]*\(DEFAULT\|OVERRIDE\)="\(.*\)"$/\2/p' /etc/pam/environment 2>/dev/null | head -1 || true)"
+
+  # `pgrep -x niri` is NOT enough, and taking its first line is a real bug rather than a
+  # tolerable race: every `niri msg` invocation is the same binary under the same process
+  # name, and the event-stream followers this desktop runs are long-lived, so several are
+  # matching at any moment. Their environment is whatever spawned them, which is not the
+  # session's. The compositor is the one whose argv[1] is not `msg`.
+  for pid in $(pgrep -x niri 2>/dev/null || true); do
+    arg1="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | sed -n 2p || true)"
+    [ "$arg1" = "msg" ] && continue
+    nipid="$pid"
+    break
+  done
   if [ -n "$nipid" ] && [ -r "/proc/$nipid/environ" ]; then
     session="$(tr '\0' '\n' <"/proc/$nipid/environ" 2>/dev/null |
       sed -n 's/^FREETYPE_PROPERTIES=//p' | head -1 || true)"
@@ -839,14 +852,17 @@ collect_typography() {
     ({"0":"unknown","1":"rgb","2":"bgr","3":"vrgb","4":"vbgr","5":"none"}) as $rg |
     ({"0":"lcdnone","1":"lcddefault","2":"lcdlight","3":"lcdlegacy"}) as $lf |
     {available: true, reason: null,
-     rendering: {
+     # NULL, not a block of falses, when the probe came back empty. Mapping an empty
+     # antialias to false would print "antialiasing: off" as a fact when the truth is
+     # that nothing answered, which is the false-green this app refuses everywhere else.
+     rendering: (if $aa == "" then null else {
        antialias: ($aa == "True"),
        hinting: ($hint == "True"),
        hintstyle: ($hs[$hstyle] // $hstyle),
        rgba: ($rg[$rgba] // $rgba),
        lcdfilter: ($lf[$lcdf] // $lcdf),
        autohint: ($autoh == "True")
-     },
+     } end),
      stemDarkening: {
        declared: (if $declared == "" then null else $declared end),
        session: (if $session == "" then null else $session end),
