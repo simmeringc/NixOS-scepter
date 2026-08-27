@@ -71,14 +71,27 @@
         # either. The flag was verifiably on the command line, so it was being requested and
         # doing nothing. Do not re-add it without re-measuring.
         #
-        # Brave is the one light thing on a dark desktop, and GTK_THEME is how.
+        # Brave is the one light thing on a dark desktop. THIS IS HALF THE ANSWER; the
+        # other half is profile state and is not declarable here. Both are needed, and
+        # neither shows any effect without the other, which is what made this confusing.
         #
-        # Brave decides light or dark from GTK, never from its own brave://settings
-        # /appearance control. That dropdown is inert here: on 2026-08-27 its pref
-        # (brave.dark_mode in Local State) was written directly to each of its values with
-        # the browser closed, and Brave came up dark on both. Setting GTK_THEME for this
-        # process alone flipped it light immediately -- confirmed by screenshot, not by the
-        # setting appearing to take. So the browser reads GTK and only GTK.
+        #   here            GTK_THEME=Adwaita:light, per process. Governs the light/dark
+        #                   the WEB CONTENT sees, i.e. prefers-color-scheme.
+        #   in the profile  extensions.theme.system_theme = 1, "Use GTK" rather than
+        #                   "Classic" in brave://settings/appearance. Governs the BROWSER
+        #                   UI -- tab strip, toolbar, bookmarks bar. On Classic (0, and the
+        #                   value this profile held) the UI deliberately ignores GTK
+        #                   entirely, so the wrapper moved the page and left the toolbar
+        #                   dark. Set once by hand on 2026-08-27, like every other profile
+        #                   setting this file documents rather than declares.
+        #
+        # What does NOT work, so nobody spends the morning on it again: Brave's own
+        # "Brave colors" dropdown. Its pref (brave.dark_mode in Local State) was written
+        # directly to each of its values with the browser closed, and the browser came up
+        # dark on both. Chromium's browser.theme.color_scheme is likewise inert here. Every
+        # one of these was checked by screenshotting the toolbar, because the obvious probe
+        # -- what prefers-color-scheme a page reports -- answers for the content and says
+        # nothing about the UI, and reading the wrong one costs hours.
         #
         # Per process is the whole point. desktop/gtk.nix declares the session's Catppuccin
         # Mocha base and gtk-application-prefer-dark-theme, and that stays: the desktop is
