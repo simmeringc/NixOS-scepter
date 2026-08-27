@@ -38,13 +38,16 @@
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
 #   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
-#   colour fringing, and its reach is narrower than "a fontconfig setting" implies. GTK
-#   takes antialiasing from its own gtk-xft-rgba rather than from fontconfig, and GTK4
-#   discards a configured order regardless: its glyph cache resets cairo to
-#   CAIRO_SUBPIXEL_ORDER_DEFAULT before rasterising, in gsk_reload_font. Ghostty rasterises
-#   through its own freetype-load-flags and has no subpixel setting at all. That leaves the
-#   fontconfig-driven apps, Qt and Chromium, so this splits the desktop rather than
-#   sharpening it and has to be judged app by app. Two further costs: the colour it puts
+#   colour fringing, and its reach is narrower than "a fontconfig setting" implies. Two
+#   exclusions are certain, both read from source rather than assumed. GTK never consults
+#   fontconfig for this at all: it builds its cairo font options from gtk-xft-rgba
+#   (gtksettings.c), which on Wayland arrives from the settings portal key
+#   org.gnome.desktop.interface font-rgba-order (gdksettings-wayland.c), and GTK4 then
+#   resets the order to CAIRO_SUBPIXEL_ORDER_DEFAULT in gsk_reload_font regardless. Ghostty
+#   rasterises through its own freetype-load-flags and exposes no subpixel setting. What
+#   should be left is the fontconfig-driven half, Qt and Chromium, which is believed here
+#   rather than verified and is the first thing the A/B settles. Either way this splits the
+#   desktop rather than sharpening it, so judge it app by app. Two further costs: the colour it puts
 #   into edges that are meant to be neutral is then transformed by the niri sRGB CTM, so it
 #   must not be switched during a colour measurement run, and the fringes survive
 #   resampling into screenshots and the Sunshine stream. lcdfilter stays at its default,

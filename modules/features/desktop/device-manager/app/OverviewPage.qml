@@ -175,6 +175,9 @@ Flickable {
       }
       KVRow {
         k: "Substitution"
+        // Per-row, because the card's own topic explains how text is drawn and this row is
+        // about which font is drawn - two different questions under one dot.
+        info: "typography.substitution"
         v: {
           var n = (typo.t.aliases || []).length;
           if (n === 0)

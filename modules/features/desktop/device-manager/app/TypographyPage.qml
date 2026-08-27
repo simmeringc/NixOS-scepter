@@ -34,6 +34,12 @@ Flickable {
   readonly property var observed: typo ? (typo.observed || []) : []
   readonly property var misplaced: aliases.filter(a => !a.ok)
 
+  // The two card dots below are computed here rather than rolled up in Store, unlike the
+  // Color page's pair. They can be: Store.health("typography") returns ok only when there
+  // is no drift AND aliases were read AND none of them is misplaced, which is exactly the
+  // conjunction of both cards reading ok. So the sidebar can never be greener than a card
+  // on this page, which is the invariant the app holds everywhere.
+
   // The primary's pixel density, which is the number every rendering decision here
   // rests on: at this density grayscale antialiasing is the correct default, and that
   // is why both toggles ship off. Physical size can be absent (a dummy plug, a forced
@@ -144,7 +150,7 @@ Flickable {
 
         Text {
           width: parent.width
-          text: page.aliases.length === 0 ? "No alias rules were read." : "The families desktop/fonts.nix places by name, and what each one resolves to right now."
+          text: page.aliases.length === 0 ? "No placements were read." : "Everything this configuration places, by name or as a generic, and what each one resolves to right now."
           color: Theme.subtext
           font.pointSize: Theme.fontM
           wrapMode: Text.Wrap
@@ -191,7 +197,7 @@ Flickable {
       // No health dot, deliberately: these are open items in the record, not a reading
       // of whether this machine is doing what it was told. A dot here would make the
       // sidebar permanently amber for work that is queued rather than broken.
-      title: "Unplaced families"
+      title: "Undeclared families"
       info: "typography.unplaced"
       constrain: false
       width: parent.width
@@ -203,7 +209,7 @@ Flickable {
 
         Text {
           width: parent.width
-          text: "Names with no alias rule of their own. Where they land is whatever fontconfig's own ordering decides, which is worth seeing but is not a verdict: one of these is a deliberate choice and the rest are open items."
+          text: "Names this configuration declares nothing for. Where they land is whatever fontconfig's own ordering decides, which is worth seeing but is not a verdict: one of these is a deliberate choice and the rest are open items."
           color: Theme.subtext
           font.pointSize: Theme.fontM
           wrapMode: Text.Wrap

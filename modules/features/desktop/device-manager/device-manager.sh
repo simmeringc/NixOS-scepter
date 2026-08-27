@@ -785,34 +785,49 @@ collect_typography() {
       printf '|||||\n'
   )
 
-  # One alias rule is two <family> elements: the asked-for name, then the preferred target
-  # wrapped in its own <prefer>. That wrapper is the only thing telling them apart.
+  # Everything this configuration places, from BOTH artifacts that place things. local.conf
+  # carries the per-family aliases from desktop/fonts.nix; 52-nixos-default-fonts.conf
+  # carries the generics, which are declarations too and are the ones every unstyled page
+  # and every unspecified UI string lands on. Leaving the generics out would have left the
+  # most-used families in the ungraded list, and a generic is MORE exposed to the ordering
+  # failure this whole section exists to catch, not less: Cantarell moved because installing
+  # a font for coverage reordered a fallback, and a generic is nothing but a fallback.
+  #
+  # One rule is an asked-for family, then a <prefer> block whose FIRST family is the
+  # intended target. The two files write that shape differently - local.conf puts the whole
+  # prefer on one line, the generics file spreads it over several with more than one
+  # candidate - so the parser tracks whether it is inside <prefer> rather than pattern
+  # matching a one-line spelling. Rule order below is load-bearing: <prefer> must open
+  # before <family> reads it and close after, or the one-line form loses its target.
   local aliases
   aliases="$(
-    if [ -r /etc/fonts/local.conf ]; then
+    for conf in /etc/fonts/local.conf /etc/fonts/conf.d/52-nixos-default-fonts.conf; do
+      [ -r "$conf" ] || continue
       awk '
-        /<prefer>/ {
-          t = $0; sub(/.*<prefer><family>/, "", t); sub(/<\/family>.*/, "", t)
-          if (ask != "") { print ask "\t" t; ask = "" }
-          next
+        /<alias/       { ask = ""; want = ""; inpref = 0 }
+        /<prefer>/     { inpref = 1 }
+        /<family>/     {
+          t = $0; sub(/.*<family>/, "", t); sub(/<\/family>.*/, "", t)
+          if (inpref) { if (want == "") want = t } else if (ask == "") ask = t
         }
-        /<family>/ {
-          ask = $0; sub(/.*<family>/, "", ask); sub(/<\/family>.*/, "", ask)
-        }
-      ' /etc/fonts/local.conf
-    fi | while IFS=$'\t' read -r ask want; do
+        /<\/prefer>/   { inpref = 0 }
+        /<\/alias>/    { if (ask != "" && want != "") print ask "\t" want }
+      ' "$conf"
+    done | while IFS=$'\t' read -r ask want; do
       [ -n "$ask" ] || continue
       printf '%s\t%s\t%s\n' "$ask" "$want" "$(_fc_family "$ask")"
     done | jq -cRn '[inputs | split("\t")
                      | {asks: .[0], wants: .[1], resolves: .[2], ok: (.[1] == .[2])}]'
   )"
 
-  # Reported without a verdict, deliberately: families this configuration does not claim
-  # to place, whose resolution is still worth seeing. The generics are what unstyled text
-  # lands on; the rest are the open items in subsystems/typography/.
+  # Reported without a verdict, deliberately: names this configuration declares nothing for,
+  # whose resolution is still worth seeing. All but one are the open items in
+  # subsystems/typography/. Arial is the exception and is not a gap: fontconfig's own metric
+  # aliases send it to Liberation Sans and that is left alone on purpose, because pages
+  # measure against Arial's metrics. It is listed because seeing it MOVE would matter.
   local observed
   observed="$(
-    for f in sans-serif serif monospace Arial Cantarell Menlo Monaco Consolas "SF Mono" Georgia; do
+    for f in Arial Cantarell Menlo Monaco Consolas "SF Mono" Georgia; do
       printf '%s\t%s\n' "$f" "$(_fc_family "$f")"
     done | jq -cRn '[inputs | split("\t") | {asks: .[0], resolves: .[1]}]'
   )"

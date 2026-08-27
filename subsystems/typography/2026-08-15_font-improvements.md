@@ -80,12 +80,18 @@ darkening goes first: it changes coverage, not hue, and collides with nothing in
 
 ### What is still open
 
-Items 1 to 5 below, in the order the Order section gives. All of them are live and visible
-on the Typography page right now, in the card of families with no alias rule: `Cantarell`
-resolving to an Arabic UI face, `Menlo` and `Monaco` landing on a proportional font,
-`Georgia` and the `serif` generic on DejaVu Serif, `monospace` on DejaVu Sans Mono. Item 1 is
-a regression this configuration caused and is one line in `uiFamilies`. `Arial` appears in
+Items 1 to 5 below, in the order the Order section gives, and the Typography page shows the
+evidence for each. In its undeclared-families card: `Cantarell` resolving to an Arabic UI
+face, `Menlo` and `Monaco` landing on a proportional font, `Georgia` on DejaVu Serif. Item 1
+is a regression this configuration caused and is one line in `uiFamilies`. `Arial` sits in
 that same card and is *not* an open item: Liberation Sans is deliberate.
+
+The `serif` and `monospace` generics are a different shape and read GREEN on that page, which
+is correct and is not the end of item 4. They are declared, in
+`52-nixos-default-fonts.conf`, and they resolve exactly as declared. The open question is
+that the declaration is the NixOS default rather than a choice, and no sweep can detect a
+declaration nobody is happy with. Green there means the rule is winning, not that the rule is
+right.
 
 The rendering-side items, 6 and 7, are shipped as the toggles above and are not queued work.
 

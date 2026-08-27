@@ -44,11 +44,11 @@ substitution count, and a "log out and back in" row that appears only on drift.
 - **Rasterisation** — antialiasing and its subpixel order, hinting style, LCD filter, stem
   darkening, and the primary's pixel density. Everything is read from the live system, never
   from the Nix source, because the two disagreeing is the whole point.
-- **Substitution** — every family `fonts.nix` places by name, checked against what
-  `fc-match` hands over now. Graded: green when the rule wins, amber when a name this
-  machine claims to place lands somewhere else.
-- **Unplaced families** — the generics plus the names with known-poor resolution.
-  Deliberately ungraded (see the decision below).
+- **Substitution** — everything this configuration places, checked against what `fc-match`
+  hands over now. Graded: green when the rule wins, amber when a name this machine claims
+  to place lands somewhere else.
+- **Undeclared families** — the names this configuration says nothing about, whose
+  resolution is still worth seeing. Deliberately ungraded (see the decision below).
 - **About** — why there are no switches here.
 
 ## Decisions
@@ -57,20 +57,31 @@ substitution count, and a "log out and back in" row that appears only on drift.
   applied by a rebuild, and stem darkening needs a relogin on top. A switch on the page
   could only lie about that, and a greyed-out switch is furniture. The page reports whether
   the machine is doing what it was told, which is the part a config file cannot answer.
-- **D2. The checked list is parsed from `/etc/fonts/local.conf`, not written out again.**
-  That file is the artifact `fonts.nix` generates. A family added there is checked here with
-  no edit, and there is no second copy of the list to fall out of date. If the file's shape
-  ever changes, the parse yields nothing and the card grades grey, not green.
+- **D2. The checked list is parsed from the generated fontconfig files, not written out
+  again.** A family added to `fonts.nix` is checked here with no edit, and there is no second
+  copy of the list to fall out of date. If the shape ever changes, the parse yields nothing
+  and the card grades grey, not green.
+
+  **Both placing artifacts are read, not just one.** `local.conf` carries the per-family
+  aliases; `52-nixos-default-fonts.conf` carries the generics. The first version read only
+  the first, which left `sans-serif`, `serif`, `monospace` and `emoji` sitting in the
+  *ungraded* card — the four families most exposed to the exact failure this page exists to
+  catch. A generic is nothing but a fallback, and Cantarell moved precisely because
+  installing a font for coverage reordered a fallback. They differ in spelling: `local.conf`
+  puts a whole `<prefer>` on one line, the generics file spreads it over several with more
+  than one candidate. The parser tracks whether it is inside `<prefer>` rather than matching
+  a one-line shape, and its rule order is load-bearing — `<prefer>` must open before
+  `<family>` reads it and close after, or the one-line form loses its target.
 - **D3. Known-poor resolutions are shown but not graded.** `Cantarell`, `Menlo`, `Monaco`
   and `Georgia` all land somewhere worse than they should, and those are open items in the
   typography record rather than breakage. Grading them would pin the sidebar amber for work
   that is queued, and a dot that is always amber teaches you to stop reading it.
 
-  The card is headed "names with no alias rule of their own" rather than "names nobody
-  placed", because `Arial` is in the list and its resolution to Liberation Sans is a
-  deliberate decision, not a gap: the two are metric-compatible, so a page measuring against
-  Arial's metrics still lays out right. The earlier heading read as an accusation about a
-  row that is correct. The help text carries the distinction.
+  The card is headed "Undeclared families" rather than "Unplaced", because `Arial` is in the
+  list and its resolution to Liberation Sans is a deliberate decision, not a gap: the two are
+  metric-compatible, so a page measuring against Arial's metrics still lays out right. It has
+  an alias, just fontconfig's own rather than this configuration's. The earlier headings read
+  as an accusation about a row that is correct. The help text carries the distinction.
 - **D4. Live is read from the compositor's environment, not from the CLI's own.** The CLI
   inherits whatever launched it, which could be a stale terminal and would then report drift
   that no GUI app has. niri is started by the login session and every app spawned from the
