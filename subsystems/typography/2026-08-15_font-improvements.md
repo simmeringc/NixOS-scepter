@@ -1,7 +1,8 @@
 # 2026-08-15_font-improvements.md: what the browser actually gets
 
-_Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`). Items 1 to 6 are PLANNED, no
-code. Item 1 is a regression that ships alongside item 0 and should land first. Subject:
+_Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`); items 6 and 7 SHIPPED as toggles
+that are off (see the 2026-08-26 amendment). Items 1 to 5 are PLANNED, no code. Item 1 is a
+regression that ships alongside item 0 and should land first. Subject:
 `modules/features/desktop/fonts.nix`, with a touch to
 `modules/features/desktop/gtk.nix`._
 
@@ -10,6 +11,15 @@ _Amended 2026-08-23: Firefox was removed and Chrome is the only browser
 Firefox and stand as measurements; item 5's Firefox half is VOID, its GTK half is not. The
 `system-ui`-through-GTK caveat no longer applies, because Chrome resolves the generic
 through fontconfig._
+
+_Amended 2026-08-26: item 6 is SHIPPED as an opt-in toggle that is OFF, and a second
+rendering toggle for subpixel antialiasing ships beside it, also OFF. Both are declared in
+`modules/features/desktop/fonts.nix` as `my.desktop.fontRendering.stemDarkening.enable` and
+`my.desktop.fontRendering.subpixel.enable`, and both are set explicitly on the host in
+`modules/hosts/nixos.nix`. The rendering this machine actually runs is unchanged: grayscale,
+`hintslight`, `rgba=none`. What changed is that the two candidates are now one word apart
+instead of an edit away, so they can be tried by eye and reverted. The rewritten item 6 and
+the corrected decision below carry the detail._
 
 ## Where it stands
 
@@ -160,20 +170,63 @@ so GTK falls back to `Sans 10`, which now resolves to Inter — the result is al
 but only by accident. Setting it explicitly makes GTK apps deliberate rather than
 incidental.
 
-## 6. Optional: stem darkening
+## 6. Stem darkening, shipped as a toggle that is off
 
 If text still reads lighter than macOS after the above, the remaining difference is stem
 darkening. macOS thickens stems as part of rasterisation; FreeType can do the same but ships
 it off by default.
 
 ```
-FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
+my.desktop.fontRendering.stemDarkening.enable = true;
+  -> FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
 ```
 
-It is a session-wide environment variable, so it hits every app, not just the browser. At
-163 DPI it is probably unnecessary, and it interacts badly with LCD filtering (not a concern
-here, `rgba` is `none`). Treat it as a knob to try and revert, not a default. Measure before
-and after on the same page rather than trusting an impression.
+It is a session-wide environment variable, so it hits every app, not just the browser, and
+FreeType reads it once at library init: an app that was already running does not change, and
+neither does one restarted from a shell that predates the rebuild. Log out and back in to
+judge it fairly.
+
+Two things about that property string were verified rather than assumed, by rendering
+`nHomeReading` through freetype-py at `FT_LOAD_TARGET_LIGHT` and summing bitmap coverage:
+
+- **It engages, and by about 9%.** Inter at 11 px went from 49534 to 54047 units of ink, and
+  at 16 px from 108630 to 118464. MesloLG moved by the same proportion. So it is a visible
+  change, not a no-op, and roughly the size of half a weight step.
+- **The `autofitter` half is the half that works here; the `cff` half is inert.** Both Inter
+  and MesloLG are TrueType with `fpgm`/`prep`/`cvt` present, so there was a real question
+  whether `hintslight` would route them through the native TrueType interpreter (no stem
+  darkening available) or the autofitter (where it is). Setting `autofitter:` alone
+  reproduced the full 9%; setting `cff:` alone changed nothing. The `cff:` half stays in the
+  string for OTF and Type 1 outlines, so a CFF-flavoured face arriving later is not silently
+  exempt from a setting the machine believes is on.
+
+The old warning that it interacts badly with LCD filtering was written when `rgba=none` was
+the only possibility. It is now conditional: it applies exactly when the subpixel toggle
+below is also on, which is the argument for never turning both on in the same rebuild.
+
+## 7. Subpixel antialiasing, shipped as a toggle that is off
+
+Not part of the original set, and it contradicts nothing above: the finding that grayscale is
+correct at this density stands, and this exists to let that finding be checked by eye instead
+of trusted.
+
+```
+my.desktop.fontRendering.subpixel.enable = true;   ->  fontconfig rgba = "rgb"
+```
+
+`lcdfilter` is deliberately not tied to it and stays at `default`. That option's own
+documentation names `none` as the choice above 200 DPI; this panel is about 163 DPI
+effective, below the line.
+
+Three reasons to expect this one to lose, all of which the A/B should confirm or overturn:
+
+- **GTK4 ignores subpixel antialiasing entirely.** So it does not make the desktop sharper,
+  it makes part of the desktop sharper and leaves the rest alone.
+- **It puts real colour into edges that are meant to be neutral,** and the niri sRGB CTM then
+  transforms that colour along with everything else. It must not be switched during a colour
+  measurement run, and a run taken with it on is not comparable to one taken with it off.
+- **Fringing follows the pixels off the panel.** Anything that resamples the framebuffer
+  carries the fringes: the Sunshine stream and screenshots both.
 
 ## Risks
 
@@ -201,8 +254,12 @@ and after on the same page rather than trusting an impression.
 - **Arial keeps Liberation Sans.** Metric compatibility is worth more than a nicer shape for
   a family that pages actively measure against. Same reasoning drives choosing Gelasio for
   Georgia in item 3 over simply pointing it at a serif that looks better.
-- **Rendering settings stay as they are.** `hintslight`, grayscale, `rgba=none` is correct at
-  this density and matches macOS. Item 6 is the only rendering-side item and it is optional.
+- **Rendering settings stay as they are, and are now reversible in one word.** `hintslight`,
+  grayscale, `rgba=none` is still the shipped state and still the recommendation: it is
+  correct at this density and it matches macOS. Items 6 and 7 are the two rendering-side
+  items, both are opt-in, and both default off. Turning them on together is the one thing to
+  avoid, because stem darkening and LCD filtering interact and the result says nothing about
+  either. One at a time, a day each.
 - **Metric-compatible free fonts over `corefonts`.** Avoids `allowUnfree` for a fidelity
   difference that does not affect layout.
 
@@ -216,4 +273,6 @@ and after on the same page rather than trusting an impression.
 4. Item 4, the serif and monospace generics. After 2 and 3, not before.
 5. Item 5, now the GTK preference alone (the Firefox half went with the browser).
    Independent of the rest; can land any time.
-6. Item 6 only if the result still reads too light, and only as a deliberate experiment.
+6. Items 6 and 7 are no longer queued work, they are toggles sitting off. Try item 6 first,
+   and only if the result still reads too light; item 7 second, and only alone. Nothing in
+   1 to 5 depends on either.

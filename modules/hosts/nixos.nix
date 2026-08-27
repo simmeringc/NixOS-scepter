@@ -277,6 +277,15 @@
         # and a guest panel should show the calibrated base until dialed by hand.
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
 
+        # Text rasterisation, both OFF, which is the same rendering this machine has always
+        # had: grayscale antialiasing with slight hinting, correct for 163 DPI effective and
+        # the same choice macOS makes. They are here to be A/B'd by eye one at a time, not
+        # because either is expected to win. Subpixel is the riskier one and must stay off
+        # during a colour measurement run: it colours glyph edges that the sRGB CTM above
+        # then transforms. See desktop/fonts.nix and subsystems/typography/.
+        my.desktop.fontRendering.subpixel.enable = false;
+        my.desktop.fontRendering.stemDarkening.enable = false;
+
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
         # plugin). See desktop/niri/noctalia-lane-rename/.
