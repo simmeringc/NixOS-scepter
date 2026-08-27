@@ -10,6 +10,10 @@
 > gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
 > The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
 >
+> **OPEN: colours are reported wrong in ordinary use while the white point matches to 0.0004.
+> The lead is §36 — the warm layer scales in encoded space, leaving up to 2.9x excess blue in
+> dark colours, and every ColorChecker run was taken with that layer OFF. Untested.**
+>
 > **Monitor as it actually sits: CUSTOM, SHARPNESS 80.** The OSD moves sharpness in steps of
 > 10, and 80 is where the user settled after finding 100 over-sharp. Every "this machine"
 > number below was measured at 100 (`measurements/2026-08-26/lg-dp3-sharp100/`); sharpness
@@ -3463,3 +3467,67 @@ remains is unchanged by this and still true:
    is still the right sharpness, only after that — thicker stems and edge enhancement are two
    ways to buy the same apparent weight, so tune one at a time.
 3. **Reading the ICC profile** macOS is using, to convert §35.2 from inference to fact.
+
+## 36. OPEN LEAD: the warm layer scales in the wrong space (2026-08-26)
+
+**Not a conclusion. The strongest unexplained thing on the table, with numbers, recorded
+before the session stops.** Two explanations were advanced today and both were wrong; this
+one is written down so it can be tested rather than believed.
+
+### §36.1 The report
+
+Colours look wrong against the MacBook in ordinary use — a dark green terminal background
+reading teal, a tan Obsidian panel reading off — *while the white points match to 0.0004*
+(§30: ours 0.4556, 0.4112 against the Mac's lived 0.4557, 0.4108).
+
+That combination rules out the white point, and it rules out the panel: §35 measured this
+same LG driven by the Mac and it renders **worse** than we do on gamut and white (2.76
+against 1.00) with the warm layer off.
+
+### §36.2 The mechanism
+
+`gamma-hold.c` builds its ramp as
+
+    table[c][i] = (i / (n-1)) * m[c]
+
+which is a multiply in **encoded** space. A white-point shift is a scale of **linear light**
+(von Kries). The two agree exactly at one point — the top of the ramp, i.e. white — and
+diverge everywhere below it, worst where the encoding curve is steepest, which is the darks.
+
+Measured against a linear-light scale reaching the identical white:
+
+| colour | R | G | **B** |
+|---|---|---|---|
+| terminal green `(11,25,13)` | 1.02× | 1.38× | **2.91×** |
+| Obsidian tan `(210,180,140)` | 1.00× | 1.02× | **1.13×** |
+| mid grey `(128,128,128)` | 1.00× | 1.05× | **1.16×** |
+
+**Always excess blue, and it grows as the colour darkens.** A dark green carrying 2.9× its
+share of blue is a teal. This is the first mechanism proposed today whose sign, magnitude and
+tone-dependence all match the report.
+
+**It also explains why every measurement missed it.** Every ColorChecker run was taken with
+the warm layer OFF. The layer has only ever been verified at its white point, which is the
+one place the error vanishes.
+
+### §36.3 What would settle it, and what would fix it
+
+- **Test:** measure a ColorChecker set with the warm layer ON. If dark patches come back blue
+  by roughly these ratios, confirmed. This has never been run.
+- **Unknown:** what f.lux and True Tone actually do. The linear-light scale is the textbook
+  adaptation and the natural reference, but it was not verified against Apple's behaviour, and
+  a correct comparison needs the Mac measured in its lived state *per patch*, not just at
+  white.
+- **Fix, if confirmed:** decode, scale in linear light, re-encode inside `set_ramps`. The
+  white point does not move — it is the one point already correct — so the Mac parity
+  established in §30 survives the change.
+
+### §36.4 The process failure worth keeping
+
+Two mechanisms were asserted today before the state was read: a blue black floor, then
+chromatic adaptation to a warm white. Both describe real effects. Neither was checked against
+what was actually applied, and one command (`device-manager warmth`, plus the journal line
+naming the output) would have shown the warm layer live on DP-3 at the start.
+
+**The rule §34.3 already stated, in a new form: before explaining a discrepancy, read the
+state of every stage that could produce it.** Not the intended state — the applied one.
