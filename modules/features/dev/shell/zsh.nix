@@ -113,6 +113,9 @@
             # (history rewrites, nixos-rebuild switch), which is the work this alias exists
             # for. Reach for `claude` by default and this when a session needs the whole rope.
             clauded = "claude --dangerously-skip-permissions";
+            # Pick a past session back up from the resume picker. Short because
+            # reattaching is the most common way a session starts.
+            cr = "claude --resume";
           };
 
           # initContent ordering matters for Powerlevel10k:
