@@ -203,14 +203,33 @@
           ];
 
           fontconfig = {
-            # Only sans-serif is overridden. It is the one an unstyled page and every
-            # UI-font stack ends up on. serif and monospace keep the NixOS defaults so this
-            # does not quietly restyle documents or terminals. Noto Sans and DejaVu Sans stay
-            # behind Inter for codepoints it does not cover.
+            # sans-serif is where an unstyled page and every UI-font stack ends up. Noto Sans
+            # and DejaVu Sans stay behind Inter for codepoints it does not cover.
             defaultFonts.sansSerif = [
               "Inter"
               "Noto Sans"
               "DejaVu Sans"
+            ];
+
+            # NOT the terminal: Ghostty names JetBrainsMono itself and never reads the
+            # generic. What this moves is the 24 places across nixos-manager,
+            # security-manager, device-manager and disk-manager that say
+            # `font.family: "monospace"`, plus unstyled code on web pages. Qt Quick resolving
+            # the generic through fontconfig was measured rather than assumed (FontMetrics at
+            # pixelSize 32: "monospace" matched Hack exactly, 192.656 wide by 37.250 tall).
+            #
+            # The cost is vertical. JetBrainsMono is the same width to within half a percent
+            # but 13% taller line for line (42.219 against Hack's 37.250), so every monospace
+            # pane in those four apps gets taller lines. Columns do not reflow; rows do.
+            #
+            # serif is deliberately left on the NixOS default. Nothing in this desktop asks
+            # for it -- no QML names it -- so it only shows on unstyled web pages, and Noto
+            # Serif is the better general screen serif. Gelasio is installed for Georgia
+            # specifically, which is a substitution job, not a default.
+            defaultFonts.monospace = [
+              "JetBrainsMono Nerd Font"
+              "Noto Sans Mono"
+              "DejaVu Sans Mono"
             ];
 
             # mkIf rather than a conditional value, so with the toggle off this option keeps
