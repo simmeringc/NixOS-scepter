@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sharpness probe</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:#000;
+               overflow:hidden; cursor:none; }
+  canvas { display:block; width:100vw; height:100vh; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+
+// Patterns drawn at DEVICE pixel resolution. This matters: the output runs at scale 1.5,
+// so a CSS pixel is 1.5 device pixels and a "1px" CSS pattern would be resampled by the
+// browser before the monitor ever sees it — measuring the browser's filter rather than the
+// panel's. The canvas backing store is sized by devicePixelRatio and drawn one device pixel
+// at a time, so what leaves the GPU is exactly the pattern named.
+//
+// Why these patterns. A flat field has no edges, so no spatial processing can alter it —
+// those are the controls. A 1px checkerboard is entirely edges at full contrast, and it
+// detects BLUR: if adjacent pixels are averaged the panel emits mid-grey, whose linear
+// luminance is about 0.216 of white, against 0.5 for an unfiltered black/white mix. That is
+// a 2x difference, far outside any noise here.
+//
+// Overshoot needs a different probe. A 0/255 pattern cannot show it because the values are
+// already at the rails and the overshoot clips. Stripes at 64/191 have headroom in both
+// directions, and because the panel's response is a curve, symmetric overshoot in code space
+// raises the linear mean — so sharpening reads BRIGHTER on those.
+
+const PATTERNS = [
+  { name: "flat white 255",        kind: "flat",   a: 255 },
+  { name: "flat black 0",          kind: "flat",   a: 0 },
+  { name: "flat grey 128",         kind: "flat",   a: 128 },
+  { name: "checker 1px 0/255",     kind: "check",  a: 0,  b: 255, s: 1 },
+  { name: "stripes 1px 0/255",     kind: "stripe", a: 0,  b: 255, s: 1 },
+  { name: "stripes 2px 0/255",     kind: "stripe", a: 0,  b: 255, s: 2 },
+  { name: "stripes 4px 0/255",     kind: "stripe", a: 0,  b: 255, s: 4 },
+  { name: "flat grey 64",          kind: "flat",   a: 64 },
+  { name: "flat grey 191",         kind: "flat",   a: 191 },
+  { name: "stripes 1px 64/191",    kind: "stripe", a: 64, b: 191, s: 1 },
+  { name: "stripes 4px 64/191",    kind: "stripe", a: 64, b: 191, s: 4 },
+];
+
+const c = document.getElementById("c");
+const ctx = c.getContext("2d", { willReadFrequently: false });
+
+function draw(p) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(window.innerWidth * dpr);
+  const h = Math.round(window.innerHeight * dpr);
+  c.width = w; c.height = h;
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let v;
+      if (p.kind === "flat") v = p.a;
+      else if (p.kind === "check") v = ((Math.floor(x / p.s) + Math.floor(y / p.s)) & 1) ? p.b : p.a;
+      else v = (Math.floor(x / p.s) & 1) ? p.b : p.a;
+      const i = (y * w + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+let shown = -1;
+async function poll() {
+  try {
+    const s = await (await fetch("state.json", { cache: "no-store" })).json();
+    if (s.index !== shown && s.index >= 0 && s.index < PATTERNS.length) {
+      shown = s.index;
+      draw(PATTERNS[shown]);
+    }
+  } catch (e) { /* driver not up yet */ }
+}
+setInterval(poll, 100);
+poll();
+window.addEventListener("resize", () => { if (shown >= 0) draw(PATTERNS[shown]); });
+</script>
+</body>
+</html>
