@@ -17,8 +17,12 @@
 #
 #   stem-darkening-ab.sh                 darkening off vs on, 50/50, held open
 #   stem-darkening-ab.sh measure         the same pair, captured and diffed, then closed
-#   stem-darkening-ab.sh curve           darkening ON in both, FreeType's curve vs lucidglyph's
-#   stem-darkening-ab.sh curve-measure   the same, captured and diffed
+#   stem-darkening-ab.sh curve [A] [B]           darkening ON in both, two curves compared
+#   stem-darkening-ab.sh curve-measure [A] [B]   the same, captured and diffed
+#
+# A and B are `default`, `middle`, `lucidglyph`, or eight raw numbers; they default to
+# default and lucidglyph. `curve default middle` is the useful one once lucidglyph reads too
+# heavy.
 #   stem-darkening-ab.sh close           close any A/B windows left behind
 #
 # Neither window changes the session. Whatever the host has set stays set, and closing
@@ -42,8 +46,28 @@ DARK_ON="autofitter:no-stem-darkening=0 cff:no-stem-darkening=0 type1:no-stem-da
 # decreasing". Theirs goes 0 -> 500, which rises. Whether FreeType clamps it, rejects the
 # whole string, or honours it anyway is not answerable from the documentation, which is why
 # `curve` measures it instead of trusting it. A rejected property is silent.
+# At the size Ghostty actually draws (11pt at scale 1.5, about 16.5px) JetBrainsMono's stems
+# land around x=1200-1600, so the only part of these curves that matters day to day is the
+# height of the plateau there: 275 default, 500 lucidglyph. That is nearly double, which is
+# why lucidglyph reads bold rather than merely darker.
+#
+# middle sits at 375 and keeps the default's hairline darkening instead of zeroing it, so
+# small text does not thin out the way it does under lucidglyph's curve without lucidglyph's
+# companion embolden rule. Its y values also decrease monotonically, which is what FreeType
+# documents and lucidglyph's curve breaks.
 CURVE_DEFAULT="500,400,1000,275,1667,275,2333,0"
+CURVE_MIDDLE="500,400,1000,375,2000,375,3000,0"
 CURVE_LUCIDGLYPH="500,0,1000,500,2500,500,4000,0"
+
+resolve_curve() {
+  case "$1" in
+    default)    printf '%s' "$CURVE_DEFAULT" ;;
+    middle)     printf '%s' "$CURVE_MIDDLE" ;;
+    lucidglyph) printf '%s' "$CURVE_LUCIDGLYPH" ;;
+    *,*)        printf '%s' "$1" ;;
+    *)          die "unknown curve '$1'; use default, middle, lucidglyph, or eight numbers" ;;
+  esac
+}
 
 LEFT_PROPS="$DARK_OFF"
 RIGHT_PROPS="$DARK_ON"
@@ -264,10 +288,15 @@ PY
 # question it answers is narrow: does swapping FreeType's default control points for
 # lucidglyph's change anything at all, and if so, in which direction.
 use_curve_pair() {
-  LEFT_PROPS="$DARK_ON autofitter:darkening-parameters=$CURVE_DEFAULT"
-  RIGHT_PROPS="$DARK_ON autofitter:darkening-parameters=$CURVE_LUCIDGLYPH"
-  LEFT_LABEL="CURVE: FREETYPE DEFAULT"
-  RIGHT_LABEL="CURVE: LUCIDGLYPH"
+  local l="${1:-default}" r="${2:-lucidglyph}"
+  local lv rv
+  lv="$(resolve_curve "$l")" || exit 1
+  rv="$(resolve_curve "$r")" || exit 1
+  LEFT_PROPS="$DARK_ON autofitter:darkening-parameters=$lv"
+  RIGHT_PROPS="$DARK_ON autofitter:darkening-parameters=$rv"
+  LEFT_LABEL="CURVE: $(printf '%s' "$l" | tr '[:lower:]' '[:upper:]')"
+  RIGHT_LABEL="CURVE: $(printf '%s' "$r" | tr '[:lower:]' '[:upper:]')"
+  CURVE_L="$lv"; CURVE_R="$rv"
 }
 
 case "${1-open}" in
@@ -278,13 +307,14 @@ case "${1-open}" in
     ;;
   measure) measure ;;
   curve)
-    use_curve_pair
+    use_curve_pair "${2-}" "${3-}"
     open_pair >/dev/null
     printf 'Two windows are open, stem darkening ON in both.\n'
-    printf '  left  %s\n  right %s\n' "$CURVE_DEFAULT" "$CURVE_LUCIDGLYPH"
+    printf '  left  %-24s %s\n' "$LEFT_LABEL" "$CURVE_L"
+    printf '  right %-24s %s\n' "$RIGHT_LABEL" "$CURVE_R"
     ;;
   curve-measure)
-    use_curve_pair
+    use_curve_pair "${2-}" "${3-}"
     measure
     ;;
   close)   close_all ;;
