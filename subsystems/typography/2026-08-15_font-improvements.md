@@ -244,11 +244,11 @@ face. Nothing else does. The same sweep confirmed no collateral movement: `Arial
 `Segoe UI`, `sans-serif`, `serif`, `monospace` and twenty others resolve exactly as before.
 
 **Item 4 is settled**: `monospace` points at JetBrainsMono Nerd Font, `serif` stays on the
-NixOS default. It sat open for two weeks as "needs a decision, not work", and the reason it
-sat is worth keeping: it was the one item the Typography page cannot see. That page grades
-declared aliases and seven hardcoded observed families, and a bare generic is none of those,
-so nothing would ever have gone amber to prompt the decision. Item 4's own text also had the
-before-state wrong the whole time — see the correction at the section itself.
+NixOS default. It sat open for two weeks as "needs a decision, not work", which is exactly
+what it was — the Typography page graded both generics GREEN the whole time and was right to,
+because they resolved as declared. No instrument can flag a declaration nobody has decided
+about. Item 4's own text did have the before-state wrong throughout: see the correction at
+the section itself.
 
 **Item 5 is settled**: `gtk.font` is declared as `Inter 10` in `desktop/gtk.nix`. It names
 what GTK was already landing on through `Sans 10` and the sans-serif default, so nothing
@@ -389,12 +389,16 @@ the layout right, which is the part that actually matters.
 _**SETTLED 2026-08-27.** `monospace` now points at JetBrainsMono Nerd Font; `serif` is left
 on the NixOS default deliberately._
 
-_**Two corrections to what this section said.** It claimed the generics were "still DejaVu".
-They were not: `52-nixos-default-fonts.conf` declares **Noto Serif** and **Hack**, so the
-before-state below was wrong for two weeks. And it claimed both generics "read GREEN on the
-Typography page", which they never did — that page grades the declared aliases plus seven
-hardcoded observed families, and no bare generic is among them. The one item waiting on a
-decision was the one item the instrument could not see._
+_**One correction to what this section said**, and one correction to the correction. It
+claimed the generics were "still DejaVu". They were not: `52-nixos-default-fonts.conf`
+declares **Noto Serif** and **Hack**, so the before-state below was wrong for two weeks._
+
+_An earlier version of this amendment also claimed the Typography page could not see the
+generics. **That was wrong and is withdrawn.** The collector parses both
+`/etc/fonts/local.conf` and `/etc/fonts/conf.d/52-nixos-default-fonts.conf`, and grades
+`sans-serif`, `serif`, `monospace` and `emoji` alongside the fifteen named families —
+nineteen rows, the last four of which are the generics. The original text was right. The
+mistake came from reading the first fifteen rows and concluding the list ended there._
 
 _**What the change actually moves was measured, not assumed.** Not the terminal: Ghostty
 names its family. It moves the 24 sites across nixos-manager, security-manager,

@@ -51,6 +51,15 @@ substitution count, and a "log out and back in" row that appears only on drift.
   resolution is still worth seeing. Deliberately ungraded (see the decision below).
 - **About** — why there are no switches here.
 
+_Amended 2026-08-27: `stemDarkening.curve` was added to `fonts.nix` and this page needed no
+change to cover it. The drift check compares the whole declared `FREETYPE_PROPERTIES` string
+against the session's, so a curve added to that string is compared for free — and it earned
+its keep the same day, reporting drift for a session that started before the curve existed
+while every other check stayed green. Also settled elsewhere and worth knowing when reading
+the rendering card: the stem-darkening toggle on its own measures as no change at all, the
+curve carries the whole effect, and the only surface that honours either is Ghostty (Chromium,
+Qt Quick and GTK were each measured and none does)._
+
 ## Decisions
 
 - **D1. Read-only, and no disabled controls.** Both rasterisation toggles are NixOS options

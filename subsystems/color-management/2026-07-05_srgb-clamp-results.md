@@ -3472,11 +3472,11 @@ remains is unchanged by this and still true:
    half that gap is this panel's 1.11× ceiling (§29.2). Nothing here touches it.
 2. **Text rendering** — a typography question, not a colour one, and the lever is stem
    darkening rather than monitor sharpness (§34, and the section in
-   `2026-08-26_matching-the-mac.md`). **Open and waiting on a restart:** stem darkening is
-   built but inert until a rebuild plus a full logout/login, because FreeType reads
-   `FREETYPE_PROPERTIES` from the PAM environment at session start. Judge it, and whether 80
-   is still the right sharpness, only after that — thicker stems and edge enhancement are two
-   ways to buy the same apparent weight, so tune one at a time.
+   `2026-08-26_matching-the-mac.md`). **Closed 2026-08-27:** stem darkening is on with an
+   explicit curve and has been judged. The toggle alone measured as no change at all; the
+   curve is worth +11.3% ink. It reaches Ghostty and nothing else — Chromium, Qt Quick and GTK
+   were each measured and none honours it — so it was never going to answer a desktop-wide
+   text complaint. Sharpness is no longer blocked on it and can be retuned at will.
 3. **Reading the ICC profile** macOS is using, to convert §35.2 from inference to fact.
 
 ## 36. OPEN LEAD: the warm layer scales in the wrong space (2026-08-26)

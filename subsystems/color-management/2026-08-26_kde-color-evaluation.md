@@ -68,6 +68,16 @@ FREETYPE_PROPERTIES`, which PAM puts in the environment at session start. **gree
 this applies to a KDE session exactly as it does to niri — it is not a niri feature and not a
 KDE feature.** It is currently `false`.
 
+_**Settled 2026-08-27, and this section is now history.** Stem darkening is on with an
+explicit curve, and it was decided without needing a KDE login at all — FreeType reads its
+properties per process, so two terminals launched at once with opposing settings answer the
+question inside one session. Two things below were also wrong: the toggle on its own measures
+as doing nothing (the curve carries the whole effect), and stem darkening is session-agnostic
+in a stronger sense than "PAM applies it to both" — it reaches Ghostty and nothing else, so
+neither compositor's own text ever changes._
+
+The original text and its cautions:
+
 It has never been seen on, because it needs a rebuild **and** a full login, and the login has
 not happened. **The KDE session is that login.** So this evaluation gets it for free, and the
 two questions must not be confounded:
@@ -76,6 +86,7 @@ two questions must not be confounded:
   niri-without-it.
 - Do not retune monitor sharpness (currently 80) until stem darkening has been seen. Thicker
   stems and edge enhancement buy the same apparent weight two different ways (§34).
+  **Discharged: it has been seen, so sharpness is free to retune.**
 
 ## This plan does not start from scratch — follow `2026-08-20_compositor-color-landscape.md` §5
 

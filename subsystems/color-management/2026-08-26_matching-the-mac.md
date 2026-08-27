@@ -8,9 +8,10 @@
 > doc §35 and `measurements/2026-08-26/lg-dp3-from-mac/NOTES.md`. Monitor is in Custom at
 > **sharpness 80** (the OSD steps in tens; 100 measured marginally better but reads
 > over-sharp, and the gap is under the drift floor). Brightness and warmth are matched and
-> in the config. **One thing is open: stem darkening is built but inert until a rebuild and
-> a full logout/login** — that is the remaining text-legibility lever, and sharpness should
-> not be retuned until it has been seen.
+> in the config. **Settled 2026-08-27: stem darkening is on, seen, and kept**, with an
+> explicit curve — the toggle alone measured as doing nothing, and the curve is worth +11.3%
+> ink. Sharpness is therefore no longer blocked and can be retuned whenever wanted. See
+> `subsystems/typography/2026-08-15_font-improvements.md`.
 > The Custom Game detour is closed — see results doc §34. The monitor is back in **Custom**
 > with **sharpness raised to 100**, which is what "the text is easier to read" was actually
 > about; it costs no measurable colour accuracy and, unlike the mode, does not collapse the
@@ -389,6 +390,11 @@ than sharpen it**. It also conflicts directly with this subsystem — the colour
 edges meant to be neutral is then transformed by the sRGB CTM, so **it must never be toggled
 during a measurement run**, and the fringes survive into screenshots and the Sunshine stream.
 
+_Settled 2026-08-27; kept for the mechanism, which is still accurate. One claim below is
+NOT: "do not judge it from the terminal" is exactly backwards. Ghostty is the ONLY surface
+that honours stem darkening — Chromium, Qt Quick and GTK were each measured and none of them
+does — so the terminal is not a flattering special case, it is the entire audience._
+
 **Enabling stem darkening needs a RELOGIN, not just a switch.** It is set through
 `environment.sessionVariables` → `FREETYPE_PROPERTIES`, which lands in `/etc/pam/environment`;
 PAM reads that once at login, and FreeType reads the property at library init. A
@@ -401,9 +407,11 @@ is the heaviest-gaining face) *and* composites in linear space with gamma correc
 flatters it; Qt, GTK and Chromium do not. It is the surface least like the rest of the
 desktop. Prior measurements are in `subsystems/typography/2026-08-15_font-improvements.md`.
 
-**Recommended order:** enable stem darkening, relogin, live with it a day, and only then
-decide how much monitor sharpness is still wanted — quite possibly none, which returns the
-panel to its one physically exact setting.
+**Recommended order: done, and the "live with it a day" half was replaced.** Two processes
+with opposing settings can be compared at one instant, which is both faster and more reliable
+than a memory of yesterday: `subsystems/typography/tools/stem-darkening-ab.sh`. Stem darkening
+is settled, so deciding how much monitor sharpness is still wanted is now unblocked — quite
+possibly none, which returns the panel to its one physically exact setting.
 
 ## What is left
 
