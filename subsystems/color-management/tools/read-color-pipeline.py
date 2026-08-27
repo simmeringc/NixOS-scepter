@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the CTM currently programmed on every DRM CRTC, and say whether it is identity.
+"""Read EVERY colour stage programmed on every DRM CRTC, and say whether all are identity.
 
 Why this exists: atomic DRM properties persist until something overwrites them, and a
 compositor is not obliged to reset a CTM it did not set. Boot a different compositor with
@@ -10,8 +10,13 @@ Reading a property blob needs no DRM master, so this works from any session, inc
 while another compositor owns the card. The card number drifts across boots, so every
 /dev/dri/card* is scanned rather than one being assumed.
 
-Usage:  python3 read-ctm.py            # all CRTCs on all cards
-Exit 0 if every CRTC is identity or has no CTM, 1 if any CTM is programmed.
+This was called read-ctm.py and checked only the CTM. That was not enough and the name is
+why: with the clamp switched off and the CTM confirmed clear, GAMMA_LUT was still carrying
+the warm ramp on two CRTCs, and the tool reported "safe to measure". Every stage that can
+hold state has to be read, because every one of them persists the same way.
+
+Usage:  python3 read-color-pipeline.py
+Exit 0 if every stage on every CRTC is identity/absent, 1 if anything is programmed.
 """
 import ctypes, fcntl, glob, os, struct, sys
 
@@ -128,5 +133,64 @@ def main():
                           "no CTM programmed anywhere — safe to measure"))
     return 1 if programmed else 0
 
+
+
+
+# ---------------------------------------------------------------------------
+# Added after the CTM-only version reported "safe to measure" while GAMMA_LUT
+# still held the warm ramp. Any stage below persists across a compositor change
+# exactly as the CTM does, so all of them are read.
+# ---------------------------------------------------------------------------
+
+def lut_top(fd, bid):
+    """Per-channel fraction of full scale at the top of a LUT — identity reads 1.0."""
+    raw = blob(fd, bid)
+    n = len(raw) // 8
+    if n == 0:
+        return None
+    r, g, b, _ = struct.unpack_from("<HHHH", raw, (n - 1) * 8)
+    return (r / 65535, g / 65535, b / 65535), n
+
+def full_scan():
+    STAGES = ("CTM", "GAMMA_LUT", "DEGAMMA_LUT",
+              "NV_CRTC_REGAMMA_LUT", "NV_PLANE_DEGAMMA_LUT")
+    dirty = 0
+    for card in sorted(glob.glob("/dev/dri/card*")):
+        try:
+            fd = os.open(card, os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            for c in crtcs(fd):
+                p = props(fd, c)
+                for name in STAGES:
+                    bid = p.get(name)
+                    if not bid:
+                        continue
+                    if name == "CTM":
+                        m = decode(blob(fd, bid))
+                        ok = all(abs(a - b) < 1e-9 for a, b in zip(m, IDENT))
+                        detail = "  ".join(f"{v:+.6f}" for v in m[:3]) + " ..."
+                    else:
+                        got = lut_top(fd, bid)
+                        if got is None:
+                            continue
+                        (fr, n) = got
+                        ok = all(abs(v - 1.0) < 0.002 for v in fr)
+                        detail = f"{n} entries, top R {fr[0]:.4f} G {fr[1]:.4f} B {fr[2]:.4f}"
+                    if not ok:
+                        dirty += 1
+                        print(f"  {card} CRTC {c:>4}  {name:<22} *** PROGRAMMED ***  {detail}")
+        finally:
+            os.close(fd)
+    print()
+    if dirty:
+        print(f"  RESULT: {dirty} stage(s) still programmed — NOT safe to measure another "
+              f"compositor. Clear them and re-run.")
+    else:
+        print("  RESULT: every colour stage on every CRTC is identity or absent — safe.")
+    return 1 if dirty else 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(full_scan())

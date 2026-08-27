@@ -91,7 +91,7 @@ correction.
 CRTCs of card1**, decoding to the shipped clamp constants exactly. Logging into Plasma without
 clearing it first would have produced exactly this contamination.
 
-`tools/read-ctm.py` was written for this and is the check to run. It reads the CTM blob off
+`tools/read-color-pipeline.py` was written for this and is the check to run. It reads the CTM blob off
 every CRTC of every card (`DRM_IOCTL_MODE_GETPROPBLOB` needs no DRM master, and the card number
 drifts across boots so nothing is assumed), decodes S31.32 sign-magnitude, and exits non-zero
 if any CTM is programmed. It is verified in the only way that counts: it reads back the shipped
@@ -100,10 +100,33 @@ matrix bit for bit.
 **The procedure, and writing the file is not enough:**
 
     echo off > ~/.config/niri/srgb-clamp-mode
-    niri msg output DP-3 off && niri msg output DP-3 on   # the re-arm: rebuilds the
-                                                          # surface, re-reads the mode
-                                                          # file, forces a full modeset
-    python3 tools/read-ctm.py                             # must report identity
+    rm -f ~/.config/niri/srgb-clamp-response
+    device-manager warmth-set 1.0 1.0 1.0                 # EVERY output, not just DP-3
+    for o in DP-1 DP-2 DP-3; do                           # the re-arm: rebuilds each
+      niri msg output $o off; sleep 1                     # surface, re-reads the mode
+      niri msg output $o on;  sleep 2                     # file, forces a full modeset
+    done
+    python3 tools/read-color-pipeline.py                  # must report "safe"
+
+**THE CTM IS NOT THE ONLY STAGE, and a first pass got this wrong.** With the clamp off and
+the CTM confirmed clear on all eight CRTCs, `GAMMA_LUT` was **still carrying the warm ramp**
+on two of them, and a CTM-only check reported "safe to measure". The tool was called
+`read-ctm.py` and that name is exactly why the other stages went unread. It now reads CTM,
+`GAMMA_LUT`, `DEGAMMA_LUT` and the NVIDIA vendor LUTs, and is named for what it does.
+
+**The warm ramp needs clearing on every output, not just the one being measured.** A
+per-output override (`warmth-set --output DP-3`) leaves the other outputs warm, and those
+ramps persist into the next session exactly as the CTM does.
+
+### Putting niri back afterwards
+
+Nothing above is restored by logging back in — the mode file and the warmth state file are
+both persistent, so a return to niri lands on an uncorrected, unwarmed desktop:
+
+    echo clamp > ~/.config/niri/srgb-clamp-mode
+    device-manager warmth-reset                           # back to the declared multipliers
+    for o in DP-1 DP-2 DP-3; do niri msg output $o off; sleep 1; niri msg output $o on; sleep 2; done
+    python3 tools/read-color-pipeline.py                  # expect the clamp matrix + warm ramp
 
 The off/on is the documented revival trick (results doc §17.1). **A VT switch does NOT re-arm**
 — it reprograms properties but skips the full modeset — so logging out is not sufficient
@@ -196,7 +219,7 @@ Recorded now so the decision is made with the number in view, not after.
 The session came up. Three things were true at once, and the combination is what matters:
 
 1. **The clamp CTM was STILL PROGRAMMED** on three CRTCs, reading back the shipped constants
-   exactly. `tools/read-ctm.py` caught it. KWin does its colour management in shaders and never
+   exactly. `tools/read-color-pipeline.py` caught it. KWin does its colour management in shaders and never
    touches the CTM property, so our correction sat underneath everything KDE drew. **The trap
    from §5 fired on the very first login**, which is the strongest possible argument for
    running the reader before every KDE measurement.
