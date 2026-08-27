@@ -462,7 +462,11 @@ binds {
     // Close window on Q, macOS Cmd+Q adjacent (not on W), which lines the
     // quit chords up on one key: Mod+Q the window, Mod+Alt+Q the workspace, Hyper+Q the
     // lane. Mod+W is free.
-    Mod+Q       { close-window; }
+    //
+    // repeat=false: held down, key repeat would fire close-window once per repeat and
+    // walk through the column closing every window under the cursor. One press, one
+    // close. Mod+Alt+Q and Hyper+Q carry the same flag.
+    Mod+Q       repeat=false { close-window; }
     // Reopen the last closed window, on Mod+Shift+T. The chord reaches niri only
     // because mac-keys.nix deliberately does not rewrite it (header item 5): browser
     // tab/window undo is the native Ctrl+Shift+T/N pressed directly, so Super+Shift+T
