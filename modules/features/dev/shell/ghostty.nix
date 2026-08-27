@@ -102,11 +102,20 @@
             # shell-background/ (green and amber); swap the filename below to switch. The amber
             # bakes (amber-terminal-90.png, -100, -110, increasing brightness) are kept for
             # when we want them. The relative path copies the chosen one into the store.
-            # `cover` scales it to fill the window; background-opacity makes the whole terminal
-            # lightly translucent over the desktop (window blur is unavailable on GNOME
-            # Wayland, so the desktop shows through unblurred). 1.0 is fully opaque.
+            # `stretch` fills the window with the WHOLE image, not preserving aspect. `cover`
+            # was the previous setting and crops: the image is 600x423, squarer than any
+            # terminal here, so filling the width overflows the height and the excess is cut.
+            # Fullscreen on the LG that showed 80% of the image; in a half-width tile, 63%.
+            # `contain` would show all of it but leave 20-37% of the window as flat #212121.
+            # Stretch is safe HERE specifically because this image is a soft gradient with no
+            # straight lines or text to skew - it would be the wrong choice for artwork.
+            # background-image-position is inert under stretch; kept for a switch back.
+            #
+            # background-opacity makes the whole terminal lightly translucent over the desktop
+            # (window blur is unavailable on GNOME Wayland, so the desktop shows through
+            # unblurred). 1.0 is fully opaque.
             background-image = "${./shell-background/green-terminal.png}";
-            background-image-fit = "cover";
+            background-image-fit = "stretch";
             background-image-position = "center";
             background-opacity = 1;
 
