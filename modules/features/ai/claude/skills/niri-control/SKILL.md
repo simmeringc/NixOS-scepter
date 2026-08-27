@@ -106,6 +106,36 @@ For an app that should *always* open on a fixed lane, that is persistent config,
 IPC: a named lane plus a `window-rule` with `open-on-workspace` in
 `desktop/niri/config.kdl` (a repo change, see Safety).
 
+## Recipe: place a window on another WORKSPACE, quietly
+
+The recipe above is lane-level. Workspace-level placement goes through `wslayout`, and
+the reason to prefer it is that it does not move the user, who works in parallel across
+several sessions and is interrupted by a view that jumps.
+
+```bash
+wslayout window send <window-id> <workspace>   # quiet: moves the window, not the view
+wslayout window newlane <window-id>            # fresh lane on the FOCUSED display
+```
+
+Both use `move-window-to-workspace --focus false` underneath and neither switches
+workspace. One caveat on `newlane`: it pins the target display first, so if the keyboard
+is on another monitor it moves there. Same display, no movement at all.
+
+**A workspace with no lanes yet takes the window on its parked anchor** (`desk:N`, which
+lives on the off-screen parking output). That is by design — the anchor seed converts to
+a real lane when the workspace is switched into — but the window is invisible and
+mis-sized until then, and `wslayout show` will not list it. To have something visible
+immediately, seed the workspace at creation instead:
+
+```bash
+wslayout desktop new --for-window <window-id>   # creates in the background, already seeded
+```
+
+**Never switch the user's view unasked.** `noctalia-shell ipc call plugin:sc-niri-desktops
+switchTo <n>` and `niri msg action focus-workspace` both yank them out of what they are
+doing. Place the window, then say where it is and let them go there. Switch only when
+they ask to be shown something.
+
 ## Recipe: N tools tiled on a fresh lane
 
 ```bash
@@ -142,9 +172,10 @@ Generalize to an N-column grid by consuming `(rows - 1)` times per column.
 - **Order of operations, not sleeps:** some harnesses block foreground `sleep`. Spawn windows
   first, then in a *later* step (once they exist) do the focus/consume/size work. Do not race
   window creation.
-- **Focusing a lane moves the user's view** to it. Wanted for "show me"; avoid it for
-  background spawns you don't want them yanked to (the spawn-onto-a-specific-lane
-  recipe places windows without touching the user's view).
+- **Focusing a lane moves the user's view**, and so does switching workspace. Do neither
+  unless they asked to be shown something: they run parallel sessions and a view that jumps
+  interrupts whichever one they are typing in. Both placement recipes above leave the view
+  alone -- use them and report where the window went.
 - **List order is not spatial:** the array from `niri msg -j windows` is not left-to-right.
   Navigate spatially with `focus-column-first`/`focus-column-right`, don't trust index order.
 - **Privileged tools:** `bandwhich` needs root (CAP_NET_RAW). Spawn
