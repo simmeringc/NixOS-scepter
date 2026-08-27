@@ -10,9 +10,12 @@
 > gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
 > The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
 >
-> **OPEN: colours are reported wrong in ordinary use while the white point matches to 0.0004.
-> The lead is §36 — the warm layer scales in encoded space, leaving up to 2.9x excess blue in
-> dark colours, and every ColorChecker run was taken with that layer OFF. Untested.**
+> **OPEN AND UNEXPLAINED: colours are reported wrong in ordinary use while the white point
+> matches to 0.0004.** §36 found a real defect — the warm layer scales in encoded space — but
+> measured it at **1.21x excess blue in the darks, Δu'v' 0.0036, right at the visibility
+> threshold**. Too small to be the answer. Three mechanisms have now been proposed and
+> measured away; the report still has no explanation, and **no ColorChecker set has ever been
+> run with the warm layer ON**, which remains the one obvious gap in the data.
 >
 > **Monitor as it actually sits: CUSTOM, SHARPNESS 80.** The OSD moves sharpness in steps of
 > 10, and 80 is where the user settled after finding 100 over-sharp. Every "this machine"
@@ -3494,17 +3497,27 @@ which is a multiply in **encoded** space. A white-point shift is a scale of **li
 (von Kries). The two agree exactly at one point — the top of the ramp, i.e. white — and
 diverge everywhere below it, worst where the encoding curve is steepest, which is the darks.
 
-Measured against a linear-light scale reaching the identical white:
+**Corrected the same evening, before anything was built on it.** The first numbers written
+here — 2.91× excess blue in a dark green — were computed with the **sRGB** curve. The ramp
+does not sit on the sRGB curve; it sits on the **panel's measured curve**, which is far closer
+to a pure power law, and a pure power law makes an encoded multiply an exact linear scale.
+Redone against the panel's own knots, blue light surviving the ×0.4046 multiply:
 
-| colour | R | G | **B** |
+| code | surviving now | should be | ratio |
 |---|---|---|---|
-| terminal green `(11,25,13)` | 1.02× | 1.38× | **2.91×** |
-| Obsidian tan `(210,180,140)` | 1.00× | 1.02× | **1.13×** |
-| mid grey `(128,128,128)` | 1.00× | 1.05× | **1.16×** |
+| 255 (white) | 0.134 | 0.134 | 1.00× |
+| 128 | 0.128 | 0.134 | 0.96× |
+| 64 | 0.155 | 0.134 | 1.16× |
+| 32 and below | 0.161 | 0.134 | **1.21×** |
 
-**Always excess blue, and it grows as the colour darkens.** A dark green carrying 2.9× its
-share of blue is a teal. This is the first mechanism proposed today whose sign, magnitude and
-tone-dependence all match the report.
+**The mechanism is real and the magnitude is small.** Excess blue in the darks, but 1.21×,
+not 2.9×, and slightly *deficient* around mid grey rather than uniformly excessive. On the
+dark green in question the correction moves the colour by **Δu'v' 0.0036** — at the
+just-noticeable threshold (0.002–0.004), against the 0.019 that separated us from the Mac in
+§35.
+
+**So this does not explain the report.** It is a genuine defect worth fixing and it is not
+what turns a velvety green into a teal. The reported problem remains unexplained.
 
 **It also explains why every measurement missed it.** Every ColorChecker run was taken with
 the warm layer OFF. The layer has only ever been verified at its white point, which is the
@@ -3518,8 +3531,14 @@ one, and forcing white to land hid it everywhere else.
 
 ### §36.3 What would settle it, and what would fix it
 
-- **Test:** measure a ColorChecker set with the warm layer ON. If dark patches come back blue
-  by roughly these ratios, confirmed. This has never been run.
+- **Test:** measure a ColorChecker set with the warm layer ON. Still never run, and still the
+  only thing that would characterise the warm state rather than reason about it. Expect a
+  small effect: the predicted error is at the visibility threshold.
+- **The fix is written and builds** (`gamma-linear.c`, a variant of `gamma-hold.c` carrying the
+  same RESPONSE_KNOTS the clamp uses: decode → scale linear light → re-encode). White is
+  bit-identical by construction — `panel_encode(panel_decode(1.0) * panel_decode(m))` is `m` —
+  so §30's Mac parity survives untouched. Not deployed: it fixes 0.0036 of a problem that
+  looks much larger than that.
 - **Partly answered, 2026-08-26.** The operator corrected a standing error in this record:
   the Mac's lived warmth is **True Tone + the built-in Night Shift**. It was written down as
   "f.lux" throughout and f.lux is not installed. Every measurement stands; only the
