@@ -10,7 +10,11 @@
 > gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
 > The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
 >
-> **Status earlier: CUSTOM + SHARPNESS 100, live and needing nothing. Read §34.**
+> **Monitor as it actually sits: CUSTOM, SHARPNESS 80.** The OSD moves sharpness in steps of
+> 10, and 80 is where the user settled after finding 100 over-sharp. Every "this machine"
+> number below was measured at 100 (`measurements/2026-08-26/lg-dp3-sharp100/`); sharpness
+> costs 0.05 of ColorChecker mean across its whole 50→100 range, so 80 sits inside the
+> panel's own overnight drift and nothing was re-measured for it. Read §34.
 > The Custom Game recalibration of §33 is **abandoned in place** — the thing it chased was a
 > single monitor control. Custom Game runs sharpness 100 where Custom runs 50, and **sharpness
 > is what "the text is easier to read" was about**; it costs no colour accuracy (ColorChecker
@@ -3338,6 +3342,14 @@ So Custom with sharpness 100 wins on every measured axis and ties on the one tha
 switch. Reverted to the Custom constants, which are proven and needed no re-derivation; the
 running build was already `7vyaa1k8…`, so **no rebuild and no relogin were required.**
 
+**What is actually set: 80, not 100.** The OSD only moves sharpness in tens, and the user
+settled on 80 after judging 100 over-sharp — a taste call on edge halos, which is the right
+basis, since the accuracy difference across the entire 50→100 range is 0.05 of ColorChecker
+mean and 0 of 24 patches over threshold at either end. **No run was taken at 80** and none is
+warranted: the quantity 80 would move is smaller than the drift between two nights. Every
+"this machine" figure in this document therefore comes from the sharpness-100 run, and the
+lived screen is a hair softer than that.
+
 ### §34.2 Two more controls that read one thing and do another
 
 From the user's OSD, neither visible from here:
@@ -3445,5 +3457,9 @@ remains is unchanged by this and still true:
    half that gap is this panel's 1.11× ceiling (§29.2). Nothing here touches it.
 2. **Text rendering** — a typography question, not a colour one, and the lever is stem
    darkening rather than monitor sharpness (§34, and the section in
-   `2026-08-26_matching-the-mac.md`).
+   `2026-08-26_matching-the-mac.md`). **Open and waiting on a restart:** stem darkening is
+   built but inert until a rebuild plus a full logout/login, because FreeType reads
+   `FREETYPE_PROPERTIES` from the PAM environment at session start. Judge it, and whether 80
+   is still the right sharpness, only after that — thicker stems and edge enhancement are two
+   ways to buy the same apparent weight, so tune one at a time.
 3. **Reading the ICC profile** macOS is using, to convert §35.2 from inference to fact.

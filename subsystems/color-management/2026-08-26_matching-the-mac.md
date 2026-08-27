@@ -5,8 +5,12 @@
 > measures ColorChecker mean ΔE00 2.76 with 15 of 24 patches visibly off; this machine → LG
 > measures 1.00 with none.** We render this monitor about three times more accurately than
 > macOS does. The Mac's advantage was its PANEL, never its colour management — see results
-> doc §35 and `measurements/2026-08-26/lg-dp3-from-mac/NOTES.md`. Monitor is in Custom with
-> sharpness 100; brightness and warmth are matched and in the config.
+> doc §35 and `measurements/2026-08-26/lg-dp3-from-mac/NOTES.md`. Monitor is in Custom at
+> **sharpness 80** (the OSD steps in tens; 100 measured marginally better but reads
+> over-sharp, and the gap is under the drift floor). Brightness and warmth are matched and
+> in the config. **One thing is open: stem darkening is built but inert until a rebuild and
+> a full logout/login** — that is the remaining text-legibility lever, and sharpness should
+> not be retuned until it has been seen.
 > The Custom Game detour is closed — see results doc §34. The monitor is back in **Custom**
 > with **sharpness raised to 100**, which is what "the text is easier to read" was actually
 > about; it costs no measurable colour accuracy and, unlike the mode, does not collapse the

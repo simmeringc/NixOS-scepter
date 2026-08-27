@@ -74,6 +74,13 @@ off. What was being responded to was almost certainly **sharpness**, because the
 was in Custom Game (sharpness 100) the entire time while this machine's was in Custom
 (sharpness 50). Warm and sharp reads as pleasant. It is not accurate.
 
+**Which sharpness the numbers belong to.** The "this machine" column is the
+`../lg-dp3-sharp100/` run, taken at sharpness 100. The monitor now sits at **80** — the OSD
+steps in tens and 100 read over-sharp. Nothing was re-measured for it: sharpness moves
+ColorChecker mean by 0.05 across its entire 50→100 range, with 0 of 24 patches over threshold
+at either end, so 80 is inside the panel's overnight drift. It does not touch any conclusion
+here.
+
 | File | Contents |
 |---|---|
 | `00-srgb-patches.txt` | 43 patches, Mac→LG, Mac state verified. The run of record. |
