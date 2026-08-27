@@ -53,12 +53,27 @@ The matrix lives in a file read on every apply, so tuning is
 this, every constant change cost a full login because the patch's store path is baked into
 niri's `ExecStart`. That single fact is what made the preceding two nights so slow.
 
-## Left open, deliberately
+## Corrected: the reference does NOT move
 
-**Both references move and ours does not.** The MacBook runs True Tone against the room and
-Night Shift against the clock: measured at **5108 K / 63.9 cd/m² in daylight** and **2762 K /
-41.8 at night**. This state is pinned to the night figures. It will read too warm and too dim
-against a daytime Mac, by roughly 2300 K and 34%.
+An earlier draft of this file claimed the MacBook drifts through the day and that a schedule
+would be needed to track it. **The operator states it does not: the machine sits in one place
+under unchanging room light, and its warmth is set statically, not on a schedule.**
 
-Closing that means deriving the matrix as a function of temperature rather than one fixed set
-of constants, and driving it on a schedule. Not attempted.
+That resolves the two measurements that looked like a moving target.
+`2026-08-16/macbook/05-truetone` (5108 K) is True Tone with Night Shift OFF — a configuration,
+not a time of day. `2026-08-20/macbook/01` (2762 K, 41.80 cd/m²) is the lived setting, and it
+is the only one worth matching. **No schedule is needed and none should be built.**
+
+## Retargeted onto the MacBook's white
+
+The first version of this matrix targeted KDE's night light, which sat 0.0043 in u'v' from the
+Mac. Adapted onto the Mac's white directly and re-measured:
+
+| | white xy | CCT | cd/m² |
+|---|---|---|---|
+| **now** | **0.4565, 0.4109** | **2749 K** | **42.26** |
+| MacBook lived | 0.4557, 0.4108 | 2762 K | 41.80 |
+
+**Δu'v' 0.00051** — down from 0.0043, and roughly six times inside a just-noticeable
+difference. Luminance +1.1%. Warmth and brightness are both matched to the reference as
+closely as this instrument can distinguish.

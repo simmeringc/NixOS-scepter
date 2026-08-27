@@ -65,6 +65,9 @@
 
 DM_CONFIG=/etc/device-manager/config.json
 CLAMP_MODE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/niri/srgb-clamp-mode"
+# Read on every clamp apply when the mode is "warm". Nine floats, row-major, comments after
+# '#'. Absent means the patch's built-in matrix.
+CLAMP_MATRIX_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/niri/srgb-clamp-matrix"
 # The warm layer's seam, owned by warm-layer.nix: one line reading `off`, `night-light
 # [kelvin]`, or three gamma multipliers. Missing means the measured default. The login
 # units read it, so anything written here survives a relogin.
@@ -185,7 +188,7 @@ collect_drm() {
 # it grades warn in
 # the app and must never render green.
 collect_color() {
-  local mode="absent" enabled unit
+  local mode="absent" enabled unit matrix="none"
   if [ -r "$CLAMP_MODE_FILE" ]; then
     mode="$(<"$CLAMP_MODE_FILE")"
     mode="${mode//[$' \t\r\n']/}"
@@ -194,12 +197,21 @@ collect_color() {
   unit="$(systemctl --user show niri-srgb-scanout-revive \
     --property=ActiveState,SubState,Result,ExecMainExitTimestamp 2>/dev/null |
     jq -cRn '[inputs | split("=") | {(.[0]): (.[1:] | join("="))}] | add' || echo 'null')"
-  jq -cn --arg mode "$mode" --argjson enabled "$enabled" --argjson unit "$unit" '
+  # In "warm" the CTM carries the white point, so report where that matrix came from.
+  # Without this the warmth section reads 1.0/1.0/1.0 -- correct for the gamma ramp, and a
+  # lie about the screen, which is warm.
+  if [ "$mode" = "warm" ]; then
+    if [ -r "$CLAMP_MATRIX_FILE" ]; then matrix="override"; else matrix="built-in"; fi
+  fi
+  jq -cn --arg mode "$mode" --argjson enabled "$enabled" --argjson unit "$unit" \
+     --arg matrix "$matrix" '
     {available: true, reason: null,
      moduleEnabled: $enabled,
      modeFile: $mode,
      effective: (if $enabled == false then "module-off"
                  elif $mode == "absent" then "clamp" else $mode end),
+     warmthSource: (if $mode == "warm" then "ctm" else "gamma-ramp" end),
+     ctmMatrix: $matrix,
      revive: $unit}'
 }
 
@@ -1383,11 +1395,16 @@ cmd_color_mode() {
   done
   case "$mode" in
     clamp | off) ;;
+    warm)
+      # Warmth carried by the CTM instead of a gamma ramp. The matrix comes from
+      # ~/.config/niri/srgb-clamp-matrix if present, otherwise the constants in the patch.
+      # Nothing else in this tool drives it, so say where it lives.
+      echo "device-manager: warm takes its matrix from srgb-clamp-matrix (or the patch's built-in)" >&2 ;;
     clamp-plane | ctm-swap | degamma-invert | plane-degamma-invert | regamma-invert)
       echo "device-manager: $mode is a per-stage probe mode (diagnostics, not daily use)" >&2 ;;
     "") # no argument: report
       cmd_color; return 0 ;;
-    *) die "unknown mode: $mode (clamp, off, or a probe mode)" ;;
+    *) die "unknown mode: $mode (clamp, warm, off, or a probe mode)" ;;
   esac
   printf '%s\n' "$mode" >"$CLAMP_MODE_FILE"
   echo "device-manager: srgb-clamp-mode -> $mode"

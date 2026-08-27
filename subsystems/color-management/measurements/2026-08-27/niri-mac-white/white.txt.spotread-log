@@ -1,0 +1,20 @@
+Please read an 80% white patch first to calibrate refresh frequency
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 
+
+
+ Result is XYZ: 46.943984 42.255331 13.625513, Yxy: 42.255331 0.456543 0.410945
+
+Place instrument on spot to be measured,
+and hit [A-Z] to read white and setup FWA compensation (keyed to letter)
+[a-z] to read and make FWA compensated reading from keyed reference
+'r' to set reference, 's' to save spectrum,
+'f' to report cal. refresh rate, 'F' to measure refresh rate
+'h' to toggle high res., 'k' to do a calibration
+Hit ESC or Q to exit, any other key to take a reading: 

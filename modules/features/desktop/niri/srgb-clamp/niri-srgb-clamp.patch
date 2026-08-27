@@ -193,7 +193,7 @@ index 5368c7e..6ad56cc 100644
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2733,647 @@ impl Tty {
+@@ -2584,6 +2733,655 @@ impl Tty {
      }
  }
  
@@ -405,8 +405,14 @@ index 5368c7e..6ad56cc 100644
 +        .map(std::path::PathBuf::from)
 +        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
 +    let text = std::fs::read_to_string(dir.join("niri/srgb-clamp-matrix")).ok()?;
++    // Strip comments BEFORE tokenising. Taking every token that parses as a number is a
++    // trap: a comment mentioning a decimal (a target chromaticity, say) is silently counted
++    // as a tenth value and the whole file is rejected in favour of the built-ins, with the
++    // screen quietly showing the wrong matrix. That happened on 2026-08-27.
 +    let vals: Vec<f64> = text
-+        .split_whitespace()
++        .lines()
++        .map(|l| l.split('#').next().unwrap_or(""))
++        .flat_map(|l| l.split_whitespace())
 +        .filter_map(|t| t.parse::<f64>().ok())
 +        .collect();
 +    if vals.len() != 9 {
@@ -716,20 +722,22 @@ index 5368c7e..6ad56cc 100644
 +            0x0ce7f25e,
 +            0xdd800084,
 +        ];
-+        // Warmth as a matrix, solved from 43 patches measured under KWin with its night
-+        // light on and off (colour-management record, measurements/2026-08-27/). Row sums
-+        // 1.0132 / 0.5091 / 0.1690; keeps ~60% of the panel's light, so the monitor's own
++        // Warmth as a matrix, targeting the MacBook's measured lived white. Solved from 43
++        // patches measured under KWin with its night light on and off, then adapted onto the
++        // Mac's white (colour-management record, measurements/2026-08-27/). Verified on
++        // glass: white lands 0.0005 in u'v' from the Mac, well inside a just-noticeable
++        // difference. Keeps roughly three fifths of the panel's light, so the monitor's own
 +        // brightness is expected to be raised to compensate.
 +        const WARM: [u64; 9] = [
 +            0x00000000bff5a533,
 +            0x000000003d1fe64f,
 +            0x00000000064e379b,
-+            0x80000000020c8cd6,
-+            0x00000000831c7582,
-+            0x0000000001464dc2,
-+            0x8000000000a59c06,
-+            0x8000000001db877b,
-+            0x000000002dc74752,
++            0x8000000002077037,
++            0x0000000081d5f56a,
++            0x0000000001432874,
++            0x80000000008ca3e8,
++            0x800000000193c46e,
++            0x0000000026df71eb,
 +        ];
 +        // R<->B swap, the unmissable Phase 0 probe matrix (1.0 = 1 << 32).
 +        const SWAP: [u64; 9] = [
@@ -841,7 +849,7 @@ index 5368c7e..6ad56cc 100644
  impl GammaProps {
      fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
          let mut gamma_lut = None;
-@@ -2628,6 +3418,7 @@ impl GammaProps {
+@@ -2628,6 +3426,7 @@ impl GammaProps {
              gamma_lut,
              gamma_lut_size,
              previous_blob: None,
@@ -849,7 +857,7 @@ index 5368c7e..6ad56cc 100644
          })
      }
  
-@@ -2640,6 +3431,25 @@ impl GammaProps {
+@@ -2640,6 +3439,25 @@ impl GammaProps {
      fn set_gamma(&mut self, device: &DrmDevice, gamma: Option<&[u16]>) -> anyhow::Result<()> {
          let _span = tracy_client::span!("GammaProps::set_gamma");
  
@@ -875,7 +883,7 @@ index 5368c7e..6ad56cc 100644
          let blob = if let Some(gamma) = gamma {
              let gamma_size = self
                  .gamma_size(device)
-@@ -2706,19 +3516,13 @@ impl GammaProps {
+@@ -2706,19 +3524,13 @@ impl GammaProps {
          Ok(())
      }
  
