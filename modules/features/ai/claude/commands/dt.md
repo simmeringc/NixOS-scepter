@@ -1,14 +1,11 @@
 ---
-description: Too technical — what do I actually do, UX and engineering wise
+description: Too technical. What do I actually do, for UX and engineering
 disable-model-invocation: true
 ---
 
-That was too technical. It did not help me understand what to do.
+That was too technical. I still do not know what to do.
 
-Say it again in plain language, and lead with the decision or action, not the
-explanation. I want to know what this means for the product and what it means for the
-engineering, and what you need from me next.
-
-Cut the mechanism unless I have to know it to choose. No multi-section report, no
-tables of internals. If a term is unavoidable, explain it in a few words the first
-time. If nothing is needed from me, say that plainly.
+Say it again in plain language, starting with the decision or the action. Tell me what
+it changes for the product and for the engineering, and what you need from me. Skip the
+internals unless I need them to choose. Keep it to a few short paragraphs. Explain any
+term I cannot avoid in a few words. If you need nothing from me, say so.
