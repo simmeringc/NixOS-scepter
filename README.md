@@ -70,10 +70,13 @@ config is split into modules instead of one inline `configuration.nix`.
    the machine: the programs, the services, and the settings inside those programs. On a
    blank disk, install NixOS, clone this repo, run one command, and the machine comes back
    as it was, instead of a week of reinstalling and clicking through settings.
-   *In this repo:* `nix-init.sh` regenerates the hardware scan and rebuilds. Two things it
-   cannot carry: app-maintained state (caches, history, live toggles) and secrets, which
-   sops decrypts with a private key that is never in the repo (*Application config:
-   declarative vs app-managed*).
+   *In this repo:* `nix-init.sh` regenerates the hardware scan and rebuilds. Home Manager
+   is the same idea applied to a user's home directory, so app settings come back too, as
+   long as they are written down here: editor config, keymaps, shell setup, extensions.
+   What does not come back is what nobody wrote down. Files an app rewrites on its own
+   (history, caches, a theme clicked in a GUI) stay mutable and out of Nix, and secrets are
+   decrypted at runtime by sops, using a private key kept out of the repo (*Application
+   config: declarative vs app-managed* is the full split).
 
 2. **Nothing changes until you change it.** Every input is pinned to an exact revision, so
    the same repo builds the same system tomorrow and next year. No package moves under you,
