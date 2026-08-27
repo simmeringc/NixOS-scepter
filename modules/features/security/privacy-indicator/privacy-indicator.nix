@@ -210,7 +210,7 @@
       ...
     }:
     let
-      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
       enabled = (osConfig.my.security.privacyIndicator.enable or false) && onNiri;
 
       pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/privacy-indicator/plugin";

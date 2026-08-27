@@ -20,7 +20,7 @@
       ...
     }:
     let
-      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
       # Catppuccin Mocha, blue accent, standard size. The override fixes the flavour/accent so
       # the build only ships the one variant we use; the resulting theme dir is named below.
       catppuccinGtk = pkgs.catppuccin-gtk.override {
@@ -57,6 +57,32 @@
           # Nudge apps that read the hint to their dark variant (GTK3 apps generally).
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+        };
+
+        # The pointer cursor, declared rather than inherited.
+        #
+        # This was never set, and the system default is whatever the installed packages make
+        # it. Adding a Plasma session silently repointed /share/icons/default at
+        # `Inherits=breeze_cursors`, so the pointer changed size across the whole desktop
+        # without anything in this repo changing. Removing Plasma would have swung it back
+        # just as silently, and left NO cursor theme installed at all, since Breeze was the
+        # only one on the machine.
+        #
+        # home.pointerCursor covers every consumer at once: XCURSOR_THEME/XCURSOR_SIZE for
+        # the compositor and Wayland clients, ~/.icons/default/index.theme for anything
+        # resolving through XCURSOR_PATH, and the GTK cursor keys. That last part is why it
+        # lives here. Deliberately NOT set in niri's config.kdl: the environment reaches
+        # X11 clients through xwayland-satellite too, and config.kdl would not.
+        #
+        # Adwaita because it is the neutral default most of the desktop already assumes, it
+        # is a few hundred kilobytes, and it depends on nothing that can be uninstalled out
+        # from under it.
+        home.pointerCursor = {
+          name = "Adwaita";
+          package = pkgs.adwaita-icon-theme;
+          size = 24;
+          gtk.enable = true;
+          x11.enable = true;
         };
 
         # Overwrite ~/.gtkrc-2.0 instead of trying to preserve what was there.

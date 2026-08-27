@@ -74,23 +74,6 @@
         # greetd with the tuigreet front-end. tuigreet runs on the console (no X, no Qt) and
         # launches niri-session, the systemd-managed session that programs.niri registers.
         # --time shows a clock; --remember keeps the last username.
-        #
-        # Two shapes, chosen by whether my.desktop.extraSessions is empty:
-        #
-        #   empty      --cmd niri-session. Only the niri session is installed (the
-        #              gnome/plasma modules are gated off when niri is selected), so
-        #              launching it directly is unambiguous and no picker is needed.
-        #   non-empty  --sessions, a picker over the installed .desktop session files.
-        #              --remember-session keeps the last choice, so picking niri once means
-        #              a normal login stays one Enter. F2 cycles sessions in tuigreet.
-        #
-        # The path is services.displayManager.sessionData.desktops, the derivation NixOS
-        # assembles from every sessionPackage. NOT the system profile and NOT tuigreet's
-        # built-in FHS default, and this was got wrong once: the system profile happens to
-        # carry niri.desktop (programs.niri puts it there) but NOT plasma.desktop, so a
-        # picker aimed at it silently showed one session and the extra session was invisible.
-        # Verify after any change to this line by listing that directory and counting the
-        # .desktop files against extraSessions.
         services.greetd = {
           enable = true;
           # tuigreet is a TUI on VT1, which is also the console systemd and the kernel
@@ -102,15 +85,10 @@
           # would mean moving the console off VT1 and losing visible boot output.
           useTextGreeter = true;
           settings.default_session = {
-            command =
-              let
-                base = "${pkgs.tuigreet}/bin/tuigreet --time --remember";
-              in
-              if config.my.desktop.extraSessions == [ ] then
-                "${base} --cmd niri-session"
-              else
-                "${base} --remember-session "
-                + "--sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions";
+            # Only the niri session exists on this host, so launch it directly and skip the
+            # picker. A picker lived here while a Plasma session was installed alongside for
+            # a colour-management comparison; both went on 2026-08-27.
+            command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd niri-session";
             user = "greeter";
           };
         };

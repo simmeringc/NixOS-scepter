@@ -137,7 +137,7 @@
       # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.nixos-management.enable or false) && osConfig.my.roles.cli;
       onGraphical = osConfig.my.roles.graphical;
-      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
       indexed = osConfig.my.nixos-management.index.enable or false;
 
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager";

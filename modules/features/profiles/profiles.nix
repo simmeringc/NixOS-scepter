@@ -44,8 +44,8 @@
         };
       };
 
-      # A workstation defaults to the GNOME desktop; a headless host to no desktop. Both are
-      # mkDefault, so a host overrides freely (for example my.desktop.environment = "plasma").
-      config.my.desktop.environment = lib.mkDefault (if ws then "gnome" else "headless");
+      # A workstation defaults to the niri desktop; a headless host to no desktop. Both are
+      # mkDefault, so a host overrides freely (the only other value is "headless").
+      config.my.desktop.environment = lib.mkDefault (if ws then "niri" else "headless");
     };
 }

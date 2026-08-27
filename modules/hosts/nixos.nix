@@ -221,21 +221,11 @@
         my.virtualization.libvirt.enable = true; # QEMU/KVM VMs; then `virsh net-start default` once
         my.virtualization.podman.enable = true; # rootless Podman containers (Docker-compatible)
 
-        # niri (scrollable-tiling Wayland compositor) + Noctalia shell is the daily desktop
-        # here; set "plasma" or "gnome" to switch back. See desktop/niri/.
+        # niri (scrollable-tiling Wayland compositor) + Noctalia shell is the desktop, and as
+        # of 2026-08-27 the only one: GNOME and Plasma were removed rather than left dormant.
+        # See desktop/niri/ and subsystems/window-management/.
         my.desktop.environment = "niri";
 
-        # Plasma installed as a SECOND session at the greeter, not as the desktop. niri stays
-        # the default and nothing of it is removed; tuigreet becomes a picker (F2 cycles,
-        # --remember-session keeps the last choice, so a normal login is still one Enter).
-        #
-        # This is an evaluation with a written end: measure KWin's colour management on this
-        # panel, which is the side-session test that
-        # subsystems/color-management/2026-08-20_compositor-color-landscape.md named as the
-        # condition for reopening "stay on niri". Plan, tests and decision criteria are in
-        # 2026-08-26_kde-color-evaluation.md. REMOVE THIS LINE once that concludes -- if it
-        # stays, the greeter keeps a picker nobody uses.
-        my.desktop.extraSessions = [ "plasma" ];
 
         # Device Manager: the session peripherals - displays, sound, microphone, Bluetooth -
         # and the Moonlight stream, one window over the device-manager CLI (fifth app).

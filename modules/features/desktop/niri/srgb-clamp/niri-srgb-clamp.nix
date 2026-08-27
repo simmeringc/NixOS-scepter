@@ -127,12 +127,12 @@
           Unit = {
             Description = "Re-arm KMS color-prop scanout with a full modeset (niri session)";
             PartOf = [ "graphical-session.target" ];
-            # graphical-session.target is reached by EVERY desktop, so without this the
-            # whole niri stack also starts under the Plasma session that
-            # my.desktop.extraSessions installs -- a second shell over Plasma's panel, a
-            # second wallpaper, and plugins talking to a niri IPC socket that is not there.
-            # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
-            # systemd can skip the unit instead of starting it into a session it does not fit.
+            # graphical-session.target is reached by EVERY desktop, not just this one, so a
+            # unit wanted by it starts under any of them. niri is the only desktop installed
+            # as of 2026-08-27, which makes this defensive rather than load-bearing today --
+            # it stopped being load-bearing when Plasma was removed, and it earned its place
+            # while Plasma was here: the whole niri stack came up over Plasma's panel.
+            # Kept because the failure it prevents is silent and the cost is one line.
             ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
             # Belt and braces, because the condition alone is not sound: it reads the
             # systemd USER MANAGER environment, and that manager outlives the session. If a

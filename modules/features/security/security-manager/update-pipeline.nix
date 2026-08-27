@@ -138,7 +138,6 @@
               "home-manager"
               "flake-parts"
               "import-tree"
-              "plasma-manager"
               "sops-nix"
             ];
             description = "Inputs that get trustedDays; everything else gets unknownDays.";
@@ -236,7 +235,7 @@
     let
       # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.security.manager.updates.enable or false) && osConfig.my.roles.cli;
-      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
+      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
       onGraphical = osConfig.my.roles.graphical;
       schedule = osConfig.my.security.manager.updates.schedule or "weekly";
       autoPull = osConfig.my.security.manager.updates.autoPull or true;

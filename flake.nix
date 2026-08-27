@@ -16,11 +16,6 @@
     # Declarative KDE Plasma config (programs.plasma.*), used by the plasma desktop's
     # session module (modules/features/desktop/kde/plasma-config.nix). Follows our nixpkgs
     # and home-manager so it cannot drift onto a second copy of either.
-    plasma-manager = {
-      url = "github:nix-community/plasma-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.home-manager.follows = "home-manager";
-    };
 
     # Encrypted secrets inside this (public) repo: sops + age. The backbone for the
     # backup layer's credentials (see modules/features/security/sops.nix and
