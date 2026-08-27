@@ -170,6 +170,11 @@ prefer-no-csd
 layout {
     // Focus ring around the focused window. niri's default is width 4 with this same
     // light-blue active color; only the width is overridden here, one step thinner.
+    //
+    // The ring is a solid rectangle drawn BEHIND the window, not an outline, so a
+    // transparent window shows it as a wash of #7fc8ff. The per-window opt-out is the
+    // draw-border-with-background rule near the end of this file; focus-ring itself has no
+    // such switch in niri 26.04 (`draw-behind-window` exists but belongs to `shadow`).
     focus-ring {
         width 3
     }
@@ -1006,4 +1011,30 @@ window-rule {
 window-rule {
     match app-id="^thunderbird$" title="^Calendar Reminders$"
     open-floating true
+}
+
+// Draw the focus ring around ghostty as an OUTLINE, not as a filled rectangle.
+//
+// niri renders the focus ring (and border) as a solid rectangle behind the whole window,
+// not as a stroke around it. That is invisible while a window is opaque and becomes the
+// dominant color the moment one is not: ghostty runs at background-opacity 0.2
+// (dev/shell/ghostty.nix), so the ring's default #7fc8ff showed straight through the
+// terminal and washed the amber background blue whenever it held focus.
+//
+// niri picks between the two automatically by whether the window agreed to omit its
+// client-side decorations: a window that kept its own CSD gets an outline, one that
+// handed decoration to the compositor gets the rectangle. ghostty lands on the rectangle
+// side here despite window-decoration=client (dev/shell/ghostty.nix) - it draws a GTK
+// header of its own, but this config sets prefer-no-csd globally and the protocol-level
+// answer is what niri reads. Hence the explicit override.
+//
+// There is no focus-ring-level switch in niri 26.04: `draw-behind-window` parses only
+// inside `shadow`, verified with `niri validate`.
+//
+// Scoped to ghostty because ghostty is the only transparent window. For an opaque one the
+// setting is unobservable either way, so widen this match rather than adding a rule if
+// another app ever goes translucent.
+window-rule {
+    match app-id="^com\\.mitchellh\\.ghostty$"
+    draw-border-with-background false
 }
