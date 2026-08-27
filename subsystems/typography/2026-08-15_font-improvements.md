@@ -1,7 +1,8 @@
 # 2026-08-15_font-improvements.md: what the browser actually gets
 
-_Snapshot: 2026-08-15. Status: items 0, 1, 2, 3, 6 and 7 SHIPPED. Item 4 needs a decision
-before it can land and item 5 is the last unclaimed one. Subject:
+_Snapshot: 2026-08-15. **Status as of 2026-08-27: every item is settled.** Items 0 through 6
+shipped; item 7 is closed as decided against. The only thing still open anywhere in here is
+the Chrome half of item 5, and the only unmeasured surfaces are GTK and Dolphin. Subject:
 `modules/features/desktop/fonts.nix`, with a touch to `modules/features/desktop/gtk.nix`._
 
 _**Resuming this? Read the "Pick it up here" section first.** It carries the current state,
@@ -46,9 +47,14 @@ handed over; stem darkening is the first change this document has made to how a 
 drawn.
 
 ```nix
-my.desktop.fontRendering.stemDarkening.enable = true;    # settled 2026-08-27, see below
-my.desktop.fontRendering.subpixel.enable      = false;   # still untried, and only alone
+my.desktop.fontRendering.stemDarkening.enable = true;                              # settled
+my.desktop.fontRendering.stemDarkening.curve  = "500,400,1000,375,2000,375,3000,0"; # settled
+my.desktop.fontRendering.subpixel.enable      = false;   # CLOSED, decided against, see below
 ```
+
+**All four rendering questions are now answered and none is queued work.** What remains in
+this document is item 4's other half (the serif generic, decided: leave it), item 5 (done),
+and the two things nobody has measured: GTK and Dolphin.
 
 **And an instrument.** The Device Manager has a Typography page now, in the Video group
 (`subsystems/device-management/2026-08-26_typography-page.md`). The `fc-match` sweep this
@@ -100,14 +106,47 @@ honour the setting.
 result would say nothing about either. Stem darkening is now on, so item 7 must be tried
 against that baseline or not at all.
 
-### The next move: subpixel, still untried
+### The curve, and why it mattered more than the toggle
 
-**Subpixel, alone, judged in the browser**, for the mirror of the reason stem darkening was
-judged in the terminal: web text is the only thing that changes. Brave and Obsidian pick up
-coloured fringes on every stem; Ghostty, the GTK surfaces, the bar and every Quickshell app
-do not move at all. There is no equivalent side-by-side trick available here — `rgba` is
-fontconfig state rather than a per-process environment variable — so this one still needs a
-rebuild and a browser restart, and it is judged the slow way.
+Turning stem darkening on accepted FreeType's own curve, which nobody had chosen. The curve
+is four (stem width, thickening) points with straight lines between them, both axes in
+thousandths of a pixel, and at the size Ghostty draws it reduces to one number: the height of
+the plateau where JetBrainsMono's stems land.
+
+| curve | plateau | ink vs the default curve |
+| --- | --- | --- |
+| FreeType default `500,400,1000,275,1667,275,2333,0` | 275 | — |
+| **shipped `500,400,1000,375,2000,375,3000,0`** | **375** | **+2.3%** |
+| lucidglyph `500,0,1000,500,2500,500,4000,0` | 500 | +6.3% |
+
+lucidglyph's was tried first and read **bold rather than darker** — nearly double the
+default. The shipped curve is a third of the way up instead of all the way.
+
+Two things this corrects in the lucidglyph notes above, both of which were wrong here until
+they were measured:
+
+- **The x axis is stem width, not ppem.** This document previously said the default curve is
+  "weakest at 9 ppem and below" and that a curve is the knob for that. Those are two
+  different FreeType mechanisms and the curve is not the one that addresses ppem.
+- **lucidglyph's curve does not strengthen small text, it abandons it.** It sets hairline
+  stems to zero thickening where FreeType's default gives them the most (400), moving all the
+  weight onto medium stems. That is why it needs its `embolden` rule below 14px — the rule is
+  not an extra, it is the other half of the curve. The shipped curve keeps the default's
+  hairline value instead, which is what makes skipping that rule safe. The rule stays unshipped
+  because it is a fontconfig edit and would reach the browser, GTK and Qt rather than only the
+  terminal.
+- **FreeType documents that the y values "must be monotonically decreasing" and lucidglyph's
+  rise.** A rejected `FREETYPE_PROPERTIES` is silent, so this was measured rather than
+  trusted: FreeType honours it as written. The shipped curve is monotonic anyway and does not
+  depend on that. Re-measure after a FreeType bump.
+
+### Item 7, subpixel: CLOSED, decided against
+
+Not tried, and deliberately not going to be. The reasoning below stands and nothing has
+changed it: it reaches only the browser, it puts real colour into edges the niri sRGB CTM
+then transforms so it cannot coexist with an active colour-measurement programme, and the
+fringes survive into screenshots and the Sunshine stream. At 163 DPI effective, grayscale is
+the same choice macOS made. Reopen only if the panel changes.
 
 **Do not switch subpixel during a colour measurement run.** It puts real colour into edges
 that are supposed to be neutral, the sRGB CTM then transforms that colour, and a run taken
@@ -185,19 +224,24 @@ and UI family names were checked for the same signature, a name landing on a Not
 face. Nothing else does. The same sweep confirmed no collateral movement: `Arial`,
 `Segoe UI`, `sans-serif`, `serif`, `monospace` and twenty others resolve exactly as before.
 
-**Item 4 is the one that needs a decision, not work.** The `serif` and `monospace` generics
-read GREEN on the Typography page and that is correct: they are declared in
-`52-nixos-default-fonts.conf` and they resolve exactly as declared. The open question is that
-the declaration is the NixOS default rather than a choice, and no sweep can detect a
-declaration nobody is happy with. Changing `monospace` would move every app that reads the
-generic, which Ghostty does not (it names its family) but other things do. That is the
-confirmation this document has always asked for and has never had.
+**Item 4 is settled**: `monospace` points at JetBrainsMono Nerd Font, `serif` stays on the
+NixOS default. It sat open for two weeks as "needs a decision, not work", and the reason it
+sat is worth keeping: it was the one item the Typography page cannot see. That page grades
+declared aliases and seven hardcoded observed families, and a bare generic is none of those,
+so nothing would ever have gone amber to prompt the decision. Item 4's own text also had the
+before-state wrong the whole time — see the correction at the section itself.
 
-**Item 5** is the last unclaimed one: `gtk.font` is unset, so GTK falls back to `Sans 10`,
-which now lands on Inter. The result is already right, but by accident rather than by
-declaration.
+**Item 5 is settled**: `gtk.font` is declared as `Inter 10` in `desktop/gtk.nix`. It names
+what GTK was already landing on through `Sans 10` and the sans-serif default, so nothing
+moves; the point is that it is now a declaration. The GTK surface it governs is smaller than
+it sounds — the Ghostty tab bar and titlebar, the blueman tray menus, the polkit password
+dialog and the voxtype OSD. Dolphin is Qt Widgets and all five shell apps are Qt Quick.
 
-The rendering-side items, 6 and 7, are shipped as the toggles above and are not queued work.
+**Items 6 and 7 are settled**: stem darkening on with a chosen curve, subpixel closed and
+decided against. Both are above.
+
+**Nothing in this document is queued work.** What is left is two things nobody has measured,
+GTK and Dolphin, for either rendering toggle.
 
 ## Where it stands
 
@@ -321,7 +365,30 @@ and Courier New with true metrics, which is strictly the most faithful answer, b
 unfree and would mean flipping `allowUnfree` for fonts. The metric-compatible free set gets
 the layout right, which is the part that actually matters.
 
-## 4. The serif and monospace generics are still DejaVu
+## 4. The serif and monospace generics
+
+_**SETTLED 2026-08-27.** `monospace` now points at JetBrainsMono Nerd Font; `serif` is left
+on the NixOS default deliberately._
+
+_**Two corrections to what this section said.** It claimed the generics were "still DejaVu".
+They were not: `52-nixos-default-fonts.conf` declares **Noto Serif** and **Hack**, so the
+before-state below was wrong for two weeks. And it claimed both generics "read GREEN on the
+Typography page", which they never did — that page grades the declared aliases plus seven
+hardcoded observed families, and no bare generic is among them. The one item waiting on a
+decision was the one item the instrument could not see._
+
+_**What the change actually moves was measured, not assumed.** Not the terminal: Ghostty
+names its family. It moves the 24 sites across nixos-manager, security-manager,
+device-manager and disk-manager that ask for `"monospace"`, plus unstyled code on web pages.
+Qt Quick does resolve the generic through fontconfig — `FontMetrics` at `pixelSize` 32 put
+`"monospace"` on Hack exactly, 192.656 wide by 37.250 tall. The cost is vertical:
+JetBrainsMono matches that width to within half a percent but sets a 13% taller line
+(42.219), so those panes grow downward. Columns do not reflow; rows do._
+
+_**`serif` stays on Noto Serif.** No QML in this desktop names it, so it reaches only
+unstyled web pages, and Noto Serif is the better general screen serif. Gelasio is installed
+to stand in for Georgia specifically, which is a substitution job rather than a default. The
+proposal below to make Gelasio the serif default is declined for that reason._
 
 Item 0 deliberately overrode only `defaultFonts.sansSerif`, to keep the blast radius on the
 reported problem and avoid quietly restyling documents and terminals. That was right for a
@@ -343,6 +410,11 @@ Check before shipping the monospace line: Ghostty sets its own family explicitly
 is. Confirm that is wanted rather than assumed.
 
 ## 5. The browser's own defaults are unmanaged
+
+_**GTK half SHIPPED 2026-08-27** as `gtk.font = { name = "Inter"; size = 10; }` in
+`desktop/gtk.nix`. Nothing moved on screen, which was the point: it names the face GTK
+already reached through `Sans 10`. The Chrome half below remains genuinely open and is the
+only unanswered question left in this document._
 
 **The Firefox half of this item is VOID as of 2026-08-23**, with the browser. What it
 proposed — `programs.firefox.profiles.<name>.settings` holding
@@ -533,11 +605,14 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
 2. ~~Item 2, monospace aliases, refactoring `preferInter` to take a target.~~ DONE, and item
    4 now has the two-argument shape it depends on.
 3. ~~Item 3, Gelasio.~~ DONE, so item 4 has a serif worth defaulting to.
-4. Item 4, the serif and monospace generics. Unblocked by 2 and 3, and now the only one
-   waiting on a decision rather than on work: changing `monospace` moves every app that
-   reads the generic. Confirm that is wanted.
-5. Item 5, now the GTK preference alone (the Firefox half went with the browser).
-   Independent of the rest; can land any time.
-6. ~~Item 6, stem darkening.~~ DONE 2026-08-27: tried side by side with
-   `tools/stem-darkening-ab.sh` and kept ON. Item 7 is the last rendering-side question,
-   still untried, and only alone. Nothing in 1 to 5 depends on either.
+4. ~~Item 4, the serif and monospace generics.~~ DONE 2026-08-27: `monospace` to
+   JetBrainsMono, `serif` left alone on purpose.
+5. ~~Item 5, the GTK preference.~~ DONE 2026-08-27 as `Inter 10`. The Chrome half of that
+   section is the one thing in this document still genuinely open.
+6. ~~Item 6, stem darkening.~~ DONE 2026-08-27: kept ON, with a chosen curve rather than
+   FreeType's, both decided side by side with `tools/stem-darkening-ab.sh`.
+7. ~~Item 7, subpixel.~~ CLOSED 2026-08-27, decided against rather than tried.
+
+**This list is finished.** The two things left anywhere in this document are the Chrome half
+of item 5 and the fact that GTK and Dolphin have never been measured for either rendering
+setting. Neither is queued.
