@@ -315,6 +315,57 @@ outright. A real toggle needs a **second set of warm multipliers fitted for the 
 state**, switched together with the mode. That is about ten minutes of measurement with
 `fit-warm-layer.py --luminance`, and it has to happen before the toggle is worth offering.
 
+## Text legibility is a typography question, not a colour one
+
+The user's most persistent report was never about colour: **text is easier to read.** That
+sent this subsystem to the monitor's sharpness control, which was the wrong instrument, and
+the measurement in `measurements/2026-08-26/lg-dp3-sharp100/` says why.
+
+**Monitor sharpness cannot tell text from anything else.** At 50 it is mathematically exact
+passthrough; every step above manufactures light that is not in the signal — 15 % at 60, 44 %
+at 80, 77 % at 100 — and it does so to photographs and video at the same rate. The response is
+**linear**, so there is no setting where the benefit stops costing.
+
+**Font rasterisation is the layer where text can be fixed for free**, and
+`modules/features/desktop/fonts.nix` already provides the lever. Its own description of
+`stemDarkening`: *"the part of the macOS look that font substitution cannot reach."* macOS
+text is heavier and more solid than Linux text, and that weight is much of why it reads more
+easily.
+
+| | monitor sharpness | stem darkening |
+|---|---|---|
+| affects | everything on the panel | glyph rasterisation only |
+| fidelity cost | 15–77 % fabricated light at every edge | none |
+| reach | whole display | every app — all rasterise through FreeType |
+| aimed at | edges in general | the macOS look specifically |
+
+Measured effect is per face: Inter and MesloLG about **9 % more ink**, JetBrainsMono about
+**19 %**. Both toggles default off and that is the module's recommendation, not an oversight;
+its instruction is to enable **one at a time** and live with it for a day.
+
+**Subpixel antialiasing is not the answer here** and the module establishes that from source
+rather than assumption: GTK4 resets the subpixel order regardless of fontconfig, and Ghostty
+ignores it entirely, so it would reach only Qt and Chromium and **split the desktop rather
+than sharpen it**. It also conflicts directly with this subsystem — the colour it puts into
+edges meant to be neutral is then transformed by the sRGB CTM, so **it must never be toggled
+during a measurement run**, and the fringes survive into screenshots and the Sunshine stream.
+
+**Enabling stem darkening needs a RELOGIN, not just a switch.** It is set through
+`environment.sessionVariables` → `FREETYPE_PROPERTIES`, which lands in `/etc/pam/environment`;
+PAM reads that once at login, and FreeType reads the property at library init. A
+`nixos-rebuild switch` writes the file and changes nothing that is already running. **Same
+shape as the sRGB clamp** — the switch stages it, the login activates it — by a different
+mechanism, so both traps exist independently.
+
+**Do not judge it from the terminal.** Ghostty takes roughly twice the effect (JetBrainsMono
+is the heaviest-gaining face) *and* composites in linear space with gamma correction, which
+flatters it; Qt, GTK and Chromium do not. It is the surface least like the rest of the
+desktop. Prior measurements are in `subsystems/typography/2026-08-15_font-improvements.md`.
+
+**Recommended order:** enable stem darkening, relogin, live with it a day, and only then
+decide how much monitor sharpness is still wanted — quite possibly none, which returns the
+panel to its one physically exact setting.
+
 ## What is left
 
 1. **Run the Mac→LG comparison.** The only test that separates our software from the monitor's
@@ -328,6 +379,8 @@ state**, switched together with the mode. That is about ten minutes of measureme
    rebuild, but **flipping it breaks the warmth match** (above), so the toggle needs a second
    warm fit before it is a real choice rather than a regression. This is §13's trade-off and
    it has still never been offered.
-3. **Per-surface colour management**, when niri has it. That turns item 2 from a trade into
+3. **Try stem darkening for the text complaint** (above), which is the correct layer and
+   costs no fidelity. Needs a rebuild **and a relogin**.
+4. **Per-surface colour management**, when niri has it. That turns item 2 from a trade into
    having both. Nothing to do but watch.
-4. **Nothing else needs the meter.**
+5. **Nothing else needs the meter.**
