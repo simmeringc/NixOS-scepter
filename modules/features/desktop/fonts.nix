@@ -35,22 +35,31 @@
 # both on at once tells you nothing about either.
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
-#   red/green/blue stripes instead of gray. Buys apparent horizontal sharpness, costs
-#   colour fringing on every stroke. Two things make it less of a free win than it sounds.
-#   GTK4 ignores subpixel antialiasing outright, so the desktop stops agreeing with itself.
-#   And it puts real colour into edges that are supposed to be neutral, which the niri sRGB
-#   CTM then transforms along with everything else, so it must not be switched during a
-#   colour measurement run. lcdfilter is deliberately left at its default: that option's own
-#   documentation names "none" as the choice above 200 DPI, and this panel is below it.
+#   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
+#   colour fringing, and its reach is narrower than "a fontconfig setting" implies. GTK
+#   takes antialiasing from its own gtk-xft-rgba rather than from fontconfig, and GTK4
+#   discards a configured order regardless: its glyph cache resets cairo to
+#   CAIRO_SUBPIXEL_ORDER_DEFAULT before rasterising, in gsk_reload_font. Ghostty rasterises
+#   through its own freetype-load-flags and has no subpixel setting at all. That leaves the
+#   fontconfig-driven apps, Qt and Chromium, so this splits the desktop rather than
+#   sharpening it and has to be judged app by app. Two further costs: the colour it puts
+#   into edges that are meant to be neutral is then transformed by the niri sRGB CTM, so it
+#   must not be switched during a colour measurement run, and the fringes survive
+#   resampling into screenshots and the Sunshine stream. lcdfilter stays at its default,
+#   whose own documentation names "none" as the choice above 200 DPI; this panel is below.
 #
-#   stemDarkening.enable emboldens stems during rasterisation, which is the part of the
-#   macOS look that font substitution alone cannot reach. It arrives as a session-wide
-#   environment variable, so it hits every app on the machine and every app has to restart
-#   before it shows. The autofitter half of the string is the half that does the work here,
-#   because slight hinting routes TrueType outlines through the autofitter; the cff half
-#   covers OTF and Type 1 outlines and is inert for the faces installed above, kept so an
-#   OTF arriving later is not silently exempt. Measurements and the rest of the reasoning
-#   are in subsystems/typography/2026-08-15_font-improvements.md.
+#   stemDarkening.enable emboldens stems during rasterisation, the part of the macOS look
+#   that font substitution cannot reach. Unlike the toggle above it reaches everything,
+#   because all of these apps rasterise through FreeType. FreeType keeps this property per
+#   module and the four modules do not share it, so all four are set: autofitter is the one
+#   that acts here, because slight hinting routes the installed TrueType faces through the
+#   auto-hinter (measured, not assumed), while cff, type1 and t1cid are inert until a CFF or
+#   Type 1 face arrives and are set so that face is not silently exempt. Upstream calls the
+#   auto-hinter half experimental, and warns that without linear-space compositing with
+#   gamma correction glyphs "appear heavy and fuzzy". Ghostty composites that way on Linux
+#   by default (alpha-blending = linear-corrected); Qt, GTK and Chromium do not, so the
+#   terminal and the rest of the desktop may disagree about whether this helped.
+#   Measurements are in subsystems/typography/2026-08-15_font-improvements.md.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the
 # closure. nerd-fonts is the split packaging (one font per attribute) that replaced the
@@ -134,13 +143,19 @@
           };
         };
 
-        # FreeType reads this once, at library init, so it reaches an app only through the
-        # environment it was started with: nothing already running changes. It lands in
-        # /etc/pam/environment, which pam_env applies at login, so the greetd session and
-        # everything under it inherit it. Not a per-app scale variable and not subject to
-        # that rule; there is no per-app spelling of this setting to prefer instead.
+        # FreeType reads this once at library init, so it reaches an app only through the
+        # environment that app was started with: nothing already running changes, and
+        # neither does anything launched from a shell that predates the rebuild. It lands in
+        # /etc/pam/environment, which pam_env applies at login, so a fresh login is what
+        # actually delivers it to the greetd session and everything under it. Session-wide
+        # is the only spelling this setting has, so there is no per-app form to prefer.
         environment.sessionVariables = lib.mkIf cfg.stemDarkening.enable {
-          FREETYPE_PROPERTIES = "cff:no-stem-darkening=0 autofitter:no-stem-darkening=0";
+          FREETYPE_PROPERTIES = lib.concatStringsSep " " [
+            "autofitter:no-stem-darkening=0"
+            "cff:no-stem-darkening=0"
+            "type1:no-stem-darkening=0"
+            "t1cid:no-stem-darkening=0"
+          ];
         };
       };
     };

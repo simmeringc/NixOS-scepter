@@ -277,12 +277,14 @@
         # and a guest panel should show the calibrated base until dialed by hand.
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
 
-        # Text rasterisation, both OFF, which is the same rendering this machine has always
-        # had: grayscale antialiasing with slight hinting, correct for 163 DPI effective and
-        # the same choice macOS makes. They are here to be A/B'd by eye one at a time, not
-        # because either is expected to win. Subpixel is the riskier one and must stay off
-        # during a colour measurement run: it colours glyph edges that the sRGB CTM above
-        # then transforms. See desktop/fonts.nix and subsystems/typography/.
+        # Text rasterisation, both OFF, which is the rendering this machine already had:
+        # grayscale antialiasing with slight hinting, correct at this density and the same
+        # choice macOS makes. They are here to be tried by eye one at a time, not because
+        # either is expected to win. Subpixel in particular must stay off during a colour
+        # measurement run, because it colours glyph edges that the sRGB CTM above then
+        # transforms. What each one reaches and what it costs is at the option in
+        # desktop/fonts.nix; the measurements are in
+        # subsystems/typography/2026-08-15_font-improvements.md.
         my.desktop.fontRendering.subpixel.enable = false;
         my.desktop.fontRendering.stemDarkening.enable = false;
 

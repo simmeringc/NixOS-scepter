@@ -178,7 +178,8 @@ it off by default.
 
 ```
 my.desktop.fontRendering.stemDarkening.enable = true;
-  -> FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
+  -> FREETYPE_PROPERTIES="autofitter:no-stem-darkening=0 cff:no-stem-darkening=0
+                          type1:no-stem-darkening=0 t1cid:no-stem-darkening=0"
 ```
 
 It is a session-wide environment variable, so it hits every app, not just the browser, and
@@ -186,19 +187,35 @@ FreeType reads it once at library init: an app that was already running does not
 neither does one restarted from a shell that predates the rebuild. Log out and back in to
 judge it fairly.
 
-Two things about that property string were verified rather than assumed, by rendering
+Three things about that property string were verified rather than assumed, by rendering
 `nHomeReading` through freetype-py at `FT_LOAD_TARGET_LIGHT` and summing bitmap coverage:
 
 - **It engages, and by about 9%.** Inter at 11 px went from 49534 to 54047 units of ink, and
   at 16 px from 108630 to 118464. MesloLG moved by the same proportion. So it is a visible
   change, not a no-op, and roughly the size of half a weight step.
-- **The `autofitter` half is the half that works here; the `cff` half is inert.** Both Inter
-  and MesloLG are TrueType with `fpgm`/`prep`/`cvt` present, so there was a real question
-  whether `hintslight` would route them through the native TrueType interpreter (no stem
-  darkening available) or the autofitter (where it is). Setting `autofitter:` alone
-  reproduced the full 9%; setting `cff:` alone changed nothing. The `cff:` half stays in the
-  string for OTF and Type 1 outlines, so a CFF-flavoured face arriving later is not silently
-  exempt from a setting the machine believes is on.
+- **The `autofitter` module is the one that acts here; the other three are inert.** Both
+  Inter and MesloLG are TrueType with `fpgm`/`prep`/`cvt` present, so there was a real
+  question whether `hintslight` would route them through the native TrueType interpreter (no
+  stem darkening available) or the auto-hinter (where it is). Setting `autofitter:` alone
+  reproduced the full 9%; setting `cff:` alone changed nothing.
+- **`no-stem-darkening` is per module and the modules do not share it.** FreeType exposes it
+  on four: `autofitter`, `cff`, `type1` and `t1cid`. `cff` covers CFF outlines, which is what
+  an OTF carries; Type 1 and CID fonts are the other two and are *not* covered by `cff`, so
+  all four are set. The three inert ones exist so that a CFF or Type 1 face arriving later is
+  not silently exempt from a setting the machine believes is on. Setting all four measured
+  identically to setting `autofitter:` alone, which is the expected result and confirms the
+  longer string parses.
+
+Two caveats come from FreeType's own documentation and are easy to miss:
+
+- **The auto-hinter half is upstream-experimental**, which is precisely why it ships off.
+  Consistency with the CFF driver is explicitly not achieved, and the emboldening is weakest
+  at the smallest sizes (9 ppem and below), which is the opposite of where it is wanted.
+- **It assumes the consumer composites in linear space with gamma correction.** Without that,
+  upstream says glyphs "appear heavy and fuzzy". Ghostty does composite that way on Linux
+  (`alpha-blending` defaults to `linear-corrected`); Qt, GTK and Chromium do not. So the
+  terminal is the surface most likely to flatter this setting and the least representative of
+  the rest of the desktop. Judge it in the browser.
 
 The old warning that it interacts badly with LCD filtering was written when `rgba=none` was
 the only possibility. It is now conditional: it applies exactly when the subpixel toggle
@@ -220,8 +237,14 @@ effective, below the line.
 
 Three reasons to expect this one to lose, all of which the A/B should confirm or overturn:
 
-- **GTK4 ignores subpixel antialiasing entirely.** So it does not make the desktop sharper,
-  it makes part of the desktop sharper and leaves the rest alone.
+- **It reaches less of the desktop than "a fontconfig setting" suggests.** GTK does not take
+  antialiasing from fontconfig at all, it takes it from its own `gtk-xft-rgba`, and GTK4
+  discards a configured subpixel order regardless: `gsk_reload_font` resets cairo to
+  `CAIRO_SUBPIXEL_ORDER_DEFAULT` before rasterising into the glyph atlas (read in GTK
+  4.22.4). Ghostty rasterises through its own `freetype-load-flags` and exposes no subpixel
+  setting, so the terminal does not move either. What is left is the fontconfig-driven half,
+  Qt and Chromium, which here means Dolphin, Brave and Obsidian. So this does not sharpen
+  the desktop, it sharpens part of it, and it has to be judged app by app.
 - **It puts real colour into edges that are meant to be neutral,** and the niri sRGB CTM then
   transforms that colour along with everything else. It must not be switched during a colour
   measurement run, and a run taken with it on is not comparable to one taken with it off.
