@@ -27,21 +27,27 @@ rendering toggle for subpixel antialiasing ships beside it, also OFF. Both are d
 instead of an edit away, so they can be tried by eye and reverted. The rewritten item 6 and
 the corrected decision below carry the detail._
 
+_Amended 2026-08-27: **the stem-darkening A/B was run and stem darkening stays ON.** It was
+judged side by side rather than a day apart, which is a change to the method this document
+proposed and a better one: `subsystems/typography/tools/stem-darkening-ab.sh` opens two
+Ghostty windows at the same instant carrying opposing `FREETYPE_PROPERTIES`, because FreeType
+reads that variable once at library init and a running process can never be toggled. The
+rewritten section below carries the result. Item 6 is settled. Item 7 is now the next
+rendering-side question and it is still untried._
+
 ## Pick it up here
 
 Everything below this section is the original investigation and its plan, unchanged except
 where an amendment says otherwise. This section is the current state and the next move.
 
 **What this machine actually renders, right now:** grayscale antialiasing, `hintslight`,
-`rgba=none`, no stem darkening. That has never changed. Item 0 changed which *family* gets
-handed over; nothing has ever changed how a glyph is drawn.
-
-**What exists that did not before:** two opt-in toggles, both off, set explicitly on the host
-in `modules/hosts/nixos.nix` and declared in `modules/features/desktop/fonts.nix`.
+`rgba=none`, **and stem darkening on** as of 2026-08-27. Item 0 changed which *family* gets
+handed over; stem darkening is the first change this document has made to how a glyph is
+drawn.
 
 ```nix
-my.desktop.fontRendering.stemDarkening.enable = false;   # try this one first
-my.desktop.fontRendering.subpixel.enable      = false;   # second, and only alone
+my.desktop.fontRendering.stemDarkening.enable = true;    # settled 2026-08-27, see below
+my.desktop.fontRendering.subpixel.enable      = false;   # still untried, and only alone
 ```
 
 **And an instrument.** The Device Manager has a Typography page now, in the Video group
@@ -52,47 +58,63 @@ that stops resolving where it should goes amber without anyone remembering to ch
 reports whether the running session still matches the configuration, which matters because
 the stem-darkening toggle does not take effect until a relogin and nothing else says so.
 
-### The next move: an A/B nobody has run yet
+### Stem darkening: settled ON, 2026-08-27
 
-Both toggles shipped off because off is the recommendation, not because the question is
-settled. The question is whether either reads better on this desk. That takes a day each and
-has not been done.
-
-**First, what each toggle actually does, because both were measured and both turned out to
-be the opposite of what their names suggest.** Neither is a desktop-wide setting.
+**Neither toggle is a desktop-wide setting**, which is the fact that shapes both decisions.
+Both were measured and both reach close to the opposite of what their names suggest:
 
 | toggle | what changes | what does not |
 | --- | --- | --- |
 | `subpixel` | the browser (Brave, Obsidian) | terminal, bar, every Quickshell app, GTK |
 | `stemDarkening` | the terminal (Ghostty) | browser, bar, every Quickshell app |
 
-So this is not one decision about "text on this machine". It is two unrelated decisions:
-one about web pages and one about the terminal. Run them separately and judge each on its
-own surface.
+So this was never one decision about "text on this machine". It is two unrelated decisions,
+one about web pages and one about the terminal, and only the terminal one is now answered.
 
-1. **Stem darkening alone.** Flip it, `nixos-rebuild switch`, then **log out and back in**.
-   The Typography page shows "Applies at next login" until you do, and an app carrying an
-   older environment keeps the old rendering, which makes the comparison worthless.
-2. **Judge it in the terminal, because that is the only place it shows.** Ghostty gained
-   2.9% ink across a whole window of text. Chromium did not change by one pixel, and neither
-   did the shell. The typeface matters too and the terminal draws the worst case:
-   JetBrainsMono gains 19% ink where Inter gains 9%, and JetBrainsMono is what Ghostty uses.
-   In practice this toggle means "make terminal text about a fifth heavier".
-3. **Measure, do not impress.** Same content, same size, a screenshot before and after. An
-   impression of weight is not reliable a day later.
-4. **A day, then keep or revert. Then subpixel, alone, and judge it in the browser** for the
-   same reason in reverse: web text is the only thing that changes. Brave and Obsidian pick
-   up coloured fringes on every stem; Ghostty, the GTK surfaces, the bar and every Quickshell
-   app do not move at all. Dolphin is the one app still unmeasured for either toggle.
+**The verdict: ON, judged by eye on JetBrainsMono at 11pt, and kept.** Prose, code, digits
+and the small-glyph torture line all read better darkened. In practice this toggle means
+"make terminal text about a fifth heavier", and a fifth heavier is what this desk wanted.
+
+**The method changed, and the new one is better than what this section used to propose.**
+The original plan was to flip the toggle, relogin, live with it a day, and compare against a
+memory of yesterday. That is unreliable, and it is also unnecessary. FreeType reads
+`FREETYPE_PROPERTIES` once at library init, so it cannot be toggled inside a running process
+— but two processes started at the same instant with opposing values is a true side-by-side.
+`subsystems/typography/tools/stem-darkening-ab.sh` does exactly that: two Ghostty windows,
+identical sample, real Ghostty config, one forced off and one forced on, tiled 50/50. Ghostty
+defaults to `gtk-single-instance = detect`, so the tool forces it false; without that the
+second launch is handed to the running process and silently inherits the session's
+environment, which would produce two identical windows and a confident wrong answer.
+
+**Its `measure` verb reproduced this document's own number from the other direction.**
+Item 6's +2.9% came from an offline freetype-py harness summing bitmap coverage. Capturing
+both live windows through `grim` and diffing luma gives **+2.10% ink across the window, with
+3.51% of pixels changed** — same effect, same order, measured through the compositor instead
+of around it. Two independent paths agreeing is the strongest evidence in this document.
+
+**What is still not known:** GTK and Dolphin remain unmeasured for either toggle, as they
+were. The tool only opens terminals because Ghostty is the only surface established to
+honour the setting.
 
 **Never turn both on in one rebuild.** Stem darkening and LCD filtering interact, and the
-result would say nothing about either.
+result would say nothing about either. Stem darkening is now on, so item 7 must be tried
+against that baseline or not at all.
+
+### The next move: subpixel, still untried
+
+**Subpixel, alone, judged in the browser**, for the mirror of the reason stem darkening was
+judged in the terminal: web text is the only thing that changes. Brave and Obsidian pick up
+coloured fringes on every stem; Ghostty, the GTK surfaces, the bar and every Quickshell app
+do not move at all. There is no equivalent side-by-side trick available here — `rgba` is
+fontconfig state rather than a per-process environment variable — so this one still needs a
+rebuild and a browser restart, and it is judged the slow way.
 
 **Do not switch subpixel during a colour measurement run.** It puts real colour into edges
 that are supposed to be neutral, the sRGB CTM then transforms that colour, and a run taken
-with it on is not comparable to one taken with it off. That is the second reason stem
-darkening goes first: it changes coverage, not hue, and collides with nothing in
-`subsystems/color-management/`.
+with it on is not comparable to one taken with it off. That was the second reason stem
+darkening went first: it changes coverage, not hue, and collides with nothing in
+`subsystems/color-management/`. Subpixel has no such clearance, so it waits for a gap between
+colour runs rather than being flipped whenever curiosity strikes.
 
 ### Prior art to read before the A/B: lucidglyph
 
@@ -338,7 +360,12 @@ so GTK falls back to `Sans 10`, which now resolves to Inter — the result is al
 but only by accident. Setting it explicitly makes GTK apps deliberate rather than
 incidental.
 
-## 6. Stem darkening, shipped as a toggle that is off
+## 6. Stem darkening, tried and kept ON
+
+_**ON since 2026-08-27**, after the side-by-side A/B described under "Pick it up here". The
+section below is the investigation that produced the toggle and the measurements behind it;
+its "shipped off" framing is superseded by that verdict, and everything it says about what
+the setting reaches and how much it moves still holds._
 
 If text still reads lighter than macOS after the above, the remaining difference is stem
 darkening. macOS thickens stems as part of rasterisation; FreeType can do the same but ships
@@ -488,12 +515,14 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
 - **Arial keeps Liberation Sans.** Metric compatibility is worth more than a nicer shape for
   a family that pages actively measure against. Same reasoning drives choosing Gelasio for
   Georgia in item 3 over simply pointing it at a serif that looks better.
-- **Rendering settings stay as they are, and are now reversible in one word.** `hintslight`,
-  grayscale, `rgba=none` is still the shipped state and still the recommendation: it is
-  correct at this density and it matches macOS. Items 6 and 7 are the two rendering-side
-  items, both are opt-in, and both default off. Turning them on together is the one thing to
-  avoid, because stem darkening and LCD filtering interact and the result says nothing about
-  either. One at a time, a day each.
+- **`hintslight` and grayscale stay; stem darkening was added on top.** The density argument
+  holds and still matches macOS, and item 7's `rgba=none` is still the shipped state and
+  still the recommendation. What changed on 2026-08-27 is item 6: tried side by side, judged
+  better on JetBrainsMono, kept. That was a decision taken from a comparison rather than
+  from the default, which is the only reason it overrides the "leave rendering alone"
+  position the rest of this document argues. Turning both on at once remains the one thing
+  to avoid, because stem darkening and LCD filtering interact and the result says nothing
+  about either — which now means item 7 must be judged against stem darkening being on.
 - **Metric-compatible free fonts over `corefonts`.** Avoids `allowUnfree` for a fidelity
   difference that does not affect layout.
 
@@ -509,6 +538,6 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
    reads the generic. Confirm that is wanted.
 5. Item 5, now the GTK preference alone (the Firefox half went with the browser).
    Independent of the rest; can land any time.
-6. Items 6 and 7 are no longer queued work, they are toggles sitting off. Try item 6 first,
-   and only if the result still reads too light; item 7 second, and only alone. Nothing in
-   1 to 5 depends on either.
+6. ~~Item 6, stem darkening.~~ DONE 2026-08-27: tried side by side with
+   `tools/stem-darkening-ab.sh` and kept ON. Item 7 is the last rendering-side question,
+   still untried, and only alone. Nothing in 1 to 5 depends on either.

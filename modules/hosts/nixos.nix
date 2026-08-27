@@ -289,21 +289,22 @@
         # and a guest panel should show the calibrated base until dialed by hand.
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
 
-        # Text rasterisation, both OFF, which is the rendering this machine already had:
-        # grayscale antialiasing with slight hinting, correct at this density and the same
-        # choice macOS makes. They are here to be tried by eye one at a time, not because
-        # either is expected to win. Subpixel in particular must stay off during a colour
-        # measurement run, because it colours glyph edges that the sRGB CTM above then
-        # transforms. What each one reaches and what it costs is at the option in
-        # desktop/fonts.nix; the measurements are in
+        # Text rasterisation. The base is grayscale antialiasing with slight hinting, correct
+        # at this density and the same choice macOS makes. What each toggle reaches and what
+        # it costs is at the option in desktop/fonts.nix; the measurements are in
         # subsystems/typography/2026-08-15_font-improvements.md.
+        #
+        # OFF and untried. It must stay off during a colour measurement run, because it puts
+        # real colour into glyph edges that the sRGB CTM above then transforms, so a run taken
+        # with it on is not comparable to one taken with it off. It reaches only the browser.
         my.desktop.fontRendering.subpixel.enable = false;
-        # ON as of 2026-08-26, never yet seen: it needs a rebuild AND a full login, because
-        # FREETYPE_PROPERTIES is read from the PAM environment at session start. The Plasma
-        # relogin above is that login. It is a FreeType setting, not a compositor one, so it
-        # applies to both sessions -- judge it by toggling within ONE session, and do not
-        # retune monitor sharpness (currently 80) until it has been seen, since thicker stems
-        # and edge enhancement buy the same apparent weight two different ways.
+        # ON since 2026-08-27, chosen from a side-by-side comparison rather than a default:
+        # two Ghostty windows with opposing FREETYPE_PROPERTIES read better darkened, and the
+        # live capture measured +2.1% ink, agreeing with the +2.9% the offline harness found.
+        # Run subsystems/typography/tools/stem-darkening-ab.sh to see it again. Only Ghostty
+        # honours this -- Chromium and Qt Quick set the properties themselves and ignore the
+        # environment. It is read from the PAM environment at session start, so a change here
+        # needs a full login, not just a rebuild, and it applies to any session on this host.
         my.desktop.fontRendering.stemDarkening.enable = true;
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
