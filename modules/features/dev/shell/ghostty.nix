@@ -117,11 +117,17 @@
             #
             # background-opacity makes the whole terminal lightly translucent over the desktop
             # (window blur is unavailable on GNOME Wayland, so the desktop shows through
-            # unblurred). 1.0 is fully opaque; 0.8 leaves the terminal 20% see-through.
+            # unblurred). 1.0 is fully opaque; 0.2 is 80% transparent, the setting in use.
+            # It applies to the window background only, not to the cells
+            # (background-opacity-cells stays false), so text keeps full contrast while
+            # everything behind it washes out. background-image-opacity is 1, which means
+            # the amber image is composited ONTO the background color first and the pair is
+            # then faded together - so the image fades with this number rather than masking
+            # it, and at 0.2 it is only just visible.
             background-image = "${./shell-background/amber-terminal-100.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
-            background-opacity = 0.8;
+            background-opacity = 0.2;
 
             # Clipboard: macOS-style, so Super (Cmd) copy/paste works here exactly as it does in
             # every GUI app. Super+C copies the selection; Super+V and Super+Shift+V paste. This
