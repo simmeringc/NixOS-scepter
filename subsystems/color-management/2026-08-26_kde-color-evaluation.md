@@ -189,3 +189,43 @@ Recorded now so the decision is made with the number in view, not after.
   summarises: **Karousel is the only scrollable tiling on KWin and does not support multiple
   screens**, which rules out this setup's parking-output and per-monitor lane machinery
   outright. KWin has no typed IPC, no ext-workspace, no foreign-toplevel protocol.
+
+
+## First KDE login, 2026-08-26 23:37 — an accidental but useful data point
+
+The session came up. Three things were true at once, and the combination is what matters:
+
+1. **The clamp CTM was STILL PROGRAMMED** on three CRTCs, reading back the shipped constants
+   exactly. `tools/read-ctm.py` caught it. KWin does its colour management in shaders and never
+   touches the CTM property, so our correction sat underneath everything KDE drew. **The trap
+   from §5 fired on the very first login**, which is the strongest possible argument for
+   running the reader before every KDE measurement.
+2. **The warm layer was absent.** `gamma-hold` failed ten times and hit its restart limit — no
+   `zwlr_gamma_control` in KWin to bind to. Predicted, and now confirmed at runtime rather than
+   by reading the binary.
+3. **Stem darkening was live** for the first time, confirmed in kwin's process environment.
+
+**The user's unprompted report in that state: "colors in my terminal are actually looking
+good."**
+
+That is: **sRGB clamp ON, warmth OFF, KDE compositing.** Not a measurement and not a
+controlled comparison — the session was also unusable, so the observation is worth exactly what
+an offhand impression is worth. But it is the first time in this investigation that the desktop
+has been reported as looking *right*, and the variable that changed from the complaint state is
+the warm layer being gone.
+
+**This does not resurrect §36.** That was a specific mechanism — encoded-space scaling — and it
+was tested and refuted (§37). This is a cruder possibility that was never actually tested:
+**that the lived warm white is simply not what the user wants to look at**, independent of how
+correctly it is produced. Every previous session assumed the 2764 K target was right because it
+matched the Mac's measured lived state, and no one ever asked whether the desktop looks better
+without it.
+
+**Cheap test, no KDE required, do this before any more compositor work:**
+
+    device-manager warmth-set --output DP-3 1.0 1.0 1.0   # look
+    device-manager warmth-reset --output DP-3             # put it back
+
+If unwarmed niri looks as good as unwarmed KDE did, the compositor was never the variable, T3
+is answered before it is run, and the whole KDE question reduces to the wide-gamut argument
+alone.
