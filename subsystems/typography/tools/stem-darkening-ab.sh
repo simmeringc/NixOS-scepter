@@ -3,69 +3,112 @@
 #
 # There is no button that turns this on and off, and there cannot be one. FreeType reads
 # FREETYPE_PROPERTIES once at library init, so a running process keeps whatever it started
-# with. Two processes launched at the same moment with different values is the only honest
-# comparison, and that is what this does.
+# with. A separate process per setting is the only way to compare them, and that is what this
+# does -- side by side for the eye, one after another in the same spot for the number.
 #
 # It only opens terminals because Ghostty is the only surface on this machine that honours
 # the setting. Chromium (Brave, Obsidian) and Qt Quick (the bar, every shell app) set the
-# FreeType properties programmatically at init and ignore the environment. Measured in
+# FreeType properties programmatically at init and ignore the environment; GTK was measured
+# on 2026-08-27 and does not honour it either. See
 # subsystems/typography/2026-08-15_font-improvements.md, item 6.
 #
-# The two windows carry Ghostty's real config, so what you are judging is your terminal
-# rather than a mockup. `measure` is the exception: it strips the background image and pins
-# the padding, because a photo behind the glyphs makes the pixel diff meaningless.
+# The windows carry Ghostty's real config, so what you are judging is your terminal rather
+# than a mockup. The measuring verbs are the exception: they strip the background image and
+# pin the padding, because a photo behind the glyphs makes the pixel diff meaningless.
 #
-#   stem-darkening-ab.sh                 darkening off vs on, 50/50, held open
-#   stem-darkening-ab.sh measure         the same pair, captured and diffed, then closed
-#   stem-darkening-ab.sh curve [A] [B]           darkening ON in both, two curves compared
-#   stem-darkening-ab.sh curve-measure [A] [B]   the same, captured and diffed
+#   stem-darkening-ab.sh                         darkening off vs on, 50/50, held open
+#   stem-darkening-ab.sh measure                 darkening off vs on, measured properly
+#   stem-darkening-ab.sh curve [A] [B]           two curves side by side, for the eye
+#   stem-darkening-ab.sh curve-measure [A] [B]   two curves measured, one window, twice
+#   stem-darkening-ab.sh close                   close any A/B windows left behind
 #
-# A and B are `default`, `middle`, `lucidglyph`, or eight raw numbers; they default to
-# default and lucidglyph. `curve default middle` is the useful one once lucidglyph reads too
-# heavy.
-#   stem-darkening-ab.sh close           close any A/B windows left behind
+# A and B are `off`, `stock`, `adobe`, `middle`, `lucidglyph`, or eight comma-separated
+# integers, and default to stock and middle. `stock` means darkening on with no curve set,
+# which is the real baseline; see the measured table below for why `adobe` is not.
 #
 # Neither window changes the session. Whatever the host has set stays set, and closing
 # them leaves nothing behind.
 
 set -euo pipefail
 
-LEFT_CLASS="com.typography.stemoff"
-RIGHT_CLASS="com.typography.stemon"
+LEFT_CLASS="com.typography.abLeft"
+RIGHT_CLASS="com.typography.abRight"
+SOLO_CLASS="com.typography.abSolo"
+SOLO_TITLE="measuring"
 
 DARK_OFF="autofitter:no-stem-darkening=1 cff:no-stem-darkening=1 type1:no-stem-darkening=1 t1cid:no-stem-darkening=1"
 DARK_ON="autofitter:no-stem-darkening=0 cff:no-stem-darkening=0 type1:no-stem-darkening=0 t1cid:no-stem-darkening=0"
 
-# The curve is a piecewise-linear map from stem width to how much to thicken it, four
-# (width, amount) points, both axes in 1000ths of a pixel. FreeType's default barely touches
-# medium stems; lucidglyph's roughly doubles the peak and holds it across a much wider band,
-# while removing darkening from hairline stems entirely and handing those to a separate
-# fontconfig embolden rule below 14px.
+# The curve is a piecewise-linear map from stem width to how much to thicken it: four
+# (width, amount) points, both axes in 1000ths of a pixel, straight lines between them.
 #
-# FreeType documents a constraint lucidglyph's curve BREAKS: y values "must be monotonically
-# decreasing". Theirs goes 0 -> 500, which rises. Whether FreeType clamps it, rejects the
-# whole string, or honours it anyway is not answerable from the documentation, which is why
-# `curve` measures it instead of trusting it. A rejected property is silent.
-# At the size Ghostty actually draws (11pt at scale 1.5, about 16.5px) JetBrainsMono's stems
-# land around x=1200-1600, so the only part of these curves that matters day to day is the
-# height of the plateau there: 275 default, 500 lucidglyph. That is nearly double, which is
-# why lucidglyph reads bold rather than merely darker.
+# MEASURED ON THIS MACHINE, 2026-08-27. Method: one window, captured repeatedly at a
+# geometry that is locked across every capture, three rounds per setting, spread 0.00%.
+# Ghostty at 11pt on a 4K panel at scale 1.5.
 #
-# middle sits at 375 and keeps the default's hairline darkening instead of zeroing it, so
-# small text does not thin out the way it does under lucidglyph's curve without lucidglyph's
-# companion embolden rule. Its y values also decrease monotonically, which is what FreeType
-# documents and lucidglyph's curve breaks.
-CURVE_DEFAULT="500,400,1000,275,1667,275,2333,0"
+#   off                                        --
+#   stock  (darkening on, no curve set)     - 0.3%   i.e. INDISTINGUISHABLE FROM OFF
+#   adobe  500,400,1000,275,1667,275,2333,0 - 0.1%   also indistinguishable from off
+#   middle 500,400,1000,375,2000,375,3000,0 +11.0%
+#   lucid  500,0,1000,500,2500,500,4000,0   +34%
+#
+# THE HEADLINE, and it is not what this file said before: `no-stem-darkening=0` ON ITS OWN
+# DOES NOTHING HERE. Whatever curve the autofitter falls back on when none is given produces
+# no measurable darkening at this size, and so does the curve FreeType's documentation prints
+# as the default. All of the effect comes from supplying an explicit curve. Enabling the
+# toggle without setting `stemDarkening.curve` is a no-op, which is why the option carries an
+# assertion saying so.
+#
+# Setting all four modules measures identically to setting `autofitter:` alone (+0.00%), so
+# the extra three are harmless. They are kept for a CFF or Type 1 face arriving later.
+#
+# Two things this does NOT establish, both of which earlier versions of this file asserted
+# without evidence: the stem width a terminal glyph lands on, and any mapping from a curve to
+# a physical stem. The table is the measured effect of each string. Nothing more.
+#
+# FreeType documents four constraints -- x increasing, y decreasing, y <= 500, every slope
+# shallower than -1 -- and lucidglyph's curve BREAKS the second, rising 0 -> 500. It is
+# honoured anyway, which the +34% proves, but that is observed behaviour rather than a
+# promise. `middle` satisfies all four and does not depend on the observation.
+CURVE_STOCK=""   # the empty string means "set no darkening-parameters at all"
+CURVE_ADOBE="500,400,1000,275,1667,275,2333,0"
 CURVE_MIDDLE="500,400,1000,375,2000,375,3000,0"
 CURVE_LUCIDGLYPH="500,0,1000,500,2500,500,4000,0"
 
+die() { printf 'stem-darkening-ab: %s\n' "$*" >&2; exit 1; }
+
+# A malformed curve is the quietest failure this tool can have: FreeType discards a property
+# it cannot parse without a word, so the two windows come out identical and the run looks
+# like "no effect" rather than "bad input". Reject it here instead.
 resolve_curve() {
+  local v
   case "$1" in
-    default)    printf '%s' "$CURVE_DEFAULT" ;;
-    middle)     printf '%s' "$CURVE_MIDDLE" ;;
-    lucidglyph) printf '%s' "$CURVE_LUCIDGLYPH" ;;
-    *,*)        printf '%s' "$1" ;;
-    *)          die "unknown curve '$1'; use default, middle, lucidglyph, or eight numbers" ;;
+    stock)      printf '%s' "$CURVE_STOCK"; return 0 ;;
+    adobe)      printf '%s' "$CURVE_ADOBE"; return 0 ;;
+    middle)     printf '%s' "$CURVE_MIDDLE"; return 0 ;;
+    lucidglyph) printf '%s' "$CURVE_LUCIDGLYPH"; return 0 ;;
+    off)        printf '%s' "off"; return 0 ;;
+    *)          v="$1" ;;
+  esac
+  case "$v" in
+    *,*) : ;;
+    *)   die "unknown curve '$v'; use off, stock, adobe, middle, lucidglyph, or eight comma-separated integers" ;;
+  esac
+  case "$v" in
+    *[!0-9,]*) die "curve '$v' has a character that is not a digit or a comma" ;;
+  esac
+  local n; n="$(printf '%s' "$v" | tr -cd ',' | wc -c)"
+  [ "$n" -eq 7 ] || die "curve '$v' has $((n + 1)) values; FreeType wants exactly 8"
+  printf '%s' "$v"
+}
+
+# "off" disables darkening; an empty curve means darkening on with no curve set (stock);
+# anything else is darkening on with that curve.
+props_for() {
+  case "$1" in
+    off) printf '%s' "$DARK_OFF" ;;
+    "")  printf '%s' "$DARK_ON" ;;
+    *)   printf '%s autofitter:darkening-parameters=%s' "$DARK_ON" "$1" ;;
   esac
 }
 
@@ -73,8 +116,8 @@ LEFT_PROPS="$DARK_OFF"
 RIGHT_PROPS="$DARK_ON"
 LEFT_LABEL="OFF"
 RIGHT_LABEL="ON"
-
-die() { printf 'stem-darkening-ab: %s\n' "$*" >&2; exit 1; }
+CURVE_L=""
+CURVE_R=""
 
 command -v ghostty  >/dev/null || die "ghostty is not on PATH"
 command -v niri     >/dev/null || die "niri is not on PATH; this tool tiles through niri IPC"
@@ -82,8 +125,38 @@ command -v jq       >/dev/null || die "jq is not on PATH"
 niri msg version >/dev/null 2>&1 || die "no niri compositor is answering IPC"
 
 SAMPLE=""
-cleanup() { [ -n "$SAMPLE" ] && rm -rf "${SAMPLE:?}"; }
+SHOTS=""
+KILL_ON_EXIT=0
+
+# measure owns its windows and must not leave them behind when it aborts -- a size mismatch
+# or a failed capture used to exit straight through the close calls under `set -e`. open and
+# curve hand their windows to the reader, so they leave KILL_ON_EXIT at 0.
+cleanup() {
+  [ -n "$SAMPLE" ] && rm -rf "${SAMPLE:?}"
+  [ -n "$SHOTS" ] && rm -rf "${SHOTS:?}"
+  # By class, not by id: capture_once runs inside a command substitution, so any id it
+  # recorded died with that subshell. The class is known here without asking it.
+  [ "$KILL_ON_EXIT" = 1 ] && close_all >/dev/null 2>&1
+  return 0
+}
 trap cleanup EXIT
+
+count_windows() {
+  niri msg --json windows \
+    | jq --arg l "$LEFT_CLASS" --arg r "$RIGHT_CLASS" --arg s "$SOLO_CLASS" \
+         '[.[] | select(.app_id == $l or .app_id == $r or .app_id == $s)] | length'
+}
+
+# The whole point of this tool is that you can trust the number it prints, and a leftover
+# pair breaks exactly that: two windows would share an app_id, every lookup here takes the
+# first match, and niri does not promise a stable order. The run would then compare one
+# window from this invocation against one from the last and report it without complaint.
+require_clean_slate() {
+  local n; n="$(count_windows)"
+  [ "$n" = 0 ] && return 0
+  die "$n A/B window(s) are already open; run 'close' first (leaving them would silently mix
+                     this run's windows with the last one's, because both use the same app_id)"
+}
 
 # The sample is the same bytes in both windows. It leads with prose at reading length,
 # because that is where a weight change is felt rather than spotted, and ends with the
@@ -92,7 +165,7 @@ write_sample() {
   SAMPLE="$(mktemp -d)"
   cat >"$SAMPLE/text" <<'SAMPLE_EOF'
 
-  STEM DARKENING: %LABEL%
+  %LABEL%
 
   The panel is 4K at scale 1.5, about 163 DPI effective, running grayscale
   antialiasing with hintslight. That is the same pipeline macOS has used since
@@ -123,14 +196,14 @@ SAMPLE_EOF
 # Forcing it false is what makes this a real A/B rather than two identical windows.
 spawn() {
   local class="$1" label="$2" props="$3"; shift 3
-  local body="$SAMPLE/$label"
-  sed "s/%LABEL%/$label/" "$SAMPLE/text" >"$body"
+  local body="$SAMPLE/body-$class"
+  awk -v l="$label" '{ gsub(/%LABEL%/, l); print }' "$SAMPLE/text" >"$body"
   FREETYPE_PROPERTIES="$props" setsid ghostty \
     --gtk-single-instance=false \
     --class="$class" \
     --title="$label" \
     "$@" \
-    -e sh -c "cat '$body'; printf '  [enter closes this window]  '; read -r _" \
+    -e sh -c "cat \"\$1\"; printf '  [enter closes this window]  '; read -r _" sh "$body" \
     >/dev/null 2>&1 &
 }
 
@@ -144,6 +217,23 @@ await_window() {
     sleep 0.25
   done
   return 1
+}
+
+# Reads the environment back off the process rather than trusting that it was passed. This
+# is the one check that catches a single-instance handoff, which produces two windows that
+# look right, carry the session's settings, and differ by nothing.
+verify_env() {
+  local class="$1" want="$2" pid got
+  for pid in $(pgrep -f -- "--class=$class" 2>/dev/null || true); do
+    got="$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^FREETYPE_PROPERTIES=//p' | head -1)"
+    [ -n "$got" ] || continue
+    [ "$got" = "$want" ] && return 0
+    die "the $class window carries the wrong FreeType properties.
+                     wanted: $want
+                     got:    $got"
+  done
+  printf 'stem-darkening-ab: warning: could not read the environment of %s back\n' "$class" >&2
+  return 0
 }
 
 # grim wants absolute logical coordinates. niri reports a window's position in two hops --
@@ -172,57 +262,95 @@ even_split() {
   done
 }
 
+# Capped rather than open-ended: a locked niri session answers `niri msg action` with success
+# while doing nothing, so an uncapped loop here would close-and-recheck the same window id
+# forever at five calls a second.
 close_all() {
-  local class id n=0
-  for class in "$LEFT_CLASS" "$RIGHT_CLASS"; do
-    while id="$(niri msg --json windows | jq -r --arg c "$class" 'map(select(.app_id==$c))|.[0].id // empty')"; [ -n "$id" ]; do
+  local class id n=0 i
+  for class in "$LEFT_CLASS" "$RIGHT_CLASS" "$SOLO_CLASS"; do
+    for i in $(seq 1 8); do
+      id="$(niri msg --json windows | jq -r --arg c "$class" 'map(select(.app_id==$c))|.[0].id // empty')"
+      [ -n "$id" ] || break
       niri msg action close-window --id "$id" >/dev/null 2>&1 || break
       n=$((n + 1)); sleep 0.2
     done
   done
+  local left; left="$(count_windows)"
   printf 'closed %d A/B window(s)\n' "$n"
+  if [ "$left" != 0 ]; then
+    printf 'stem-darkening-ab: warning: %s still open. A locked session accepts close-window\n' "$left" >&2
+    printf '                   and does nothing; unlock and re-run.\n' >&2
+  fi
 }
 
 open_pair() {
+  require_clean_slate
   write_sample
   spawn "$LEFT_CLASS" "$LEFT_LABEL" "$LEFT_PROPS" "$@"
   local l_id; l_id="$(await_window "$LEFT_CLASS")" || die "the $LEFT_LABEL window never appeared"
   spawn "$RIGHT_CLASS" "$RIGHT_LABEL" "$RIGHT_PROPS" "$@"
   local r_id; r_id="$(await_window "$RIGHT_CLASS")" || die "the $RIGHT_LABEL window never appeared"
+  verify_env "$LEFT_CLASS" "$LEFT_PROPS"
+  verify_env "$RIGHT_CLASS" "$RIGHT_PROPS"
   sleep 1
   even_split "$l_id" "$r_id"
   printf '%s %s\n' "$l_id" "$r_id"
 }
 
-# Capture both windows and diff them. Backgrounds are identical bytes when the two windows
-# are the same size and the background image is off, so whatever differs is glyph coverage.
+# Capture ONE window twice, in sequence, at the same place -- not two windows side by side.
+#
+# Two windows cannot be compared pixel for pixel. They sit at different x, so their glyphs
+# land on different subpixel phases and rasterise differently for reasons that have nothing
+# to do with the setting under test. That confound is not small: measured side by side, the
+# off/on pair read as "no difference", and the same comparison done sequentially reads
+# +4.9%. Every number this tool printed before 2026-08-27 came from the side-by-side path and
+# was wrong. The eye is fine with two windows -- `open` and `curve` still use them, because a
+# human comparing weight is not counting pixels -- but the number needs one window.
+capture_once() {  # $1=props $2=outfile -> prints the geometry it captured
+  local props="$1" out="$2" id geom
+  spawn "$SOLO_CLASS" "$SOLO_TITLE" "$props" \
+    --background-image= --window-padding-x=12 --window-padding-y=12
+  id="$(await_window "$SOLO_CLASS")" || die "the measurement window never appeared"
+  verify_env "$SOLO_CLASS" "$props"
+  sleep 1.5
+  niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
+  sleep 0.8
+  geom="$(win_geom "$SOLO_CLASS")" || die "the measurement window vanished before capture"
+  case "$geom" in
+    -*) die "the measurement window is off screen at $geom; close some columns and re-run" ;;
+  esac
+  grim -t ppm -g "$geom" "$out" || die "grim could not capture at $geom"
+  niri msg action close-window --id "$id" >/dev/null 2>&1 || true
+  sleep 1.5
+  printf '%s' "$geom"
+}
+
 measure() {
   command -v grim >/dev/null || die "grim is not on PATH; needed for measure"
-  local ids l_id r_id
-  ids="$(open_pair --background-image= --window-padding-x=12 --window-padding-y=12)"
-  l_id="${ids% *}"; r_id="${ids#* }"
-  sleep 2
+  KILL_ON_EXIT=1
+  require_clean_slate
+  write_sample
+  SHOTS="$(mktemp -d)"
 
-  # niri's lanes scroll, so a window's position is only meaningful once it is in view -- a
-  # column parked off the left edge reports a negative x and grim refuses it. Focusing each
-  # window scrolls it back in before its geometry is read. Both are captured while focused,
-  # so whatever focus does to a window is done to both and cancels in the diff.
-  local shots; shots="$(mktemp -d)"
-  local pair class id label geom
-  for pair in "$LEFT_CLASS:left:$l_id" "$RIGHT_CLASS:right:$r_id"; do
-    class="${pair%%:*}"; label="$(printf '%s' "$pair" | cut -d: -f2)"; id="${pair##*:}"
-    niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-    sleep 0.6
-    geom="$(win_geom "$class")" || die "the $label window vanished before it could be captured"
-    case "$geom" in
-      -*) die "the $label window is still off screen at $geom; close some columns and re-run" ;;
-    esac
-    grim -t ppm -g "$geom" "$shots/$label.ppm" \
-      || die "grim could not capture the $label window at $geom"
+  # Alternate the two settings across rounds rather than doing all of A then all of B, so
+  # that anything drifting over the run shows up as spread instead of as a difference. Two
+  # rounds is enough to catch the failure that matters: a capture that landed somewhere else
+  # is not a slightly different number, it is a wildly different one.
+  local round geom prev=""
+  for round in 1 2; do
+    geom="$(capture_once "$LEFT_PROPS" "$SHOTS/left.$round.ppm")"
+    [ -z "$prev" ] || [ "$geom" = "$prev" ] || die "the window moved between captures ($prev then $geom).
+                     Every capture must be at one geometry; re-run without touching the desktop."
+    prev="$geom"
+    geom="$(capture_once "$RIGHT_PROPS" "$SHOTS/right.$round.ppm")"
+    [ "$geom" = "$prev" ] || die "the window moved between captures ($prev then $geom).
+                     Every capture must be at one geometry; re-run without touching the desktop."
   done
 
-  python3 - "$shots/left.ppm" "$shots/right.ppm" "$LEFT_LABEL" "$RIGHT_LABEL" <<'PY'
-import sys
+  python3 - "$SHOTS" "$LEFT_LABEL" "$RIGHT_LABEL" <<'PY'
+import sys, os
+
+SHOTS, LEFT, RIGHT = sys.argv[1], sys.argv[2], sys.argv[3]
 
 def read_ppm(path):
     with open(path, "rb") as fh:
@@ -242,61 +370,82 @@ def read_ppm(path):
         fields.append(int(data[start:i]))
     return fields[0], fields[1], data[i + 1:]
 
-w1, h1, a = read_ppm(sys.argv[1])
-w2, h2, b = read_ppm(sys.argv[2])
-if (w1, h1) != (w2, h2):
-    print(f"windows are different sizes ({w1}x{h1} vs {w2}x{h2}); resize and re-run")
-    sys.exit(1)
-
 # Rec. 709 luma, integer weights. Ink is light-on-dark here, so more ink is more luma.
 def luma(buf):
     return [(54 * buf[i] + 183 * buf[i + 1] + 19 * buf[i + 2]) >> 8 for i in range(0, len(buf), 3)]
 
-la, lb = luma(a), luma(b)
-n = len(la)
-sum_a, sum_b = sum(la), sum(lb)
-floor_ = min(min(la), min(lb))
-ink_a = sum(v - floor_ for v in la)
-ink_b = sum(v - floor_ for v in lb)
-changed = sum(1 for i in range(n) if abs(la[i] - lb[i]) > 3)
+# Ink is measured ABOVE the background, not above the darkest pixel in the frame. Subtracting
+# a global minimum counts the whole background as ink, which makes the number depend on how
+# much empty terminal is in shot. The background is whatever luma occurs most often, since a
+# page of text is mostly not text -- and if that value is not the terminal's own background,
+# the capture caught something else and must not be reported.
+def measure_one(path):
+    w, h, buf = read_ppm(path)
+    vals = luma(buf)
+    hist = [0] * 256
+    for v in vals:
+        hist[v] += 1
+    bg = hist.index(max(hist))
+    if not 20 <= bg <= 50:
+        sys.exit(f"  capture {os.path.basename(path)} has background luma {bg}, which is not a\n"
+                 f"  terminal background. Something other than the window was captured; re-run.")
+    ink = sum(v - bg for v in vals if v > bg)
+    lit = sum(1 for v in vals if v > bg + 3)
+    return (w, h), bg, ink, lit
 
-left_name, right_name = sys.argv[3], sys.argv[4]
-print(f"  region          {w1}x{h1}, {n} px")
-print(f"  mean luma       {left_name} {sum_a / n:.3f}   {right_name} {sum_b / n:.3f}")
-print(f"  ink above floor {left_name} {ink_a}   {right_name} {ink_b}")
-if ink_a:
-    print(f"  ink delta       {100 * (ink_b - ink_a) / ink_a:+.2f}%  ({left_name} -> {right_name})")
-print(f"  pixels changed  {changed} ({100 * changed / n:.2f}% of the region)")
+rounds = sorted({f.split(".")[1] for f in os.listdir(SHOTS)})
+data = {}
+for side in ("left", "right"):
+    data[side] = [measure_one(os.path.join(SHOTS, f"{side}.{r}.ppm")) for r in rounds]
+
+dims = {d[0] for side in data for d in data[side]}
+if len(dims) != 1:
+    sys.exit(f"  captures are different sizes ({dims}); re-run without resizing anything.")
+(w, h) = dims.pop()
+
+def report(side, name):
+    inks = [d[2] for d in data[side]]
+    mean = sum(inks) / len(inks)
+    spread = (max(inks) - min(inks)) / mean * 100 if mean else 0.0
+    print(f"  {name:<22} ink {mean:12.0f}   glyph px {data[side][0][3]:7d}   spread {spread:.2f}%")
+    return mean, spread
+
+print(f"  region {w}x{h}, background luma {data['left'][0][1]}, {len(rounds)} rounds each")
+mean_l, spread_l = report("left", LEFT)
+mean_r, spread_r = report("right", RIGHT)
+delta = 100 * (mean_r - mean_l) / mean_l if mean_l else 0.0
+noise = max(spread_l, spread_r)
 print()
-if changed < n // 500:
-    print("  BELOW THE NOISE FLOOR: the two windows rendered the same.")
-    print("  Either the property never reached the process, or FreeType parsed the string")
-    print("  and discarded it. A rejected FREETYPE_PROPERTIES is silent -- there is no")
-    print("  warning and no error, so identical output is the only symptom you get.")
+print(f"  {LEFT} -> {RIGHT}: {delta:+.2f}%")
+print()
+if abs(delta) <= noise:
+    print(f"  NOT RESOLVABLE: the {abs(delta):.2f}% difference is inside the {noise:.2f}% run-to-run")
+    print("  spread, so this run cannot tell the two settings apart. Close other windows and")
+    print("  re-run; if the spread stays high, the geometry is not actually stable.")
+elif abs(delta) < 1.0:
+    print("  EFFECTIVELY NO DIFFERENCE. The spread is low, so this is a real reading rather")
+    print("  than noise: these two settings render the same. A FREETYPE_PROPERTIES string")
+    print("  that FreeType parsed and discarded looks exactly like this -- silent, no error.")
 else:
-    print("  Item 6 measured +19.4% for JetBrainsMono in isolation, and +2.9% across a whole")
-    print("  Ghostty window, which is mostly background. Compare against those, not zero.")
+    print("  Glyph ink only, so this is comparable between runs of this tool. It is NOT")
+    print("  comparable to the whole-window figures in older versions of the record, which")
+    print("  included the background and therefore moved with window size.")
 PY
 
-  rm -rf "${shots:?}"
   printf '\nclosing the pair\n'
-  niri msg action close-window --id "$l_id" >/dev/null 2>&1 || true
-  niri msg action close-window --id "$r_id" >/dev/null 2>&1 || true
 }
 
-# The curve verb holds stem darkening ON on both sides and varies only the curve, so the
-# question it answers is narrow: does swapping FreeType's default control points for
-# lucidglyph's change anything at all, and if so, in which direction.
+# The curve verbs hold stem darkening ON on both sides and vary only the control points, so
+# the question they answer is narrow: does swapping one curve for another change anything,
+# and in which direction.
 use_curve_pair() {
-  local l="${1:-default}" r="${2:-lucidglyph}"
-  local lv rv
-  lv="$(resolve_curve "$l")" || exit 1
-  rv="$(resolve_curve "$r")" || exit 1
-  LEFT_PROPS="$DARK_ON autofitter:darkening-parameters=$lv"
-  RIGHT_PROPS="$DARK_ON autofitter:darkening-parameters=$rv"
-  LEFT_LABEL="CURVE: $(printf '%s' "$l" | tr '[:lower:]' '[:upper:]')"
-  RIGHT_LABEL="CURVE: $(printf '%s' "$r" | tr '[:lower:]' '[:upper:]')"
-  CURVE_L="$lv"; CURVE_R="$rv"
+  local l="${1:-stock}" r="${2:-middle}"
+  CURVE_L="$(resolve_curve "$l")"
+  CURVE_R="$(resolve_curve "$r")"
+  LEFT_PROPS="$(props_for "$CURVE_L")"
+  RIGHT_PROPS="$(props_for "$CURVE_R")"
+  LEFT_LABEL="$(printf '%s' "$l" | tr '[:lower:]' '[:upper:]')"
+  RIGHT_LABEL="$(printf '%s' "$r" | tr '[:lower:]' '[:upper:]')"
 }
 
 case "${1-open}" in
@@ -310,8 +459,8 @@ case "${1-open}" in
     use_curve_pair "${2-}" "${3-}"
     open_pair >/dev/null
     printf 'Two windows are open, stem darkening ON in both.\n'
-    printf '  left  %-24s %s\n' "$LEFT_LABEL" "$CURVE_L"
-    printf '  right %-24s %s\n' "$RIGHT_LABEL" "$CURVE_R"
+    printf '  left  %-12s %s\n' "$LEFT_LABEL" "${CURVE_L:-<no curve set>}"
+    printf '  right %-12s %s\n' "$RIGHT_LABEL" "${CURVE_R:-<no curve set>}"
     ;;
   curve-measure)
     use_curve_pair "${2-}" "${3-}"

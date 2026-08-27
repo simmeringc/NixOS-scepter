@@ -67,81 +67,97 @@ that stops resolving where it should goes amber without anyone remembering to ch
 reports whether the running session still matches the configuration, which matters because
 the stem-darkening toggle does not take effect until a relogin and nothing else says so.
 
-### Stem darkening: settled ON, 2026-08-27
+### Stem darkening: settled ON, with a curve. The toggle alone does nothing.
 
-**Neither toggle is a desktop-wide setting**, which is the fact that shapes both decisions.
-Both were measured and both reach close to the opposite of what their names suggest:
+_**Corrected 2026-08-27, later the same day.** Everything between the first version of this
+section and this correction was measured with a broken method and the numbers in it were
+wrong. What follows replaces them. The shipped configuration did not change; the reasoning
+recorded for it did._
+
+**Neither toggle is a desktop-wide setting**, which is the fact that shapes both decisions:
 
 | toggle | what changes | what does not |
 | --- | --- | --- |
 | `subpixel` | the browser (Brave, Obsidian) | terminal, bar, every Quickshell app, GTK |
-| `stemDarkening` | the terminal (Ghostty) | browser, bar, every Quickshell app |
+| `stemDarkening` | the terminal (Ghostty) | browser, bar, every Quickshell app, **GTK** |
 
-So this was never one decision about "text on this machine". It is two unrelated decisions,
-one about web pages and one about the terminal, and only the terminal one is now answered.
+GTK is no longer a question mark. Measured 2026-08-27 by rendering two Ghostty windows with
+**identical titlebar text** and opposing settings, then diffing the GTK-drawn header bar: 38
+of 96,084 pixels above threshold, mean luma 40.4967 against 40.4933. That is noise. GTK does
+not honour stem darkening. Dolphin is now the only unmeasured surface. (The first attempt at
+this gave the opposite answer because the two titlebars read "OFF" and "ON" and therefore
+differed for the obvious reason. Identical content on both sides is not a nicety.)
 
-**The verdict: ON, judged by eye on JetBrainsMono at 11pt, and kept.** Prose, code, digits
-and the small-glyph torture line all read better darkened. In practice this toggle means
-"make terminal text about a fifth heavier", and a fifth heavier is what this desk wanted.
+**The measured result, and it is not what the first version of this section claimed:**
 
-**The method changed, and the new one is better than what this section used to propose.**
-The original plan was to flip the toggle, relogin, live with it a day, and compare against a
-memory of yesterday. That is unreliable, and it is also unnecessary. FreeType reads
-`FREETYPE_PROPERTIES` once at library init, so it cannot be toggled inside a running process
-— but two processes started at the same instant with opposing values is a true side-by-side.
-`subsystems/typography/tools/stem-darkening-ab.sh` does exactly that: two Ghostty windows,
-identical sample, real Ghostty config, one forced off and one forced on, tiled 50/50. Ghostty
-defaults to `gtk-single-instance = detect`, so the tool forces it false; without that the
-second launch is handed to the running process and silently inherits the session's
-environment, which would produce two identical windows and a confident wrong answer.
+| setting | ink vs darkening off |
+| --- | --- |
+| darkening off | — |
+| **darkening on, no curve set** | **−0.5%, i.e. nothing** |
+| darkening on, curve `500,400,1000,275,1667,275,2333,0` | −0.1%, also nothing |
+| **shipped: darkening on, curve `500,400,1000,375,2000,375,3000,0`** | **+11.3%** |
+| darkening on, lucidglyph `500,0,1000,500,2500,500,4000,0` | +34% |
 
-**Its `measure` verb reproduced this document's own number from the other direction.**
-Item 6's +2.9% came from an offline freetype-py harness summing bitmap coverage. Capturing
-both live windows through `grim` and diffing luma gives **+2.10% ink across the window, with
-3.51% of pixels changed** — same effect, same order, measured through the compositor instead
-of around it. Two independent paths agreeing is the strongest evidence in this document.
+**`no-stem-darkening=0` on its own is a no-op here.** Whatever curve the autofitter falls
+back on when none is supplied produces no darkening at this size, and neither does the curve
+FreeType's documentation prints as the default — setting those published numbers explicitly
+measures the same as having darkening switched off. All of the effect comes from supplying an
+explicit curve. `fonts.nix` now carries an assertion that refuses the enable-without-curve
+combination, because for one day that was the shipped state of this machine and it was doing
+nothing.
 
-**What is still not known:** GTK and Dolphin remain unmeasured for either toggle, as they
-were. The tool only opens terminals because Ghostty is the only surface established to
-honour the setting.
+Setting all four FreeType modules measures identically to setting `autofitter:` alone
+(+0.00%), so the other three are harmless. They stay for a CFF or Type 1 face arriving later.
 
-**Never turn both on in one rebuild.** Stem darkening and LCD filtering interact, and the
-result would say nothing about either. Stem darkening is now on, so item 7 must be tried
-against that baseline or not at all.
+**Why the earlier numbers were wrong, because the failure is reusable.** The first version of
+this tool compared two windows side by side and summed luma across the whole window above the
+darkest pixel in frame. Both halves were broken:
 
-### The curve, and why it mattered more than the toggle
+- **Two windows cannot be diffed pixel for pixel.** They sit at different x, so their glyphs
+  land on different subpixel phases and rasterise differently for reasons unrelated to the
+  setting. Side by side, off-versus-on read as "no difference"; the same comparison done
+  sequentially in one window reads cleanly.
+- **Summing above the darkest pixel counts the background as ink.** A terminal is mostly
+  background, so the figure moved with window size and diluted the real effect by roughly
+  four. That is where "+2.10%" came from, and the claim that it agreed with the older
+  freetype-py harness's "+2.9%" was two wrong numbers landing near each other.
 
-Turning stem darkening on accepted FreeType's own curve, which nobody had chosen. The curve
-is four (stem width, thickening) points with straight lines between them, both axes in
-thousandths of a pixel, and at the size Ghostty draws it reduces to one number: the height of
-the plateau where JetBrainsMono's stems land.
+The tool now captures **one** window repeatedly at a geometry locked across every capture,
+alternating the two settings, and reports the run-to-run spread beside the difference. Spread
+is 0.00% across three rounds, so the readings above are exact rather than approximate. It
+refuses to report at all if the captured background is not a terminal background, or if the
+window moved between captures. Two windows are still what `open` and `curve` show, because a
+human judging weight is not counting pixels.
 
-| curve | plateau | ink vs the default curve |
-| --- | --- | --- |
-| FreeType default `500,400,1000,275,1667,275,2333,0` | 275 | — |
-| **shipped `500,400,1000,375,2000,375,3000,0`** | **375** | **+2.3%** |
-| lucidglyph `500,0,1000,500,2500,500,4000,0` | 500 | +6.3% |
+**Never turn both toggles on in one rebuild.** Stem darkening and LCD filtering interact.
 
-lucidglyph's was tried first and read **bold rather than darker** — nearly double the
-default. The shipped curve is a third of the way up instead of all the way.
+### The curve is the whole setting
 
-Two things this corrects in the lucidglyph notes above, both of which were wrong here until
+The curve is four (stem width, thickening) points with straight lines between them, both axes
+in thousandths of a pixel. Which of those points a given glyph lands on is **not established
+here** — earlier versions of this section asserted "the plateau where JetBrainsMono's stems
+land, x=1200 to 1600" and that was never measured. The published-default row above is evidence
+against it. What is established is the measured effect of each string, in the table above.
+
+lucidglyph's was tried first and read **bold rather than darker**. The shipped curve is about
+a third of the way from off to lucidglyph.
+
+Three things this corrects in the lucidglyph notes above, all of which were wrong here until
 they were measured:
 
 - **The x axis is stem width, not ppem.** This document previously said the default curve is
-  "weakest at 9 ppem and below" and that a curve is the knob for that. Those are two
-  different FreeType mechanisms and the curve is not the one that addresses ppem.
+  "weakest at 9 ppem and below" and that a curve is the knob for that. Those are two different
+  FreeType mechanisms and the curve is not the one that addresses ppem.
 - **lucidglyph's curve does not strengthen small text, it abandons it.** It sets hairline
-  stems to zero thickening where FreeType's default gives them the most (400), moving all the
+  stems to zero thickening where the published default gives them the most, moving all the
   weight onto medium stems. That is why it needs its `embolden` rule below 14px — the rule is
-  not an extra, it is the other half of the curve. The shipped curve keeps the default's
-  hairline value instead, which is what makes skipping that rule safe. The rule stays unshipped
-  because it is a fontconfig edit and would reach the browser, GTK and Qt rather than only the
-  terminal.
+  not an extra, it is the other half of the curve. The shipped curve keeps a hairline value
+  instead, which is what makes skipping that rule safe. The rule stays unshipped because it is
+  a fontconfig edit and would reach the browser, GTK and Qt rather than only the terminal.
 - **FreeType documents that the y values "must be monotonically decreasing" and lucidglyph's
-  rise.** A rejected `FREETYPE_PROPERTIES` is silent, so this was measured rather than
-  trusted: FreeType honours it as written. The shipped curve is monotonic anyway and does not
-  depend on that. Re-measure after a FreeType bump.
+  rise.** Measured rather than trusted: FreeType honours it as written, which the +34% proves.
+  The shipped curve is monotonic anyway and does not depend on that. A curve that starts being
+  rejected after a FreeType bump fails silently, so re-measure rather than assume.
 
 ### Item 7, subpixel: CLOSED, decided against
 

@@ -298,18 +298,18 @@
         # real colour into glyph edges that the sRGB CTM above then transforms, so a run taken
         # with it on is not comparable to one taken with it off. It reaches only the browser.
         my.desktop.fontRendering.subpixel.enable = false;
-        # ON since 2026-08-27, chosen from a side-by-side comparison rather than a default:
-        # two Ghostty windows with opposing FREETYPE_PROPERTIES read better darkened, and the
-        # live capture measured +2.1% ink, agreeing with the +2.9% the offline harness found.
-        # Run subsystems/typography/tools/stem-darkening-ab.sh to see it again. Only Ghostty
+        # ON since 2026-08-27. On its own this toggle does NOTHING -- measured, -0.5% ink,
+        # indistinguishable from off. It is the curve below that darkens, and fonts.nix
+        # asserts the pair stays together so this cannot be left half-set again.
+        # Run subsystems/typography/tools/stem-darkening-ab.sh to see it. Only Ghostty
         # honours this -- Chromium and Qt Quick set the properties themselves and ignore the
         # environment. It is read from the PAM environment at session start, so a change here
         # needs a full login, not just a rebuild, and it applies to any session on this host.
         my.desktop.fontRendering.stemDarkening.enable = true;
-        # Between FreeType's curve and lucidglyph's, because lucidglyph's read bold rather
-        # than merely darker once the two were seen side by side. At the size Ghostty draws,
-        # the height of the plateau is the whole of it: 275 default, 375 here, 500 lucidglyph,
-        # measuring +2.3% ink over the default where lucidglyph measured +6.3%.
+        # This is the setting that actually darkens anything: +11.3% ink against darkening
+        # off, measured one window at a time at a locked geometry, 0.00% spread over three
+        # rounds. lucidglyph's curve was tried first at +34% and read bold rather than
+        # darker, so this sits about a third of the way from off to that.
         #
         # It also keeps the default's hairline darkening instead of zeroing it the way
         # lucidglyph does. lucidglyph gives that up and buys it back with a fontconfig

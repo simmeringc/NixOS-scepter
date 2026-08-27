@@ -39,8 +39,10 @@
 #
 # Judge either one with subsystems/typography/tools/stem-darkening-ab.sh rather than by
 # living with it for a day. FreeType reads its properties once at library init, so a running
-# process can never be toggled -- but two processes launched together with opposing values
-# are a true side-by-side, and that is how stem darkening and its curve were both decided.
+# process can never be toggled; a separate process per setting is the only way to compare
+# them. The tool shows two side by side for the eye, and for a NUMBER captures one window
+# twice at a locked geometry -- two windows sit at different subpixel phases and cannot be
+# diffed pixel for pixel, which is how this file previously carried figures that were wrong.
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
 #   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
@@ -71,18 +73,20 @@
 #   stemDarkening.enable emboldens stems during rasterisation, the part of the macOS look
 #   that font substitution cannot reach. Its reach was measured the same way, and it is the
 #   MIRROR IMAGE of the toggle above: this one changes the terminal and, so far as measured,
-#   nothing else. Ghostty gained 2.9% ink over the whole window. Chromium did not move by a
+#   nothing else -- GTK was measured on 2026-08-27 and does not honour it, leaving Dolphin as
+#   the last unknown. (The 2.9% recorded here was whole-window and is superseded by the
+#   glyph-only figures at stemDarkening.curve below.) Chromium did not move by a
 #   single pixel, under two different FreeType properties, with the sandbox on and off, in
 #   the same harness where FONTCONFIG_FILE changed its rendering dramatically. Qt Quick did
 #   not move either (307 pixels against a 102-pixel noise floor, 0.00% ink). Chromium and Qt
-#   set these properties programmatically and do not read the environment. GTK is unmeasured.
+#   set these properties programmatically and do not read the environment.
 #
 #   So between the two toggles: subpixel is a browser setting and stem darkening is a
 #   terminal setting. Neither is a desktop-wide one, which is the opposite of how both read.
 #
-#   The size of the effect is also per face, and that now matters more, not less: Inter and
-#   MesloLG gain about 9% ink but JetBrainsMono gains 19%, and JetBrainsMono is exactly the
-#   face Ghostty uses. This toggle is, in practice, "make terminal text 19% heavier".
+#   The size of the effect is per face, so the older per-face figures (Inter and MesloLG
+#   about 9%, JetBrainsMono 19%) are properties of the FACE under a working curve, not of
+#   this toggle. The toggle by itself is worth nothing at all; see stemDarkening.curve.
 #
 #   FreeType keeps the property per module and the four modules do not share it, so all four
 #   are set: autofitter is the one that acts here, because slight hinting routes the
@@ -94,10 +98,12 @@
 #   which is a piece of luck: the one surface this reaches is also the one rendering it under
 #   the conditions it was designed for.
 #
-#   stemDarkening.curve decides HOW HARD, and it turns out to matter more than the toggle:
-#   the toggle is worth +2.1% ink across a Ghostty window and swapping FreeType's curve for
-#   lucidglyph's is worth another +6.3% on top. It is a separate option because it is a
-#   separate decision, and because FreeType's own curve is a default rather than a choice.
+#   stemDarkening.curve is not a refinement of the toggle, it IS the setting. Measured
+#   2026-08-27 on Ghostty at 11pt, one window captured at a locked geometry, 0.00% spread:
+#   the toggle alone moves ink -0.5%, which is nothing, and the toggle with the shipped curve
+#   moves it +11.3%. The curve FreeType's own documentation calls the default also measures
+#   as nothing when set explicitly. An assertion below refuses enable-without-curve, because
+#   that combination evaluates, activates, and does nothing.
 #   Measurements are in subsystems/typography/2026-08-15_font-improvements.md.
 #
 # The monospace generic points at JetBrainsMono so the mono text inside the shell apps
@@ -174,37 +180,74 @@
         subpixel.enable = lib.mkEnableOption "subpixel antialiasing (fontconfig rgba=rgb) in place of grayscale";
         stemDarkening.enable = lib.mkEnableOption "FreeType stem darkening, which thickens glyph stems the way macOS does";
 
-        # Separate from the toggle above because it is a separate decision with a much bigger
-        # effect: measured on this machine the toggle is worth +2.1% ink and swapping the
-        # curve under it is worth another +6.3%. Whoever turns darkening on should get to
-        # choose how hard, rather than inheriting an amount nobody picked.
+        # Separate from the toggle above, and in practice the only half that does anything.
+        # Measured 2026-08-27 on Ghostty at 11pt: the toggle on its own moves ink by -0.5%,
+        # which is nothing, and the same toggle with this curve set moves it by +11.3%.
+        #
+        # The type is deliberately strict. A curve FreeType cannot parse is discarded without
+        # a warning, so a typo here would ship as "darkening is on and does nothing" and look
+        # exactly like the working configuration. Catching it during evaluation is the only
+        # place it is cheap to catch.
         stemDarkening.curve = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
+          type = lib.types.nullOr (
+            lib.types.strMatching "[0-9]+(,[0-9]+){7}"
+            // {
+              description = "eight comma-separated non-negative integers (x1,y1,...,x4,y4)";
+            }
+          );
           default = null;
-          example = "500,0,1000,500,2500,500,4000,0";
+          example = "500,400,1000,375,2000,375,3000,0";
           description = ''
             Control points for the autofitter's stem-darkening curve, as
             `x1,y1,x2,y2,x3,y3,x4,y4`. The x values are stem widths and the y values are how
             much to thicken a stem of that width, both in thousandths of a pixel, with
-            straight lines in between. Null leaves FreeType's own curve
-            (`500,400,1000,275,1667,275,2333,0`) in place.
+            straight lines in between.
 
-            Only meaningful when `stemDarkening.enable` is on, and only the `autofitter`
-            module reads it, which is the module that does the work here: both Inter and
-            JetBrainsMono route through the auto-hinter under `hintslight`.
+            Null means the curve is not set at all. **That is not a neutral default: measured
+            on this machine, stem darkening with no curve set is indistinguishable from stem
+            darkening switched off.** Whatever the autofitter falls back on produces no
+            darkening at this size, and neither does the curve FreeType's own documentation
+            prints as its default. If you want darkening you must choose a curve; enabling
+            the toggle alone accomplishes nothing, and the assertion below says so.
 
-            FreeType documents that the y values "must be monotonically decreasing", and the
-            lucidglyph curve in the example rises from 0 to 500. It was measured rather than
-            trusted and FreeType honours it as written, but that is observed behaviour and
-            not a promise: re-measure with
-            `subsystems/typography/tools/stem-darkening-ab.sh curve-measure` after a FreeType
-            bump, because a curve that starts being rejected fails silently and identical
-            output is the only symptom.
+            Only the `autofitter` module reads this, which is the module that does the work
+            here: `hintslight` routes the installed TrueType faces through the auto-hinter.
+
+            FreeType documents that the y values "must be monotonically decreasing". The
+            lucidglyph curve (`500,0,1000,500,2500,500,4000,0`) rises from 0 to 500 and is
+            honoured anyway, but that is observed behaviour rather than a promise. Re-measure
+            with `subsystems/typography/tools/stem-darkening-ab.sh curve-measure off <curve>`
+            after a FreeType bump: a curve that starts being rejected fails silently, and
+            identical output is the only symptom you get.
           '';
         };
       };
 
       config = lib.mkIf config.my.roles.graphical {
+        # Both of these guard the same failure: a stem-darkening setting that evaluates
+        # cleanly, activates cleanly, and does nothing. Neither is theoretical -- the
+        # enable-without-curve case was the shipped state of this machine for a day.
+        assertions = [
+          {
+            assertion = cfg.stemDarkening.curve == null || cfg.stemDarkening.enable;
+            message = ''
+              my.desktop.fontRendering.stemDarkening.curve is set but stemDarkening.enable is
+              false, so FREETYPE_PROPERTIES is never written and the curve is discarded in
+              silence. Enable stem darkening or drop the curve.
+            '';
+          }
+          {
+            assertion = !cfg.stemDarkening.enable || cfg.stemDarkening.curve != null;
+            message = ''
+              my.desktop.fontRendering.stemDarkening.enable is true with no curve set. Measured
+              on 2026-08-27 that combination is indistinguishable from having stem darkening
+              switched off: the effect comes entirely from an explicit
+              stemDarkening.curve. Set one (start from "500,400,1000,375,2000,375,3000,0")
+              or turn the toggle off, rather than shipping a setting that does nothing.
+            '';
+          }
+        ];
+
         fonts = {
           packages = [
             pkgs.nerd-fonts.jetbrains-mono # the terminal/prompt font Ghostty selects
