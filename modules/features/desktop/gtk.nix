@@ -1,11 +1,16 @@
 # GTK theming for the niri session. niri pulls in no desktop environment, so GTK apps (Ghostty,
 # Loupe, the file dialogs, etc.) fall back to an unstyled default with the brown Tango folder
-# icons. Set a Catppuccin
-# Mocha GTK theme (the darkest flavour) and a dark Papirus icon set as a fixed dark base for
-# GTK apps. Deliberately does NOT track my.desktop.niri.colorScheme: the host runs Gunmetal
-# there today (Catppuccin-Blue before it), and repainting GTK per scheme would need a packaged
-# theme per scheme; a neutral dark-on-dark pairing reads fine under any of them. Blue accent
+# icons. Set a Catppuccin Latte GTK theme (the light flavour) and the standard Papirus icon
+# set as a fixed LIGHT base for GTK apps. Deliberately does NOT track
+# my.desktop.niri.colorScheme: the host runs Gunmetal there today (Catppuccin-Blue before
+# it), and repainting GTK per scheme would need a packaged theme per scheme. Blue accent
 # matches the Papirus folder icons and the selection highlight.
+#
+# LIGHT SINCE 2026-08-27, and the rest of the desktop deliberately did NOT come with it. Qt
+# stays BreezeDark (desktop/qt.nix, so Dolphin, Ark and Filelight) and Noctalia's bar and
+# panels stay Gunmetal. The session is mixed on purpose rather than half-migrated: this file
+# is the GTK layer and nothing else. Thunderbird is the app that prompted the switch; the
+# rest of the GTK surface is listed further down.
 #
 # Gated to niri: GNOME and KDE theme their own GTK apps (gnome-dconf.nix / plasma-config.nix),
 # so applying this everywhere would fight them. The osConfig read uses an `or` default for the
@@ -21,11 +26,14 @@
     }:
     let
       onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
-      # Catppuccin Mocha, blue accent, standard size. The override fixes the flavour/accent so
+      # Catppuccin Latte, blue accent, standard size. The override fixes the flavour/accent so
       # the build only ships the one variant we use; the resulting theme dir is named below.
+      # Latte is the light flavour, and its theme dir is catppuccin-latte-blue-standard --
+      # verified against the built package, because a theme name GTK cannot resolve is not an
+      # error, it is a silent fall back to an unstyled default.
       catppuccinGtk = pkgs.catppuccin-gtk.override {
         accents = [ "blue" ];
-        variant = "mocha";
+        variant = "latte";
         size = "standard";
       };
     in
@@ -34,11 +42,11 @@
         gtk = {
           enable = true;
           theme = {
-            name = "catppuccin-mocha-blue-standard";
+            name = "catppuccin-latte-blue-standard";
             package = catppuccinGtk;
           };
           iconTheme = {
-            name = "Papirus-Dark";
+            name = "Papirus";
             package = pkgs.papirus-icon-theme;
           };
           # Names the face GTK was already landing on, rather than changing it. Unset, GTK
@@ -54,11 +62,24 @@
             size = 10;
           };
 
-          # Nudge apps that read the hint to their dark variant (GTK3 apps generally).
-          gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
-          gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+          # Off, and it has to be said rather than left out: the hint is what GTK3 apps read
+          # to pick a dark variant, and an app that honours it will go dark on top of a light
+          # theme. Thunderbird is exactly such an app, which is why the theme name alone was
+          # not enough.
+          gtk3.extraConfig.gtk-application-prefer-dark-theme = false;
+          gtk4.extraConfig.gtk-application-prefer-dark-theme = false;
 
         };
+
+        # The third lever, and the one that is easy to miss: libadwaita apps (Loupe, the
+        # GTK4 file chooser) ignore gtk-theme-name and the prefer-dark hint alike, and ask
+        # the desktop portal for org.freedesktop.appearance color-scheme instead. Without
+        # this they stay dark while every GTK3 app goes light. It held 'prefer-dark', set by
+        # hand at some point and never declared, which is why it appears in no earlier diff.
+        #
+        # This is also what Chromium reads, so it reaches Brave -- harmlessly, since
+        # browsers/brave.nix pins that process light on its own account.
+        dconf.settings."org/gnome/desktop/interface".color-scheme = "prefer-light";
 
         # The pointer cursor, declared rather than inherited.
         #
