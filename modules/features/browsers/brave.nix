@@ -26,12 +26,17 @@
 # every name under flake.modules.<class> (flake/dendritic.nix).
 {
   flake.modules.homeManager.brave =
-    { osConfig, lib, ... }:
+    {
+      osConfig,
+      pkgs,
+      lib,
+      ...
+    }:
     {
       config = lib.mkIf osConfig.my.roles.graphical {
         programs.brave.enable = true;
 
-        # ONE --enable-features switch, carrying the wrapper's flags as well as ours.
+        # ONE --enable-features switch, carrying the nixpkgs wrapper's flags as well as ours.
         #
         # This is not stylistic. Chromium keeps command line switches in a map rather than
         # merging them, so the last --enable-features on the line wins outright and silently
@@ -39,7 +44,8 @@
         # --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoEncoder
         # UNCONDITIONALLY, before "$@", so a second switch here would turn hardware video
         # decode off -- on a machine whose largest single group of tabs is YouTube, which is
-        # precisely backwards.
+        # precisely backwards. Ours land last and so win: --add-flags on the outer wrapper
+        # passes them through the inner one's "$@", after its own.
         #
         # Consequence to remember: if nixpkgs ever changes the wrapper's feature list, this
         # line goes stale and drops whatever was added. Re-read
@@ -64,16 +70,69 @@
         # and left two. No 60-second thaw cadence appeared in the burst-gap distribution
         # either. The flag was verifiably on the command line, so it was being requested and
         # doing nothing. Do not re-add it without re-measuring.
-        programs.brave.commandLineArgs = [
-          (
-            "--enable-features="
-            + builtins.concatStringsSep "," [
-              "AcceleratedVideoDecodeLinuxGL" # from the nixpkgs wrapper, must be repeated
-              "AcceleratedVideoEncoder" # from the nixpkgs wrapper, must be repeated
-              "LinuxLowMemoryMonitor:critical_level/100"
-            ]
-          )
-        ];
+        #
+        # Brave is the one light thing on a dark desktop, and GTK_THEME is how.
+        #
+        # Brave decides light or dark from GTK, never from its own brave://settings
+        # /appearance control. That dropdown is inert here: on 2026-08-27 its pref
+        # (brave.dark_mode in Local State) was written directly to each of its values with
+        # the browser closed, and Brave came up dark on both. Setting GTK_THEME for this
+        # process alone flipped it light immediately -- confirmed by screenshot, not by the
+        # setting appearing to take. So the browser reads GTK and only GTK.
+        #
+        # Per process is the whole point. desktop/gtk.nix declares the session's Catppuccin
+        # Mocha base and gtk-application-prefer-dark-theme, and that stays: the desktop is
+        # dark and only Brave is not. Adwaita:light rather than a light Catppuccin because
+        # gtk.nix builds the Mocha flavour alone and nothing packages a Latte here, and
+        # because Adwaita ships with GTK and so cannot be uninstalled out from under this.
+        #
+        # symlinkJoin rather than overrideAttrs: this repacks a 318 MB prebuilt, and
+        # touching its derivation would cost the binary-cache hit for the whole thing on
+        # every nixpkgs bump. Symlinks and a second wrapper cost nothing.
+        #
+        # The flags below moved here from programs.brave.commandLineArgs and had to. Home
+        # Manager applies that option as `cfg.package.override { commandLineArgs = ...; }`,
+        # and a symlinkJoin carries no `override`, so setting both is an eval error rather
+        # than a merge. The wrapper owns them now; the option must stay unset.
+        #
+        # The name has to parse to "brave". Home Manager derives the profile directory and
+        # the native-messaging-host paths from `pname or parseDrvName name`, and a name it
+        # does not recognise falls back by luck rather than by design. "brave-${version}"
+        # parses to exactly "brave", which is what BraveSoftware/Brave-Browser depends on.
+        programs.brave.package = pkgs.symlinkJoin {
+          name = "brave-${pkgs.brave.version}";
+          paths = [ pkgs.brave ];
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          postBuild = ''
+            wrapProgram $out/bin/brave \
+              --set GTK_THEME Adwaita:light \
+              --add-flags "${
+                "--enable-features="
+                + builtins.concatStringsSep "," [
+                  "AcceleratedVideoDecodeLinuxGL" # from the nixpkgs wrapper, must be repeated
+                  "AcceleratedVideoEncoder" # from the nixpkgs wrapper, must be repeated
+                  "LinuxLowMemoryMonitor:critical_level/100"
+                ]
+              }"
+
+            # Wrapping the binary is not enough on its own, and this is the half that a
+            # wrapper quietly gets wrong. Both desktop entries name the UNWRAPPED binary by
+            # absolute store path, not `brave` off PATH, so every launch that goes through
+            # a .desktop file -- the app grid, and the web MIME types this browser holds in
+            # desktop/mime.nix, which is how a link from another app opens -- would step
+            # around the wrapper and come up dark. Only a terminal launch and the niri
+            # keybind, which resolve `brave` through PATH, would have been light.
+            #
+            # symlinkJoin leaves these as symlinks into the original package, so they have
+            # to be materialised before they can be edited. Repoint every reference at the
+            # wrapper, which covers Exec on all four actions and TryExec with it.
+            for f in $out/share/applications/*.desktop; do
+              src=$(readlink -f "$f")
+              rm "$f"
+              sed "s|${pkgs.brave}/bin/brave|$out/bin/brave|g" "$src" > "$f"
+            done
+          '';
+        };
 
         # EXTENSIONS ARE NOT MANAGED HERE, and that is the settled answer rather than a
         # gap. Three mechanisms were tried on 2026-08-25 and every one of them cost
