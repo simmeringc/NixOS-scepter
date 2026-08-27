@@ -156,6 +156,35 @@
       options.my.desktop.fontRendering = {
         subpixel.enable = lib.mkEnableOption "subpixel antialiasing (fontconfig rgba=rgb) in place of grayscale";
         stemDarkening.enable = lib.mkEnableOption "FreeType stem darkening, which thickens glyph stems the way macOS does";
+
+        # Separate from the toggle above because it is a separate decision with a much bigger
+        # effect: measured on this machine the toggle is worth +2.1% ink and swapping the
+        # curve under it is worth another +6.3%. Whoever turns darkening on should get to
+        # choose how hard, rather than inheriting an amount nobody picked.
+        stemDarkening.curve = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "500,0,1000,500,2500,500,4000,0";
+          description = ''
+            Control points for the autofitter's stem-darkening curve, as
+            `x1,y1,x2,y2,x3,y3,x4,y4`. The x values are stem widths and the y values are how
+            much to thicken a stem of that width, both in thousandths of a pixel, with
+            straight lines in between. Null leaves FreeType's own curve
+            (`500,400,1000,275,1667,275,2333,0`) in place.
+
+            Only meaningful when `stemDarkening.enable` is on, and only the `autofitter`
+            module reads it, which is the module that does the work here: both Inter and
+            JetBrainsMono route through the auto-hinter under `hintslight`.
+
+            FreeType documents that the y values "must be monotonically decreasing", and the
+            lucidglyph curve in the example rises from 0 to 500. It was measured rather than
+            trusted and FreeType honours it as written, but that is observed behaviour and
+            not a promise: re-measure with
+            `subsystems/typography/tools/stem-darkening-ab.sh curve-measure` after a FreeType
+            bump, because a curve that starts being rejected fails silently and identical
+            output is the only symptom.
+          '';
+        };
       };
 
       config = lib.mkIf config.my.roles.graphical {
@@ -208,12 +237,17 @@
         # actually delivers it to the greetd session and everything under it. Session-wide
         # is the only spelling this setting has, so there is no per-app form to prefer.
         environment.sessionVariables = lib.mkIf cfg.stemDarkening.enable {
-          FREETYPE_PROPERTIES = lib.concatStringsSep " " [
-            "autofitter:no-stem-darkening=0"
-            "cff:no-stem-darkening=0"
-            "type1:no-stem-darkening=0"
-            "t1cid:no-stem-darkening=0"
-          ];
+          FREETYPE_PROPERTIES = lib.concatStringsSep " " (
+            [
+              "autofitter:no-stem-darkening=0"
+              "cff:no-stem-darkening=0"
+              "type1:no-stem-darkening=0"
+              "t1cid:no-stem-darkening=0"
+            ]
+            ++ lib.optional (
+              cfg.stemDarkening.curve != null
+            ) "autofitter:darkening-parameters=${cfg.stemDarkening.curve}"
+          );
         };
       };
     };

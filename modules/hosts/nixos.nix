@@ -306,6 +306,14 @@
         # environment. It is read from the PAM environment at session start, so a change here
         # needs a full login, not just a rebuild, and it applies to any session on this host.
         my.desktop.fontRendering.stemDarkening.enable = true;
+        # lucidglyph's curve rather than FreeType's, which is a second and larger step: it
+        # roughly doubles the peak darkening and holds it across a much wider band of stem
+        # widths, measuring +6.3% ink on top of the +2.1% the toggle alone was worth. It also
+        # zeroes darkening on hairline stems, where FreeType's default darkens hardest --
+        # lucidglyph compensates with a fontconfig embolden rule below 14px that this machine
+        # deliberately does NOT ship, because that rule reaches the browser, GTK and Qt rather
+        # than just the terminal. Text under 14px is therefore slightly thinner than it was.
+        my.desktop.fontRendering.stemDarkening.curve = "500,0,1000,500,2500,500,4000,0";
 
         # Right-click a workspace pill to name that lane (patches noctalia-shell's
         # Workspace context menu; editor + name validation live in the niri-desktops
