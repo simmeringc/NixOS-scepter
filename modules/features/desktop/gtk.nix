@@ -13,6 +13,7 @@
 {
   flake.modules.homeManager.gtk =
     {
+      config,
       osConfig,
       pkgs,
       lib,
@@ -44,6 +45,23 @@
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
         };
+
+        # Overwrite ~/.gtkrc-2.0 instead of trying to preserve what was there.
+        #
+        # The gate above is on the CONFIGURED desktop, and my.desktop.extraSessions split that
+        # from the RUNNING one: the host is configured "niri" while a Plasma session is
+        # available at the greeter. Plasma rewrites this exact file to theme its own GTK apps,
+        # so a KDE login leaves a file Home Manager did not write, Home Manager then tries to
+        # back it up, and the activation DIES on the second occurrence because a
+        # .gtkrc-2.0.backup from the previous one is already there. That is not hypothetical --
+        # it failed a switch on 2026-08-27 against a backup left by a KDE session in June.
+        #
+        # force is right rather than a workaround: this file has no durable content. Whichever
+        # desktop ran last generates it, and the declared theme here is the only version worth
+        # keeping. Backing it up preserves nothing and turns a routine switch into a hard
+        # failure. gtk.gtk2.configLocation is an absolute path, so the home.file key is too,
+        # and mkForce is required because Home Manager's own gtk2 module pins force = false.
+        home.file.${config.gtk.gtk2.configLocation}.force = lib.mkForce true;
       };
     };
 }
