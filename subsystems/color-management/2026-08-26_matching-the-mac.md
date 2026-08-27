@@ -1,6 +1,12 @@
 # Matching the Mac: where this actually stands
 
-> **Status: CUSTOM + SHARPNESS 100, live and needing nothing (2026-08-26 late).**
+> **Status: THE GOAL IS ALREADY MET — and the premise behind it was wrong (2026-08-26).**
+> The one-panel comparison ran: same LG, same picture mode, two computers. **Mac → LG
+> measures ColorChecker mean ΔE00 2.76 with 15 of 24 patches visibly off; this machine → LG
+> measures 1.00 with none.** We render this monitor about three times more accurately than
+> macOS does. The Mac's advantage was its PANEL, never its colour management — see results
+> doc §35 and `measurements/2026-08-26/lg-dp3-from-mac/NOTES.md`. Monitor is in Custom with
+> sharpness 100; brightness and warmth are matched and in the config.
 > The Custom Game detour is closed — see results doc §34. The monitor is back in **Custom**
 > with **sharpness raised to 100**, which is what "the text is easier to read" was actually
 > about; it costs no measurable colour accuracy and, unlike the mode, does not collapse the
@@ -152,6 +158,35 @@ without guessing what correction it carried.
 |---|---|
 | `live-crosstalk.py`, `live-readout.html` | Split-screen real-time readout, built for finding OSD settings with the meter running. |
 | `gamma-hold.c` | Not a tool — the warm layer itself, built by `modules/features/desktop/niri/warm-layer/`. |
+
+## The comparison that overturned the premise
+
+Run 2026-08-26. One panel, one picture mode, two computers, two runs agreeing to 0.13 %.
+
+| | Mac → LG | this machine → LG |
+|---|---|---|
+| ColorChecker mean ΔE00 | **2.76** | **1.00** |
+| patches over the visible threshold | **15 of 24** | **0 of 24** |
+| white | 5081 K, 0.0191 off D65 | 6609 K, 0.0013 off D65 |
+| green / yellow | 0.0303 / 0.0344 | 0.0016 / 0.0018 |
+
+**This machine renders this monitor about three times more accurately than macOS.**
+
+Why: macOS corrects the panel only **halfway** — it renders 1.053× against a native 1.107×
+where the target is 1.000×. That is a correction aimed at a panel that is not this one, and
+§14.6 established the reason: **this monitor's EDID overstates its gamut by 3.3×**, claiming
+~95 % DCI-P3 for a panel measuring 1.11× sRGB. macOS builds its profile from what the display
+*reports*; this machine's matrix came from what the display *measures*. (Inference: it fits
+every number, but the ICC profile itself has not been read.)
+
+**So "The goal, stated properly" below is answered, and not the way it was posed.** Test 2 —
+the LG driven by each machine — does not show us behind. It shows us ahead. The Mac was only
+ever ahead on its own screen, because of its panel.
+
+And the report that prompted the test — that the LG "looks perfect" driven by the Mac — was
+**sharpness**, not colour: the Mac's input sat in Custom Game at sharpness 100 while this
+machine's was in Custom at 50. Warm and sharp reads as pleasant. Both halves of that
+impression are now measured and neither was colour management.
 
 ## The goal, stated properly
 

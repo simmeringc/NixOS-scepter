@@ -1,6 +1,16 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: CUSTOM + SHARPNESS 100, live and needing nothing (2026-08-26 late). Read §34.**
+> **Status: THE PREMISE WAS WRONG — this machine drives this monitor BETTER than the Mac does
+> (2026-08-26). Read §35.**
+> The one-panel comparison finally ran: same LG, same picture mode, two computers, two runs
+> agreeing to 0.13 %. **Mac → LG measures ColorChecker mean ΔE00 2.76 with 15 of 24 patches
+> visibly off and white 5081 K. This machine → LG measures 1.00, 0 of 24, white 6609 K.**
+> macOS corrects the panel only halfway (1.053× against the native 1.107×) because it builds
+> its profile from the EDID, and §14.6 established that this monitor's EDID overstates its
+> gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
+> The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
+>
+> **Status earlier: CUSTOM + SHARPNESS 100, live and needing nothing. Read §34.**
 > The Custom Game recalibration of §33 is **abandoned in place** — the thing it chased was a
 > single monitor control. Custom Game runs sharpness 100 where Custom runs 50, and **sharpness
 > is what "the text is easier to read" was about**; it costs no colour accuracy (ColorChecker
@@ -3367,3 +3377,73 @@ The shipped crosstalk correction was derived against ratio 0.7881; at sharpness 
 0.7139. Green measured 0.0016 here against 0.0006 at sharpness 50, consistent with that.
 Re-deriving would recover perhaps 0.0008 on green and costs a rebuild and a relogin — below
 the drift floor, so not done.
+
+## 35. The Mac drives this monitor worse than we do (2026-08-26)
+
+The one-panel comparison, finally run. Conditions and full numbers in
+`measurements/2026-08-26/lg-dp3-from-mac/NOTES.md`. **It overturns the premise of the whole
+effort.**
+
+### §35.1 The measurement
+
+One panel, one picture mode, two computers, minutes apart. The LG in **Custom** on both
+inputs — switched deliberately, because the Mac's input had been in Custom Game throughout
+and a mode difference would have measured the mode. Night Shift off, f.lux not running,
+profile "LG HDR 4K", nothing else applied. **Two runs agreeing to 0.13 % per channel.**
+
+| | Mac → LG | this machine → LG |
+|---|---|---|
+| ColorChecker mean ΔE00 | **2.76** | **1.00** |
+| max | 5.57 | 1.39 |
+| over ΔE 2.0 | **15 of 24** | **0 of 24** |
+| white | 5081 K, **0.0191** off D65 | 6609 K, **0.0013** off D65 |
+| green / yellow d_xy | 0.0303 / 0.0344 | 0.0016 / 0.0018 |
+
+### §35.2 Why, and it is a mistake this document already documented
+
+| | gamut rendered |
+|---|---|
+| panel native, clamp off | 1.107× sRGB |
+| **macOS** | **1.053×** |
+| **this machine** | **1.000×** |
+| EDID claim | ~1.35× |
+
+macOS corrects **halfway**. That is a correction aimed at a panel that is not this one, and
+§14.6 established why a profile would be wrong here: **the EDID overstates this panel's gamut
+by 3.3×.** macOS builds its profile from what the display *reports*; this machine's matrix
+was derived from what the display *measures*. That is the entire difference, and it is the
+same trap §8 fell into when the first clamp was built from EDID numbers and read flat.
+
+The white is a second, independent error, and not merely a cast: adapting the Mac's primaries
+onto our white still leaves blue out by 0.026 and green by 0.025.
+
+**Inference, not proof:** the profile mismatch fits every number but the ICC profile itself
+was not read. Doing so is the step that would settle it.
+
+### §35.3 What this does to the project's premise
+
+Since §14 this work has treated the MacBook as the reference and this machine as the thing
+chasing it. **On the MacBook's own screen that was correct** — it measures ColorChecker 0.73,
+and §14.6's conclusion that "the Mac values ARE the sRGB spec" holds for that panel.
+
+**On this monitor it is false.** The Mac's advantage was its panel — a 1.35× mini-LED against
+this 1.11× IPS — not its colour management. Given the same hardware, this machine is three
+times more accurate.
+
+It also explains the report that opened this session: that the LG "looks perfect" driven by
+the Mac. It does not measure perfect. What was being responded to was **sharpness** — the
+Mac's input sat in Custom Game at sharpness 100 while this machine's was in Custom at 50
+(§34). Warm and sharp reads as pleasant; it is not accurate. Both halves of that impression
+have now been measured and neither was colour management.
+
+### §35.4 What is actually left
+
+The gamut and white work is finished and better than the reference it was chasing. What
+remains is unchanged by this and still true:
+
+1. **Wide-gamut content** — we render P3 at 1.004×, the MacBook's own screen at 1.35×, and
+   half that gap is this panel's 1.11× ceiling (§29.2). Nothing here touches it.
+2. **Text rendering** — a typography question, not a colour one, and the lever is stem
+   darkening rather than monitor sharpness (§34, and the section in
+   `2026-08-26_matching-the-mac.md`).
+3. **Reading the ICC profile** macOS is using, to convert §35.2 from inference to fact.
