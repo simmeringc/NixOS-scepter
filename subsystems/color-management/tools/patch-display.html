@@ -303,7 +303,7 @@ render();
 // Nothing is ever shown unprompted: any lit pixel outside the patch is
 // contamination on the reading. Press ? if you need the key list.
 
-if (DRIVE) {
+if (DRIVE) (async () => {
   const post = (path, body) => fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -314,6 +314,30 @@ if (DRIVE) {
   // one place (here) and the two halves cannot drift apart.
   // Every set, derived — a set added to SETS above must not also have to be added
   // here, or the driver rejects it with "page did not report a size".
+  // In driven mode the driver starts the moment this page reports its set sizes, which
+  // gave no window to fullscreen the page first -- on a display belonging to another
+  // machine the first patches were measured through browser chrome. Gate the handshake
+  // behind an explicit start so the operator controls when measuring begins.
+  await new Promise((go) => {
+    const veil = document.createElement("div");
+    veil.style.cssText = "position:fixed;inset:0;z-index:99;background:#1a1a1a;color:#eee;"
+      + "display:flex;flex-direction:column;align-items:center;justify-content:center;"
+      + "gap:3vh;font:400 3vh/1.4 ui-monospace,Menlo,monospace;text-align:center;cursor:pointer";
+    veil.innerHTML = "<div style='font-size:5vh;font-weight:700'>ready to measure</div>"
+      + "<div style='color:#999;max-width:60vw'>Fullscreen this window first (press <b>f</b>),"
+      + " put the sensor on the glass,<br>then start.</div>"
+      + "<div style='margin-top:2vh;padding:2vh 5vh;border:0.4vh solid #5ee06a;color:#5ee06a;"
+      + "border-radius:1vh;font-weight:700'>click here or press ENTER to start</div>";
+    const begin = () => { veil.remove(); go(); };
+    veil.addEventListener("click", begin);
+    const onKey = (e) => {
+      if (e.key === "Enter") { window.removeEventListener("keydown", onKey); begin(); }
+      if (e.key === "f" || e.key === "F") document.documentElement.requestFullscreen?.();
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.appendChild(veil);
+  });
+
   post("/hello", {
     counts: Object.fromEntries(
       Object.entries(SETS).map(([name, set]) => [name, set.length])),
@@ -337,6 +361,25 @@ if (DRIVE) {
     }
     if (s.generation === lastGen) return;
     lastGen = s.generation;
+
+    // The run is over. Leave the panel on WHITE -- a known state, and obviously not a
+    // patch -- and say what happened, so "finished" is never mistaken for "hung on a dark
+    // swatch". A failed or partial run says so in red rather than looking like success.
+    if (s.finished) {
+      const ok = s.ok !== false;
+      document.body.style.background = "#fff";
+      patchEl.style.background = "#fff";
+      helpEl.className = "show";
+      helpEl.style.cssText += ";left:0;right:0;bottom:auto;top:0;background:"
+        + (ok ? "#0a3" : "#a00") + ";color:#fff;font-size:2.2vh;padding:2vh;"
+        + "text-align:center;opacity:1";
+      helpEl.textContent = (ok ? "CAPTURE COMPLETE — " : "CAPTURE PROBLEM — ")
+        + (s.note || "") + "\n" + (ok
+            ? "safe to move the sensor"
+            : "do not trust this log until the run is checked");
+      return;
+    }
+
     setName = s.set;
     idx = s.index;
     render();
@@ -347,7 +390,7 @@ if (DRIVE) {
       post("/ack", { generation: s.generation, index: s.index, set: s.set });
     }));
   }, 120);
-}
+})();
 </script>
 </body>
 </html>

@@ -163,6 +163,8 @@ def main():
     signal.signal(signal.SIGINT, on_sigint)
 
     done = 0
+    prev = None
+    warned = 0
     try:
         meter.wait_ready()
         print("  Instrument ready.\n")
@@ -198,11 +200,38 @@ def main():
             done += 1
             print(f"  [{n:>3}/{len(order)}]  patch {i:>2}  "
                   f"XYZ {xyz[0]:9.4f} {xyz[1]:9.4f} {xyz[2]:9.4f}")
+            # This meter is deterministic for an unchanging field (results doc 24.4), so a
+            # byte-identical repeat is proof the panel showed the same thing twice -- not a
+            # coincidence. The ack handshake should make that impossible, which is exactly
+            # why it is worth shouting about: if it happens, an assumption has broken.
+            if prev is not None and xyz == prev:
+                warned += 1
+                print(f"  !! patch {i} read EXACTLY the same as the one before it.")
+                print(f"  !! The ack said it rendered, so either the page is stuck or the")
+                print(f"  !! display is not showing what the page thinks. Investigate before")
+                print(f"  !! trusting this log.")
+            prev = xyz
     finally:
         meter.close()
+        # Leave the display in a known state and say so. Without this the panel sits on
+        # whatever the last patch was -- for the sRGB set that is a dark ColorChecker
+        # swatch -- with nothing on screen distinguishing "finished" from "hung".
+        with lock:
+            state["finished"] = True
+            state["ok"] = (done == len(order) and warned == 0)
+            state["note"] = (f"{done} of {len(order)} patches read"
+                             + (f", {warned} suspect" if warned else ""))
+            state["generation"] += 1
+        time.sleep(2.5)      # let the page poll it before the server goes away
         srv.shutdown()
 
     print(f"\n  {done} readings written to {args.out}")
+    if warned:
+        print(f"  !! {warned} reading(s) were identical to the one before. NOT trustworthy.")
+    elif done != len(order):
+        print(f"  !! only {done} of {len(order)} patches were read.")
+    else:
+        print("  All patches read, none suspect.")
     if done != len(order):
         print(f"  !! expected {len(order)} — the log is short, note it in NOTES.md")
 

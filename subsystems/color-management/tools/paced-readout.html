@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paced capture</title>
+<style>
+  :root { --fg:#e8e8e8; --dim:#7a7a7a; --go:#5ee06a; --wait:#e0a23e; }
+  html,body { margin:0; height:100%; background:#111; color:var(--fg);
+              font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+              overflow:hidden; cursor:none; }
+  #wrap { height:100%; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:2vh; }
+  #count   { font-size:4vh;  color:var(--dim); letter-spacing:.3em; }
+  #name    { font-size:9vh;  font-weight:700; text-align:center; line-height:1.1; }
+  #rgb     { font-size:4vh;  color:var(--dim); }
+  #cue     { font-size:13vh; font-weight:700; letter-spacing:.05em; }
+  #bar     { width:70vw; height:1.6vh; background:#262626; border-radius:1vh; overflow:hidden; }
+  #fill    { height:100%; width:0%; background:var(--dim); transition:width .25s linear; }
+  #done    { font-size:3vh; color:var(--dim); }
+  .go   { color:var(--go); }
+  .wait { color:var(--wait); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="count">—</div>
+  <div id="name">waiting for the capture to start</div>
+  <div id="rgb"></div>
+  <div id="cue"></div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="done"></div>
+</div>
+<script>
+"use strict";
+// Driven by measure-paced.py, which writes state.json beside this file. The page never
+// talks back: the capture is paced by a countdown, not by an acknowledgement, because the
+// display under test belongs to the OTHER machine and there is no channel to it.
+const $ = (id) => document.getElementById(id);
+let last = null;
+
+async function poll() {
+  let s;
+  try { s = await (await fetch("state.json", {cache:"no-store"})).json(); }
+  catch (e) { return; }
+  const key = JSON.stringify(s);
+  if (key === last) return;
+  last = key;
+
+  if (s.finished) {
+    $("count").textContent = "";
+    $("name").textContent = "done";
+    $("rgb").textContent = "";
+    $("cue").textContent = "";
+    $("cue").className = "";
+    $("fill").style.width = "100%";
+    $("done").textContent = s.note || "";
+    return;
+  }
+  $("count").textContent = `PATCH ${s.n} / ${s.total}`;
+  $("name").textContent = s.name || "";
+  $("rgb").textContent = s.rgb || "";
+  $("done").textContent = s.note || "";
+
+  if (s.phase === "advance") {
+    $("cue").textContent = s.n === 1 ? "ALREADY SHOWING" : "PRESS SPACE";
+    $("cue").className = "go";
+    $("fill").style.background = "var(--go)";
+  } else if (s.phase === "settle") {
+    $("cue").textContent = `reading in ${s.left}`;
+    $("cue").className = "wait";
+    $("fill").style.background = "var(--wait)";
+  } else if (s.phase === "read") {
+    $("cue").textContent = "READING — hold still";
+    $("cue").className = "wait";
+  }
+  const pct = s.total ? (s.n - 1) / s.total * 100 : 0;
+  $("fill").style.width = pct.toFixed(1) + "%";
+}
+setInterval(poll, 120);
+poll();
+</script>
+</body>
+</html>
