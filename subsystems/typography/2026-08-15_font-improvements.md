@@ -1,9 +1,8 @@
 # 2026-08-15_font-improvements.md: what the browser actually gets
 
-_Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`); items 6 and 7 SHIPPED as toggles
-that are off. Items 1 to 5 are PLANNED, no code. Item 1 is a regression that ships alongside
-item 0 and should land first. Subject: `modules/features/desktop/fonts.nix`, with a touch to
-`modules/features/desktop/gtk.nix`._
+_Snapshot: 2026-08-15. Status: items 0, 1, 2, 3, 6 and 7 SHIPPED. Item 4 needs a decision
+before it can land and item 5 is the last unclaimed one. Subject:
+`modules/features/desktop/fonts.nix`, with a touch to `modules/features/desktop/gtk.nix`._
 
 _**Resuming this? Read the "Pick it up here" section first.** It carries the current state,
 the instrument that now runs this document's `fc-match` sweep for you, and the one experiment
@@ -93,18 +92,37 @@ darkening goes first: it changes coverage, not hue, and collides with nothing in
 
 ### What is still open
 
-Items 1 to 5 below, in the order the Order section gives, and the Typography page shows the
-evidence for each. In its undeclared-families card: `Cantarell` resolving to an Arabic UI
-face, `Menlo` and `Monaco` landing on a proportional font, `Georgia` on DejaVu Serif. Item 1
-is a regression this configuration caused and is one line in `uiFamilies`. `Arial` sits in
-that same card and is *not* an open item: Liberation Sans is deliberate.
+**Items 1, 2 and 3 are done**, and each was verified before and after against the generated
+fontconfig rather than assumed:
 
-The `serif` and `monospace` generics are a different shape and read GREEN on that page, which
-is correct and is not the end of item 4. They are declared, in
-`52-nixos-default-fonts.conf`, and they resolve exactly as declared. The open question is
-that the declaration is the NixOS default rather than a choice, and no sweep can detect a
-declaration nobody is happy with. Green there means the rule is winning, not that the rule is
-right.
+| asks for | was | is now |
+| --- | --- | --- |
+| `Cantarell` | Noto Sans Arabic UI | Inter |
+| `Menlo`, `Monaco` | Inter, a proportional face | JetBrainsMono Nerd Font |
+| `Consolas`, `SF Mono`, `SFMono-Regular` | DejaVu Sans Mono | JetBrainsMono Nerd Font |
+| `Georgia` | DejaVu Serif | Gelasio |
+
+Georgia needed no rule of ours: fontconfig's own `30-metric-aliases.conf` already pairs it
+with Gelasio, so installing the package was the entire fix. `preferInter` became
+`preferFamily target: family`, which is what item 2 asked for and what let the monospace
+group reuse identical machinery with a different target.
+
+**The audit item 1 also asked for is done and Cantarell was alone.** Twenty-seven common web
+and UI family names were checked for the same signature, a name landing on a Noto `* UI`
+face. Nothing else does. The same sweep confirmed no collateral movement: `Arial`,
+`Segoe UI`, `sans-serif`, `serif`, `monospace` and twenty others resolve exactly as before.
+
+**Item 4 is the one that needs a decision, not work.** The `serif` and `monospace` generics
+read GREEN on the Typography page and that is correct: they are declared in
+`52-nixos-default-fonts.conf` and they resolve exactly as declared. The open question is that
+the declaration is the NixOS default rather than a choice, and no sweep can detect a
+declaration nobody is happy with. Changing `monospace` would move every app that reads the
+generic, which Ghostty does not (it names its family) but other things do. That is the
+confirmation this document has always asked for and has never had.
+
+**Item 5** is the last unclaimed one: `gtk.font` is unset, so GTK falls back to `Sans 10`,
+which now lands on Inter. The result is already right, but by accident rather than by
+declaration.
 
 The rendering-side items, 6 and 7, are shipped as the toggles above and are not queued work.
 
@@ -147,6 +165,10 @@ What follows is what item 0 did not cover, plus one thing it broke.
 
 ## 1. Cantarell now resolves to an Arabic UI face
 
+_**SHIPPED 2026-08-26.** `Cantarell` is in `uiFamilies` and resolves to Inter. The wider
+audit this section asks for was run and it was alone. The diagnosis below is kept as written
+because the mechanism it describes is what any future fallback regression will look like._
+
 This is a regression introduced by item 0, and it is the reason this document leads with it.
 
 ```
@@ -177,6 +199,9 @@ the Noto `* UI` set would say whether Cantarell is alone.
 
 ## 2. Monospace stacks are unhandled, and two of them land on a proportional face
 
+_**SHIPPED 2026-08-26.** `Menlo`, `Monaco`, `Consolas`, `SF Mono` and `SFMono-Regular` all
+resolve to JetBrainsMono Nerd Font, through `preferFamily target: family`._
+
 Code blocks on GitHub, docs sites and dashboards ask for a stack like
 `SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace`. Today:
 
@@ -201,6 +226,11 @@ terminal. Same `<prefer>` shape as `uiFamilies`, different target. Refactor `pre
 into a two-argument `preferFamily family: target` when doing this.
 
 ## 3. Georgia has no stand-in
+
+_**SHIPPED 2026-08-26.** `gelasio` is installed and `Georgia` resolves to Gelasio. No rule of
+ours was needed: fontconfig's own metric aliases already carried the pairing, which is the
+second half of what this section predicted. `carlito` and `caladea` were left out, as the
+section says they are optional and not a browser concern._
 
 `Georgia` resolves to DejaVu Serif. Georgia is the default body serif on a lot of news
 sites, blogs and banking long-form copy, and DejaVu Serif is a poor stand-in for it.
@@ -418,12 +448,14 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
 
 ## Order
 
-1. Item 1, the Cantarell regression, plus the wider sweep for others like it. It is a
-   regression, it is one line in `uiFamilies`, and it should not sit.
-2. Item 2, monospace aliases. Refactor `preferInter` to take a target while doing it, because
-   item 4 depends on that shape.
-3. Item 3, Gelasio, so item 4 has a serif worth defaulting to.
-4. Item 4, the serif and monospace generics. After 2 and 3, not before.
+1. ~~Item 1, the Cantarell regression, plus the wider sweep for others like it.~~ DONE, and
+   the sweep found it was alone.
+2. ~~Item 2, monospace aliases, refactoring `preferInter` to take a target.~~ DONE, and item
+   4 now has the two-argument shape it depends on.
+3. ~~Item 3, Gelasio.~~ DONE, so item 4 has a serif worth defaulting to.
+4. Item 4, the serif and monospace generics. Unblocked by 2 and 3, and now the only one
+   waiting on a decision rather than on work: changing `monospace` moves every app that
+   reads the generic. Confirm that is wanted.
 5. Item 5, now the GTK preference alone (the Firefox half went with the browser).
    Independent of the rest; can land any time.
 6. Items 6 and 7 are no longer queued work, they are toggles sitting off. Try item 6 first,

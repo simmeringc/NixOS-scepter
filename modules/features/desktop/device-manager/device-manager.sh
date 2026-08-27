@@ -820,14 +820,18 @@ collect_typography() {
                      | {asks: .[0], wants: .[1], resolves: .[2], ok: (.[1] == .[2])}]'
   )"
 
-  # Reported without a verdict, deliberately: names this configuration declares nothing for,
-  # whose resolution is still worth seeing. All but one are the open items in
-  # subsystems/typography/. Arial is the exception and is not a gap: fontconfig's own metric
-  # aliases send it to Liberation Sans and that is left alone on purpose, because pages
-  # measure against Arial's metrics. It is listed because seeing it MOVE would matter.
+  # Reported without a verdict, deliberately: the classic web-safe names this configuration
+  # declares nothing for, left to fontconfig's own metric aliases and generic ordering. Four
+  # of them (Arial, Georgia, Times New Roman, Courier New) land on a metric-compatible clone,
+  # which is the right answer and is why no rule of ours retargets them: pages position text
+  # against those metrics. The rest fall through to the sans-serif generic.
+  #
+  # They are here as a tripwire rather than a to-do list. An undeclared name is exactly what
+  # moves silently when a font is installed for some unrelated reason, and the graded card
+  # above cannot see any name this configuration never claimed.
   local observed
   observed="$(
-    for f in Arial Cantarell Menlo Monaco Consolas "SF Mono" Georgia; do
+    for f in Arial Georgia Verdana Tahoma "Trebuchet MS" "Times New Roman" "Courier New"; do
       printf '%s\t%s\n' "$f" "$(_fc_family "$f")"
     done | jq -cRn '[inputs | split("\t") | {asks: .[0], resolves: .[1]}]'
   )"

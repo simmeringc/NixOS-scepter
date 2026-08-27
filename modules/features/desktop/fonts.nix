@@ -105,6 +105,14 @@
       # Inter. "system-ui" is included for apps that resolve the CSS generic through
       # fontconfig, which is the route Chrome takes; the GTK font is unset and therefore
       # follows the sans-serif default below, so a GTK-resolving app lands on Inter too.
+      #
+      # Cantarell is in this list to repair a regression this file caused. It is GNOME's UI
+      # font, so GTK apps and GNOME-adjacent web properties ask for it by name, and it used
+      # to land on DejaVu Sans. Installing noto-fonts for codepoint coverage handed
+      # fontconfig a pile of "* UI" subfamilies that win a fallback sort, and Cantarell
+      # silently started resolving to Noto Sans Arabic UI. A family-specific prefer at
+      # priority 51 lands ahead of the generic expansion 60-latin.conf adds, which is the
+      # same mechanism that fixed Segoe UI.
       uiFamilies = [
         "-apple-system"
         "BlinkMacSystemFont"
@@ -115,14 +123,31 @@
         "Segoe UI"
         "Helvetica"
         "Helvetica Neue"
+        "Cantarell"
       ];
+
+      # The monospace stacks code blocks ask for: GitHub, docs sites and dashboards all name
+      # some subset of these. 45-latin.conf knows Consolas and gives it the monospace
+      # generic, but Menlo and Monaco are Apple fonts it has never heard of, so they fell
+      # through to sans-serif and landed on a PROPORTIONAL face once Inter became the
+      # sans-serif default. Code in a proportional font is the loudest possible wrong answer
+      # and it was invisible, because the wrong answer got prettier rather than uglier.
+      monoFamilies = [
+        "Menlo"
+        "Monaco"
+        "Consolas"
+        "SF Mono"
+        "SFMono-Regular"
+      ];
+
       # binding="same" keeps the rule from changing how strongly the match binds; prefer
-      # inserts Inter directly behind the requested name, so it is tried before the metric
-      # alias fontconfig would otherwise reach for.
-      preferInter = family: ''
+      # inserts the target directly behind the requested name, so it is tried before the
+      # metric alias fontconfig would otherwise reach for. Two-argument because the two
+      # groups above want different targets through identical machinery.
+      preferFamily = target: family: ''
         <alias binding="same">
           <family>${family}</family>
-          <prefer><family>Inter</family></prefer>
+          <prefer><family>${target}</family></prefer>
         </alias>
       '';
       cfg = config.my.desktop.fontRendering;
@@ -141,6 +166,11 @@
             pkgs.inter # UI face the web's system-font stacks are retargeted onto
             pkgs.noto-fonts # broad Latin and symbol coverage behind Inter
             pkgs.roboto # named directly by Material and Android-styled sites
+            # Georgia needs no alias rule of ours: fontconfig's own 30-metric-aliases.conf
+            # already pairs Georgia with Gelasio, which is metric-compatible the way
+            # Liberation Sans is to Arial. Installing it is the entire fix, and it retires
+            # DejaVu Serif as the stand-in on every news site and long-form page.
+            pkgs.gelasio # metric-compatible Georgia, which the web asks for by name
           ];
 
           fontconfig = {
@@ -166,7 +196,7 @@
               <?xml version="1.0"?>
               <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
               <fontconfig>
-              ${lib.concatMapStrings preferInter uiFamilies}</fontconfig>
+              ${lib.concatMapStrings (preferFamily "Inter") uiFamilies}${lib.concatMapStrings (preferFamily "JetBrainsMono Nerd Font") monoFamilies}</fontconfig>
             '';
           };
         };
