@@ -35,9 +35,25 @@
         # What the params cannot express: per-device sysfs policy, asserted on add so
         # it covers hotplug too. TEST guards skip devices without the attribute.
         services.udev.extraRules = ''
-          # SATA link power management to full performance (kernel default is
-          # med_power_with_dipm via CONFIG_SATA_LPM_POLICY). Link PHY only, no
-          # thermal story: spin-down/APM is drive firmware, untouched here.
+          # SATA link power management to full performance. Linux does not actually
+          # arrive with LPM on here: the only in-tree default is
+          # CONFIG_SATA_MOBILE_LPM_POLICY=3, which libata applies to MOBILE AHCI
+          # controllers, and this desktop B850 controller is not one, so every port
+          # starts at ATA_LPM_UNKNOWN ("keep_firmware_settings"). The rule is therefore
+          # insurance against firmware that hands over with DIPM already on, not a
+          # counter to an active kernel default; an earlier revision of this comment
+          # named a CONFIG_SATA_LPM_POLICY this kernel does not have and is retracted.
+          # Link PHY only, no thermal story: spin-down/APM is drive firmware, untouched
+          # here.
+          #
+          # Verified 2026-08-27 on the live machine: ata1-ata4 (host0-host3, the four
+          # wired connectors, sda the 4 TB vault among them) all read max_performance,
+          # so the rule lands everywhere a drive can be. ata5/ata6 (host4/host5) have no
+          # connector and no device, the port does not implement LPM, and the kernel
+          # answers EOPNOTSUPP -- two "Failed to write max_performance" udev errors per
+          # boot, on ports that could not have done LPM anyway. Left as-is on purpose:
+          # TEST cannot see port capability (the attribute file exists on all six), and
+          # any match narrow enough to silence those two would risk skipping a real port.
           ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", TEST=="link_power_management_policy", ATTR{link_power_management_policy}="max_performance"
           # No blanket PCI runtime-PM pin: the one device it ever hurt (HDA) has its
           # dedicated param above, and a blanket "on" would sweep in the NVMe
