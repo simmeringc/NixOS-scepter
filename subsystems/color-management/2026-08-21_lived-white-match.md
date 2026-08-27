@@ -1,7 +1,7 @@
 # 2026-08-21_lived-white-match.md: the lived white, held exactly
 
 The record of one night (2026-08-20 evening into 08-21): the desktop's warm evening
-state was matched to the MacBook's actual lived look — True Tone plus f.lux — to
+state was matched to the MacBook's actual lived look — True Tone plus Night Shift — to
 within meter noise on both color axes and 1 % in brightness, verified by moving one
 instrument between the two panels a minute apart. Along the way the night light's
 temperature dial was retired for a per-channel gamma holder, and brightness became a
@@ -73,9 +73,9 @@ future without the meter must trust:
 
 | State | x | y | cd/m² | Correction | Evidence |
 |---|---|---|---|---|---|
-| Mac clean (TT/f.lux off) | 0.3149 | 0.3383 | 69.8 | none (`-y l`) | `measurements/2026-08-16/macbook/00` |
+| Mac clean (TT/Night Shift off) | 0.3149 | 0.3383 | 69.8 | none (`-y l`) | `measurements/2026-08-16/macbook/00` |
 | Mac True Tone only | 0.3430 | 0.3614 | 63.9 | none | `2026-08-16/macbook/05` |
-| **Mac lived (TT + f.lux)** | **0.4557** | **0.4108** | **41.8** | Apple mini-LED ccss | `2026-08-20/macbook/01` |
+| **Mac lived (TT + Night Shift)** | **0.4557** | **0.4108** | **41.8** | Apple mini-LED ccss | `2026-08-20/macbook/01` |
 | LG clean composite (OSD 20) | 0.3155 | 0.3308 | 74.4 | LG ccss | `2026-08-20/lg-dp3/00` |
 | **LG warm final (OSD 21)** | **0.4551** | **0.4104** | **41.7** | LG ccss | `2026-08-20/lg-dp3/12` |
 | Mac lived, same minute | 0.4552 | 0.4107 | 42.1 | Apple ccss | `2026-08-20/macbook/02` |
@@ -83,13 +83,24 @@ future without the meter must trust:
 The last two rows are the closing cross-check: one instrument, both panels, sixty
 seconds apart — Δ(0.0001, 0.0003), ΔY 1 %.
 
+**Correction 2026-08-26: the Mac's second warm layer is Night Shift, not f.lux.** The
+operator confirmed the lived Mac runs **True Tone + the built-in Night Shift**, and f.lux is
+not installed. Every measurement in this document stands — the white was metered, not
+inferred — but the attribution was wrong wherever it appeared, and it mattered: **both of
+Apple's layers are colorimetric** (True Tone in the display pipeline, Night Shift computed in
+CIE xyY and composited through Core Image), so the Mac reaches this white with no gamma-LUT
+multiply anywhere. Ours reaches the same white with nothing else. See results doc §36.
+
 Supporting ladders and dial truths, all measured 2026-08-20/21:
 
 - **LG brightness ladder** (OSD `0x10` → clean-state cd/m²): 18 = 69.9, 20 = 74.4,
   21 = 77.4, 32 = 100.9. Chromaticity holds within 0.001 across the ladder, so
   brightness moves are calibration-safe. `0x10` is the ONE DDC write this panel
   accepts (§17.6: color VCP writes corrupt the panel until a modeset).
-- **Dials are nominal, everywhere.** f.lux set to "3100" measured 2762 K on the Mac.
+- **Dials are nominal, everywhere.** The Mac's lived white measured 2762 K. (The "3100"
+  figure once recorded beside this was attributed to a numeric dial the Mac does not have —
+  Night Shift is a Less/More Warm slider. The 2762 K is a measurement and stands; the dial
+  number does not.)
   wlsunset input → LG glass: 3000 → (0.4665, 0.4205), 3144 → (0.4552, 0.4180),
   3300 → (0.4441, 0.4150), 5100 → (0.3517, 0.3637), 5376 → (0.3429, 0.3569),
   5600 → (0.3359, 0.3507). Roughly: output CCT ≈ input − 300–400 K at the warm end.

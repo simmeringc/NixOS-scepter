@@ -1865,7 +1865,7 @@ nothing a side-by-side against spec flags above threshold.
 ### §18.6 The lived warmth, derived (2026-08-20, same evening)
 
 The operator's actual reference was never the Mac's clean state — it was the Mac as
-lived with: True Tone on (f.lux too, unmeasured). The 05-truetone run captured that
+lived with: True Tone on (Night Shift too, unmeasured). The 05-truetone run captured that
 white at **(0.3430, 0.3614), ~5100 K, 63.9 cd/m²**, so the night light — the layer that
 plays True Tone's role here — was retuned to land the composite white (calibrated base
 + ramp) on it, closed-loop through the live ramp: wlsunset input 5100 read x +0.0087,
@@ -1873,23 +1873,23 @@ plays True Tone's role here — was retuned to land the composite white (calibra
 (True Tone's white sits slightly greener than wlsunset's temperature curve reaches),
 Δu'v' ≈ 0.003 total, luminance within 3 %. Two lessons for the record: **wlsunset's
 Kelvin is an input knob, not the panel's output CCT** (5376 in ≈ 5100 out on this
-base), and the f.lux share of the lived warmth is unmeasured — if the desktop still
+base), and the Night Shift share of the lived warmth is unmeasured — if the desktop still
 reads cooler than memory, warm from 5376 by preference, and note it beside the number.
 
 Persisted declaratively: `noctalia-nightlight.nix` (which reseeds the value at every
 login) and the GNOME dconf equivalent both moved 3100 → 5376, with the derivation in
 the module header. The old 3100 was never derived from anything.
 
-**Superseded within the hour: f.lux measured, final answer 3144.** The 05 run was
-True Tone only, and the operator's actual evenings also ran f.lux. Sensor on the Mac
-in its real lived state (True Tone + f.lux, normal evening): generic `-y l` read
+**Superseded within the hour: Night Shift measured, final answer 3144.** The 05 run was
+True Tone only, and the operator's actual evenings also ran Night Shift. Sensor on the Mac
+in its real lived state (True Tone + Night Shift, normal evening): generic `-y l` read
 (0.4507, 0.4176) at 41.6 cd/m²; with an Apple mini-LED CCSS from the same database
 ("MacBook Pro 14 inch M1 2021 - Mini Led", ColorMunki reference) —
-**(0.4557, 0.4108), ~2760 K, 41.8 cd/m²**. f.lux dominates the lived warmth; 5376 had
+**(0.4557, 0.4108), ~2760 K, 41.8 cd/m²**. Night Shift dominates the lived warmth; 5376 had
 matched only the True Tone half. Retuned through the live ramp: input 3000 read
 x +0.0108, 3300 read −0.0116, **3144 read (0.4552, 0.4180) at 41.1 cd/m²** — x
 −0.0005, luminance −2 %, y +0.0072 (wlsunset's locus runs slightly greener than
-f.lux's at this depth; not reachable by the temperature knob). Two notes worth the
+Night Shift's at this depth; not reachable by the temperature knob). Two notes worth the
 ink: the deep ramp attenuates the pinned 74.4 cd/m² base to the Mac's lived ~42
 essentially for free, so the brightness pin needed no change — and the operator's
 years-old eyeballed 3100 landed 44 K from the instrument's answer. Both modules moved
@@ -1913,7 +1913,7 @@ refined it in three steps to **R 1.0000 / G 0.7013 / B 0.4337**:
 
 | | x | y | Y cd/m² |
 |---|---|---|---|
-| Mac lived (TT + f.lux) | 0.4557 | 0.4108 | 41.8 |
+| Mac lived (TT + Night Shift) | 0.4557 | 0.4108 | 41.8 |
 | LG composite, final | **0.4553** | **0.4102** | 40.1 |
 
 Δxy ≤ 0.0006 on both axes — meter-noise exact, tint included. Cross-checked
@@ -2219,7 +2219,7 @@ B 0.4337:
 than derived.
 
 And the lived state end to end — warm layer on, brightness 21, `measured` — lands at
-**(0.4556, 0.4112)** against the Mac's lived TT+f.lux white **(0.4557, 0.4108)** recorded
+**(0.4556, 0.4112)** against the Mac's lived TT+Night Shift white **(0.4557, 0.4108)** recorded
 in `2026-08-21_lived-white-match.md`. Three days and a transfer-curve change later, the
 match is 0.0001 in x and 0.0004 in y.
 
@@ -3404,7 +3404,7 @@ effort.**
 
 One panel, one picture mode, two computers, minutes apart. The LG in **Custom** on both
 inputs — switched deliberately, because the Mac's input had been in Custom Game throughout
-and a mode difference would have measured the mode. Night Shift off, f.lux not running,
+and a mode difference would have measured the mode. Night Shift off, no other adjustment,
 profile "LG HDR 4K", nothing else applied. **Two runs agreeing to 0.13 % per channel.**
 
 | | Mac → LG | this machine → LG |
@@ -3510,14 +3510,32 @@ tone-dependence all match the report.
 the warm layer OFF. The layer has only ever been verified at its white point, which is the
 one place the error vanishes.
 
+§18.7 records how the multipliers were arrived at, and it is the same story from the other
+side: light-domain scales were solved first, the glass then read 0.014 off "(the encoded→light
+exponent through DEGAMMA→CTM→GAMMA is not a clean 2.2)", and a meter loop closed the gap in
+three steps. That loop was closed **on white**. The discrepancy it was correcting is this
+one, and forcing white to land hid it everywhere else.
+
 ### §36.3 What would settle it, and what would fix it
 
 - **Test:** measure a ColorChecker set with the warm layer ON. If dark patches come back blue
   by roughly these ratios, confirmed. This has never been run.
-- **Unknown:** what f.lux and True Tone actually do. The linear-light scale is the textbook
-  adaptation and the natural reference, but it was not verified against Apple's behaviour, and
-  a correct comparison needs the Mac measured in its lived state *per patch*, not just at
-  white.
+- **Partly answered, 2026-08-26.** The operator corrected a standing error in this record:
+  the Mac's lived warmth is **True Tone + the built-in Night Shift**. It was written down as
+  "f.lux" throughout and f.lux is not installed. Every measurement stands; only the
+  attribution was wrong, and it was reattributed across this document,
+  `2026-08-21_lived-white-match.md` and `measurements/2026-08-20/macbook/NOTES.md`.
+
+  **This makes the lead stronger, not weaker.** f.lux would have been the same family as
+  ours — it drives the video card's gamma LUT, and its own bug tracker carries a
+  "changes gamma curve (lifts shadows)" thread. **Night Shift is not.** Apple computes the
+  shift in CIE xyY and applies it through Core Image compositing in WindowServer, and True
+  Tone lives in the display pipeline. So **both** of the Mac's warm layers are colorimetric,
+  and nothing on that machine reaches this white by multiplying a gamma ramp. We reach the
+  same white with nothing but that multiply.
+
+  Still unverified: Apple's exact transform, from descriptions rather than source. A correct
+  comparison needs the Mac metered in its lived state *per patch*, not just at white.
 - **Fix, if confirmed:** decode, scale in linear light, re-encode inside `set_ramps`. The
   white point does not move — it is the one point already correct — so the Mac parity
   established in §30 survives the change.

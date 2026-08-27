@@ -16,7 +16,7 @@ operator.
   would have measured the mode instead of the software. Brightness 21, contrast 70,
   sharpness 80, Super Resolution+ off, Black Stabilizer 50 — identical to the settings this
   machine's own runs use.
-- **Mac: Night Shift off, f.lux not running, no other colour adjustment.** Colour profile is
+- **Mac: True Tone off, Night Shift off, no other colour adjustment.** Colour profile is
   **"LG HDR 4K"**, the display's own profile.
 - Safari, fullscreen, driven mode over the LAN. Same meter, same `lg-27up850n-w-i1-pro-2.ccss`.
 - **Two independent runs agreeing to 0.13 % per channel.** `00-srgb-patches-run1-unverified.txt`
