@@ -57,6 +57,38 @@
           # Nudge apps that read the hint to their dark variant (GTK3 apps generally).
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+
+          # GTK4 CSS. Setting this at all is the point as much as the rules are: nothing
+          # was writing ~/.config/gtk-4.0/gtk.css, so GTK4 apps ran on stock libadwaita
+          # plus a colors.css a Plasma login left behind in June (its variables are all
+          # named *_breeze). Declaring extraCss makes Home Manager own the file and the
+          # KDE leftovers stop being read. The Catppuccin theme above is GTK3-shaped and
+          # is deliberately NOT imported here; GTK4 keeps libadwaita's own dark styling.
+          #
+          # Ghostty is the only GTK4 app whose frame is visible against a translucent
+          # background (dev/shell/ghostty.nix runs it at background-opacity 0.8), which is
+          # what makes both rules below worth having.
+          gtk4.extraCss = ''
+            /* libadwaita's stock accent is blue and reaches ghostty's headerbar and tab
+               bar. Point it at the niri focus ring color (desktop/niri/config.kdl) so the
+               window has one accent rather than two. */
+            @define-color accent_color #468C8F;
+            @define-color accent_bg_color #468C8F;
+
+            /* The decoration node draws a hairline over the outer edge of the window:
+               measured as two pixels of white at 7.5% and 15% alpha, dimming to 5.6% and
+               11.6% when unfocused. Invisible on an opaque window, but it sits ON TOP of
+               niri's focus ring - niri excludes the CSD margin from window geometry, so
+               the ring runs underneath - and the pair reads as a gradient stepping into
+               the terminal. Recoloring the ring cannot fix that: the overlay is additive
+               white, so it lifts whatever is beneath it. Removing it here is the fix.
+               Shadows go with it, which costs nothing in a tiling session. */
+            window.csd > decoration,
+            window.csd > decoration:backdrop {
+              box-shadow: none;
+              border: none;
+            }
+          '';
         };
 
         # The pointer cursor, declared rather than inherited.
