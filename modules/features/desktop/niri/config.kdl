@@ -169,8 +169,10 @@ prefer-no-csd
 
 layout {
     // Focus ring around the focused window. niri defaults to width 4 in light blue
-    // (#7fc8ff); this is one step thinner and cyan. inactive-color is left at niri's
-    // default - it only paints the ring on a monitor that does not hold focus.
+    // (#7fc8ff); this is one step thinner and amber, picked to sit with the terminal's
+    // amber background (dev/shell/ghostty.nix) rather than fight it. inactive-color is
+    // left at niri's default - it only paints the ring on a monitor that does not hold
+    // focus.
     //
     // niri would draw the ring as a solid rectangle BEHIND the window rather than an
     // outline, which a transparent window shows as a wash of this color. The unmatched
@@ -179,7 +181,7 @@ layout {
     // belongs to `shadow`).
     focus-ring {
         width 3
-        active-color "#00BCD4"
+        active-color "#FBC02D"
     }
 }
 
