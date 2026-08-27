@@ -109,12 +109,17 @@
           # auditd.conf, which names exactly this symptom: "If you get messages in
           # syslog about events getting dropped, increase this value"). The boot burst
           # overruns it while laurel is still coming up -- the 2026-08-27 boot logged
-          # two "queue to plugins is full - dropping event" at 8s uptime, immediately
-          # before laurel discarded its stale state. A dropped event is gone for good:
-          # it never reaches laurel, so it never reaches the JSON the flight recorder is
-          # actually read from, while the raw kernel-side backlog (-b 8192 above) was
-          # never the constraint. Sized for the burst, not the steady state; the cost is
-          # memory for events held only until the plugin drains them.
+          # two "queue to plugins is full - dropping event" at 8s uptime. (Laurel
+          # discarded its stale state in the same second; adjacent, not known to be
+          # related.) A dropped event is gone for good: it never reaches laurel, so it
+          # never reaches the JSON the flight recorder is actually read from, while the
+          # raw kernel-side backlog (-b 8192 above) was never the constraint.
+          #
+          # Sized for the burst, not the steady state, and the two costs are both the
+          # man page's: memory for events held until the plugin drains them, and a
+          # deeper queue holding more events that go unprocessed if auditd is
+          # terminated -- the wrong end for a recorder, which is why this is 8192 and
+          # not the 99999 the parser would take.
           security.auditd.settings.q_depth = 8192;
 
           security.audit.rules = [

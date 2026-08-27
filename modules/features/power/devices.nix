@@ -48,10 +48,12 @@
           #
           # Verified 2026-08-27 on the live machine: ata1-ata4 (host0-host3, the four
           # wired connectors, sda the 4 TB vault among them) all read max_performance,
-          # so the rule lands everywhere a drive can be. ata5/ata6 (host4/host5) have no
-          # connector and no device, the port does not implement LPM, and the kernel
-          # answers EOPNOTSUPP -- two "Failed to write max_performance" udev errors per
-          # boot, on ports that could not have done LPM anyway. Left as-is on purpose:
+          # so the rule lands everywhere a drive can be. ata5/ata6 (host4/host5) have
+          # no device attached, the port does not implement LPM, and the kernel answers
+          # EOPNOTSUPP -- two "Failed to write max_performance" udev errors per boot, on
+          # ports that could not have done LPM anyway. Whether the board wires
+          # connectors to those two at all was not checked and does not change the
+          # outcome. Left as-is on purpose:
           # TEST cannot see port capability (the attribute file exists on all six), and
           # any match narrow enough to silence those two would risk skipping a real port.
           ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", TEST=="link_power_management_policy", ATTR{link_power_management_policy}="max_performance"

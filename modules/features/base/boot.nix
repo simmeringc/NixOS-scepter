@@ -83,10 +83,14 @@
       # ExitBootServices. The stub threshold starts at LOGLEVEL_NOTICE (printk.c) and
       # warnings are level 4, so they print; `quiet` drops the threshold to
       # CONSOLE_LOGLEVEL_QUIET, which is 4 here, and the stub returns early on anything
-      # at or above it. What that silences on this board is one line, "EFI stub:
-      # WARNING: Unable to unprotect memory range [...]": the firmware refuses the DXE
-      # SetMemorySpaceAttributes call the stub makes to strip RO/XP off the decompressed
-      # kernel. Cosmetic by construction -- that branch of
+      # at or above it. What it silences here was read off the screen and never
+      # captured -- stub output goes to the UEFI console and reaches no log -- so the
+      # exact line is an INFERENCE, not an observation: the message reported matches
+      # "EFI stub: WARNING: Unable to unprotect memory range [...]", the firmware
+      # refusing the DXE SetMemorySpaceAttributes call the stub makes to strip RO/XP
+      # off the decompressed kernel, and a boot that SUCCEEDED rules out the two
+      # sibling warnings, which return their failure instead of swallowing it.
+      # Cosmetic by construction -- that branch of
       # efi_adjust_memory_range_protection breaks out of its loop and still returns
       # EFI_SUCCESS (x86-stub.c), so nothing about the boot changes. Note the sibling
       # branch does NOT: if this firmware ever ships EFI_MEMORY_ATTRIBUTE_PROTOCOL and
