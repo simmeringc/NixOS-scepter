@@ -6,20 +6,21 @@
 > aligned with the paradigm instead of fighting it. It also serves as this repo's Claude
 > instructions: the global `~/.claude/CLAUDE.md` points here for project-specific rules.
 >
-> **How to read it.** Straight through, once. *TL;DR* and *Why this paradigm* are what
-> this repo is and why it is shaped that way. *Repository layout* is where everything
-> lives. The rest is mechanics, conventions, and operations. The two to come back to are
-> the layout tree and *Conventions*.
+> **How to read it.** Straight through, once. *How Nix works here* and *Why this
+> paradigm* are what this repo is and why it is shaped that way. *Repository layout* is
+> where everything lives. The rest is mechanics, conventions, and operations. The two to
+> come back to are the layout tree and *Conventions*.
 
 ---
 
-## TL;DR
+## How Nix works here
 
 NixOS builds the whole machine from text files: which programs are installed, which
 services run, the kernel, and the settings inside each app. You edit a file, run one
 rebuild command, and the machine matches the file. Nothing is installed or configured by
-hand. The only question left is how to organize the files, and these five rules are this
-repo's answer.
+hand. Two things follow, and they are the point: a wiped machine can be rebuilt into
+exactly this one, and nothing on it changes until you change it. The only question left is
+how to organize the files, and these five rules are this repo's answer.
 
 - **One flake is the single source of truth.** A *flake* is the file Nix starts from. It
   names every ingredient at an exact version and produces the finished machine. This repo
@@ -62,36 +63,54 @@ config into shared modules.
 
 ## Why this paradigm
 
-This config moved from a single inline `configuration.nix` to a modular flake because:
+The first two reasons are why the machine is run this way at all. The rest are why the
+config is split into modules instead of one inline `configuration.nix`.
 
-1. **Scale.** It started as one big file describing one machine. This repo is meant to
+1. **Rebuild a whole machine from this repo.** This is the reason it exists. The repo is
+   the machine: the programs, the services, and the settings inside those programs. On a
+   blank disk, install NixOS, clone this repo, run one command, and the machine comes back
+   as it was, instead of a week of reinstalling and clicking through settings.
+   *In this repo:* `nix-init.sh` regenerates the hardware scan and rebuilds. Two things it
+   cannot carry: app-maintained state (caches, history, live toggles) and secrets, which
+   sops decrypts with a private key that is never in the repo (*Application config:
+   declarative vs app-managed*).
+
+2. **Nothing changes until you change it.** Every input is pinned to an exact revision, so
+   the same repo builds the same system tomorrow and next year. No package moves under you,
+   and no update arrives because some other program wanted it. Upgrading is a deliberate
+   act you run, review, and can undo: each rebuild leaves the previous system in the boot
+   menu.
+   *In this repo:* `flake.lock` holds the pinned revisions, input updates go through the
+   Security Manager quarantine and review, and the automatic GC is generation-preserving so
+   the rollback entries survive (*Everyday commands*).
+
+3. **Scale.** It started as one big file describing one machine. This repo is meant to
    manage every machine and user environment, so no file in it may assume there is only
    one host.
    *In this repo:* features are written host-agnostic, and the machine's own facts live in
    `modules/hosts/`.
 
-2. **Reuse over duplication.** A feature wanted on two machines is written once, and the
+4. **Reuse over duplication.** A feature wanted on two machines is written once, and the
    machines set the parts they need differently. Pasting it twice means fixing every
    future bug in it twice.
    *In this repo:* hardware-agnostic features with per-host overrides, not copy-pasted
    blocks between machines.
 
-3. **AI ergonomics.** An agent makes a good edit when the file it needs is small and
+5. **AI ergonomics.** An agent makes a good edit when the file it needs is small and
    covers one subject, and a bad one when the answer is scattered across a system it must
    read in full first. This is a primary design goal, not an afterthought.
    *In this repo:* small, single-concern modules with clear feature boundaries mean a
    precise, low-risk edit from minimal context, with a low hallucination surface.
 
-4. **Auditability and reproducibility.** One command checks the whole configuration before
-   anything is built or installed, so a mistake surfaces in review rather than at the next
-   boot.
+6. **Auditability.** One command checks the whole configuration before anything is built or
+   installed, so a mistake surfaces in review rather than at the next boot.
    *In this repo:* `nix flake check`. Declarative secrets (sops-nix) landed; declarative
    storage (disko) is staged and has not landed
    (`backlog/2026-08-19_staged-rollout.md`).
 
-The dendritic pattern is what delivers all four. Because every file is a module and every
-module exposes options, a file can be moved, reused on another machine, or switched off
-without rewiring anything around it.
+The dendritic pattern is what delivers the last four. Because every file is a module and
+every module exposes options, a file can be moved, reused on another machine, or switched
+off without rewiring anything around it.
 
 ---
 
