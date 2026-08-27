@@ -308,6 +308,14 @@
                 # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
                 # systemd can skip the unit instead of starting it into a session it does not fit.
                 ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
+                # Belt and braces, because the condition alone is not sound: it reads the
+                # systemd USER MANAGER environment, and that manager outlives the session. If a
+                # different desktop fails to overwrite XDG_CURRENT_DESKTOP the stale "niri" is
+                # still there and the condition passes. Requisite checks live state instead --
+                # it fails the unit when niri.service is not ALREADY active and, unlike
+                # Requires, never starts it. niri.service is Before=graphical-session.target, so
+                # it is always active by the time these run in a real niri session.
+                Requisite = [ "niri.service" ];
                 After = [ "graphical-session.target" ];
                 # niri disconnects event-stream readers it deems slow (measured: three
                 # kicks in one evening under TV-hotplug load), and each kick is a tracker
@@ -342,6 +350,14 @@
                 # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
                 # systemd can skip the unit instead of starting it into a session it does not fit.
                 ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
+                # Belt and braces, because the condition alone is not sound: it reads the
+                # systemd USER MANAGER environment, and that manager outlives the session. If a
+                # different desktop fails to overwrite XDG_CURRENT_DESKTOP the stale "niri" is
+                # still there and the condition passes. Requisite checks live state instead --
+                # it fails the unit when niri.service is not ALREADY active and, unlike
+                # Requires, never starts it. niri.service is Before=graphical-session.target, so
+                # it is always active by the time these run in a real niri session.
+                Requisite = [ "niri.service" ];
                 After = [ "graphical-session.target" ];
               };
               Service = {
@@ -364,6 +380,14 @@
                 # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
                 # systemd can skip the unit instead of starting it into a session it does not fit.
                 ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
+                # Belt and braces, because the condition alone is not sound: it reads the
+                # systemd USER MANAGER environment, and that manager outlives the session. If a
+                # different desktop fails to overwrite XDG_CURRENT_DESKTOP the stale "niri" is
+                # still there and the condition passes. Requisite checks live state instead --
+                # it fails the unit when niri.service is not ALREADY active and, unlike
+                # Requires, never starts it. niri.service is Before=graphical-session.target, so
+                # it is always active by the time these run in a real niri session.
+                Requisite = [ "niri.service" ];
                 After = [
                   "graphical-session.target"
                   "noctalia-shell.service"
@@ -389,6 +413,14 @@
             # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
             # systemd can skip the unit instead of starting it into a session it does not fit.
             ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
+            # Belt and braces, because the condition alone is not sound: it reads the
+            # systemd USER MANAGER environment, and that manager outlives the session. If a
+            # different desktop fails to overwrite XDG_CURRENT_DESKTOP the stale "niri" is
+            # still there and the condition passes. Requisite checks live state instead --
+            # it fails the unit when niri.service is not ALREADY active and, unlike
+            # Requires, never starts it. niri.service is Before=graphical-session.target, so
+            # it is always active by the time these run in a real niri session.
+            Requisite = [ "niri.service" ];
           };
           # Wanted by the graphical session, not by timers.target: a snapshot needs niri
           # answering IPC, so on a plain console login the timer should not exist at all

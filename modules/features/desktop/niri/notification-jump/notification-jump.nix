@@ -261,6 +261,14 @@
             # niri-session imports XDG_CURRENT_DESKTOP into the systemd user environment, so
             # systemd can skip the unit instead of starting it into a session it does not fit.
             ConditionEnvironment = "XDG_CURRENT_DESKTOP=niri";
+            # Belt and braces, because the condition alone is not sound: it reads the
+            # systemd USER MANAGER environment, and that manager outlives the session. If a
+            # different desktop fails to overwrite XDG_CURRENT_DESKTOP the stale "niri" is
+            # still there and the condition passes. Requisite checks live state instead --
+            # it fails the unit when niri.service is not ALREADY active and, unlike
+            # Requires, never starts it. niri.service is Before=graphical-session.target, so
+            # it is always active by the time these run in a real niri session.
+            Requisite = [ "niri.service" ];
             # Listed explicitly for the same reason as the voxtype and fullscreen-focus
             # units: without it systemd infers the reverse ordering and creates a cycle
             # that drops the start job at login.
