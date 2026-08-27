@@ -41,3 +41,40 @@ The MacBook's brightness moves — True Tone tracks the room, Night Shift tracks
 Ours does not. This matches the evening and will read ~34% too dim against the daytime
 MacBook (41.97 against 63.88). Same shape of problem as the white point: their reference
 is a moving target and ours is pinned.
+
+## Carried to niri — derived, not re-metered
+
+Transferring the liked KDE state to niri needs a different OSD, because KWin's night light
+BOOSTS red (x1.2747, clipping above 0.784 input) while `gamma-hold` can only attenuate.
+Normalising to the same chromaticity without clipping gives **1.0 / 0.7329 / 0.4536**, which
+costs light KWin was making back.
+
+Derived from records already on disk rather than a new session:
+
+- A luminance model over the panel's own `RESPONSE_KNOTS`, weighted by the measured channel
+  luminances (R 0.2336, G 0.6890, B 0.0774 from `../kde-no-nightlight/`).
+- **Validated against §32 state D**, a metered niri warm state: model 0.5315 against a measured
+  0.5322. **0.1% off**, so the model is trustworthy for this mechanism.
+- New warmth keeps **0.5994** of raw. §32 state C puts raw at **83.37 cd/m² at OSD 21**, so the
+  new warmth gives 49.97 there. Hitting 41.80 needs 0.8365 of that.
+- The recorded ladder (`../../2026-08-21_lived-white-match.md`: 18=69.9, 20=74.4, 21=77.4,
+  32=100.9) runs at 3.23%/step near 20. **-> OSD 16.**
+
+**The model does NOT fit KWin's night light** (predicts 0.8541, measured 0.6058) and was not
+used for it. The mismatch is unexplained and is left as an open question about what else KWin
+does to luminance; it does not affect the niri figure, which is validated directly.
+
+## niri clamp-off IS KDE-no-correction, and this was already on record
+
+| | white | CCT | cd/m² |
+|---|---|---|---|
+| niri, clamp OFF, warm OFF (§32 state C, 2026-08-26) | 0.3169, 0.3193 | 6338 K | 83.37 |
+| KDE, no correction (2026-08-27) | 0.3172, 0.3193 | 6320 K | 83.54 |
+
+**0.0003 in x, zero in y, 18 K, 0.2% luminance.** The same state, measured on two nights
+under two compositors.
+
+The operator reported that niri "looks tealed out no matter what I do". Every niri state ever
+put in front of them had the **clamp on**. State C was metered on 2026-08-26 and never once
+looked at. The claim that KDE was doing something niri could not was never true, and the
+measurement disproving it predated the claim.
