@@ -78,6 +78,9 @@
         # is a few hundred kilobytes, and it depends on nothing that can be uninstalled out
         # from under it.
         home.pointerCursor = {
+          # Explicit since Home Manager 26.05: relying on the block's presence to switch
+          # cursor generation on is deprecated and warns on every evaluation.
+          enable = true;
           name = "Adwaita";
           package = pkgs.adwaita-icon-theme;
           size = 24;
