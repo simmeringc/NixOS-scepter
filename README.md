@@ -1,49 +1,55 @@
 # NixOS configuration: paradigm and architecture
 
 > **Read this first.** This file is the source of truth for *how* this NixOS
-> configuration is structured and *why*, for a human reader and for an agent alike. Any
-> agent (Claude included) editing this repo should read it before touching modules, so
-> changes stay aligned with the paradigm instead of fighting it. It also serves as this
-> repo's Claude instructions: the global `~/.claude/CLAUDE.md` points here for
-> project-specific rules.
+> configuration is structured and *why*. It assumes no Nix knowledge. Any agent (Claude
+> included) editing this repo should read it before touching modules, so changes stay
+> aligned with the paradigm instead of fighting it. It also serves as this repo's Claude
+> instructions: the global `~/.claude/CLAUDE.md` points here for project-specific rules.
 >
 > **How to read it.** Straight through, once. *TL;DR* and *Why this paradigm* are what
-> this repo is and why it is shaped that way; *Repository layout* is where everything
-> lives; everything after that is mechanics, conventions, and operations. The two you come
-> back to are the layout tree and *Conventions*.
+> this repo is and why it is shaped that way. *Repository layout* is where everything
+> lives. The rest is mechanics, conventions, and operations. The two to come back to are
+> the layout tree and *Conventions*.
 
 ---
 
 ## TL;DR
 
-NixOS builds the entire machine from text files: packages, services, kernel, dotfiles.
-Edit a file, rebuild, and the machine becomes what the files say. That makes the *organization*
-of those files the whole design problem, and the five rules below are this repo's answer.
+NixOS builds the whole machine from text files: which programs are installed, which
+services run, the kernel, and the settings inside each app. You edit a file, run one
+rebuild command, and the machine matches the file. Nothing is installed or configured by
+hand. The only question left is how to organize the files, and these five rules are this
+repo's answer.
 
-- **One flake is the single source of truth.** Everything about every machine and user
-  environment is described in this one repo, from one pinned set of versions.
+- **One flake is the single source of truth.** A *flake* is the file Nix starts from. It
+  names every ingredient at an exact version and produces the finished machine. This repo
+  has one, covering every machine and user environment, so two machines cannot drift apart
+  by accident.
   *In Nix terms:* one `flake.nix`, with a `flake.lock` pinning every input revision.
 
-- **Dendritic pattern: the file tree is the wiring.** Dropping a `.nix` file into
-  `modules/` is all it takes to make it part of the system. There is no list of files to
-  keep updated, so no file can be forgotten.
+- **Dendritic pattern: the file tree is the wiring.** Saving a new `.nix` file under
+  `modules/` puts it in the build. There is no index or import list to update, so a file
+  cannot be left out by mistake.
   *In Nix terms:* every `.nix` file (except `flake.nix`) is a `flake-parts` module,
   auto-imported by `import-tree`. There is no manual import wiring.
 
-- **Grouped by feature, not by layer.** One file owns one concern — audio, the browser,
-  the mouse — and configures everything that concern needs, machine-wide settings and the
-  user's own dotfiles alike.
+- **Grouped by feature, not by layer.** One file owns one subject and does everything that
+  subject needs. `features/network/syncthing.nix` opens the machine's firewall ports and
+  runs the sync daemon as the user, in one file, off one switch. It does not split into a
+  system folder and a dotfiles folder.
   *In Nix terms:* feature/aspect-oriented, not `nixos/` vs `home/`. A single feature file
   can configure the NixOS layer *and* the Home Manager layer for the same concern.
 
-- **Features offer switches; hosts flip them.** A feature file holds the how; a machine's
-  file says only which parts it wants. Putting a feature on a second machine is one line,
-  never a copy-paste.
+- **Features offer switches; hosts flip them.** A feature file holds the real work and
+  exposes one switch. A machine's file only picks switches: one line,
+  `my.gaming.steam.enable = true;` in `modules/hosts/nixos.nix`, is the whole of
+  installing Steam here, and it is the same line again on the next machine.
   *In Nix terms:* features declare `options.my.*`; hosts are thin files that *flip
   options*. Reuse means "import the module, set the option," never copy-paste between hosts.
 
-- **Staged rollout.** The riskier layers ship switched off and are turned on one at a
-  time, checking the machine still boots in between, so a failure has exactly one suspect.
+- **Staged rollout.** The layers that can stop a machine booting are written switched off,
+  then turned on one at a time, rebooting in between. When boot breaks, only one thing had
+  changed.
   *In Nix terms:* the advanced layers are stubbed and enabled **one at a time**, verifying
   boot between each, never all at once on a fresh install
   (`backlog/2026-08-19_staged-rollout.md`).
@@ -58,33 +64,34 @@ config into shared modules.
 
 This config moved from a single inline `configuration.nix` to a modular flake because:
 
-1. **Scale.** The starting point was one big file describing one machine. This repo is
-   meant to manage every machine and user environment, so nothing in it may assume there
-   is a single host.
-   *In this repo:* features are written host-agnostic, and machine facts live in
+1. **Scale.** It started as one big file describing one machine. This repo is meant to
+   manage every machine and user environment, so no file in it may assume there is only
+   one host.
+   *In this repo:* features are written host-agnostic, and the machine's own facts live in
    `modules/hosts/`.
 
-2. **Reuse over duplication.** The same feature on two machines should be written once and
-   adjusted per machine, not pasted twice and then edited twice forever after.
-   *In this repo:* hardware-agnostic features with per-host overrides, beating
-   copy-pasted blocks between machines.
+2. **Reuse over duplication.** A feature wanted on two machines is written once, and the
+   machines set the parts they need differently. Pasting it twice means fixing every
+   future bug in it twice.
+   *In this repo:* hardware-agnostic features with per-host overrides, not copy-pasted
+   blocks between machines.
 
-3. **AI ergonomics.** An agent edits well when the file it needs is small, obvious, and
-   self-contained, and badly when it has to hold the whole system in its head. This is a
-   primary design goal, not an afterthought.
+3. **AI ergonomics.** An agent makes a good edit when the file it needs is small and
+   covers one subject, and a bad one when the answer is scattered across a system it must
+   read in full first. This is a primary design goal, not an afterthought.
    *In this repo:* small, single-concern modules with clear feature boundaries mean a
    precise, low-risk edit from minimal context, with a low hallucination surface.
 
-4. **Auditability and reproducibility.** One command checks the whole system before
-   anything is built, so review catches a mistake instead of the next boot doing it.
+4. **Auditability and reproducibility.** One command checks the whole configuration before
+   anything is built or installed, so a mistake surfaces in review rather than at the next
+   boot.
    *In this repo:* `nix flake check`. Declarative secrets (sops-nix) landed; declarative
    storage (disko) is staged and has not landed
    (`backlog/2026-08-19_staged-rollout.md`).
 
-The dendritic pattern is the mechanism that delivers all four: file-as-module plus an
-options namespace yields composable, movable, reusable building blocks. In practice that
-means a single file can be moved, reused on another machine, or switched off without
-rewiring anything around it.
+The dendritic pattern is what delivers all four. Because every file is a module and every
+module exposes options, a file can be moved, reused on another machine, or switched off
+without rewiring anything around it.
 
 ---
 
