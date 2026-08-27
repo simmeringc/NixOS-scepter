@@ -1,0 +1,7 @@
+# white warm-up, clamp=clamp, brightness=32, interval=45.0s
+       t    Y cd/m2       d%        x        y
+    0.1m    105.090        —   0.3111   0.3277
+    0.8m    105.028   -0.059   0.3111   0.3275
+    1.6m    104.966   -0.059   0.3110   0.3273
+
+  SETTLED after 1.6 min at 104.97 cd/m2 (-0.12% from cold). Safe to measure.

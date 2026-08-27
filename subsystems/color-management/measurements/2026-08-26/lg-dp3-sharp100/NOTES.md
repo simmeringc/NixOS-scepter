@@ -1,0 +1,79 @@
+# LG "HDR 4K" (DP-3) — 2026-08-26 late, CUSTOM with sharpness 100
+
+The test that decided which picture mode to keep. Same build
+(`7vyaa1k8bqpf4zg0r3z5blc532pxyv0w`, the Custom calibration), same mode (`0x15` = `0x0b`),
+same brightness (32), warm layer released — **the only variable against `../lg-dp3/` is the
+monitor's sharpness setting, 50 → 100.**
+
+## Why
+
+The user's actual report was never about colour: **text is easier to read in Custom Game.**
+Custom Game runs sharpness 100 where Custom runs 50. If sharpness is the whole of it, then
+setting it in Custom keeps the mode that is twice as correctable *and* gets the text — but
+two things had to be ruled out first, because both were reasoning rather than measurement:
+
+1. Does sharpness cost colour accuracy? (Claimed twice that it cannot, because the patches
+   are flat fields. That is an argument, not a reading.)
+2. **Is sharpness what collapsed Custom Game's crosstalk to 0.36?** If so, sharpness 100 would
+   wreck Custom too and the trade evaporates.
+
+## Sharpness does not cost colour accuracy
+
+| | sharpness 50 (`../lg-dp3/`) | **sharpness 100** |
+|---|---|---|
+| ColorChecker mean ΔE00 | 1.05 | **1.00** |
+| max ΔE00 | 1.48 (CC14 green) | **1.39** (CC07 orange) |
+| over 2.0 | 0 of 24 | 0 of 24 |
+| white | 0.3103, 0.3261 | 0.3110, 0.3273 |
+| Δu'v' from D65 | 0.0020 | **0.0013** |
+| red / green / blue | 0.0026 / 0.0006 / 0.0006 | 0.0048 / 0.0016 / 0.0008 |
+| cyan / magenta / yellow | 0.0041 / 0.0048 / 0.0013 | **0.0022** / **0.0032** / 0.0018 |
+| contrast | 903:1 | 913:1 |
+
+Some numbers better, some worse, none systematically — all inside the panel's own drift
+(§31.2 measured 0.0019 in xy over seven hours). **Sharpness 100 is free on flat fields**, which
+is what the argument predicted, now measured.
+
+## And sharpness is NOT what collapsed Custom Game
+
+Crosstalk, red arriving beside full green, all at the same codes 39/67 except Custom Game:
+
+| | red | blue |
+|---|---|---|
+| Custom, sharpness 50 | 0.7627 | 0.9227 |
+| **Custom, sharpness 100** | **0.7139** | **0.8856** |
+| Custom Game (codes 33/55) | **0.3590** | 0.5998 |
+
+Sharpness costs about **0.05** of the red. Custom Game costs **0.40**. So the crosstalk
+collapse belongs to the mode's internal processing, not to the sharpness control, and the
+crisp text can be had in Custom for almost nothing.
+
+**Custom + sharpness 100 wins on every measured axis and ties on the one that prompted the
+switch.** The Custom Game calibration derived earlier this evening (§33) is abandoned in
+place; its constants remain in git at `e46b4dd` if the mode is ever revisited.
+
+## What else the modes differ by, from the user's OSD
+
+- **Black Stabilizer 60 in Custom Game, 50 in Custom.** This explains the black floor measured
+  in §33 — 0.1379 against 0.1157 — as a deliberate shadow lift rather than anything the
+  calibration caused. Adjustable in Custom too, if shadow detail turns out to be part of what
+  looked better.
+- **The colour settings are LOCKED OUT in Custom Game.** The user could not open them. So that
+  mode ignores the colour preset and the RGB gains — while DDC reports 6500 K and 50/50/50 for
+  *both* modes. That accounts for the white shift with no further theory, and it is the third
+  control in one day that reads one value and does another, after `0x15` (picture mode,
+  undeclared) and `0x87` (sharpness, reads 50 in both).
+
+## One optional refinement, not done
+
+The shipped crosstalk correction was derived against ratio **0.7881**; with sharpness 100 the
+ratio is **0.7139**, about 6 % lower. Green measured 0.0016 here against 0.0006 at sharpness
+50, which is consistent with that. Re-deriving `derive-crosstalk-fix.py` against this run
+would recover most of it — worth perhaps 0.0008 on green, and it costs a rebuild and a
+relogin. Left undone deliberately: it is below the drift floor.
+
+| File | Contents |
+|---|---|
+| `10-warmup.txt` | Settled 1.6 min, −0.12 %. |
+| `00-srgb-patches.txt` | 43 patches, clamp ON, sharpness 100. |
+| `50-crosstalk.txt` | Crosstalk, clamp OFF, codes 39/67, sharpness 100. |

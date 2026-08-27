@@ -1,7 +1,16 @@
 # 2026-07-05_srgb-clamp-results.md: results, retrospective, and handoff
 
-> **Status: RECALIBRATED FOR CUSTOM GAME, awaiting a switch and relogin (2026-08-26 evening).
-> Read §33.**
+> **Status: CUSTOM + SHARPNESS 100, live and needing nothing (2026-08-26 late). Read §34.**
+> The Custom Game recalibration of §33 is **abandoned in place** — the thing it chased was a
+> single monitor control. Custom Game runs sharpness 100 where Custom runs 50, and **sharpness
+> is what "the text is easier to read" was about**; it costs no colour accuracy (ColorChecker
+> 1.05 → **1.00**) and is not what collapsed that mode's crosstalk (0.71 at sharpness 100
+> against the mode's 0.36). So **Custom + sharpness 100 wins on every axis and ties on the one
+> that prompted the switch.** Reverted to the Custom constants; the running build already
+> carried them, so no rebuild and no relogin. §34.3 records the generalisable mistake: the
+> instrument could not see the quantity being reported.
+>
+> **Status earlier: RECALIBRATED FOR CUSTOM GAME, awaiting a switch and relogin. Read §33.**
 > The monitor moved to the **Custom Game** picture mode — the one the Mac's input has been in
 > all along, which makes it the mode the acceptance test was always against. Everything was
 > re-derived for it: response curve, matrix, white fold, crosstalk correction. **Predicted
@@ -3291,3 +3300,63 @@ deliberate trade, made with the numbers in hand.
 Built and verified in `6k777ly387aizn7yqqi7qfiz93ams18x`. **Needs a switch and a relogin.**
 Then: verify, re-fit the warm layer (its multipliers are Custom-mode), re-derive the ladder and
 both presets (11 % dimmer moves every cd/m² figure).
+
+## 34. Sharpness was the whole of it; Custom Game abandoned (2026-08-26 late)
+
+§33 recalibrated for Custom Game. That calibration is **abandoned in place** — its constants
+remain at commit `e46b4dd` — because the thing it was chasing turned out to be a single
+monitor control that Custom can have for almost nothing. Evidence in
+`measurements/2026-08-26/lg-dp3-sharp100/NOTES.md`.
+
+### §34.1 The user's report was never about colour
+
+"Text is easier to read in Custom Game." Custom Game runs **sharpness 100**, Custom runs 50.
+Two things had to be ruled out before acting on that, and both were reasoning rather than
+measurement — this document had twice asserted that sharpness cannot affect a flat-field
+reading without testing it.
+
+**Sharpness does not cost colour accuracy.** Same build, same mode, same brightness, only the
+sharpness changed: ColorChecker mean **1.05 → 1.00**, max 1.48 → 1.39, white 0.0020 → 0.0013
+from D65. Individual primaries move both ways by less than the panel's own overnight drift.
+
+**And sharpness is not what collapsed Custom Game's crosstalk.** Red arriving beside full
+green: Custom at sharpness 50 **0.7627**, Custom at sharpness 100 **0.7139**, Custom Game
+**0.3590**. Sharpness costs 0.05; the mode costs 0.40. **The collapse belongs to the mode's
+internal processing.**
+
+So Custom with sharpness 100 wins on every measured axis and ties on the one that prompted the
+switch. Reverted to the Custom constants, which are proven and needed no re-derivation; the
+running build was already `7vyaa1k8…`, so **no rebuild and no relogin were required.**
+
+### §34.2 Two more controls that read one thing and do another
+
+From the user's OSD, neither visible from here:
+
+- **Black Stabilizer is 60 in Custom Game against 50 in Custom.** That explains §33's black
+  floor — 0.1379 versus 0.1157 — as a deliberate shadow lift, not a measurement artefact.
+- **The colour settings are locked out entirely in Custom Game.** So the mode ignores the
+  colour preset and RGB gains, while DDC reports 6500 K and 50/50/50 for *both* modes. This
+  accounts for the white shift with no further theory.
+
+That makes three controls in one day whose DDC value is not what the panel is doing: `0x15`
+(undeclared but readable), `0x87` (reads 50 in both modes), and now the colour controls
+(reported but ignored). **On this panel, a VCP read is evidence about the bus, not about the
+glass.**
+
+### §34.3 The generalisable mistake
+
+§33.1 recorded that §23 optimised for the arithmetic instead of the thing being matched. §34
+is the sharper version: **the instrument could not see the quantity the user was reporting.**
+A colorimeter integrates a flat field; edge enhancement is spatial; the two do not intersect.
+Every number in §33 was real and none of them bore on the complaint.
+
+**When a perceptual report and the measurements disagree, the first question is not "which is
+right" but "is the instrument sensitive to what is being described".** Had that been asked on
+first hearing, the Custom Game recalibration would not have happened.
+
+### §34.4 Left undone deliberately
+
+The shipped crosstalk correction was derived against ratio 0.7881; at sharpness 100 it is
+0.7139. Green measured 0.0016 here against 0.0006 at sharpness 50, consistent with that.
+Re-deriving would recover perhaps 0.0008 on green and costs a rebuild and a relogin — below
+the drift floor, so not done.

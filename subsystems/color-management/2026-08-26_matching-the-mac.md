@@ -1,13 +1,12 @@
 # Matching the Mac: where this actually stands
 
-> **Status: RECALIBRATED FOR CUSTOM GAME, awaiting a switch and relogin (2026-08-26 evening).**
-> The monitor's picture mode moved from Custom to **Custom Game** — the mode the Mac's input
-> has been in all along, which makes it the one the "plug the Mac in and it looks perfect"
-> comparison was always against. Everything below about *colour accuracy* was measured in
-> Custom and is historical until the new build is measured; the sections on the goal, the
-> wide-gamut gap, the black floor and the drift all still hold, because none of them depend
-> on the picture mode. **Brightness and warmth must be re-fitted after the relogin** — the
-> multipliers below are Custom-mode. See `measurements/2026-08-26/lg-dp3-customgame/NOTES.md`.
+> **Status: CUSTOM + SHARPNESS 100, live and needing nothing (2026-08-26 late).**
+> The Custom Game detour is closed — see results doc §34. The monitor is back in **Custom**
+> with **sharpness raised to 100**, which is what "the text is easier to read" was actually
+> about; it costs no measurable colour accuracy and, unlike the mode, does not collapse the
+> panel's correctability. Everything below about colour accuracy was measured in Custom and
+> **stands**. Brightness and warmth are matched and in the config.
+
 
 The chronological record is `2026-07-05_srgb-clamp-results.md`, now thirty sections long.
 This document is the short answer to the question that record exists to serve: **does the LG
