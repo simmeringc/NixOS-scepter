@@ -171,10 +171,11 @@ layout {
     // Focus ring around the focused window. niri's default is width 4 with this same
     // light-blue active color; only the width is overridden here, one step thinner.
     //
-    // The ring is a solid rectangle drawn BEHIND the window, not an outline, so a
-    // transparent window shows it as a wash of #7fc8ff. The per-window opt-out is the
-    // draw-border-with-background rule near the end of this file; focus-ring itself has no
-    // such switch in niri 26.04 (`draw-behind-window` exists but belongs to `shadow`).
+    // niri would draw the ring as a solid rectangle BEHIND the window rather than an
+    // outline, which a transparent window shows as a wash of #7fc8ff. The unmatched
+    // draw-border-with-background rule at the end of this file turns that off globally;
+    // focus-ring itself has no such switch in niri 26.04 (`draw-behind-window` exists but
+    // belongs to `shadow`).
     focus-ring {
         width 3
     }
@@ -1013,7 +1014,7 @@ window-rule {
     open-floating true
 }
 
-// Draw the focus ring around ghostty as an OUTLINE, not as a filled rectangle.
+// Draw the focus ring as an OUTLINE for EVERY window, never as a filled rectangle.
 //
 // niri renders the focus ring (and border) as a solid rectangle behind the whole window,
 // not as a stroke around it. That is invisible while a window is opaque and becomes the
@@ -1024,17 +1025,18 @@ window-rule {
 // niri picks between the two automatically by whether the window agreed to omit its
 // client-side decorations: a window that kept its own CSD gets an outline, one that
 // handed decoration to the compositor gets the rectangle. ghostty lands on the rectangle
-// side here despite window-decoration=client (dev/shell/ghostty.nix) - it draws a GTK
-// header of its own, but this config sets prefer-no-csd globally and the protocol-level
-// answer is what niri reads. Hence the explicit override.
+// side despite window-decoration=client (dev/shell/ghostty.nix) - it draws a GTK header
+// of its own, but this config sets prefer-no-csd globally and the protocol-level answer
+// is what niri reads. So the automatic choice cannot be relied on.
+//
+// No `match`, so this covers every window. Deliberate, not laziness: the rule costs
+// nothing on an opaque window (the rectangle sits behind pixels you cannot see through),
+// and the alternative is discovering the blue wash again by hand every time another app
+// is made translucent. Transparency is now a per-app setting that scales without
+// touching this file.
 //
 // There is no focus-ring-level switch in niri 26.04: `draw-behind-window` parses only
 // inside `shadow`, verified with `niri validate`.
-//
-// Scoped to ghostty because ghostty is the only transparent window. For an opaque one the
-// setting is unobservable either way, so widen this match rather than adding a rule if
-// another app ever goes translucent.
 window-rule {
-    match app-id="^com\\.mitchellh\\.ghostty$"
     draw-border-with-background false
 }
