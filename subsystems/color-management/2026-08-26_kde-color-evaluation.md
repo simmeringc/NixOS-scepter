@@ -1,6 +1,16 @@
 # Evaluating KDE Plasma as the colour-managed session
 
-> **Status: PLAN, nothing tested. Written 2026-08-26 after §37, before the session exists.**
+> **CLOSED 2026-08-27: the evaluation ran, and Plasma was then REMOVED.** Its answer was
+> adopted rather than the compositor. KWin's advantage was shipping **no** gamut correction —
+> niri reaches the identical state with the clamp off (§32 state C matched KDE to 0.0003 in x,
+> measured a day apart) — and doing warmth as a **matrix**, which niri now does natively via
+> `srgb-clamp` mode `warm`, measured 0.0005 in u'v' from the MacBook. Nothing was left to gain
+> by keeping a second desktop. See
+> `subsystems/window-management/2026-08-27_single-desktop-niri-only.md`, which also records
+> what having one cost while it was installed.
+>
+> **Status as written: PLAN, nothing tested. Written 2026-08-26 after §37, before the session
+> existed.**
 > This is an evaluation, not a migration. The KDE session gets installed **alongside** niri and
 > chosen at the login prompt; niri stays the default and nothing is removed. A migration
 > decision comes after the tests below, not before.
