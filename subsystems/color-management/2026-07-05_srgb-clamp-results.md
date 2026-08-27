@@ -10,7 +10,14 @@
 > gamut by 3.3×. The Mac's advantage was always its PANEL, not its colour management.
 > The "looks perfect on the Mac" impression was **sharpness** (§34), not colour.
 >
-> **OPEN AND UNEXPLAINED, with §36 now refuted by measurement (§37).** The warm-layer
+> **RESOLVED (§38): THE REFERENCE WAS WRONG.** This project compared against the MacBook
+> rendering *sRGB* content (1.027×). The operator looks at it rendering *wide-gamut* content
+> (**1.346×**, measured 2026-08-16 and in the record all along). Their reference is 31% more
+> saturated than the one we chased, this panel's ceiling is 1.107×, and so **the UNCORRECTED
+> panel is the closest this hardware gets** — chosen by eye three times, across two
+> compositors. Every accuracy gain moved away from the target. Do not clamp for daily use.
+>
+> **Superseded — the state before §38:** The warm-layer
 > ColorChecker finally ran. The encoded-space multiply is **not** the defect: correcting it
 > made every targeted patch worse (2.90 → 3.10 mean against a modelled ideal), so
 > `gamma-linear.c` must not ship. The raw warm ΔE00 of 7.58 is a metric artefact — **a perfect
@@ -3630,3 +3637,71 @@ A reference that assumes nothing about our pipeline: **the same panel driven by 
 lived state, True Tone ON and Night Shift ON.** Both machines warm, both as actually used, one
 panel, per patch. That is the comparison behind the original report and it has never been run —
 §35 measured the Mac with everything switched off, which answers a different question.
+
+## 38. The reference was wrong the whole time (2026-08-27)
+
+**The project compared against the MacBook rendering sRGB content. The operator looks at the
+MacBook rendering WIDE-GAMUT content. Those are different by 31%, and everything follows.**
+
+### §38.1 The observation that forced it
+
+Three independent times, across two compositors, the operator preferred the panel with **no
+correction at all** and called every corrected state wrong:
+
+| state | gamut | reported |
+|---|---|---|
+| niri + our clamp | 1.000× | "very teal" |
+| KDE, no profile | **1.107×** | **"way closer to my MacBook"** |
+| KDE + a Mac-matched ICC | 0.985× | "way off … looks like it did with niri" |
+
+Three trials, monotonic in saturation, with the compositor varying and the preference not.
+That is not noise, and by §37.4's rule the thing to question is the reference, not the eyes.
+
+### §38.2 The measurement that was sitting in the record since August
+
+`measurements/2026-08-16/macbook/` holds two runs of the same panel:
+
+| MacBook rendering | R | G | B | gamut |
+|---|---|---|---|---|
+| **sRGB content** (`00-srgb-patches`) | 0.6489,0.3383 | 0.3005,0.6056 | 0.1489,0.0615 | **1.027×** |
+| **P3 content** (`01-p3-patches`) | 0.6752,0.3248 | 0.2638,0.6922 | 0.1488,0.0616 | **1.346×** |
+
+Every "match the Mac" target in this document was drawn from the first row. **The operator's
+terminal and Obsidian are not sRGB-rendered surfaces on macOS** — Ghostty exposes
+`window-colorspace = display-p3`, and Electron renders in the display's space. What they look
+at every day is the second row.
+
+### §38.3 Why every correction made it worse
+
+Their reference is ~1.35×. This panel's ceiling is 1.107×. So on the only axis that matters to
+the comparison, **the uncorrected panel is the closest this hardware can get**, and every step
+toward sRGB accuracy is a step away from the reference:
+
+    1.346x   what they actually see on the Mac
+    1.107x   LG uncorrected          <- the best available, and what they picked, three times
+    1.027x   MacBook rendering sRGB  <- what this project chased for two months
+    1.000x   LG + our clamp          <- the furthest, and the thing we built
+
+**The clamp is not broken. It works exactly as designed, and the design was aimed at the wrong
+target.** §35 found we drive this panel three times more accurately than macOS does; that
+remains true and remains beside the point.
+
+### §38.4 The rule, earned for the third time
+
+§34.3: ask whether the instrument can see the quantity being reported. §37.4: run the null case
+before trusting a number. **§38: verify the REFERENCE is the thing being compared to.** Two
+months of measurement were correct, repeatable, and pointed at a MacBook state the operator
+never looks at. Nothing in the numbers could have caught it, because the numbers were never
+wrong.
+
+### §38.5 What this settles
+
+- **Do not clamp this panel for daily use.** Uncorrected is the closest it gets to the
+  reference. `colorProfileSource sRGB` under KDE, or `srgb-clamp-mode off` under niri.
+- **The residual gap — 1.107× against 1.346× — is the panel** and is not addressable in
+  software. §29.2 said this; it was filed as a narrow "wide-gamut content" limitation when it
+  was in fact the entire problem.
+- **The clamp keeps its value for accuracy work**, where sRGB really is the target. It should
+  be a toggle, not a default.
+- **KDE was never the variable.** It looked better because it happened to ship no correction.
+  niri with the clamp off reaches the identical 1.107×, untested by eye and worth ten seconds.
