@@ -29,12 +29,18 @@
 # is metric-compatible, so pages that position text against Arial's metrics still lay out
 # right. Retargeting it would spend that for nothing.
 #
-# The two rasterisation toggles default OFF, and that is the recommendation, not an
-# oversight. The panel here is 4K at scale 1.5, roughly 163 DPI effective, and grayscale
-# antialiasing is what macOS itself settled on at this kind of density when it dropped
-# subpixel rendering (its rasteriser does no grid-fitting at all, so the light hinting here
-# has no macOS counterpart either way). Each toggle exists to be turned on alone, looked at
-# for a day, and kept or reverted. Turning both on at once tells you nothing about either.
+# Both rasterisation toggles still DEFAULT off, but the host now turns stem darkening on and
+# subpixel remains off, so the two have stopped being symmetric and the notes below should be
+# read with that in mind. The panel here is 4K at scale 1.5, roughly 163 DPI effective, and
+# grayscale antialiasing is what macOS itself settled on at this kind of density when it
+# dropped subpixel rendering (its rasteriser does no grid-fitting at all, so the light hinting
+# here has no macOS counterpart either way). Turning both on at once still tells you nothing
+# about either, because stem darkening and LCD filtering interact.
+#
+# Judge either one with subsystems/typography/tools/stem-darkening-ab.sh rather than by
+# living with it for a day. FreeType reads its properties once at library init, so a running
+# process can never be toggled -- but two processes launched together with opposing values
+# are a true side-by-side, and that is how stem darkening and its curve were both decided.
 #
 #   subpixel.enable sets fontconfig rgba to "rgb", drawing glyph edges with the panel's
 #   red/green/blue stripes instead of gray. Apparent horizontal sharpness, paid for in
@@ -87,7 +93,18 @@
 #   Ghostty composites that way on Linux by default (alpha-blending = linear-corrected),
 #   which is a piece of luck: the one surface this reaches is also the one rendering it under
 #   the conditions it was designed for.
+#
+#   stemDarkening.curve decides HOW HARD, and it turns out to matter more than the toggle:
+#   the toggle is worth +2.1% ink across a Ghostty window and swapping FreeType's curve for
+#   lucidglyph's is worth another +6.3% on top. It is a separate option because it is a
+#   separate decision, and because FreeType's own curve is a default rather than a choice.
 #   Measurements are in subsystems/typography/2026-08-15_font-improvements.md.
+#
+# The monospace generic points at JetBrainsMono so the mono text inside the shell apps
+# matches the mono text in the terminal. It does NOT reach Ghostty, which names its own
+# family; it reaches the 24 sites across the four Quickshell apps that ask for "monospace",
+# and it costs 13% taller lines there. serif is deliberately left alone: nothing in this
+# desktop asks for it.
 #
 # Gated on the graphical role: a headless server never renders them, so it skips the
 # closure. nerd-fonts is the split packaging (one font per attribute) that replaced the
