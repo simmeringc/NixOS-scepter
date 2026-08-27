@@ -21,6 +21,9 @@ read (all user-level, all live):
   device-manager audio [--json]        every sink and source, via wpctl
   device-manager lanes [--json]        the output lanes: labels, sunshine capture pin,
                                         second-lane mirror (isolation watchdog)
+  device-manager typography [--json]   what each font request resolves to, how FreeType
+                                        is told to draw it, and whether this session
+                                        still matches the configuration
   device-manager mic [--json]          who is listening + the voxtype units
   device-manager dictation [--json]    voxtype daemon detail (slow; ~45 execs)
   device-manager bluetooth [--json]    adapter and devices, via bluetoothctl
@@ -104,6 +107,7 @@ case "${1:-}" in
   audio | sound) shift; cmd_audio "$@" ;;
   lanes) shift; cmd_lanes "$@" ;;
   mic) shift; cmd_mic "$@" ;;
+  typography) shift; cmd_typography "$@" ;;
   dictation) shift; cmd_dictation "$@" ;;
   bluetooth | bt) shift; cmd_bluetooth "$@" ;;
   barstate) shift; cmd_barstate "$@" ;;

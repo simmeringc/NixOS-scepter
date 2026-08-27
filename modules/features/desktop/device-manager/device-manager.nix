@@ -1,9 +1,10 @@
 # Device Manager (subsystems/device-management/; displays in
 # 2026-08-18_display-manager-design.md, sound/mic/bluetooth in
 # 2026-08-19_device-manager-expansion.md): the session's peripherals. What you see
-# (outputs, color, brightness), what you hear (PipeWire sinks), what hears you
-# (sources, the voxtype dictation stack), what connects wirelessly (BlueZ), and who
-# else is watching (streams). The fifth Quickshell application.
+# (outputs, color, brightness, and how text is drawn: 2026-08-26_typography-page.md),
+# what you hear (PipeWire sinks), what hears you (sources, the voxtype dictation stack),
+# what connects wirelessly (BlueZ), and who else is watching (streams). The fifth
+# Quickshell application.
 #
 # Three pieces, one concern, foldered together:
 #   - device-manager.sh + main.sh, the CLI (beside this file): owns every read and
@@ -40,7 +41,8 @@
           pkgs.wireplumber # wpctl: the sinks/sources collector and every volume action
           pkgs.pipewire # pw-dump (lanes collector), pw-metadata (stream-repin), pw-loopback (duo)
           pkgs.bluez # bluetoothctl: the adapter/device collector and bt-* actions
-          pkgs.procps # pgrep -x wlsunset: which gamma engine actually holds the ramps
+          pkgs.procps # pgrep -x wlsunset/niri: which gamma engine holds the ramps, whose env to read
+          pkgs.fontconfig # fc-match: what a font request actually resolves to (typography)
         ];
         # niri, systemctl, xdg-open, qs, privacy-status, voxtype, pavucontrol and
         # blueman-manager resolve from the ambient PATH on purpose: each belongs to

@@ -125,6 +125,10 @@ collect_outputs() {
                     | {width, height, refresh: ((.refresh_rate // 0) / 1000)})
               else null end),
        logical, vrr: .vrr_enabled,
+       # Millimetres, or null for a sink that declares none (a dummy plug, a forced
+       # connector). Carried for the Typography page, which needs it with the mode to
+       # get a pixel density; nothing else reads it.
+       physical: .physical_size,
        role: ($roles[.name] // "unknown"),
        fallback: (($exp[.name] // null) as $e
                   | if $e == null or .current_mode == null then false
@@ -745,6 +749,115 @@ collect_bluetooth() {
     '{available: true, reason: null, adapter: $adapter, devices: $devices}'
 }
 
+# What a font request actually turns into, read from the live system rather than from the
+# NixOS source, because the whole point is catching the two disagreeing. Two independent
+# things go wrong here and neither announces itself. Fontconfig can hand over a family
+# nobody chose: installing a font for coverage silently moves what UNRELATED names fall
+# back to, which is how Cantarell came to resolve to an Arabic UI face. And FreeType's
+# rasterisation can be set in the configuration while the running session was started
+# before it, so the screen keeps the old rendering with nothing reporting a problem.
+#
+# The aliases checked here are parsed out of /etc/fonts/local.conf, the artifact
+# desktop/fonts.nix generates, rather than listed again: add a family there and it is
+# checked here with no edit, and there is no second copy of the list to drift. If that
+# file's shape ever changes the parse yields nothing, which grades grey rather than green.
+#
+# About twenty fc-match execs. Nothing it reads can change inside a session (both sources
+# are /etc and a process environment), so the app reads it once at start and on page open
+# rather than on the poll.
+collect_typography() {
+  if ! have fc-match; then
+    printf '%s' '{"available":false,"reason":"fontconfig (fc-match) not on PATH","rendering":null,"stemDarkening":null,"aliases":[],"observed":[]}'
+    return 0
+  fi
+
+  # A leading dash in a family name (-apple-system, the first thing the web asks for) is
+  # an OPTION to fc-match without the -- guard, and that row silently leaves the sweep.
+  _fc_family() { fc-match -f '%{family[0]}' -- "$1" 2>/dev/null || true; }
+
+  # Rasterisation as a newly started app will resolve it. hintstyle, rgba and lcdfilter
+  # come back as fontconfig's integer enums; the names below are fontconfig's own. The
+  # trailing newline in the format is required, not cosmetic: without it `read` returns
+  # non-zero at EOF and takes the whole collector down under set -e.
+  local aa hint hstyle rgba lcdf autoh
+  IFS='|' read -r aa hint hstyle rgba lcdf autoh < <(
+    fc-match -f '%{antialias}|%{hinting}|%{hintstyle}|%{rgba}|%{lcdfilter}|%{autohint}\n' sans-serif 2>/dev/null ||
+      printf '|||||\n'
+  )
+
+  # One alias rule is two <family> elements: the asked-for name, then the preferred target
+  # wrapped in its own <prefer>. That wrapper is the only thing telling them apart.
+  local aliases
+  aliases="$(
+    if [ -r /etc/fonts/local.conf ]; then
+      awk '
+        /<prefer>/ {
+          t = $0; sub(/.*<prefer><family>/, "", t); sub(/<\/family>.*/, "", t)
+          if (ask != "") { print ask "\t" t; ask = "" }
+          next
+        }
+        /<family>/ {
+          ask = $0; sub(/.*<family>/, "", ask); sub(/<\/family>.*/, "", ask)
+        }
+      ' /etc/fonts/local.conf
+    fi | while IFS=$'\t' read -r ask want; do
+      [ -n "$ask" ] || continue
+      printf '%s\t%s\t%s\n' "$ask" "$want" "$(_fc_family "$ask")"
+    done | jq -cRn '[inputs | split("\t")
+                     | {asks: .[0], wants: .[1], resolves: .[2], ok: (.[1] == .[2])}]'
+  )"
+
+  # Reported without a verdict, deliberately: families this configuration does not claim
+  # to place, whose resolution is still worth seeing. The generics are what unstyled text
+  # lands on; the rest are the open items in subsystems/typography/.
+  local observed
+  observed="$(
+    for f in sans-serif serif monospace Arial Cantarell Menlo Monaco Consolas "SF Mono" Georgia; do
+      printf '%s\t%s\n' "$f" "$(_fc_family "$f")"
+    done | jq -cRn '[inputs | split("\t") | {asks: .[0], resolves: .[1]}]'
+  )"
+
+  # Declared versus live for stem darkening. Declared is the generated PAM environment,
+  # what a fresh login would apply; live is niri's own environment, what every app spawned
+  # from this session actually inherits. They differ exactly when a rebuild has landed
+  # that the session predates, which is the state this is here to name: nothing is broken,
+  # the screen simply is not showing what the configuration says.
+  local declared session="" nipid
+  declared="$(sed -n 's/^FREETYPE_PROPERTIES[[:space:]]*DEFAULT="\(.*\)"$/\1/p' /etc/pam/environment 2>/dev/null | head -1 || true)"
+  nipid="$(pgrep -x niri 2>/dev/null | head -1 || true)"
+  if [ -n "$nipid" ] && [ -r "/proc/$nipid/environ" ]; then
+    session="$(tr '\0' '\n' <"/proc/$nipid/environ" 2>/dev/null |
+      sed -n 's/^FREETYPE_PROPERTIES=//p' | head -1 || true)"
+  fi
+
+  jq -cn --argjson aliases "$aliases" --argjson observed "$observed" \
+    --arg aa "$aa" --arg hint "$hint" --arg hstyle "$hstyle" \
+    --arg rgba "$rgba" --arg lcdf "$lcdf" --arg autoh "$autoh" \
+    --arg declared "$declared" --arg session "$session" \
+    --arg sessionKnown "$([ -n "$nipid" ] && echo true || echo false)" '
+    ({"0":"hintnone","1":"hintslight","2":"hintmedium","3":"hintfull"}) as $hs |
+    ({"0":"unknown","1":"rgb","2":"bgr","3":"vrgb","4":"vbgr","5":"none"}) as $rg |
+    ({"0":"lcdnone","1":"lcddefault","2":"lcdlight","3":"lcdlegacy"}) as $lf |
+    {available: true, reason: null,
+     rendering: {
+       antialias: ($aa == "True"),
+       hinting: ($hint == "True"),
+       hintstyle: ($hs[$hstyle] // $hstyle),
+       rgba: ($rg[$rgba] // $rgba),
+       lcdfilter: ($lf[$lcdf] // $lcdf),
+       autohint: ($autoh == "True")
+     },
+     stemDarkening: {
+       declared: (if $declared == "" then null else $declared end),
+       session: (if $session == "" then null else $session end),
+       sessionKnown: ($sessionKnown == "true"),
+       on: ($session != ""),
+       drift: (($sessionKnown == "true") and ($declared != $session))
+     },
+     aliases: $aliases,
+     observed: $observed}'
+}
+
 # ------------------------------------------------------------------- assembly ---------
 
 # The full snapshot, or named sections. `brightness` joins only when asked for, per the
@@ -761,6 +874,7 @@ cmd_overview() {
         ;;
       --ddc) only="$only,brightness" ;;
       --dictation) only="$only,dictation" ;;
+      --typography) only="$only,typography" ;;
       *) die "overview: unknown flag $1" ;;
     esac
     shift
@@ -769,6 +883,7 @@ cmd_overview() {
   # jqs were a third of the overview's execve bill when it was first measured.
   local sec s_outputs=null s_drm=null s_color=null s_brightness=null s_streaming=null
   local s_audio=null s_lanes=null s_mic=null s_bluetooth=null s_dictation=null s_warmth=null
+  local s_typography=null
   for sec in ${only//,/ }; do
     case "$sec" in
       outputs) s_outputs="$(collect_outputs)" ;;
@@ -782,6 +897,7 @@ cmd_overview() {
       mic) s_mic="$(collect_mic)" ;;
       bluetooth) s_bluetooth="$(collect_bluetooth)" ;;
       dictation) s_dictation="$(collect_dictation)" ;;
+      typography) s_typography="$(collect_typography)" ;;
       *) die "overview: unknown section $sec" ;;
     esac
   done
@@ -790,7 +906,8 @@ cmd_overview() {
     --argjson b "$s_brightness" --argjson s "$s_streaming" \
     --argjson a "$s_audio" --argjson la "$s_lanes" --argjson m "$s_mic" \
     --argjson bt "$s_bluetooth" \
-    --argjson dic "$s_dictation" --argjson w "$s_warmth" '
+    --argjson dic "$s_dictation" --argjson w "$s_warmth" \
+    --argjson ty "$s_typography" '
     {generated: (now | todate)}
     + (if $o != null then {outputs: $o} else {} end)
     + (if $d != null then {drm: $d} else {} end)
@@ -802,7 +919,8 @@ cmd_overview() {
     + (if $la != null then {lanes: $la} else {} end)
     + (if $m != null then {mic: $m} else {} end)
     + (if $bt != null then {bluetooth: $bt} else {} end)
-    + (if $dic != null then {dictation: $dic} else {} end)')"
+    + (if $dic != null then {dictation: $dic} else {} end)
+    + (if $ty != null then {typography: $ty} else {} end)')"
   if $json; then printf '%s\n' "$out"; else jq . <<<"$out"; fi
 }
 
@@ -817,6 +935,7 @@ cmd_lanes() { _section_cmd lanes "$@"; }
 cmd_mic() { _section_cmd mic "$@"; }
 cmd_bluetooth() { _section_cmd bluetooth "$@"; }
 cmd_dictation() { _section_cmd dictation "$@"; }
+cmd_typography() { _section_cmd typography "$@"; }
 
 # --json selects the output shape; everything else is forwarded to the collector, which
 # is how `brightness --rescan` reaches the bus discovery.

@@ -137,6 +137,35 @@ Singleton {
       dictationProc.running = true;
   }
 
+  // Typography: about twenty fc-match execs. Off the poll path not because it is slow
+  // but because nothing it reads can move inside a session - fontconfig's rules are in
+  // /etc and the stem-darkening probe is a process environment, and neither changes
+  // without a rebuild plus a relogin, which ends this app. So it is read once at start,
+  // which is what lets the sidebar dot mean something before the page is ever opened,
+  // and again whenever the page opens.
+  // The read having HAPPENED is tracked separately from its result, because "still
+  // loading" and "asked and got nothing" look identical from the snapshot alone and the
+  // page would otherwise say "Reading" forever. It is also the honest state right after
+  // a rebuild that added this section: the QML is a live symlink and the CLI is not, so
+  // the page can exist for a moment against a CLI that has no typography to give it.
+  property bool typographyRead: false
+
+  Process {
+    id: typographyProc
+    command: ["device-manager", "overview", "--json", "--only", "typography"]
+    stdout: StdioCollector {
+      onStreamFinished: root.mergeSnapshot(this.text)
+    }
+    onExited: root.typographyRead = true
+  }
+
+  function refreshTypography() {
+    if (!typographyProc.running)
+      typographyProc.running = true;
+  }
+
+  Component.onCompleted: refreshTypography()
+
   // ---- event-driven triggers -------------------------------------------------------
 
   // DRM hotplug: a connector changing state is a udev event on the drm subsystem.
@@ -575,6 +604,28 @@ Singleton {
         return "warn";
       return "ok";
     }
+    case "typography": {
+      var t = o.typography;
+      if (!t || !t.available)
+        return "off";
+      // The configuration says one thing and this session shows another: a rebuild
+      // landed that the session predates, so the screen is not what was asked for and
+      // a relogin is the whole repair. Wants a decision, which is amber.
+      var sd = t.stemDarkening || {};
+      if (sd.drift)
+        return "warn";
+      // No aliases parsed means the local.conf shape moved under the collector, not
+      // that everything is fine. Grey, never green, same rule as every other surface.
+      var al = t.aliases || [];
+      if (al.length === 0)
+        return "off";
+      // A family this configuration explicitly places landing somewhere else is the
+      // fallback-ordering failure the typography record was written about: silent,
+      // caused by an unrelated font install, and only ever visible by asking.
+      if (al.some(x => !x.ok))
+        return "warn";
+      return "ok";
+    }
     case "bluetooth": {
       var bt = o.bluetooth;
       if (!bt || !bt.available)
@@ -591,7 +642,7 @@ Singleton {
     return "off";
   }
 
-  readonly property var surfaces: ["outputs", "color", "brightness", "sound", "microphone", "bluetooth", "streaming"]
+  readonly property var surfaces: ["outputs", "color", "typography", "brightness", "sound", "microphone", "bluetooth", "streaming"]
 
   readonly property var healthRank: ({
       bad: 3,

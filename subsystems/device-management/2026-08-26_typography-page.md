@@ -1,0 +1,92 @@
+# 2026-08-26_typography-page.md: text as a device surface
+
+_Snapshot: 2026-08-26. Status: SHIPPED. Subject: `modules/features/desktop/device-manager/`
+(the `typography` collector, `TypographyPage.qml`, the Store section and its health case),
+with a field added to the `outputs` collector. The rendering settings it reports on are
+declared in `modules/features/desktop/fonts.nix` and reasoned about in
+`subsystems/typography/2026-08-15_font-improvements.md`._
+
+## Why text belongs in a device manager at all
+
+Every other surface in this app answers "what is this peripheral doing, and is it what the
+configuration says". Text turned out to be the same question with no place to ask it.
+
+Two failures motivated the page, and the thing they share is that neither announces itself.
+
+**Substitution moves under you.** Fontconfig resolves a requested family through a global
+ordering, and installing one font for coverage silently changes what *unrelated* names fall
+back to. That is not hypothetical here: installing `noto-fonts` for codepoint coverage is
+what moved `Cantarell` onto an Arabic UI face, and nothing reported it. The typography
+record's own risk list says to re-run an `fc-match` sweep after any change to `fonts.nix`.
+That sweep was a thing a person had to remember to type. Now it is a card.
+
+**Rasterisation lags the configuration.** Fontconfig is read by each app at start, and
+`FREETYPE_PROPERTIES` is read by FreeType once at library init from the environment the app
+was launched with. So a rebuild changes what the machine is configured to do while the
+running session keeps drawing text the old way, with no error anywhere. The state is
+"correct configuration, stale session", and the repair is a logout, which is exactly the
+kind of thing a person does not guess.
+
+## What the page reports
+
+Four cards, in the Video group between Color and Streaming (how it is arranged, how bright,
+how correct, how text is drawn, who else is watching).
+
+- **Rasterisation** — antialiasing and its subpixel order, hinting style, LCD filter, stem
+  darkening, and the primary's pixel density. Everything is read from the live system, never
+  from the Nix source, because the two disagreeing is the whole point.
+- **Substitution** — every family `fonts.nix` places by name, checked against what
+  `fc-match` hands over now. Graded: green when the rule wins, amber when a name this
+  machine claims to place lands somewhere else.
+- **Unplaced families** — the generics plus the names with known-poor resolution.
+  Deliberately ungraded (see the decision below).
+- **About** — why there are no switches here.
+
+## Decisions
+
+- **D1. Read-only, and no disabled controls.** Both rasterisation toggles are NixOS options
+  applied by a rebuild, and stem darkening needs a relogin on top. A switch on the page
+  could only lie about that, and a greyed-out switch is furniture. The page reports whether
+  the machine is doing what it was told, which is the part a config file cannot answer.
+- **D2. The checked list is parsed from `/etc/fonts/local.conf`, not written out again.**
+  That file is the artifact `fonts.nix` generates. A family added there is checked here with
+  no edit, and there is no second copy of the list to fall out of date. If the file's shape
+  ever changes, the parse yields nothing and the card grades grey, not green.
+- **D3. Known-poor resolutions are shown but not graded.** `Cantarell`, `Menlo`, `Monaco`
+  and `Georgia` all land somewhere worse than they should, and those are open items in the
+  typography record rather than breakage. Grading them would pin the sidebar amber for work
+  that is queued, and a dot that is always amber teaches you to stop reading it.
+- **D4. Live is read from niri's environment, not from the CLI's own.** The CLI inherits
+  whatever launched it, which could be a stale terminal and would then report drift that no
+  GUI app has. niri is started by the login session and every app spawned from the session
+  inherits its environment, so niri's `environ` is the honest answer to "what would a program
+  started right now get".
+- **D5. Read once at app start, then on page open.** About twenty `fc-match` execs, ~140 ms.
+  Off the poll path not because it is slow but because nothing it reads can move inside a
+  session: both sources are `/etc` and a process environment, and changing either needs a
+  rebuild plus a relogin, which ends the app. Reading at start is what lets the sidebar dot
+  mean something before the page has ever been opened.
+- **D6. `physical` joined the outputs collector.** Density needs millimetres alongside the
+  mode, and niri already reports `physical_size` in the JSON that collector parses. Null for
+  a sink that declares none (a dummy plug, a forced connector), in which case the row is
+  absent rather than showing a fabricated number.
+
+## Verification
+
+- `device-manager typography --json` against the live machine reproduces the typography
+  record's tables exactly: nine aliases all resolving to Inter, `Cantarell` on Noto Sans
+  Arabic UI, `Menlo` and `Monaco` on Inter, `Georgia` and `serif` on DejaVu Serif.
+- The `--` guard on `fc-match` was added after `-apple-system` was found to be parsed as an
+  option, which silently dropped the first row of the sweep.
+- The trailing newline in the `fc-match -f` format is required: without it `read` returns
+  non-zero at EOF and `set -e` takes the collector down.
+- `overview --json` does not carry the section; `--typography` and `--only typography` both
+  do. `shellcheck` clean, which the `writeShellApplication` build enforces anyway.
+- `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable.
+
+## Known rough edge
+
+The QML is a live out-of-store symlink and the CLI is store-built. Between a `git pull` and
+a `nixos-rebuild switch` the page therefore exists against a CLI that has no `typography`
+section to give it. It says so rather than saying "Reading" forever, which is why the Store
+tracks that the read happened separately from what it returned.
