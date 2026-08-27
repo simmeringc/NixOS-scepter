@@ -1,0 +1,54 @@
+KDE Plasma 6.7.4 session, LG on DP-3, measured 2026-08-27T00:36:29-06:00
+
+  compositor        kwin_wayland (Plasma 6.7.4)
+  gamut correction  NONE - no CTM on any CRTC. Panel runs native, ~1.107x sRGB.
+  ICC profile       none assigned
+  night light       ACTIVE, Mode=Constant, NightTemperature=3100
+                    GAMMA_LUT top R 1.0000 G 0.9342 B 0.5782 (encoded multiply)
+  DP-3 mode         3840x2160@60, logical 2560x1440 at scale 1.5
+  DP-1              disabled (parking output, no purpose under KDE)
+  DP-2              moved to 2560,0 (was overlapping DP-3)
+  monitor OSD       Custom, brightness 21, contrast 70, sharpness 80
+  niri stack        gated off - noctalia/swaybg/gamma-hold/plugins all inactive
+
+This is the state the operator reported as "way closer to my MacBook".
+
+RESULT (measured, 43 patches, i1 DisplayPro + LG ccss)
+------------------------------------------------------
+  white        0.4468, 0.4026   2830 K   50.6 cd/m2   (Mac lived: 0.4557,0.4108 2762K 41.8)
+  black        0.0944 cd/m2     contrast 536:1
+
+  gamut rendered, black-subtracted primaries, vs the sRGB triangle:
+
+    MacBook's OWN screen        1.027x    <- renders sRGB as sRGB. Correct.
+    LG driven by the Mac        1.053x
+    LG, niri + our clamp        1.000x    <- nearest the MacBook
+    LG, KDE tonight             0.774x    <- heavily UNDER-saturated
+
+  KDE green primary measures 0.3875, 0.5655 -- far inside this panel's native green.
+
+TWO CORRECTIONS THIS RUN FORCES
+--------------------------------
+1. "KDE applies no gamut correction, the panel runs raw at 1.107x."  WRONG.
+   No CTM on any CRTC is not evidence of no correction: KWin colour-manages in SHADERS,
+   which DRM property inspection cannot see. It is correcting, and hard.
+
+2. "The MacBook's own screen is 1.35x sRGB."  Conflated two things. 1.35x is the PANEL's
+   hardware gamut. Its RENDERING of sRGB content measures 1.027x, because macOS colour-
+   manages correctly. For sRGB content the Mac is an sRGB display.
+
+THE CONTRADICTION, LEFT OPEN
+-----------------------------
+By measurement our niri clamp (1.000x) is nearly identical to the MacBook (1.027x), and
+KDE (0.774x) is the furthest of the four from it. The operator reports the opposite --
+that KDE looks "way closer" to the MacBook.
+
+Both cannot be right about the same quantity, so they are not about the same quantity.
+Gamut is not what is being responded to. Do not build on the perception OR on the number
+until the actual reported object -- the terminal background colour, not a test patch --
+has been measured on both machines.
+
+Likely mechanism for the 0.774x, unverified: KWin has no assigned profile and falls back
+to the EDID, which claims ~95% DCI-P3 for a panel measuring 1.107x. Rendering sRGB into
+that oversized container under-saturates by roughly 1.107/1.357 = 0.82, near the 0.774
+measured. That is section 14.6's trap, in a new place.
