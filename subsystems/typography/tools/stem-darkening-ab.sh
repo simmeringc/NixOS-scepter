@@ -458,9 +458,10 @@ case "${1-open}" in
   curve)
     use_curve_pair "${2-}" "${3-}"
     open_pair >/dev/null
-    printf 'Two windows are open, stem darkening ON in both.\n'
-    printf '  left  %-12s %s\n' "$LEFT_LABEL" "${CURVE_L:-<no curve set>}"
-    printf '  right %-12s %s\n' "$RIGHT_LABEL" "${CURVE_R:-<no curve set>}"
+    printf 'Two windows are open.\n'
+    show_curve() { case "$1" in off) printf '<darkening disabled>' ;; "") printf '<no curve set>' ;; *) printf '%s' "$1" ;; esac; }
+    printf '  left  %-12s %s\n' "$LEFT_LABEL" "$(show_curve "$CURVE_L")"
+    printf '  right %-12s %s\n' "$RIGHT_LABEL" "$(show_curve "$CURVE_R")"
     ;;
   curve-measure)
     use_curve_pair "${2-}" "${3-}"
