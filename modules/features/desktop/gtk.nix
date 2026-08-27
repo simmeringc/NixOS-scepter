@@ -58,52 +58,6 @@
           gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
           gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
 
-          # GTK4 CSS. Setting this at all is the point as much as the rules are: nothing
-          # was writing ~/.config/gtk-4.0/gtk.css, so GTK4 apps ran on stock libadwaita
-          # plus a colors.css a Plasma login left behind in June (its variables are all
-          # named *_breeze). Declaring extraCss makes Home Manager own the file and the
-          # KDE leftovers stop being read. The Catppuccin theme above is GTK3-shaped and
-          # is deliberately NOT imported here; GTK4 keeps libadwaita's own dark styling.
-          #
-          # Ghostty is the only GTK4 app whose frame is visible against a translucent
-          # background (dev/shell/ghostty.nix runs it at background-opacity 0.8), which is
-          # what makes both rules below worth having.
-          gtk4.extraCss = ''
-            /* libadwaita's stock accent is blue and reaches ghostty's headerbar and tab
-               bar. Point it at the niri focus ring color (desktop/niri/config.kdl) so the
-               window has one accent rather than two. */
-            @define-color accent_color #468C8F;
-            @define-color accent_bg_color #468C8F;
-
-            /* libadwaita draws a hairline just inside the window edge: measured as two
-               pixels of white at 7.5% and 15% alpha, dimming to 5.6% and 11.6% when
-               unfocused. Invisible on an opaque window, but it lands ON TOP of niri's
-               focus ring - niri excludes the CSD margin from window geometry, so the ring
-               runs underneath - and the pair reads as a gradient stepping into a
-               translucent ghostty. Recoloring the ring cannot fix it: the hairline is
-               additive white, so it lifts whatever sits beneath.
-
-               Both sources, read out of libadwaita 1.9.2's own stylesheet:
-
-                 window.csd        outline: 1px solid RGB(255 255 255/7%)
-                 window.csd.tiled  box-shadow: 0 0 0 1px currentColor @ --border-opacity
-
-               niri tiles, so the .tiled rule is the one usually in force, but a floating
-               window takes the first - hence both. The selector is the window node
-               itself; `> decoration` is a GTK3 shape and matches nothing here. Drop
-               shadows go with the box-shadow, which costs nothing in a tiling session. */
-            window.csd,
-            window.csd:backdrop,
-            window.csd.tiled,
-            window.csd.tiled:backdrop,
-            window.csd.tiled-top,
-            window.csd.tiled-left,
-            window.csd.tiled-right,
-            window.csd.tiled-bottom {
-              outline: none;
-              box-shadow: none;
-            }
-          '';
         };
 
         # The pointer cursor, declared rather than inherited.
