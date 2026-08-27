@@ -1,6 +1,7 @@
-// The keys this machine has that config.kdl's binds{} does not: everything handled BELOW
-// the compositor, the binds that exist only while a fullscreen window is focused, and the
-// keys that are only keys while some surface is already open. niri never reads
+// The keys this session has that config.kdl's binds{} does not: everything handled BELOW
+// the compositor, the binds that exist only while a fullscreen window is focused, the
+// keys that are only keys while some surface is already open, and the chords that belong
+// to the Moonlight client on the Mac rather than to this machine at all. niri never reads
 // this file; the keybind cheatsheet does, and that is the whole point of it. The sheet is
 // built by parsing binds{} blocks, so a key that is not a niri bind could never appear in
 // it, and Right Ctrl, middle-mouse dictation, the entire mac layer and the recent-windows
@@ -154,4 +155,21 @@ binds {
     Mod+Ctrl+Alt+Shift+4 hotkey-overlay-title="Screenshot: pick window to editor [Hyper+4]. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+5 hotkey-overlay-title="Screenshot: whole screen to editor [Hyper+5]. Works while sealed in" { spawn "true"; }
     Mod+Ctrl+Alt+Shift+6 hotkey-overlay-title="Screen recording: start/stop [Hyper+6]. Works while sealed in" { spawn "true"; }
+
+    // #"Moonlight (pressed on the Mac)"
+
+    // The only section in this sheet whose keys are not pressed on this machine. Moonlight
+    // is the client half of the Sunshine remote desktop (subsystems/remote-desktop/): when
+    // the Mac is streaming this session, these two chords are swallowed by Moonlight itself
+    // and never travel over the stream, so nothing here can ever reach niri no matter what
+    // config.kdl says. They are listed because the sheet is the place you look for "how do
+    // I get out of this", and being stuck inside a stream with a captured mouse is exactly
+    // that question.
+    //
+    // Written Ctrl+Alt+Shift because that is what the pill row can render; on a Mac
+    // keyboard Alt is the Option key, so what you actually hold is Control+Option+Shift.
+    // These are Moonlight's own defaults and no file in this repo sets them, so if the Mac
+    // side is ever rebound these lines are the only record and nothing will flag the drift.
+    Ctrl+Alt+Shift+Q hotkey-overlay-title="Quit the Moonlight stream (Ctrl+Option+Shift+Q on the Mac)" { spawn "true"; }
+    Ctrl+Alt+Shift+Z hotkey-overlay-title="Release the mouse from Moonlight (Ctrl+Option+Shift+Z on the Mac)" { spawn "true"; }
 }
