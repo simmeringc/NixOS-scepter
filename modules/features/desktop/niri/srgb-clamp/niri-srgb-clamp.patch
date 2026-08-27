@@ -13,7 +13,7 @@ index 5368c7e..6ad56cc 100644
      /// Gamma change to apply upon session resume.
      pending_gamma_change: Option<Option<Vec<u16>>>,
      /// Tracy frame that goes from vblank to vblank.
-@@ -399,6 +403,128 @@ struct GammaProps {
+@@ -399,6 +403,133 @@ struct GammaProps {
      gamma_lut: property::Handle,
      gamma_lut_size: property::Handle,
      previous_blob: Option<NonZeroU64>,
@@ -92,7 +92,12 @@ index 5368c7e..6ad56cc 100644
 +
 +    /// Whether GAMMA_LUT must carry the re-encode composed with the client ramp.
 +    fn encodes_in_gamma_lut(self) -> bool {
-+        matches!(self, ClampMode::Clamp | ClampMode::ClampPlane)
++        // Warm belongs here for the same reason Clamp does: it decodes in DEGAMMA and works
++        // in linear light, so something must re-encode before scanout or the panel applies
++        // its own gamma to linear values and the screen goes very dark. Adding a mode to the
++        // stage table without adding it here compiles, runs, and is wrong -- which is exactly
++        // what happened on 2026-08-27.
++        matches!(self, ClampMode::Clamp | ClampMode::ClampPlane | ClampMode::Warm)
 +    }
 +}
 +
@@ -142,7 +147,7 @@ index 5368c7e..6ad56cc 100644
  }
  
  struct ConnectorProperties<'a> {
-@@ -697,11 +823,18 @@ impl Tty {
+@@ -697,11 +828,18 @@ impl Tty {
                              if let Err(err) = res {
                                  warn!("error applying pending gamma change: {err:?}");
                              }
@@ -163,7 +168,7 @@ index 5368c7e..6ad56cc 100644
                      }
                  }
  
-@@ -1332,6 +1465,16 @@ impl Tty {
+@@ -1332,6 +1470,16 @@ impl Tty {
              debug!("couldn't reset gamma: {err:?}");
          }
  
@@ -180,7 +185,7 @@ index 5368c7e..6ad56cc 100644
          let surface = device
              .drm
              .create_surface(crtc, mode, &[connector.handle()])?;
-@@ -1531,6 +1674,7 @@ impl Tty {
+@@ -1531,6 +1679,7 @@ impl Tty {
              compositor,
              dmabuf_feedback,
              gamma_props,
@@ -188,7 +193,7 @@ index 5368c7e..6ad56cc 100644
              pending_gamma_change: None,
              vblank_frame: None,
              vblank_frame_name,
-@@ -2584,6 +2728,647 @@ impl Tty {
+@@ -2584,6 +2733,647 @@ impl Tty {
      }
  }
  
@@ -836,7 +841,7 @@ index 5368c7e..6ad56cc 100644
  impl GammaProps {
      fn new(device: &DrmDevice, crtc: crtc::Handle) -> anyhow::Result<Self> {
          let mut gamma_lut = None;
-@@ -2628,6 +3413,7 @@ impl GammaProps {
+@@ -2628,6 +3418,7 @@ impl GammaProps {
              gamma_lut,
              gamma_lut_size,
              previous_blob: None,
@@ -844,7 +849,7 @@ index 5368c7e..6ad56cc 100644
          })
      }
  
-@@ -2640,6 +3426,25 @@ impl GammaProps {
+@@ -2640,6 +3431,25 @@ impl GammaProps {
      fn set_gamma(&mut self, device: &DrmDevice, gamma: Option<&[u16]>) -> anyhow::Result<()> {
          let _span = tracy_client::span!("GammaProps::set_gamma");
  
@@ -870,7 +875,7 @@ index 5368c7e..6ad56cc 100644
          let blob = if let Some(gamma) = gamma {
              let gamma_size = self
                  .gamma_size(device)
-@@ -2706,19 +3511,13 @@ impl GammaProps {
+@@ -2706,19 +3516,13 @@ impl GammaProps {
          Ok(())
      }
  
