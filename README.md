@@ -11,9 +11,6 @@
 > this repo is and why it is shaped that way; *Repository layout* is where everything
 > lives; everything after that is mechanics, conventions, and operations. The two you come
 > back to are the layout tree and *Conventions*.
->
-> **Sections are referenced by name, never by number.** Nothing outside this file cites a
-> section, so this document can be reordered freely, which is the point.
 
 ---
 
