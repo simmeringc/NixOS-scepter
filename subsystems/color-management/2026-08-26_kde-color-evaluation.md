@@ -252,3 +252,56 @@ without it.
 If unwarmed niri looks as good as unwarmed KDE did, the compositor was never the variable, T3
 is answered before it is run, and the whole KDE question reduces to the wide-gamut argument
 alone.
+
+## First clean KDE session — and KDE's night light settles §36/§37 from outside
+
+The gate worked: `XDG_CURRENT_DESKTOP=KDE` reached the systemd user manager, all six niri
+services were skipped, plasmashell owned the desktop. Plasma also overwrites that variable, so
+the F3 staleness worry was unfounded — the `Requisite=niri.service` hardening is insurance, not
+a fix for an observed failure.
+
+### KDE's night light is a gamma ramp, and it does exactly what ours does
+
+**Correction to a claim made earlier in this document's process:** "KWin does not implement
+`zwlr_gamma_control`, so KDE's night light is definitively not a gamma ramp." The first half is
+true and the conclusion does not follow. `zwlr_gamma_control` is the **client** protocol, for
+external tools like wlsunset. KWin declines to expose it and then programs the DRM `GAMMA_LUT`
+itself.
+
+Read off CRTC 101 with Night Light active (`Mode=Constant`, `NightTemperature=3100`), blue
+channel:
+
+| input | output | out/in **encoded** | light surviving |
+|---|---|---|---|
+| 1.0000 | 0.5782 | **0.5782** | 0.2937 |
+| 0.5005 | 0.2894 | **0.5781** | 0.3174 |
+| 0.2502 | 0.1445 | **0.5776** | 0.3605 |
+| 0.1251 | 0.0720 | **0.5753** | 0.4321 |
+| 0.0626 | 0.0353 | **0.5644** | 0.5294 |
+
+**The encoded ratio is constant. The light-surviving fraction is not.** KDE multiplies the
+encoded value — bit for bit the thing `gamma-hold.c` does, and the thing §36 proposed was a
+defect.
+
+**So §37's refutation now has independent confirmation.** The encoded-space multiply is not a
+bug, it is what every implementation does: redshift's default, gammastep, wlsunset, ours, and
+KWin's — a compositor with a full colour-managed pipeline available to it, choosing this anyway.
+§36 should be considered closed rather than merely refuted.
+
+### One migration argument is dead
+
+The reasons listed at the top of this document included: *"The warm layer can only ever be a
+gamma ramp here … KDE does night light inside a colour-managed pipeline. That is the structural
+difference."* **That is false and is struck.** Both do the same arithmetic in the same place.
+
+The surviving reasons are unaffected: per-surface wide-gamut correctness, deleting a patched
+niri fork whose store path must be re-logged-in to activate, and niri having deferred colour
+management indefinitely.
+
+### What the user actually saw
+
+The session reported as "looking good" was **our stale clamp CTM + KDE's night light at
+3100 K**, with our own warm layer dead. Unwarmed niri with the same clamp was reported as still
+wrong. Since the warmth mechanism is now known to be identical, the remaining differences are
+the **temperature** (3100 K against our 2764 K) and whatever KWin's compositing does that niri's
+does not. Neither has been measured.
