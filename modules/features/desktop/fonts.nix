@@ -120,7 +120,7 @@
     let
       # UI family names the web asks for by name and Linux does not ship. Each is pointed at
       # Inter. "system-ui" is included for apps that resolve the CSS generic through
-      # fontconfig, which is the route Chrome takes; the GTK font is unset and therefore
+      # fontconfig, which is the route Brave takes; the GTK font names Inter directly and
       # follows the sans-serif default below, so a GTK-resolving app lands on Inter too.
       #
       # Cantarell is in this list to repair a regression this file caused. It is GNOME's UI

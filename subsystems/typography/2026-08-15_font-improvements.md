@@ -2,18 +2,21 @@
 
 _Snapshot: 2026-08-15. **Status as of 2026-08-27: every item is settled.** Items 0 through 6
 shipped; item 7 is closed as decided against. The only thing still open anywhere in here is
-the Chrome half of item 5, and the only unmeasured surfaces are GTK and Dolphin. Subject:
+the browser half of item 5, and the only unmeasured surfaces are GTK and Dolphin. Subject:
 `modules/features/desktop/fonts.nix`, with a touch to `modules/features/desktop/gtk.nix`._
 
-_**Resuming this? Read the "Pick it up here" section first.** It carries the current state,
-the instrument that now runs this document's `fc-match` sweep for you, and the one experiment
-that is queued. The rest of the file is the original investigation._
+_**Resuming this? Read the "Pick it up here" section first.** It carries the current state
+and the instrument that runs this document's `fc-match` sweep for you. Nothing is queued. The
+rest of the file is the original investigation._
 
-_Amended 2026-08-23: Firefox was removed and Chrome is the only browser
-(`subsystems/browsers/2026-08-23_chrome-only.md`). The measurements below were taken in
-Firefox and stand as measurements; item 5's Firefox half is VOID, its GTK half is not. The
-`system-ui`-through-GTK caveat no longer applies, because Chrome resolves the generic
-through fontconfig._
+_Amended 2026-08-23, corrected 2026-08-27: Firefox was removed and there is one browser. That
+browser is **Brave**, not Chrome — the decision in
+`subsystems/browsers/2026-08-23_chrome-only.md` was reversed the same day and re-reached on
+2026-08-25, and this document went on saying "Chrome" for four days. Nothing measured changes,
+because Brave is the same Chromium build and every engine-level finding transfers. The
+measurements below were taken in Firefox and stand as measurements; item 5's Firefox half is
+VOID, its GTK half is not. The `system-ui`-through-GTK caveat no longer applies, because
+Chromium resolves the generic through fontconfig._
 
 _Amended 2026-08-26: a prior-art reference was added under "Pick it up here" — lucidglyph,
 an existing project that chases the same goal this document does. It is a reference to read
@@ -33,8 +36,8 @@ judged side by side rather than a day apart, which is a change to the method thi
 proposed and a better one: `subsystems/typography/tools/stem-darkening-ab.sh` opens two
 Ghostty windows at the same instant carrying opposing `FREETYPE_PROPERTIES`, because FreeType
 reads that variable once at library init and a running process can never be toggled. The
-rewritten section below carries the result. Item 6 is settled. Item 7 is now the next
-rendering-side question and it is still untried._
+rewritten section below carries the result. Item 6 is settled, and so, later the same day,
+were its curve, both generics, the GTK font, and item 7 -- see the status line at the top._
 
 ## Pick it up here
 
@@ -413,16 +416,22 @@ is. Confirm that is wanted rather than assumed.
 
 _**GTK half SHIPPED 2026-08-27** as `gtk.font = { name = "Inter"; size = 10; }` in
 `desktop/gtk.nix`. Nothing moved on screen, which was the point: it names the face GTK
-already reached through `Sans 10`. The Chrome half below remains genuinely open and is the
+already reached through `Sans 10`. The browser half below remains genuinely open and is the
 only unanswered question left in this document._
 
 **The Firefox half of this item is VOID as of 2026-08-23**, with the browser. What it
 proposed — `programs.firefox.profiles.<name>.settings` holding
 `font.name.sans-serif.x-western` and its siblings, so the browser's idea of the generics
-matched fontconfig instead of being inferred — has no direct Chrome equivalent. Chrome's
-font defaults are per-profile UI state, not policy, and `programs.google-chrome` exposes no
-settings lever. Reopening this for Chrome means finding out whether the managed-policy
-engine covers fonts at all, which has not been checked.
+matched fontconfig instead of being inferred — has no direct Chromium equivalent. The font
+defaults are per-profile UI state rather than a Home Manager option, and `programs.brave`
+exposes no settings lever for them.
+
+**Corrected 2026-08-27:** this previously said the browser was Chrome and named
+`programs.google-chrome`. It is Brave, and that matters here rather than being a naming
+nit: Brave on this machine is *already* policy-managed through
+`/etc/brave/policies/recommended/` (`subsystems/browsers/2026-08-25_brave-settings.md`). So
+the open question is no longer "is there a policy lever at all" but the narrower "does
+Chromium's policy list cover font families", which is answerable and has not been answered.
 
 The observation that motivated it survives: nothing declares the browser's own font
 preferences, so the fontconfig work above is doing all the lifting.
@@ -573,11 +582,11 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
   the tables above, not just the family being fixed.
 - **`fc-match` is not the browser.** It is a good proxy and it caught everything here, but
   webfonts bypass the whole question. Confirm changes in the browser on a real page. (The
-  `system-ui`-through-GTK route this originally warned about was Firefox's; Chrome resolves
+  `system-ui`-through-GTK route this originally warned about was Firefox's; Chromium resolves
   the generic through fontconfig, so `fc-match` is a closer proxy now than it was.)
 - **A browser caches the system font list at startup.** A rebuild alone proves nothing; the
   browser needs a restart before any of this is visible. Measured on Firefox, and there is
-  no reason to assume Chrome differs, but it has not been re-measured.
+  no reason to assume Brave differs, but it has not been re-measured.
 
 ## Decisions
 
@@ -607,12 +616,12 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
 3. ~~Item 3, Gelasio.~~ DONE, so item 4 has a serif worth defaulting to.
 4. ~~Item 4, the serif and monospace generics.~~ DONE 2026-08-27: `monospace` to
    JetBrainsMono, `serif` left alone on purpose.
-5. ~~Item 5, the GTK preference.~~ DONE 2026-08-27 as `Inter 10`. The Chrome half of that
+5. ~~Item 5, the GTK preference.~~ DONE 2026-08-27 as `Inter 10`. The browser half of that
    section is the one thing in this document still genuinely open.
 6. ~~Item 6, stem darkening.~~ DONE 2026-08-27: kept ON, with a chosen curve rather than
    FreeType's, both decided side by side with `tools/stem-darkening-ab.sh`.
 7. ~~Item 7, subpixel.~~ CLOSED 2026-08-27, decided against rather than tried.
 
-**This list is finished.** The two things left anywhere in this document are the Chrome half
+**This list is finished.** The two things left anywhere in this document are the browser half
 of item 5 and the fact that GTK and Dolphin have never been measured for either rendering
 setting. Neither is queued.
