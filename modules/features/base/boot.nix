@@ -76,6 +76,35 @@
       console.font = "ter-u12n";
       console.earlySetup = true;
 
+      # `quiet` is here for the EFI stub, not for the kernel. The stub parses exactly
+      # one verbosity option and this is it: efi-stub-helper.c matches nokaslr, quiet,
+      # noinitrd, nosoftreserve, novamap and efi=, and never reads loglevel=, so the
+      # loglevel=4 that boot.consoleLogLevel already emits does nothing before
+      # ExitBootServices. The stub threshold starts at LOGLEVEL_NOTICE (printk.c) and
+      # warnings are level 4, so they print; `quiet` drops the threshold to
+      # CONSOLE_LOGLEVEL_QUIET, which is 4 here, and the stub returns early on anything
+      # at or above it. What that silences on this board is one line, "EFI stub:
+      # WARNING: Unable to unprotect memory range [...]": the firmware refuses the DXE
+      # SetMemorySpaceAttributes call the stub makes to strip RO/XP off the decompressed
+      # kernel. Cosmetic by construction -- that branch of
+      # efi_adjust_memory_range_protection breaks out of its loop and still returns
+      # EFI_SUCCESS (x86-stub.c), so nothing about the boot changes. Note the sibling
+      # branch does NOT: if this firmware ever ships EFI_MEMORY_ATTRIBUTE_PROTOCOL and
+      # fails the same way, the status propagates and the stub aborts with "Failed to
+      # decompress kernel". Keep a known-good generation reachable across a BIOS flash.
+      #
+      # systemd.show_status=1 is the other half, and it is what keeps this file honest.
+      # `quiet` alone would take systemd's per-unit status lines with it -- systemd(1):
+      # show_status "Defaults to enabled, unless quiet is passed as kernel command line
+      # option, in which case it defaults to error" -- and those lines are precisely the
+      # boot legibility the console font above exists to serve. An explicit value beats
+      # the quiet-induced default. Kernel console verbosity is untouched either way:
+      # both `quiet` and the existing loglevel=4 land console_loglevel on 4.
+      boot.kernelParams = [
+        "quiet"
+        "systemd.show_status=1"
+      ];
+
       # Every system generation is a menu entry, and there are 371 of them. 10 was too
       # few: this machine rebuilds ~30 times a day, so ten entries covered about eight
       # hours, not the "yesterday still booted" case the menu exists for. 40 covers
