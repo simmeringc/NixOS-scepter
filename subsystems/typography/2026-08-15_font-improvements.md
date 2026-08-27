@@ -1,10 +1,13 @@
 # 2026-08-15_font-improvements.md: what the browser actually gets
 
 _Snapshot: 2026-08-15. Status: item 0 SHIPPED (`e48c48e`); items 6 and 7 SHIPPED as toggles
-that are off (see the 2026-08-26 amendment). Items 1 to 5 are PLANNED, no code. Item 1 is a
-regression that ships alongside item 0 and should land first. Subject:
-`modules/features/desktop/fonts.nix`, with a touch to
+that are off. Items 1 to 5 are PLANNED, no code. Item 1 is a regression that ships alongside
+item 0 and should land first. Subject: `modules/features/desktop/fonts.nix`, with a touch to
 `modules/features/desktop/gtk.nix`._
+
+_**Resuming this? Read the "Pick it up here" section first.** It carries the current state,
+the instrument that now runs this document's `fc-match` sweep for you, and the one experiment
+that is queued. The rest of the file is the original investigation._
 
 _Amended 2026-08-23: Firefox was removed and Chrome is the only browser
 (`subsystems/browsers/2026-08-23_chrome-only.md`). The measurements below were taken in
@@ -20,6 +23,70 @@ rendering toggle for subpixel antialiasing ships beside it, also OFF. Both are d
 `hintslight`, `rgba=none`. What changed is that the two candidates are now one word apart
 instead of an edit away, so they can be tried by eye and reverted. The rewritten item 6 and
 the corrected decision below carry the detail._
+
+## Pick it up here
+
+Everything below this section is the original investigation and its plan, unchanged except
+where an amendment says otherwise. This section is the current state and the next move.
+
+**What this machine actually renders, right now:** grayscale antialiasing, `hintslight`,
+`rgba=none`, no stem darkening. That has never changed. Item 0 changed which *family* gets
+handed over; nothing has ever changed how a glyph is drawn.
+
+**What exists that did not before:** two opt-in toggles, both off, set explicitly on the host
+in `modules/hosts/nixos.nix` and declared in `modules/features/desktop/fonts.nix`.
+
+```nix
+my.desktop.fontRendering.stemDarkening.enable = false;   # try this one first
+my.desktop.fontRendering.subpixel.enable      = false;   # second, and only alone
+```
+
+**And an instrument.** The Device Manager has a Typography page now, in the Video group
+(`subsystems/device-management/2026-08-26_typography-page.md`). The `fc-match` sweep this
+document's risk list tells you to re-run after any change to `fonts.nix` is that page: it
+parses the alias list out of the generated fontconfig rules and grades each one, so a family
+that stops resolving where it should goes amber without anyone remembering to check. It also
+reports whether the running session still matches the configuration, which matters because
+the stem-darkening toggle does not take effect until a relogin and nothing else says so.
+
+### The next move: an A/B nobody has run yet
+
+Both toggles shipped off because off is the recommendation, not because the question is
+settled. The question is whether either reads better on this desk. That takes a day each and
+has not been done.
+
+1. **Stem darkening alone.** Flip it, `nixos-rebuild switch`, then **log out and back in**.
+   The Typography page shows "Applies at next login" until you do, and an app carrying an
+   older environment keeps the old rendering, which makes the comparison worthless.
+2. **Judge it in the browser, not the terminal.** Ghostty composites in linear-corrected
+   space by default on Linux, which is the condition FreeType's stem darkening is designed
+   for; Qt, GTK and Chromium do not. So the terminal is the surface most likely to flatter
+   the setting and the least representative of everything else.
+3. **Measure, do not impress.** Same page, same zoom, a screenshot before and after. The
+   effect is about nine percent more ink, roughly half a weight step, and an impression at
+   that size is not reliable a day later.
+4. **A day, then keep or revert.** Then subpixel, alone, the same way. Expect it to reach
+   only Brave, Obsidian and Dolphin: Ghostty and the GTK surfaces will not move at all.
+
+**Never turn both on in one rebuild.** Stem darkening and LCD filtering interact, and the
+result would say nothing about either.
+
+**Do not switch subpixel during a colour measurement run.** It puts real colour into edges
+that are supposed to be neutral, the sRGB CTM then transforms that colour, and a run taken
+with it on is not comparable to one taken with it off. That is the second reason stem
+darkening goes first: it changes coverage, not hue, and collides with nothing in
+`subsystems/color-management/`.
+
+### What is still open
+
+Items 1 to 5 below, in the order the Order section gives. All of them are live and visible
+on the Typography page right now, in the card of families with no alias rule: `Cantarell`
+resolving to an Arabic UI face, `Menlo` and `Monaco` landing on a proportional font,
+`Georgia` and the `serif` generic on DejaVu Serif, `monospace` on DejaVu Sans Mono. Item 1 is
+a regression this configuration caused and is one line in `uiFamilies`. `Arial` appears in
+that same card and is *not* an open item: Liberation Sans is deliberate.
+
+The rendering-side items, 6 and 7, are shipped as the toggles above and are not queued work.
 
 ## Where it stands
 
