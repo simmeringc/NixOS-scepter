@@ -2,9 +2,10 @@
 
 _Snapshot: 2026-08-27. Status: EVALUATING. Nothing in this repo has changed and the live
 session is untouched, still `noctalia-shell` 4.7.7 from nixpkgs. v5.0.0 builds clean from
-upstream's own flake and is being driven inside a nested niri to find out what it does before
-anything commits to it. The finding that governs every decision below: v5 is not a new version
-of the shell we patch, it is a different program that happens to wear the same name._
+upstream's own flake, runs under a nested niri beside the live session, and keeps its state
+entirely off the live shell's files (proven, not assumed). The finding that governs every
+decision below: v5 is not a new version of the shell we patch, it is a different program
+that happens to wear the same name._
 
 ## What v5 actually is
 
@@ -146,6 +147,43 @@ and none of it is committed.
   scratch directory, so v5 never reads or writes the files the live 4.7.7 bar depends on.
 - **Where it runs.** Workspace `3 - Noctalia V5` on the LG (DP-3), created for this and empty
   otherwise.
+
+## What the harness has shown
+
+First run 2026-08-27 05:26. v5 starts, draws and stays up: its layer surfaces enumerate as
+`noctalia-wallpaper` (Background), `noctalia-bar-default` (Top), `noctalia-panel` and
+`noctalia-panel-click-shield` (Overlay). The inner output was matched to the LG's own
+geometry, 2560x1440 logical at scale 1.5, so the UI renders at the size it would have on
+this display rather than at 1x on a 4K panel.
+
+**The state split holds, tested rather than assumed.** v5 wrote `settings.toml`,
+`state.toml`, `.setup-complete`, `clipboard/index.enc` and `community-templates/catalog.json`
+into the scratch state tree. The live 4.7.7 `~/.config/noctalia/settings.json` kept its
+pre-run timestamp throughout and `~/.local/state/noctalia/` was never created. Two shells a
+major version apart coexist on one machine without touching each other, which is what makes
+a side-by-side migration possible at all.
+
+**The evaluation runs over IPC, not screenshots.** `noctalia msg` carries a wide verb set
+(bars, dock, desktop and lockscreen widgets, clipboard, colour schemes, brightness,
+bluetooth, caffeine, config-reload) and `noctalia config` validates and replays a config.
+Reading that surface against the 548-line `example.toml` answers "is this patch stock now"
+better than looking at pixels, and it disturbs nothing on the display the nested window sits
+beside. That is the instrument for the first open question below.
+
+**One defect worth carrying forward.** v5's icon resolver finds none of the icon themes this
+session uses. It walks the XDG data dirs for `Papirus-Dark`, `breeze-dark`, `breeze` and
+`hicolor` and reports every one missing, on every start. On NixOS an icon theme reaches an
+app through package share directories rather than a user-wide install, so a v5 module will
+have to put them on its search path explicitly. Cosmetic in the harness; not cosmetic in a
+real session.
+
+**A tooling caveat, not a v5 finding.** Placing the nested window taught this repo something
+about itself: `wslayout window send` into a workspace with no lanes yet parks the window on
+that workspace's anchor, on the off-screen parking output, where `wslayout show` does not
+list it. That is by design, the anchor seed converts at switch-in, but
+`wslayout desktop new --for-window` is the verb that gives something visible immediately.
+Written up in `modules/features/ai/claude/skills/niri-control/SKILL.md`, since it is a
+desktop tooling fact rather than a shell migration one.
 
 ## Open, in the order it needs answering
 
