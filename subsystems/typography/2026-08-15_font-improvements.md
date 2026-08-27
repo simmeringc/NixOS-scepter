@@ -14,6 +14,10 @@ Firefox and stand as measurements; item 5's Firefox half is VOID, its GTK half i
 `system-ui`-through-GTK caveat no longer applies, because Chrome resolves the generic
 through fontconfig._
 
+_Amended 2026-08-26: a prior-art reference was added under "Pick it up here" — lucidglyph,
+an existing project that chases the same goal this document does. It is a reference to read
+before the A/B, not queued work._
+
 _Amended 2026-08-26: item 6 is SHIPPED as an opt-in toggle that is OFF, and a second
 rendering toggle for subpixel antialiasing ships beside it, also OFF. Both are declared in
 `modules/features/desktop/fonts.nix` as `my.desktop.fontRendering.stemDarkening.enable` and
@@ -89,6 +93,53 @@ that are supposed to be neutral, the sRGB CTM then transforms that colour, and a
 with it on is not comparable to one taken with it off. That is the second reason stem
 darkening goes first: it changes coverage, not hue, and collides with nothing in
 `subsystems/color-management/`.
+
+### Prior art to read before the A/B: lucidglyph
+
+`https://github.com/mikeldev0/macos-font-rendering` — the project is called **lucidglyph**,
+formerly `freetype-envision`. It is the same goal as this document, packaged: make Linux text
+read like macOS, by configuration only, with no patched libraries. Read it before running the
+A/B above. It is a reference, not a dependency, and it is not queued work.
+
+**Its recipe is three things, and this machine already runs two of them.** Grayscale
+antialiasing, `hintslight`, and stem darkening on the `autofitter`, `cff`, `type1` and
+`t1cid` drivers. The first two are the shipped state here. The third is exactly the toggle
+item 6 ships off. So lucidglyph is not a different approach to try, it is an independent
+confirmation that the three levers this document identified are the three that matter — and
+its answer on the one open lever is "on", where this machine's is "off, untested".
+
+**Three things in it we do not have:**
+
+- **Custom darkening curve values for the autofitter**, not just `no-stem-darkening=0`.
+  FreeType's property takes four `size,strength` breakpoints; item 6 only ever flips the
+  boolean and accepts the default curve. That default is weakest at 9 ppem and below, which
+  item 6 already names as the wrong place for it to be weak. A curve is the knob that fixes
+  precisely that, and it is untried here.
+- **A fontconfig `embolden` fallback for very small glyphs**, which lucidglyph adds for the
+  same reason. Its own note is that some software ignores it.
+- **A font shortlist**, which this machine happens to already satisfy: Inter, JetBrains Mono
+  and MesloLG are all on its recommended list. Cantarell is on its *not* recommended list, for
+  poor geometry at small sizes once darkened — which is a second, unrelated argument for the
+  aliasing item 1 already shipped.
+
+**It also explains the Chromium row in item 6.** That table records Chromium changing by
+zero pixels under stem darkening and calls it measured but unexplained. Lucidglyph names the
+cause: Chromium moved from FreeType to Fontations in 133 (February 2025), Skrifa has no
+stem-darkening support, and 139 removed the FreeType fallback flag. That is a permanent
+ceiling, not a misconfiguration, and it means the browser is out of reach for this lever for
+good. It does not change the plan — judge stem darkening in Ghostty — it removes the
+temptation to go looking for the missing browser effect.
+
+**One thing to check that it raises and we have not:** it tells Sway users to set
+`output * subpixel none`, because the compositor does not respect the global antialiasing
+setting. niri has the same per-output notion. Whether niri needs the equivalent is unknown
+here and worth a look when item 7 is tried, since it would be a second place `rgba` is
+decided.
+
+**Do not run its installer.** `sudo ./lucidglyph.sh install` writes into `/etc` and
+`~/.config` and expects to own those files, which is the wrong shape for this machine. What is
+portable is the values: read its fontconfig rules and its `FREETYPE_PROPERTIES` string, and
+port anything worth having into `modules/features/desktop/fonts.nix` beside the two toggles.
 
 ### What is still open
 
