@@ -324,10 +324,14 @@ behind the records it described while two subsystems went unlisted entirely.
 
 ## The dendritic mechanics
 
-*Repository layout* said a file's location is documentation rather than wiring. This section is why that is
-true, and it is the part to understand before editing anything: every file is a module, the
-modules merge by name, and features expose options that hosts flip. Get this and the rest of
-the repo follows; skip it and the conventions that follow look arbitrary.
+*Repository layout* said a file's location is documentation rather than wiring. This
+section is why that is true, and it is the part to understand before editing anything.
+
+A *module* is one `.nix` file describing one concern. Nix reads every module, merges them
+all into a single description of the machine, and builds that. Three rules do the rest:
+every file is a module, modules that share a name merge into one, and features expose
+options that hosts flip. Get this and the conventions that follow are obvious. Skip it and
+they look arbitrary.
 
 ### Every file is a flake-parts module
 
@@ -357,6 +361,10 @@ the repo follows; skip it and the conventions that follow look arbitrary.
 }
 ```
 
+Two libraries do the work. `flake-parts` lets many small files each contribute a piece of
+the flake's output, instead of one file having to produce all of it. `import-tree` hands it
+every `.nix` file under `modules/`, recursively, so no file has to be listed anywhere.
+
 Each module under `modules/` is a `flake-parts` module; it can define
 `flake.nixosConfigurations`, `perSystem` outputs, custom options, and so on. Because
 they all merge, a feature can contribute to many places at once.
@@ -371,9 +379,14 @@ flake.modules = <lazyAttrsOf (lazyAttrsOf deferredModule)>;
 #               class (nixos | homeManager | darwin) ... name (deferredModule)
 ```
 
+Read that as a two-level shelf. The *class* is which layer the config belongs to: `nixos`
+for the machine, `homeManager` for the user's home directory. The *name* is the aspect it
+belongs to, and it is a label chosen by whoever writes the file.
+
 Feature files store their config there: `flake.modules.nixos.<name>` for system
 config, `flake.modules.homeManager.<name>` for user config. Because the leaves are
-**`deferredModule`**, many files may contribute to the same name and they merge.
+**`deferredModule`**, many files may write to the same name and Nix merges them into one
+module, rather than the last file read winning.
 That is why the baseline files `base/{nix,boot,locale,networking,users}.nix` all write to a
 single `flake.modules.nixos.base`. Five small files become one cohesive "base" aspect.
 (Folder location is just documentation: `base/generations.nix` sits beside them for
@@ -398,7 +411,10 @@ layers.
 
 ### Features declare options; hosts set them
 
-A feature module owns its concern *and* exposes a knob in the `my.*` namespace:
+An *option* is a named setting a module declares, with a type, a default, and a
+description. Any other file may then set it. This repo keeps its own options under `my.*`
+so they are never confused with the thousands NixOS itself defines. A feature module owns
+its concern *and* exposes a knob in that namespace:
 
 ```nix
 # modules/features/desktop/gnome/gnome.nix  (illustrative)
@@ -449,13 +465,25 @@ with zero duplication.
 
 ### Cross-layer features
 
-When a concern spans system and user space (for example, a remote-desktop feature
-needs a firewall rule *and* a Home Manager service), put both in the same feature
-file: write `flake.modules.nixos.remote-desktop` *and*
-`flake.modules.homeManager.remote-desktop` side by side. That co-location is the
-dendritic advantage over a rigid `nixos/` vs `home/` split.
+When a concern spans system and user space, put both halves in the same feature file:
+write `flake.modules.nixos.<name>` *and* `flake.modules.homeManager.<name>` side by side.
+`network/sunshine.nix` is the worked example. Remote desktop needs a system service, udev
+rules and an audio sink on the machine, plus a small user service inside the session, and
+one file behind one option covers both. That co-location is the dendritic advantage over a
+rigid `nixos/` vs `home/` split.
 
 ### Home Manager integration
+
+**What Home Manager is.** NixOS describes the machine: the kernel, the drivers, the
+services, the list of installed programs. It stops at the edge of the home directory.
+Home Manager is a separate project that applies the same idea inside `~`: dotfiles, shell
+setup, editor settings, per-user background services, declared in the same language and
+kept in this same repo. Two layers, one repo, one rebuild command.
+
+The split decides where an edit goes. A driver, a daemon, a firewall port or a system font
+is NixOS. A config file under `~`, a user service, or an app's own settings is Home
+Manager. Anything that needs both is one feature file holding both halves
+(*Cross-layer features*).
 
 Home Manager runs as a **NixOS module** (integrated) for this desktop machine. It is the
 simplest path and keeps one `nixos-rebuild` as the single activation command. User config
@@ -477,11 +505,11 @@ things (drivers, services, system fonts) are NixOS-only and stay with the host O
 when a Mac actually needs it.
 
 Because Home Manager is integrated **on the host**, every HM module receives **`osConfig`**:
-the full evaluated NixOS system config. That is how a user-level feature reads a system-level
-decision (for example, gating a GUI app on `osConfig.my.roles.graphical`; see
-*Profiles, roles, and hosts*). In the
-**standalone** path there is no system config, so `home.nix` injects a stub `osConfig` (both
-roles on) via `extraSpecialArgs`; set `graphical = false` there for a headless target.
+the full evaluated NixOS system config. The user layer can read what the machine already
+decided instead of restating it, and it only goes that way (for example, gating a GUI app
+on `osConfig.my.roles.graphical`; see *Profiles, roles, and hosts*). In the **standalone**
+path there is no system config, so `home.nix` injects a stub `osConfig` (both roles on) via
+`extraSpecialArgs`; set `graphical = false` there for a headless target.
 
 The stub carries **only `my.roles`**, not the rest of the `my.*` namespace. So a Home Manager
 module that reads any other system option through `osConfig` (for example
@@ -493,7 +521,10 @@ The conventions list restates this; the worked example is `desktop/gnome/gnome-d
 ### Profiles, roles, and hosts
 
 A host should not flip fifteen feature toggles. Instead it picks a **profile**, and the
-profile sets **roles** that features gate on.
+profile sets **roles** that features gate on. A profile is a statement about the machine
+("this one is a workstation"). A role is a capability that follows from it ("this machine
+has a screen"). Features check the capability, never the profile name, so adding a profile
+later touches no feature.
 
 - **Profiles** (`modules/features/profiles/profiles.nix`) are the host-facing knob:
   `my.profiles.workstation.enable` (desktop + GUI apps + full dev toolchain) and
