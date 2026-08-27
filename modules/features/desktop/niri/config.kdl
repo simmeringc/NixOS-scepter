@@ -188,7 +188,7 @@ layout {
     // belongs to `shadow`).
     focus-ring {
         width 4
-        active-color "#26787B"
+        active-color "#468C8F"
     }
 }
 
