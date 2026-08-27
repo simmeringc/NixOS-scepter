@@ -105,6 +105,18 @@
           # journals auditd starting and stopping, so nothing ends up unobserved.
           security.auditd.settings.write_logs = false;
 
+          # The dispatcher queue between auditd and its plugins. Default is 2000 (man 5
+          # auditd.conf, which names exactly this symptom: "If you get messages in
+          # syslog about events getting dropped, increase this value"). The boot burst
+          # overruns it while laurel is still coming up -- the 2026-08-27 boot logged
+          # two "queue to plugins is full - dropping event" at 8s uptime, immediately
+          # before laurel discarded its stale state. A dropped event is gone for good:
+          # it never reaches laurel, so it never reaches the JSON the flight recorder is
+          # actually read from, while the raw kernel-side backlog (-b 8192 above) was
+          # never the constraint. Sized for the burst, not the steady state; the cost is
+          # memory for events held only until the plugin drains them.
+          security.auditd.settings.q_depth = 8192;
+
           security.audit.rules = [
             # Buffer and failure handling. Drop events instead of stalling the machine
             # when the backlog fills; printk (not panic) on internal failure.
