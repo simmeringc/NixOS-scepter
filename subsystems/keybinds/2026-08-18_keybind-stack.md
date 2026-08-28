@@ -11,7 +11,7 @@ Subject:
 `ai/voxtype/` (`config.toml`, `ptt-watcher.py`),
 `desktop/niri/noctalia-keybind-cheatsheet.nix`, `desktop/niri/fullscreen-focus/`. The
 fullscreen evidence lives in
-`subsystems/window-management/2026-08-13_gaming-keybind-isolation.md`; this document is
+`subsystems/window-management/window-behavior/2026-08-13_gaming-keybind-isolation.md`; this document is
 the map of the whole input stack, which no single module header holds._
 
 ## The stack, in processing order

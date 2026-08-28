@@ -153,7 +153,7 @@ output "VIZIO, Inc E550i-B2 0x01010101" {
 
 // Pin rendering to the RTX 5080 (PCI 01:00.0). Without a pin, niri's primary-GPU pick
 // races driver module load at boot and can land on either card. NVIDIA-primary
-// (window-management/2026-08-17_nvidia-primary-render-plan.md): an AMD-primary pin
+// (window-management/rendering/2026-08-17_nvidia-primary-render-plan.md): an AMD-primary pin
 // costs every desktop frame two PCIe crossings to reach DP-3 on this card
 // (~1 GB/s measured at idle). The parking output is now DP-1 on this same card, so
 // rendering, compositing, scanout and capture all stay on the 5080 and the iGPU idles.
@@ -174,7 +174,7 @@ layout {
     // default (#505050 gray) is why the outline used to differ between monitors. The
     // price, accepted: the ring no longer says which monitor holds focus. No gradient
     // keys, ever - declaring both colors also pins us against upstream default changes.
-    // The record: subsystems/window-management/2026-08-27_focus-ring-normalization.md.
+    // The record: subsystems/window-management/rendering/2026-08-27_focus-ring-normalization.md.
     focus-ring {
         width 3
         active-color "#468C8F"
@@ -1055,7 +1055,7 @@ window-rule {
 // outside the geometry, which is exactly that shadow. The radius matches what the
 // CSD apps round themselves, so the ring follows one identical curve on every window
 // instead of squaring off behind app-rounded corners. Pixel-probe evidence:
-// subsystems/window-management/2026-08-27_focus-ring-normalization.md.
+// subsystems/window-management/rendering/2026-08-27_focus-ring-normalization.md.
 window-rule {
     geometry-corner-radius 12
     clip-to-geometry true

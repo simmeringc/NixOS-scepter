@@ -214,7 +214,7 @@ consistently throughout this README and in the folder names:
 │   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them
-│   └── window-management/        # the niri desktop: lanes, layout, and what places a window
+│   └── window-management/        # the niri desktop in three parts: workspaces, rendering, window behavior
 └── backlog/                      # candidate work: captured, deliberately not scheduled
     ├── 2026-06-21_recommendations.md          # apps, tooling and hardening to consider; done items struck out
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting

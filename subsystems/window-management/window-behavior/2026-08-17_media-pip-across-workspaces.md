@@ -441,7 +441,7 @@ was not asked for.
   hand-driven cross-output move by id, not a real workspace switch. Nothing has yet watched
   the plugin park a lane holding a player and pull it back. Do that first after the switch,
   and measure how the repair looks mid-switch against
-  `2026-08-10_niri-desktop-performance.md`'s numbers.
+  `../rendering/2026-08-10_niri-desktop-performance.md`'s numbers.
 - **hide-spare-lane** and **workspace-layout**: nothing. Every move is by id, so neither the
   spare-lane filter nor a preset's reshuffle can misdirect it.
 - **Session recovery** is off, so no PiP is restored across a reboot. Correct for a video.

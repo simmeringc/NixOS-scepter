@@ -30,7 +30,7 @@
 # place, the service is homeManager-class because it is a per-session user daemon that
 # needs NIRI_SOCKET. It needs no privileges at all beyond the session's own.
 #
-# See subsystems/window-management/2026-08-17_media-pip-across-workspaces.md.
+# See subsystems/window-management/window-behavior/2026-08-17_media-pip-across-workspaces.md.
 {
   # ---- Options: host-facing, read by the Home Manager layer below via osConfig ----
   flake.modules.nixos.sticky-windows =

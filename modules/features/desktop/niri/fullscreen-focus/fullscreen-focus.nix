@@ -36,7 +36,7 @@
 # fullscreen windows needs no special casing. In front is not the same as holding the
 # keyboard, which is what fullscreen-focus.py's effective_focus exists to sort out.
 #
-# See fullscreen-focus.py for the mechanism and subsystems/window-management/2026-08-13_gaming-keybind-isolation.md for
+# See fullscreen-focus.py for the mechanism and subsystems/window-management/window-behavior/2026-08-13_gaming-keybind-isolation.md for
 # the evidence behind the design.
 #
 # Cross-layer: the options are nixos-class so the host sets them in one

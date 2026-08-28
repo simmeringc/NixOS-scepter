@@ -124,7 +124,7 @@ the lanes you made are visible, the one you did not is not.
 ## Risks
 
 - **Mashing the key.** Each press is a separate `noctalia-shell ipc call` spawn, measured
-  at 22-27ms plus ~30ms in the plugin (`2026-08-10_niri-desktop-performance.md`). Two presses
+  at 22-27ms plus ~30ms in the plugin (`../rendering/2026-08-10_niri-desktop-performance.md`). Two presses
   inside that window both read the same model and both target the same spare index, so the
   second renames the lane the first just made instead of making another. `pendingNames`
   guards the name from colliding but not the target. Needs the same settle or serial guard

@@ -109,7 +109,7 @@ before the real panel.
 **Configuration → Audio/Video → "Adapter Name" → set it to `/dev/dri/by-path/pci-0000:01:00.0-render`.**
 
 That is the **RTX 5080**, the card niri renders on since 2026-08-18
-(window-management/2026-08-17_nvidia-primary-render-plan.md). Use the by-path symlink
+(window-management/rendering/2026-08-17_nvidia-primary-render-plan.md). Use the by-path symlink
 rather than `renderD129`: node numbers are assignment-order dependent and swap between
 boots, and this is the same identifier `config.kdl` uses to pin niri's renderer, so the
 two move together.

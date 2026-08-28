@@ -177,6 +177,6 @@ backup that saved it. Before debugging a bad restore for more than one timer tic
    default and what `config.kdl` uses today. A `gaps` line added to `layout {}` there must
    be mirrored in `wslayout.sh`, and the comment at that constant says so.
 
-Adjacent and unstarted: `subsystems/window-management/2026-08-14_niri-workspace-improvements.md` covers making lanes
+Adjacent and unstarted: `subsystems/window-management/workspaces/2026-08-14_niri-workspace-improvements.md` covers making lanes
 deliberate (walk limits, `Hyper+N`). Nothing here depends on it and it does not depend on
 this.

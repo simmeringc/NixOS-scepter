@@ -121,7 +121,7 @@ too weak at 4K, software x264 on eight fast cores is the next thing to try, not 
 **Amendment 2026-08-18: the constraint above is dated truth.** Rendering DID move to the
 NVIDIA card, and the parking output moved with it — vkms was replaced by a cmdline-forced
 unused connector (DP-1) on the 5080 itself, which dissolves the "breaks the parking output"
-half of the trade (window-management/2026-08-17_nvidia-primary-render-plan.md). Capture, GL
+half of the trade (window-management/rendering/2026-08-17_nvidia-primary-render-plan.md). Capture, GL
 and NVENC now all sit on the 5080: `adapter_name = pci-0000:01:00.0-render`,
 `encoder = nvenc`, the `UnsetEnvironment` line is removed from sunshine.nix, and AV1 encode
 is available for the first time. The VAAPI analysis above remains correct for the

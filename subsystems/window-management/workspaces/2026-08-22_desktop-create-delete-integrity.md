@@ -133,7 +133,7 @@ untouched):
 
 ### New Files
 
-- `subsystems/window-management/2026-08-22_desktop-create-delete-integrity.md` — this
+- `subsystems/window-management/workspaces/2026-08-22_desktop-create-delete-integrity.md` — this
   record; results are appended after implementation.
 
 ## Step by Step Tasks

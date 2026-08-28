@@ -440,14 +440,14 @@
         # drop to a fullscreen set (so Mod+Q cannot close a game), an unfocused fullscreen
         # app goes silent. Dictation is NOT swapped any more: its key is Right Ctrl, which no
         # game binds, so voxtype just keeps running. See desktop/niri/fullscreen-focus/ and
-        # subsystems/window-management/2026-08-13_gaming-keybind-isolation.md.
+        # subsystems/window-management/window-behavior/2026-08-13_gaming-keybind-isolation.md.
         my.desktop.niri.fullscreenFocus.enable = true;
 
         # A picture-in-picture player follows you between lanes instead of staying on the
         # one that spawned it, which is the macOS behaviour and the one thing niri 26.04
         # cannot do on its own. Chrome's PiP window is the default match and config.kdl
         # floats it. See desktop/niri/sticky-windows/ and
-        # subsystems/window-management/2026-08-17_media-pip-across-workspaces.md.
+        # subsystems/window-management/window-behavior/2026-08-17_media-pip-across-workspaces.md.
         my.desktop.niri.stickyWindows.enable = true;
 
         # Caps Lock -> Hyper AND macOS-style Super copy/paste everywhere, via app-aware xremap.
