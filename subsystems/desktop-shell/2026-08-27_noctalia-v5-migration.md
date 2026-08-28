@@ -191,11 +191,21 @@ desktop tooling fact rather than a shell migration one.
 ## Teardown, 2026-08-28
 
 The harness is gone. Removed in order: the v5 shell process, then the nested niri hosting it;
-the stale `wayland-2` socket, its lock, and the nested compositor's IPC socket; the `nix build`
-out-link, which was the only GC root holding the build; the scratch config and state trees; and
-the v5 flake's own eval cache. `nix-store --delete` then took `noctalia-5.0.0`, its `.drv` and
-its fetched source, freeing 58.6 MiB. Nothing v5 remains in the store, in `~/.config`, in
-`~/.cache`, or in any systemd unit, and 4.7.7 came through it running and untouched.
+the stale `wayland-2` socket, its lock, the nested compositor's IPC socket, and v5's own
+`noctalia-wayland-2.lock`; the `nix build` out-link, which was the only GC root holding the
+build; the scratch config and state trees; and the v5 flake's own eval cache. `nix-store
+--delete` then took `noctalia-5.0.0`, its `.drv` and its fetched source, freeing 58.6 MiB.
+Nothing v5 remains in the store — `nix-store --gc --print-dead` finds no v5 path even among
+garbage, only v4 service derivations from old generations — nor in `~/.config`,
+`~/.local/share`, `~/.cache`, `/run/user/1000`, or any systemd unit. Nothing can restart it
+either: no unit, no niri bind, no profile entry, no flake registry pin. 4.7.7 came through
+running and untouched, `NRestarts=0`.
+
+That runtime lock is worth naming, because the first sweep missed it. `/home` and `/tmp` came
+back clean and the machine looked done; the lock sits in `/run/user/1000`, which is neither.
+A shell that names its lock after the display it claimed puts that file outside every path the
+`NOCTALIA_*_HOME` variables redirect, so the env vars are not a list of where to look when
+cleaning up after one.
 
 Two caches keep a trace, both left deliberately. `fetcher-cache-v4.sqlite` holds the upstream
 commit hash and its timestamp, and it is one shared database for every flake this machine has
