@@ -15,18 +15,6 @@
    <GroupState-SearchFor-IsHidden>false</GroupState-SearchFor-IsHidden>
   </metadata>
  </info>
- <bookmark href="file:///home/simmeringc">
-  <title>Home</title>
-  <info>
-   <metadata owner="http://freedesktop.org">
-    <bookmark:icon name="user-home"/>
-   </metadata>
-   <metadata owner="http://www.kde.org">
-    <ID>1782036507/0</ID>
-    <isSystemItem>true</isSystemItem>
-   </metadata>
-  </info>
- </bookmark>
  <bookmark href="file:///home/simmeringc/Desktop">
   <title>Desktop</title>
   <info>
@@ -228,6 +216,19 @@
    <metadata owner="http://www.kde.org">
     <ID>1782036507/5</ID>
     <isSystemItem>true</isSystemItem>
+   </metadata>
+  </info>
+ </bookmark>
+ <bookmark href="file:///home/simmeringc">
+  <title>Home</title>
+  <info>
+   <metadata owner="http://freedesktop.org">
+    <bookmark:icon name="user-home"/>
+   </metadata>
+   <metadata owner="http://www.kde.org">
+    <ID>1782036507/0</ID>
+    <isSystemItem>true</isSystemItem>
+    <GroupName>Places</GroupName>
    </metadata>
   </info>
  </bookmark>
