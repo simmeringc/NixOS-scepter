@@ -111,11 +111,14 @@ tested before committing to it: a hook script present with no settings entry sti
 
 ## The background image, and the one palette entry it costs
 
-_Added 2026-08-27, when the background moved from green to amber._
+_Added 2026-08-27, when the background moved from green to amber. Amended 2026-08-28: the
+background is back on green, and the amber run below is what that decision was measured
+against._
 
 `dev/shell/ghostty.nix` sets `background-image` from `shell-background/`, which holds four
 bakes: `green-terminal.png` and three amber ones. The live choice is
-**`amber-terminal-100.png`**; the rest stay as spares. Swapping is one filename.
+**`green-terminal.png`** at `background-opacity = 0.8`; the amber bakes stay as spares.
+Swapping is one filename, and the opacity is a separate dial that survived the swap.
 
 **The bake numbers run backwards to what the file comment used to claim.** Measured mean
 luminance, higher number means DARKER:
@@ -123,31 +126,33 @@ luminance, higher number means DARKER:
 | image | mean L | contrast vs `#f5f5f5` text |
 |---|---|---|
 | `amber-terminal-90.png` | 0.0211 | 13.5:1 |
-| **`amber-terminal-100.png`** (live) | **0.0183** | **14.1:1** |
+| `amber-terminal-100.png` | 0.0183 | 14.1:1 |
 | `amber-terminal-110.png` | 0.0158 | 14.6:1 |
-| `green-terminal.png` | 0.0208 | 13.6:1 |
+| **`green-terminal.png`** (live) | **0.0208** | **13.6:1** |
 
-So amber-100 is slightly *darker* than the green it replaced and reads at marginally higher
-contrast. Contrast was not the reason to switch and does not argue against it either — every
-option here is far past any legibility threshold, and the brightest 5% of each image (the
-glow patch) still clears 7.4:1.
+So the amber bakes sat within a hair of green either side of it. Contrast was never the
+reason to switch in either direction — every option here is far past any legibility
+threshold, and the brightest 5% of each image (the glow patch) still clears 7.4:1.
 
-**What the warm ground actually costs is hue separation, and it is not evenly spread.**
-Against an amber ground at roughly hue 35, the Afterglow-custom palette splits in two:
+**What the warm ground cost was hue separation, and it was not evenly spread.** That is why
+the amber run was reversed, and the measurement is kept because it is the argument against
+reaching for amber again. Against an amber ground at roughly hue 35, the Afterglow-custom
+palette split in two:
 
-- **Yellow (`#e5b567`) is 2 degrees off the ground** — the same hue. Red is 36 degrees away
-  and green 38. Six of the sixteen entries sit within 45 degrees and lose separation, and
+- **Yellow (`#e5b567`) was 2 degrees off the ground** — the same hue. Red was 36 degrees away
+  and green 38. Six of the sixteen entries sat within 45 degrees and lost separation, and
   yellow is the one that matters, because it carries warnings and diff markers. On the green
-  ground yellow had 83 degrees.
-- **Blue (`#5087ac`) and cyan (`#7dd6cf`) gain**, going from 84 and 55 degrees of separation
-  to 169 and 140. Those are paths and strings, the most-read colours on screen, and they
-  separate harder than they ever did on green.
+  ground yellow has 83 degrees.
+- **Blue (`#5087ac`) and cyan (`#7dd6cf`) gained**, going from 84 and 55 degrees of
+  separation to 169 and 140. Those are paths and strings, the most-read colours on screen,
+  so that half of the trade was real.
 
-That is a trade rather than an upgrade, and it was taken deliberately. **If yellow ever reads
-muddy, retune it toward hue 60** — still yellow, clear of the ground — rather than reaching
-for a different background. The palette is the adjustable half; the image is a gradient with
-no text or straight lines in it, which is also why `background-image-fit = "stretch"` is safe
-here and would not be for artwork.
+Green keeps yellow legible and gives up the blue/cyan gain, which is the side of the trade
+worth having. **If yellow ever reads muddy on a warm ground, retune it toward hue 60** —
+still yellow, clear of the ground — rather than reaching for a different background. The
+palette is the adjustable half; the image is a gradient with no text or straight lines in
+it, which is also why `background-image-fit = "stretch"` is safe here and would not be for
+artwork.
 
 ## Config ownership
 

@@ -98,14 +98,14 @@
               "15=#f5f5f5"
             ];
 
-            # Amber CRT-glow background image. The available images live in
-            # shell-background/ (amber and green); swap the filename below to switch. Amber
-            # comes in three bakes and the numbers run BACKWARDS to what they look like:
+            # Green CRT-glow background image. The available images live in
+            # shell-background/ (green and amber); swap the filename below to switch. Green is
+            # back in use as of 2026-08-28, after the amber run of 2026-08-27; the three amber
+            # bakes stay as spares, and their numbers run BACKWARDS to what they look like:
             # measured mean luminance falls as the number rises, so -110 is the DARKEST, not
-            # the brightest (0.0211 / 0.0183 / 0.0158 for -90 / -100 / -110). -90 is in use,
-            # the brightest bake; -110 was tried on 2026-08-27 and rejected as too dim, and the
-            # green it replaced earlier that day stays as the spare. The relative path copies
-            # the chosen one into the store. The measured table and the palette cost are in
+            # the brightest (0.0211 / 0.0183 / 0.0158 for -90 / -100 / -110). Green sits at
+            # 0.0208, between amber-90 and -100. The relative path copies the chosen one into
+            # the store. The measured table and the palette cost are in
             # subsystems/terminal/2026-08-21_terminal-stack.md.
             # `stretch` fills the window with the WHOLE image, not preserving aspect. `cover`
             # was the previous setting and crops: the image is 600x423, squarer than any
@@ -122,9 +122,9 @@
             # window background only, not to the cells (background-opacity-cells stays
             # false), so text keeps full contrast at any value here.
             #
-            # background-image-opacity is 1, which means the amber image is composited ONTO
+            # background-image-opacity is 1, which means the image is composited ONTO
             # the background color first and the pair is then faded together. So the image
-            # fades with this number rather than masking it: the amber tint and the
+            # fades with this number rather than masking it: the tint and the
             # see-through are one dial, not two, and 0.2 (tried 2026-08-27) left the image
             # only just visible. Raising background-image-opacity above 1 would multiply the
             # image back up - at the cost of making the window that much more solid, since
@@ -132,8 +132,8 @@
             #
             # A prerequisite lives in desktop/niri/config.kdl: niri would otherwise draw its
             # focus ring as a solid rectangle BEHIND the window, which any value below 1.0
-            # here turns into a wash of the ring color over the amber.
-            background-image = "${./shell-background/amber-terminal-90.png}";
+            # here turns into a wash of the ring color over the image.
+            background-image = "${./shell-background/green-terminal.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
             background-opacity = 0.8;
