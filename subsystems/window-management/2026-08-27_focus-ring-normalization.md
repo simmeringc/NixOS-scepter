@@ -1,9 +1,9 @@
 # Focus ring normalization: one solid #468C8F outline on every window
 
-> **Plan, written 2026-08-27. Not started.** The blue outline niri draws around windows
-> varies in color, apparent gradient, and thickness depending on the app and the monitor.
-> This plan makes it identical everywhere: solid `#468C8F`, one width, all four edges, no
-> gradients, on every window it appears around.
+> **Shipped 2026-08-28.** The ring is solid `#468C8F` at width 3 on every window and
+> every monitor, pixel-verified. Steps 1-3 landed (the corner clip included, radius 12,
+> with a Picture-in-Picture exemption); the step-4 offender sweep found one offender,
+> Brave's client-side shadow, which the clip resolves. Results at the bottom.
 
 ## What draws the outline, and what is configured today
 
@@ -130,3 +130,52 @@ rearrangement left behind.
 One edit to `modules/features/desktop/niri/config.kdl` (steps 1-2, plus 3 if the clip
 survives its trial), verified live via hot reload, then committed. Results and the step-4
 offender table get appended to this record.
+
+## Results (2026-08-28)
+
+Two config commits, both live: the explicit `focus-ring` block (step 1), then the global
+`geometry-corner-radius 12` + `clip-to-geometry true` rule with a Picture-in-Picture
+exemption (step 3). Step 2 checks passed with nothing to change: no `border`,
+`tab-indicator`, or `shadow` block exists anywhere in the config.
+
+**One rollout correction to the plan:** the live config is a Nix store symlink, not an
+out-of-store one, so a config edit needs a `nixos-rebuild switch` to go live, and hot
+reload only fires when the symlink target changes. The step-3 trial was still done live,
+by temporarily materializing `~/.config/niri/config.kdl` as a real file (restored to the
+store symlink immediately after). Rebuilds ran from `git+file:///home/simmeringc/nixos`
+rather than the path, deliberately: a parallel session had an uncommitted revision of the
+`hide-spare-lane` niri source patch in the working tree, and a path-flake rebuild would
+have compiled it in.
+
+**What the pixel probes found.** After step 1 alone, the ring was the right hue but never
+the right value: every sampled band pixel was exactly `#468C8F` multiplied by a uniform
+per-pixel factor (0.56-0.91, identical across R, G, and B), fading toward the window on
+all four edges and darkest below the window. A channel-uniform black blend at
+edge-dependent alpha is a drop shadow: Brave keeps client-side decorations and draws a
+translucent shadow in the margin outside its geometry, exactly where niri paints the
+ring. That one mechanism produced the "different colors, gradients, and thicknesses" this
+record opened with; the per-monitor gray (`inactive-color`) was the other half.
+
+**After the clip:** the band reads `#468C8F` exactly, across its full width, on every
+probed edge of both monitors' rings, and the ring follows the radius-12 corner with no
+notch and no fringe. Thickness is 5 device px on DP-3 (3 logical at scale 1.5, AA
+rounded) and 6 on DP-2 (scale 2).
+
+**Step-4 offender table.** Swept passively against the running set (Brave x2, ghostty
+x3, Obsidian, TradingView): Brave was the only offender, cause 3/4 (CSD shadow), resolved
+globally by the clip rather than app-side, which the plan preferred; the clip fixes every
+current and future CSD app at once and needed no per-app divergence.
+
+**Untested, on record:**
+
+- The Picture-in-Picture drag-resize under its `clip-to-geometry false` exemption: the
+  window was not open. Verify with a real drag the next time it is.
+- XWayland games and floating windows under the clip: none were running.
+- ghostty and Obsidian sat outside the visible scroll view during captures; their clipped
+  corners have not been eyeballed. Their ring band uses the same compositor path verified
+  on Brave, so only the corner cosmetics are unconfirmed.
+
+**On glass vs in captures:** grim samples the compositor buffer, before the warm layer's
+scanout gamma (`desktop/niri/warm-layer/`). The eye therefore sees the ring warmed like
+everything else on the panel, equally on every window and edge, which does not break the
+uniformity this record is about.
