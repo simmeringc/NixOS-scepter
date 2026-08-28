@@ -9,11 +9,23 @@ unchanged apart from one new bookmark. Subject:
 `modules/hosts/nixos.nix`. Everything marked verified below was read out of kio 6.28.0's
 own source, this machine's store, or its journal on 2026-08-21._
 
-_Amended 2026-08-27: the custom section was renamed **Areas → Places**, so the name KDE gave
-the built-in section moves to the custom one and the built-in becomes System. A label change
-in `user-places.xbel` only; the patch, the option and the build story below are unaffected.
-The store path recorded under Verified has since been garbage-collected, so the resume below
-starts the build from nothing. `~/nixos/subsystems` was also pinned as a plain bookmark._
+_Amended 2026-08-28. **This landed: the option is ON, the build finished, and the patched
+system is switched.** Everything below headed "What stopped it", "Where it stands" and "To
+resume" is the 2026-08-21 state and is kept as the record of why it stalled, not as current
+fact. What changed since:_
+
+- _The custom section is named **Places**, not Areas, so the name KDE gave the built-in
+  section moves to the custom one and the built-in becomes System._
+- _`base/nix.nix` caps the daemon at `max-jobs = 4`, `cores = 4`. That is what made the build
+  finishable; it was the daemon default of sixteen wide that earlyoom kept killing._
+- _The build ran clean at that cap - no OOM kill, no failed derivation - and reproduced the
+  **same** `kio` store path recorded under Verified, `lw1rkkcr...`, which had been
+  garbage-collected in between. 28 KDE packages built from source; the 72 figure a dry-run
+  reports is the whole switch, most of it per-switch derivations that rebuild anyway._
+- _`~/nixos/subsystems` was pinned as a plain bookmark, and `Home` was moved into the Places
+  section ahead of `inbox`. Both GroupName entries are the last local bookmarks, which is the
+  ordering the header depends on._
+- _Still unverified: nothing in this record has ever been confirmed by looking at the sidebar._
 
 ## The want
 
