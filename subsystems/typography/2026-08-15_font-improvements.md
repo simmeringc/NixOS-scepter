@@ -39,6 +39,16 @@ reads that variable once at library init and a running process can never be togg
 rewritten section below carries the result. Item 6 is settled, and so, later the same day,
 were its curve, both generics, the GTK font, and item 7 -- see the status line at the top._
 
+_Amended 2026-08-28: **this document is closed and has a successor.** The question it left
+behind -- the terminal now renders the way it should and nothing else moved with it -- is
+taken up by `2026-08-28_per-app-typography.md`, which surveys all five text engines on this
+machine and plans the per-surface work. Three things carried forward from here: item 5's
+Firefox proposal is NOT void, it moves to Thunderbird, which is the same Gecko prefs
+mechanism under a different application; Dolphin is still the only unmeasured surface and is
+scheduled there; and hinting, which this document never listed as a lever, turns out to be
+the only one that reaches both Chromium and FreeType. Nothing settled here is reopened,
+subpixel included._
+
 ## Pick it up here
 
 Everything below this section is the original investigation and its plan, unchanged except
