@@ -1041,3 +1041,26 @@ window-rule {
 window-rule {
     draw-border-with-background false
 }
+
+// One corner radius and a geometry clip for EVERY window, so the focus ring is the same
+// solid stroke on all of them. Apps that keep client-side decorations (Brave) draw a
+// translucent drop shadow in the margin OUTSIDE their geometry; niri paints the focus
+// ring in that same margin, so the shadow composited over it dimmed the ring's inner
+// half into a gradient that differed per edge and per app. The clip discards everything
+// outside the geometry, which is exactly that shadow. The radius matches what the
+// CSD apps round themselves, so the ring follows one identical curve on every window
+// instead of squaring off behind app-rounded corners. Pixel-probe evidence:
+// subsystems/window-management/2026-08-27_focus-ring-normalization.md.
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
+// The Picture-in-Picture window opts back out: its resize handle lives in Chrome's
+// invisible frame margin (see the NEVER-GIVE-THIS-WINDOW-A-BORDER rule above), and
+// clipping that margin risks the same broken click-and-drag the border caused. Verify
+// with a real drag before ever removing this exemption.
+window-rule {
+    match title="^Picture in picture$"
+    clip-to-geometry false
+}
