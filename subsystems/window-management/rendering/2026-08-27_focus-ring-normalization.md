@@ -1,7 +1,9 @@
-# Focus ring normalization: one solid #468C8F outline on every window
+# Focus ring normalization: one solid teal outline on every window
 
-> **Shipped 2026-08-28.** The ring is solid `#468C8F` at width 3 on every window and
-> every monitor, pixel-verified. Steps 1-3 landed (the corner clip included, radius 12,
+> **Shipped 2026-08-28.** The ring is solid `#51A1A4` at width 3 on every window and
+> every monitor, pixel-verified. (Normalized at `#468C8F`, then brightened the same day
+> by a uniform x1.15 on request — same chromaticity, the ring read too dark beside
+> light windows.) Steps 1-3 landed (the corner clip included, radius 12,
 > with a Picture-in-Picture exemption); the step-4 offender sweep found one offender,
 > Brave's client-side shadow, which the clip resolves. Results at the bottom.
 > The PiP exemption was later removed; its own section below has the reasoning.
@@ -14,7 +16,8 @@ it.
 
 **What draws the outline.** niri's `focus-ring`, declared in the `layout` block of
 `modules/features/desktop/niri/config.kdl`: width 3, `active-color` and `inactive-color`
-both `#468C8F`, no gradient keys. `inactive-color` is not dead config: it rings the
+both `#51A1A4`, no gradient keys. (The color is the config's to say; if this paragraph
+and the config ever disagree, the config is right and this is the bug.) `inactive-color` is not dead config: it rings the
 last-active window of every non-focused monitor, and it is the same value as
 `active-color` on purpose — a second color there is exactly the two-color desktop this
 record exists to end. niri's separate `border` feature stays off everywhere; it would
@@ -44,7 +47,7 @@ section describes this being done).
 and gradients" persisted as a mystery. The method that settles it: `grim -t ppm` per
 output, window rects from `niri msg --json windows` (`tile_pos_in_workspace_view` +
 `tile_size`, real coordinates courtesy of `niri-ipc-geometry/`), sample the 3-logical-px
-band outside each edge and compare against `#468C8F` exactly. Two facts make probes
+band outside each edge and compare against the declared color exactly. Two facts make probes
 readable: captures are pre-scanout, so the warm layer's gamma does not appear in them;
 and a channel-uniform multiple of the target color means a black alpha blend on top of a
 correct ring (a shadow), not a wrong ring color.
