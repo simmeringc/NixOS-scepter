@@ -24,25 +24,27 @@ restate it. Two facts from there govern everything below:
 
 Four separable things, in rough order of how much they change the feel:
 
-**The shape.** The macOS arrow is narrower and more upright than Adwaita's, with a thicker
-white outline. This is the bulk of the difference and it is a straight theme swap.
+**The shape.** The macOS arrow is narrower and straighter-edged than Adwaita's, with a
+**thinner** white outline and a squared-off tail where Adwaita's is rounded. This is most of
+what "not the right pointer" means and it is a straight theme swap. Rendered side by side it
+is a smaller difference than it sounds — see the comparison note below before spending on it.
 
-**The drop shadow.** macOS draws a soft shadow under the pointer. XCursor has no concept of
-one, so a theme that has it has it baked into the pixels — and those pixels are exactly
-dark, low-alpha greys, which is the one region where the linear bake is least precise
-(92.6% of Adwaita's pixels are exact, but the worst case is 13.8 codes on a near-black pixel
-at 36% alpha, and a shadow is nothing but such pixels). **Measure the shadow through the
-bake before committing to a shadowed theme.** If it bands, that is an argument for a
-shadowless macOS-alike rather than an argument against the bake.
+**The drop shadow — already solved, and this item said otherwise at first.** macOS draws a
+soft shadow under the pointer, XCursor has no concept of one, so a theme that has a shadow
+has it baked into the pixels. That was written up here as a risk to the bake, on the grounds
+that a shadow is dark low-alpha pixels and those are where the linear bake is least precise.
+**Adwaita already has a drop shadow.** It is on the glass right now, through the bake,
+looking correct. There is no new risk to measure; a shadowed macOS theme is doing what the
+current theme already does.
 
-**The size ladder.** This is the one that cannot be bought with a theme. macOS scales its
-pointer smoothly. Here the apparent size can only be one of the sizes the theme ships,
-divided by the integer output scale — on DP-3 that is six values and nothing between them.
-Wanting "a smidge smaller" already ran into this once and the answer was that no such step
-exists. Fixing it means generating intermediate bitmaps by resampling, which turns the
-generator from "rewrite pixels in place, copy every other byte through" into "rebuild the
-XCursor container" — and that in-place property is its main safety argument. Worth doing
-only if the ladder is what actually grates.
+**The size ladder — a theme CAN buy this, which this item also had wrong.** macOS scales its
+pointer smoothly; here the apparent size can only be a size the theme ships divided by the
+integer output scale, and Adwaita ships six. Wanting "a smidge smaller" ran straight into
+that. But `apple-cursor` ships **fourteen** sizes, giving 8, 10, 11, 12, 14, 16, 20, 24, 28,
+32, 36, 40, 44 and 48 logical px on DP-3 where Adwaita gives 12, 15, 18, 24, 36, 48. That is
+a fine enough ladder to stop the problem being one. Resampling intermediate bitmaps in the
+generator — which would mean giving up its "rewrite pixels in place, copy every other byte
+through" safety property — is only worth considering if the chosen theme has a coarse ladder.
 
 **Pointer acceleration.** The Mac's pointer *feel* is as much its acceleration curve as its
 artwork, and that is a libinput concern in the `input` block, not a cursor theme at all.
@@ -56,22 +58,34 @@ with the logical size on DP-3 (integer scale 2) beside it:
 
 | theme | bitmaps + aliases | shipped sizes | logical on DP-3 | note |
 |---|---|---|---|---|
-| **Adwaita** (current) | 35 + 28 | 24, 30, 36, 48, 72, 96 | 12, 15, 18, 24, 36, 48 | the baseline |
+| **Adwaita** (current) | 35 + 28 | 24, 30, 36, 48, 72, 96 | 12, 15, 18, 24, 36, 48 | the baseline; has a drop shadow already |
+| **apple-cursor** `macOS` | 44 + 101 | 16, 20, 22, 24, 28, 32, 40, 48, 56, 64, 72, 80, 88, 96 | 8 … 48 in fourteen steps | closest look, finest ladder, **unfree and uncached** |
 | **capitaine-cursors** | 47 + 64 | 24, 30, 36, 48, 60, 72 | 12, 15, 18, 24, 30, 36 | macOS-inspired, based on Breeze; one extra rung |
 | **WhiteSur-cursors** | 47 + 64 | 32, 40, 48, 64 | 16, 20, 24, 32 | macOS-inspired, based on capitaine; a *coarser* ladder |
-| **apple-cursor** | not built | — | — | **`meta.unfree = true`** — derivative of Apple's artwork |
 
 `lyra-cursors` and `graphite-cursors` are also capitaine derivatives and were not measured.
 
-**`apple-cursor` is the closest to the real thing and is unfree**, which is a decision to
-make deliberately rather than discover at rebuild time: it needs an `allowUnfree` predicate
-entry, and this repo currently keeps that list short on purpose.
+**Rendered side by side at 96 px, `apple-cursor`'s `macOS` is a narrower, straighter arrow
+than Adwaita's with a thinner white outline**; Adwaita's is broader and its tail stroke is
+rounded. Both carry a drop shadow. The difference is real but modest — worth knowing before
+paying anything for it. `apple-cursor` also ships `macOS-White`, which inverts the fill to
+white with a black outline; that is the accessibility variant, not what macOS uses, so the
+one to want is plain `macOS`.
 
-**WhiteSur is the most macOS-looking of the free ones and has the worst ladder** — four
-sizes, none of them near the current 18 logical px. Note the trap: its nominal sizes are
-larger across the board, so `xcursor-size 20` under WhiteSur asks for 40 and lands on 40,
-giving 20 logical px, not 18. **A theme swap silently changes the apparent size**, and the
-`config.kdl` size will need re-picking against whatever theme wins.
+**What `apple-cursor` actually costs**, checked rather than assumed:
+
+- **`meta.license` is a pair**: `GPL-3.0-only` for the tooling and `Unfree` for the artwork,
+  the latter with `redistributable = false`. It is a clone of Apple's designs, which is the
+  whole reason.
+- **Not in the binary cache** on `x86_64-linux` or `aarch64-linux` — Hydra does not build
+  non-redistributable packages. It builds locally instead, in seconds, because the package
+  only unpacks bitmaps. In practice this costs nothing.
+- **No allowlist work.** `nixpkgs.config.allowUnfree` is already `true` repo-wide
+  (`base/nix.nix`, mirrored in `hosts/home.nix`), so it simply installs. An earlier draft of
+  this item claimed a predicate entry was needed; that was wrong.
+- **The size has to be re-picked.** Nominal sizes differ, so `xcursor-size 20` asks for 40
+  and lands on the 40 px bitmap, giving 20 logical px where Adwaita gives 18. **A theme swap
+  silently changes the apparent size** whichever theme wins.
 
 ## What must not break
 
@@ -85,7 +99,12 @@ giving 20 logical px, not 18. **A theme swap silently changes the apparent size*
 
 ## The smallest useful first step
 
-Add `sourceTheme` to the module, point it at `capitaine-cursors`, rebuild, and look. It is
-the closest ladder to what is on screen now, it is free, it needs no resampler, and it
-answers the only question that matters cheaply: is the shape the thing that was bothering
-us, or the size?
+Add `sourceTheme` to the module, point it at `apple-cursor`'s `macOS`, re-pick the size
+against its ladder, rebuild, and look. It is the closest to the real thing, it has the
+finest ladder of anything measured, its shadow is no different in kind from the one already
+on screen, and the unfree flag costs nothing here because `allowUnfree` is already on and
+the package builds in seconds.
+
+`capitaine-cursors` is the fallback if the unfree artwork is unwanted on principle. It is
+free, macOS-inspired, and its ladder is one rung finer than Adwaita's — enough to be an
+improvement, not enough to make the size question go away.
