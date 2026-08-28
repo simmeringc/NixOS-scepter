@@ -5,8 +5,9 @@
 # URL scheme - every local file:// folder lands in one group - and hardcodes that group's
 # label, so no edit to user-places.xbel can rename a section or add one. The patch beside
 # this file makes the label overridable from a GroupName metadata item on the bookmark and
-# renames the built-in one; the seed in user-places.xbel then carries GroupName=Areas on the
-# inbox entry. The patch header has the mechanism and the one behaviour it does not cover
+# renames the built-in one to System; the seed in user-places.xbel then carries
+# GroupName=Places on the inbox entry, so the name KDE gave the built-in section ends up on
+# the custom one. The patch header has the mechanism and the one behaviour it does not cover
 # (Hide Section still acts on the whole group).
 #
 # THE COST IS A FULL KDE REBUILD. kio sits under every KDE package installed here, and

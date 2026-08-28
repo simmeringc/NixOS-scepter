@@ -81,10 +81,11 @@
       # them by hand is a good way to reorder the sidebar by accident.
       #
       # One entry is hand-written rather than captured: ~/inbox carries a GroupName metadata
-      # item, which is what puts it under its own "Areas" heading. That key is not KDE's -
-      # places-sections.nix patches kio to read it - and it must stay the last local bookmark
-      # in the file or the section opens in the middle of the one above. An unpatched kio
-      # ignores it and the entry is an ordinary place.
+      # item, which is what puts it under its own "Places" heading below the built-in section
+      # the patch renames to System. That key is not KDE's - places-sections.nix patches kio
+      # to read it - and it must stay the last local bookmark in the file or the section opens
+      # in the middle of the one above. An unpatched kio ignores it and the entry is an
+      # ordinary place.
       placesSeed = ./user-places.xbel;
     in
     {

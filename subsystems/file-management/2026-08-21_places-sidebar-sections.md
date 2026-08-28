@@ -1,4 +1,4 @@
-# Places sidebar sections: System and Areas
+# Places sidebar sections: System and Places
 
 _Snapshot: 2026-08-21. Status: **the patch is written and builds; the KDE-wide rebuild it
 forces was halted partway, nothing is switched, and the option is committed OFF so it does
@@ -9,11 +9,17 @@ unchanged apart from one new bookmark. Subject:
 `modules/hosts/nixos.nix`. Everything marked verified below was read out of kio 6.28.0's
 own source, this machine's store, or its journal on 2026-08-21._
 
+_Amended 2026-08-27: the custom section was renamed **Areas → Places**, so the name KDE gave
+the built-in section moves to the custom one and the built-in becomes System. A label change
+in `user-places.xbel` only; the patch, the option and the build story below are unaffected.
+The store path recorded under Verified has since been garbage-collected, so the resume below
+starts the build from nothing. `~/nixos/subsystems` was also pinned as a plain bookmark._
+
 ## The want
 
-Dolphin's Places sidebar in two sections: the built-in one renamed **System**, and a new
-**Areas** below it holding `~/inbox`. The other sections - Remote, Recent, Search For,
-Devices, Removable Devices, Tags - keep their names and their order.
+Dolphin's sidebar in two sections: the built-in one renamed **System**, and a new **Places**
+below it holding `~/inbox`. The other sections - Remote, Recent, Search For, Devices,
+Removable Devices, Tags - keep their names and their order.
 
 ## Why it cannot be configured
 
@@ -49,7 +55,7 @@ rename the one section, never add a second.
 - **`places-sections.nix`** - `my.storage.dolphin.placesSections.enable`, an overlay using
   `kdePackages.overrideScope` so every KDE package links the patched kio rather than only
   the top-level attribute changing.
-- **`user-places.xbel`** - `~/inbox` added with `GroupName=Areas`, placed after `trash:/`.
+- **`user-places.xbel`** - `~/inbox` added with `GroupName=Places`, placed after `trash:/`.
   It has to be the LAST local bookmark: anywhere earlier and the header splits the System
   list in two instead of opening a section below it.
 - **`modules/hosts/nixos.nix`** - the option, committed `false`. One word turns it on.
@@ -67,7 +73,7 @@ rename the one section, never add a second.
   already present, so both `Places` and `System` appear in both libraries.
 - `statix` and `deadnix` are clean on the new files; `nix fmt` changed nothing.
 - The `inbox` bookmark is live and sorts last in the local group, which is the position the
-  Areas header will use. Under the current unpatched kio it simply reads as an ordinary
+  custom header will use. Under the current unpatched kio it simply reads as an ordinary
   Places entry, which is also the graceful-degradation behaviour if the patch is ever
   turned off.
 

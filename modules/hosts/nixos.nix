@@ -192,10 +192,11 @@
         # slot change requires - update this path then).
         my.storage.diskManager.luksHeaderBackup = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
 
-        # Dolphin's Places sidebar in two sections: System for the folders KDE puts there,
-        # Areas below it for ~/inbox. Neither the rename nor the second section is a setting
-        # in KDE - the labels are compiled into kio - so this patches kio and rebuilds every
-        # KDE package on the host from source. See storage/file-manager/dolphin/.
+        # Dolphin's sidebar in two sections: System for the folders KDE puts there, and a
+        # second one below it for ~/inbox that takes over the name Places. Neither the rename
+        # nor the second section is a setting in KDE - the labels are compiled into kio - so
+        # this patches kio and rebuilds every KDE package on the host from source. See
+        # storage/file-manager/dolphin/.
         #
         # OFF because that rebuild is the whole cost and it has not been paid: the daemon
         # builds sixteen packages at once here and earlyoom kills it every time. Turning this
