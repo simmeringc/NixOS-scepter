@@ -234,7 +234,6 @@
         # See desktop/niri/ and subsystems/window-management/.
         my.desktop.environment = "niri";
 
-
         # Device Manager: the session peripherals - displays, sound, microphone, Bluetooth -
         # and the Moonlight stream, one window over the device-manager CLI (fifth app).
         # See desktop/device-manager/ and subsystems/device-management/.
@@ -286,6 +285,17 @@
         # External HDMI panels rest unwarmed: the lived white was measured for the LG,
         # and a guest panel should show the calibrated base until dialed by hand.
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
+
+        # The pointer, warmed to match the calibration above. NVIDIA scans the hardware
+        # cursor plane out without the CRTC colour pipeline, so the pointer is the one
+        # thing on the glass the CTM never reaches: Adwaita's white outline stayed a cold
+        # white against a warm desktop. The bitmaps carry the transform pre-applied
+        # instead, which costs nothing at runtime -- the alternative, niri's
+        # disable-cursor-plane, buys the same pixels with a repaint per pointer move and
+        # 16.7 ms of added pointer latency on DP-3. Safe to hard-code because the meter has
+        # been returned and the matrix cannot be re-derived; see the drift note in
+        # desktop/niri/warm-pointer/ and subsystems/cursors/2026-08-28_pointer-warmth-baked.md.
+        my.desktop.niri.warmPointer.enable = true;
 
         # Text rasterisation. The base is grayscale antialiasing with slight hinting, correct
         # at this density and the same choice macOS makes. What each toggle reaches and what

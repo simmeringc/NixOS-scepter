@@ -1,8 +1,15 @@
 # The pointer cursor, and why it was never ours until now
 
-> **Live since 2026-08-27.** `home.pointerCursor` in `modules/features/desktop/gtk.nix`:
-> **Adwaita at size 24**, enabled explicitly. Before this the repo declared nothing, and the
-> pointer was whatever the installed packages happened to make it.
+> **Live since 2026-08-27.** `home.pointerCursor`: **Adwaita at size 24**, enabled
+> explicitly. Before this the repo declared nothing, and the pointer was whatever the
+> installed packages happened to make it.
+>
+> **Amended 2026-08-28.** The declaration moved out of `modules/features/desktop/gtk.nix`
+> to `modules/features/desktop/niri/warm-pointer/`, and the theme is now a warmed build of
+> Adwaita rather than stock Adwaita. Both because the pointer turned out to be the one
+> surface the colour pipeline cannot reach — `2026-08-28_pointer-warmth-baked.md`. Nothing
+> below about *why a cursor is declared at all* changed; the file paths and the theme name
+> did.
 
 ## The failure this fixes
 
@@ -52,6 +59,11 @@ they read four different things:
 resolving through `XCURSOR_PATH`. A `cursor` block in `niri/config.kdl` would have covered only
 the first two.
 
+**It lived in `gtk.nix` until 2026-08-28** on the strength of that last row, which reads
+oddly in a table that puts GTK one line out of four. The move out is recorded next door;
+the short version is that a declaration serving four consumers was being kept in the file
+that owns one of them.
+
 **Adwaita**, because it is the theme most of the Linux desktop already assumes exists, it is
 small, and — the point — **it depends on no desktop environment that can be uninstalled out from
 under it**. That was the whole failure mode being closed. niri ships no cursors of its own;
@@ -75,22 +87,30 @@ broken pointer:
 tr '\0' '\n' < /proc/$(pgrep -x niri)/environ | grep '^XCURSOR_PATH='
 
 # the theme must exist in one of them, with cursors in it
-ls ~/.icons/Adwaita/cursors | wc -l        # expect ~63
+ls ~/.icons/Adwaita-Warm/cursors | wc -l    # expect 63
 
 # and 'default' must point at it
-cat ~/.icons/default/index.theme            # expect Inherits=Adwaita
+cat ~/.icons/default/index.theme            # expect Inherits=Adwaita-Warm
 ```
 
 ## Alternatives, if the look is ever wrong
 
-Both are in nixpkgs and are a one-line swap of `name` and `package`, plus a logout:
+Both are in nixpkgs. **Since 2026-08-28 a theme swap is no longer a one-line change**: the
+shipped pointer carries the colour pipeline's transform pre-applied, so a different theme
+has to be run through the same bake or it comes back cold against a warm desktop. Point the
+generator at the new theme rather than pointing `home.pointerCursor` straight at the package.
 
-- **`catppuccin-cursors`** — would match the GTK theme, which is Catppuccin Mocha Blue
+- **`catppuccin-cursors`** — would match the GTK theme, which is Catppuccin Latte Blue
   (`desktop/gtk.nix`). The obvious choice if visual consistency matters more than neutrality.
 - **`bibata-cursors`** — rounder and sharper-edged than Adwaita.
 
 Breeze is *not* on this list on purpose. It is only present when a KDE application pulls it in,
 so naming it re-creates the dependency this document exists to remove.
+
+**Tone matters more than it looks like it should.** A mostly-black pointer hides the
+warmth exemption; a pointer with a lot of white makes it obvious. That is not a reason to
+pick a dark theme — it is a reason to keep the bake, because the exemption is there either
+way and a dark theme only conceals it.
 
 ## The general rule
 

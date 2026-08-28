@@ -81,34 +81,18 @@
         # browsers/brave.nix pins that process light on its own account.
         dconf.settings."org/gnome/desktop/interface".color-scheme = "prefer-light";
 
-        # The pointer cursor, declared rather than inherited.
+        # The pointer cursor is NOT here. It was, from 2026-08-27 until 2026-08-28, on the
+        # grounds that home.pointerCursor writes the GTK cursor keys. But it writes
+        # XCURSOR_THEME, the X resource path and ~/.icons/default/index.theme as well, and
+        # GTK is one consumer of four -- so the declaration was never really this file's.
+        # It moved out when the pointer grew a second concern (the NVIDIA cursor plane
+        # skips the colour pipeline, so the bitmaps carry the warm CTM pre-applied) and
+        # that concern had nothing to do with GTK at all.
         #
-        # This was never set, and the system default is whatever the installed packages make
-        # it. Adding a Plasma session silently repointed /share/icons/default at
-        # `Inherits=breeze_cursors`, so the pointer changed size across the whole desktop
-        # without anything in this repo changing. Removing Plasma would have swung it back
-        # just as silently, and left NO cursor theme installed at all, since Breeze was the
-        # only one on the machine.
-        #
-        # home.pointerCursor covers every consumer at once: XCURSOR_THEME/XCURSOR_SIZE for
-        # the compositor and Wayland clients, ~/.icons/default/index.theme for anything
-        # resolving through XCURSOR_PATH, and the GTK cursor keys. That last part is why it
-        # lives here. Deliberately NOT set in niri's config.kdl: the environment reaches
-        # X11 clients through xwayland-satellite too, and config.kdl would not.
-        #
-        # Adwaita because it is the neutral default most of the desktop already assumes, it
-        # is a few hundred kilobytes, and it depends on nothing that can be uninstalled out
-        # from under it.
-        home.pointerCursor = {
-          # Explicit since Home Manager 26.05: relying on the block's presence to switch
-          # cursor generation on is deprecated and warns on every evaluation.
-          enable = true;
-          name = "Adwaita";
-          package = pkgs.adwaita-icon-theme;
-          size = 24;
-          gtk.enable = true;
-          x11.enable = true;
-        };
+        # It lives in desktop/niri/warm-pointer/warm-pointer.nix, in ONE declaration, and
+        # is recorded in subsystems/cursors/. Do not add a second one here: two
+        # home.pointerCursor blocks is a Home Manager conflict at best and a silent winner
+        # at worst.
 
         # Overwrite ~/.gtkrc-2.0 instead of trying to preserve what was there.
         #
