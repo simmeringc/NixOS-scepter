@@ -208,6 +208,17 @@
    </metadata>
   </info>
  </bookmark>
+ <bookmark href="file:///home/simmeringc/nixos/subsystems">
+  <title>subsystems</title>
+  <info>
+   <metadata owner="http://freedesktop.org">
+    <bookmark:icon name="inode-directory"/>
+   </metadata>
+   <metadata owner="http://www.kde.org">
+    <ID>1787896540/2</ID>
+   </metadata>
+  </info>
+ </bookmark>
  <bookmark href="trash:/">
   <title>Trash</title>
   <info>
