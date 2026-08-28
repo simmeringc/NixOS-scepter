@@ -118,7 +118,7 @@
             #
             # background-opacity makes the whole terminal lightly translucent over the desktop
             # (window blur is unavailable on GNOME Wayland, so the desktop shows through
-            # unblurred). 1.0 is fully opaque; 0.8 is the setting in use. It applies to the
+            # unblurred). 1.0 is fully opaque; 0.85 is the setting in use. It applies to the
             # window background only, not to the cells (background-opacity-cells stays
             # false), so text keeps full contrast at any value here.
             #
@@ -136,7 +136,7 @@
             background-image = "${./shell-background/green-terminal.png}";
             background-image-fit = "stretch";
             background-image-position = "center";
-            background-opacity = 0.8;
+            background-opacity = 0.85;
 
             # Clipboard: macOS-style, so Super (Cmd) copy/paste works here exactly as it does in
             # every GUI app. Super+C copies the selection; Super+V and Super+Shift+V paste. This

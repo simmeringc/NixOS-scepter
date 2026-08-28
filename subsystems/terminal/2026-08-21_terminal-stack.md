@@ -117,8 +117,10 @@ against._
 
 `dev/shell/ghostty.nix` sets `background-image` from `shell-background/`, which holds four
 bakes: `green-terminal.png` and three amber ones. The live choice is
-**`green-terminal.png`** at `background-opacity = 0.8`; the amber bakes stay as spares.
-Swapping is one filename, and the opacity is a separate dial that survived the swap.
+**`green-terminal.png`** at `background-opacity = 0.85`; the amber bakes stay as spares.
+Swapping is one filename, and the opacity is a separate dial: it survived the swap at 0.8
+and went to 0.85 on 2026-08-28. That value had been tried on amber and rejected on sight
+(cfe0241), so the pairing is what is being judged, not the number alone.
 
 **The bake numbers run backwards to what the file comment used to claim.** Measured mean
 luminance, higher number means DARKER:
