@@ -85,9 +85,9 @@
         # grounds that home.pointerCursor writes the GTK cursor keys. But it writes
         # XCURSOR_THEME, the X resource path and ~/.icons/default/index.theme as well, and
         # GTK is one consumer of four -- so the declaration was never really this file's.
-        # It moved out when the pointer grew a second concern (the NVIDIA cursor plane
-        # skips the colour pipeline, so the bitmaps carry the warm CTM pre-applied) and
-        # that concern had nothing to do with GTK at all.
+        # It moved out when the pointer grew a second concern (the NVIDIA cursor plane joins
+        # the colour pipeline part way down, so the bitmaps carry the stages it misses
+        # pre-applied) and that concern had nothing to do with GTK at all.
         #
         # It lives in desktop/niri/warm-pointer/warm-pointer.nix, in ONE declaration, and
         # is recorded in subsystems/cursors/. Do not add a second one here: two

@@ -10,6 +10,13 @@
 > surface the colour pipeline cannot reach — `2026-08-28_pointer-warmth-baked.md`. Nothing
 > below about *why a cursor is declared at all* changed; the file paths and the theme name
 > did.
+>
+> **Amended again 2026-08-28**, and this one is a correction rather than a move. The
+> consumer table below had the compositor reading `XCURSOR_THEME` and `XCURSOR_SIZE`. It
+> does not. niri reads its own `cursor` block in `config.kdl` and only *writes* those
+> variables, so `home.pointerCursor` never governed the pointer niri itself draws. The
+> theme is **Adwaita-Warm at size 20**, declared in both places, with an assertion holding
+> them equal.
 
 ## The failure this fixes
 
@@ -50,14 +57,24 @@ they read four different things:
 
 | consumer | reads |
 |---|---|
-| the compositor (niri draws the pointer) | `XCURSOR_THEME` / `XCURSOR_SIZE` |
-| Wayland clients setting their own cursor | the same environment |
+| the compositor (niri draws the pointer) | the `cursor` block in `niri/config.kdl` — **not the environment** |
+| Wayland clients setting their own cursor | `XCURSOR_THEME` / `XCURSOR_SIZE` |
 | XWayland clients (Steam, via xwayland-satellite) | the X resource path |
 | GTK applications | `gtk-cursor-theme-name` in the GTK config |
 
-`home.pointerCursor` writes all of them, plus `~/.icons/default/index.theme` for anything
-resolving through `XCURSOR_PATH`. A `cursor` block in `niri/config.kdl` would have covered only
-the first two.
+`home.pointerCursor` writes the last three, plus `~/.icons/default/index.theme` for anything
+resolving through `XCURSOR_PATH`. It cannot reach the first, and a `cursor` block in
+`niri/config.kdl` cannot reach the other three, so both declarations are needed.
+
+**Row one said the opposite until 2026-08-28, and the error cost a day.** `cursor.rs` only
+ever calls `env::set_var` on `XCURSOR_THEME` and `XCURSOR_SIZE`; it never calls `env::var`.
+niri *writes* those variables for everything it spawns and reads its own config for its own
+pointer. With no `cursor` block declared, niri used its compiled-in defaults — `"default"`
+and `24` — so the size below governed clients only and matched niri by coincidence, and the
+theme reached niri only through the `Inherits` line in `~/.icons/default/index.theme`. Both
+are now declared outright in `config.kdl`, and `warm-pointer.nix` asserts the two
+declarations agree. The consequences are recorded in
+`2026-08-28_pointer-warmth-baked.md`.
 
 **It lived in `gtk.nix` until 2026-08-28** on the strength of that last row, which reads
 oddly in a table that puts GTK one line out of four. The move out is recorded next door;
@@ -69,18 +86,29 @@ small, and — the point — **it depends on no desktop environment that can be 
 under it**. That was the whole failure mode being closed. niri ships no cursors of its own;
 there is no "niri default" to fall back to.
 
-**Size 24** is the conventional default. The pointer is scaled by the output's scale factor, so
-on DP-3 at scale 1.5 it renders at 36 device pixels. Changing the display scale changes the
-apparent pointer size and is a separate knob.
+**Size 24** was the conventional default, and it is **20 since 2026-08-28**. The size does not
+scale a bitmap, it selects one: niri asks the theme for size × integer output scale, takes the
+nearest image it ships, and draws it at image size ÷ scale. Adwaita ships 24, 30, 36, 48, 72
+and 96, so on DP-3 at scale 1.5 (integer scale 2) the apparent size can only be 12, 15, 18, 24,
+36 or 48 logical px — 27 device pixels at size 20, where 24 gave 36. Anything from 17 to 21
+lands on the same image. Changing the display scale changes the apparent size and is a separate
+knob.
 
 ## Applying a change
 
-**A running compositor loads its cursor theme once, at startup.** Editing the config, rebuilding
-and re-reading `~/.icons/default/index.theme` all leave the running session showing the old
-pointer. **A change needs a full logout and login**, not a rebuild.
+**A running compositor loads its cursor theme once, at startup**, so a rebuild alone leaves the
+old pointer on screen and a full logout and login is the reliable way to apply a change.
+
+**Except through `config.kdl`, which hot-reloads.** niri reloads the cursor and clears its
+texture cache whenever the parsed `cursor` block changes, and that file is an out-of-store
+symlink into the working tree. Changing `xcursor-size` to a neighbouring value and back forces
+two reloads, and the second re-reads the bitmaps from the new store path — no logout. Pick a
+neighbour that selects the same image (19 and 20 both land on the 36 px one) and nothing
+visibly resizes. A comment change will not do it; comments are not in the parsed config.
 
 Before logging out, confirm the new theme actually resolves, or the session comes back with a
-broken pointer:
+broken pointer. niri answers a theme it cannot find with its compiled-in arrow, which is pure
+white:
 
 ```sh
 # every directory the compositor will search
@@ -89,8 +117,14 @@ tr '\0' '\n' < /proc/$(pgrep -x niri)/environ | grep '^XCURSOR_PATH='
 # the theme must exist in one of them, with cursors in it
 ls ~/.icons/Adwaita-Warm/cursors | wc -l    # expect 63
 
-# and 'default' must point at it
+# niri resolves this name, and nothing else
+grep -A3 '^cursor' ~/.config/niri/config.kdl
+
+# the environment path, which reaches clients but never niri
 cat ~/.icons/default/index.theme            # expect Inherits=Adwaita-Warm
+
+# and niri logs a warning on a theme it cannot load, so this must stay empty
+journalctl --user -b | grep 'error loading xcursor'
 ```
 
 ## Alternatives, if the look is ever wrong

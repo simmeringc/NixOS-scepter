@@ -1,10 +1,14 @@
-# The one thing on the glass the colour pipeline never touches
+# The one thing on the glass the colour pipeline half touches
 
 > **Live since 2026-08-28.** `my.desktop.niri.warmPointer.enable`, in
-> `modules/features/desktop/niri/warm-pointer/`. The pointer bitmaps ship with the
-> srgb-clamp warm CTM already applied, because the hardware they are scanned out on
-> refuses to apply it for us. `home.pointerCursor` moved here out of `desktop/gtk.nix`
-> in the same change.
+> `modules/features/desktop/niri/warm-pointer/`. The pointer bitmaps ship pre-transformed by
+> the pipeline stages the hardware cursor plane does not see, because it does not see all of
+> them. `home.pointerCursor` moved here out of `desktop/gtk.nix` in the same change, and
+> niri's own `cursor` block landed in `config.kdl` a few hours later.
+>
+> **This document was wrong once already and the correction is the most useful thing in it.**
+> The first bake, shipped and superseded on the same day, undid one stage too many. Read
+> *The bake that was still white* before anything else here.
 
 ## The report
 
@@ -16,13 +20,13 @@ It was not intentional. It arrived one day after
 at first like that fix had gone wrong — which is worth recording, because the two are
 genuinely connected and the connection is not the obvious one.
 
-## Why the pointer is exempt
+## Why the pointer is exempt, and only partly
 
-**NVIDIA scans the hardware cursor plane out without the CRTC colour pipeline.** Every
-pixel niri renders goes through `DEGAMMA → CTM → GAMMA_LUT`, which is where this
-machine's entire warm white lives. The pointer is not rendered by niri into that
-framebuffer; it is handed to a separate plane, and that plane is composited past the
-colour stages. So the desktop is warm and the pointer is not.
+**NVIDIA scans the hardware cursor plane out without the front of the CRTC colour
+pipeline.** Every pixel niri renders goes through `DEGAMMA → CTM → GAMMA_LUT`, which is
+where this machine's entire warm white lives. The pointer is not rendered by niri into that
+framebuffer; it is handed to a separate plane, and that plane joins *part way down*. It
+misses `DEGAMMA` and the `CTM`. It does not miss `GAMMA_LUT`.
 
 Confirmed live rather than assumed: the boot journal shows niri applying
 `mode Warm, response Measured` and `CTM set` on all three outputs, with the matrix taken
@@ -42,16 +46,18 @@ hardware, not compositing it. Their property sets are the tell:
 | **95** | **CURSOR** | **none of them** — only `COLOR_ENCODING`, `COLOR_RANGE`, `IN_FORMATS`, `alpha`, `pixel blend mode`, `type` |
 
 Every other plane carries NVIDIA's whole per-plane colour stack. The cursor plane carries
-none of it.
+none of it. **That table says nothing about the CRTC stages**, which is the trap the first
+bake fell into: it is evidence about *per-plane* properties being used to reason about
+*post-blend* ones.
 
-**PROVEN ON THE GLASS 2026-08-28, and it needed proving.** Everything above is *per-plane*
-properties, while the CTM is a *CRTC* property — and in the generic DRM model CRTC colour
-ops are post-blend, so the textbook answer is that they DO reach a cursor plane. The whole
-change rests on NVIDIA departing from that, which had been inferred from three strands and
-never tested.
+## What is proven, and what is inferred
 
-The probe settles it. `degamma-invert` puts an inverted ramp in CRTC `DEGAMMA_LUT` and
-clears the CTM, so everything the pipeline touches goes photo-negative:
+**PROVEN ON THE GLASS 2026-08-28: the CRTC `DEGAMMA_LUT` does not reach the plane.** This
+needed proving, because in the generic DRM model CRTC colour ops are post-blend and the
+textbook answer is that they DO reach a cursor plane.
+
+`degamma-invert` puts an inverted ramp in CRTC `DEGAMMA_LUT` and clears the CTM, so
+everything the pipeline touches goes photo-negative:
 
 ```sh
 echo degamma-invert > ~/.config/niri/srgb-clamp-mode
@@ -63,8 +69,7 @@ niri msg output DP-3 off && niri msg output DP-3 on
 
 Journal confirmed `applying mode DegammaInvert`, `CTM cleared`, `DEGAMMA Invert` on DP-3.
 **The LG inverted. The pointer did not** — still a dark arrow with a light outline while
-every pixel around it was negative. The CRTC colour pipeline does not reach the cursor
-plane on this driver, so the bake is the right correction and not a doubling.
+every pixel around it was negative.
 
 Cost of running it: no window moved, all three outputs returned, and the only state change
 was an empty trailing workspace on DP-3 taking a new id across the output cycle. Snapshot
@@ -72,13 +77,30 @@ was an empty trailing workspace on DP-3 taking a new id across the output cycle.
 the check is free and it is the difference between "nothing broke" and "nothing appeared
 to break".
 
-**Run this before trusting any future change to which stage carries what.** It is ten
-seconds, it needs no meter, and it is the only thing here that distinguishes a real
-mechanism from a plausible one.
+**INFERRED, AND STILL NOT PROBED: that the plane joins specifically between the CTM and
+`GAMMA_LUT`.** The probe above rules `DEGAMMA` out and says nothing about the other two.
+The join point comes from the *symptom* instead, by elimination: a pointer whiter than the
+desktop's white means one encode too many, a pointer oranger means one too few, and the
+encoded bake came out whiter. That is sound but it is not a measurement, and the first bake
+was every bit as confident.
+
+**The probe that would settle it exists and costs ten seconds.** `regamma-invert` inverts
+`NV_CRTC_REGAMMA_LUT`, which shares its hardware OLUT with `GAMMA_LUT`. Run it with
+`gamma-hold` stopped, or that client's writes clobber the shared LUT:
+
+```sh
+systemctl --user stop gamma-hold
+echo regamma-invert > ~/.config/niri/srgb-clamp-mode
+niri msg output DP-3 off && niri msg output DP-3 on
+# pointer inverts with the screen -> the OLUT does reach the cursor plane
+echo warm > ~/.config/niri/srgb-clamp-mode
+niri msg output DP-3 off && niri msg output DP-3 on
+systemctl --user start gamma-hold
+```
 
 **This was already in the record, filed under someone else's name.**
 `color-management/2026-08-20_compositor-color-landscape.md` and
-`color-management/2026-08-26_kde-color-evaluation.md` both state it —
+`color-management/2026-08-26_kde-color-evaluation.md` both state the exemption —
 *"the hardware cursor goes uncorrected on the KMS-offload path"* — as an NVIDIA caveat
 inside the KWin evaluation, alongside the instruction to set "prefer accuracy" before
 metering. It is a driver property, not a KWin one, so it was always true of our pipeline
@@ -102,7 +124,7 @@ The exemption did not change on 2026-08-27. Only the pointer's tone distribution
 | | what it does | cost |
 |---|---|---|
 | `disable-cursor-plane` | niri debug option: composites the pointer into the primary framebuffer, so it goes through the CTM with everything else | a full output repaint per pointer move; pointer motion pinned to the frame cadence, **16.7 ms on DP-3 at 60 Hz**; direct scanout blocked while the pointer is over a fullscreen surface |
-| **bake the transform in** (chosen) | pre-apply the pipeline's own function to the bitmaps, so the untransformed plane scans out an already-warm pointer | a rebuild whenever the matrix moves |
+| **bake the transform in** (chosen) | pre-apply the stages the plane misses, so what it scans out is already what the pipeline would have produced by that point | a rebuild whenever the matrix moves |
 
 The first was the initial recommendation here and it was wrong on its own terms: it was
 offered as "you won't notice it," which is a claim about **latency**, not about GPU load.
@@ -115,17 +137,44 @@ and `warm-layer.nix` already records that its constants cannot be re-derived on 
 hardware. A knob that cannot turn is cheap to hard-code and expensive to pay frame
 latency for.
 
+## The bake that was still white
+
+**The first bake undid one stage too many, and the symptom barely moved.** It applied
+
+    v' = panel_encode( clamp( M · panel_decode(v) ) )
+
+on the belief that the plane missed all three stages. It does not miss `GAMMA_LUT`, so the
+OLUT encoded the already-encoded bitmap a second time. White went out at roughly
+**(255, 220, 169)** against the desktop's **(255, 186, 106)** — still lighter than
+everything around it, and reported, accurately, as still bright white.
+
+**Two encodes is a subtler wrong answer than none**, which is why it survived a rebuild, a
+relogin and a review before a second user report caught it. The reading that would have
+caught it faster is a single question about direction:
+
+- pointer **whiter** than the desktop's white → a stage is being applied **twice**
+- pointer **oranger** → a stage is **missing**
+
+An unbaked pointer is white because the encode of full white is full white; a
+double-encoded pointer is *nearly* white for the same reason, only at the top of the range.
+The two look alike and mean opposite things.
+
 ## What is applied
 
 Per channel of each pixel, in straight (un-premultiplied) colour:
 
-    v' = panel_encode( clamp( M · panel_decode(v) ) )
+    v' = clamp( M · panel_decode(v) )          # GAMMA_LUT supplies the encode
 
-`panel_decode` / `panel_encode` are **ports** of the identically named functions in
+`panel_decode` is a **port** of the identically named function in
 `niri-srgb-clamp.patch`, carrying the same measured `RESPONSE_KNOTS` — the panel's own
 tone response, not the sRGB curve, for the reason that patch documents. `M` is the CTM.
-The clamp matches the hardware's clamp ahead of the GAMMA stage, without which the
-matrix's negative off-diagonal terms would wrap instead of clip.
+The clamp reproduces the value the desktop pixel has at the same point, and 8 bits could
+not hold the matrix's negative off-diagonal results anyway.
+
+**The bitmaps are stored linear**, which is the whole difference from the first attempt.
+`panel_encode` is no longer part of the transform; it stays in the generator because
+inverting `panel_decode` across all 256 inputs is a far stronger check on the ported curve
+than its eleven knots alone.
 
 **The port is verified at build time.** The generator fails the build unless the curve
 reproduces every measured knot and `panel_encode` inverts `panel_decode` across the whole
@@ -138,80 +187,132 @@ are copied through byte for byte, so the only way the output can differ from the
 in pixels. Verified across the theme: 63 entries, every file identical in size, every
 alias still an alias, no broken links.
 
-Spot-checked on the shipped `default` cursor at size 36: 673 transparent pixels
-unchanged, 120 opaque black unchanged, all 42 opaque white moved to
-`BGRA (106, 186, 255)` and none left at stock white.
+Verified on the shipped theme: 35 files, **zero pure opaque white pixels**, zero pixels
+whose premultiplied channels exceed their alpha, and every opaque white at
+`(255, 129, 37)` — exactly the clamped row sums `(1.013 → 1.0, 0.504176, 0.14354)`. Fed
+back through `panel_encode`, that lands on `(255, 186, 106)`, the desktop's white.
 
-## The two drifts this can suffer
+## The three ways this goes wrong
 
 **The matrix.** `matrix` in the module is a **copy** of the runtime
 `~/.config/niri/srgb-clamp-matrix`, which stays hand-tunable on purpose — the patch
 re-reads it on every apply, so a white can be tuned with no rebuild and no relogin. Nothing
 makes the two agree. Retune the live one without rebuilding and the desktop moves while the
-pointer stays, **with no error**: the same silent shape as the bug this work exists to
-close. The built theme ships the matrix it was baked with, so:
+pointer stays, **with no error**:
 
 ```sh
 diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
      <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
 ```
 
-**`gamma-hold` leaving unity — and the diff above CANNOT see this one.** The bake
-reproduces `DEGAMMA → CTM → re-encode`. But GAMMA_LUT does not carry the re-encode alone:
-under a mode that encodes there, `set_gamma` composes it with whatever ramp a
-`wlr-gamma-control` client last set — `lut[i] = ramp[OETF(i/(N-1))]`. That client is
-`gamma-hold`. At `1.0 1.0 1.0` the composition **is** the plain re-encode and the bake is
-exact, which is why this works today and is the settled design: the colour-management record
-puts warmth in the CTM specifically so it cannot stack on the ramp.
-
-But `warm-layer.nix`'s **default**, used whenever `~/.config/niri/warm-layer` is missing or
-reset, is `0.9854 / 0.6762 / 0.4046`. Let that come back and the desktop takes a second,
-large warm multiply the pointer never sees — reinstating this bug exactly, while the matrix
-diff still reports clean. So check the engine too:
+**The transform, which that diff CANNOT see.** Right matrix, wrong pipeline stages, diff
+clean — that is precisely how the encoded bake passed review. The built theme therefore
+also ships `warm-bake`, naming what was applied, so a theme on disk says what it is:
 
 ```sh
-head -n1 ~/.config/niri/warm-layer        # must be: 1.0 1.0 1.0
+cat ~/.icons/Adwaita-Warm/warm-bake       # output=linear, encode=gamma-lut, white=255,129,37
 ```
 
-Both are manual checks by design; automating them would mean a unit whose only job is to
-notice files nobody edits.
+**The clamp mode.** The bake now depends on `GAMMA_LUT` carrying the panel OETF. Modes
+`warm` and `clamp` both put it there. Mode `off` leaves that stage holding the bare client
+ramp and the pointer scans out unencoded — a dark orange arrow. No other mode has been
+checked against the pointer:
+
+```sh
+cat ~/.config/niri/srgb-clamp-mode        # must be: warm
+```
+
+**A client gamma ramp is no longer one of these, and the previous version of this document
+had that wrong.** `GAMMA_LUT` composes the encode with whatever ramp a `wlr-gamma-control`
+client last set, `lut[i] = ramp[OETF(i/(N-1))]`; that client is `gamma-hold`, whose default
+outside `~/.config/niri/warm-layer` is `0.9854 / 0.6762 / 0.4046`. Under the encoded bake
+the pointer skipped that ramp and the desktop did not, so a reset silently reinstated this
+bug. Under the linear bake both index the same LUT with a linear value, so a ramp lands on
+the pointer and the desktop alike. Keep `warm-layer` at unity for the reasons the
+colour-management record gives — the pointer is no longer one of them.
+
+**An output the patch never programmed now shows a wrong pointer**, where the encoded bake
+would have given it a right-looking one. Every current output is programmed; a new monitor
+or a virtual output that misses the clamp is the case to watch.
 
 ## What the bake is not exact about
 
-**Antialiased edges.** The cursor plane is alpha-blended with the framebuffer *after* the
-colour pipeline, in encoded space. A composited pointer would blend *before* it, in the
-framebuffer. The two agree exactly at alpha 0 and alpha 255 and differ slightly in between,
-so the outline's antialiased fringe is marginally off from what compositing would produce.
-A sub-pixel effect on a 1–2 px border; accepted, and no measurement in this subsystem can
-see it.
+**Precision, not blending — and that is a straight improvement.** The plane blends where it
+joins, before `GAMMA_LUT`, so both it and the background are linear at that point and the
+antialiased fringe composites in linear light, exactly as a pointer composited into the
+framebuffer would. The encoded bake blended in encoded space and got that wrong.
 
-**The clamp at the top of the range.** The red row sums to `1.013241`, so white's red
-channel exceeds unity and is clipped. The bake clips it, on the assumption the hardware
-clips it too rather than wrapping. That assumption is untested and it lands on the pointer's
-most visible pixels — if it is wrong, white is the colour that shows it.
+What it costs instead is quantisation: a linear value in 8 bits spends its codes on the
+highlights, and the OLUT stretches the darks back out. Measured over every pixel of the
+stock theme against what the desktop path emits for the same colour: **92.6% exact, 96.3%
+within two codes, worst case 13.8 codes** on a near-black pixel at 36% alpha. Flat black
+and flat white are both exact. Accepted — the tail is entirely dark, mostly transparent
+fringe. Do not soften those numbers to "a code or two"; the tail is real, it is just
+confined to where nothing reads it.
+
+## niri does not read the environment
+
+**`niri` themes and sizes its own pointer from the `cursor` block in `config.kdl`, and from
+nothing else.** `cursor.rs` only ever calls `env::set_var` on `XCURSOR_THEME` and
+`XCURSOR_SIZE`; it never calls `env::var`. It *writes* both for everything it spawns.
+
+That is the opposite of what `2026-08-27_pointer-cursor-declared.md` originally claimed, and
+the consequence went unnoticed for a day: `home.pointerCursor` was sizing and theming every
+**client** while niri drew its own pointer from its compiled-in defaults, `"default"` and
+`24`. The size matched by coincidence, so the knob looked like it worked. The theme resolved
+only because `~/.icons/default/index.theme` carries `Inherits=Adwaita-Warm` — and a loader
+that skips `Inherits` answers with its own built-in pointer, which is pure white.
+
+`config.kdl` now names the theme outright and carries the size, and the module asserts the
+two declarations agree at evaluation time rather than trusting prose:
+
+```
+cursor {
+    xcursor-theme "Adwaita-Warm"
+    xcursor-size 20
+}
+```
+
+**Size selects a bitmap, it does not scale one.** niri asks the theme for
+size × integer output scale, takes the nearest image it ships, and draws it at
+image size ÷ scale. Adwaita ships 24, 30, 36, 48, 72, 96, so at DP-3's integer scale of 2
+the apparent size can only be 12, 15, 18, 24, 36 or 48 logical px. Anything from 17 to 21
+lands on the same 36 px image. There is no fine adjustment without generating an
+intermediate bitmap.
 
 ## Applying a change
 
-Same rule as the theme swap next door: **a running compositor loads its cursor theme once,
-at startup**, so a rebuild alone leaves the old pointer on screen. A full logout and login
-is what applies it.
+**A running compositor loads its cursor theme once, at startup**, so a rebuild alone leaves
+the old pointer on screen and a full logout and login is the documented way to apply one.
+
+**There is a faster way and it is worth knowing.** niri reloads the cursor and clears its
+texture cache whenever the parsed `cursor` block changes (`niri.rs`, guarded on
+`config.cursor != old_config.cursor`). `config.kdl` is an out-of-store symlink into the
+working tree, so changing `xcursor-size` to a neighbouring value and back forces two
+reloads, and the second re-reads the bitmaps from the new store path. Pick a neighbour that
+selects the same image — 19 and 20 both land on 36 px — and nothing visibly resizes. A
+comment change will not do it: comments are not in the parsed config.
 
 ## The general rule
 
-**The textbook pipeline is not the pipeline.** Generic DRM puts CRTC colour ops after plane
-blending, which says the pointer should have been warm all along. It was not, and three
-independent strands of evidence pointed the right way before anything was tested — but the
-strands were all circumstantial, and a mechanism this cheap to probe should never have been
-shipped on inference. **`degamma-invert` and its sibling probe modes exist for exactly this
-and cost ten seconds.** The results doc already says the per-stage probes are the decisive
-scanout-liveness test and to reach for them first; this is the second time that advice was
-available and taken late.
+**The textbook pipeline is not the pipeline, and knowing that is not the same as knowing
+where it diverges.** Generic DRM puts CRTC colour ops after plane blending, which says the
+pointer should have been warm all along. It was not. But the correction shipped on
+2026-08-28 assumed the divergence was total, and it is partial — the plane misses the front
+of the pipeline and rides the back of it. The first probe was run, produced a true result,
+and that result was over-read: `DEGAMMA does not reach the plane` was taken to mean
+`no CRTC stage reaches the plane`. **A probe proves the stage it inverts and nothing else.**
 
 **A caveat recorded against one candidate applies to whatever else shares its cause.**
 The NVIDIA cursor-plane exemption was captured twice, correctly, as a thing to control for
 when metering KWin. Nobody asked whether the machine we actually run had the same
 hardware and therefore the same hole — and it did, the whole time. When a note names a
 *driver* or a *protocol* rather than a *product*, it is describing our stack too.
+
+**A silent-failure story deserves a guard, not a longer paragraph.** Both times this broke,
+the previous version of this document had already written down the thing that went wrong as
+a check to perform by hand. Checks nobody runs are prose. The theme now ships `warm-bake`
+and the module asserts against `config.kdl`, because those fail on their own.
 
 Same shape as the `accepted but ignored` entries elsewhere in `subsystems/`: no error, no
 diff, just a different result on the glass.

@@ -286,14 +286,17 @@
         # and a guest panel should show the calibrated base until dialed by hand.
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
 
-        # The pointer, warmed to match the calibration above. NVIDIA scans the hardware
-        # cursor plane out without the CRTC colour pipeline, so the pointer is the one
-        # thing on the glass the CTM never reaches: Adwaita's white outline stayed a cold
-        # white against a warm desktop. The bitmaps carry the transform pre-applied
+        # The pointer, warmed to match the calibration above. The NVIDIA hardware cursor
+        # plane joins the CRTC colour pipeline part way down: it misses DEGAMMA and the CTM,
+        # which is where the whole warm white lives, so Adwaita's white outline stayed a cold
+        # white against a warm desktop. The bitmaps carry those two stages pre-applied
         # instead, which costs nothing at runtime -- the alternative, niri's
         # disable-cursor-plane, buys the same pixels with a repaint per pointer move and
         # 16.7 ms of added pointer latency on DP-3. Safe to hard-code because the meter has
-        # been returned and the matrix cannot be re-derived; see the drift note in
+        # been returned and the matrix cannot be re-derived.
+        #
+        # PAIRED WITH the cursor block in desktop/niri/config.kdl, which is what niri reads
+        # for its own pointer; the module asserts the two agree. See the drift notes in
         # desktop/niri/warm-pointer/ and subsystems/cursors/2026-08-28_pointer-warmth-baked.md.
         my.desktop.niri.warmPointer.enable = true;
 
