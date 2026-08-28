@@ -4,6 +4,50 @@
 > every monitor, pixel-verified. Steps 1-3 landed (the corner clip included, radius 12,
 > with a Picture-in-Picture exemption); the step-4 offender sweep found one offender,
 > Brave's client-side shadow, which the clip resolves. Results at the bottom.
+> The PiP exemption was later removed; its own section below has the reasoning.
+
+## The ring, definitively (read this before touching it)
+
+This section is the reference; everything after it is the story of how it was reached.
+Past sessions lost real time to the traps below, so check here before re-deriving any of
+it.
+
+**What draws the outline.** niri's `focus-ring`, declared in the `layout` block of
+`modules/features/desktop/niri/config.kdl`: width 3, `active-color` and `inactive-color`
+both `#468C8F`, no gradient keys. `inactive-color` is not dead config: it rings the
+last-active window of every non-focused monitor, and it is the same value as
+`active-color` on purpose — a second color there is exactly the two-color desktop this
+record exists to end. niri's separate `border` feature stays off everywhere; it would
+draw a second, differently-colored outline.
+
+**The clip is part of the ring.** The global window-rule at the bottom of `config.kdl`
+(`geometry-corner-radius 12` + `clip-to-geometry true`) is what keeps the ring pure:
+CSD apps (Brave) paint a translucent drop shadow outside their geometry, exactly where
+niri paints the ring, and unclipped that shadow dims the ring's inner half into a
+per-edge gradient. Do not exempt windows from it casually:
+
+- Fullscreen needs no exemption — niri itself disables the clip and zeroes the radius
+  once the fullscreen transition completes (`src/layout/tile.rs`).
+- Popups and menus are untouched — a window-rule's `popups {}` has its own radius, unset
+  here.
+- The clip is render-only: `is_in_input_region` never consults it, so it cannot break
+  resize margins or drag handles. The PiP window was exempted on that fear and the
+  exemption itself caused the detached-ring wonk; see its section below.
+
+**Editing it takes a rebuild.** The live `~/.config/niri/config.kdl` is a store symlink,
+not out-of-store: edits to the repo file do nothing until `nixos-rebuild switch`, and
+niri hot-reloads only when the symlink's target changes. To trial a change live, copy the
+store file over the symlink, iterate, then restore the symlink and rebuild (the results
+section describes this being done).
+
+**Verify by pixel, never by eye.** Screenshots judged by eye are how "different colors
+and gradients" persisted as a mystery. The method that settles it: `grim -t ppm` per
+output, window rects from `niri msg --json windows` (`tile_pos_in_workspace_view` +
+`tile_size`, real coordinates courtesy of `niri-ipc-geometry/`), sample the 3-logical-px
+band outside each edge and compare against `#468C8F` exactly. Two facts make probes
+readable: captures are pre-scanout, so the warm layer's gamma does not appear in them;
+and a channel-uniform multiple of the target color means a black alpha blend on top of a
+correct ring (a shadow), not a wrong ring color.
 
 ## What draws the outline, and what is configured today
 
