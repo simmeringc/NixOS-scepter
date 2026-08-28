@@ -222,8 +222,13 @@ and `~/.local/state/noctalia/` was never created. But `NOCTALIA_CONFIG_HOME` and
 sandbox, and nothing here should be read as claiming they are. v5 ran as uid 1000 under
 `systemd --user`, unconfined, with the same reach into this home directory as any program the
 user starts: never as root, with no setuid bit, no file capabilities, and no system-level
-install. The one real confinement was incidental — as a Wayland client of a *nested* compositor
-it could not see or inject into the live session's surfaces or input.
+install. The nesting is weaker protection than it first looks: v5 was a client of the *nested*
+compositor, so what it saw and drove was that compositor's surfaces and input rather than the
+live session's — but nothing prevented it from connecting to the outer one. `wayland-1`'s
+socket sits in the same runtime directory, `srwxr-xr-x` and owned by the same uid, reachable by
+any process this user starts. **"Did not", not "could not", is the honest form of every
+sentence in this paragraph.** There was no boundary here, only a program that stayed where it
+was pointed.
 
 Nothing indicates it did anything but behave. Every file written during the run window traces to
 the live v4 shell, to Brave, or to the GL cache, and `~/.cache/noctalia/` — a path the two
