@@ -183,10 +183,31 @@ current and future CSD app at once and needed no per-app divergence.
 
 **Still untested, on record:**
 
-- The Picture-in-Picture drag-resize under its `clip-to-geometry false` exemption: the
-  window was not open. Verify with a real drag the next time it is.
 - Obsidian's clipped corners (off-view during every capture). Same compositor path as
   the verified windows, so only cosmetics are unconfirmed.
+- Picture-in-Picture drag-resize under the clip (below). The source says it cannot
+  break; a real drag has not said so yet.
+
+## Picture-in-Picture exemption removed (2026-08-28)
+
+The clip exemption this record originally shipped for the PiP window turned out to cause
+the one visible misalignment left: with the buffer unclipped, Chrome's video spilled past
+the ring on one side while its geometry-lagged margin left a wallpaper gap inside the
+ring on the other, so the ring and the video read as two detached rectangles (user
+screenshot; the window itself had closed before it could be probed live).
+
+The exemption existed to protect the drag-resize landmine on the PiP rule. Reading the
+niri source settled that it was protecting against the wrong mechanism:
+`is_in_input_region` (`src/window/mapped.rs`) tests the pointer against the client's
+input region only, and `clip_to_geometry` appears exclusively in render paths. The clip
+is render-only, so Chrome's invisible resize margin keeps taking the pointer regardless.
+The 2026-08-23 breakage came from `border` *paint*, which nothing here adds.
+
+So the global clip now applies to the PiP window like every other: the buffer is cut to
+the geometry the ring wraps, the two always read as one unit, and any Chrome-internal
+geometry lag shows as a content shift inside the window instead of a detached ring. The
+PiP rule's landmine comment carries the reasoning. One real drag-resize on the next open
+PiP window is still owed to close the item above.
 
 **On glass vs in captures:** grim samples the compositor buffer, before the warm layer's
 scanout gamma (`desktop/niri/warm-layer/`). The eye therefore sees the ring warmed like

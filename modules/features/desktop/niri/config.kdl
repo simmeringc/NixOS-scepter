@@ -929,8 +929,11 @@ window-rule {
 // niri paints its border in that same ring and the pointer lands on compositor paint instead
 // of on Chrome's handle. The edge being hard to see is the price of the edge being grabbable.
 // Verify with a real drag before adding anything decorative here again.
-// A second rule at the bottom of this file exempts this window from the global geometry
-// clip for the same reason; the two travel together.
+// The global geometry clip at the bottom of this file DOES apply here, deliberately: it is
+// render-only (niri's is_in_input_region never consults clip_to_geometry), so the invisible
+// resize margin still takes the pointer, while the clip stops Chrome's buffer from spilling
+// past the focus ring when its geometry lags a resize. That is a different mechanism from
+// the border paint above, not a repeat of it.
 window-rule {
     match title="^Picture in picture$"
     open-floating true
@@ -1058,11 +1061,3 @@ window-rule {
     clip-to-geometry true
 }
 
-// The Picture-in-Picture window opts back out: its resize handle lives in Chrome's
-// invisible frame margin (see the NEVER-GIVE-THIS-WINDOW-A-BORDER rule above), and
-// clipping that margin risks the same broken click-and-drag the border caused. Verify
-// with a real drag before ever removing this exemption.
-window-rule {
-    match title="^Picture in picture$"
-    clip-to-geometry false
-}
