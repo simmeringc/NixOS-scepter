@@ -198,12 +198,19 @@
         # this patches kio and rebuilds every KDE package on the host from source. See
         # storage/file-manager/dolphin/.
         #
-        # OFF because that rebuild is the whole cost and it has not been paid: the daemon
-        # builds sixteen packages at once here and earlyoom kills it every time. Turning this
-        # on arms that build for the next switch, so it stays off until the job cap is in
-        # place. The ~/inbox bookmark works either way, as a plain Places entry.
+        # ON since 2026-08-28. It was off while the rebuild kept dying: the daemon built
+        # sixteen packages at once and earlyoom killed it four times. base/nix.nix caps that
+        # at four jobs of four cores now, which is what made the build finishable.
+        #
+        # The standing cost, which is the reason to reconsider rather than the reason it was
+        # off: kio sits under every KDE package here, so this drops all of them out of the
+        # binary cache - 72 derivations including krita - and any nixpkgs bump that moves
+        # kio pays it again. The patch is written against kio 6.28.0's kfileplacesitem.cpp,
+        # so a refactor upstream fails the whole system rebuild until the patch is fixed. If
+        # that ever blocks an update, set this false and rebuild: kio returns from the cache
+        # and the sidebar falls back to one Places section with ~/inbox as a plain entry.
         # See subsystems/file-management/2026-08-21_places-sidebar-sections.md.
-        my.storage.dolphin.placesSections.enable = false;
+        my.storage.dolphin.placesSections.enable = true;
 
         # NixOS Manager (subsystems/nixos-operations/plans/2026-08-17_nixos-manager-plan.md):
         # the other app. Generations, store, flake pins and package lookup, in a window
