@@ -12,12 +12,24 @@ which costs a repaint per pointer move and pins pointer motion to the frame
 cadence -- 16.7 ms on DP-3.
 
 WHICH STAGES IT MISSES IS THE WHOLE DESIGN, AND THE FIRST ANSWER WAS WRONG. The
-bake shipped on 2026-08-28 assumed the plane missed all three and therefore
-applied `panel_encode` itself. It does not miss GAMMA_LUT: the pointer went out
-already encoded, the OLUT encoded it a SECOND time, and white landed at roughly
-(255, 220, 169) instead of the desktop's (255, 186, 106) -- lighter than
-everything around it, reported as still bright white. So the bake stops one
-stage short and hands the plane a LINEAR value for the OLUT to encode.
+first bake, shipped and superseded on the same day, assumed the plane missed all
+three and therefore applied `panel_encode` itself. It does not miss GAMMA_LUT:
+the pointer went out already encoded, the OLUT encoded it a SECOND time, and
+white landed at roughly (255, 220, 169) instead of the desktop's
+(255, 186, 106) -- lighter than everything around it, reported as still bright
+white. So the bake stops one stage short and hands the plane a LINEAR value for
+the OLUT to encode.
+
+THE JOIN POINT IS INFERRED, NOT PROBED, AND YOU SHOULD KNOW THAT BEFORE TRUSTING
+IT. What is proven on the glass is narrower: an inverted CRTC DEGAMMA_LUT leaves
+the pointer untouched, so DEGAMMA does not reach the plane. That the plane joins
+specifically between the CTM and GAMMA_LUT is elimination from the symptom --
+too white means one encode too many, too orange would have meant one too few.
+The decisive test has still not been run, and it is ten seconds: `regamma-invert`
+inverts NV_CRTC_REGAMMA_LUT, which shares its hardware OLUT with GAMMA_LUT, so
+if the pointer inverts with the screen the OLUT does reach the plane. Run it with
+gamma-hold stopped, or its writes clobber the shared LUT. The subsystem record
+gives the commands.
 
 For each channel of each pixel, in straight (un-premultiplied) colour:
 
@@ -31,10 +43,13 @@ decode across the whole 8-bit domain is what pins the curve. Both are checked
 against the patch's own RESPONSE_KNOTS at build time (see check_port below), so
 a drift in the knots fails the build instead of shipping a mismatched pointer.
 
-STORING LINEAR IN 8 BITS IS THE COST, and it is small here. The OLUT expands the
-darks again, so quantisation shows up as at most a code or two in the near-black
-end of the antialiased fringe, against a bitmap that is overwhelmingly flat black
-and flat white. Black is a fixed point either way.
+STORING LINEAR IN 8 BITS IS THE COST. A linear value spends its codes on the
+highlights and the OLUT stretches the darks back out, so the error is entirely in
+the dark end. Measured over every pixel of the stock theme, against what the
+desktop path emits for the same colour: 92.6% exact, 96.3% within two codes,
+worst case 13.8 codes on a near-black pixel at 36% alpha. Flat black and flat
+white are both exact. Do not soften those numbers to "a code or two" -- the tail
+is real, it is just confined to dark and mostly transparent fringe.
 
 M is read from a file in the same nine-float format as the runtime
 ~/.config/niri/srgb-clamp-matrix, and a copy is written into the built theme as
@@ -176,8 +191,16 @@ def make_pixel_transform(m):
     """BGRA premultiplied -> BGRA premultiplied, memoised on the input pixel.
 
     Cursor bitmaps are overwhelmingly black, white and the greys between, so the
-    cache collapses ~1.7M pixel transforms into a few thousand curve
-    evaluations. Without it the bisection in panel_encode dominates the build.
+    cache collapses ~1.9M pixel transforms into a few thousand curve evaluations.
+    panel_decode is a binary search plus a log and two exps, three times per
+    distinct pixel, which is what the cache is now paying for -- it used to be
+    paying for the bisection in panel_encode, which the transform no longer calls.
+
+    THE PREMULTIPLIED VALUE IS LINEAR HERE, and that is correct rather than an
+    oversight. The plane blends where it joins, before GAMMA_LUT, so both it and
+    the background it blends with are linear at that point; storing
+    linear x alpha is what makes the fringe composite in linear light, the same
+    way a pointer composited into the framebuffer would.
     """
     cache = {}
 
@@ -200,11 +223,13 @@ def make_pixel_transform(m):
         warm = []
         for row in m:
             v = row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2]
-            # Clamp and stop. The hardware clamps the CTM result before the
-            # GAMMA stage -- match it, or the negative off-diagonal terms wrap
-            # instead of clipping. No panel_encode here: GAMMA_LUT is the one
-            # stage the cursor plane DOES see, so it supplies the encode. Adding
-            # it back applies it twice and washes the pointer out to white.
+            # Clamp and stop. Two reasons to clamp and they agree: the hardware
+            # clamps the desktop's CTM result before the GAMMA stage, so this is
+            # the value the pointer has to match, and 8 bits cannot hold what the
+            # negative off-diagonal terms produce below zero anyway. No
+            # panel_encode here: GAMMA_LUT is the one stage the cursor plane DOES
+            # see, so it supplies the encode. Put it back and it lands twice,
+            # which washes the pointer out to white -- the bug this replaced.
             warm.append(min(1.0, max(0.0, v)))
         # Re-premultiply. round(), not truncation, which would drift every
         # value down by up to a code and lighten nothing but darken everything.
@@ -283,6 +308,20 @@ def main():
     # against the live ~/.config/niri/srgb-clamp-matrix without a rebuild.
     with open(os.path.join(out_dir, "warm-matrix"), "w") as f:
         f.write(matrix_text)
+
+    # WHICH TRANSFORM produced these bitmaps, which the matrix alone does not
+    # say. The bug that cost this module a second rebuild was the right matrix
+    # applied through the wrong pipeline stages, and a matrix diff reports clean
+    # through exactly that. Anything reading a built theme can now tell what it
+    # is looking at without decoding a pixel.
+    with open(os.path.join(out_dir, "warm-bake"), "w") as f:
+        f.write(
+            "stages=decode,matrix\n"
+            "output=linear\n"
+            "encode=gamma-lut\n"
+            "formula=clamp(M . panel_decode(v))\n"
+            f"white={','.join(str(c) for c in reversed(transform((255, 255, 255, 255))[:3]))}\n"
+        )
 
     print(f"{files} cursor files ({images} images), {symlinks} aliases, "
           f"{len(cache)} distinct pixels")

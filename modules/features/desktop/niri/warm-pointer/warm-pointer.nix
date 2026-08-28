@@ -33,6 +33,19 @@
 # rebuild, a relogin and a review. Cursors are the tell: if the pointer is WHITER than the
 # desktop's white, a stage is being applied twice; if it is ORANGER, one is missing.
 #
+# THE JOIN POINT IS INFERRED AND HAS NOT BEEN PROBED. What is proven on the glass is only
+# that an inverted CRTC DEGAMMA_LUT leaves the pointer alone. "Between the CTM and
+# GAMMA_LUT" is elimination from the symptom, and the first bake was equally confident and
+# wrong, so hold it loosely. `regamma-invert` settles it in ten seconds -- NV_CRTC_REGAMMA
+# shares its hardware OLUT with GAMMA_LUT, so if the pointer inverts with the screen the
+# OLUT does reach the plane. Commands in subsystems/cursors/.
+#
+# AN OUTPUT WITHOUT THE CLAMP NOW GETS A WRONG POINTER, where the encoded bake gave it a
+# right-looking one. The bake leans on GAMMA_LUT carrying the panel OETF, so a CRTC the
+# patch never programmed shows a dark orange arrow instead of a neutral one. Every current
+# output is programmed (the patch runs per-CRTC on surface build); a new monitor or a
+# virtual output that misses it is the case to watch.
+#
 # This was NOT a surprise to the record: subsystems/color-management notes it twice, on
 # 2026-08-20 and 2026-08-26, both times as an NVIDIA caveat inside the KWin evaluation
 # ("the hardware cursor goes uncorrected on the KMS-offload path"). It was written down as
@@ -71,6 +84,12 @@
 #      diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
 #           <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
 #
+#    THE MATRIX IS NOT THE WHOLE OF WHAT WAS BAKED, which is how the encoded bake survived a
+#    review: right matrix, wrong pipeline stages, diff clean. The theme therefore also ships
+#    `warm-bake` naming the transform, so a built theme says what it is:
+#
+#      cat ~/.icons/Adwaita-Warm/warm-bake     # output=linear, encode=gamma-lut
+#
 # 2. THE CLAMP MODE STOPS PUTTING THE ENCODE IN GAMMA_LUT. The bake now reproduces only
 #    DEGAMMA -> CTM and hands GAMMA_LUT a linear value, so the pointer is correct exactly
 #    while that stage carries the panel's OETF. Mode `warm` and mode `clamp` both do; `off`
@@ -90,13 +109,15 @@
 #    and the desktop alike. Keep `warm-layer` at unity for the reasons the colour-management
 #    record gives -- the pointer is no longer one of them.
 #
-# 3. THE THEME NAME IN config.kdl DANGLES. niri does not read XCURSOR_THEME; it reads its
+# 3. THE THEME NAME IN config.kdl DANGLES -- and this one IS guarded, unlike the two above.
+#    niri does not read XCURSOR_THEME; cursor.rs only ever env::set_var's it. niri reads its
 #    own `cursor` block, which names Adwaita-Warm outright so no loader has to follow the
-#    Inherits line in ~/.icons/default/index.theme. Setting enable = false here renames the
-#    theme and leaves that block pointing at nothing, and niri answers a missing theme with
-#    its compiled-in pointer -- a PURE WHITE arrow, this bug at full strength. Flip the two
-#    together. The same block carries the size for niri's own pointer; `size` below only
-#    reaches clients.
+#    Inherits line in ~/.icons/default/index.theme, and which carries the size for niri's
+#    own pointer (`size` below reaches only clients). Setting enable = false renames the
+#    theme and leaves that block pointing at nothing; niri answers a missing theme with its
+#    compiled-in arrow, PURE WHITE, this bug at full strength. The assertions at the foot of
+#    this module read config.kdl and fail the build rather than let that ship, so the two
+#    declarations cannot diverge in silence. They can still both be wrong together.
 #
 # THE ANTIALIASED FRINGE IS NOW BLENDED CORRECTLY AND QUANTISED COARSELY, which is the
 # better half of a trade the encoded bake had backwards. The plane blends where it joins,
@@ -169,6 +190,17 @@
       warm = cfg.enable or false;
 
       themeName = "Adwaita-Warm";
+      pointerTheme = if warm then themeName else "Adwaita";
+      pointerSize = cfg.size or 20;
+
+      # niri's own pointer is themed and sized by the `cursor` block in config.kdl, NOT by
+      # anything below: cursor.rs only ever calls env::set_var on XCURSOR_THEME and
+      # XCURSOR_SIZE, never env::var. So the two declarations have to be kept equal by hand,
+      # and this turns a divergence into an evaluation failure instead of a white pointer.
+      # Reading the file is exact rather than clever on purpose -- a parser for one line of
+      # KDL would be more code and more ways to pass while wrong.
+      niriConfig = builtins.readFile ../config.kdl;
+      niriDeclares = decl: lib.hasInfix decl niriConfig;
 
       # A cursor theme is `cursors/` plus an index.theme; the icons in adwaita-icon-theme
       # are not part of what XCursor resolves, so none of them are copied. GTK reads this
@@ -189,11 +221,13 @@
     in
     {
       config = lib.mkIf onNiri {
-        # home.pointerCursor covers every consumer at once: XCURSOR_THEME/XCURSOR_SIZE for
-        # the compositor and Wayland clients, ~/.icons/default/index.theme for anything
-        # resolving through XCURSOR_PATH, and the GTK cursor keys. Deliberately NOT set in
-        # niri's config.kdl: the environment reaches X11 clients through xwayland-satellite
-        # too, and config.kdl would not.
+        # The pointer has four consumers and this covers three of them: XCURSOR_THEME and
+        # XCURSOR_SIZE for Wayland clients that draw their own cursor,
+        # ~/.icons/default/index.theme for anything resolving through XCURSOR_PATH, and the
+        # GTK keys. The fourth is niri itself, which reads NONE of these and takes the
+        # `cursor` block in config.kdl instead -- the assertions below hold the two equal.
+        # This declaration still cannot move into config.kdl: the environment is what
+        # reaches X11 clients through xwayland-satellite, and config.kdl would not.
         #
         # Adwaita either way, because it is the neutral default most of the desktop already
         # assumes and it depends on nothing that can be uninstalled out from under it --
@@ -203,12 +237,39 @@
           # Explicit since Home Manager 26.05: relying on the block's presence to switch
           # cursor generation on is deprecated and warns on every evaluation.
           enable = true;
-          name = if warm then themeName else "Adwaita";
+          name = pointerTheme;
           package = if warm then warmCursors else pkgs.adwaita-icon-theme;
-          size = cfg.size or 24;
+          size = pointerSize;
           gtk.enable = true;
           x11.enable = true;
         };
+
+        assertions = [
+          {
+            assertion = niriDeclares ''xcursor-theme "${pointerTheme}"'';
+            message = ''
+              niri's cursor block does not name "${pointerTheme}".
+
+              desktop/niri/config.kdl carries the theme niri draws its OWN pointer with, and
+              it has to be the theme this module installs. niri answers a theme it cannot
+              find with its compiled-in arrow, which is pure white -- exactly the fault
+              my.desktop.niri.warmPointer exists to close, and it fails silently.
+
+              Set `xcursor-theme "${pointerTheme}"` in that file's cursor block, or flip
+              my.desktop.niri.warmPointer.enable back.
+            '';
+          }
+          {
+            assertion = niriDeclares "xcursor-size ${toString pointerSize}";
+            message = ''
+              niri's cursor block does not carry size ${toString pointerSize}.
+
+              desktop/niri/config.kdl sizes the pointer niri draws and
+              my.desktop.niri.warmPointer.size sizes the one clients draw. Left unequal the
+              pointer changes size as it crosses between them, with no error anywhere.
+            '';
+          }
+        ];
       };
     };
 }
