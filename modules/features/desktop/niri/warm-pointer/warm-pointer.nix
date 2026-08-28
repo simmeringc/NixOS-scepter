@@ -45,18 +45,38 @@
 # re-measured on this hardware, so the matrix is effectively frozen. A knob that never turns
 # is a cheap thing to hard-code, and an expensive thing to pay frame latency for.
 #
-# THE DRIFT THIS CAN SUFFER. `matrix` below is a COPY of the runtime
-# ~/.config/niri/srgb-clamp-matrix, which stays hand-tunable on purpose (the patch reads it
-# on every apply, so a white can be tuned without a rebuild or a relogin). Nothing makes the
-# two agree. If the live matrix is retuned and this is not, the desktop moves and the
-# pointer does not, and NOTHING ERRORS -- the same silent shape as the bug this module
-# exists to fix. The built theme therefore ships the matrix it was baked with, so the two
-# can be compared without a rebuild:
+# TWO WAYS THIS GOES SILENTLY WRONG, AND BOTH ARE CHECKS, NOT GUARDS.
 #
-#   diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
-#        <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
+# 1. THE MATRIX DRIFTS. `matrix` below is a COPY of the runtime
+#    ~/.config/niri/srgb-clamp-matrix, which stays hand-tunable on purpose (the patch reads
+#    it on every apply, so a white can be tuned without a rebuild or a relogin). Nothing
+#    makes the two agree. Retune the live one without rebuilding and the desktop moves while
+#    the pointer stays. The built theme ships the matrix it was baked with, so:
 #
-# Output means the pointer is baked for a white the screen no longer shows.
+#      diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
+#           <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
+#
+# 2. GAMMA-HOLD STOPS HOLDING UNITY. This is the subtler one and it is NOT covered by the
+#    diff above. The bake reproduces DEGAMMA -> CTM -> re-encode. But GAMMA_LUT does not
+#    carry the re-encode alone: under a mode that encodes there, the patch composes it with
+#    whatever ramp a wlr-gamma-control client last set, `lut[i] = ramp[OETF(i/(N-1))]`. That
+#    client is gamma-hold. At 1.0/1.0/1.0 the composition IS the plain re-encode and the
+#    bake is exact -- which is the settled design (warmth lives in the CTM precisely so it
+#    cannot stack; see the colour-management record). But warm-layer.nix's DEFAULT, used
+#    whenever ~/.config/niri/warm-layer is missing or reset, is 0.9854/0.6762/0.4046. Let
+#    that come back and the desktop takes a second, large warm multiply that the pointer
+#    never sees -- reinstating the exact bug this module closes, while the matrix diff above
+#    still reports clean. So check both:
+#
+#      head -n1 ~/.config/niri/warm-layer        # must be: 1.0 1.0 1.0
+#
+# Output from either means the pointer is baked for a white the screen no longer shows.
+#
+# NOT EXACT ON ANTIALIASED EDGES, and this is accepted. The cursor plane is alpha-blended
+# with the framebuffer AFTER the colour pipeline, in encoded space; a composited pointer
+# would blend BEFORE it, in the framebuffer. The two agree exactly at alpha 0 and alpha 255
+# and differ slightly in between, so the outline's antialiased fringe is marginally off. It
+# is a sub-pixel effect on a 1-2 px border and no measurement here can see it.
 {
   flake.modules.nixos.warm-pointer =
     { lib, ... }:
@@ -121,9 +141,6 @@
         pkgs.runCommand "adwaita-warm-cursors"
           {
             nativeBuildInputs = [ pkgs.python3 ];
-            # Surfaced in the build log rather than hidden: a pointer baked for the wrong
-            # white is invisible on inspection, so the value gets stated where it is applied.
-            passthru.matrix = cfg.matrix or "";
           }
           ''
             mkdir -p "$out/share/icons/${themeName}"

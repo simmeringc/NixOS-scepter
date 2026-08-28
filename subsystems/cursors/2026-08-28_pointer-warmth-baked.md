@@ -29,6 +29,31 @@ Confirmed live rather than assumed: the boot journal shows niri applying
 from the `srgb-clamp-matrix` override, while `gamma-hold` runs at `1.0 1.0 1.0` — the
 whole warm white is that CTM and nothing else, and the CTM is not gated to a connector.
 
+**The plane is real and it is the one plane with no colour properties.** Enumerated on
+`card1` with `DRM_CLIENT_CAP_UNIVERSAL_PLANES`: 12 planes, three per CRTC. On the CRTC the
+pointer is currently on, plane 90 is `type=PRIMARY` (fb bound) and **plane 95 is
+`type=CURSOR`, with a framebuffer bound** — so niri is genuinely scanning the pointer out on
+hardware, not compositing it. Their property sets are the tell:
+
+| plane | type | colour properties |
+|---|---|---|
+| 90 | PRIMARY | `NV_PLANE_DEGAMMA_LUT`, `NV_PLANE_BLEND_CTM`, `NV_PLANE_LMS_CTM`, `NV_PLANE_TMO_LUT`, `NV_INPUT_COLORSPACE`, … |
+| 102 | OVERLAY | the same full set |
+| **95** | **CURSOR** | **none of them** — only `COLOR_ENCODING`, `COLOR_RANGE`, `IN_FORMATS`, `alpha`, `pixel blend mode`, `type` |
+
+Every other plane carries NVIDIA's whole per-plane colour stack. The cursor plane carries
+none of it.
+
+**What is still inference.** That table is about *per-plane* properties; the CTM in question
+is a *CRTC* property, and in the generic DRM model CRTC colour ops are post-blend and would
+therefore reach a cursor plane. The claim that they do not here rests on three strands, not
+on a probe: the two colour-management notes below, the user's report (white against warm is
+a gross difference the eye reads reliably), and the cursor plane being the sole plane NVIDIA
+gives no colour handling. **The decisive test was never run** — set
+`~/.config/niri/srgb-clamp-mode` to `degamma-invert` and force a modeset: the screen goes
+negative, and if the pointer's black arrow inverts with it, the pipeline does reach the
+plane and this whole change is backwards. Worth the ten seconds before trusting the bake.
+
 **This was already in the record, filed under someone else's name.**
 `color-management/2026-08-20_compositor-color-landscape.md` and
 `color-management/2026-08-26_kde-color-evaluation.md` both state it —
@@ -95,24 +120,53 @@ Spot-checked on the shipped `default` cursor at size 36: 673 transparent pixels
 unchanged, 120 opaque black unchanged, all 42 opaque white moved to
 `BGRA (106, 186, 255)` and none left at stock white.
 
-## The drift this can suffer
+## The two drifts this can suffer
 
-`matrix` in the module is a **copy** of the runtime `~/.config/niri/srgb-clamp-matrix`,
-which stays hand-tunable on purpose — the patch re-reads it on every apply, so a white
-can be tuned with no rebuild and no relogin. Nothing makes the two agree. Retune the live
-one without rebuilding and the desktop moves while the pointer stays, **with no error**:
-the same silent shape as the bug this work exists to close.
-
-The built theme therefore ships the matrix it was baked with. To check:
+**The matrix.** `matrix` in the module is a **copy** of the runtime
+`~/.config/niri/srgb-clamp-matrix`, which stays hand-tunable on purpose — the patch
+re-reads it on every apply, so a white can be tuned with no rebuild and no relogin. Nothing
+makes the two agree. Retune the live one without rebuilding and the desktop moves while the
+pointer stays, **with no error**: the same silent shape as the bug this work exists to
+close. The built theme ships the matrix it was baked with, so:
 
 ```sh
 diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
      <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
 ```
 
-Output means the pointer is baked for a white the screen no longer shows. This is a
-manual check by design; automating it would mean a unit whose only job is to notice a
-file nobody edits.
+**`gamma-hold` leaving unity — and the diff above CANNOT see this one.** The bake
+reproduces `DEGAMMA → CTM → re-encode`. But GAMMA_LUT does not carry the re-encode alone:
+under a mode that encodes there, `set_gamma` composes it with whatever ramp a
+`wlr-gamma-control` client last set — `lut[i] = ramp[OETF(i/(N-1))]`. That client is
+`gamma-hold`. At `1.0 1.0 1.0` the composition **is** the plain re-encode and the bake is
+exact, which is why this works today and is the settled design: the colour-management record
+puts warmth in the CTM specifically so it cannot stack on the ramp.
+
+But `warm-layer.nix`'s **default**, used whenever `~/.config/niri/warm-layer` is missing or
+reset, is `0.9854 / 0.6762 / 0.4046`. Let that come back and the desktop takes a second,
+large warm multiply the pointer never sees — reinstating this bug exactly, while the matrix
+diff still reports clean. So check the engine too:
+
+```sh
+head -n1 ~/.config/niri/warm-layer        # must be: 1.0 1.0 1.0
+```
+
+Both are manual checks by design; automating them would mean a unit whose only job is to
+notice files nobody edits.
+
+## What the bake is not exact about
+
+**Antialiased edges.** The cursor plane is alpha-blended with the framebuffer *after* the
+colour pipeline, in encoded space. A composited pointer would blend *before* it, in the
+framebuffer. The two agree exactly at alpha 0 and alpha 255 and differ slightly in between,
+so the outline's antialiased fringe is marginally off from what compositing would produce.
+A sub-pixel effect on a 1–2 px border; accepted, and no measurement in this subsystem can
+see it.
+
+**The clamp at the top of the range.** The red row sums to `1.013241`, so white's red
+channel exceeds unity and is clipped. The bake clips it, on the assumption the hardware
+clips it too rather than wrapping. That assumption is untested and it lands on the pointer's
+most visible pixels — if it is wrong, white is the colour that shows it.
 
 ## Applying a change
 
