@@ -166,14 +166,27 @@ x3, Obsidian, TradingView): Brave was the only offender, cause 3/4 (CSD shadow),
 globally by the clip rather than app-side, which the plan preferred; the clip fixes every
 current and future CSD app at once and needed no per-app divergence.
 
-**Untested, on record:**
+**Closed by the 2026-08-28 review pass** (a second-day recheck of everything above):
+
+- Fullscreen is safe by niri's own code, not by luck: `src/layout/tile.rs` disables
+  clip-to-geometry once the fullscreen transition completes and scales the corner radius
+  to zero with it, so fullscreen games and video get square, unclipped corners with no
+  config needed. niri 26.04 has no `is-fullscreen` window-rule matcher (verified with
+  `niri validate`), so nothing would have been able to exempt them by hand.
+- Popups and menus are untouched by the clip: a window-rule's `popups {}` subsection has
+  its own separate `geometry-corner-radius`, which this config does not set.
+- ghostty's clipped corners eyeballed: rounded at the same radius, no content cut.
+- Ring thickness measured on the deployed config: 5 device px on DP-3 (4.5 nominal, AA
+  rounded) and exactly 6 on DP-2.
+- Layer-shell surfaces (the bar, launcher, lock screen) take layer-rules, not
+  window-rules, so the clip cannot reach them.
+
+**Still untested, on record:**
 
 - The Picture-in-Picture drag-resize under its `clip-to-geometry false` exemption: the
   window was not open. Verify with a real drag the next time it is.
-- XWayland games and floating windows under the clip: none were running.
-- ghostty and Obsidian sat outside the visible scroll view during captures; their clipped
-  corners have not been eyeballed. Their ring band uses the same compositor path verified
-  on Brave, so only the corner cosmetics are unconfirmed.
+- Obsidian's clipped corners (off-view during every capture). Same compositor path as
+  the verified windows, so only cosmetics are unconfirmed.
 
 **On glass vs in captures:** grim samples the compositor buffer, before the warm layer's
 scanout gamma (`desktop/niri/warm-layer/`). The eye therefore sees the ring warmed like

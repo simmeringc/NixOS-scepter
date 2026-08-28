@@ -929,6 +929,8 @@ window-rule {
 // niri paints its border in that same ring and the pointer lands on compositor paint instead
 // of on Chrome's handle. The edge being hard to see is the price of the edge being grabbable.
 // Verify with a real drag before adding anything decorative here again.
+// A second rule at the bottom of this file exempts this window from the global geometry
+// clip for the same reason; the two travel together.
 window-rule {
     match title="^Picture in picture$"
     open-floating true
