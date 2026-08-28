@@ -167,6 +167,31 @@ debug {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
+// The pointer niri itself draws. Both keys look redundant against niri's compiled-in
+// defaults ("default", 24) and neither is: niri reads THIS block and never XCURSOR_THEME
+// or XCURSOR_SIZE from its environment, and it overwrites both variables for everything it
+// spawns. home.pointerCursor (warm-pointer.nix) therefore themes and sizes every CLIENT
+// while leaving niri's own pointer on the compiled-in values. The two agreed at 24 by
+// coincidence, which is why the size option in that module never looked broken.
+//
+// xcursor-theme names the warm theme outright instead of leaning on the Inherits line in
+// ~/.icons/default/index.theme. A loader that skips Inherits falls back to its own built-in
+// pointer, which is pure white -- the exact thing the warm bake exists to prevent. Named
+// here, niri also hands the right name to its children rather than "default".
+// TIED TO my.desktop.niri.warmPointer.enable: turn that off and this name dangles.
+//
+// xcursor-size does not scale the bitmap, it PICKS one. niri asks the theme for
+// size x integer output scale, takes the nearest image it ships, and draws it at image
+// size / scale, so the apparent size snaps to Adwaita's sizes (24, 30, 36, 48, ...) -- at
+// DP-3's integer scale of 2 that is 12, 15, 18, 24 logical px and nothing between. 20 asks
+// for 40, lands on the 36 px image, and renders 18 logical px where 24 rendered 24. That is
+// one rung down, not a fine adjustment; anything from 17 to 20 gives the same pointer.
+// Keep in step with my.desktop.niri.warmPointer.size (warm-pointer.nix).
+cursor {
+    xcursor-theme "Adwaita-Warm"
+    xcursor-size 20
+}
+
 layout {
     // Focus ring around the focused window: solid teal, one step thinner than niri's
     // default 4. Both colors are declared, and identical, on purpose: inactive-color is

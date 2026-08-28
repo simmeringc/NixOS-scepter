@@ -72,6 +72,14 @@
 #
 # Output from either means the pointer is baked for a white the screen no longer shows.
 #
+# 3. THE THEME NAME IN config.kdl DANGLES. niri does not read XCURSOR_THEME; it reads its
+#    own `cursor` block, which names Adwaita-Warm outright so no loader has to follow the
+#    Inherits line in ~/.icons/default/index.theme. Setting enable = false here renames the
+#    theme and leaves that block pointing at nothing, and niri answers a missing theme with
+#    its compiled-in pointer -- a PURE WHITE arrow, this bug at full strength. Flip the two
+#    together. The same block carries the size for niri's own pointer; `size` below only
+#    reaches clients.
+#
 # NOT EXACT ON ANTIALIASED EDGES, and this is accepted. The cursor plane is alpha-blended
 # with the framebuffer AFTER the colour pipeline, in encoded space; a composited pointer
 # would blend BEFORE it, in the framebuffer. The two agree exactly at alpha 0 and alpha 255
@@ -86,11 +94,17 @@
 
         size = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 24;
+          default = 20;
           description = ''
-            Nominal pointer size. Scaled by the output's scale factor, so 24 renders at 36
-            device pixels on DP-3's 1.5. Changing the display scale changes the apparent
-            size and is a separate knob.
+            Nominal pointer size, for CLIENTS ONLY: this reaches XCURSOR_SIZE and the GTK
+            cursor key, and niri's own pointer is sized by the `cursor` block in
+            config.kdl, which niri reads instead of the environment. Keep the two equal or
+            the pointer changes size as it crosses between niri's own drawing and a client
+            that draws its own.
+
+            The value picks a bitmap rather than scaling one. A theme ships discrete sizes
+            (Adwaita: 24, 30, 36, 48, ...) and the nearest is chosen, so the apparent size
+            snaps to that ladder and most single-step changes do nothing at all.
           '';
         };
 
