@@ -7,10 +7,15 @@
 #
 # THE FOURTH LAYER TOUCHING THE GLASS. The other three are enumerated in
 # niri/warm-layer/warm-layer.nix -- panel (DDC), warm layer (gamma ramps), calibration
-# (DEGAMMA -> CTM -> GAMMA in the patched niri). This is the one that has to undo the
-# third by hand, because the pointer never goes through it:
+# (DEGAMMA -> CTM -> GAMMA in the patched niri). This is the one that has to undo PART of
+# the third by hand, and which part is the entire design:
 #
-#   NVIDIA scans the hardware cursor plane out WITHOUT the CRTC colour pipeline.
+#   The NVIDIA hardware cursor plane composites BETWEEN the CTM and GAMMA_LUT.
+#   It misses DEGAMMA and the CTM. It does NOT miss GAMMA_LUT.
+#
+# So the bake supplies decode and the matrix, and stops. GAMMA_LUT supplies the encode to
+# the cursor exactly as it does to everything else, and the bitmaps are therefore stored
+# LINEAR. See warm-cursors.py, which carries the transform and the arithmetic.
 #
 # Everything niri renders lands warm. The pointer lands neutral. With the pre-2026-08-27
 # undeclared pointer that was invisible -- it was mostly black, and black is a fixed point
@@ -19,6 +24,14 @@
 # leaves the pipeline at (255, 186, 106). So the pointer read as a cold white hole punched
 # in a warm desktop, and the user reported it as the cursor being "wrong" a day after the
 # cursor itself had been fixed for an unrelated reason.
+#
+# THE FIRST BAKE GOT THE JOIN POINT WRONG AND THE SYMPTOM BARELY MOVED. It assumed the
+# plane missed all three stages and applied panel_encode itself; GAMMA_LUT then encoded the
+# result a second time, putting white at roughly (255, 220, 169) against the desktop's
+# (255, 186, 106) -- still lighter than everything around it, reported as still bright
+# white. Two encodes is a subtler wrong answer than none, which is why it survived a
+# rebuild, a relogin and a review. Cursors are the tell: if the pointer is WHITER than the
+# desktop's white, a stage is being applied twice; if it is ORANGER, one is missing.
 #
 # This was NOT a surprise to the record: subsystems/color-management notes it twice, on
 # 2026-08-20 and 2026-08-26, both times as an NVIDIA caveat inside the KWin evaluation
@@ -35,17 +48,19 @@
 #                          DP-3 at 60 Hz, which is felt as the pointer trailing the hand),
 #                          and blocks direct scanout whenever the pointer is over a
 #                          fullscreen surface.
-#   bake it in    THIS.    Pre-transform the bitmaps by the same function the pipeline
-#                          applies, so the untransformed plane scans out an already-warm
-#                          pointer. Zero runtime cost: no repaints, no latency change, no
-#                          scanout change. Costs a rebuild whenever the matrix moves.
+#   bake it in    THIS.    Pre-transform the bitmaps by the stages the plane misses, so
+#                          what it scans out is already what the rest of the pipeline would
+#                          have produced by that point. Zero runtime cost: no repaints, no
+#                          latency change, no scanout change. Costs a rebuild whenever the
+#                          matrix moves.
 #
 # The rebuild cost is the reason this was nearly rejected and the reason it was chosen: the
 # meter (Calibrite Display Pro HL) has been returned and the warm constants cannot be
 # re-measured on this hardware, so the matrix is effectively frozen. A knob that never turns
 # is a cheap thing to hard-code, and an expensive thing to pay frame latency for.
 #
-# TWO WAYS THIS GOES SILENTLY WRONG, AND BOTH ARE CHECKS, NOT GUARDS.
+# TWO WAYS THIS GOES SILENTLY WRONG, AND BOTH ARE CHECKS, NOT GUARDS. (A third, below, is
+# a coupling rather than a drift.)
 #
 # 1. THE MATRIX DRIFTS. `matrix` below is a COPY of the runtime
 #    ~/.config/niri/srgb-clamp-matrix, which stays hand-tunable on purpose (the patch reads
@@ -56,21 +71,24 @@
 #      diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
 #           <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
 #
-# 2. GAMMA-HOLD STOPS HOLDING UNITY. This is the subtler one and it is NOT covered by the
-#    diff above. The bake reproduces DEGAMMA -> CTM -> re-encode. But GAMMA_LUT does not
-#    carry the re-encode alone: under a mode that encodes there, the patch composes it with
-#    whatever ramp a wlr-gamma-control client last set, `lut[i] = ramp[OETF(i/(N-1))]`. That
-#    client is gamma-hold. At 1.0/1.0/1.0 the composition IS the plain re-encode and the
-#    bake is exact -- which is the settled design (warmth lives in the CTM precisely so it
-#    cannot stack; see the colour-management record). But warm-layer.nix's DEFAULT, used
-#    whenever ~/.config/niri/warm-layer is missing or reset, is 0.9854/0.6762/0.4046. Let
-#    that come back and the desktop takes a second, large warm multiply that the pointer
-#    never sees -- reinstating the exact bug this module closes, while the matrix diff above
-#    still reports clean. So check both:
+# 2. THE CLAMP MODE STOPS PUTTING THE ENCODE IN GAMMA_LUT. The bake now reproduces only
+#    DEGAMMA -> CTM and hands GAMMA_LUT a linear value, so the pointer is correct exactly
+#    while that stage carries the panel's OETF. Mode `warm` and mode `clamp` both do; `off`
+#    leaves GAMMA_LUT holding the bare client ramp and the pointer goes out unencoded, a
+#    dark orange arrow. Every other mode moves the encode elsewhere or removes it and none
+#    has been checked against the pointer, so treat a non-`warm` mode as a pointer of
+#    unknown colour rather than a result:
 #
-#      head -n1 ~/.config/niri/warm-layer        # must be: 1.0 1.0 1.0
+#      cat ~/.config/niri/srgb-clamp-mode       # must be: warm
 #
-# Output from either means the pointer is baked for a white the screen no longer shows.
+#    A CLIENT RAMP IS NO LONGER A DRIFT, and the previous version of this note had that
+#    wrong. GAMMA_LUT composes the encode with whatever ramp a wlr-gamma-control client last
+#    set, `lut[i] = ramp[OETF(i/(N-1))]`; that client is gamma-hold, whose default outside
+#    ~/.config/niri/warm-layer is 0.9854/0.6762/0.4046. When the bake ended in an encode the
+#    pointer skipped that ramp and the desktop did not, so a reset silently reinstated this
+#    bug. Now both index the same LUT with a linear value, so a ramp lands on the pointer
+#    and the desktop alike. Keep `warm-layer` at unity for the reasons the colour-management
+#    record gives -- the pointer is no longer one of them.
 #
 # 3. THE THEME NAME IN config.kdl DANGLES. niri does not read XCURSOR_THEME; it reads its
 #    own `cursor` block, which names Adwaita-Warm outright so no loader has to follow the
@@ -80,11 +98,15 @@
 #    together. The same block carries the size for niri's own pointer; `size` below only
 #    reaches clients.
 #
-# NOT EXACT ON ANTIALIASED EDGES, and this is accepted. The cursor plane is alpha-blended
-# with the framebuffer AFTER the colour pipeline, in encoded space; a composited pointer
-# would blend BEFORE it, in the framebuffer. The two agree exactly at alpha 0 and alpha 255
-# and differ slightly in between, so the outline's antialiased fringe is marginally off. It
-# is a sub-pixel effect on a 1-2 px border and no measurement here can see it.
+# THE ANTIALIASED FRINGE IS NOW BLENDED CORRECTLY AND QUANTISED COARSELY, which is the
+# better half of a trade the encoded bake had backwards. The plane blends where it joins,
+# between the CTM and GAMMA_LUT, so both operands are linear and the fringe composites in
+# linear light exactly as a composited pointer would. What it costs is precision: a linear
+# value in 8 bits spends its codes on the highlights, and the OLUT stretches the darks back
+# out. Measured over every pixel of the stock theme, against what the desktop path emits
+# for the same colour: 92.6% exact, 96.3% within two codes, worst case 13.8 codes on a
+# near-black pixel at 36% alpha. Accepted -- the tail is entirely dark, mostly transparent
+# fringe, and flat black and flat white are both exact.
 {
   flake.modules.nixos.warm-pointer =
     { lib, ... }:

@@ -1,24 +1,40 @@
 #!/usr/bin/env python3
 """Bake the srgb-clamp warm CTM into a copy of an XCursor theme.
 
-WHY THIS EXISTS: the NVIDIA hardware cursor plane is scanned out WITHOUT the CRTC
-colour pipeline. Everything niri renders goes through DEGAMMA -> CTM -> GAMMA_LUT
-and lands warm; the pointer skips all three and lands neutral, so its white
-outline reads as a cold white hole in a warm desktop. Pre-transforming the
-bitmaps by the same function the pipeline applies puts the pointer back in
-agreement at zero runtime cost. The alternative (niri's `disable-cursor-plane`)
-buys the same result by compositing the pointer, which costs a repaint per
-pointer move and pins pointer motion to the frame cadence -- 16.7 ms on DP-3.
+WHY THIS EXISTS: the NVIDIA hardware cursor plane joins the CRTC colour pipeline
+PART WAY THROUGH. Everything niri renders goes through DEGAMMA -> CTM ->
+GAMMA_LUT and lands warm. The pointer misses DEGAMMA and the CTM, which is where
+the whole warm white lives, and lands neutral -- so its white outline reads as a
+cold white hole in a warm desktop. Pre-transforming the bitmaps by the stages it
+misses puts the pointer back in agreement at zero runtime cost. The alternative
+(niri's `disable-cursor-plane`) buys the same result by compositing the pointer,
+which costs a repaint per pointer move and pins pointer motion to the frame
+cadence -- 16.7 ms on DP-3.
+
+WHICH STAGES IT MISSES IS THE WHOLE DESIGN, AND THE FIRST ANSWER WAS WRONG. The
+bake shipped on 2026-08-28 assumed the plane missed all three and therefore
+applied `panel_encode` itself. It does not miss GAMMA_LUT: the pointer went out
+already encoded, the OLUT encoded it a SECOND time, and white landed at roughly
+(255, 220, 169) instead of the desktop's (255, 186, 106) -- lighter than
+everything around it, reported as still bright white. So the bake stops one
+stage short and hands the plane a LINEAR value for the OLUT to encode.
 
 For each channel of each pixel, in straight (un-premultiplied) colour:
 
-    v' = panel_encode( clamp( M . panel_decode(v) ) )
+    v' = clamp( M . panel_decode(v) )          # GAMMA_LUT supplies the encode
 
-`panel_decode` / `panel_encode` are PORTS of the identically named functions in
-srgb-clamp/niri-srgb-clamp.patch and must stay ports: if the two stop agreeing,
-the pointer stops matching the desktop and nothing errors. The port is verified
+`panel_decode` is a PORT of the identically named function in
+srgb-clamp/niri-srgb-clamp.patch and must stay one: if the two stop agreeing,
+the pointer stops matching the desktop and nothing errors. `panel_encode` is no
+longer part of the transform and is kept only to verify that port -- inverting
+decode across the whole 8-bit domain is what pins the curve. Both are checked
 against the patch's own RESPONSE_KNOTS at build time (see check_port below), so
 a drift in the knots fails the build instead of shipping a mismatched pointer.
+
+STORING LINEAR IN 8 BITS IS THE COST, and it is small here. The OLUT expands the
+darks again, so quantisation shows up as at most a code or two in the near-black
+end of the antialiased fringe, against a bitmap that is overwhelmingly flat black
+and flat white. Black is a fixed point either way.
 
 M is read from a file in the same nine-float format as the runtime
 ~/.config/niri/srgb-clamp-matrix, and a copy is written into the built theme as
@@ -121,6 +137,11 @@ def check_port():
     encode must invert decode across the whole 8-bit domain. Both hold to well
     under a 16-bit LUT step when the port is faithful, so the thresholds here
     only fire on a real divergence, not on float noise.
+
+    The round trip is the reason panel_encode still exists. It is no longer part
+    of the transform -- GAMMA_LUT applies the encode to the cursor plane itself
+    -- but inverting decode over all 256 inputs is a far stronger check on the
+    ported curve than the eleven knots alone, so it stays as a verifier.
     """
     worst_knot = max(abs(panel_decode(s) - l) for s, l in RESPONSE_KNOTS)
     worst_trip = max(abs(panel_encode(panel_decode(v / 255.0)) - v / 255.0)
@@ -179,9 +200,12 @@ def make_pixel_transform(m):
         warm = []
         for row in m:
             v = row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2]
-            # The hardware clamps the CTM result before the GAMMA stage. Match
-            # it, or the negative off-diagonal terms wrap instead of clipping.
-            warm.append(panel_encode(min(1.0, max(0.0, v))))
+            # Clamp and stop. The hardware clamps the CTM result before the
+            # GAMMA stage -- match it, or the negative off-diagonal terms wrap
+            # instead of clipping. No panel_encode here: GAMMA_LUT is the one
+            # stage the cursor plane DOES see, so it supplies the encode. Adding
+            # it back applies it twice and washes the pointer out to white.
+            warm.append(min(1.0, max(0.0, v)))
         # Re-premultiply. round(), not truncation, which would drift every
         # value down by up to a code and lighten nothing but darken everything.
         rr, gg, bb = (min(a, round(c * a)) for c in warm)
