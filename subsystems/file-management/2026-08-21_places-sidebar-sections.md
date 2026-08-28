@@ -25,7 +25,13 @@ fact. What changed since:_
 - _`~/nixos/subsystems` was pinned as a plain bookmark, and `Home` was moved into the Places
   section ahead of `inbox`. Both GroupName entries are the last local bookmarks, which is the
   ordering the header depends on._
-- _Still unverified: nothing in this record has ever been confirmed by looking at the sidebar._
+- _**Seen on screen 2026-08-28**, which nothing in this record had ever been until now:
+  **System** holding nixos, features, subsystems, Trash, then **Places** holding Home and
+  inbox. Remote, Recent, Devices and Removable Devices keep their names and their order, so
+  both patch hunks took and the GroupType enum is untouched as intended. The section names
+  being what they are is the proof the label hunk works: had only the GroupName hunk applied,
+  the custom name would have matched the built-in "Places" and the two would have merged into
+  one section, which is indistinguishable from the option being off._
 
 ## The want
 
@@ -91,8 +97,9 @@ rename the one section, never add a second.
 
 ## Not verified
 
-Nothing visual. The sections cannot be seen until the closure is built, switched, and
-Dolphin restarted - a running Dolphin keeps the old library mapped and looks unchanged.
+Nothing visual, as of 2026-08-21. The sections cannot be seen until the closure is built,
+switched, and Dolphin restarted - a running Dolphin keeps the old library mapped and looks
+unchanged. (Settled 2026-08-28: seen on screen, per the amendment at the top.)
 
 ## What stopped it
 

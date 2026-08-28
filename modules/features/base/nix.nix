@@ -29,17 +29,20 @@
       options = ""; # explicit: keep every generation, collect dead paths only
     };
 
-    # Bound how much of the machine one build can claim. The daemon defaults to
-    # max-jobs = auto (16 here) with cores = 0, which is sixteen packages each free to spawn
-    # a compiler per core, and `--max-jobs` passed from the CLI is discarded because this
-    # user is not in trusted-users. That default is what earlyoom kept killing during the
-    # patched-kio rebuild - base/earlyoom.nix lists nix in --prefer on purpose, so the kill
-    # is the brake working, not a misconfiguration, and the fix belongs here rather than
-    # there. 4 x 4 holds the total at one compiler per real core and caps peak memory at
-    # four simultaneous C++ links instead of sixteen. Nothing changes for a cached rebuild;
-    # this only binds when something is genuinely built from source.
+    # Bound how many packages build at once, and only that. The daemon defaults to
+    # max-jobs = auto, which is 16 here, and `--max-jobs` passed from the CLI is discarded
+    # because this user is not in trusted-users, so the cap has to live in the config. That
+    # default is what earlyoom kept killing during the patched-kio rebuild -
+    # base/earlyoom.nix lists nix in --prefer on purpose, so the kill was the brake working
+    # and the fix belongs here rather than there.
+    #
+    # cores stays 0 (all 16 per job) deliberately. Capping it too was tried and is the wrong
+    # dial: the memory blowup came from many packages linking at once, and 4 x 4 also made
+    # the COMMON case four times slower, because a rebuild of one package down a dependency
+    # chain is one job that then gets a quarter of the machine. Bounding jobs alone keeps the
+    # peak-memory protection and gives a single build every core. Nothing here binds a cached
+    # rebuild; it only applies when something is genuinely built from source.
     nix.settings.max-jobs = 4;
-    nix.settings.cores = 4;
 
     # Deduplicate identical files in the store via hardlinks as paths are added. Reclaims
     # space without deleting anything. Affects new store paths; run `nix-store --optimise`
