@@ -1,11 +1,20 @@
 # 2026-08-14_niri-workspace-improvements.md: making lanes deliberate
 
-_Snapshot: 2026-08-14. Status: PLANNED, no code. Both items follow hide-spare-lane
-(`8385d62`), which stopped every surface drawing niri's trailing spare lane. That
-change made the spare invisible; it did not make it unreachable, and it did not give
-Hyper+N anything new to create. This is the rest of that thought. Subject:
-`modules/features/desktop/niri/hide-spare-lane/`, the lane binds in
+_Snapshot: 2026-08-14. Status: item 1 REJECTED 2026-08-24, item 2 still PLANNED with no
+code. Both items follow hide-spare-lane (`8385d62`), which stopped every surface drawing
+niri's trailing spare lane. That change made the spare invisible; it did not make it
+unreachable, and it did not give Hyper+N anything new to create. This is the rest of that
+thought. Subject: `modules/features/desktop/niri/hide-spare-lane/`, the lane binds in
 `modules/features/desktop/niri/config.kdl`, and `niri-desktops/plugin/Main.qml`._
+
+**Item 1 is not wanted. Do not build it.** Walking down into the spare is the wanted
+gesture, not the bug: go down off the last lane and the next one appears, go back up and
+it is gone, and that step IS how you say you want another lane. Decided 2026-08-24 with
+the same pass that turned hide-spare-lane back on and made the spare leave on the frame
+you leave it (the lingering copy, not the walk, was what got the feature reverted for a
+day). Item 1's own premise — "you land on a blank lane with no pill" — was never true:
+standing on the spare is exactly what brings its thumbnail and its pill back. Item 2 is
+untouched by this and still reads correctly.
 
 ## Where it stands
 

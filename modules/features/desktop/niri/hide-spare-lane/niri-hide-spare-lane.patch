@@ -31,18 +31,27 @@ animated render position rather than just "is a switch running". The naive versi
 the spare through EVERY switch, which flashes a blank workspace in at the bottom of the
 overview and out again on every scroll between two ordinary lanes.
 
-Known rough edge: leaving the spare, meaning scrolling off a fresh lane you never used,
-pops it out of the overview the instant the animation settles, that being the point the
-view finishes stepping off it. Fading it instead would mean an animation of its own, for
-the one case where you made a lane and immediately walked away from it.
+Appearing and disappearing both land on the frame the input does, and that is the whole
+gesture: step down off the last lane and the next one is there, step back up and it is
+gone. Going down needs nothing special, because active_workspace_idx moves the instant a
+switch starts. Going up in the overview is the case that had to change: the render-position
+hold above kept the spare drawn for the whole spring and then popped it when the animation
+settled, which read as the lane lingering after you left it and is what got the feature
+reverted the first time (2026-08-23). In the overview a committed animation off the spare
+now cuts it at once. The hold stays everywhere it earns its keep - swipe gestures, which
+have committed to no target and need something to aim at, and the whole world outside the
+overview, where the spare fills the screen as it slides away and cutting it early would
+slide the bare backdrop out instead of a desktop.
 
 Two surfaces have to agree with this or the spare comes back in another spelling: the
 bar's workspace pills (workspace-hide-spare-lane.patch, beside this file) and the
 niri-desktops plugin's overview lane labels (its Main.qml, which already computes isSpare).
+The label leaves on the workspace-activated event, so with the snap-out above the two now
+go together on the way out instead of the label leaving a beat early.
 
 --- a/src/layout/monitor.rs
 +++ b/src/layout/monitor.rs
-@@ -1502,24 +1502,79 @@
+@@ -1502,24 +1502,94 @@
          })
      }
  
@@ -71,18 +80,33 @@ niri-desktops plugin's overview lane labels (its Main.qml, which already compute
 +            return None;
 +        }
 +
-+        // Leaving the spare is the other half, and it needs the animated render position
-+        // rather than the target: by the time this runs, active_workspace_idx is already
-+        // the workspace you are heading to, and cutting the spare there would blank the
-+        // thumbnail you are looking straight at before the view has moved off it. Held
-+        // until the view has finished stepping off, one workspace up.
++        // The rendered view can still sit over the spare's slot after active_workspace_idx
++        // has moved off it, and two cases need it drawn there anyway:
++        //
++        //   - A swipe gesture has committed to nothing. active_workspace_idx stays where
++        //     the swipe began, so only the live render position knows the finger has
++        //     carried the view down over the spare, and a swipe toward a slot nothing
++        //     draws has nothing to aim at.
++        //   - Outside the overview the spare fills the screen while it slides away, and it
++        //     carries its own copy of the wallpaper. Cutting it on the first frame slides
++        //     the bare backdrop out instead of a desktop.
 +        //
 +        // Tested against the render position and not simply "is a switch running", which
 +        // was the first cut of this: that keeps the spare through EVERY switch, so
 +        // scrolling between two ordinary lanes flashed a blank workspace in at the bottom
 +        // of the overview and out again on every press.
++        //
++        // Leaving the spare in the OVERVIEW under a committed animation is neither case,
++        // and is deliberately excluded. Reaching here means active_workspace_idx has
++        // already stepped off, so the thumbnail goes on that frame instead of riding out
++        // the whole spring and popping when it settles. That lingering copy is what got
++        // the feature reverted the first time (2026-08-23): a lane you have left has to be
++        // gone when you leave it. Nothing is lost by cutting it early here, because in the
++        // overview the spare is one thumbnail among several rather than the screen you are
++        // looking at.
 +        if let Some(switch) = &self.workspace_switch {
-+            if switch.current_idx() > last as f64 - 1. {
++            let snap_out = self.overview_open && matches!(switch, WorkspaceSwitch::Animation(_));
++            if !snap_out && switch.current_idx() > last as f64 - 1. {
 +                return None;
 +            }
 +        }
