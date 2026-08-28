@@ -3178,17 +3178,23 @@ Item {
   // index at the boundary and resolves it to a stable lane id immediately, the
   // same shape as startLaneRename, and refuses the trailing spare for the same reason
   // (it holds nothing, and it is niri's, not a lane).
+  //
+  // key names the set to resolve the index against; omitted means the focused
+  // display's, which is what the keybind and the IPC verb mean. The overview labels
+  // pass their OWN display's key: lane indices are per-output, so a middle-click on
+  // another display's column would otherwise close that index on the display holding
+  // the keyboard.
   property int pendingCloseLaneId: -1
   property var sentCloseLaneIds: ({})
 
-  function closeLane(idxStr) {
+  function closeLane(idxStr, key) {
     if (switching)
       return; // same rule as closeDesktop: indices are shifting under the click
     const idx = parseInt(idxStr, 10);
     if (isNaN(idx))
       return;
     const m = readModel();
-    const strip = deskSet(resolveFocusedSetKey(m)).strip(m);
+    const strip = deskSet(key === undefined ? resolveFocusedSetKey(m) : key).strip(m);
     for (var i = 0; i < strip.length; i++) {
       if (strip[i].idx === idx && !isSpare(strip, strip[i])) {
         closeLaneById(strip[i].id);
@@ -4607,9 +4613,10 @@ Item {
   property int laneCmdTries: 0
 
   // The trailing spare is not renameable from a pointer: it carries no gesture of its
-  // own, and naming it would just stop it being the spare.
-  function startLaneRename(idxStr) {
-    startLaneRenameOf(idxStr, false);
+  // own, and naming it would just stop it being the spare. key is the set to resolve
+  // the index against, omitted meaning the focused display's — see closeLane.
+  function startLaneRename(idxStr, key) {
+    startLaneRenameOf(idxStr, false, key);
   }
 
   // Keybind entry (Hyper+R): the lane you are standing on, no pointer involved.
@@ -4639,16 +4646,17 @@ Item {
     }
   }
 
-  function startLaneRenameOf(idxStr, allowSpare) {
+  function startLaneRenameOf(idxStr, allowSpare, setKey) {
     const idx = parseInt(idxStr, 10);
     if (isNaN(idx))
       return;
     const m = readModel();
-    // Lane indices are per-output; the pill that was clicked (and the lane the
-    // keybind means) lives on the focused display's strip. editSetKey records the
-    // set so the capture window grabs on THAT display and the commit writes THAT
-    // set's books.
-    const key = resolveFocusedSetKey(m);
+    // Lane indices are per-output, so the caller says which set the index belongs to:
+    // an overview label passes its own display's, and everything without a pointer
+    // (the keybind, the IPC verb, the patched bar pill) means the focused display's.
+    // editSetKey records it so the capture window grabs on THAT display and the commit
+    // writes THAT set's books.
+    const key = setKey === undefined ? resolveFocusedSetKey(m) : setKey;
     const strip = deskSet(key).strip(m);
     for (var i = 0; i < strip.length; i++) {
       if (strip[i].idx === idx && (allowSpare || !isSpare(strip, strip[i]))) {
@@ -7440,51 +7448,42 @@ Item {
   // workspaces_render_geo on every niri bump.
   readonly property real overviewZoom: 0.5
 
-  // Lanes of the real output in strip order, for the overview labels. Split in three on
-  // purpose. laneStrip is IDENTITY ONLY (id, idx, name) and is reassigned just when the
-  // set of lanes changes, because the array drives Repeater delegate creation and
-  // rebuilding delegates would drop the y animation that makes the labels ride niri's
-  // scroll. Everything that changes underneath a stable lane — which one is selected,
-  // whether it holds windows — lives in laneActiveIdx and laneFlags, reassigned every
-  // pass. Folding those into laneStrip is what froze the selected-lane highlight on
-  // whichever lane happened to be selected when the strip was last rebuilt.
-  property var laneStrip: []
-  property var laneFlags: []
-  property int laneActiveIdx: -1
-  property string laneSignature: ""
-  // Which output these lanes belong to. readModel() only ever describes one real strip,
-  // so on a second real monitor the labels stay off rather than drawing this monitor's
-  // lanes over that monitor's overview.
-  property string laneOutput: ""
+  // The model the overview labels read, republished on every lane event. The strips
+  // themselves are built PER SCREEN inside the label surface below, not once here: niri
+  // draws an overview on every display, and this side used to describe only the primary
+  // strip, so every other display got the lanes with nothing saying which was which.
+  // Reassigned rather than mutated, because the surfaces refresh off its change signal.
+  property var laneModel: null
 
   function refreshLaneStrip() {
+    laneModel = readModel();
+  }
+
+  // An overview lane pill acts on the display it is DRAWN on, never on whichever
+  // display happens to hold the keyboard. Lane indices are per-output on both sides of
+  // the wire — niri resolves a bare index on the focused output, and the QML halves
+  // resolve against the focused set — so without this a click on a second display's
+  // column moves, renames or closes the lane of the same number under the keyboard.
+  // Same rule the workspace pills one level up already follow: clicking another
+  // display's row acts there and takes the keyboard with it.
+  function laneSetKeyFor(outputName) {
     const m = readModel();
-    laneOutput = m.realName ?? "";
-    var lanes = [];
-    var flags = [];
-    var act = -1;
-    for (var i = 0; i < m.real.length; i++) {
-      const ws = m.real[i];
-      lanes.push({
-                   "id": ws.id,
-                   "idx": ws.idx,
-                   "name": ws.name,
-                   "display": laneDisplayName(ws.name)
-                 });
-      flags.push({
-                   "urgent": ws.isUrgent,
-                   "occupied": ws.isOccupied
-                 });
-      if (ws.isActive)
-        act = i;
+    return outputName === m.realName ? "" : outputName;
+  }
+
+  function focusLaneOn(outputName, idx) {
+    const m = readModel();
+    if (m.focused !== null && m.focused.output === outputName) {
+      Niri.dispatch(["focus-workspace", String(idx)]);
+      return;
     }
-    laneActiveIdx = act;
-    laneFlags = flags;
-    const sig = lanes.map(l => l.id + ":" + l.idx + ":" + l.display).join("|");
-    if (sig !== laneSignature) {
-      laneSignature = sig;
-      laneStrip = lanes;
-    }
+    // Two actions, so the serial runner rather than two Niri.dispatch calls: those go
+    // over separate IPC connections which niri may apply out of order (see runSerial),
+    // and out of order here means focusing that index on the display being left. A
+    // click that arrives while the runner is mid-batch is dropped rather than sent
+    // unordered — the reconciler's batches are short, and the wrong strip moving is
+    // the worse of the two.
+    runSerial([["focus-monitor", outputName], ["focus-workspace", String(idx)]]);
   }
 
   // Kept 1x1 (not fullscreen like the rename capture below) so it never intercepts
@@ -7658,6 +7657,10 @@ Item {
   // masked down to the pills themselves and every other click falls through to the
   // overview untouched. Top layer, like the switcher strip: top-layer surfaces stay
   // visible and clickable over niri's overview. Skipped on the parking output.
+  //
+  // One of these per display, each labelling ITS OWN lanes. niri opens the overview on
+  // every output at once, so anything less leaves a display showing a column of
+  // thumbnails with nothing naming them.
   Variants {
     model: Quickshell.screens.filter(s => s.name !== root.parkOutput)
 
@@ -7666,8 +7669,63 @@ Item {
 
       required property ShellScreen modelData
 
+      // This screen's own lanes, in strip order. Split in three for the reason the whole
+      // surface exists to animate: `strip` is IDENTITY ONLY (id, idx, name) and is
+      // reassigned just when the set of lanes changes, because the array drives Repeater
+      // delegate creation and rebuilding delegates would drop the y animation that makes
+      // the labels ride niri's scroll. Everything that changes underneath a stable lane -
+      // which one is selected, whether it holds windows - lives in activeIdx and flags,
+      // reassigned every pass. Folding those into strip is what froze the selected-lane
+      // highlight on whichever lane happened to be selected when it was last rebuilt.
+      property var strip: []
+      property var flags: []
+      property int activeIdx: -1
+      property string sig: ""
+
+      // Taken from the model's every-lane list by output name rather than through
+      // managedKeys, so a display that is present but carries no managed set - the stream
+      // plug while it sits parked - still labels the overview niri draws on it.
+      function refreshStrip() {
+        const m = root.laneModel;
+        var lanes = [];
+        var fl = [];
+        var act = -1;
+        const mine = m ? m.all.filter(w => w.output === modelData.name).sort((a, b) => a.idx - b.idx) : [];
+        for (var i = 0; i < mine.length; i++) {
+          const ws = mine[i];
+          lanes.push({
+                       "id": ws.id,
+                       "idx": ws.idx,
+                       "name": ws.name,
+                       "display": root.laneDisplayName(ws.name)
+                     });
+          fl.push({
+                    "urgent": ws.isUrgent,
+                    "occupied": ws.isOccupied
+                  });
+          if (ws.isActive)
+            act = i;
+        }
+        activeIdx = act;
+        flags = fl;
+        const s = lanes.map(l => l.id + ":" + l.idx + ":" + l.display).join("|");
+        if (s !== sig) {
+          sig = s;
+          strip = lanes;
+        }
+      }
+
+      Component.onCompleted: refreshStrip()
+
+      Connections {
+        target: root
+        function onLaneModelChanged() {
+          laneLabels.refreshStrip();
+        }
+      }
+
       screen: modelData
-      visible: CompositorService.overviewActive && modelData.name === root.laneOutput && root.laneStrip.length > 0 && root.laneActiveIdx >= 0
+      visible: CompositorService.overviewActive && strip.length > 0 && activeIdx >= 0
       color: "transparent"
 
       anchors.top: true
@@ -7727,7 +7785,7 @@ Item {
 
       Repeater {
         id: laneRepeater
-        model: root.laneStrip
+        model: laneLabels.strip
 
         onItemAdded: (i, item) => Qt.callLater(laneLabels.rebuildMask)
         onItemRemoved: (i, item) => Qt.callLater(laneLabels.rebuildMask)
@@ -7739,16 +7797,16 @@ Item {
           required property int index
 
           // Written out rather than called through a helper: a binding cannot see the
-          // properties a function body touches, so laneActiveIdx has to appear here or
+          // properties a function body touches, so activeIdx has to appear here or
           // the pills never move when the selection does.
-          readonly property real laneTopY: laneLabels.laneY0 + (index - root.laneActiveIdx) * laneLabels.laneStep
+          readonly property real laneTopY: laneLabels.laneY0 + (index - laneLabels.activeIdx) * laneLabels.laneStep
           readonly property bool editing: root.editOpen && root.editSource === "lane" && root.laneEditWsId === modelData.id
           readonly property string labelText: root.laneLabelText(modelData.idx, modelData.display)
 
-          // Read off the volatile halves, never off modelData: see laneStrip.
-          readonly property bool isActive: index === root.laneActiveIdx
-          readonly property bool isUrgent: root.laneFlags[index]?.urgent ?? false
-          readonly property bool isOccupied: root.laneFlags[index]?.occupied ?? false
+          // Read off the volatile halves, never off modelData: see laneLabels.strip.
+          readonly property bool isActive: index === laneLabels.activeIdx
+          readonly property bool isUrgent: laneLabels.flags[index]?.urgent ?? false
+          readonly property bool isOccupied: laneLabels.flags[index]?.occupied ?? false
 
           // niri's trailing spare, tested here exactly as isSpare() tests it on the model
           // side: unnamed, unoccupied, last. It labels itself with its index like every
@@ -7757,7 +7815,7 @@ Item {
           // lane, and clicking it goes there. It wore a "+" for a while, which said
           // the same thing in a second vocabulary the bar does not speak. Closing is
           // middle-click (closeLane refuses the spare); the pills carry no buttons.
-          readonly property bool isSpare: index === root.laneStrip.length - 1 && modelData.name === "" && !isOccupied
+          readonly property bool isSpare: index === laneLabels.strip.length - 1 && modelData.name === "" && !isOccupied
           readonly property bool hovered: laneMouse.containsMouse
 
           // Exactly the lanes niri itself draws: it culls any lane whose rect does
@@ -7771,10 +7829,16 @@ Item {
           // (desktop/niri/hide-spare-lane/): it is culled from the overview until it is
           // the lane you are standing on, which is what Hyper+N makes it. Labelling a
           // thumbnail that is not there would be the loudest possible way to advertise
-          // the lane the patch exists to hide. Held to the same rule as the
-          // compositor's, minus its mid-switch grace: this side cannot see a lane
-          // switch, so the label leaves a beat before the lane does on the way out, which
-          // is the quieter order of the two.
+          // the lane the patch exists to hide. Kept unconditional rather than gated on
+          // that option, because this plugin is a live symlink with no view of NixOS
+          // config; with the patch off the cost is an unlabelled blank lane, which is
+          // what the overview showed for the day the option was off.
+          //
+          // Both sides now leave on the same event. isActive turns over on niri's
+          // workspace-activated, which fires the instant the switch starts, and the
+          // compositor cuts the spare on that same frame when the overview is up. The
+          // patch used to hold its copy until the switch animation settled, so the label
+          // went first and the thumbnail hung on behind it.
           visible: laneTopY < laneLabels.height && laneTopY + laneLabels.laneH > 0 && y + height > 0 && !(isSpare && !isActive)
 
           x: laneLabels.laneX
@@ -8038,17 +8102,20 @@ Item {
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: mouse => {
+              // Every one of these carries the display the pill is drawn on: see
+              // laneSetKeyFor for why an index alone aims at the wrong strip.
+              const out = laneLabels.modelData.name;
               if (mouse.button === Qt.RightButton) {
-                root.startLaneRename(String(lanePill.modelData.idx));
+                root.startLaneRename(String(lanePill.modelData.idx), root.laneSetKeyFor(out));
                 return;
               }
               // Same gesture as the workspace pills one level up: middle-click closes
               // what the pill labels. The X below is the visible path to it.
               if (mouse.button === Qt.MiddleButton) {
-                root.closeLane(String(lanePill.modelData.idx));
+                root.closeLane(String(lanePill.modelData.idx), root.laneSetKeyFor(out));
                 return;
               }
-              Niri.dispatch(["focus-workspace", String(lanePill.modelData.idx)]);
+              root.focusLaneOn(out, lanePill.modelData.idx);
             }
           }
 
