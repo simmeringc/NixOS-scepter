@@ -1,0 +1,132 @@
+# Focus ring normalization: one solid #468C8F outline on every window
+
+> **Plan, written 2026-08-27. Not started.** The blue outline niri draws around windows
+> varies in color, apparent gradient, and thickness depending on the app and the monitor.
+> This plan makes it identical everywhere: solid `#468C8F`, one width, all four edges, no
+> gradients, on every window it appears around.
+
+## What draws the outline, and what is configured today
+
+The outline is niri's **focus ring** (`layout > focus-ring` in
+`modules/features/desktop/niri/config.kdl`). The config sets exactly one thing: `width 3`.
+Everything else is niri 26.04 defaults:
+
+- `active-color #7fc8ff` (light blue) around the focused window.
+- `inactive-color #505050` (gray) around the last-active window of every *other* monitor.
+- `urgent-color` (red) on windows demanding attention.
+- No gradient is configured anywhere. niri supports `active-gradient` /
+  `inactive-gradient`, and this config uses neither.
+
+niri's separate `border` feature (an outline on *all* windows, not just active ones) is off
+by default and nothing enables it. The one existing ring-related rule is the global
+`draw-border-with-background false` window-rule at the bottom of `config.kdl`, which stops
+the ring washing through translucent windows (ghostty). It stays.
+
+## Why it looks different around different apps
+
+Since the config declares no gradients and one width, every variation the eye sees has a
+rendering cause, not a config cause. Four are identified:
+
+1. **Per-monitor color split.** This machine runs three outputs (DP-3 primary, DP-2
+   remote-plug, DP-1 parking). The focused monitor's window gets `active-color` light blue;
+   the last-active window on each other monitor gets `inactive-color` gray. Two different
+   ring colors are on screen at once by design.
+2. **Rounded corners.** The ring is a square-cornered stroke around the window's geometry
+   rectangle. Apps that round their own corners (GTK4 apps at ~12px, some Electron apps)
+   leave the square ring poking past the rounded corner, and the corner's anti-aliased
+   pixels blend the app edge into the ring. That fringe reads as a gradient.
+3. **Client-side decoration margins.** `prefer-no-csd` is set, but apps that keep their
+   own decorations reserve invisible shadow/resize margins inside their surface. When an
+   app's reported geometry includes such margins, the ring sits offset from the visible
+   edge and appears thicker or softer on that app.
+4. **App-drawn borders stacking on the ring.** Some toolkits paint their own 1px window
+   border or shadow at the edge. Layered under or over the 3px ring, the combined edge
+   differs in apparent thickness per toolkit.
+
+## Target
+
+One appearance, everywhere the ring is drawn: solid `#468C8F`, the same width, hugging the
+visible window edge on all four sides, identical on every monitor and every app.
+
+## Plan
+
+### 1. Declare the ring fully, in `config.kdl`
+
+Replace the width-only `focus-ring` block with an explicit one:
+
+```kdl
+focus-ring {
+    width 3
+    active-color "#468C8F"
+    inactive-color "#468C8F"
+}
+```
+
+- Width stays 3 (the current choice, one step under niri's default 4). This is the one
+  default thickness.
+- `inactive-color` gets the same value so the ring is identical on non-focused monitors.
+  Trade-off, accepted deliberately: the ring no longer says which monitor holds focus.
+  If that cue turns out to be missed in practice, the fallback is the same hue dimmed
+  (`#468C8F` at reduced alpha, e.g. `"#468C8F80"`), never a different color.
+- No gradient keys, ever. Declaring both colors explicitly also pins us against any
+  future niri default change.
+- `urgent-color` stays default: it is a rare, deliberate signal, not part of the normal
+  appearance being normalized.
+
+### 2. Verify nothing else draws an edge
+
+- Confirm `border` is enabled nowhere (`niri msg` state and a config grep). It draws a
+  second outline with its own colors and would defeat the normalization.
+- The Picture-in-Picture window-rule in `config.kdl` carries a NEVER-GIVE-THIS-WINDOW-A-
+  BORDER landmine (a border there breaks click-drag resize). This plan adds no per-window
+  border anywhere, so it stays safe by construction. Do not "complete" the normalization
+  by adding one there.
+- Check the tab-indicator color if any column is in tabbed display mode: it is a separate
+  strip with its own defaults. If its blue reads as "the outline" on tabbed columns, set
+  its active color to `#468C8F` in the same edit.
+
+### 3. Corner uniformity (decision required at implementation time)
+
+The square ring against app-rounded corners is the main "gradient" artifact. Two options:
+
+- **Accept square corners.** Change nothing. Apps with rounded corners keep the corner
+  fringe. Zero risk.
+- **Clip everything to one radius.** A global window-rule with
+  `geometry-corner-radius <r>` plus `clip-to-geometry true` makes niri clip every window
+  to the same rounded rectangle and draw the ring following that radius. Every app then
+  has an identical corner and an identical ring path. Pick `r` near GTK4's own radius
+  (8-12) so clipping removes fringes rather than cutting visible content.
+
+Recommendation: try the clip on a scratch session first. It is the only way the ring is
+truly identical "around all edges" on rounded-corner apps, but it globally alters window
+shape, which is a visible change beyond the ring itself. If it misbehaves on any app
+(XWayland games, the PiP window), ship step 1 alone and record the residual corner fringe
+as accepted.
+
+### 4. Per-app geometry offenders, evidence-driven
+
+After steps 1-3, sweep the real app set: ghostty (translucent), dolphin (Qt), brave,
+discord (Electron), obsidian, thunderbird, steam (XWayland). For each, screenshot focused
+and unfocused states per monitor. Any app whose ring is offset or fat has a
+decoration-margin cause (item 3 above); the fix is app-side (its own decoration setting),
+never a per-app niri color/width override, which would reintroduce the divergence this
+plan removes. Record offenders and their fixes here.
+
+## Verification
+
+All passive, per the no-live-side-effect rule: screenshots and readbacks only, no window
+rearrangement left behind.
+
+1. `niri validate` before reload; `config.kdl` hot-reloads on save.
+2. `grim` per-output captures with each app class focused in turn.
+3. Pixel-probe the captures: ring color must be exactly `#468C8F` on all four edges,
+   thickness identical (3 logical px, so 3-4.5 device px depending on output scale) top,
+   bottom, left, right.
+4. Repeat with focus on the other monitor: the DP-3 and DP-2 rings must be
+   indistinguishable.
+
+## Rollout
+
+One edit to `modules/features/desktop/niri/config.kdl` (steps 1-2, plus 3 if the clip
+survives its trial), verified live via hot reload, then committed. Results and the step-4
+offender table get appended to this record.
