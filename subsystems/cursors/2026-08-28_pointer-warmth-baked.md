@@ -44,15 +44,37 @@ hardware, not compositing it. Their property sets are the tell:
 Every other plane carries NVIDIA's whole per-plane colour stack. The cursor plane carries
 none of it.
 
-**What is still inference.** That table is about *per-plane* properties; the CTM in question
-is a *CRTC* property, and in the generic DRM model CRTC colour ops are post-blend and would
-therefore reach a cursor plane. The claim that they do not here rests on three strands, not
-on a probe: the two colour-management notes below, the user's report (white against warm is
-a gross difference the eye reads reliably), and the cursor plane being the sole plane NVIDIA
-gives no colour handling. **The decisive test was never run** — set
-`~/.config/niri/srgb-clamp-mode` to `degamma-invert` and force a modeset: the screen goes
-negative, and if the pointer's black arrow inverts with it, the pipeline does reach the
-plane and this whole change is backwards. Worth the ten seconds before trusting the bake.
+**PROVEN ON THE GLASS 2026-08-28, and it needed proving.** Everything above is *per-plane*
+properties, while the CTM is a *CRTC* property — and in the generic DRM model CRTC colour
+ops are post-blend, so the textbook answer is that they DO reach a cursor plane. The whole
+change rests on NVIDIA departing from that, which had been inferred from three strands and
+never tested.
+
+The probe settles it. `degamma-invert` puts an inverted ramp in CRTC `DEGAMMA_LUT` and
+clears the CTM, so everything the pipeline touches goes photo-negative:
+
+```sh
+echo degamma-invert > ~/.config/niri/srgb-clamp-mode
+niri msg output DP-3 off && niri msg output DP-3 on     # re-reads the mode file
+# ... look at the pointer, then put it back
+echo warm > ~/.config/niri/srgb-clamp-mode
+niri msg output DP-3 off && niri msg output DP-3 on
+```
+
+Journal confirmed `applying mode DegammaInvert`, `CTM cleared`, `DEGAMMA Invert` on DP-3.
+**The LG inverted. The pointer did not** — still a dark arrow with a light outline while
+every pixel around it was negative. The CRTC colour pipeline does not reach the cursor
+plane on this driver, so the bake is the right correction and not a doubling.
+
+Cost of running it: no window moved, all three outputs returned, and the only state change
+was an empty trailing workspace on DP-3 taking a new id across the output cycle. Snapshot
+`niri msg -j windows` and `workspaces` before touching an output and diff them after —
+the check is free and it is the difference between "nothing broke" and "nothing appeared
+to break".
+
+**Run this before trusting any future change to which stage carries what.** It is ten
+seconds, it needs no meter, and it is the only thing here that distinguishes a real
+mechanism from a plausible one.
 
 **This was already in the record, filed under someone else's name.**
 `color-management/2026-08-20_compositor-color-landscape.md` and
@@ -175,6 +197,15 @@ at startup**, so a rebuild alone leaves the old pointer on screen. A full logout
 is what applies it.
 
 ## The general rule
+
+**The textbook pipeline is not the pipeline.** Generic DRM puts CRTC colour ops after plane
+blending, which says the pointer should have been warm all along. It was not, and three
+independent strands of evidence pointed the right way before anything was tested — but the
+strands were all circumstantial, and a mechanism this cheap to probe should never have been
+shipped on inference. **`degamma-invert` and its sibling probe modes exist for exactly this
+and cost ten seconds.** The results doc already says the per-stage probes are the decisive
+scanout-liveness test and to reach for them first; this is the second time that advice was
+available and taken late.
 
 **A caveat recorded against one candidate applies to whatever else shares its cause.**
 The NVIDIA cursor-plane exemption was captured twice, correctly, as a thing to control for
