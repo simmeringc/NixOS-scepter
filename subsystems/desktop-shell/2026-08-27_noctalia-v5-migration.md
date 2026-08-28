@@ -1,11 +1,13 @@
 # 2026-08-27_noctalia-v5-migration.md: Noctalia v5, a rewrite the customizations do not survive
 
-_Snapshot: 2026-08-27. Status: EVALUATING. Nothing in this repo has changed and the live
-session is untouched, still `noctalia-shell` 4.7.7 from nixpkgs. v5.0.0 builds clean from
-upstream's own flake, runs under a nested niri beside the live session, and keeps its state
-entirely off the live shell's files (proven, not assumed). The finding that governs every
-decision below: v5 is not a new version of the shell we patch, it is a different program
-that happens to wear the same name._
+_Snapshot: 2026-08-27, amended 2026-08-28 on teardown. Status: EVALUATED, HELD. Nothing in
+this repo ever changed and the live session is untouched, still `noctalia-shell` 4.7.7 from
+nixpkgs. v5.0.0 built clean from upstream's own flake, ran under a nested niri beside the live
+session, and kept its state entirely off the live shell's files (proven, not assumed). The
+finding that governs every decision below: v5 is not a new version of the shell we patch, it is
+a different program that happens to wear the same name. **Decided 2026-08-28: hold on 4.7.7
+until upstream cuts a stable v5 tag. The harness has been removed from the machine and one
+shell runs here again.**_
 
 ## What v5 actually is
 
@@ -129,8 +131,9 @@ claim about it belongs here until that has been run.
 
 ## The evaluation harness
 
-Built 2026-08-27, deliberately outside the repo — everything below is scratchpad, not config,
-and none of it is committed.
+Built 2026-08-27, deliberately outside the repo — everything below was scratchpad, not config,
+and none of it was ever committed. Torn down 2026-08-28; see Teardown below. Recorded here in
+the past tense because the harness no longer exists, not because it failed.
 
 - **Package.** `nix build github:noctalia-dev/noctalia#default` at rev
   `518c47c84c080953788c9c4abfa0716dc2315120`, producing
@@ -185,6 +188,39 @@ list it. That is by design, the anchor seed converts at switch-in, but
 Written up in `modules/features/ai/claude/skills/niri-control/SKILL.md`, since it is a
 desktop tooling fact rather than a shell migration one.
 
+## Teardown, 2026-08-28
+
+The harness is gone. Removed in order: the v5 shell process, then the nested niri hosting it;
+the stale `wayland-2` socket, its lock, and the nested compositor's IPC socket; the `nix build`
+out-link, which was the only GC root holding the build; the scratch config and state trees; and
+the v5 flake's own eval cache. `nix-store --delete` then took `noctalia-5.0.0`, its `.drv` and
+its fetched source, freeing 58.6 MiB. Nothing v5 remains in the store, in `~/.config`, in
+`~/.cache`, or in any systemd unit, and 4.7.7 came through it running and untouched.
+
+Two caches keep a trace, both left deliberately. `fetcher-cache-v4.sqlite` holds the upstream
+commit hash and its timestamp, and it is one shared database for every flake this machine has
+ever fetched — a rev string is not worth degrading that. The 40 MB nixpkgs eval cache contains
+the string `noctalia-5.0.0-beta.7` because **nixpkgs itself now carries that attribute**; that
+one was never ours, and it is the useful surprise from the teardown: nixpkgs has begun packaging
+v5 independently of anything done here, so a future migration may not need upstream's flake at
+all.
+
+**What the isolation actually was, stated precisely.** The state split held through shutdown as
+well as during the run — v4's `settings.json` kept its pre-run mtime while the v5 shell exited,
+and `~/.local/state/noctalia/` was never created. But `NOCTALIA_CONFIG_HOME` and
+`NOCTALIA_STATE_HOME` only redirect where the program writes *its own* files. They are not a
+sandbox, and nothing here should be read as claiming they are. v5 ran as uid 1000 under
+`systemd --user`, unconfined, with the same reach into this home directory as any program the
+user starts: never as root, with no setuid bit, no file capabilities, and no system-level
+install. The one real confinement was incidental — as a Wayland client of a *nested* compositor
+it could not see or inject into the live session's surfaces or input.
+
+Nothing indicates it did anything but behave. Every file written during the run window traces to
+the live v4 shell, to Brave, or to the GL cache, and `~/.cache/noctalia/` — a path the two
+versions would have shared, since the env vars do not cover a cache dir — holds no v5-shaped
+file. The exposure was the ordinary one for building from a project's own flake rather than
+through nixpkgs review: upstream's build scripts ran as the user.
+
 ## Open, in the order it needs answering
 
 1. **Which of the thirteen patches are stock in v5?** Requires driving the running beta, not
@@ -208,3 +244,19 @@ Whether to migrate at all. The case for is that v4 is finished and every new pat
 is disposable. The case against is thirteen customizations and a workspace engine that would
 have to be rebuilt against a beta with no stable date. Nothing in this repo commits either way
 yet, and the evaluation exists to make that choice on evidence rather than on release notes.
+
+## What has been decided, 2026-08-28
+
+**Hold on 4.7.7 until upstream cuts a stable v5 tag.** This is not a decision to migrate or to
+refuse to; that stays open above. It is a decision about *when* to spend the effort. Rebuilding
+thirteen customizations and the workspace engine against a moving beta means paying twice, once
+now and again when the plugin API settles, and beta.9 has no announced stable date to pay
+against. The evaluation answered the question it was built for — v5 is a different program and
+the migration is real work — and that answer keeps.
+
+Running a single shell is part of the decision, not a side effect of it. Two Noctalias coexisted
+on this machine only because of env-var state redirection, which is a convention held by hand
+rather than a boundary enforced by anything.
+
+The five open questions above are all cheaper to answer against a stable release than against
+beta.9, which is the other half of the reason to wait.
