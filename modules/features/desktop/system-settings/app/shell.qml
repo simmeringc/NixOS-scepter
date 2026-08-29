@@ -13,6 +13,7 @@ import Quickshell
 import Quickshell.Io
 import qs
 import qs.nixos
+import qs.storage
 
 ShellRoot {
   FloatingWindow {
@@ -44,6 +45,21 @@ ShellRoot {
     //                 below, which must learn to dispatch it when the first such
     //                 section lands
     readonly property var sections: [
+      {
+        key: "storage",
+        label: "Storage",
+        dir: "storage",
+        pages: [
+          { key: "overview", label: "Overview" },
+          { key: "pipeline", label: "Pipeline" },
+          { key: "disks", label: "Disks" },
+          { key: "vault", label: "Vault" },
+          { key: "backups", label: "Backups" },
+          { key: "snapshots", label: "Snapshots" },
+          { key: "keys", label: "Keys" },
+          { key: "tools", label: "Tools" }
+        ]
+      },
       {
         key: "nixos",
         label: "NixOS",
@@ -133,6 +149,8 @@ ShellRoot {
       }
       if (s.key === "nixos")
         NixosStore.start();
+      else if (s.key === "storage")
+        StorageStore.start();
     }
 
     // Ctrl+R refreshes whatever owns the current page. Sections add their stores to
@@ -145,6 +163,8 @@ ShellRoot {
       }
       if (s.key === "nixos")
         NixosStore.refresh();
+      else if (s.key === "storage")
+        StorageStore.refresh();
     }
 
     // Section store failures land in the window's one error bar; each migrated
@@ -155,6 +175,15 @@ ShellRoot {
       function onLastErrorChanged() {
         if (NixosStore.lastError !== "")
           win.lastError = NixosStore.lastError;
+      }
+    }
+
+    Connections {
+      target: StorageStore
+
+      function onLastErrorChanged() {
+        if (StorageStore.lastError !== "")
+          win.lastError = StorageStore.lastError;
       }
     }
 
