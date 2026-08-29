@@ -1,0 +1,264 @@
+# The application door: my.apps.<name> declares a GUI app and installs it confined by
+# default. Declaring an app here is how it gets installed; the declaration builds it
+# wrapped (private filesystem view, filtered session bus, security-context Wayland
+# socket, no devices unless granted), so "sandboxed from the get-go" is a property of
+# the install path itself. Unwrapped installation is the exception a genre file must
+# take deliberately by using home.packages directly.
+#
+# Cross-layer: the homeManager half is the engine (wrapping, per-app socket services);
+# the nixos half feeds the confined-app registry that security-surface reports, so
+# coverage moves automatically as apps are declared. Design, trial criteria for the
+# nixpak engine underneath, and the eject rule:
+# subsystems/security/2026-08-28_sandboxing-posture-map.html.
+#
+# What a wrapped app gets, and does not get:
+#   - Files: a private empty home (tmpfs), plus exactly the homeRw/homeRo grants.
+#     The real home, and every jewel in it, is absent rather than forbidden.
+#   - Wayland: a security-context socket from a per-app way-secure user service. niri
+#     marks such clients restricted and withholds data-control (clipboard sniffing),
+#     screencopy, and virtual input. The real sockets and the niri IPC socket are not
+#     bound, and their env vars are cleared.
+#   - Session bus: xdg-dbus-proxy, deny by default; portals, notifications and the
+#     tray allowed, plus per-app dbusTalk/dbusOwn grants.
+#   - Portals: the flatpak-info shim makes xdg-desktop-portal treat the app as
+#     sandboxed, so file dialogs grant exactly the picked file (document portal).
+#   - Devices: mic/speakers (audio) and GPU (gpu) are opt-in dials, off by default.
+#   - Network: on by default (dial), observed by OpenSnitch either way.
+{ inputs, ... }:
+{
+  flake.modules.homeManager.confinement =
+    {
+      osConfig,
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      cfg = config.my.apps;
+
+      waySecure = pkgs.callPackage ./_way-secure-package.nix { };
+      mkNixPak = inputs.nixpak.lib.nixpak {
+        inherit (pkgs) lib;
+        inherit pkgs;
+      };
+
+      # One socket per app, named for the declaration, created by a session service so
+      # it exists before any launch. Lives in $XDG_RUNTIME_DIR beside the real one.
+      socketName = name: "wayland-confined-${name}";
+
+      wrapApp =
+        name: app:
+        (mkNixPak {
+          config =
+            { sloth, ... }:
+            {
+              app.package = app.package;
+              flatpak.appId = app.id;
+              flatpak.desktopFile = app.desktopFile;
+
+              # Deny-by-default bus with the grants every GUI app needs to feel native:
+              # the portal family (file dialogs, opening links), notifications, and the
+              # tray. Everything else is a per-app dial.
+              dbus.policies = {
+                "${app.id}" = "own";
+                "org.freedesktop.portal.*" = "talk";
+                "org.freedesktop.Notifications" = "talk";
+                "org.kde.StatusNotifierWatcher" = "talk";
+              }
+              // lib.genAttrs app.dbusTalk (_: "talk")
+              // lib.genAttrs app.dbusOwn (_: "own");
+
+              gpu.enable = app.gpu;
+              fonts.enable = true;
+              locale.enable = true;
+
+              bubblewrap = {
+                inherit (app) network;
+                sockets.pipewire = app.audio;
+                sockets.pulse = app.audio;
+                # No controlling terminal inside the box (blocks TIOCSTI keystroke
+                # injection into the launching terminal), and no orphaned sandboxes.
+                newSession = true;
+                dieWithParent = true;
+
+                # The private home: an empty tmpfs, with the granted paths bound over
+                # it. Writes outside the grants vanish when the app exits, which is the
+                # intended semantics, not an accident.
+                tmpfs = [ sloth.homeDir ];
+
+                bind.rw =
+                  map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRw
+                  # The document portal's FUSE mount: where portal-granted files
+                  # materialize. Whole mount rather than the per-app subtree, because
+                  # the subtree only exists after a first grant and a bind made at
+                  # launch would miss it. Tighten to by-app when nixpak grows support.
+                  ++ [ (sloth.concat' sloth.runtimeDir "/doc") ];
+
+                bind.ro =
+                  map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRo
+                  # The security-context socket is the only Wayland doorway in the box.
+                  # ro is correct for sockets: connect() is exempt from read-only mount
+                  # write blocking, which only guards regular files and directories.
+                  ++ [ (sloth.concat' sloth.runtimeDir "/${socketName name}") ];
+
+                # NVIDIA device nodes are not covered by nixpak's gpu module (it binds
+                # /dev/dri and the driver userspace only); on this NVIDIA-primary host
+                # GL/Vulkan need the control and memory-map devices too. -try binds, so
+                # a host without them is unaffected.
+                bind.dev = lib.optionals (app.gpu && (osConfig.my.hardware.nvidia.enable or false)) [
+                  "/dev/nvidia0"
+                  "/dev/nvidiactl"
+                  "/dev/nvidia-modeset"
+                  "/dev/nvidia-uvm"
+                  "/dev/nvidia-uvm-tools"
+                ];
+
+                env = {
+                  # Point the app at its restricted socket, and blind it to the real
+                  # one, the X11 path, and the compositor IPC socket. The socket files
+                  # are unreachable regardless (not bound); blanking the variables
+                  # keeps a probing app from even knowing the doors exist. Empty
+                  # string, not null: the nixpak launcher's argument evaluator panics
+                  # on a JSON null, so null env values crash every launch.
+                  WAYLAND_DISPLAY = socketName name;
+                  DISPLAY = "";
+                  NIRI_SOCKET = "";
+                }
+                // app.env;
+              };
+            };
+        }).config.env;
+
+      confinedPackages = lib.mapAttrsToList wrapApp cfg;
+
+      socketServices = lib.mapAttrs' (
+        name: app:
+        lib.nameValuePair "confined-wayland-${name}" {
+          Unit = {
+            Description = "Security-context Wayland socket for ${name} (way-secure)";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "graphical-session.target" ];
+          };
+          Service = {
+            # A stale socket file from a previous session makes bind() fail, so clear
+            # it first; way-secure then creates, binds and serves until killed.
+            ExecStartPre = "${pkgs.coreutils}/bin/rm -f %t/${socketName name}";
+            ExecStart = lib.escapeShellArgs [
+              (lib.getExe waySecure)
+              "--socket-path"
+              "%t/${socketName name}"
+              "-e"
+              "my.apps"
+              "-a"
+              app.id
+            ];
+            Restart = "on-failure";
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+        }
+      ) cfg;
+    in
+    {
+      options.my.apps = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule (
+            { name, ... }:
+            {
+              options = {
+                package = lib.mkOption {
+                  type = lib.types.package;
+                  description = "The unwrapped application package the door confines.";
+                };
+                id = lib.mkOption {
+                  type = lib.types.str;
+                  default = "app.confined.${name}";
+                  description = ''
+                    Application ID: the app's D-Bus/portal identity and its rewritten
+                    desktop-entry name. Portal grants and bus policy key off it.
+                  '';
+                };
+                desktopFile = lib.mkOption {
+                  type = lib.types.str;
+                  default = "${name}.desktop";
+                  description = ''
+                    The package's main .desktop file name, renamed to <id>.desktop in
+                    the wrapped output so launchers pick up the confined entry point.
+                  '';
+                };
+                homeRw = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = ''
+                    $HOME-relative paths the app may read and write: its working data
+                    and its own config directory. Everything else under $HOME does not
+                    exist inside the box.
+                  '';
+                };
+                homeRo = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = "$HOME-relative paths the app may read but not change.";
+                };
+                network = lib.mkOption {
+                  type = lib.types.bool;
+                  default = true;
+                  description = "Network access (observed by OpenSnitch either way).";
+                };
+                gpu = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "GPU acceleration: /dev/dri, the host GL/Vulkan drivers, and on NVIDIA hosts the nvidia device nodes.";
+                };
+                audio = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "Sound and microphone: the PipeWire and PulseAudio sockets. One dial because the sockets do not separate playback from capture; per-direction control is a later PipeWire-policy job.";
+                };
+                dbusTalk = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = "Extra session-bus names the app may talk to, beyond the portal/notification/tray defaults.";
+                };
+                dbusOwn = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = "Extra session-bus names the app may own (claim as its own service names).";
+                };
+                env = lib.mkOption {
+                  type = lib.types.attrsOf lib.types.str;
+                  default = { };
+                  description = "Extra environment variables inside the box (for example the Electron Wayland hint).";
+                };
+              };
+            }
+          )
+        );
+        default = { };
+        description = ''
+          The application door: GUI apps installed confined by default. Declaring an
+          app here installs a wrapped package and its security-context Wayland socket
+          service; the confined registry the surface report reads follows on its own.
+        '';
+      };
+
+      config = lib.mkIf (cfg != { }) {
+        home.packages = confinedPackages;
+        systemd.user.services = socketServices;
+      };
+    };
+
+  # The registry half: every declared app, from every Home Manager user on the host,
+  # reported by desktop-entry name so security-surface's coverage number moves without
+  # a second list to maintain. Reading HM config from the NixOS layer is safe here
+  # because nothing my.apps depends on reads this option back.
+  flake.modules.nixos.confinement =
+    { config, lib, ... }:
+    {
+      my.security.manager.confined = lib.flatten (
+        lib.mapAttrsToList (
+          _: user: lib.mapAttrsToList (_: app: "${app.id}.desktop") (user.my.apps or { })
+        ) (config.home-manager.users or { })
+      );
+    };
+}

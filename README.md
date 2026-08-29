@@ -174,7 +174,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── printing/             # printing
 │   │   ├── production/           # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob
-│   │   ├── security/             # sops, hardening, auditd, usbguard, opensnitch; security-manager/ is the suite
+│   │   ├── security/             # sops, auditd, usbguard, opensnitch; security-manager/ suite; confinement/ door
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
 │   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
