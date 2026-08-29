@@ -13,6 +13,7 @@ import Quickshell
 import Quickshell.Io
 import qs
 import qs.nixos
+import qs.security
 import qs.storage
 
 ShellRoot {
@@ -45,6 +46,23 @@ ShellRoot {
     //                 below, which must learn to dispatch it when the first such
     //                 section lands
     readonly property var sections: [
+      {
+        key: "security",
+        label: "Security",
+        dir: "security",
+        pages: [
+          { key: "overview", label: "Overview" },
+          { key: "updates", label: "Updates" },
+          { key: "events", label: "Events" },
+          { key: "network", label: "Network" },
+          { key: "usb", label: "USB" },
+          { key: "audit", label: "Audit" },
+          { key: "persistence", label: "Persistence" },
+          { key: "integrity", label: "Integrity" },
+          { key: "privacy", label: "Privacy" },
+          { key: "vault", label: "Vault" }
+        ]
+      },
       {
         key: "storage",
         label: "Storage",
@@ -151,6 +169,8 @@ ShellRoot {
         NixosStore.start();
       else if (s.key === "storage")
         StorageStore.start();
+      else if (s.key === "security")
+        SecurityStore.start();
     }
 
     // Ctrl+R refreshes whatever owns the current page. Sections add their stores to
@@ -165,6 +185,8 @@ ShellRoot {
         NixosStore.refresh();
       else if (s.key === "storage")
         StorageStore.refresh();
+      else if (s.key === "security")
+        SecurityStore.refresh();
     }
 
     // Section store failures land in the window's one error bar; each migrated
@@ -184,6 +206,15 @@ ShellRoot {
       function onLastErrorChanged() {
         if (StorageStore.lastError !== "")
           win.lastError = StorageStore.lastError;
+      }
+    }
+
+    Connections {
+      target: SecurityStore
+
+      function onLastErrorChanged() {
+        if (SecurityStore.lastError !== "")
+          win.lastError = SecurityStore.lastError;
       }
     }
 
