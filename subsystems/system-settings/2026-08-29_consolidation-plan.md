@@ -125,8 +125,8 @@ status record; amend it as phases land.
 
 | Phase | Content | Status |
 |---|---|---|
-| P1 | This plan, README tree line | landing 2026-08-29 |
-| P2 | Foundation: module, CLI, app shell, shared library, Overview | pending |
+| P1 | This plan, README tree line | done 2026-08-29 |
+| P2 | Foundation: module, CLI, app shell, shared library, Overview | done 2026-08-29 |
 | P3 | Sections: security, storage, nixos, devices, workspaces (one commit each) | pending |
 | P4 | Cutover: gear plugin, bar order, apps-group and pill removal, cleanup | pending |
 | P5 | Keybind Mod+Shift+Period | pending |

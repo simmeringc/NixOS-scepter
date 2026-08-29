@@ -239,6 +239,11 @@
         # See desktop/device-manager/ and subsystems/device-management/.
         my.desktop.deviceManager.enable = true;
 
+        # System Settings: the one window consolidating the five app faces, opened from the
+        # gear in the bar or Mod+Shift+Period. The domain CLIs above stay the brains.
+        # See desktop/system-settings/ and subsystems/system-settings/.
+        my.desktop.systemSettings.enable = true;
+
         # Noctalia color scheme, pinned on each login over IPC (see desktop/niri/). Gunmetal is
         # this repo's custom scheme (noctalia-colorschemes.nix): a transparent-gunmetal surface with
         # a goldenrod active workspace and white inactive workspaces. (Catppuccin-Blue, the
