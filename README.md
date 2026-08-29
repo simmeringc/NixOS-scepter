@@ -209,6 +209,7 @@ consistently throughout this README and in the folder names:
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
 │   ├── security/                 # the endpoint posture in four parts: plans, protocols, and the run outputs
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
+│   ├── system-settings/          # every settings and monitoring surface behind one window, one gear, one key
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
 │   ├── typography/               # what text this machine has and how it renders
 │   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
