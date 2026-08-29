@@ -73,6 +73,14 @@
               fonts.enable = true;
               locale.enable = true;
 
+              # Local time inside the box. Default provider "host" binds the machine's
+              # /etc/localtime, so the box always shows the same zone as the rest of the
+              # system (America/Denver today, set once in base/locale.nix) instead of
+              # the box's UTC default. Inheriting rather than hardcoding is the point:
+              # change the machine's zone in one place and every box follows, which is
+              # also what keeps it matching a phone set to the same location.
+              timeZone.enable = true;
+
               # Give a networked app its internet through pasta, not the host network
               # namespace. Without this, network = true shares the host net namespace,
               # and Linux abstract-namespace sockets are scoped to that namespace, so
@@ -121,7 +129,19 @@
                   # The security-context socket is the only Wayland doorway in the box.
                   # ro is correct for sockets: connect() is exempt from read-only mount
                   # write blocking, which only guards regular files and directories.
-                  ++ [ (sloth.concat' sloth.runtimeDir "/${socketName name}") ];
+                  ++ [ (sloth.concat' sloth.runtimeDir "/${socketName name}") ]
+                  # The system trust store: the list of certificate authorities that
+                  # lets an app confirm it is talking to the real server, not an
+                  # impostor. Electron ships its own copy, so Obsidian does not need
+                  # this, but ordinary tools and Thunderbird read the system file, and a
+                  # box without it fails TLS confusingly. Bind the cacert bundle to the
+                  # standard path (SSL_CERT_FILE below points anything that asks at it).
+                  ++ [
+                    [
+                      "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+                      "/etc/ssl/certs/ca-certificates.crt"
+                    ]
+                  ];
 
                 # NVIDIA device nodes are not covered by nixpak's gpu module (it binds
                 # /dev/dri and the driver userspace only); on this NVIDIA-primary host
@@ -145,6 +165,9 @@
                   WAYLAND_DISPLAY = socketName name;
                   DISPLAY = "";
                   NIRI_SOCKET = "";
+                  # Point TLS libraries at the bundle bound above, for tools that read
+                  # the variable rather than probing the default path.
+                  SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
                 }
                 // app.env;
               };
