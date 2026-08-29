@@ -15,6 +15,7 @@ import qs
 import qs.nixos
 import qs.security
 import qs.storage
+import qs.workspaces
 
 ShellRoot {
   FloatingWindow {
@@ -89,6 +90,13 @@ ShellRoot {
           { key: "flake", label: "Flake" },
           { key: "search", label: "Search" }
         ]
+      },
+      {
+        key: "workspaces",
+        label: "Workspaces",
+        dir: "workspaces",
+        pages: [{ key: "layouts", label: "Layouts" }],
+        sidebarSource: "SidebarSection.qml"
       }
     ]
 
@@ -151,6 +159,17 @@ ShellRoot {
       if (s === null)
         return "OverviewPage.qml";
       var rest = key.slice(String(s.key).length + 1);
+      // The workspaces section owns keys beyond its declared pages; the prefixed
+      // forms carry a payload after the colon and cannot use the filename
+      // convention. The unprefixed ones (layouts, loose) fall through to it.
+      if (s.key === "workspaces") {
+        if (rest.indexOf("desktop:") === 0)
+          return "workspaces/DesktopPage.qml";
+        if (rest.indexOf("recovery:") === 0)
+          return "workspaces/RecoveryPage.qml";
+        if (rest.indexOf("layout:") === 0)
+          return "workspaces/LayoutDetailPage.qml";
+      }
       return s.dir + "/" + rest.charAt(0).toUpperCase() + rest.slice(1) + "Page.qml";
     }
 
@@ -171,6 +190,8 @@ ShellRoot {
         StorageStore.start();
       else if (s.key === "security")
         SecurityStore.start();
+      else if (s.key === "workspaces")
+        WorkspaceStore.start();
     }
 
     // Ctrl+R refreshes whatever owns the current page. Sections add their stores to
@@ -187,6 +208,10 @@ ShellRoot {
         StorageStore.refresh();
       else if (s.key === "security")
         SecurityStore.refresh();
+      else if (s.key === "workspaces") {
+        WorkspaceStore.refresh();
+        WorkspaceStore.refreshPresets();
+      }
     }
 
     // Section store failures land in the window's one error bar; each migrated
@@ -215,6 +240,15 @@ ShellRoot {
       function onLastErrorChanged() {
         if (SecurityStore.lastError !== "")
           win.lastError = SecurityStore.lastError;
+      }
+    }
+
+    Connections {
+      target: WorkspaceStore
+
+      function onLastErrorChanged() {
+        if (WorkspaceStore.lastError !== "")
+          win.lastError = WorkspaceStore.lastError;
       }
     }
 

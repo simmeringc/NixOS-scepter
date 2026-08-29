@@ -23,6 +23,11 @@ Singleton {
   // The shell's ghost layer, set once at startup; draggables map their pointer
   // into it rather than threading an overlay reference through every component.
   property Item overlayItem: null
+  // The store whose model application freezes while a gesture is in flight. Set by
+  // the section owning the draggable surface (the workspaces sidebar assigns its
+  // WorkspaceStore on load); null until such a section exists, and the freeze is
+  // then simply skipped.
+  property var freezeStore: null
   // Ghost position, in the overlay's coordinates; the draggable updates it.
   property real x: 0
   property real y: 0
@@ -32,7 +37,8 @@ Singleton {
     payload = payload_;
     label = label_;
     active = true;
-    Store.setFrozen(true);
+    if (freezeStore)
+      freezeStore.setFrozen(true);
   }
 
   function end() {
@@ -40,6 +46,7 @@ Singleton {
     kind = "";
     payload = null;
     label = "";
-    Store.setFrozen(false);
+    if (freezeStore)
+      freezeStore.setFrozen(false);
   }
 }
