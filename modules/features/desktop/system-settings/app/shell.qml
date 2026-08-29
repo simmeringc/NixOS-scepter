@@ -12,6 +12,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import qs.nixos
 
 ShellRoot {
   FloatingWindow {
@@ -42,7 +43,20 @@ ShellRoot {
     //   storeStart    optional: names the section's store-start hook for startFor()
     //                 below, which must learn to dispatch it when the first such
     //                 section lands
-    readonly property var sections: []
+    readonly property var sections: [
+      {
+        key: "nixos",
+        label: "NixOS",
+        dir: "nixos",
+        pages: [
+          { key: "overview", label: "Overview" },
+          { key: "generations", label: "Generations" },
+          { key: "store", label: "Store" },
+          { key: "flake", label: "Flake" },
+          { key: "search", label: "Search" }
+        ]
+      }
+    ]
 
     property string lastError: ""
 
@@ -117,12 +131,31 @@ ShellRoot {
           lastError = "Section not built yet: " + key + " — showing Overview";
         return;
       }
+      if (s.key === "nixos")
+        NixosStore.start();
     }
 
     // Ctrl+R refreshes whatever owns the current page. Sections add their stores to
     // this dispatch as they land.
     function refreshCurrent() {
-      OverviewStore.refresh();
+      var s = sectionOf(Nav.current);
+      if (s === null) {
+        OverviewStore.refresh();
+        return;
+      }
+      if (s.key === "nixos")
+        NixosStore.refresh();
+    }
+
+    // Section store failures land in the window's one error bar; each migrated
+    // section adds its store here.
+    Connections {
+      target: NixosStore
+
+      function onLastErrorChanged() {
+        if (NixosStore.lastError !== "")
+          win.lastError = NixosStore.lastError;
+      }
     }
 
     Connections {
