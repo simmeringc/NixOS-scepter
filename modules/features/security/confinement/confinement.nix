@@ -82,10 +82,19 @@
                 newSession = true;
                 dieWithParent = true;
 
-                # The private home: an empty tmpfs, with the granted paths bound over
-                # it. Writes outside the grants vanish when the app exits, which is the
-                # intended semantics, not an accident.
-                tmpfs = [ sloth.homeDir ];
+                # The private home is what's absent, not a mount: bwrap synthesizes
+                # parent directories for bind targets in its root tmpfs, so $HOME
+                # inside holds exactly the granted paths and session-scratch below.
+                # Never tmpfs $HOME itself: nixpak orders binds before tmpfs mounts,
+                # so a whole-home tmpfs silently masks every grant (found live: the
+                # vault vanished from inside the box).
+                #
+                # Scratch an app may write and lose on exit: its cache, and /tmp
+                # (Electron singleton sockets and shm live there).
+                tmpfs = [
+                  "/tmp"
+                  (sloth.concat' sloth.homeDir "/.cache")
+                ];
 
                 bind.rw =
                   map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRw
