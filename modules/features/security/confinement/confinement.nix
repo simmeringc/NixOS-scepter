@@ -9,7 +9,7 @@
 # the nixos half feeds the confined-app registry that security-surface reports, so
 # coverage moves automatically as apps are declared. Design, trial criteria for the
 # nixpak engine underneath, and the eject rule:
-# subsystems/security/2026-08-28_sandboxing-posture-map.html.
+# subsystems/security/containment/2026-08-28_sandboxing-posture-map.html.
 #
 # What a wrapped app gets, and does not get:
 #   - Files: a private empty home (tmpfs), plus exactly the homeRw/homeRo grants.

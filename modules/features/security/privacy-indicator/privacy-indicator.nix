@@ -14,7 +14,7 @@
 #     unprivileged observer enumerate who bound screencopy, so name matching is the
 #     ceiling here. The structural fix is a Wayland security context, which takes
 #     screencopy away from a wrapped client entirely rather than reporting on it, and it
-#     is S4 in subsystems/security/plans/2026-08-16_app-sandboxing-plan.md.
+#     is S4 in subsystems/security/containment/2026-08-16_app-sandboxing-plan.md.
 #   - the Noctalia plugin (plugin/ beside this file), out-of-store symlinked so QML edits
 #     go live on shell restart, same as niri-desktops. Main.qml polls
 #     the backend; BarWidget.qml is the dot; a detail popup opens on click.

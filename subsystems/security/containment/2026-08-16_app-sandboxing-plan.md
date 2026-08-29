@@ -11,11 +11,13 @@ drift; they remain next. Earlier landings: one item of S0 (2026-08-17), the meas
 baseline `security-surface` LIVE 2026-08-23 (the suite is `security-manager`, the
 renamed Airlock, live the same day)
 (`2026-08-23_suite-state.md` carries that day's one-page picture). Part 4 of the security
-plan:
+plan (this one moved from `plans/` to `containment/` on 2026-08-29, gathering the
+sandboxing record in one place; its sibling parts stay under `plans/`):
 `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
 `2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
 `2026-08-11_ingest-security-plan.md` is Part 3 (the data lifecycle). This is the runtime
-lifecycle: what an application is allowed to touch once it is running._
+lifecycle: what an application is allowed to touch once it is running. The living status
+of this work is `2026-08-29_containment-status.md` beside this file; read that first._
 
 _The occasion is Part 3's first real scan, which found 67 Obsidian community plugins,
 131.5 MB of third-party JavaScript that executes on vault open with unrestricted access

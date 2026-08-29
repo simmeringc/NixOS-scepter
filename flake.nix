@@ -30,7 +30,7 @@
     # (the "application door", security/confinement/). Chosen over building our own for
     # its solved D-Bus filtering and portal identity shim; small enough to vendor if
     # upstream stops. Trial criteria and the eject rule:
-    # subsystems/security/2026-08-28_sandboxing-posture-map.html.
+    # subsystems/security/containment/2026-08-28_sandboxing-posture-map.html.
     nixpak = {
       url = "github:nixpak/nixpak";
       inputs.nixpkgs.follows = "nixpkgs";

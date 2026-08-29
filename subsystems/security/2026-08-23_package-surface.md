@@ -75,7 +75,7 @@ in this repo. This is the highest-risk ring and the one Nix cannot see:
 | Obsidian community plugins | 67 plugins from GitHub | on prompt, effectively continuous |
 | Immich ML models | model weights at first use | on demand |
 
-The sandboxing plan (`plans/2026-08-16_app-sandboxing-plan.md`) is aimed at exactly
+The sandboxing plan (`containment/2026-08-16_app-sandboxing-plan.md`) is aimed at exactly
 this ring: what cannot be pinned or reviewed gets confined instead.
 
 ## The revisit, at the next Airlock upgrade

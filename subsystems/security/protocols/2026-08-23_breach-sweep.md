@@ -228,7 +228,7 @@ upstream of the build (the 2024 xz backdoor reached nixpkgs before being caught)
 says nothing about the future. Memory-only implants are cleared by the reboot the sweep
 should follow when suspicion is real. The standing mitigations for what it cannot see are
 the Security Manager quarantine, the weekly store verify, and the app-sandboxing plan
-(`subsystems/security/plans/2026-08-16_app-sandboxing-plan.md`), which bounds what a
+(`subsystems/security/containment/2026-08-16_app-sandboxing-plan.md`), which bounds what a
 compromised application could reach in the first place.
 
 **One limit was retired 2026-08-25.** This document used to treat the recorder as volatile

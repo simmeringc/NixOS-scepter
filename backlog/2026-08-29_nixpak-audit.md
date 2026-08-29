@@ -23,7 +23,7 @@ assurances, and the gap between them is what this item closes.
 
 The decision on record is that nixpak is on trial, not adopted, and the `my.apps`
 interface survives an engine swap (posture map:
-`subsystems/security/2026-08-28_sandboxing-posture-map.html`). This audit is what turns
+`subsystems/security/containment/2026-08-28_sandboxing-posture-map.html`). This audit is what turns
 "on trial" into a verdict, in either direction: keep it with eyes open, or eject to a
 first-party engine with the audit as the spec for what that engine must do.
 

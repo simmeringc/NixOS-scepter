@@ -207,7 +207,7 @@ consistently throughout this README and in the folder names:
 │   ├── power/                    # walking away and going down: idle, lock, suspend, shutdown
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
-│   ├── security/                 # the endpoint posture in four parts: plans, protocols, and the run outputs
+│   ├── security/                 # endpoint posture: plans, protocols, run outputs, containment/ (app sandboxing)
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── system-settings/          # every settings and monitoring surface behind one window, one gear, one key
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
