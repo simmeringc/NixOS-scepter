@@ -1,10 +1,16 @@
 # 2026-08-16_app-sandboxing-plan.md: application confinement plan (part 4)
 
-_Snapshot: 2026-08-16, amended 2026-08-17 and 2026-08-23. Status: PLANNED, with one item
-of S0 landed, the measurement baseline landed and LIVE 2026-08-23 (`security-surface`,
-below; the suite it lives in is `security-manager`, the renamed Airlock, live the same
-day), and nothing else — next is the application door, Obsidian first
-(`2026-08-23_suite-state.md` carries the day's one-page picture). Part 4 of the security
+_Snapshot: 2026-08-16, amended 2026-08-17, 2026-08-23 and 2026-08-29. Status: **S4's
+core LANDED and LIVE 2026-08-29** — the application door
+(`modules/features/security/confinement/`, `my.apps.<name>`, nixpak engine + way-secure
+security-context launcher) with Obsidian first through it; probes and the two engine
+bugs found on the way are in `outputs/2026-08-29/SUMMARY.md`, and the plain-language
+design with the engine trial criteria is `2026-08-28_sandboxing-posture-map.html`. The
+skip of S0's remainder, S1, S2 and S3 to reach S4 first was an explicit decision, not
+drift; they remain next. Earlier landings: one item of S0 (2026-08-17), the measurement
+baseline `security-surface` LIVE 2026-08-23 (the suite is `security-manager`, the
+renamed Airlock, live the same day)
+(`2026-08-23_suite-state.md` carries that day's one-page picture). Part 4 of the security
 plan:
 `2026-08-08_endpoint-security-plan.md` is Part 1 (posture),
 `2026-08-08_os-update-security-plan.md` is Part 2 (the update lifecycle),
