@@ -220,11 +220,15 @@ doorway. This matters for UX: each gate is its own dial, per app. No bundles, no
     <span class="tech">Mechanism: bubblewrap, the same tool Flatpak uses. Builds a
     private view of the filesystem before the app starts.</span></div>
   <div class="gate-card"><b>2 · Screen &amp; clipboard</b><br>
-    The app can draw its own windows and use copy/paste normally when focused. It cannot
-    watch the clipboard in the background, capture the screen, or fake keystrokes.
+    The app can draw its own windows and use copy/paste normally. It cannot capture the
+    screen, fake keystrokes, or silently record the clipboard in the background — the
+    always-on recorder that was the real danger. Honest limit: it can still read what is
+    on the clipboard right now if it checks, so this bounds passive recording, not every
+    read.
     <span class="tech">Mechanism: a "security context" socket. Our compositor (niri)
-    already refuses the spying-capable protocols to any app arriving through one. Built
-    into niri since 2024 — our side of this is done.</span></div>
+    refuses the spying-capable protocols (background clipboard watch, screen grab,
+    synthetic input) to any app arriving through one; the ordinary read-the-current-
+    selection path stays open. Built into niri since 2024 — our side is done.</span></div>
   <div class="gate-card"><b>3 · Desktop messages</b><br>
     Desktops have an internal message line apps use to show notifications, tray icons,
     dialogs. Unfiltered, it is also an escape hatch (an app can ask the system to run a
