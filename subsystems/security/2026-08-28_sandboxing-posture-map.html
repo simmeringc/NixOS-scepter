@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandboxing: posture, plan, options (2026-08-28)</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d2325; --muted: #5c6b70;
+    --line: #dde3e4; --accent: #51A1A4;
+    --good-bg: #e8f3ec; --good-ink: #1e6b43; --good-line: #bcdcc9;
+    --bad-bg: #fbeaea; --bad-ink: #9c2b2b; --bad-line: #eec7c7;
+    --warn-bg: #fdf3e2; --warn-ink: #8a5a12; --warn-line: #f0dcb4;
+    --info-bg: #e9f2f5; --info-ink: #23616b; --info-line: #c4dde2;
+    --chip-bg: #eef1f1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181a; --panel: #1c2225; --ink: #e4e9ea; --muted: #93a3a8;
+      --line: #2c3539; --good-bg: #16281e; --good-ink: #7fc79c; --good-line: #24503a;
+      --bad-bg: #2c1a1a; --bad-ink: #e09a9a; --bad-line: #573030;
+      --warn-bg: #2b2415; --warn-ink: #dcb46a; --warn-line: #57481f;
+      --info-bg: #16262b; --info-ink: #83bfc9; --info-line: #24474e;
+      --chip-bg: #242c2f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1060px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.25rem; margin: 48px 0 6px; border-bottom: 2px solid var(--accent); padding-bottom: 6px; }
+  h3 { font-size: 1.02rem; margin: 22px 0 6px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .cols { display: grid; gap: 14px; }
+  @media (min-width: 780px) { .cols-2 { grid-template-columns: 1fr 1fr; } .cols-3 { grid-template-columns: 1fr 1fr 1fr; } }
+  .chip { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: .03em;
+          padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip-bg); vertical-align: middle; }
+  .chip.good { background: var(--good-bg); color: var(--good-ink); border-color: var(--good-line); }
+  .chip.bad  { background: var(--bad-bg);  color: var(--bad-ink);  border-color: var(--bad-line); }
+  .chip.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+  .chip.info { background: var(--info-bg); color: var(--info-ink); border-color: var(--info-line); }
+  ul { margin: 8px 0; padding-left: 20px; }
+  li { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  .plain { background: var(--info-bg); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 0 8px 8px 0;
+           margin: 8px 0; font-size: 0.93rem; }
+  .plain b { color: var(--accent); font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; display: block; margin-bottom: 2px; }
+  /* diagrams */
+  .diagram { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; overflow-x: auto; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .node { border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; text-align: center;
+          font-size: 0.85rem; background: var(--bg); min-width: 110px; }
+  .node small { display: block; color: var(--muted); font-size: 0.72rem; }
+  .node.app   { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+  .node.jewel { border-color: var(--bad-line);  background: var(--bad-bg);  color: var(--bad-ink); }
+  .node.safe  { border-color: var(--good-line); background: var(--good-bg); color: var(--good-ink); }
+  .node.gate  { border-color: var(--info-line); background: var(--info-bg); color: var(--info-ink); }
+  .arrow { text-align: center; color: var(--bad-ink); font-size: 1.15rem; margin: 6px 0; letter-spacing: .4em; }
+  .arrow.ok { color: var(--good-ink); }
+  .sandbox { border: 2px dashed var(--accent); border-radius: 12px; padding: 14px; margin: 10px auto; max-width: 720px; }
+  .sandbox-label { color: var(--accent); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; text-align: center; }
+  .gates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-top: 10px; }
+  .gate-card { border: 1px solid var(--info-line); background: var(--info-bg); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem; }
+  .gate-card b { color: var(--info-ink); }
+  .gate-card .tech { display: block; margin-top: 6px; color: var(--muted); font-size: 0.76rem; }
+  .verdict { border: 2px solid var(--accent); border-radius: 10px; padding: 14px 18px; background: var(--panel); }
+  .pro { color: var(--good-ink); } .con { color: var(--bad-ink); }
+  .phase { display: flex; gap: 14px; margin: 14px 0; }
+  .phase-num { flex: 0 0 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff;
+               display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .phase-body { flex: 1; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  code { background: var(--chip-bg); border-radius: 4px; padding: 1px 5px; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Locking down the apps: where we are, what we build</h1>
+<p class="sub">2026-08-28 · companion to the Part 4 plan (<code>plans/2026-08-16_app-sandboxing-plan.md</code>) · numbers re-measured today with <code>security-surface</code></p>
+
+<p>This page answers four questions in plain terms: what is protected today, what is not,
+how the sandboxing system will work once built, and in what order we build it. Every
+technical mechanism gets a plain explanation next to it.</p>
+
+<!-- ================================================================ -->
+<h2>1 · Today's posture, in one look</h2>
+
+<div class="cols cols-2">
+  <div class="panel">
+    <h3><span class="chip good">ALREADY STRONG</span></h3>
+    <ul>
+      <li><b>The system itself cannot be quietly modified.</b> Every program lives in a
+        read-only store that is checked against what we built. Tampering is detectable.</li>
+      <li><b>Every change is reversible.</b> Any earlier system state is bootable at
+        startup. A bad change is a reboot away from undone.</li>
+      <li><b>Updates go through a review gate.</b> Nothing new lands without the
+        Security Manager pipeline seeing it first. macOS has no equivalent.</li>
+      <li><b>Outbound network is watched.</b> OpenSnitch records which program talks to
+        which server (watching, not yet blocking).</li>
+      <li><b>Screen sharing already asks first.</b> On this desktop an app cannot see the
+        screen without a system picker dialog. This is genuine enforcement, equal to the
+        Mac's, and it is already live.</li>
+      <li><b>We can measure everything below.</b> <code>security-surface</code> reports
+        the exposure numbers on demand, the same way every time.</li>
+      <li><b>Forensics exist.</b> USB device control, audit trail archived to the vault,
+        the privacy dot naming who watches mic and screen.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3><span class="chip bad">OPEN TODAY</span></h3>
+    <ul>
+      <li><b>0 of 115 apps are confined.</b> Every app runs with your full authority:
+        anything you can read, it can read.</li>
+      <li><b>All 6 high-value files are readable by any app</b>: SSH keys, the secrets
+        key, the password manager data, two browser profiles, clipboard history.</li>
+      <li><b>57 third-party Obsidian plugins are live in the vault right now.</b> Each is
+        unreviewed code with full access to your files and the network. This is the
+        single riskiest software on the machine.</li>
+      <li><b>Any app can silently watch the clipboard forever</b> (no focus, no prompt,
+        no log), and the history file has grown to 139&nbsp;MB, world-readable
+        permissions, unlimited retention.</li>
+      <li><b>31 background services run unconfined</b> (systemd rating UNSAFE; was 29 on
+        2026-08-16, so this drifts upward when unattended).</li>
+      <li><b>The network watcher only logs.</b> It would record a theft, not stop it.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="plain"><b>Plain summary</b>
+The building is solid: the walls are verified, the front door logs everyone, and there is
+a camera in the lobby. But once any program is inside, every room is unlocked. The whole
+project below is about locking the rooms — and the riskiest guest (57 vault plugins) is
+already inside.</p>
+
+<h3>Why we believe the threat is real, not theoretical</h3>
+<ul>
+  <li><b>Sept–Nov 2025:</b> a self-spreading worm in npm (the JavaScript package system)
+    infected 1,300+ packages, scanning victims' disks for passwords and cloud keys.</li>
+  <li><b>2025:</b> roughly 110 malicious VS Code editor extensions removed; one breach of
+    3,800 code repositories traced to a single extension.</li>
+  <li><b>April 2026:</b> a campaign delivered spyware through Obsidian's plugin sync,
+    using a legitimate plugin as the vehicle.</li>
+</ul>
+<p>None of these needed to break anything. They only used the fact this page is about:
+apps and their plugins can read every file the user can. That is the hole we are closing.</p>
+
+<!-- ================================================================ -->
+<h2>2 · The problem, drawn</h2>
+
+<div class="diagram">
+  <p class="sub" style="text-align:center; margin-top:0">TODAY — every app reaches everything</p>
+  <div class="row">
+    <div class="node app">Obsidian<small>+ 57 plugins</small></div>
+    <div class="node app">Discord</div>
+    <div class="node app">Thunderbird</div>
+    <div class="node app">any <code>npm install</code></div>
+    <div class="node app">editor plugins</div>
+  </div>
+  <div class="arrow">↓ ↓ ↓ ↓ ↓</div>
+  <p class="sub" style="text-align:center; margin:2px 0 8px">unrestricted — no gate, no prompt, no record</p>
+  <div class="row">
+    <div class="node jewel">SSH keys</div>
+    <div class="node jewel">secrets key</div>
+    <div class="node jewel">password db</div>
+    <div class="node jewel">browser logins</div>
+    <div class="node jewel">clipboard history</div>
+    <div class="node jewel">every file you own</div>
+  </div>
+</div>
+
+<div class="diagram" style="margin-top:14px">
+  <p class="sub" style="text-align:center; margin-top:0">TARGET — the application door</p>
+  <div class="sandbox">
+    <div class="sandbox-label">the box, one per app</div>
+    <div class="row">
+      <div class="node app">Obsidian<small>+ its plugins, all inside</small></div>
+    </div>
+    <div class="arrow ok">↓</div>
+    <div class="row">
+      <div class="node gate">its vault<small>read/write</small></div>
+      <div class="node gate">its own settings<small>read/write</small></div>
+      <div class="node gate">files you pick<small>via the file dialog</small></div>
+      <div class="node gate">screen: draw only<small>no watching, no grabbing</small></div>
+    </div>
+  </div>
+  <div class="arrow ok" style="letter-spacing:0">✕ nothing else exists from inside the box</div>
+  <div class="row">
+    <div class="node safe">SSH keys<small>invisible</small></div>
+    <div class="node safe">secrets key<small>invisible</small></div>
+    <div class="node safe">password db<small>invisible</small></div>
+    <div class="node safe">clipboard<small>unwatchable</small></div>
+    <div class="node safe">mic / camera<small>absent unless granted</small></div>
+  </div>
+</div>
+
+<p class="plain"><b>Plain summary</b>
+Instead of trusting each app to behave, each app is started inside a box that only
+contains what that app needs. Your SSH keys are not "protected from" Obsidian — from
+inside the box they simply do not exist. A plugin gone bad can still misuse the vault it
+lives in, but it cannot touch anything else, cannot watch the clipboard, cannot record
+the screen, and cannot type keystrokes.</p>
+
+<!-- ================================================================ -->
+<h2>3 · How the box works — six gates</h2>
+<p>The box is not one mechanism. It is six independent gates, each closing a different
+doorway. This matters for UX: each gate is its own dial, per app. No bundles, no modes.</p>
+
+<div class="gates">
+  <div class="gate-card"><b>1 · Files</b><br>
+    The app sees its own folders plus exactly what we grant. Everything else is absent,
+    not forbidden — there is no error to work around, the paths just aren't there.
+    <span class="tech">Mechanism: bubblewrap, the same tool Flatpak uses. Builds a
+    private view of the filesystem before the app starts.</span></div>
+  <div class="gate-card"><b>2 · Screen &amp; clipboard</b><br>
+    The app can draw its own windows and use copy/paste normally when focused. It cannot
+    watch the clipboard in the background, capture the screen, or fake keystrokes.
+    <span class="tech">Mechanism: a "security context" socket. Our compositor (niri)
+    already refuses the spying-capable protocols to any app arriving through one. Built
+    into niri since 2024 — our side of this is done.</span></div>
+  <div class="gate-card"><b>3 · Desktop messages</b><br>
+    Desktops have an internal message line apps use to show notifications, tray icons,
+    dialogs. Unfiltered, it is also an escape hatch (an app can ask the system to run a
+    program outside its box). We filter it to a short allow-list per app.
+    <span class="tech">Mechanism: xdg-dbus-proxy, deny-by-default. Notifications and the
+    tray stay; the escape hatches go.</span></div>
+  <div class="gate-card"><b>4 · The ask-me path</b><br>
+    When the app needs a file outside its box, it opens the normal system file dialog.
+    Picking a file grants that file, nothing else. This is the everyday consent surface,
+    and it looks identical to today.
+    <span class="tech">Mechanism: desktop "portals" — the same prompt system that already
+    guards screen sharing here, and the mechanism behind most macOS prompts.</span></div>
+  <div class="gate-card"><b>5 · Devices</b><br>
+    Microphone, camera, GPU: absent from the box unless granted. Grants are per app and
+    written in the config, so the list of who can hear you is a file you can read.
+    <span class="tech">Mechanism: the sound-system socket and device nodes are simply
+    not placed in the box. On/off per app — not a runtime prompt (Linux has no working
+    mic prompt yet; honest limitation).</span></div>
+  <div class="gate-card"><b>6 · Network</b><br>
+    Per app: normal internet, or none. OpenSnitch keeps recording who talks to whom, and
+    can later graduate from watching to blocking per app.
+    <span class="tech">Mechanism: network namespace (off) or the existing OpenSnitch
+    layer (observed). Fine-grained per-app blocking is a later, separate step.</span></div>
+</div>
+
+<h3>Who stays outside the box, on purpose</h3>
+<p>The desktop itself (niri), the bar, the clipboard manager, the screen-recording tool,
+and the security tooling all stay unboxed — they are the trusted machinery the gates are
+made of. The boxes are for apps that run other people's code: note apps with plugins,
+chat apps, mail, editors.</p>
+
+<!-- ================================================================ -->
+<h2>4 · What it feels like to use (the UX decisions)</h2>
+
+<div class="cols cols-2">
+  <div class="panel">
+    <h3>Installing an app <span class="chip info">SEAMLESS BY DEFAULT</span></h3>
+    <p>On NixOS, installing means declaring the app in the config. We make that
+    declaration point the enforcement point: <code>my.apps.discord</code> installs
+    Discord <i>already boxed</i>. There is no second step, no separate "sandbox it"
+    action, nothing to remember. Unboxed is the exception you must write down and
+    justify in the config, where it is visible forever.</p>
+    <p class="sub">This is the "secure from the get-go" requirement. It works here
+    precisely because installs on this system are declarations, not downloads.</p>
+  </div>
+  <div class="panel">
+    <h3>Daily use <span class="chip info">INVISIBLE WHEN HEALTHY</span></h3>
+    <p>Opening files: the normal file dialog. Copy/paste: normal when the app is
+    focused. Notifications, tray icon, GPU acceleration: kept. The app should not feel
+    boxed. The one visible change is a good one: the Security Manager page in the bar
+    shows each app's grants and the coverage number.</p>
+  </div>
+  <div class="panel">
+    <h3>When something breaks <span class="chip warn">VISIBLE, ONE-LINE FIX</span></h3>
+    <p>A boxed app that needs something new fails visibly (a missing folder, a feature
+    that does nothing) — it never half-works silently. The fix is one grant line in that
+    app's config and a rebuild. No hunting, no prompts stacking up.</p>
+    <p class="sub">Deliberate trade-off: we chose config-file grants over macOS-style
+    popup prompts. Prompts train reflexive clicking; a config line is deliberate,
+    reviewable, and versioned. The file dialog remains the only runtime "prompt", and it
+    doubles as the action itself.</p>
+  </div>
+  <div class="panel">
+    <h3>Design rules <span class="chip info">HOUSE STYLE</span></h3>
+    <ul>
+      <li><b>Dials, not modes.</b> Each gate is set per app individually. No
+        "strict/balanced/open" presets hiding what they change.</li>
+      <li><b>The config is the truth.</b> Who can use the mic is answerable by reading
+        one file, not by remembering prompt history.</li>
+      <li><b>Measured, not asserted.</b> A gate counts as closed only when
+        <code>security-surface</code> can verify it from outside the app.</li>
+      <li><b>An abandoned sandbox is a failed sandbox.</b> Each app must survive a week
+        of real use boxed, or its policy is wrong and gets fixed — not removed.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<h2>5 · Options for the engine</h2>
+<p>The interface above (<code>my.apps.&lt;name&gt;</code>, our module, our rules) is ours
+in every option. The question is only what machinery runs underneath it. Researched
+online 2026-08-28; all three options verified against current sources.</p>
+
+<div class="cols cols-3">
+  <div class="panel">
+    <h3>O1 · nixpak underneath <span class="chip good">START HERE</span></h3>
+    <p class="sub">A Nix-native project that wraps any package in the box and has already
+    solved the two hardest gates: message filtering and the ask-me path.</p>
+    <p><span class="pro">For:</span></p>
+    <ul>
+      <li>Gates 1, 3, 4 proven and maintained (fixes as recent as last month)</li>
+      <li>Working examples exist for Electron apps, including Obsidian</li>
+      <li>Fits the repo: declarative, pure Nix, pinned like everything else</li>
+    </ul>
+    <p><span class="con">Against:</span></p>
+    <ul>
+      <li>Effectively one maintainer</li>
+      <li>No gate 2 (we glue that in ourselves via way-secure)</li>
+      <li>Known gaps: sound-system socket for calls, NVIDIA device grants — small, documented, ours to add</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3>O2 · Build the engine ourselves <span class="chip warn">THE STANDING FALLBACK</span></h3>
+    <p class="sub">Same box, same gates, all first-party. Bubblewrap and the filter
+    proxy are small stable tools; the work is the policy plumbing around them.</p>
+    <p><span class="pro">For:</span></p>
+    <ul>
+      <li>No third-party project in the trust chain</li>
+      <li>Exactly our semantics, nothing we don't use</li>
+    </ul>
+    <p><span class="con">Against:</span></p>
+    <ul>
+      <li>We re-solve message filtering and portal identity — the parts with years of
+        accumulated fixes in O1</li>
+      <li>Weeks of work before the first app is protected, and we own every future
+        breakage alone</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3>O3 · Flatpak <span class="chip bad">ESCAPE HATCH ONLY</span></h3>
+    <p class="sub">The mainstream Linux app-sandbox system, as used by the hardened
+    Fedora distributions.</p>
+    <p><span class="pro">For:</span></p>
+    <ul>
+      <li>Everything works out of the box, permissions UI included</li>
+    </ul>
+    <p><span class="con">Against:</span></p>
+    <ul>
+      <li>Moves apps outside our package set — and outside the update review gate,
+        which is a real security regression, not just a style clash</li>
+      <li>Default app permissions on its store are notoriously wide</li>
+    </ul>
+    <p>Reserved for at most one stubborn app, ever.</p>
+  </div>
+</div>
+
+<div class="verdict" style="margin-top:14px">
+  <h3 style="margin-top:0">The decision rule: O1 on trial, O2 ready</h3>
+  <p>We are willing to build everything ourselves, so O1 is not a commitment — it is a
+  trial with exit criteria. We pilot the first app (Obsidian) on the nixpak engine. It
+  must pass all of these, verified from outside the app:</p>
+  <ul>
+    <li>File dialogs open and save anywhere you pick, and only what you pick</li>
+    <li>Clipboard watching from inside the box provably fails; copy/paste in focus works</li>
+    <li>Notifications and tray work; GPU rendering works on this NVIDIA machine</li>
+    <li>Voice calls are achievable for the Discord follow-up (sound socket grant)</li>
+    <li>One week of daily use without wanting to unbox it</li>
+    <li><code>security-surface</code> confirms: jewels invisible, coverage moved</li>
+  </ul>
+  <p><b>Any failure we cannot fix with a reasonable amount of our own glue code, and the
+  engine is out</b> — we drop to O2 and build it. Because the <code>my.apps</code>
+  interface is ours either way, ejecting the engine changes no app declarations and
+  loses no work on policies, the launcher, testing, or monitoring. That is the point of
+  owning the door and renting the machinery.</p>
+</div>
+
+<!-- ================================================================ -->
+<h2>6 · The roadmap</h2>
+<p>Ordered so every step pays off even if we stop after it. Steps 1–3 need no new
+machinery at all.</p>
+
+<div class="phase"><div class="phase-num">1</div><div class="phase-body">
+  <h3 style="margin-top:0">Free wins: services + clipboard <span class="chip good">HIGH IMPACT</span> <span class="chip">LOW EFFORT</span></h3>
+  <p>Harden the 31 unconfined background services (a tool named SHH watches each service
+  run and writes the restrictions for us; we review instead of hand-writing). Finish the
+  clipboard items: history expires on a clock, secret-flagged copies never stored, file
+  no longer world-readable.</p>
+  <p class="sub">Accept when: no service we own rated above 5.0, and a password copied
+  from the password manager never appears in history.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">2</div><div class="phase-body">
+  <h3 style="margin-top:0">Cut the live risk: vault plugin triage <span class="chip good">HIGH IMPACT</span> <span class="chip">ONE EVENING</span></h3>
+  <p>57 plugins are active today. Before any sandbox exists, decide which are actually
+  used, remove the rest, and flag the dangerous-by-design ones (the ones that install
+  arbitrary code or execute code embedded in notes). Fewer strangers in the house before
+  we build the box around them.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">3</div><div class="phase-body">
+  <h3 style="margin-top:0">Crown jewels: hardware key <span class="chip good">HIGH IMPACT</span> <span class="chip">SMALL + ONE PURCHASE</span></h3>
+  <p>Move SSH onto a hardware security key: the secret lives in the key, a touch approves
+  each use, and a stolen file is worthless. This is the one step that still protects you
+  even if everything else on this page fails, and the only step that costs money.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">4</div><div class="phase-body">
+  <h3 style="margin-top:0">Build the door, box Obsidian <span class="chip warn">THE CENTERPIECE</span> <span class="chip">THE REAL WORK</span></h3>
+  <p>Package the socket launcher (way-secure — the piece we thought we'd have to write;
+  it exists and is maintained), pin the engine, write the <code>my.apps</code> module,
+  and put Obsidian through it as the pilot with the exit criteria above. Coverage moves
+  off 0% here.</p>
+  <p class="sub">Build → test (the criteria are the test plan) → review → deploy →
+  monitor (<code>security-surface</code> + the app page) → document (this subsystem) →
+  maintain (pinned engine, per-app policy files). The whole lifecycle lives in the repo
+  like every other subsystem.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">5</div><div class="phase-body">
+  <h3 style="margin-top:0">Extend through the roster <span class="chip">REPEATABLE</span></h3>
+  <p>Discord (add the call-audio grant), Thunderbird, then the editor. Each app after
+  the first reuses everything and should take an evening, not a week. Every new GUI app
+  from here on enters through the door by default.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">6</div><div class="phase-body">
+  <h3 style="margin-top:0">The other half: developer commands <span class="chip warn">CLOSES THE npm HOLE</span></h3>
+  <p>GUI boxes don't cover <code>npm install</code> in a terminal. A kernel feature
+  already active here (Landlock) restricts a single command to its project folder; a
+  maintained tool (landrun, already packaged) applies it. Wrap npm, pip, and cargo so a
+  malicious package sees the project and nothing else — this is the exact shape of the
+  2025 worm.</p>
+</div></div>
+
+<div class="phase"><div class="phase-num">7</div><div class="phase-body">
+  <h3 style="margin-top:0">Monitoring and the ratchet <span class="chip info">KEEPS IT TRUE</span></h3>
+  <p>The Security Manager page in the bar renders the surface report: coverage, each
+  app's grants, who can currently hear or see you. The ratchet: an alert whenever a
+  launchable app exists outside the door, so the default never silently erodes.</p>
+</div></div>
+
+<!-- ================================================================ -->
+<h2>7 · What each step closes</h2>
+<div class="scroll"><table>
+  <tr><th>Threat (ranked)</th><th>Closed by</th><th>Status today</th></tr>
+  <tr><td>Obsidian plugins reading files / watching clipboard / screen</td><td>Step 2 shrinks it, step 4 closes it</td><td><span class="chip bad">OPEN, ACTIVE</span></td></tr>
+  <tr><td>Any app silently watching the clipboard</td><td>Step 4/5 per boxed app; unboxed apps keep the power</td><td><span class="chip bad">OPEN</span></td></tr>
+  <tr><td>Secrets sitting in clipboard history on disk</td><td>Step 1 (expiry, secret-flag, permissions)</td><td><span class="chip warn">PARTIAL (off backups since 08-17)</span></td></tr>
+  <tr><td>npm / pip / cargo package scripts stealing files</td><td>Step 6 (+ install-scripts already off for npm)</td><td><span class="chip warn">PARTIAL</span></td></tr>
+  <tr><td>Chat/mail apps (Electron) reading anything</td><td>Step 5</td><td><span class="chip bad">OPEN</span></td></tr>
+  <tr><td>Stolen SSH key used from elsewhere</td><td>Step 3 (hardware key makes the file worthless)</td><td><span class="chip bad">OPEN</span></td></tr>
+  <tr><td>Compromised background service</td><td>Step 1</td><td><span class="chip bad">OPEN (31 UNSAFE)</span></td></tr>
+  <tr><td>Screen capture without consent</td><td>Already closed by the desktop's consent dialog</td><td><span class="chip good">CLOSED</span></td></tr>
+  <tr><td>Tampered system programs</td><td>Already closed (read-only verified store)</td><td><span class="chip good">CLOSED</span></td></tr>
+</table></div>
+
+<!-- ================================================================ -->
+<h2>8 · Honest limits</h2>
+<ul>
+  <li><b>Unboxed apps lose nothing.</b> There is no machine-wide floor (we proved the
+    kernel feature that looked like one can't express it). Protection arrives app by
+    app; the coverage number is the honest score.</li>
+  <li><b>Mic and camera are switches, not prompts.</b> Linux has no working "app wants
+    the microphone — allow?" dialog yet. Our per-app on/off in config is stronger than
+    a prompt in one way (nothing to misclick) and weaker in another (no in-the-moment
+    consent). Ubuntu is building true prompts, but only inside its own app system.</li>
+  <li><b>A boxed app can still misuse what it legitimately has.</b> A vault plugin can
+    read the vault. Boxing bounds damage; it does not make third-party code trustworthy
+    — which is why step 2 (fewer plugins) exists at all.</li>
+  <li><b>The kernel is the ceiling.</b> All boxes share one kernel; a kernel exploit
+    beats them. The next rung up is a virtual machine per app, which we evaluated and
+    rejected — the friction guarantees abandonment, and every project that went that way
+    stalled. Accepted risk.</li>
+  <li><b>Versus the Mac, after this ships:</b> stronger in system integrity, update
+    review, rollback, outbound visibility, and default-boxed apps (a Mac app outside the
+    App Store is not sandboxed at all). Equal on screen consent. Weaker in one spot: the
+    Mac interrupts any unboxed app touching protected folders and asks; here, unboxed
+    means unrestricted. Our answer is to leave nothing risky unboxed.</li>
+</ul>
+
+<p class="sub" style="margin-top:40px">Written 2026-08-28 from the Part 4 plan, today's
+<code>security-surface</code> readings, and four verification passes over current
+sources (engine, compositor protocol, kernel tooling, and hardened-distro practice).
+Details and links live in the dated plan documents beside this file.</p>
+
+</main>
+</body>
+</html>
