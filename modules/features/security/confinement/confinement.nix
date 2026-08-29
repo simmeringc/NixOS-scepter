@@ -73,6 +73,18 @@
               fonts.enable = true;
               locale.enable = true;
 
+              # Give a networked app its internet through pasta, not the host network
+              # namespace. Without this, network = true shares the host net namespace,
+              # and Linux abstract-namespace sockets are scoped to that namespace, so
+              # the app can reach XWayland's abstract socket and drive X11 (input
+              # injection, screen scrape) against other X clients, straight through the
+              # Wayland security context. pasta's default isolate mode puts the app in
+              # its own net namespace with outbound-only connectivity, which closes
+              # that hole as a side effect. Cost: no localhost/LAN reach from the box,
+              # which none of these GUI apps need (all are outbound-only). Verified
+              # live: with pasta the abstract X11 connect is refused.
+              pasta.enable = app.network;
+
               bubblewrap = {
                 inherit (app) network;
                 sockets.pipewire = app.audio;
