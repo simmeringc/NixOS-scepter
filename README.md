@@ -222,7 +222,8 @@ consistently throughout this README and in the folder names:
     ├── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
     ├── 2026-08-26_job-watcher-app.md          # a manager for the 18 periodic timers nothing currently watches
     ├── 2026-08-26_mac-camera-as-webcam.md     # the client's camera as a local V4L2 device, since this machine has none
-    └── 2026-08-28_macos-pointer.md            # a macOS-like pointer: theme candidates, and the size ladder in the way
+    ├── 2026-08-28_macos-pointer.md            # a macOS-like pointer: theme candidates, and the size ladder in the way
+    └── 2026-08-29_nixpak-audit.md             # understand the sandbox engine, then audit the code paths we run
 ```
 
 **Rules of the tree:**
