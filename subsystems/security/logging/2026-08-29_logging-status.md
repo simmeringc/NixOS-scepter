@@ -9,14 +9,15 @@ points at it. Update in place; the update log at the end records each change._
 
 ## The streams, and why there is more than one
 
-Three recorders, watching different things at different depths. None is a superset of
+Four recorders, watching different things at different depths. None is a superset of
 another, which is why all of them are kept.
 
 | Stream | Answers | Depth | Voluntary? |
 |---|---|---|---|
 | **journal** (journald) | "what happened, and what broke" | what programs *say* about themselves | yes: a program logs only what its author chose to log |
 | **audit** (auditd → LAUREL) | "what actually ran, and who started it" | kernel-level facts about execution and watched files | no: the kernel records regardless of the program's wishes |
-| **network** (this machine's gap until 2026-08-29) | "what did this machine connect to" | kernel connection table | no |
+| **network** (conntrack) | "what did this machine connect to" | kernel connection table | no |
+| **attribution** (socket table) | "which program opened that connection" | per-socket owner, host and inside every box | no |
 
 The distinction that matters for security: a program controls its own journal entries and
 can simply stay silent, but it does not control the kernel's record that it executed. That
@@ -31,12 +32,12 @@ once, in whichever recorder holds the better version.
 ## Where each stream lives, and how long it survives
 
 - **Live window (SSD).** journald under its own cap; LAUREL at `/var/log/laurel/`, 256 MB
-  per file, rotating; the network stream (when enabled) at `/var/log/network/`, same shape
-  on purpose so the archiver treats it uniformly.
-- **Archive (vault, then B2).** `log-archive` compresses each *completed* day of LAUREL
-  and non-audit journal to one file per day on the vault, where the append-only hdd1
-  restic job carries it off-machine. That is what turns a days-long window into a
-  decades-long one.
+  per file, rotating; both network streams at `/var/log/network/` (0750, root-only: they
+  carry every address this machine talks to), same rotation shape on purpose so the
+  archiver treats all of them uniformly.
+- **Archive (vault, then B2).** `log-archive` compresses each *completed* day of all four
+  streams to one file per day on the vault, where the append-only hdd1 restic job carries
+  it off-machine. That is what turns a days-long window into a decades-long one.
 - **The rule that produced this design:** the live window only has to outlast the nightly
   archiver. Long retention is the archive's job, not the SSD's.
 
@@ -49,11 +50,12 @@ permission-denied output as absence:
   persistence watches (cron, autostart, `~/.local/bin`, `~/.bashrc`, user systemd units).
 - **LAUREL: alive and recording.** 215 MB current file, 113 rotated files back to
   2026-08-24. Healthy.
-- **Network: no record anywhere.** No audit rule covers sockets (deliberate: the stock
-  ruleset that logs every socket was rejected for volume, and the raw auditd log had
-  already reached 98.7 GB once). OpenSnitch watches every connection but keeps its history
-  **in the GUI**, which log-only mode never starts, so those events are discarded as they
-  occur. `/var/lib/opensnitch` holds rules only, no database.
+- **Network: had no record anywhere, now recorded.** No audit rule covers sockets
+  (deliberate: the stock ruleset that logs every socket was rejected for volume, and the
+  raw auditd log had already reached 98.7 GB once). OpenSnitch watches every connection
+  but keeps its history **in the GUI**, which log-only mode never starts, so those events
+  are discarded as they occur; `/var/lib/opensnitch` holds rules only, no database. The
+  two new streams below close that gap.
 
 **Method note, worth keeping:** commands needing root return empty rather than failing
 when run without it, which reads exactly like "nothing is there". Only `nixos-rebuild` is
@@ -61,9 +63,60 @@ passwordless here. Verify privileged state with real root, and prefer verifying 
 *effect* (does the file grow?) over reading config, which is the lesson this subsystem
 already learned when a rebuild silently failed to reconfigure two daemons.
 
+## What the network work settled (2026-08-29, all live)
+
+**Measured, not estimated:** 840 connections/hour, 54.9 MB/day raw, **3.9 MB/day
+compressed** (14.2x), **1.38 GB/year**. Against the audit stream's 26 GB/year on a vault
+sized for decades, network recording costs about 5% of what this machine already keeps.
+
+**Nothing is filtered, and the reasoning is worth keeping** because it was got wrong
+first. Successive revisions dropped DNS, then loopback and LAN/multicast, each argued as
+"value, not volume". The argument does not hold: if the objection is value, the fix is
+filtering at READ time, which is reversible, not at RECORD time, which is permanent. Each
+filter was a question made permanently unanswerable, and the dropped categories carried
+real signal — LAN traffic is how a pivot to another device on the network looks, loopback
+is how one compromised local service talking to another looks. The house rule is now
+explicit: **capture canonically, filter when reading**, which is what audit and journal
+already do.
+
+**Attribution works, host and box.** conntrack records flows but not who opened them, so
+a second collector samples the kernel socket table, which carries the owning process.
+Confined apps need their own pass: a box has its own network namespace (that isolation is
+what closed the X11 leak), so its sockets are invisible from the host and are collected
+from inside, tagged with the app id. Verified live: 51 of 51 sockets named, and Obsidian's
+traffic tagged `obsidian: electron -> ...`.
+
+**All four streams archive nightly.** The archiver's audit-only bucketing generalised;
+the two network streams rotate like LAUREL and differ only in how a line carries its day.
+
+### The debugging lesson, recorded so it is not relearned
+
+Attribution first shipped naming 8 of 42 sockets, and **four consecutive theories about
+why were wrong** (missing ambient capabilities, `PrivateTmp`, the `ss` binary, the dedupe
+key). Each was reasoned about from outside the unit, and each left the named count at
+exactly 8 — an invariance that was itself the signal to stop theorising. What settled it
+in minutes was making the collector report from inside itself.
+
+The actual cause: `ss` maps a socket to its process by reading `/proc/<pid>/fd`, a 0500
+directory owned by that process's user. Root walks past that by DAC override, but the
+unit's restricted `CapabilityBoundingSet` dropped `CAP_DAC_READ_SEARCH`, so it could read
+only root's own processes — which is exactly what the symptom showed, naming the
+root-owned daemons and nothing of the user's. A test that seemed to exonerate the
+environment was itself flawed: it granted ambient capabilities without applying the
+bounding set, so root kept everything.
+
+Two real bugs surfaced during that hunt and both are fixed: the dedupe key froze a
+socket's first, unattributed sighting forever (it now upgrades when a socket becomes
+named), and the box detector read the pid pasta is given — the *launcher*, which runs on
+the host and carries the host's `WAYLAND_DISPLAY`, so it could never name a box.
+
+**The permanent guard:** the collector logs `attribution coverage: N/M sockets named` at
+startup. Silent attribution failure reads like a quiet network; a coverage number reads
+like a defect.
+
 ## The network stream: what was built, and the open question
 
-`modules/features/security/network-log/` adds the third stream.
+`modules/features/security/network-log/` adds the two network streams.
 
 - **Source is conntrack**, the kernel's own connection table. It sees every process
   without a per-app agent, and it is indifferent to a confined app's traffic being proxied
@@ -72,17 +125,16 @@ already learned when a rebuild silently failed to reconfigure two daemons.
   no headless store, so it stays the live **gate** while this is the **record**.
 - **Shape matches LAUREL** (size-based rotation, its own directory, 0750) so `log-archive`
   can carry it as a third source without special-casing.
-- **`network-log-measure` exists precisely because volume is unknown.** It samples for a
-  bounded window and reports connections/hour, raw and compressed daily volume, and the
-  projected yearly cost. Recording stays **off** until that number is read: this repo has
-  already had one unbounded recorder quietly grow toward filling the root filesystem, and
-  the measurement is the gate that prevents a second.
+- **`network-log-measure` remains available** and is how the rate above was established.
+  Recording was deliberately held off until that number existed, because this repo has
+  already had one unbounded recorder grow toward filling the root filesystem. Re-run it
+  when the workload changes; the measurement is the gate, not a one-off.
 
-**Known gap, deliberate for now: no process attribution.** conntrack reports addresses and
-ports, not which program opened the flow. Per-app attribution for confined apps will come
-from each box's own pasta instance; host-wide attribution needs OpenSnitch's stream or an
-eBPF probe. Recording the flows is still strictly better than the nothing that existed
-before, and attribution is an additive follow-up rather than a redesign.
+**Known gap, deliberate: attribution is sampled, not evented.** The socket table is read
+every 2 seconds, so a connection that opens and closes between samples is recorded as a
+flow but never attributed. Short-lived connections are exactly what a beacon uses, so this
+is a floor on coverage. An eBPF per-connect probe is the fix when it is worth the
+dependency; sampling is the version that works today with nothing new to trust.
 
 ## Why containment made this urgent
 
@@ -95,21 +147,34 @@ half; per-box capture is the second.
 
 ## Next, in order
 
-1. **Run `network-log-measure`** (needs root) and record the numbers here. Everything
-   below depends on that rate.
-2. **Enable recording** with retention sized from the measurement, and verify by effect
-   that the file grows and rotates.
-3. **Teach `log-archive` the third source**, so the network stream reaches the vault
-   beside audit and journal.
-4. **Per-box network capture** from each app's pasta instance, restoring per-app
-   attribution for confined apps.
-5. **Decide OpenSnitch's role**: it remains the live gate, and its decisions should land
-   in a durable stream rather than a GUI-only history.
+Items 1-4 of the original list are **done and live** (measured, recording unfiltered,
+attributed host and box, archiving nightly). What remains:
+
+1. **Confirm the first archived day.** Recording began 2026-08-29, so the first complete
+   day archives on the next nightly run. Verify by effect that the four streams land on
+   the vault, rather than trusting that the parsers are right.
+2. **Decide OpenSnitch's role.** It stays the live *gate* (it can block and prompt, which
+   neither recorder does), but its decisions still live in a GUI history that log-only
+   mode never starts, so they are discarded. Getting those decisions into the durable
+   stream is the remaining gap for unconfined traffic.
+3. **Short-lived connections.** Attribution samples every 2s, so a connection that opens
+   and closes between samples is recorded as a flow but never attributed. That is a floor
+   on coverage and exactly the shape a beacon uses; an eBPF per-connect probe is the fix
+   when it is worth the dependency.
+4. **A both-halves-landed check** for the archive. The journal archive deliberately skips
+   its duplicate copy of the audit stream, which is only safe while the audit half keeps
+   working: if audit archiving failed silently while journal archiving continued, that
+   category would be lost entirely. The two are a matched pair and nothing watches them.
 
 ## Update log
 
-- **2026-08-29** — First written. Records the three-stream model and the verified state of
+- **2026-08-29** — First written. Records the stream model and the verified state of
   each; documents that network activity had no durable record at all and why (OpenSnitch's
   history is GUI-resident, audit deliberately excludes sockets). The `network-log` module
   landed the same day with recording off pending measurement. Logging records gathered
   into this `logging/` directory, with the retention plan moved here from `plans/`.
+- **2026-08-29 (later)** — Network recording measured (840 conn/hr, 1.38 GB/year), turned
+  on **unfiltered** after the filter-at-record-time reasoning was rejected, attributed to
+  the owning process for host and confined apps alike, and wired into the nightly archive.
+  Four streams now. Records the debugging lesson from attribution's silent failure and the
+  coverage guard added to prevent a repeat.
