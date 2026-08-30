@@ -181,7 +181,51 @@
             };
         }).config.env;
 
-      confinedPackages = lib.mapAttrsToList wrapApp cfg;
+      # Launch every boxed app as a transient systemd user service rather than as a
+      # bare process, and the whole observability problem changes shape. A desktop
+      # launch otherwise lands in a scope named for whatever spawned it
+      # (app-niri-ghostty-4859.scope, if it came from a terminal), and the app's
+      # stdout goes to that launcher rather than to journald -- which is why the
+      # bus-call logging enabled earlier produced records nothing collected.
+      #
+      # As a service: output is journald's by default, tagged with a stable
+      # SyslogIdentifier, so `journalctl --user -t confined-<name>` is the app's own
+      # log. The cgroup becomes the box's identity too, so a pid found in an audit
+      # record can be mapped back to the app that owns it -- the same attribution the
+      # network stream gets, applied to the other two streams.
+      #
+      # No fixed unit name: Electron re-activates a running instance, and a fixed name
+      # would collide on the second launch. systemd names each run-uN.service; the
+      # identifier is what makes them all one app in the log.
+      journaledLauncher =
+        name: wrapped:
+        let
+          inner = "${wrapped}/bin/${name}";
+        in
+        pkgs.writeShellScriptBin name ''
+          exec ${pkgs.systemd}/bin/systemd-run \
+            --user --collect --same-dir \
+            --property=SyslogIdentifier=confined-${name} \
+            --property=Description="Confined ${name}" \
+            -- ${inner} "$@"
+        '';
+
+      # The wrapped app, with its binary shadowed by the journaled launcher. hiPrio so
+      # the launcher wins over the package's own entry of the same name, while the
+      # desktop files and everything else nixpak rewrote are kept.
+      confinedPackages = lib.mapAttrsToList (
+        name: app:
+        let
+          wrapped = wrapApp name app;
+        in
+        pkgs.symlinkJoin {
+          name = "confined-${name}";
+          paths = [
+            (lib.hiPrio (journaledLauncher name wrapped))
+            wrapped
+          ];
+        }
+      ) cfg;
 
       socketServices = lib.mapAttrs' (
         name: app:
