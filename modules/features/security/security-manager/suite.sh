@@ -546,16 +546,37 @@ cmd_events() {
       >>"$scratch/integ.jsonl" 2>/dev/null || true
 
   # LAUREL: audit-flagged writes to persistence surfaces and module loads (the exec
-  # firehose is deliberately excluded; that is forensics, not a feed). GREP-prefiltered
-  # across EVERY surviving generation, not a byte tail of the newest file: execve
-  # records outnumber these ~13000:1 (measured 2026-08-09), so a tail large enough to
-  # contain one would have to parse the whole log. grep picks the needles first and jq
-  # only ever sees them.
+  # firehose is deliberately excluded; that is forensics, not a feed). GREP-prefiltered,
+  # not a byte tail of the newest file: execve records outnumber these ~13000:1
+  # (measured 2026-08-09), so a tail large enough to contain one would have to parse
+  # the whole log. grep picks the needles first and jq only ever sees them.
+  #
+  # Rotated generations are immutable, so their needles are grepped ONCE and cached;
+  # each collect re-greps only the live file. The cache invalidates whenever the
+  # rotation set changes (a new .1 appears, old generations age out) (roughly hourly
+  # at current volume) and only that rebuild pays the full scan. The bare glob was
+  # scanned per collect once: 27 GB across 114 generations, ~30s of disk each time
+  # (measured 2026-08-30), with every generation inside the 7-day window. The
+  # -newermt bound still applies at rebuild for when retention outlives the window.
   if [ -r /var/log/laurel/audit.log ]; then
-    grep -h -F -e '"key":"persist"' -e '"key":"modules"' \
-      -e '"key":["persist"' -e '"key":["modules"' \
-      /var/log/laurel/audit.log* 2>/dev/null | tail -n 500 |
-      jq -c --argjson cutoff "$(($(date +%s) - days * 86400))" '
+    audit_cutoff=$(($(date +%s) - days * 86400))
+    audit_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/security-manager"
+    mkdir -p "$audit_cache_dir"
+    rotated_stamp="$(stat -c '%n %Y %s' /var/log/laurel/audit.log.* 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    if [ "$(cat "$audit_cache_dir/audit-needles.stamp" 2>/dev/null)" != "$rotated_stamp" ]; then
+      find /var/log/laurel -maxdepth 1 -name 'audit.log.*' -newermt "@$audit_cutoff" -print0 2>/dev/null |
+        xargs -0 -r grep -h -F -e '"key":"persist"' -e '"key":"modules"' \
+          -e '"key":["persist"' -e '"key":["modules"' \
+          >"$audit_cache_dir/audit-needles.jsonl" 2>/dev/null || true
+      printf '%s' "$rotated_stamp" >"$audit_cache_dir/audit-needles.stamp"
+    fi
+    {
+      cat "$audit_cache_dir/audit-needles.jsonl" 2>/dev/null || true
+      grep -h -F -e '"key":"persist"' -e '"key":"modules"' \
+        -e '"key":["persist"' -e '"key":["modules"' \
+        /var/log/laurel/audit.log 2>/dev/null || true
+    } | tail -n 500 |
+      jq -c --argjson cutoff "$audit_cutoff" '
         ((.ID // "0.0:0") | split(":")[0] | split(".")[0] | tonumber) as $ts |
         select($ts >= $cutoff) |
         ((.SYSCALL.key // "?") | if type == "array" then .[0] else . end) as $k |

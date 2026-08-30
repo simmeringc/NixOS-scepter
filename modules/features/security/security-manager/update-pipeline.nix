@@ -33,6 +33,7 @@
           pkgs.coreutils
           pkgs.gnugrep
           pkgs.gnused
+          pkgs.findutils # find -newermt + xargs: the mtime-bounded audit-log scan
           pkgs.nvd # version manifest
           pkgs.nix-diff # recipe-layer diff (the two-line-rule surface)
           pkgs.sbomnix # vulnxscan + sbomnix

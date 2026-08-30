@@ -61,8 +61,11 @@ Singleton {
   // Sections the fast tier asks for: state that can change without logging anything
   // and is cheap to collect (~39 execs, measured). Privacy is deliberately NOT here —
   // it has its own paths below, because privacy-status alone costs a third as much
-  // again and the mic never waits for a tick.
-  readonly property string fastSections: "services,usb,audit,network"
+  // again and the mic never waits for a tick. Audit is deliberately not here either:
+  // its collector greps the LAUREL rotations on disk, which is a real disk scan, not
+  // a status read — on the 8s belt it ran back-to-back and pinned a core. Audit
+  // freshness rides the 45s full refresh, which is honest for a forensic surface.
+  readonly property string fastSections: "services,usb,network"
 
   function mergeSnapshot(txt) {
     var j;
