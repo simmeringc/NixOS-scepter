@@ -193,6 +193,16 @@
                     "/etc/passwd"
                     "/etc/group"
                     "/etc/nsswitch.conf"
+                    # The remaining machine facts apps commonly assume, added from the
+                    # answer key rather than the next crash: Flatpak's runtime has
+                    # provided both to every sandboxed app for a decade, which is as
+                    # tested as "apps expect this" gets. machine-id is what D-Bus
+                    # libraries read to identify the machine; os-release is what "you
+                    # are running on <distro>" reporting reads. The baseline rule these
+                    # all follow: world-readable FACTS about the machine are free,
+                    # CAPABILITIES (files, devices, sockets) are per-app dials.
+                    "/etc/machine-id"
+                    "/etc/os-release"
                   ]
                   # The system trust store: the list of certificate authorities that
                   # lets an app confirm it is talking to the real server, not an
