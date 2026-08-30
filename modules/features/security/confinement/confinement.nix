@@ -154,13 +154,24 @@
                 # /dev/dri and the driver userspace only); on this NVIDIA-primary host
                 # GL/Vulkan need the control and memory-map devices too. -try binds, so
                 # a host without them is unaffected.
-                bind.dev = lib.optionals (app.gpu && (osConfig.my.hardware.nvidia.enable or false)) [
-                  "/dev/nvidia0"
-                  "/dev/nvidiactl"
-                  "/dev/nvidia-modeset"
-                  "/dev/nvidia-uvm"
-                  "/dev/nvidia-uvm-tools"
-                ];
+                bind.dev =
+                  # Camera nodes, only when granted. -try binds, so a machine with no
+                  # camera attached is unaffected and the app simply finds none. Several
+                  # nodes because a single camera commonly registers more than one
+                  # (a capture node plus a metadata node).
+                  lib.optionals app.camera [
+                    "/dev/video0"
+                    "/dev/video1"
+                    "/dev/video2"
+                    "/dev/media0"
+                  ]
+                  ++ lib.optionals (app.gpu && (osConfig.my.hardware.nvidia.enable or false)) [
+                    "/dev/nvidia0"
+                    "/dev/nvidiactl"
+                    "/dev/nvidia-modeset"
+                    "/dev/nvidia-uvm"
+                    "/dev/nvidia-uvm-tools"
+                  ];
 
                 env = {
                   # Point the app at its restricted socket, and blind it to the real
@@ -310,6 +321,26 @@
                   default = false;
                   description = "Sound and microphone: the PipeWire and PulseAudio sockets. One dial because the sockets do not separate playback from capture; per-direction control is a later PipeWire-policy job.";
                 };
+                camera = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = ''
+                    Camera access: binds /dev/video* into the box. Off by default and
+                    absent rather than denied, so an app without it sees no camera at
+                    all rather than a permission error.
+
+                    Separate from `audio` deliberately. A video call needs both, but a
+                    voice call needs only sound, and the difference between "can hear
+                    the room" and "can see the room" is worth one line of config.
+
+                    Honest limit: this is a switch, not a prompt. Linux has no working
+                    per-app camera consent dialog outside Ubuntu's snap store, so an
+                    app either has the device for its whole run or never does. What
+                    this buys over the platform default is that the answer is written
+                    down in one place instead of being implicit.
+                  '';
+                };
+
                 dbusTalk = lib.mkOption {
                   type = lib.types.listOf lib.types.str;
                   default = [ ];
