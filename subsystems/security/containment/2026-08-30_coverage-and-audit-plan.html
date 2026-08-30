@@ -437,10 +437,20 @@ The rest of this idea is already being delivered by the boxing roster.</p>
 
 <h3>C4 — Deepen the box</h3>
 <ul>
-  <li><b>seccomp for GUI boxes</b> — a syscall filter shrinks what a hijacked app can even
-    attempt, making kernel bugs harder to reach. The engine does not support it today: an
-    upstream contribution, our own wrapper, or an accepted-and-recorded gap. <b>The concrete
-    reason this matters is nested user namespaces</b> — see below.</li>
+  <li><b>seccomp for GUI boxes — DEFERRED TO LAST, deliberately (decided 2026-08-30).</b>
+    A syscall filter shrinks what a hijacked app can attempt, and the concrete threat it
+    closes is nested user namespaces (below). It goes last anyway, because a broken machine
+    is a certain cost today and a kernel exploit is a possible one tomorrow.
+    <br><b>The distinction that must survive to whoever implements it:</b> an ALLOWLIST
+    ("only these ~60 calls permitted") requires anticipating everything an app will ever do,
+    and when it is wrong the app dies with no explanation — unworkable, and the reason for
+    the deferral. A DENYLIST ("everything except these few") is what Flatpak actually ships:
+    a short list of calls no normal desktop app makes, which closes the same threat while
+    breaking almost nothing. <b>Build the denylist version or none at all.</b>
+    <br>The engine does not support either today: an upstream contribution, our own wrapper,
+    or an accepted-and-recorded gap. Coverage buys more safety per hour until then — every
+    app boxed removes a whole full-authority process, while seccomp hardens boxes that
+    already exist.</li>
   <li><b>Nested user namespaces: the sharpest unmitigated edge.</b> Measured on this machine:
     a process inside a box CAN create nested user namespaces
     (<code>unshare -U -r</code> succeeds; <code>max_user_namespaces</code> reads
