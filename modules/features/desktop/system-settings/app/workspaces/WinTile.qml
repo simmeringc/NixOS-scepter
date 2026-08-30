@@ -131,6 +131,9 @@ Rectangle {
     cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
     drag.target: proxy
     drag.threshold: 6
+    // A Flickable ancestor (the page, or the sidebar when a tile is dragged over
+    // it) would otherwise steal the grab mid-gesture.
+    preventStealing: true
 
     onPressed: mouse => {
       proxy.x = mouse.x;

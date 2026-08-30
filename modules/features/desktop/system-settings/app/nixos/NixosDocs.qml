@@ -85,7 +85,7 @@ Singleton {
       },
       "flake.updates": {
         title: "Why there is no update button here",
-        body: "Updating the lock file is the single moment when this entire operating system changes, and it belongs to Security Manager, which puts a candidate branch, a build, a vulnerability scan, an agent review and a quarantine clock in front of it.\n\nA button here would bypass all of that. This page shows you what is pinned and how old it is. Acting on that is one window over.\n\nRun security-manager pull to build a candidate, then read it and security-manager apply."
+        body: "Updating the lock file is the single moment when this entire operating system changes, and it belongs to Security Manager, which puts a candidate branch, a build, a vulnerability scan, an agent review and a quarantine clock in front of it.\n\nA button here would bypass all of that. This page shows you what is pinned and how old it is. Acting on that lives in the Security section of this window.\n\nRun security-manager pull to build a candidate, then read it and security-manager apply."
       },
 
       // ----------------------------------------------------------------- search -----

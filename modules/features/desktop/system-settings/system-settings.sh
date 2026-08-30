@@ -24,7 +24,9 @@ section_security() {
                  elif .state == "ready" then "warn"
                  elif .state == "aging" or .state == "idle" then "ok"
                  else "off" end),
-         summary: ("update pipeline " + (.state // "unknown"))}
+         summary: ("update pipeline " + (.state // "unknown")
+           + (if (.firmware // 0) > 0
+              then " · " + ((.firmware | tostring)) + " firmware pending" else "" end))}
       ' <<<"$raw" 2>/dev/null || true)"
   if [ -z "$out" ]; then
     out='{"phase":"off","summary":"security-manager did not answer"}'
@@ -39,7 +41,8 @@ section_storage() {
   out="$(jq -c '
         {phase: (if .state == "ok" or .state == "warn" or .state == "bad" then .state
                  else "off" end),
-         summary: (((.disks // 0) | tostring) + " disks · vault " + (.vault // "?")
+         summary: (((.disks // 0) | tostring) + " disks · vault "
+           + (if (.vault // "") == "" then "?" else .vault end)
            + (if ((.failing // []) | length) > 0
               then " · FAILING: " + (.failing | join(", ")) else "" end)
            + (if .reason then " · " + .reason else "" end))}
@@ -99,10 +102,13 @@ section_workspaces() {
   # Store grades a dead event stream, this roll-up only reports that nothing was read.
   local raw out
   raw="$(wslayout barstate 2>/dev/null || true)"
+  # House terminology: the model's "desktops" are workspaces on this desktop, and
+  # niri workspaces are lanes. The section's own pages speak that language; the
+  # rollup must not contradict them.
   out="$(awk -F'\t' '
     function s(n) { return n == 1 ? "" : "s" }
     NF >= 8 {
-      printf "{\"phase\":\"ok\",\"summary\":\"%s desktop%s · %s workspace%s · %s window%s\"}", \
+      printf "{\"phase\":\"ok\",\"summary\":\"%s workspace%s · %s lane%s · %s window%s\"}", \
         $2, s($2), $3, s($3), $4, s($4)
     }' <<<"$raw")"
   if [ -z "$out" ]; then
@@ -152,6 +158,10 @@ cmd_gui() {
     workspaces) target="workspaces:layouts" ;;
     *) die "unknown section: $target" ;;
   esac
+  # `qs ipc` exits 0 even with no running instance, so success is judged by the
+  # handler's printed reply ("ok"), never by the exit code. "unknown" means the key
+  # failed the handler's validation: terminal, warn and stop retrying.
+  local reply
   if qs -c system-settings list 2>/dev/null | grep -q 'Process ID:'; then
     local id=""
     if command -v niri >/dev/null 2>&1; then
@@ -162,18 +172,29 @@ cmd_gui() {
       niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
     fi
     if [ -n "$target" ]; then
-      qs -c system-settings ipc call nav open "$target" >/dev/null 2>&1 || true
+      reply=$(qs -c system-settings ipc call nav open "$target" 2>/dev/null || true)
+      if [ "$reply" != "ok" ]; then
+        echo "system-settings: window did not accept '$target' (reply: ${reply:-none})" >&2
+      fi
     fi
     echo "system-settings: already open (raised)"
     return 0
   fi
-  qs -c system-settings -d >/dev/null 2>&1 || die "quickshell failed to launch"
+  # No output redirect: if shell.qml dies on launch, quickshell's own error text is
+  # the only diagnostic there is.
+  qs -c system-settings -d || die "quickshell failed to launch"
   if [ -n "$target" ]; then
     for _ in $(seq 1 20); do
-      if qs -c system-settings ipc call nav open "$target" >/dev/null 2>&1; then
-        break
+      reply=$(qs -c system-settings ipc call nav open "$target" 2>/dev/null || true)
+      if [ "$reply" = "ok" ]; then
+        return 0
+      fi
+      if [ "$reply" = "unknown" ]; then
+        echo "system-settings: window did not accept '$target'" >&2
+        return 0
       fi
       sleep 0.3
     done
+    echo "system-settings: window never answered the '$target' navigation" >&2
   fi
 }

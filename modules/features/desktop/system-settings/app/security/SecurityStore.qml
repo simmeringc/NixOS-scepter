@@ -188,6 +188,8 @@ Singleton {
   // Full refresh: everything, including the slow collectors. Also what Ctrl+R and
   // every post-action refresh call.
   function refresh() {
+    if (!started)
+      return; // same lazy-start contract as the sibling stores: nothing spawns pre-visit
     if (!fullProc.running)
       fullProc.running = true;
     if (!gensProc.running)
@@ -287,7 +289,9 @@ Singleton {
       // persistence walk) would otherwise freeze the section silently, because every
       // refresh path guards on `running`.
       if (root.lastFullRefresh > 0 && Date.now() - root.lastFullRefresh > 180000)
-        root.lastError = "no full snapshot in 3 minutes (a collector may be stuck)";
+        // Elapsed count: each tick is a new string so the error bar re-raises
+        // after a dismissal while the wedge persists.
+        root.lastError = "no full snapshot in " + Math.round((Date.now() - root.lastFullRefresh) / 1000) + "s (a collector may be stuck)";
     }
   }
 

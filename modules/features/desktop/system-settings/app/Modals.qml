@@ -80,28 +80,46 @@ Singleton {
   // nvd diff, a snapshot listing. `body` starts empty and is filled by the owning
   // store when the process finishes, so the modal can open immediately and show that
   // it is working.
-  function output(title, subtitle) {
+  function output(title, subtitle, owner) {
     push({
       kind: "output",
       title: title,
       subtitle: subtitle || "",
+      owner: owner || "",
       body: "",
       running: true
     });
   }
 
-  // Replace the top modal's body. Used by a store when a command completes; a no-op
-  // if the user already closed it, which is the common case for a slow fetch.
-  function fill(body, stillRunning) {
-    if (!open || top.kind !== "output")
+  // Replace an output modal's body when its command completes; a no-op if the user
+  // already closed it, which is the common case for a slow fetch. With five sections
+  // sharing one stack, "the top modal" is no longer necessarily the caller's, so a
+  // store passes the owner token it opened the modal with and the fill lands on the
+  // newest output carrying that token, wherever it sits. Ownerless calls keep the
+  // old top-only behavior.
+  function fill(body, stillRunning, owner) {
+    if (!open)
       return;
     var s = stack.slice();
+    var ix = -1;
+    if (owner) {
+      for (var i = s.length - 1; i >= 0; i--) {
+        if (s[i].kind === "output" && s[i].owner === owner) {
+          ix = i;
+          break;
+        }
+      }
+    } else if (s[s.length - 1].kind === "output") {
+      ix = s.length - 1;
+    }
+    if (ix === -1)
+      return;
     var m = {};
-    for (var k in s[s.length - 1])
-      m[k] = s[s.length - 1][k];
+    for (var k in s[ix])
+      m[k] = s[ix][k];
     m.body = body;
     m.running = stillRunning === true;
-    s[s.length - 1] = m;
+    s[ix] = m;
     stack = s;
   }
 

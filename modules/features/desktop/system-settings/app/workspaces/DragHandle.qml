@@ -67,6 +67,9 @@ Item {
     cursorShape: root.enabled_ ? (drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor) : Qt.ArrowCursor
     drag.target: proxy
     drag.threshold: 4
+    // The monolith's sidebar scrolls, and a Flickable ancestor steals the pointer
+    // grab ~10px into any vertical drag — right through a workspace reorder.
+    preventStealing: true
 
     onPressed: mouse => {
       // Parent-space: the proxy is a child of this handle and the press position

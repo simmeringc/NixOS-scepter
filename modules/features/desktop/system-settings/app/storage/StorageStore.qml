@@ -167,7 +167,9 @@ Singleton {
     running: root.started
     onTriggered: {
       if (root.stalled)
-        root.lastError = "no successful read in over five minutes; a collector may be stuck on a disk that is not answering";
+        // The elapsed count makes each tick a NEW string, so a dismissed error bar
+        // re-raises while the stall persists instead of staying silent forever.
+        root.lastError = "no successful read in " + Math.round((Date.now() - root.lastRefresh) / 1000) + "s; a collector may be stuck on a disk that is not answering";
     }
   }
 
@@ -184,7 +186,7 @@ Singleton {
       onStreamFinished: root.outBuf += this.text
     }
     onExited: {
-      Modals.fill(root.outBuf === "" ? "(no output)" : root.outBuf, false);
+      Modals.fill(root.outBuf === "" ? "(no output)" : root.outBuf, false, "storage");
     }
   }
 
@@ -195,7 +197,7 @@ Singleton {
     if (outProc.running)
       return;
     outBuf = "";
-    Modals.output(title, subtitle);
+    Modals.output(title, subtitle, "storage");
     outProc.command = argv;
     outProc.running = true;
   }

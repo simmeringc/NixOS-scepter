@@ -56,11 +56,16 @@ them.
   start on first navigation to that section. The global Overview page reads
   `system-settings barstate` instead of the section Stores, so an open window runs only
   the collectors for sections actually visited.
-- **D10 — Two accepted losses**, both revisitable: the backup-status pill's per-job glance
+- **D10 — Accepted losses**, all revisitable: the backup-status pill's per-job glance
   (its warn conditions already feed `disk-manager barstate`, so the gear inherits the
-  signal; detail lives in the Storage section), and the colorpicker pill's
-  Eyedropper launcher/kill affordance (Eyedropper stays launchable from the app
-  launcher; middle-click-kill has no replacement).
+  signal; detail lives in the Storage section); the colorpicker pill's Eyedropper
+  launcher/kill affordance (Eyedropper stays launchable from the app launcher;
+  middle-click-kill has no replacement); the old Workspace Layout shell's stats line
+  and per-section stream-liveness footer (the monolith footer describes the rollup
+  only — a wedged section still announces itself through the error bar, which
+  re-raises while the wedge persists); and digit/j-k stepping across dynamic
+  workspace pages (reachable by click, follow, and IPC; j/k from one steps relative
+  to the section's Layouts entry).
 
 ## Architecture
 

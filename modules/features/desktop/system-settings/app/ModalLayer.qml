@@ -17,6 +17,12 @@ Item {
   anchors.fill: parent
   visible: Modals.open
 
+  // The shell's keyboard Item. The prompt's TextField takes scope focus with
+  // forceActiveFocus, and nothing gives it back on its own: without this hand-back
+  // every key the shell owns (j/k, digits, q, Esc, Ctrl+R) stays dead after the
+  // first prompt closes.
+  property Item keyboardOwner: null
+
   readonly property var m: Modals.top
   readonly property string kind: m ? String(m.kind) : ""
   readonly property bool isOutput: kind === "output"
@@ -280,6 +286,9 @@ Item {
         color: Theme.text
         font.pointSize: Theme.fontM
         onAccepted: root.commit()
+        // While the field holds focus the shell's key handler never sees Escape,
+        // so the peel contract has to live here too.
+        Keys.onEscapePressed: Modals.pop()
       }
 
       Item {
@@ -361,6 +370,11 @@ Item {
         field.selectAll();
       } else {
         field.text = "";
+        // Whatever closed the prompt (commit, Escape, scrim click), the shell's
+        // keyboard Item gets focus back; this also holds while non-prompt modals
+        // sit on the stack, which is what keeps Escape peeling them.
+        if (root.keyboardOwner)
+          root.keyboardOwner.forceActiveFocus();
       }
     }
   }

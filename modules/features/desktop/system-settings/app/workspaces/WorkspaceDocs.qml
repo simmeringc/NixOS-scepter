@@ -1,9 +1,9 @@
 // Every explanation the workspaces section shows, in one place. The layout carries
 // structure; this carries meaning. Same split as the rest of the suite: an info dot
 // is one topic key at the call site, and the wording stays consistent wherever it is
-// used. The root Docs singleton merges this map into its own; the one key renamed in
-// the move is the old "app" topic, now "workspaces.app", because the root map already
-// owns "app" for the whole window.
+// used. The root Docs singleton merges this map into its own. The old shell's "app"
+// and "health" topics did not survive the move: their surfaces (the standalone
+// window's header dot and sidebar InfoDot) have no monolith equivalent.
 //
 // Each topic carries a title and a body. Blank lines separate paragraphs. No
 // markdown: this renders as plain text, so write prose, not source.
@@ -20,11 +20,6 @@ Singleton {
   id: root
 
   readonly property var topics: ({
-      "workspaces.app": {
-        title: "What this section shows",
-        body: "A live picture of how your windows are arranged, and the controls to rearrange it. The sidebar lists your workspaces — one page each, so nothing is one long scroll — plus the saved layouts. Drag things by their grips; drop them on gaps, on lanes, or straight onto a workspace in the sidebar.\n\nIt is a view, not a second source of truth. Everything here comes from asking niri directly, and every change goes through the same machinery a keybind would use. The same information is available in a terminal with `wslayout show`, and every action here has a wslayout command.\n\nIt updates itself as you move windows around, and the shown page follows the workspace you are on until you pick one by hand."
-      },
-
       "workspace": {
         title: "Workspaces",
         body: "A workspace is a group of lanes, the way Spaces work on a Mac. Only one workspace is on screen at a time; the rest are parked off-screen until you switch to one.\n\nThis is not a niri feature. It comes from the workspaces plugin in the bar, which is why workspaces have names and numbers of their own, separate from lane numbers.\n\nWritten as \"index - name\", like everything else here. The index leads because it is the number you press to get there, and it is always true: reordering workspaces renumbers them so position and number never disagree.\n\nTwo different acts, kept apart on purpose: clicking a workspace in the sidebar shows its page here, and the Switch button on that page moves your actual screen there. The gold dot in the sidebar marks the workspace that is on screen right now. Double-click the page's name to rename; drag the sidebar grip to reorder.\n\nTen workspaces, ten lanes each: the digit rows end at 0, and a space no key can reach is a trap, so every door that could make an eleventh refuses and says so.\n\nNew workspaces come from the sidebar's + row — click for an empty one, or drop a window or lane on it to start the workspace with that. Close workspace asks every window on it to close and removes the workspace once it is empty; the on-screen workspace switches you to a neighbor first, and the last workspace standing is kept, just emptied.\n\nEvery online display carries its own workspace set: with a second display up, the sidebar sections by device and every workspace lives in exactly one section. The digit chords and the bar act on the display holding your keyboard. A display that goes offline keeps its set in the Recovery section — workspaces by name — until you restore them from there or from the overview."
@@ -68,11 +63,6 @@ Singleton {
       "focus": {
         title: "The highlighted window",
         body: "The window with the accent outline is the one that currently has focus, and the lane outlined the same way is the one you are on.\n\nClick any window here to jump to it. Click a lane name to switch to that lane. Switching workspaces is the button on the workspace's page — sidebar clicks only change what this window shows."
-      },
-
-      "health": {
-        title: "The workspaces feeds",
-        body: "Green means every feed this section depends on answered: niri's IPC, the live event stream, and the saved-layouts list. Amber means something is degraded — usually the event stream dropped and the section is falling back to polling, so what you see can lag by up to ten seconds. Red means niri is not answering at all.\n\nGrey means not checked yet. A surface with no data is never shown green: green has to mean something was actually verified."
       }
     })
 }

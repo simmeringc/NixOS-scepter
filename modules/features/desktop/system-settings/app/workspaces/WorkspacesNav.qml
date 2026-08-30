@@ -95,7 +95,13 @@ Singleton {
         root.setLocal("desktop:" + WorkspaceStore.desktops[WorkspaceStore.desktops.length - 1].label);
         return;
       }
-      if (act !== "" && act !== root.lastActive) {
+      if (root.lastActive === "") {
+        // First model read with this section already current (a cold launch aimed
+        // here by `system-settings gui workspaces:...`): seed the follow state
+        // instead of treating the startup active workspace as an external switch
+        // that would yank the requested page.
+        root.lastActive = act;
+      } else if (act !== "" && act !== root.lastActive) {
         root.lastActive = act;
         root.setLocal("desktop:" + act);
         return;

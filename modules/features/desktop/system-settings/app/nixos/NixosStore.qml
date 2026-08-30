@@ -174,7 +174,7 @@ Singleton {
       onStreamFinished: root.outBuf += this.text
     }
     onExited: (code, status) => {
-      Modals.fill(root.outBuf === "" ? "(no output)" : root.outBuf, false);
+      Modals.fill(root.outBuf === "" ? "(no output)" : root.outBuf, false, "nixos");
     }
   }
 
@@ -182,7 +182,7 @@ Singleton {
     if (outProc.running)
       return;
     outBuf = "";
-    Modals.output(title, subtitle);
+    Modals.output(title, subtitle, "nixos");
     outProc.command = argv;
     outProc.running = true;
   }

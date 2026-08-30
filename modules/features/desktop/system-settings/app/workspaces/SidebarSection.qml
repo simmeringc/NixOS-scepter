@@ -29,6 +29,21 @@ Column {
     DragController.freezeStore = WorkspaceStore;
   }
 
+  // Mutations answer, and the answer is shown: the store's success sentence
+  // ("Moved Email to 2 - Trading") lands directly under the section header, the
+  // one spot in this group that is on screen whenever the group is. Refusals go
+  // to the window's error bar instead, verbatim.
+  Text {
+    visible: WorkspaceStore.notice !== ""
+    width: sroot.width
+    leftPadding: 6
+    topPadding: 2
+    text: WorkspaceStore.notice
+    color: Theme.subtext
+    font.pointSize: Theme.fontS
+    wrapMode: Text.Wrap
+  }
+
   // One group per display's set, primary first. With a single set the shell's own
   // section heading covers it and the label stays hidden; a second display gives
   // every group its device name.
@@ -140,20 +155,6 @@ Column {
       preset: modelData
       width: sroot.width
     }
-  }
-
-  // Mutations answer, and the answer is shown: the store's success sentence
-  // ("Moved Email to 2 - Trading") lands here, under the rows it describes.
-  // Refusals go to the window's error bar instead, verbatim.
-  Text {
-    visible: WorkspaceStore.notice !== ""
-    width: sroot.width
-    leftPadding: 6
-    topPadding: 4
-    text: WorkspaceStore.notice
-    color: Theme.subtext
-    font.pointSize: Theme.fontS
-    wrapMode: Text.Wrap
   }
 
   // A sub-group heading inside the section: small caps, quiet, structure not
