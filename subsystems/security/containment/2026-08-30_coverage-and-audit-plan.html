@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Total coverage: every app, every service, every line (2026-08-30)</title>
+<style>
+  :root {
+    --bg:#f7f7f5; --panel:#fff; --ink:#1d2325; --muted:#5c6b70; --line:#dde3e4; --accent:#51A1A4;
+    --good-bg:#e8f3ec; --good-ink:#1e6b43; --good-line:#bcdcc9;
+    --bad-bg:#fbeaea;  --bad-ink:#9c2b2b;  --bad-line:#eec7c7;
+    --warn-bg:#fdf3e2; --warn-ink:#8a5a12; --warn-line:#f0dcb4;
+    --info-bg:#e9f2f5; --info-ink:#23616b; --info-line:#c4dde2;
+    --chip-bg:#eef1f1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#14181a; --panel:#1c2225; --ink:#e4e9ea; --muted:#93a3a8; --line:#2c3539;
+      --good-bg:#16281e; --good-ink:#7fc79c; --good-line:#24503a;
+      --bad-bg:#2c1a1a;  --bad-ink:#e09a9a;  --bad-line:#573030;
+      --warn-bg:#2b2415; --warn-ink:#dcb46a; --warn-line:#57481f;
+      --info-bg:#16262b; --info-ink:#83bfc9; --info-line:#24474e;
+      --chip-bg:#242c2f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#14181a; --panel:#1c2225; --ink:#e4e9ea; --muted:#93a3a8; --line:#2c3539;
+    --good-bg:#16281e; --good-ink:#7fc79c; --good-line:#24503a;
+    --bad-bg:#2c1a1a;  --bad-ink:#e09a9a;  --bad-line:#573030;
+    --warn-bg:#2b2415; --warn-ink:#dcb46a; --warn-line:#57481f;
+    --info-bg:#16262b; --info-ink:#83bfc9; --info-line:#24474e;
+    --chip-bg:#242c2f;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1080px; margin:0 auto; padding:32px 20px 90px; }
+  h1 { font-size:1.7rem; margin:0 0 4px; }
+  h2 { font-size:1.25rem; margin:46px 0 6px; border-bottom:2px solid var(--accent); padding-bottom:6px; }
+  h3 { font-size:1.02rem; margin:24px 0 6px; }
+  p { margin:8px 0; }
+  .sub { color:var(--muted); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .cols { display:grid; gap:14px; }
+  @media (min-width:800px){ .cols-2{grid-template-columns:1fr 1fr;} .cols-3{grid-template-columns:1fr 1fr 1fr;} }
+  .chip { display:inline-block; font-size:.72rem; font-weight:600; letter-spacing:.03em;
+          padding:2px 9px; border-radius:999px; border:1px solid var(--line); background:var(--chip-bg); }
+  .chip.good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line);}
+  .chip.bad {background:var(--bad-bg); color:var(--bad-ink); border-color:var(--bad-line);}
+  .chip.warn{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);}
+  .chip.info{background:var(--info-bg);color:var(--info-ink);border-color:var(--info-line);}
+  ul{margin:8px 0;padding-left:20px;} li{margin:4px 0;}
+  .scroll{overflow-x:auto;}
+  table{border-collapse:collapse;width:100%;font-size:.9rem;}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .plain{background:var(--info-bg);border-left:3px solid var(--accent);padding:8px 12px;
+         border-radius:0 8px 8px 0;margin:10px 0;font-size:.93rem;}
+  .plain b{color:var(--accent);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;
+           display:block;margin-bottom:2px;}
+  .rule{border:2px solid var(--accent);border-radius:10px;padding:14px 18px;background:var(--panel);margin:14px 0;}
+  .apps{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;}
+  .app{font-size:.78rem;padding:2px 8px;border-radius:5px;background:var(--chip-bg);
+       border:1px solid var(--line);font-family:ui-monospace,monospace;}
+  .app.done{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line);}
+  .app.crit{background:var(--bad-bg);color:var(--bad-ink);border-color:var(--bad-line);}
+  .app.special{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);}
+  .app.trusted{background:var(--info-bg);color:var(--info-ink);border-color:var(--info-line);}
+  .wave{display:flex;gap:14px;margin:16px 0;}
+  .wnum{flex:0 0 42px;height:42px;border-radius:50%;background:var(--accent);color:#fff;
+        display:flex;align-items:center;justify-content:center;font-weight:700;}
+  .wbody{flex:1;border-bottom:1px solid var(--line);padding-bottom:14px;}
+  .bar{height:9px;border-radius:5px;background:var(--chip-bg);overflow:hidden;margin:6px 0;}
+  .bar span{display:block;height:100%;background:var(--accent);}
+  code{background:var(--chip-bg);border-radius:4px;padding:1px 5px;font-size:.85em;}
+  .metric{font-size:1.5rem;font-weight:700;line-height:1.1;}
+  .metric small{display:block;font-size:.72rem;font-weight:400;color:var(--muted);
+                text-transform:uppercase;letter-spacing:.05em;margin-top:3px;}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Total coverage: every app to box, every service to harden, every line to audit</h1>
+<p class="sub">2026-08-30 · companion to the posture map and the compatibility playbook · every
+number below was measured on this machine today, not estimated</p>
+
+<div class="cols cols-3" style="margin-top:18px">
+  <div class="panel"><div class="metric">3 / ~74<small>real apps confined</small></div></div>
+  <div class="panel"><div class="metric">31<small>services rated unsafe</small></div></div>
+  <div class="panel"><div class="metric">14,138<small>lines in the must-audit core</small></div></div>
+</div>
+
+<div class="rule">
+  <h3 style="margin-top:0">The standing rule</h3>
+  <p><b>We box everything we can, no matter how small.</b> A calculator gets a box. A font
+  viewer gets a box. Not because they are dangerous, but because the exception list is the
+  attack surface: every app left outside is a full-authority process, and "it seemed
+  harmless" is not a security property. The only permanent exemptions are the components
+  that <i>implement</i> containment — a box cannot contain the thing providing it — and
+  those get a different, equally deliberate treatment: pinned, reviewed, hardened, audited,
+  watched.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>1 · The boxing roster</h2>
+
+<h3>First, the denominator is wrong <span class="chip warn">FIX THIS</span></h3>
+<p>The surface report counts <b>114 launchable entries</b> and calls coverage 2%. That
+number is misleading in both directions, and the counter should be corrected before it
+drives any decision:</p>
+
+<div class="scroll"><table>
+  <tr><th>Category</th><th class="num">Count</th><th>What it actually is</th></tr>
+  <tr><td>Krita file associations</td><td class="num">21</td><td><code>krita_png</code>, <code>krita_psd</code>… — one Krita, 21 "open this filetype" entries</td></tr>
+  <tr><td>LibreOffice components</td><td class="num">7</td><td>writer/calc/impress/draw/math/base/startcenter — one suite</td></tr>
+  <tr><td>KDE settings panels</td><td class="num">4</td><td><code>kcm_*</code> — config pages, not apps</td></tr>
+  <tr><td>Helper / secondary entries</td><td class="num">~8</td><td>Sunshine's kwin+terminal shims, DaVinci utilities, previewers, <code>protontricks-launch</code></td></tr>
+  <tr><td>Shadow duplicates</td><td class="num">3</td><td>the raw <code>discord</code>/<code>obsidian</code>/<code>thunderbird</code> entries left beside the confined ones</td></tr>
+  <tr><td>Not an app at all</td><td class="num">1</td><td><code>mimeinfo.cache</code></td></tr>
+  <tr><td><b>Real, distinct applications</b></td><td class="num"><b>~74</b></td><td>the honest denominator</td></tr>
+</table></div>
+
+<p class="plain"><b>Plain summary</b>
+Coverage is 3 of about 74 real apps, not 3 of 114. Fixing the counter is a small job with
+outsized value: every future "are we there yet" reading depends on it, and today it both
+flatters us (counting Krita 21 times inflates the total) and insults us (the shadow
+duplicates make wrapped apps look unwrapped).</p>
+
+<h3>Wave 1 — Credentials <span class="chip bad">HIGHEST VALUE TARGET</span></h3>
+<div class="apps">
+  <span class="app crit">bitwarden</span><span class="app crit">org.keepassxc.KeePassXC</span>
+</div>
+<p>These hold every other secret you own. An unboxed password manager is the single
+highest-value process on the machine — compromise it and nothing else matters. Both are
+also the <i>easiest</i> case: they need one config folder, network, and nothing else.
+<b>Special care:</b> the keyring tier-3 rule applies hard here; neither should get
+<code>org.freedesktop.secrets</code>, and if either needs it, that is a finding worth
+stopping on.</p>
+
+<h3>Wave 2 — Network + third-party code</h3>
+<div class="apps">
+  <span class="app">com.anthropic.Claude</span><span class="app">dev.zed.Zed</span>
+  <span class="app">fastmail</span><span class="app">syncthing-ui</span>
+  <span class="app">tradingview</span><span class="app">thinkorswim</span>
+  <span class="app">tws</span><span class="app">ibgateway</span>
+  <span class="app">io.github.amit9838.mousam</span><span class="app">teevolution</span>
+  <span class="app">sand</span>
+</div>
+<p>Electron and Java apps that run remote code and talk to the network — the same shape as
+Discord, so the playbook's grants should transfer directly. The four financial clients
+(<code>tradingview</code>, <code>thinkorswim</code>, <code>tws</code>,
+<code>ibgateway</code>) deserve priority: they are network-facing, they hold brokerage
+sessions, and two are Java, which the door has not yet met.</p>
+
+<h3>Wave 3 — Untrusted-file parsers</h3>
+<div class="apps">
+  <span class="app">vlc</span><span class="app">org.gnome.Papers</span>
+  <span class="app">org.gnome.Loupe</span><span class="app">org.kde.ark</span>
+  <span class="app">calibre-gui</span><span class="app">calibre-ebook-viewer</span>
+  <span class="app">calibre-ebook-edit</span><span class="app">calibre-lrfviewer</span>
+  <span class="app">writer</span><span class="app">calc</span><span class="app">impress</span>
+  <span class="app">draw</span><span class="app">math</span><span class="app">base</span>
+  <span class="app">startcenter</span>
+</div>
+<p>Every one of these opens files you did not write: PDFs, videos, archives, spreadsheets,
+ebooks. Historically this is where memory-corruption bugs live, and the payload arrives as
+an ordinary document. They need almost nothing — a working directory and the file dialog —
+so the grants are trivial and the payoff is large.</p>
+
+<h3>Wave 4 — Creative suite</h3>
+<div class="apps">
+  <span class="app">gimp</span><span class="app">org.kde.krita</span>
+  <span class="app">org.inkscape.Inkscape</span><span class="app">blender</span>
+  <span class="app">aseprite</span><span class="app">audacity</span><span class="app">lmms</span>
+  <span class="app">furnace</span><span class="app">com.obsproject.Studio</span>
+  <span class="app">davinci-resolve</span><span class="app">blackmagicraw-player</span>
+  <span class="app">com.github.PintaProject.Pinta</span><span class="app">org.mapeditor.Tiled</span>
+  <span class="app">org.godotengine.Godot4.7</span><span class="app">io.github.seadve.Kooha</span>
+  <span class="app">satty</span>
+</div>
+<p>File parsers with plugin ecosystems and GPU access. Expect the <code>gpu</code> dial
+everywhere, <code>audio</code> for the audio tools, and screen capture (via the portal, no
+new grant) for OBS and Kooha. DaVinci and Blackmagic will want device nodes — the camera
+dial's pattern extends to capture hardware.</p>
+
+<h3>Wave 5 — Utilities and hardware panels</h3>
+<div class="apps">
+  <span class="app">org.gnome.Calculator</span><span class="app">org.gnome.font-viewer</span>
+  <span class="app">org.kde.filelight</span><span class="app">com.github.finefindus.eyedropper</span>
+  <span class="app">btop</span><span class="app">nvtop</span>
+  <span class="app">org.pulseaudio.pavucontrol</span><span class="app">blueman-manager</span>
+  <span class="app">blueman-adapters</span><span class="app">nvidia-settings</span>
+  <span class="app">solaar</span><span class="app">nuphy</span><span class="app">nixos-manual</span>
+</div>
+<p>The "surely not worth it" tier — and precisely where the standing rule earns its keep.
+A calculator in a box costs one declaration and removes one full-authority process from the
+machine. Note the honest exceptions inside this group: <code>btop</code> and
+<code>nvtop</code> exist to read the whole process table, and the hardware panels exist to
+poke devices; they will need wide grants that make their boxes thin. Box them anyway, and
+record why each grant is wide.</p>
+
+<h3>Special cases — box, but with their own design</h3>
+<div class="scroll"><table>
+  <tr><th>App</th><th>Why it is not routine</th></tr>
+  <tr><td><span class="app special">brave-browser</span></td><td>Has a strong internal sandbox already. Wrapping naively can <i>break</i> it (this is exactly what secureblue warns about). Needs a researched pattern before anything is declared.</td></tr>
+  <tr><td><span class="app special">steam</span></td><td>Runs arbitrary third-party game code by design, wants broad device and network access, and ships its own container runtime. Highest-risk app on the machine and the hardest to confine usefully.</td></tr>
+  <tr><td><span class="app special">org.kde.dolphin</span></td><td>A file manager's job is to see all your files. A box makes it useless unless the grant is "most of home", which is a box in name only. Consider portal-based access or accept a documented wide grant.</td></tr>
+  <tr><td><span class="app special">virt-manager</span> <span class="app special">protontricks</span></td><td>Manage other sandboxes/VMs; need to reach the very machinery a box hides.</td></tr>
+  <tr><td><span class="app special">dev.lizardbyte.app.Sunshine</span></td><td>Remote desktop: exists to capture the screen and inject input — the two powers the security context removes. Arguably trusted-base, not app.</td></tr>
+</table></div>
+
+<h3>Never boxed — the trusted base <span class="chip info">EXEMPT BY LOGIC</span></h3>
+<div class="apps">
+  <span class="app trusted">xdg-desktop-portal-gnome</span><span class="app trusted">xdg-desktop-portal-gtk</span>
+  <span class="app trusted">org.quickshell</span><span class="app trusted">com.mitchellh.ghostty</span>
+  <span class="app trusted">system-settings</span><span class="app trusted">opensnitch_ui</span>
+  <span class="app trusted">cups</span>
+</div>
+<p>The portals <i>are</i> the file selector — the consent mechanism that sees your whole
+home so apps do not have to. Quickshell is the desktop itself. Ghostty is where you run
+arbitrary commands as yourself; boxing it would be theatre. These are not skipped, they are
+<b>reassigned</b> to sections 2 and 3: hardened as services, audited as code.</p>
+
+<!-- ============================================================ -->
+<h2>2 · Service hardening</h2>
+
+<p>Measured today with <code>systemd-analyze security</code> across 60 system services:</p>
+
+<div class="cols cols-3">
+  <div class="panel"><div class="metric" style="color:var(--bad-ink)">31<small>unsafe (9.2–9.8)</small></div></div>
+  <div class="panel"><div class="metric" style="color:var(--warn-ink)">3<small>exposed (7.8–8.7)</small></div></div>
+  <div class="panel"><div class="metric" style="color:var(--good-ink)">21<small>ok or better</small></div></div>
+</div>
+
+<div class="bar" style="margin-top:14px"><span style="width:35%"></span></div>
+<p class="sub">35% of services are at an acceptable exposure level. The goal is to invert
+that ratio.</p>
+
+<h3>The worst offenders, in order</h3>
+<div class="scroll"><table>
+  <tr><th>Service</th><th class="num">Score</th><th>What it does, and why it is worth fixing</th></tr>
+  <tr><td><code>greetd</code></td><td class="num">9.8</td><td>The login screen — parses your password before anything else exists. Worst score on the machine.</td></tr>
+  <tr><td><code>tailscaled</code></td><td class="num">9.6</td><td>Network-facing daemon reachable from the tailnet. Parses remote input by definition.</td></tr>
+  <tr><td><code>nix-daemon</code></td><td class="num">9.6</td><td>Builds every package as root. Compromise = arbitrary code in your system closure.</td></tr>
+  <tr><td><code>NetworkManager-dispatcher</code></td><td class="num">9.6</td><td>Runs scripts on network events; parses data it did not author.</td></tr>
+  <tr><td><code>udisks2</code></td><td class="num">9.6</td><td>Auto-mounts removable media — parses filesystems from untrusted USB devices.</td></tr>
+  <tr><td><code>opensnitchd</code> <code>osqueryd</code> <code>auditd</code></td><td class="num">9.4–9.6</td><td>Our own security tooling. Ironic and worth correcting: the watchers are among the least confined processes.</td></tr>
+  <tr><td>libvirt family (7 units)</td><td class="num">9.6</td><td>VM management. Only matters while virtualization is enabled — consider disabling what is unused instead of hardening it.</td></tr>
+  <tr><td><code>cups</code></td><td class="num">9.2</td><td>Parses print jobs and network discovery; a classic remote-input parser.</td></tr>
+  <tr><td><code>dbus-broker</code></td><td class="num">8.7</td><td>The message bus every app talks through.</td></tr>
+</table></div>
+
+<h3>How this gets done</h3>
+<ul>
+  <li><b>Use SHH to generate, not hand-write.</b> It profiles a running service and emits
+    the hardening options that fit its real behavior. It is in nixpkgs and actively
+    maintained. Review its output; do not trust it blindly.</li>
+  <li><b>Ours first.</b> The services this repo declares — the security tooling, the
+    collectors, restic, immich — before upstream ones. We own their failure modes.</li>
+  <li><b>Delete before hardening.</b> Seven libvirt units scoring 9.6 is an argument for
+    turning virtualization off until it is needed, not for hardening seven daemons.</li>
+  <li><b>Acceptance:</b> no repo-declared unit above 5.0, and the before/after counts
+    recorded in the subsystem. Free, reversible, and a service that breaks fails loudly at
+    restart.</li>
+  <li><b>Our own collectors set the standard:</b> <code>network-log</code> already scores
+    4.7 (OK) and the two attribution collectors 6.8, because they were written with
+    hardening from the start. That is the target shape.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2>3 · The audit ledger</h2>
+
+<p>Every line count below was produced today by fetching the component's actual source and
+counting it. The tiering answers one question: <b>where is trust concentrated and scrutiny
+thin?</b></p>
+
+<h3>Tier A — read every line <span class="chip bad">14,138 LINES · DO THIS</span></h3>
+<div class="scroll"><table>
+  <tr><th>Component</th><th class="num">Lines</th><th>Language</th><th>Why it is Tier A</th></tr>
+  <tr><td>our door + collectors</td><td class="num">992</td><td>Nix, Python, bpftrace</td><td>Ours. Nobody else will ever read it.</td></tr>
+  <tr><td>way-secure</td><td class="num">170</td><td>Rust</td><td>Creates the security-context socket. One maintainer, tiny audience, total trust.</td></tr>
+  <tr><td>nixpak (engine + launcher)</td><td class="num">1,742</td><td>Nix, Go</td><td>Writes every bwrap argument. A bug here is a box that looks closed. Already has a backlog item.</td></tr>
+  <tr><td>xdg-dbus-proxy</td><td class="num">4,270</td><td>C</td><td>The deny-by-default bus filter. If it leaks, the session bus is an escape hatch.</td></tr>
+  <tr><td>bubblewrap</td><td class="num">6,964</td><td>C</td><td>Builds the box itself. The single most security-critical component we did not write.</td></tr>
+  <tr><td><b>Total</b></td><td class="num"><b>14,138</b></td><td></td><td><b>Days of work, not years. This is the whole "audit every line" wish, applied where it pays.</b></td></tr>
+</table></div>
+
+<h3>Tier B — audit the security-relevant paths <span class="chip warn">52,972 LINES</span></h3>
+<div class="scroll"><table>
+  <tr><th>Component</th><th class="num">Lines</th><th>Scope of the audit</th></tr>
+  <tr><td>pasta / passt</td><td class="num">34,585</td><td>We put it in the network path of every boxed app. Audit the isolate-mode config and the packet paths, not the whole userspace TCP stack.</td></tr>
+  <tr><td>xwayland-satellite</td><td class="num">18,387</td><td>Only reached by apps with the <code>x11</code> dial. Audit the socket/namespace boundary: can a client inside reach anything outside?</td></tr>
+</table></div>
+
+<h3>Tier C — targeted subsystem audit <span class="chip warn">93,386 LINES</span></h3>
+<div class="scroll"><table>
+  <tr><th>Component</th><th class="num">Lines</th><th>What to actually read</th></tr>
+  <tr><td>niri</td><td class="num">93,386</td><td>Not all of it. Read the security-context implementation, the gating of privileged protocols (data-control, screencopy, virtual input), and the IPC socket's authorization. Perhaps 2,000 lines that decide whether every box's display guarantee is real.</td></tr>
+</table></div>
+
+<h3>Tier D — know about, deliberately never audit <span class="chip info">~90,000,000 LINES</span></h3>
+<div class="scroll"><table>
+  <tr><th>Component</th><th class="num">Approx. lines</th><th>Why we skip it, and what replaces the audit</th></tr>
+  <tr><td>Linux kernel 6.18</td><td class="num">~40,000,000</td><td>The ceiling of every sandbox on this machine. Thousands of paid reviewers; we could not improve on that in a lifetime.</td></tr>
+  <tr><td>Chromium / Electron</td><td class="num">~35,000,000</td><td>Inside Discord, Obsidian, Brave, Claude, Zed. Google's security team is the audit.</td></tr>
+  <tr><td>Mesa + graphics stack</td><td class="num">~15,000,000</td><td>Reached through the <code>gpu</code> dial.</td></tr>
+  <tr><td>systemd</td><td class="num">~1,600,000</td><td>PID 1 and the whole service layer.</td></tr>
+  <tr><td>glibc</td><td class="num">~1,400,000</td><td>Under literally everything.</td></tr>
+</table></div>
+
+<p class="plain"><b>What replaces auditing the giants</b>
+Three things, all already running. <b>Provenance:</b> store verification proves the bits we
+run are byte-identical to the published bits the world reviews — we do not re-audit the
+kernel, we prove we are running the audited one. <b>Change review:</b> updates arrive only
+through the Security Manager gate, so we audit the <i>diff</i>, not the totality.
+<b>Inventory:</b> 3,252 packages in the trusted-base closure, enumerable exactly, and
+checkable continuously against public vulnerability databases — that is the "clear audit"
+in the accountability sense, and it is a service rather than a project.</p>
+
+<h3>The one number worth internalizing</h3>
+<p>Trust is concentrated in <b>14,138 lines</b> that almost nobody else reads, and diffused
+across <b>90 million</b> that thousands of people read professionally. Auditing the first is
+tractable and valuable. Auditing the second is neither. Everything in the ledger follows
+from that asymmetry.</p>
+
+<!-- ============================================================ -->
+<h2>4 · What happens next, in order</h2>
+
+<div class="wave"><div class="wnum">1</div><div class="wbody">
+  <h3 style="margin-top:0">Fix the coverage counter <span class="chip">SMALL</span></h3>
+  <p>Skip <code>/dev/null</code> shadow entries, collapse file-association and component
+  entries to their parent app, exclude non-apps. Every later percentage depends on this
+  being honest.</p>
+</div></div>
+
+<div class="wave"><div class="wnum">2</div><div class="wbody">
+  <h3 style="margin-top:0">Box Wave 1, then Wave 2 <span class="chip bad">HIGHEST VALUE</span></h3>
+  <p>The password managers first — they hold everything else. Then the network + remote-code
+  apps, financial clients first. Each should now be a declaration plus verification; the
+  playbook predicts what they need.</p>
+</div></div>
+
+<div class="wave"><div class="wnum">3</div><div class="wbody">
+  <h3 style="margin-top:0">The service hardening sweep <span class="chip warn">BIGGEST SINGLE WIN</span></h3>
+  <p>31 unsafe services, SHH-generated and reviewed, ours first, deleting what is unused
+  rather than hardening it. This is the largest deferred item in the whole security program
+  and it protects the code that can never be boxed.</p>
+</div></div>
+
+<div class="wave"><div class="wnum">4</div><div class="wbody">
+  <h3 style="margin-top:0">Tier A audit <span class="chip">DAYS, NOT YEARS</span></h3>
+  <p>14,138 lines: our door, way-secure, nixpak, xdg-dbus-proxy, bubblewrap. The nixpak
+  half is already captured in the backlog; extend it to the rest. Findings recorded like a
+  breach sweep — fixed, worked around, accepted with reason, or an eject trigger.</p>
+</div></div>
+
+<div class="wave"><div class="wnum">5</div><div class="wbody">
+  <h3 style="margin-top:0">Continuous inventory <span class="chip info">A SERVICE, NOT A PROJECT</span></h3>
+  <p>All 3,252 closure packages, exact versions, checked against vulnerability databases on
+  a timer, reported where the surface report already lives. This is the honest answer to
+  "audit everything" for the 90 million lines we will never read.</p>
+</div></div>
+
+<div class="wave"><div class="wnum">6</div><div class="wbody">
+  <h3 style="margin-top:0">Waves 3–5, then the special cases</h3>
+  <p>Parsers, creative suite, utilities — increasingly routine. Then the genuinely hard
+  ones: Brave (do not break its internal sandbox), Steam (arbitrary game code), Dolphin
+  (a file manager that can see files is the point).</p>
+</div></div>
+
+<!-- ============================================================ -->
+<h2>5 · Honest limits, restated</h2>
+<ul>
+  <li><b>The trusted base never reaches zero.</b> Something must provide the box, draw the
+    screen, and ask you which file to open. The goal is a short, named, hardened, audited
+    list — not an empty one.</li>
+  <li><b>The kernel is the ceiling.</b> Every box shares it. A kernel exploit defeats all of
+    this, and the only escape is a VM per app, which was evaluated and rejected because the
+    friction guarantees abandonment.</li>
+  <li><b>Boxing bounds damage; it does not make code trustworthy.</b> A boxed Obsidian
+    plugin can still read the vault. The point is that it cannot read anything else.</li>
+  <li><b>Hardening a service is not boxing it.</b> A 9.6 service brought to 4.0 is still a
+    root process — better, not contained.</li>
+  <li><b>An audit is a snapshot.</b> Tier A audited today is Tier A audited at that commit;
+    it needs re-reading when those pins move, which is what the update gate is for.</li>
+</ul>
+
+<p class="sub" style="margin-top:36px">All figures measured on this machine 2026-08-30:
+desktop-entry inventory from the live profile, service scores from
+<code>systemd-analyze security</code>, line counts from each component's fetched source,
+closure size from <code>nix path-info -r /run/current-system</code>. Tier D figures are
+public project sizes, rounded, and are the only estimates on this page.</p>
+
+</main>
+</body>
+</html>

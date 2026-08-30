@@ -213,9 +213,35 @@ Weaker in one spot until coverage grows: an app we have not wrapped is unrestric
 Mac would still gate its access to protected folders. The answer is to leave nothing risky
 unwrapped, which is what items 1–3 above are.
 
+## The full-coverage plan (2026-08-30)
+
+`2026-08-30_coverage-and-audit-plan.html` is the surgical inventory of everything left,
+measured rather than estimated. Its three findings worth carrying here:
+
+- **The coverage denominator is wrong.** 114 desktop entries are only **~74 real apps**:
+  21 are Krita file-associations, 7 are LibreOffice components, 4 are KDE settings panels,
+  ~8 are helper entries, 3 are shadow duplicates of wrapped apps, and one is not an app.
+  Fixing the counter comes before any percentage is quoted again.
+- **31 of 60 services rate UNSAFE**, worst first: greetd 9.8, then a wall at 9.6 including
+  tailscaled, nix-daemon, udisks2, and — pointedly — our own opensnitchd, osqueryd and
+  auditd. Only 35% of services are at an acceptable exposure level. The sweep protects
+  exactly the code that can never be boxed.
+- **Trust is concentrated in 14,138 lines.** Measured from fetched sources: our door (992),
+  way-secure (170), nixpak (1,742), xdg-dbus-proxy (4,270), bubblewrap (6,964). That is
+  days of reading, and it is where scrutiny is thinnest. Against it sit ~90M lines
+  (kernel, Chromium, Mesa, systemd, glibc) that thousands of people read professionally
+  and we will never audit — covered instead by provenance (store verification proves we
+  run the audited bits), change review (the update gate), and a continuous inventory of
+  all 3,252 closure packages.
+
 ## The documents, and what each is for
 
 - **This file** — the living status. Read first, updated as the work moves.
+- `2026-08-30_coverage-and-audit-plan.html` — every remaining app to box (in waves, by
+  threat), every service to harden, every line to audit, with the measured numbers and
+  the standing rule: box everything we can, no matter how small.
+- `2026-08-30_app-compatibility-playbook.md` — read before boxing an app: the grant tiers,
+  the facts baseline, every trap found live, and the debugging recipe.
 - `2026-08-16_app-sandboxing-plan.md` (beside this file) — the design and the reasoning:
   the threat model, the four mechanisms, the S0–S6 phases, and what confinement can and
   cannot catch. Part 4 of the security-plan series (Parts 1–3 in `plans/`).
@@ -252,3 +278,8 @@ unwrapped, which is what items 1–3 above are.
   the playbook: buildEnv priority runs backwards (the confined tree now sits at -5), and
   the package must be read back from programs.thunderbird so the customized build is what
   gets wrapped. Three apps confined; the facts tier is closed.
+- **2026-08-30 (evening)** — Full-coverage plan built from measured data: the ~74-real-app
+  roster in five waves plus special cases (Brave, Steam, Dolphin), the 60-service hardening
+  table, and the four-tier audit ledger with real line counts. The 2026-08-28 posture map
+  gained a status banner recording that its plan was built, its engine trial passed, and
+  two of its claims were corrected.

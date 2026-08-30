@@ -86,6 +86,36 @@
 <h1>Locking down the apps: where we are, what we build</h1>
 <p class="sub">2026-08-28 · companion to the Part 4 plan (<code>2026-08-16_app-sandboxing-plan.md</code>) · numbers re-measured today with <code>security-surface</code></p>
 
+<div class="verdict" style="margin:18px 0; border-color:var(--good-line); background:var(--good-bg)">
+  <h3 style="margin-top:0; color:var(--good-ink)">Status update — 2026-08-30: this plan was built, and it works</h3>
+  <p>Everything below described a design that did not exist yet. It exists now. <b>Three
+  apps are confined and running</b> (Obsidian, Discord, Thunderbird), the engine survived
+  its trial, and the observability rule the plan called for is met on three of a box's
+  four boundaries.</p>
+  <ul>
+    <li><b>The engine verdict: nixpak KEPT.</b> It passed the trial criteria set out
+      below — file dialogs, clipboard denial, notifications, GPU, and a week's shape of
+      real use. It needed eight door-level fixes to generalize past one app, all of which
+      are ours and none of which required modifying it.</li>
+    <li><b>The door gained dials and a baseline</b> the original plan did not anticipate:
+      a private X11 server, a camera grant, and an unconditional "facts baseline" (identity,
+      time, machine id, certificates, CPU topology, a stable per-app scratch directory)
+      without which apps crash in bizarre, misleading ways.</li>
+    <li><b>Observability landed</b>: every boxed app's own output and its denied bus calls
+      reach the journal tagged <code>confined-&lt;name&gt;</code>, and its every network
+      connection is recorded and attributed to the box by name.</li>
+    <li><b>Two corrections to what is written below.</b> The clipboard claim was overstated
+      (the security context blocks background <i>recording</i>, not an app that polls the
+      current selection). And the network-isolation fix that closed the X11 leak initially
+      cost per-app network attribution — since restored by a kernel connect probe.</li>
+  </ul>
+  <p style="margin-bottom:0"><b>Read next:</b>
+  <code>2026-08-30_coverage-and-audit-plan.html</code> — the complete roster of every
+  remaining app to box, the 31 services to harden, and the 14,138 lines to audit line by
+  line. <code>2026-08-30_app-compatibility-playbook.md</code> — how to box the next app.
+  <code>2026-08-29_containment-status.md</code> — the living status.</p>
+</div>
+
 <p>This page answers four questions in plain terms: what is protected today, what is not,
 how the sandboxing system will work once built, and in what order we build it. Every
 technical mechanism gets a plain explanation next to it.</p>
@@ -117,7 +147,7 @@ technical mechanism gets a plain explanation next to it.</p>
   <div class="panel">
     <h3><span class="chip bad">OPEN TODAY</span></h3>
     <ul>
-      <li><b>0 of 115 apps are confined.</b> Every app runs with your full authority:
+      <li><b>3 of ~74 real apps are confined</b> <span class="chip good">WAS 0</span> (the report says 3 of 115 because its denominator counts file-associations and duplicates; the coverage-and-audit plan fixes that). Every app not yet through the door still runs with your full authority:
         anything you can read, it can read.</li>
       <li><b>All 6 high-value files are readable by any app</b>: SSH keys, the secrets
         key, the password manager data, two browser profiles, clipboard history.</li>
