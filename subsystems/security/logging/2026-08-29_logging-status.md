@@ -199,7 +199,11 @@ attributed host and box, archiving nightly). What remains:
   the owning process for host and confined apps alike, and wired into the nightly archive.
   Records the debugging lesson from attribution's silent failure and the coverage guard
   added to prevent a repeat.
-- **2026-08-29 (end of session)** — eBPF connect-time probe added, closing the
+- **2026-08-29 (end of session)** — Confined apps now launch as transient systemd user
+  services, so what happens inside a box reaches the journal: the app's own output and its
+  filtered bus calls, tagged `confined-<name>` and archived by the existing nightly job.
+  The cgroup doubles as the box's identity for audit correlation. Also: eBPF connect-time
+  probe added, closing the
   short-connection blind spot; proven to see inside sandboxes (both the app's socket and
   its proxy's onward connection). The sampler stayed but slowed 2s -> 60s once measurement
   showed it cost 16x the probe's CPU for a narrower job; it is now the backstop for

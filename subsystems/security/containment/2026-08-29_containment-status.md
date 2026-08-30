@@ -83,9 +83,13 @@ match.
 - **Local time and the system trust store** are baseline in every box: the host's
   `/etc/localtime` (so timestamps are not UTC) and the cacert bundle plus `SSL_CERT_FILE`
   (so apps that read the system store verify TLS correctly; Electron ships its own).
-- **Bus-call logging** (Rule 2, first piece): the filter proxy runs with `--log`, so every
-  bus call a boxed app makes and every one withheld leaves a record. Verified on a fresh
-  Obsidian launch; withheld traffic is marked `SKIPPED`.
+- **Everything a box emits is collected** (Rule 2, met for three of the four boundaries):
+  the filter proxy runs with `--log` so every bus call and every withheld name leaves a
+  record; the app launches as a systemd user service so that record and the app's own
+  output both land in the journal, tagged `confined-<name>`; and its network activity is
+  recorded and attributed to the box by the connect probe. What is still not observed is
+  filesystem reaching *within* a box: an app asking for a path that is not in its world
+  gets "no such file", and there is no denial to log because there is no rule to deny.
 
 ## What is next, in order
 
@@ -93,10 +97,14 @@ Reordered 2026-08-29 under Rule 2: **observability before coverage.** Wrapping m
 on a foundation that cannot report is how a blind spot gets multiplied.
 
 1. **Finish observability on the door**, so every later app inherits it:
-   - **Durable collection of the bus log.** Logging is on, but a desktop-launched app
-     writes to its scope's stdout and niri does not route that to journald, so the records
-     are not collected yet (terminal launches capture fine). Until this lands, Rule 2 is
-     half-met.
+   - **Durable collection of the bus log: DONE 2026-08-29.** Every confined app now
+     launches as a transient systemd user service with a stable SyslogIdentifier, so its
+     output is journald's by default and `journalctl --user -t confined-<name>` is that
+     app's log across launches. Verified live: both streams from inside the box land in
+     the journal, the filtered bus calls and the app's own messages. It is archived by
+     the existing nightly job with no new wiring, being ordinary journal content, and the
+     app's cgroup is now a unit of its own so a pid in an audit record maps back to the
+     box that owns it.
    - **Per-app network attribution: DONE 2026-08-29.** What pasta took from OpenSnitch is
      restored, and by a better mechanism than the per-app pasta capture proposed here: an
      eBPF connect-time probe records every connection with its program, destination and
