@@ -47,13 +47,57 @@
       # it exists before any launch. Lives in $XDG_RUNTIME_DIR beside the real one.
       socketName = name: "wayland-confined-${name}";
 
+      # A box-private X server, prepended to the app's own entry point. The script
+      # replaces the package's mainProgram via hiPrio symlinkJoin, so nixpak wraps OUR
+      # entry (which starts satellite, waits for its socket in the box's private /tmp,
+      # exports DISPLAY, and execs the real binary). addMetaAttrs keeps mainProgram
+      # pointing at the shim so lib.getExe -- which the journaled launcher relies on --
+      # resolves to it, not past it.
+      withPrivateX11 =
+        name: package:
+        let
+          mainProg = baseNameOf (lib.getExe package);
+          shim = pkgs.writeShellScriptBin mainProg ''
+            # satellite spawns an Xwayland process, found via PATH -- which inside the
+            # box holds coreutils only, so without this line it dies instantly. Its
+            # output goes to stderr ON PURPOSE: the first version muted it, and the
+            # silent death cost a debugging round. Components the app depends on do
+            # not get silenced.
+            export PATH=${
+              lib.makeBinPath [
+                pkgs.xwayland
+                pkgs.coreutils
+              ]
+            }:$PATH
+            ${lib.getExe pkgs.xwayland-satellite} :9 >&2 &
+            export DISPLAY=:9
+            for _ in $(seq 100); do
+              [ -S /tmp/.X11-unix/X9 ] && break
+              sleep 0.05
+            done
+            if [ ! -S /tmp/.X11-unix/X9 ]; then
+              echo "private X server FAILED to start; the app may crash" >&2
+            fi
+            exec "${lib.getExe package}" "$@"
+          '';
+        in
+        lib.addMetaAttrs { mainProgram = mainProg; } (
+          pkgs.symlinkJoin {
+            name = "${name}-private-x11";
+            paths = [
+              (lib.hiPrio shim)
+              package
+            ];
+          }
+        );
+
       wrapApp =
         name: app:
         (mkNixPak {
           config =
             { sloth, ... }:
             {
-              app.package = app.package;
+              app.package = if app.x11 then withPrivateX11 name app.package else app.package;
               flatpak.appId = app.id;
               flatpak.desktopFile = app.desktopFile;
 
@@ -137,6 +181,19 @@
                   # ro is correct for sockets: connect() is exempt from read-only mount
                   # write blocking, which only guards regular files and directories.
                   ++ [ (sloth.concat' sloth.runtimeDir "/${socketName name}") ]
+                  # Identity baseline: who uid 1000 is. A box without /etc/passwd has
+                  # no answer to getpwuid(), and the failures are quiet and scattered:
+                  # the one that cost a night is the X server's "allow the local user"
+                  # rule, which must resolve the uid to a name and refuses every client
+                  # when it cannot -- so Discord got a NULL display with a working X
+                  # server two feet away, and segfaulted on its own unchecked deref.
+                  # Read-only, and no secret: these files are world-readable on the
+                  # host by design.
+                  ++ [
+                    "/etc/passwd"
+                    "/etc/group"
+                    "/etc/nsswitch.conf"
+                  ]
                   # The system trust store: the list of certificate authorities that
                   # lets an app confirm it is talking to the real server, not an
                   # impostor. Electron ships its own copy, so Obsidian does not need
@@ -199,7 +256,16 @@
                   PATH = "${pkgs.coreutils}/bin";
 
                   WAYLAND_DISPLAY = socketName name;
-                  DISPLAY = "";
+                  # DISPLAY is deliberately NOT here. It must be ABSENT inside the box,
+                  # not blank: a blank value is the poisonous middle state. Native code
+                  # gates its X11 path on the variable EXISTING (getenv != NULL), so
+                  # DISPLAY="" passes the gate and then libX11 crashes parsing an empty
+                  # display name -- Discord's discord_utils.node segfaulted exactly
+                  # there (minidump: libX11 <- discord_utils, SEGV), killing its main
+                  # renderer on a loop behind the splash. Pure-Wayland setups run these
+                  # apps fine because their DISPLAY is unset. nixpak's env cannot unset
+                  # (null panics its launcher), so the launcher below strips it from the
+                  # unit environment instead, and nothing re-introduces it.
                   NIRI_SOCKET = "";
                   # Point TLS libraries at the bundle bound above, for tools that read
                   # the variable rather than probing the default path.
@@ -242,6 +308,7 @@
         pkgs.writeShellScriptBin name ''
           exec ${pkgs.systemd}/bin/systemd-run \
             --user --collect --same-dir \
+            --property=UnsetEnvironment=DISPLAY \
             --property=SyslogIdentifier=confined-${name} \
             --property=Description="Confined ${name}" \
             -- ${inner} "$@"
@@ -347,6 +414,25 @@
                   default = false;
                   description = "Sound and microphone: the PipeWire and PulseAudio sockets. One dial because the sockets do not separate playback from capture; per-direction control is a later PipeWire-policy job.";
                 };
+                x11 = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = ''
+                    A private X server inside the box, for apps whose native code
+                    demands X11 unconditionally. Discord's discord_utils.node calls
+                    libX11 without checking whether a display exists and segfaults
+                    when none does (minidump-proven), so "no X11" is not survivable
+                    for it.
+
+                    This is NOT the host's X server: xwayland-satellite runs inside
+                    the box, bridging X11 to the box's own security-context Wayland
+                    socket. X exists for the app, and everything it can see or grab
+                    through X terminates at the box boundary -- its own windows, on a
+                    display no other app shares. The host X server, where other
+                    clients' keystrokes live, stays invisible.
+                  '';
+                };
+
                 camera = lib.mkOption {
                   type = lib.types.bool;
                   default = false;
