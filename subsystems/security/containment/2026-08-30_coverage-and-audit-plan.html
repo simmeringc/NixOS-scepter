@@ -505,7 +505,85 @@ friction (prompts, tokens, unmounted drives) or only produce signal once normal 
 known. Spend the friction budget after coverage is high, when each alarm is rare and each rule
 is writable — not while the machine is still mostly unconfined.</p>
 
-<h2>6 · Honest limits, restated</h2>
+<h2>6 · The dimension audit — what a box CAN control, and what ours does</h2>
+
+<p>Added 2026-08-30 after a fair criticism: the original plan was organised around the
+threats we had in mind (files, clipboard, screen) rather than around the full set of
+boundaries a sandbox can control. That is how the kernel-call dimension went unmentioned
+for a week. This table is the structural answer — every boundary, measured, so a gap shows
+up as an empty cell rather than as something nobody thought to look for. <b>Re-run this
+table at the end of the programme.</b></p>
+
+<div class="scroll"><table>
+  <tr><th>Boundary</th><th>What ours does</th><th>Flatpak</th><th>Status</th></tr>
+  <tr><td><b>Filesystem</b></td><td>Private view; only declared grants exist</td><td>same model</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Network reachability</b></td><td>Own namespace, outbound-only via pasta</td><td>all-or-nothing <code>--share=network</code></td><td><span class="chip good">AHEAD</span></td></tr>
+  <tr><td><b>Display / input</b></td><td>Security-context socket; no clipboard watch, screencopy, or synthetic input</td><td>same protocol</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Message bus</b></td><td>xdg-dbus-proxy, deny-by-default, with logging</td><td>same proxy, no logging by default</td><td><span class="chip good">AHEAD</span></td></tr>
+  <tr><td><b>Devices</b></td><td>Absent unless granted (gpu / audio / camera dials)</td><td><code>--device=</code> flags</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Process visibility</b></td><td>Own PID namespace — measured: 4 processes visible inside vs 601 on the host</td><td>same</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Accessibility bus</b></td><td>Absent from the box (a known escape route, verified closed)</td><td>explicitly proxied</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Privilege escalation</b></td><td><code>no_new_privs=1</code>, all mounts <code>nosuid</code>, zero capabilities, no system bus — every conventional user→root route verified closed</td><td>same</td><td><span class="chip good">EQUAL</span></td></tr>
+  <tr><td><b>Kernel API surface</b></td><td><b>NOTHING.</b> All ~400 syscalls reachable, including nested namespace creation</td><td>~30-call denylist incl. namespaces, mount family, keyring, ptrace, perf, TIOCSTI</td><td><span class="chip bad">GAP</span></td></tr>
+  <tr><td><b>Socket families</b></td><td><b>Unrestricted.</b> Exotic protocol families reachable (a recurring source of kernel CVEs)</td><td>blocks all but unix/inet/inet6/netlink</td><td><span class="chip bad">GAP</span></td></tr>
+  <tr><td><b>Environment sanitisation</b></td><td><b>Inherits <code>LD_PRELOAD</code> and <code>LD_AUDIT</code> — verified live.</b> Anything able to set them in the session injects code into every boxed app at launch</td><td>strips <code>LD_PRELOAD</code>, <code>LD_AUDIT</code>, <code>LD_LIBRARY_PATH</code></td><td><span class="chip bad">GAP — CHEAP FIX</span></td></tr>
+  <tr><td><b>Resource limits</b></td><td>Only what the systemd unit gives; no explicit memory/CPU/pid caps per box</td><td>none by default either</td><td><span class="chip warn">BOTH WEAK</span></td></tr>
+  <tr><td><b>Boot integrity</b></td><td>Secure Boot reports enabled, but <b>Measured UKI: no, Measured OS: no</b> and lanzaboote is not deployed — nothing is measured into the TPM, and an unsigned bootloader is loading</td><td>n/a (not its layer)</td><td><span class="chip bad">NOMINAL ONLY</span></td></tr>
+  <tr><td><b>Code provenance</b></td><td>Content-addressed hashes + store verification + review gate</td><td>signed OSTree commits</td><td><span class="chip good">EQUAL/AHEAD</span></td></tr>
+</table></div>
+
+<h3>The three findings this table produced</h3>
+<ul>
+  <li><b><code>LD_PRELOAD</code> / <code>LD_AUDIT</code> are inherited into every box.</b> Verified
+    by setting them and reading them back inside. This is an inbound hole, not an escape:
+    anything that can set an environment variable in the session (a compromised unboxed app,
+    a modified shell profile) gets its code loaded into every boxed app at launch, inside the
+    box, with the box's grants. <b>The cheapest real fix on this page</b> — strip them in the
+    journaled launcher exactly as Flatpak does. Do this one before the end.</li>
+  <li><b>Socket families are unrestricted</b>, which only seccomp can fix, and which is a
+    second reason the seccomp work matters beyond nested namespaces.</li>
+  <li><b>Secure Boot is nominal.</b> <code>Measured UKI: no</code> / <code>Measured OS: no</code>
+    means nothing is measured into the TPM, and lanzaboote is not deployed, yet an unsigned
+    systemd-boot loads under "enabled" Secure Boot. Either the firmware is not enforcing or
+    something is providing a signature we have not identified. <b>"Enabled but not enforcing"
+    is worse than "off"</b>, because it invites belief in a protection that is not there.
+    Resolve the question before the staged lanzaboote work is scheduled.</li>
+</ul>
+
+<h3>Beyond Flatpak — dimensions neither system covers</h3>
+<ul>
+  <li><b>Per-box resource caps.</b> A runaway or malicious box can consume all memory or CPU.
+    Cheap with systemd (<code>MemoryMax</code>, <code>CPUQuota</code>, <code>TasksMax</code>)
+    now that every app launches as a unit. Availability, not confidentiality — but the desktop
+    bar burning a full core for 18 hours today is the argument that it is real.</li>
+  <li><b>Landlock as a second filesystem layer.</b> Already active in this kernel and unused by
+    the door. Defence in depth: bubblewrap defines what exists, Landlock could restrict what is
+    reachable even if a mount is wrong.</li>
+  <li><b>Per-app UIDs.</b> Two boxes today share one uid, so anything keyed on uid rather than
+    namespace (the keyring, some sockets) is shared between them. Would also give network and
+    audit attribution for free.</li>
+  <li><b>Inter-box isolation is assumed, not tested.</b> Everything measured so far tests
+    box→host. Nothing tests box→box: can Discord reach Obsidian's socket, signal its processes,
+    or read its scratch directory? <b>Add this to the end-of-programme re-audit.</b></li>
+</ul>
+
+<h3>End-of-programme re-audit checklist</h3>
+<p>When coverage, hardening, and the Tier A audit are done, re-run all of this before
+declaring the programme complete:</p>
+<ul>
+  <li>Re-run the dimension table above; every <span class="chip bad">GAP</span> should be
+    closed or have a written accepted-risk reason.</li>
+  <li>Re-run the inside-the-box probe suite against <i>every</i> boxed app, not just Obsidian:
+    jewels absent, clipboard watch refused, X11 refused, no_new_privs set, capabilities zero.</li>
+  <li>Test box→box isolation explicitly (the untested axis above).</li>
+  <li>Re-measure <code>systemd-analyze security</code>; confirm no repo-declared unit above 5.0.</li>
+  <li>Re-check the sysctl set against a current hardening reference, remembering that generic
+    advice may recommend disabling the namespaces our sandbox is built on.</li>
+  <li>Confirm every stream still archives, and that the archiver logs no undated-line warning.</li>
+  <li>Re-read Tier A after any engine version bump — an audit is a snapshot of a commit.</li>
+</ul>
+
+<h2>7 · Honest limits, restated</h2>
 <ul>
   <li><b>The trusted base never reaches zero.</b> Something must provide the box, draw the
     screen, and ask you which file to open. The goal is a short, named, hardened, audited
