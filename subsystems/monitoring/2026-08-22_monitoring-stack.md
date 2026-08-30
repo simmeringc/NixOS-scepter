@@ -241,7 +241,7 @@ Named so they are not rediscovered as surprises.
 
    Narrowed 2026-08-25: this gap used to be stated for observability generally, and the
    EVENT half of it is now closed. Every program that runs is recorded and archived
-   indefinitely (`subsystems/security/plans/2026-08-25_log-retention-plan.md`), so "what
+   indefinitely (`subsystems/security/logging/2026-08-25_log-retention-plan.md`), so "what
    ran at 3am, on any past date" is answerable with `security-manager logs`. What is still
    missing is the continuous numeric series — CPU, memory, temperature over time — which is
    a different kind of data and the only thing netdata would add here.

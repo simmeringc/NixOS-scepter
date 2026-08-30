@@ -62,6 +62,6 @@ than a jobs panel bolted onto each.
 4. **Does it schedule, or only watch?** Watching is the whole ask. Editing an `OnCalendar`
    from a GUI would fight the declarative config, which is a reason to keep it read-only.
 
-Related: `subsystems/security/plans/2026-08-25_log-retention-plan.md` for the archiver and
+Related: `subsystems/security/logging/2026-08-25_log-retention-plan.md` for the archiver and
 why its miss is the expensive one, and `subsystems/storage/` for the backup and snapshot
 timers that make up most of the list.

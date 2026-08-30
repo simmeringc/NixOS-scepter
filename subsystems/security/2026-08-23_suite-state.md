@@ -14,7 +14,7 @@ on course to fill the root filesystem in about two months. It was a third copy o
 stream LAUREL and journald already carried, in the least useful format, and nothing read
 it. It is off, its 17 days were archived at 42x first, and 99 GB came back. In the same
 pass LAUREL went from a 37-hour window to 7 days and every completed day now archives
-permanently to the vault. See `plans/2026-08-25_log-retention-plan.md`; the sweep protocol
+permanently to the vault. See `logging/2026-08-25_log-retention-plan.md`; the sweep protocol
 grew a Stage 9 for reading it._
 
 ## Live as of this snapshot
