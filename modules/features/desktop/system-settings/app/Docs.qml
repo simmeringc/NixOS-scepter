@@ -9,6 +9,7 @@
 // brace characters when editing this warning.
 pragma Singleton
 import Quickshell
+import qs.devices
 import qs.nixos
 import qs.security
 import qs.storage
@@ -40,5 +41,5 @@ Singleton {
   // The merged map every InfoDot and info modal reads. Each migrated section adds its
   // Docs singleton's map as one more argument on this single line, in sidebar order,
   // for example SecurityDocs.topics after base:
-  readonly property var topics: Object.assign({}, base, SecurityDocs.topics, StorageDocs.topics, NixosDocs.topics, WorkspaceDocs.topics)
+  readonly property var topics: Object.assign({}, base, SecurityDocs.topics, StorageDocs.topics, NixosDocs.topics, DeviceDocs.topics, WorkspaceDocs.topics)
 }

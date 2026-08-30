@@ -12,6 +12,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import qs.devices
 import qs.nixos
 import qs.security
 import qs.storage
@@ -33,8 +34,7 @@ ShellRoot {
     // signal is `closed`; closing does not clear `visible`.
     onClosed: Qt.quit()
 
-    // The section registry. EMPTY until sections migrate; each migrated section adds
-    // one descriptor here, in sidebar order. The descriptor shape:
+    // The section registry, in sidebar order. The descriptor shape:
     //   key           the Nav prefix ("security"), also the barstate section key
     //   label         the sidebar section header
     //   dir           the page directory relative to this file ("security")
@@ -43,9 +43,9 @@ ShellRoot {
     //                 Manager idiom)
     //   sidebarSource optional: a QML file in dir that renders the section's own
     //                 sidebar rows (the workspaces model); replaces the pages rows
-    //   storeStart    optional: names the section's store-start hook for startFor()
-    //                 below, which must learn to dispatch it when the first such
-    //                 section lands
+    // A new section also touches three functions below in the same commit: the
+    // startFor() and refreshCurrent() dispatches, and pageSource() when it owns keys
+    // beyond its declared pages.
     readonly property var sections: [
       {
         key: "security",
@@ -92,6 +92,22 @@ ShellRoot {
         ]
       },
       {
+        key: "devices",
+        label: "Devices",
+        dir: "devices",
+        pages: [
+          { key: "overview", label: "Overview" },
+          { key: "layout", label: "Layout", group: "Video" },
+          { key: "brightness", label: "Brightness", group: "Video" },
+          { key: "color", label: "Color", group: "Video" },
+          { key: "typography", label: "Typography", group: "Video" },
+          { key: "streaming", label: "Streaming", group: "Video" },
+          { key: "sound", label: "Output", group: "Audio" },
+          { key: "microphone", label: "Input", group: "Audio" },
+          { key: "bluetooth", label: "Devices", group: "Bluetooth" }
+        ]
+      },
+      {
         key: "workspaces",
         label: "Workspaces",
         dir: "workspaces",
@@ -122,6 +138,18 @@ ShellRoot {
       for (var i = 0; i < rows.length; i++) {
         if (rows[i].key === Nav.current)
           ix = i;
+      }
+      if (ix === -1) {
+        // A dynamic key (a workspaces desktop page) is not in the row list; step
+        // relative to its section's nearest listed page instead of snapping to the
+        // top of the whole app.
+        var s = sectionOf(Nav.current);
+        if (s !== null) {
+          for (var j = 0; j < rows.length; j++) {
+            if (rows[j].key.indexOf(s.key + ":") === 0)
+              ix = j;
+          }
+        }
       }
       if (ix === -1)
         ix = 0;
@@ -192,6 +220,8 @@ ShellRoot {
         SecurityStore.start();
       else if (s.key === "workspaces")
         WorkspaceStore.start();
+      else if (s.key === "devices")
+        DeviceStore.start();
     }
 
     // Ctrl+R refreshes whatever owns the current page. Sections add their stores to
@@ -211,7 +241,8 @@ ShellRoot {
       else if (s.key === "workspaces") {
         WorkspaceStore.refresh();
         WorkspaceStore.refreshPresets();
-      }
+      } else if (s.key === "devices")
+        DeviceStore.refresh();
     }
 
     // Section store failures land in the window's one error bar; each migrated
@@ -249,6 +280,15 @@ ShellRoot {
       function onLastErrorChanged() {
         if (WorkspaceStore.lastError !== "")
           win.lastError = WorkspaceStore.lastError;
+      }
+    }
+
+    Connections {
+      target: DeviceStore
+
+      function onLastErrorChanged() {
+        if (DeviceStore.lastError !== "")
+          win.lastError = DeviceStore.lastError;
       }
     }
 
@@ -381,6 +421,7 @@ ShellRoot {
           }
 
           Flickable {
+            id: navFlick
             anchors.top: brand.bottom
             anchors.bottom: footer.top
             anchors.left: parent.left
@@ -390,6 +431,29 @@ ShellRoot {
             clip: true
             contentHeight: navCol.implicitHeight + Theme.padS
             boundsBehavior: Flickable.StopAtBounds
+            // Frozen during a drag: the rail must never steal the grab from a grip
+            // (preventStealing on the handles is the other half of that contract).
+            interactive: !DragController.active
+
+            // The rail is taller than the window, so a drag aimed at an entry below
+            // the fold needs the rail to move under the captured pointer: hovering
+            // the rail's top or bottom edge mid-drag scrolls it.
+            Timer {
+              interval: 16
+              repeat: true
+              running: DragController.active
+              onTriggered: {
+                if (DragController.x > sidebar.width + 20)
+                  return;
+                var topY = navFlick.mapToItem(null, 0, 0).y;
+                var zone = 36;
+                var maxY = Math.max(0, navFlick.contentHeight - navFlick.height);
+                if (DragController.y < topY + zone)
+                  navFlick.contentY = Math.max(0, navFlick.contentY - 8);
+                else if (DragController.y > topY + navFlick.height - zone)
+                  navFlick.contentY = Math.min(maxY, navFlick.contentY + 8);
+              }
+            }
 
             Column {
               id: navCol
@@ -480,7 +544,9 @@ ShellRoot {
               }
 
               Text {
-                text: !OverviewStore.started ? "idle" : OverviewStore.stale ? "stale — rollup not answering" : "polling — up to 30s behind"
+                // Names the ROLLUP deliberately: sections have their own event-driven
+                // freshness, and this row only describes the dot beside it.
+                text: !OverviewStore.started ? "rollup idle" : OverviewStore.stale ? "rollup stale — not answering" : "rollup: up to 30s behind"
                 color: Theme.subtext
                 font.pointSize: Theme.fontS
                 anchors.verticalCenter: parent.verticalCenter
@@ -580,6 +646,7 @@ ShellRoot {
     ModalLayer {
       anchors.fill: parent
       z: 6
+      keyboardOwner: keys
     }
 
     // The drag ghost: a small pill following the pointer with the name of what is
