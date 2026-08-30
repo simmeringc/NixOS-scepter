@@ -388,6 +388,14 @@ binds {
     // is not what holds it together; the "md." prefix is.
     Mod+Shift+O repeat=false hotkey-overlay-title="Open Notes (Obsidian)" { spawn "focus-app" "md.Obsidian" "obsidian"; }
 
+    // System Settings (desktop/system-settings/): the consolidated settings and
+    // monitoring window. Spawned directly rather than through focus-app because the
+    // CLI's gui verb is itself focus-or-launch: it raises a registered instance
+    // through niri before ever starting a second. Cmd+Shift+Period is macOS-adjacent
+    // and was unbound; the mac-keys xremap layer has no Period chord and matches
+    // exact-only, so the chord reaches niri untouched.
+    Mod+Shift+Period repeat=false hotkey-overlay-title="Open System Settings" { spawn "system-settings" "gui"; }
+
     // App launcher (program/command palette) via Noctalia IPC. Every verb spawned in this
     // file is checked against `noctalia-shell ipc show` on the running 4.7.7. That check
     // matters: a wrong verb is not an error you ever see. niri spawns the command, the CLI
