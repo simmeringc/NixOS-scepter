@@ -134,6 +134,15 @@ The keybind is one `config.kdl` line in the house spawn form, under an existing 
 header, `repeat=false`; the cheatsheet picks it up from `config.kdl` on its next refresh.
 The xremap mac layer has no Period chord and matches exact-only, so nothing intercepts it.
 
+One hazard of that convergence fired exactly once, at the cutover itself. The shell
+restarted at 22:56:01 and read a settings.json still carrying the seven retired widget
+entries; the cleanup oneshot rewrote the file one second later. That first shell built
+widgets for plugins no longer on disk and spun a full core silently — no journal spam,
+no file churn, a pure QML loop — for eighteen hours until restarted. Every later shell
+start reads the already-clean file, so the hazard cannot recur; it is recorded here
+because a silent 100% core with a healthy-looking bar is exactly the symptom shape
+worth recognizing.
+
 ## Phases
 
 Each phase is one or more conventional commits, pushed when verified. This table is the
