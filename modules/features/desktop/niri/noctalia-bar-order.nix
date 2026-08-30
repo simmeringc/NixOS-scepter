@@ -1,55 +1,41 @@
 # Pin the order of the Noctalia bar's right cluster tail, reading left to right:
 #
-#   ... | [QML apps group] | Cheatsheet | Launcher
+#   ... | System Settings gear | Cheatsheet | Launcher
 #       | NotificationHistory | Volume | Brightness | ControlCenter | SystemMonitor | Clock
 #
-# Two adjacent runs, declared as one list because they touch.
-#
-# One applications concern, two adjacent runs. The custom QML
-# app widgets (Security Manager, Workspace Layout, NixOS Manager, Display Manager, plus Disk
-# Manager, backup status and colorpicker) moved into the QML APPS GROUP owned by
-# noctalia-apps-group/: same idea — background programs whose only on-screen presence
-# is the bar, kept in one run so a single place a hand goes for them — but ordered by
-# dragging in Noctalia's Bar settings, with the order retained in that module's
-# state/order.json rather than declared. Its oneshot runs AFTER this one and anchors
-# the run immediately LEFT of the cheatsheet, so this file declares only widgets whose
-# order is authored HERE. What stays declared is the launcher pair: the cheatsheet
-# opens a popup, the launcher opens everything else.
+# The gear (desktop/system-settings/) is the ONE surviving app widget: the seven
+# per-app pills and the apps group that arranged them were retired when the five
+# QML applications merged into the System Settings window. The gear's module enables
+# its plugin and retires the old pills; this list is what creates the gear's widget
+# and holds its place, immediately left of the cheatsheet. What else stays declared
+# is the launcher pair: the cheatsheet opens a popup, the launcher opens everything
+# else.
 #
 # The six after them are the stock right-side run. Read from the clock backwards: the
 # statistics tile beside the date, the control center beside that, then display, then
 # volume, then notification history. SystemMonitor is the CPU/memory tile; Brightness is the
 # display control.
 #
-# Only this TAIL is declared. Nothing to the left of Security Manager is named here, which is what
+# Only this TAIL is declared. Nothing to the left of the gear is named here, which is what
 # lets this coexist with the widget modules that place themselves and would otherwise fight
-# a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the backup
-# status and workspaces widgets (workspace/niri/), the media widget (noctalia-media.nix) and the
-# tray (noctalia-tray.nix). None of them is in the run below.
+# a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the media
+# widget (noctalia-media.nix) and the tray (noctalia-tray.nix). None of them is in the run
+# below.
 #
 # "Not named here" is not the same as "left alone", and it is worth being exact about which.
 # The privacy dot is a POSITIONAL pinner of its own: it requires itself at right[0] and
-# moves there on every login (backup status does not; it belongs to the QML
-# apps group). Dragging it in Noctalia's UI is undone at the next login by that module, not
-# by this one. The media widget and tray anchor only beside their left-hand neighbour. The
-# QML apps group is re-anchored before the cheatsheet by noctalia-apps-group/, keeping
-# whatever relative order was last dragged. Everything else genuinely keeps the order it
-# has.
-#
-# The app modules DO each ensure their own PRESENCE, because a module has to make sense
-# read on its own; none of them declares a POSITION any more. Their oneshots are all
-# written to leave an already-correct bar untouched, so nothing here fights them. Battery is
-# not in the run and therefore moves left, landing with the other read-only status widgets,
-# which is where it belonged.
+# moves there on every login. Dragging it in Noctalia's UI is undone at the next login by
+# that module, not by this one. The media widget and tray anchor only beside their
+# left-hand neighbour. Everything else genuinely keeps the order it has. Battery is not in
+# the run and therefore sits left, with the other read-only status widgets.
 #
 # Widget PLACEMENT is app-managed everywhere else in this repo — noctalia-clock.nix declares
 # the Clock's settings and deliberately declines to create or move the widget. This module
-# is the exception, scoped to one run of eight, because this ORDER is authored here and
-# nothing else records it (the QML apps group's order IS drag-recorded, which is why it
-# lives in noctalia-apps-group/ and not in this list). Each widget's own settings object is
+# is the exception, scoped to one run of nine, because this ORDER is authored here and
+# nothing else records it. Each widget's own settings object is
 # carried across untouched (the clock's format, the monitor's metric toggles, volume's
 # middle-click command), so this reorders and never rewrites. A widget that is missing
-# entirely is created as a bare id: the run is declared, so all eight exist after this runs.
+# entirely is created as a bare id: the run is declared, so all nine exist after this runs.
 #
 # Same jq-merge contract as the dock, night light, and clock: wait for
 # Noctalia to create the file, exit early when already correct, write through a temp file
@@ -71,9 +57,10 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      # Left to right. The last entry is the rightmost widget on the bar. The QML apps
-      # group inserts itself immediately before the cheatsheet, after this settles.
+      # Left to right. The last entry is the rightmost widget on the bar.
       rightTail = [
+        # The one app widget: the System Settings gear.
+        "plugin:sc-system-settings"
         # The launcher pair: press one, a popup opens.
         "plugin:keybind-cheatsheet"
         "Launcher"
@@ -158,13 +145,7 @@
             After = [
               "noctalia-shell.service"
               "noctalia-privacy-indicator.service"
-              "noctalia-backup-status.service"
-              "noctalia-colorpicker-status.service"
-              "noctalia-security-manager.service"
-              "noctalia-disk-manager.service"
-              "noctalia-device-manager.service"
-              "noctalia-nixos-manager.service"
-              "noctalia-wslayout.service"
+              "noctalia-system-settings.service"
               "noctalia-niri-desktops.service"
               "noctalia-cheatsheet.service"
               "noctalia-media.service"

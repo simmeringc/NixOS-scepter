@@ -43,27 +43,14 @@
 #   - wslayout (wslayout.sh), the CLI. Builds the layout model from niri's IPC and
 #     owns capture/restore. The window is a view of `wslayout show --json`, so what it
 #     draws and what a terminal prints can never disagree.
-#   - app/, a standalone Quickshell window (`wslayout gui` or the workspace entry):
-#     a suite-shaped sidebar of workspaces — one page each, entries are drop targets —
-#     with proportionally drawn, directly rearrangeable strips, plus preset
-#     management with previews.
-#   - plugin/, a Noctalia bar capsule: a door into that window, and the session's shape
-#     (workspaces, lanes, windows, parked lanes) in its tooltip.
+#   - the face, the Workspaces section of System Settings (desktop/system-settings/):
+#     a sidebar of workspaces — one entry each, entries are drop targets — with
+#     proportionally drawn, directly rearrangeable strips, plus preset management
+#     with previews. `wslayout gui` lands there.
 #
-# STILL NOT THE MINI-MAP, and that distinction is the whole reason the capsule looks
-# the way it does. A plugin that DRAWS the focused lane on the
-# bar is rejected on request: the layout is a thing you open deliberately and close
-# when you are done, not ambient status worth a permanent picture. The capsule here draws
-# nothing. It is one icon that opens the window and reports whether that window is already
-# open, which is a different job — the app is its own quickshell process with no taskbar
-# presence, so without this nothing on screen says the tool is running. The counts live in
-# the tooltip, where they cost nothing until you look. Closing the window still ends the
-# process (app/shell.qml explains why that needs saying out loud); nothing lingers between
-# uses.
-#
-# WHERE the capsule sits is not decided here. It is one of the five in noctalia-bar-order.nix's
-# declared run (security-manager, cheatsheet, launcher, this, nixos-manager), so this module only
-# ensures it exists exactly once and lets that one place own the order.
+# STILL NOT THE MINI-MAP: a surface that DRAWS the focused lane on the bar is
+# rejected on request. The layout is a thing you open deliberately and close when
+# you are done, not ambient status worth a permanent picture.
 #
 # Why niri's IPC rather than Noctalia's CompositorService: only niri reports
 # layout.pos_in_scrolling_layout, and the column/row grid is the entire subject.
@@ -73,10 +60,8 @@
 # was alive, and anything unmatched is reported rather than faked. It restores the
 # ARRANGEMENT, not application state.
 #
-# Packaging mirrors security-manager/: the CLI is a writeShellApplication and the app is a
-# whole-dir out-of-store symlink (nothing writes into a quickshell config dir, so
-# per-file links would buy nothing). QML and shell edits go live
-# without a rebuild.
+# Packaging mirrors security-manager/: the CLI is a writeShellApplication; shell
+# edits go live without a rebuild.
 #
 # Gated to niri and merged into flake.modules.homeManager.niri, the same call
 # backup-status makes: the tool itself is part of the niri workspace rather than a feature
@@ -120,9 +105,7 @@
       reopenOn = osConfig.my.desktop.niri.reopenClosed.enable or false;
 
       featureSrc = "${config.home.homeDirectory}/nixos/modules/features/desktop/niri/workspace-layout";
-      appSrc = "${featureSrc}/app";
       presetsSrc = "${featureSrc}/presets";
-      pluginSrc = "${featureSrc}/plugin";
 
       wslayout = pkgs.writeShellApplication {
         name = "wslayout";
@@ -132,92 +115,15 @@
           pkgs.coreutils # date, seq, mktemp, basename, tr, uname, sleep
           pkgs.util-linux # column, for `wslayout list`
           pkgs.gnugrep # StartupWMClass lookup in .desktop files
-          pkgs.quickshell # qs, for `wslayout gui`
+          pkgs.quickshell # qs, whose instance registry `wslayout barstate` asks for liveness
         ];
         text = builtins.readFile ./wslayout.sh;
       };
 
-      # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
-      # unlike security-manager's equivalent this does NOT pin a slot, because the capsule is one of
-      # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
-      # moment later. Appending rather than prepending keeps the two writes adjacent, so a
-      # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
-      # writer of these app-managed files: wait for Noctalia to create them,
-      # exit early when already correct, write through a temp file, give up quietly.
-      enablePlugin = pkgs.writeShellApplication {
-        name = "noctalia-enable-wslayout";
-        runtimeInputs = [
-          pkgs.jq
-          pkgs.coreutils
-        ];
-        text = ''
-          plugins="$HOME/.config/noctalia/plugins.json"
-          settings="$HOME/.config/noctalia/settings.json"
-
-          # 1. Enable the plugin (merge-only; retried because Noctalia writes these files
-          # on first run). Read at shell start, so on a fresh machine the widget may only
-          # render after the first restart, once plugins.json has persisted enabled=true.
-          for _ in $(seq 1 30); do
-            if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["sc-wslayout"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
-                tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["sc-wslayout"] = ((.states["sc-wslayout"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
-                  mv "$tmp" "$plugins"
-                else
-                  rm -f "$tmp"
-                fi
-              fi
-              break
-            fi
-            sleep 1
-          done
-
-          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
-          # Its existing object (with any settings Noctalia has written into it) is carried
-          # across rather than replaced.
-          for _ in $(seq 1 30); do
-            if [ -f "$settings" ]; then
-              if jq -e '
-                    def me: .id == "plugin:sc-wslayout";
-                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
-                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
-                  ' "$settings" >/dev/null 2>&1; then
-                exit 0
-              fi
-              tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '
-                    def me: .id == "plugin:sc-wslayout";
-                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                       | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:sc-wslayout"}) as $w
-                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
-                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
-                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
-                  ' "$settings" > "$tmp" 2>/dev/null; then
-                mv "$tmp" "$settings"
-                exit 0
-              fi
-              rm -f "$tmp"
-            fi
-            sleep 1
-          done
-          exit 0
-        '';
-      };
     in
     {
       config = lib.mkIf onNiri {
-        home.packages = [
-          wslayout
-          pkgs.quickshell # `qs`, which `wslayout gui` execs
-        ];
-
-        # The app. Whole-dir out-of-store symlink: nothing writes into a quickshell
-        # config dir, so per-file links would buy nothing (the per-FILE rule exists for
-        # Noctalia plugin dirs, which this is not). QML edits go live on next launch,
-        # no rebuild.
-        xdg.configFile."quickshell/wslayout".source =
-          config.lib.file.mkOutOfStoreSymlink appSrc;
+        home.packages = [ wslayout ];
 
         # Saved presets are AUTHORED CONFIG, not app state, so they
         # live in the repo and `wslayout capture` writes straight into the working
@@ -237,51 +143,9 @@
         # preset's host is not this one rather than pretending.
         home.file.".local/state/wslayout/presets".source = config.lib.file.mkOutOfStoreSymlink presetsSrc;
 
-        xdg.desktopEntries.wslayout = {
-          name = "Workspace Layout";
-          genericName = "Layout observer";
-          comment = "See how the niri workspace layout is arranged; save and restore arrangements";
-          exec = "wslayout gui";
-          terminal = false;
-          categories = [
-            "System"
-            "Utility"
-          ];
-        };
-
-        # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one like
-        # app/ above: Noctalia writes its own settings.json INTO a plugin directory, so that
-        # directory has to stay writable (the same split security-manager makes
-        # for the same reason). QML edits go live on shell restart.
-        xdg.configFile."noctalia/plugins/sc-wslayout/manifest.json".source =
-          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-        xdg.configFile."noctalia/plugins/sc-wslayout/Main.qml".source =
-          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-        xdg.configFile."noctalia/plugins/sc-wslayout/BarWidget.qml".source =
-          config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
-
-        # Two gates over one option, so mkMerge rather than a single assignment: the
-        # capsule's oneshot belongs to the manual half of this tool and is always on, while
-        # the three units below are the automatic half and follow sessionRecovery.
+        # The units gate on sessionRecovery/reopenClosed individually, so mkMerge
+        # rather than a single assignment.
         systemd.user.services = lib.mkMerge [
-          # The bar capsule's enable-and-place oneshot. Bound to noctalia-shell like every
-          # other plugin enabler in this repo, so it re-runs on a shell restart.
-          {
-            noctalia-wslayout = {
-              Unit = {
-                Description = "Enable the Noctalia Workspace Layout plugin (niri session)";
-                PartOf = [ "noctalia-shell.service" ];
-                After = [ "noctalia-shell.service" ];
-                Requires = [ "noctalia-shell.service" ];
-              };
-              Install.WantedBy = [ "noctalia-shell.service" ];
-              Service = {
-                Type = "oneshot";
-                RemainAfterExit = true;
-                ExecStart = "${enablePlugin}/bin/noctalia-enable-wslayout";
-              };
-            };
-          }
 
           # The units that make the layout survive a reboot and a misclick. Services
           # rather than niri spawn-at-startup, for the reason niri-session.nix gives: a

@@ -40,8 +40,8 @@ change (root; each says what it will do first):
   disk-manager unlock                           unlock and mount the vault
   disk-manager lock                             unmount and lock it
 
-  disk-manager gui                              open the Disk Manager window
-  disk-manager barstate [--json]                one small object for the bar capsule
+  disk-manager gui                              open System Settings at the Storage section
+  disk-manager barstate [--json]                one small object for the System Settings rollup
 
 Formatting and partitioning are deliberately NOT here, and will not be added. The vault was
 formatted by hand for the reason media-vault.nix states at its header: nothing in this repo

@@ -132,11 +132,11 @@ status record; amend it as phases land.
 |---|---|---|
 | P1 | This plan, README tree line | done 2026-08-29 |
 | P2 | Foundation: module, CLI, app shell, shared library, Overview | done 2026-08-29 |
-| P3 | Sections: security, storage, nixos, devices, workspaces (one commit each) | pending |
-| P4 | Cutover: gear plugin, bar order, apps-group and pill removal, cleanup | pending |
-| P5 | Keybind Mod+Shift+Period | pending |
-| P6 | Remove old app dirs, redirect old `gui` subcommands, doc rides | pending |
-| P7 | Style-guide amendment (D2 recorded as the rule for inside-one-app) | pending |
+| P3 | Sections: security, storage, nixos, devices, workspaces (one commit each) | done 2026-08-29, plus a review-fixes commit |
+| P4 | Cutover: gear plugin, bar order, apps-group and pill removal, cleanup | done 2026-08-29, one commit with P6 |
+| P5 | Keybind Mod+Shift+Period | done 2026-08-29 |
+| P6 | Remove old app dirs, redirect old `gui` subcommands, doc rides | done 2026-08-29, folded into the P4 commit (same files) |
+| P7 | Style-guide amendment (D2 recorded as the rule for inside-one-app) | done 2026-08-29 |
 
 Known defect folded into P3: the Security Manager window has been unlaunchable since the
 Airlock rename (`Security ManagerMark {` in its shell.qml, an invalid type reference);

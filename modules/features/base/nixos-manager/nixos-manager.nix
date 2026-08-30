@@ -7,19 +7,14 @@
 # does. Neither application imports from the other. They share a design language written
 # down in subsystems/app-design/quickshell/2026-08-17_style-guide.md and nothing else.
 #
-# Four pieces, one concern, foldered together:
+# Two pieces, one concern, foldered together:
 #   - nixos-manager.sh + main.sh, the CLI (beside this file): owns every collector and every
-#     action; the GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
+#     action; any GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
 #     /run/current-system/sw/bin like security-manager does, which is what a user unit can reach.
 #   - this module: options, the declared config at /etc/nixos-manager/config.json, and the
 #     weekly nix-index build that makes `nixos-manager locate` answerable.
-#   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
-#   - plugin/, the Noctalia bar capsule: current generation, whether the booted one still
-#     matches it, and whether the app window is open. Same shape as security-manager's plugin, and
-#     `sc-`-prefixed for the same reason (plugin ids are a flat global namespace shared
-#     with Noctalia's registry; see privacy-indicator.nix for the incident that taught it).
-#     WHERE the capsule sits on the bar is not decided here: it is one of the five in
-#     noctalia-bar-order.nix's declared run, so this module only ensures it exists.
+# The face lives in desktop/system-settings/ (the NixOS section of the one window);
+# `nixos-manager gui` lands there, and the bar signal rides that module's gear.
 {
   flake.modules.nixos.nixos-manager =
     {
@@ -128,7 +123,6 @@
   flake.modules.homeManager.nixos-manager =
     {
       osConfig,
-      config,
       pkgs,
       lib,
       ...
@@ -136,158 +130,32 @@
     let
       # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.nixos-management.enable or false) && osConfig.my.roles.cli;
-      onGraphical = osConfig.my.roles.graphical;
-      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
       indexed = osConfig.my.nixos-management.index.enable or false;
-
-      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/base/nixos-manager";
-      appSrc = "${featureSrc}/app";
-      pluginSrc = "${featureSrc}/plugin";
-
-      # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only:
-      # unlike security-manager's equivalent this does NOT pin a slot, because the capsule is one of
-      # the five in noctalia-bar-order.nix's declared run and that module lifts it into place a
-      # moment later. Appending rather than prepending keeps the two writes adjacent, so a
-      # login does not visibly shuffle the bar. Same retry-and-merge contract as every other
-      # writer of these app-managed files: wait for Noctalia to create them,
-      # exit early when already correct, write through a temp file, give up quietly.
-      enablePlugin = pkgs.writeShellApplication {
-        name = "noctalia-enable-nixos-manager";
-        runtimeInputs = [
-          pkgs.jq
-          pkgs.coreutils
-        ];
-        text = ''
-          plugins="$HOME/.config/noctalia/plugins.json"
-          settings="$HOME/.config/noctalia/settings.json"
-
-          # 1. Enable the plugin (merge-only; retried because Noctalia writes these files
-          # on first run). Read at shell start, so on a fresh machine the widget may only
-          # render after the first restart, once plugins.json has persisted enabled=true.
-          for _ in $(seq 1 30); do
-            if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["sc-nixos-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
-                tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["sc-nixos-manager"] = ((.states["sc-nixos-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
-                  mv "$tmp" "$plugins"
-                else
-                  rm -f "$tmp"
-                fi
-              fi
-              break
-            fi
-            sleep 1
-          done
-
-          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
-          # Its existing object (with any settings Noctalia has written into it) is carried
-          # across rather than replaced.
-          for _ in $(seq 1 30); do
-            if [ -f "$settings" ]; then
-              if jq -e '
-                    def me: .id == "plugin:sc-nixos-manager";
-                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
-                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
-                  ' "$settings" >/dev/null 2>&1; then
-                exit 0
-              fi
-              tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '
-                    def me: .id == "plugin:sc-nixos-manager";
-                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                       | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:sc-nixos-manager"}) as $w
-                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
-                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
-                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
-                  ' "$settings" > "$tmp" 2>/dev/null; then
-                mv "$tmp" "$settings"
-                exit 0
-              fi
-              rm -f "$tmp"
-            fi
-            sleep 1
-          done
-          exit 0
-        '';
-      };
     in
     {
-      config = lib.mkIf enabled (
-        lib.mkMerge [
-          (lib.mkIf indexed {
-            # nix-locate needs an index, and building it means walking every package in
-            # nixpkgs. Weekly, at low priority, with Persistent so a week spent powered off
-            # is caught up rather than skipped. Not a system unit: the index lands in the
-            # user's cache and only this user queries it.
-            systemd.user.services.nix-index = {
-              Unit.Description = "Build the nix-index database (nixos-manager locate)";
-              Service = {
-                Type = "oneshot";
-                ExecStart = "${pkgs.nix-index}/bin/nix-index";
-                Nice = 19;
-                IOSchedulingClass = "idle";
-              };
-            };
-            systemd.user.timers.nix-index = {
-              Unit.Description = "Weekly nix-index rebuild";
-              Timer = {
-                OnCalendar = "weekly";
-                Persistent = true;
-                RandomizedDelaySec = "2h";
-              };
-              Install.WantedBy = [ "timers.target" ];
-            };
-          })
-
-          (lib.mkIf onGraphical {
-            # The app: a standalone Quickshell window over the CLI's JSON. Whole-dir
-            # out-of-store symlink, because nothing writes into a quickshell
-            # config dir, so per-file links buy nothing. QML edits go live on next launch
-            # with no rebuild.
-            home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/nixos-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
-            xdg.desktopEntries.nixos-manager = {
-              name = "NixOS Manager";
-              genericName = "System manager";
-              comment = "Generations, store, flake inputs, and package lookup";
-              exec = "nixos-manager gui";
-              terminal = false;
-              categories = [
-                "System"
-                "Settings"
-              ];
-            };
-          })
-
-          (lib.mkIf onNiri {
-            # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
-            # like app/ above: Noctalia writes its own settings.json INTO a plugin directory,
-            # so that directory has to stay writable (the same split security-manager makes,
-            # for the same reason). QML edits go live on shell restart.
-            xdg.configFile."noctalia/plugins/sc-nixos-manager/manifest.json".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-            xdg.configFile."noctalia/plugins/sc-nixos-manager/Main.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-            xdg.configFile."noctalia/plugins/sc-nixos-manager/BarWidget.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
-
-            systemd.user.services.noctalia-nixos-manager = {
-              Unit = {
-                Description = "Enable the Noctalia NixOS Manager plugin (niri session)";
-                PartOf = [ "noctalia-shell.service" ];
-                After = [ "noctalia-shell.service" ];
-                Requires = [ "noctalia-shell.service" ];
-              };
-              Install.WantedBy = [ "noctalia-shell.service" ];
-              Service = {
-                Type = "oneshot";
-                RemainAfterExit = true;
-                ExecStart = "${enablePlugin}/bin/noctalia-enable-nixos-manager";
-              };
-            };
-          })
-        ]
-      );
+      config = lib.mkIf (enabled && indexed) {
+        # nix-locate needs an index, and building it means walking every package in
+        # nixpkgs. Weekly, at low priority, with Persistent so a week spent powered off
+        # is caught up rather than skipped. Not a system unit: the index lands in the
+        # user's cache and only this user queries it.
+        systemd.user.services.nix-index = {
+          Unit.Description = "Build the nix-index database (nixos-manager locate)";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.nix-index}/bin/nix-index";
+            Nice = 19;
+            IOSchedulingClass = "idle";
+          };
+        };
+        systemd.user.timers.nix-index = {
+          Unit.Description = "Weekly nix-index rebuild";
+          Timer = {
+            OnCalendar = "weekly";
+            Persistent = true;
+            RandomizedDelaySec = "2h";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+      };
     };
 }

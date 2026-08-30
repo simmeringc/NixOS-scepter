@@ -1274,7 +1274,7 @@ cmd_smart() {
 
 # ----------------------------------------------------------------- bar -----------------
 
-# One small object for the Noctalia capsule: the worst state across every disk and job,
+# One small object for the System Settings rollup: the worst state across every disk and job,
 # plus the few lines its hover tooltip shows. Separate from `overview` because the bar polls
 # on its own schedule and has no use for the full snapshot; shipping it the whole thing
 # would mean parsing several kilobytes of JSON in the shell process every tick to render one
@@ -1366,20 +1366,10 @@ cmd_barstate() {
 }
 
 cmd_gui() {
-  command -v qs >/dev/null 2>&1 ||
-    die "quickshell (qs) not on PATH; is my.storage.diskManager.enable wired and switched?"
-  if qs -c disk-manager list 2>/dev/null | grep -q 'Process ID:'; then
-    local id=""
-    if command -v niri >/dev/null 2>&1; then
-      id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Disk Manager") | .id) // empty' 2>/dev/null || true)"
-    fi
-    if [ -n "$id" ]; then
-      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      return 0
-    fi
-    echo "disk-manager: already running." >&2
-    return 0
-  fi
-  qs -c disk-manager -d
+  # The window merged into System Settings (desktop/system-settings/); the verb
+  # survives so muscle memory and scripts keep working, landing on this tool's
+  # section of the one window.
+  command -v system-settings >/dev/null 2>&1 ||
+    die "system-settings not on PATH; is my.desktop.systemSettings wired and switched?"
+  exec system-settings gui storage
 }

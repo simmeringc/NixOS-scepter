@@ -29,8 +29,8 @@ look up:
   nixos-manager why <path>                why something is in the system closure
   nixos-manager tree [path]               explore the closure (nix-tree)
 
-  nixos-manager gui                       open the NixOS Manager window
-  nixos-manager barstate [--live-only]    one line for the bar capsule; see the function
+  nixos-manager gui                       open System Settings at the NixOS section
+  nixos-manager barstate [--live-only]    one line for the System Settings rollup; see the function
   nixos-manager record-subjects           (root) capture what each generation was built
                                           from, so a history rewrite cannot orphan it.
                                           Runs itself at every switch and every boot.

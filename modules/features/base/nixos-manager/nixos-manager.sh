@@ -560,7 +560,7 @@ cmd_tree() {
 # Idempotent, for the 2026-08-17_style-guide.md reason: closing the window must end the
 # process, and the running check must use Quickshell's own registry rather than pgrep,
 # which matches the shell running the check and makes the app look permanently open.
-# One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
+# One tab-separated line for the System Settings rollup (system-settings barstate), in this order:
 #
 #   running  total  current  booted  missing  prunable  freePct
 #
@@ -614,20 +614,10 @@ cmd_barstate() {
 }
 
 cmd_gui() {
-  command -v qs >/dev/null 2>&1 ||
-    die "quickshell (qs) not on PATH; is my.nixos-management.enable wired and switched?"
-  if qs -c nixos-manager list 2>/dev/null | grep -q 'Process ID:'; then
-    local id=""
-    if command -v niri >/dev/null 2>&1; then
-      id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "NixOS Manager") | .id) // empty' 2>/dev/null || true)"
-    fi
-    if [ -n "$id" ]; then
-      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      return 0
-    fi
-    echo "nixos-manager: already running." >&2
-    return 0
-  fi
-  qs -c nixos-manager -d
+  # The window merged into System Settings (desktop/system-settings/); the verb
+  # survives so muscle memory and scripts keep working, landing on this tool's
+  # section of the one window.
+  command -v system-settings >/dev/null 2>&1 ||
+    die "system-settings not on PATH; is my.desktop.systemSettings wired and switched?"
+  exec system-settings gui nixos
 }

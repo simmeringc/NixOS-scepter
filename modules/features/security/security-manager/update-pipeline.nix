@@ -11,12 +11,8 @@
 #     Noctalia bar (a systemd user service) resolves /run/current-system/sw/bin.
 #   - this module: options, the declared policy as /etc/security-manager/config.json, the
 #     weekly Home Manager pull timer, fwupd.
-#   - plugin/, the Noctalia review widget (U4): bar capsule with the pipeline state,
-#     click panel with candidates and the Run-updates / Report / Apply actions.
-#
-# The plugin id is `sc-`-prefixed: ids are a flat global namespace shared with
-# Noctalia's registry, and an unprefixed one lets an upstream plugin of the same id
-# claim it and offer an "update" that replaces this one. See privacy-indicator.nix.
+# The face lives in desktop/system-settings/ (the Security section of the one window);
+# `security-manager gui` lands there, and the bar signal rides that module's gear.
 {
   flake.modules.nixos.security-manager =
     {
@@ -57,7 +53,8 @@
         # the same ambient way: each is optional and its surface degrades honestly.
         # Composition order matters: security-manager.sh (pipeline) + suite.sh (whole-posture
         # collectors) + main.sh (usage + dispatch, which must come last).
-        text = builtins.readFile ./update-pipeline.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
+        text =
+          builtins.readFile ./update-pipeline.sh + builtins.readFile ./suite.sh + builtins.readFile ./main.sh;
       };
     in
     {
@@ -235,191 +232,38 @@
     let
       # Standard `or false` polarity for the standalone HM path.
       enabled = (osConfig.my.security.manager.updates.enable or false) && osConfig.my.roles.cli;
-      onNiri = (osConfig.my.desktop.environment or "niri") == "niri";
-      onGraphical = osConfig.my.roles.graphical;
       schedule = osConfig.my.security.manager.updates.schedule or "weekly";
       autoPull = osConfig.my.security.manager.updates.autoPull or true;
 
-      pluginSrc = "${config.home.homeDirectory}/nixos/modules/features/security/security-manager/plugin";
-      appSrc = "${config.home.homeDirectory}/nixos/modules/features/security/security-manager/app";
-
-      # Enable the plugin and ensure its bar widget sits in the right cluster exactly
-      # once. Same jq-merge oneshot shape as privacy-indicator/backup-status, and
-      # PRESENCE-based: it inserts at right[0] only when the widget is absent
-      # everywhere, so a widget that already exists is never moved.
-      #
-      # PRESENCE ONLY. Security Manager's capsule is a member of the QML apps
-      # group (noctalia-apps-group/), and that module owns position and order. This
-      # one still guarantees the widget exists, because a module has to make sense read
-      # on its own and because the group's declaration should never be the only reason
-      # a plugin is on the bar. The right[0] insert below is therefore just a landing
-      # spot for a widget that has never existed; the group oneshot runs After= this
-      # unit and lifts it into the run a moment later, and on every login after that
-      # this oneshot finds it already present exactly once and exits without touching
-      # anything.
-      enablePlugin = pkgs.writeShellApplication {
-        name = "noctalia-enable-security-manager";
-        runtimeInputs = [
-          pkgs.jq
-          pkgs.coreutils
-        ];
-        text = ''
-          plugins="$HOME/.config/noctalia/plugins.json"
-          settings="$HOME/.config/noctalia/settings.json"
-
-          # 0. One-time migration from the pre-rename id. The plugin shipped as
-          # sc-airlock until 2026-08-23 and Noctalia's LIVE state files still say so on
-          # any session that ran it; renaming in place (rather than delete + insert)
-          # keeps the widget's bar position and enabled flag. No-op once the old id is
-          # gone, so this costs two jq -e probes forever and that is all.
-          if [ -f "$plugins" ] && jq -e '.states["sc-airlock"]' "$plugins" >/dev/null 2>&1; then
-            tmp="$(mktemp "$plugins.XXXXXX")"
-            if jq '.states["sc-security-manager"] = ((.states["sc-airlock"] // {}) + {enabled: true})
-                   | del(.states["sc-airlock"])' "$plugins" > "$tmp" 2>/dev/null; then
-              mv "$tmp" "$plugins"
-            else
-              rm -f "$tmp"
-            fi
-          fi
-          if [ -f "$settings" ] && jq -e '[.. | objects | select(.id? == "plugin:sc-airlock")] | length > 0' "$settings" >/dev/null 2>&1; then
-            tmp="$(mktemp "$settings.XXXXXX")"
-            if jq '(.bar.widgets[]? | select(type == "array")[] | select(.id? == "plugin:sc-airlock")).id
-                     = "plugin:sc-security-manager"' "$settings" > "$tmp" 2>/dev/null; then
-              mv "$tmp" "$settings"
-            else
-              rm -f "$tmp"
-            fi
-          fi
-
-          # 1. Enable the plugin (merge-only; retried because Noctalia writes these
-          # files on first run).
-          for _ in $(seq 1 30); do
-            if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["sc-security-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
-                tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["sc-security-manager"] = ((.states["sc-security-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
-                  mv "$tmp" "$plugins"
-                else
-                  rm -f "$tmp"
-                fi
-              fi
-              break
-            fi
-            sleep 1
-          done
-
-          # 2. Ensure the widget is present exactly once in the right cluster; insert
-          # at right[0] only when absent everywhere.
-          for _ in $(seq 1 30); do
-            if [ -f "$settings" ]; then
-              if jq -e '
-                    def me: .id == "plugin:sc-security-manager";
-                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
-                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
-                  ' "$settings" >/dev/null 2>&1; then
-                exit 0
-              fi
-              tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '
-                    def me: .id == "plugin:sc-security-manager";
-                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                       | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:sc-security-manager"}) as $w
-                    | .bar.widgets.right  = ([$w] + ((.bar.widgets.right // []) | map(select(me | not))))
-                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
-                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
-                  ' "$settings" > "$tmp" 2>/dev/null; then
-                mv "$tmp" "$settings"
-                exit 0
-              fi
-              rm -f "$tmp"
-            fi
-            sleep 1
-          done
-          exit 0
-        '';
-      };
     in
     {
-      config = lib.mkIf enabled (
-        lib.mkMerge [
-          {
-            # U3 scheduler: unattended weekly pull as a user unit. User-level on purpose:
-            # builds run fine as the user, and the agent pass needs the user's claude
-            # credentials. By review day the candidate is already built, scanned, triaged,
-            # and aging; the human part is reading and one button.
-            # /run/current-system/sw/bin path because the CLI is a SYSTEM package the HM
-            # layer cannot reference as a derivation (same resolution the Noctalia
-            # plugins rely on).
-            systemd.user.services.security-manager-pull = {
-              Unit.Description = "Security Manager weekly update pull (candidate + build + scan + triage)";
-              Service = {
-                Type = "oneshot";
-                ExecStart = "/run/current-system/sw/bin/security-manager pull --notify";
-                # Builds and scans; keep it out of the foreground's way like the
-                # store-verify timer.
-                Nice = 19;
-                IOSchedulingClass = "idle";
-              };
-            };
-            systemd.user.timers.security-manager-pull = lib.mkIf autoPull {
-              Unit.Description = "Security Manager weekly update pull";
-              Timer = {
-                OnCalendar = schedule;
-                Persistent = true; # catch up a cycle missed while powered off
-                RandomizedDelaySec = "1h";
-              };
-              Install.WantedBy = [ "timers.target" ];
-            };
-          }
-
-          (lib.mkIf onGraphical {
-            # Security Manager: a standalone Quickshell window over the suite's data
-            # plane (`security-manager overview/events --json`), launched by `security-manager gui` or the
-            # desktop entry. Whole-dir out-of-store symlink: unlike the
-            # Noctalia plugin dir below, nothing writes into a quickshell config dir, so
-            # per-file links buy nothing. QML edits go live on next launch, no rebuild.
-            home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/security-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
-            xdg.desktopEntries.security-manager = {
-              name = "Security Manager";
-              genericName = "Security suite";
-              comment = "Security suite: updates, USB, network, audit, persistence, integrity";
-              exec = "security-manager gui";
-              terminal = false;
-              categories = [
-                "System"
-                "Security"
-              ];
-            };
-          })
-
-          (lib.mkIf onNiri {
-            # U4, the GUI: per-FILE out-of-store symlinks (the plugin dir
-            # must stay writable for Noctalia's settings.json), edits live on shell restart.
-            xdg.configFile."noctalia/plugins/sc-security-manager/manifest.json".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-            xdg.configFile."noctalia/plugins/sc-security-manager/Main.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-            xdg.configFile."noctalia/plugins/sc-security-manager/BarWidget.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
-
-            systemd.user.services.noctalia-security-manager = {
-              Unit = {
-                Description = "Enable the Noctalia security-manager plugin (niri session)";
-                PartOf = [ "noctalia-shell.service" ];
-                After = [ "noctalia-shell.service" ];
-                Requires = [ "noctalia-shell.service" ];
-              };
-              Install.WantedBy = [ "noctalia-shell.service" ];
-              Service = {
-                Type = "oneshot";
-                RemainAfterExit = true;
-                ExecStart = "${enablePlugin}/bin/noctalia-enable-security-manager";
-              };
-            };
-          })
-        ]
-      );
+      config = lib.mkIf enabled {
+        # U3 scheduler: unattended weekly pull as a user unit. User-level on purpose:
+        # builds run fine as the user, and the agent pass needs the user's claude
+        # credentials. By review day the candidate is already built, scanned, triaged,
+        # and aging; the human part is reading and one button.
+        # /run/current-system/sw/bin path because the CLI is a SYSTEM package the HM
+        # layer cannot reference as a derivation.
+        systemd.user.services.security-manager-pull = {
+          Unit.Description = "Security Manager weekly update pull (candidate + build + scan + triage)";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "/run/current-system/sw/bin/security-manager pull --notify";
+            # Builds and scans; keep it out of the foreground's way like the
+            # store-verify timer.
+            Nice = 19;
+            IOSchedulingClass = "idle";
+          };
+        };
+        systemd.user.timers.security-manager-pull = lib.mkIf autoPull {
+          Unit.Description = "Security Manager weekly update pull";
+          Timer = {
+            OnCalendar = schedule;
+            Persistent = true; # catch up a cycle missed while powered off
+            RandomizedDelaySec = "1h";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+      };
     };
 }

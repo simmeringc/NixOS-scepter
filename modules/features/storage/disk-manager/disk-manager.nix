@@ -31,8 +31,8 @@
 #     action. The GUI is a face, not a brain. Installed SYSTEM-wide so it resolves from
 #     /run/current-system/sw/bin, which is what a Noctalia user service can reach.
 #   - this module: options, /etc/disk-manager/config.json, smartd, and the two timers.
-#   - app/, the Quickshell window, symlinked out of store so QML edits need no rebuild.
-#   - plugin/, the Noctalia bar capsule.
+#   - the face lives in desktop/system-settings/ (the Storage section of the one
+#     window); `disk-manager gui` lands there, and the bar signal rides that gear.
 #   - ../file-manager/, the swappable slot holding whichever file manager the Snapshots page
 #     hands its mount to (dolphin.nix today), which is why the two sit under one `storage/`
 #     rather than in two folders that would each have to explain the other.
@@ -50,10 +50,6 @@
 # world-readable JSON file keeps the privilege out of the UI and keeps the poll cheap: the
 # app's own read is measured at 15 execve once the file exists. See the header of
 # disk-manager.sh for the full measurement and for what the collector itself spawns.
-#
-# THE PLUGIN ID IS `sc-`-PREFIXED. Ids are a flat global namespace shared with Noctalia's
-# registry, and an unprefixed one lets an upstream plugin of the same id claim it and offer
-# an "update" that replaces this one. See privacy-indicator.nix for the incident.
 {
   flake.modules.nixos.disk-manager =
     {
@@ -410,152 +406,5 @@
           ];
         };
       };
-    };
-
-  flake.modules.homeManager.disk-manager =
-    {
-      osConfig,
-      config,
-      pkgs,
-      lib,
-      ...
-    }:
-    let
-      # Standard `or false` polarity for the standalone HM path.
-      enabled = (osConfig.my.storage.diskManager.enable or false) && osConfig.my.roles.graphical;
-      onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
-
-      featureSrc = "${config.home.homeDirectory}/nixos/modules/features/storage/disk-manager";
-      appSrc = "${featureSrc}/app";
-      pluginSrc = "${featureSrc}/plugin";
-
-      # Enable the plugin and make sure its bar widget exists exactly once. PRESENCE only,
-      # never a position: the capsule belongs in noctalia-bar-order.nix's applications group
-      # (the run that ends ... Workspace Layout | NixOS Manager), and that module owns the
-      # order. This one still guarantees the widget EXISTS, because a module has to make
-      # sense read on its own and the group's declaration should never be the only reason a
-      # plugin is on the bar.
-      #
-      # Until it is added to that run it lands at the end of the right cluster, which is
-      # correct-but-not-final: it is on the bar and it works, it just sits with the system
-      # controls rather than with its siblings.
-      #
-      # Same retry-and-merge contract as every other writer of these app-managed files:
-      # wait for Noctalia to create them, exit early when already correct,
-      # write through a temp file, give up quietly if they never appear.
-      enablePlugin = pkgs.writeShellApplication {
-        name = "noctalia-enable-disk-manager";
-        runtimeInputs = [
-          pkgs.jq
-          pkgs.coreutils
-        ];
-        text = ''
-          plugins="$HOME/.config/noctalia/plugins.json"
-          settings="$HOME/.config/noctalia/settings.json"
-
-          # 1. Enable the plugin (merge-only; retried because Noctalia writes these files
-          # on first run). Read at shell start, so on a fresh machine the widget may only
-          # render after the first restart, once plugins.json has persisted enabled=true.
-          for _ in $(seq 1 30); do
-            if [ -f "$plugins" ]; then
-              if [ "$(jq -r '.states["sc-disk-manager"].enabled // false' "$plugins" 2>/dev/null)" != "true" ]; then
-                tmp="$(mktemp "$plugins.XXXXXX")"
-                if jq '.states["sc-disk-manager"] = ((.states["sc-disk-manager"] // {}) + {enabled: true})' "$plugins" > "$tmp" 2>/dev/null; then
-                  mv "$tmp" "$plugins"
-                else
-                  rm -f "$tmp"
-                fi
-              fi
-              break
-            fi
-            sleep 1
-          done
-
-          # 2. Ensure the widget is in the right cluster exactly once, and nowhere else.
-          # Its existing object (with any settings Noctalia has written into it) is carried
-          # across rather than replaced.
-          for _ in $(seq 1 30); do
-            if [ -f "$settings" ]; then
-              if jq -e '
-                    def me: .id == "plugin:sc-disk-manager";
-                    ([.bar.widgets.right[]?] | map(select(me)) | length == 1)
-                    and ([.bar.widgets.left[]?, .bar.widgets.center[]?] | any(me) | not)
-                  ' "$settings" >/dev/null 2>&1; then
-                exit 0
-              fi
-              tmp="$(mktemp "$settings.XXXXXX")"
-              if jq '
-                    def me: .id == "plugin:sc-disk-manager";
-                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
-                       | map(select(me)) | .[0]) as $found
-                    | ($found // {"id": "plugin:sc-disk-manager"}) as $w
-                    | .bar.widgets.right  = (((.bar.widgets.right // []) | map(select(me | not))) + [$w])
-                    | .bar.widgets.left   = ((.bar.widgets.left   // []) | map(select(me | not)))
-                    | .bar.widgets.center = ((.bar.widgets.center // []) | map(select(me | not)))
-                  ' "$settings" > "$tmp" 2>/dev/null; then
-                mv "$tmp" "$settings"
-                exit 0
-              fi
-              rm -f "$tmp"
-            fi
-            sleep 1
-          done
-          exit 0
-        '';
-      };
-    in
-    {
-      config = lib.mkIf enabled (
-        lib.mkMerge [
-          {
-            # The app: a standalone Quickshell window over the CLI's JSON. Whole-dir
-            # out-of-store symlink, because nothing writes into a
-            # quickshell config dir, so per-file links buy nothing. QML edits go live on
-            # next launch with no rebuild.
-            home.packages = [ pkgs.quickshell ];
-            xdg.configFile."quickshell/disk-manager".source = config.lib.file.mkOutOfStoreSymlink appSrc;
-            xdg.desktopEntries.disk-manager = {
-              name = "Disk Manager";
-              genericName = "Disk and backup manager";
-              comment = "Drive health, encryption, backups, and snapshot restore";
-              exec = "disk-manager gui";
-              terminal = false;
-              categories = [
-                "System"
-                "Filesystem"
-              ];
-            };
-          }
-
-          (lib.mkIf onNiri {
-            # The Noctalia bar capsule. Per-FILE out-of-store symlinks, not a whole-dir one
-            # like app/ above: Noctalia writes its own settings.json INTO a plugin
-            # directory, so that directory has to stay writable (the same split
-            # security-manager makes, for the same reason). QML edits go live on shell
-            # restart.
-            xdg.configFile."noctalia/plugins/sc-disk-manager/manifest.json".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/manifest.json";
-            xdg.configFile."noctalia/plugins/sc-disk-manager/Main.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/Main.qml";
-            xdg.configFile."noctalia/plugins/sc-disk-manager/BarWidget.qml".source =
-              config.lib.file.mkOutOfStoreSymlink "${pluginSrc}/BarWidget.qml";
-
-            systemd.user.services.noctalia-disk-manager = {
-              Unit = {
-                Description = "Enable the Noctalia Disk Manager plugin (niri session)";
-                PartOf = [ "noctalia-shell.service" ];
-                After = [ "noctalia-shell.service" ];
-                Requires = [ "noctalia-shell.service" ];
-              };
-              Install.WantedBy = [ "noctalia-shell.service" ];
-              Service = {
-                Type = "oneshot";
-                RemainAfterExit = true;
-                ExecStart = "${enablePlugin}/bin/noctalia-enable-disk-manager";
-              };
-            };
-          })
-        ]
-      );
     };
 }

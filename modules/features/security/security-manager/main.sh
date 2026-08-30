@@ -33,7 +33,7 @@ suite (Part 1 + Part 2, the app's data plane):
                                        opensnitch.mode        prompt | log-only
                                        usbguard.mode          observe | block-soak | block
                                        quarantine.trustedDays <days>
-  security-manager gui                        open Security Manager window
+  security-manager gui                        open System Settings at the Security section
 EOF
 }
 

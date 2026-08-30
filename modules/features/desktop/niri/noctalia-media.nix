@@ -128,8 +128,7 @@
             After = [
               "noctalia-shell.service"
               "noctalia-privacy-indicator.service"
-              "noctalia-backup-status.service"
-              "noctalia-security-manager.service"
+              "noctalia-system-settings.service"
             ];
             Before = [ "noctalia-tray.service" ];
           };

@@ -789,26 +789,12 @@ cmd_config() {
 # data, indistinguishable from the first and impossible to tell apart when closing one.
 # Already running -> raise the existing window and return.
 cmd_gui() {
-  command -v qs >/dev/null 2>&1 ||
-    die "quickshell (qs) not on PATH; is my.security.manager.updates wired and switched?"
-  # Quickshell's own instance registry, not pgrep: a `pgrep -f` for the command line
-  # also matches any shell that merely MENTIONS it (including the one running this
-  # check), which makes the app look permanently open.
-  if qs -c security-manager list 2>/dev/null | grep -q 'Process ID:'; then
-    local id=""
-    if command -v niri >/dev/null 2>&1; then
-      id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Security Manager") | .id) // empty' 2>/dev/null || true)"
-    fi
-    if [ -n "$id" ]; then
-      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "security-manager: already open (raised)"
-    else
-      echo "security-manager: already running"
-    fi
-    return 0
-  fi
-  exec qs -c security-manager
+  # The window merged into System Settings (desktop/system-settings/); the verb
+  # survives so muscle memory and scripts keep working, landing on this tool's
+  # section of the one window.
+  command -v system-settings >/dev/null 2>&1 ||
+    die "system-settings not on PATH; is my.desktop.systemSettings wired and switched?"
+  exec system-settings gui security
 }
 
 # ---------------------------------------------------------------------------

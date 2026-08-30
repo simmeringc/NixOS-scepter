@@ -1000,7 +1000,7 @@ _section_cmd() {
   if $json; then printf '%s\n' "$out"; else jq . <<<"$out"; fi
 }
 
-# One small object for the bar capsule, cheap by constitution (2026-08-17_style-guide.md: a bar widget
+# One small object for the System Settings rollup, cheap by constitution (2026-08-17_style-guide.md: a bar widget
 # needs one glyph, not a snapshot): no DDC, no drm walk, and the phase precomputed so
 # the widget carries no policy. Phases, in rank order:
 #   bad       sunshine failed, or capture errors in the current session
@@ -1713,22 +1713,10 @@ cmd_webui() {
 }
 
 cmd_gui() {
-  have qs || die "quickshell (qs) not on PATH; is my.desktop.deviceManager wired and switched?"
-  # Quickshell's own instance registry, not pgrep: `pgrep -f` matches any shell that
-  # merely MENTIONS the command line, including the one running this check.
-  if qs -c device-manager list 2>/dev/null | grep -q 'Process ID:'; then
-    local id=""
-    if have niri; then
-      id="$(niri msg --json windows 2>/dev/null |
-        jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Device Manager") | .id) // empty' 2>/dev/null || true)"
-    fi
-    if [ -n "$id" ]; then
-      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "device-manager: already open (raised)"
-    else
-      echo "device-manager: already running"
-    fi
-    return 0
-  fi
-  exec qs -c device-manager
+  # The window merged into System Settings (desktop/system-settings/); the verb
+  # survives so muscle memory and scripts keep working, landing on this tool's
+  # section of the one window.
+  command -v system-settings >/dev/null 2>&1 ||
+    die "system-settings not on PATH; is my.desktop.systemSettings wired and switched?"
+  exec system-settings gui devices
 }

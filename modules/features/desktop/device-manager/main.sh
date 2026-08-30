@@ -27,7 +27,7 @@ read (all user-level, all live):
   device-manager mic [--json]          who is listening + the voxtype units
   device-manager dictation [--json]    voxtype daemon detail (slow; ~45 execs)
   device-manager bluetooth [--json]    adapter and devices, via bluetoothctl
-  device-manager barstate [--json]     one small object for the bar capsule
+  device-manager barstate [--json]     one small object for the System Settings rollup
 
 place (niri msg; session-temporary, never writes config.kdl):
   device-manager place <output> <x> <y>  put an output at exact coordinates
@@ -87,7 +87,7 @@ bluetooth (bluetoothctl):
   device-manager bt-disconnect <mac>
   device-manager bt-gui                open blueman-manager
 
-  device-manager gui                   open the Device Manager window
+  device-manager gui                   open System Settings at the Devices section
 
 There is deliberately no generic DDC passthrough: DDC color writes corrupt the LG's
 state until a modeset (design doc D2). Brightness and contrast are the whole DDC

@@ -1,7 +1,7 @@
 # One capsule height across the whole bar.
 #
 # The lane pills are the bar's foundational size: every capsule — the workspace
-# pill, the QML apps group, the tray, the stock circles, the clock — matches them.
+# pill, the gear, the tray, the stock circles, the clock — matches them.
 # Two settings produce that, no patch:
 #
 # - bar.density = "compact": bar 25 logical, every capsuleHeight-derived element 21.
@@ -97,7 +97,6 @@
             After = [
               "noctalia-shell.service"
               "noctalia-bar-order.service"
-              "noctalia-apps-group.service"
             ];
             Requires = [ "noctalia-shell.service" ];
           };

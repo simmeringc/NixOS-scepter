@@ -5,7 +5,7 @@
 #
 # Everything the observer knows is computed here, not in QML, for the same reason
 # Security Manager splits this way: a shell command is testable from a terminal, a QML binding
-# is not. Both consumers (the standalone app and the Noctalia bar plugin) read the
+# is not. Every consumer (System Settings' Workspaces section, the rollup) reads the
 # same `wslayout show --json`, so there is exactly one definition of what the layout is.
 #
 # The model is built from niri's own IPC (`niri msg --json workspaces/windows/outputs`)
@@ -1859,33 +1859,21 @@ cmd_recover() {
   esac
 }
 
-# ---------------------------------------------------------------- gui
+# ---------------------------------------------------------------- barstate
 
-# Idempotent, same contract as `security-manager gui`: raise the app if one is already
-# running rather than starting a second.
-#
-# Quickshell's own instance registry answers "is it open", NOT pgrep. A `pgrep -f` for
-# the command line also matches any shell that merely MENTIONS it, including the one
-# running the check, so the app would look permanently open and never start. (Not
-# theoretical: the same pattern killed this script's own shell during development.)
-# One tab-separated line for the Noctalia bar capsule (plugin/Main.qml), in this order:
+# One tab-separated line for the System Settings rollup (system-settings barstate),
+# in this order:
 #
 #   running  workspaces  lanes  windows  parked  sets  recovery  activeDesktop
 #
-# The capsule accepts the old 6-field line and this 8-field one side by side, so the
-# two deploy in either order; the free-text field stays last in both shapes.
-#
-# Same reason nixos-manager grew the same subcommand: a bar plugin runs inside
-# noctalia-shell, a systemd user service, and privacy-indicator.nix writes down why that
-# PATH may not be assumed to hold anything beyond /run/current-system/sw/bin. jq is in THIS
-# closure, so reducing here rather than in the widget means the plugin needs nothing but
-# this binary. It is also the house rule: the CLI is the brain and the GUI is a face.
-#
-# `running` is whether the observer window is up, asked of Quickshell's instance registry
-# rather than pgrep for the reason cmd_gui gives. It comes first deliberately: it is the
-# one field that still has a value when niri is not answering IPC, so live_model dying
-# leaves the liveness bit printed and the rest empty, which the widget reads as "app known,
-# layout unknown" rather than throwing the line away.
+# `running` is a vestige of the retired bar capsule: no standalone wslayout window
+# exists any more, so it reads 0, and it stays only so the line's shape is stable
+# for every consumer. It is asked of Quickshell's instance registry, NOT pgrep: a
+# `pgrep -f` for the command line also matches any shell that merely MENTIONS it,
+# including the one running the check. It comes first deliberately: it is the one
+# field that still has a value when niri is not answering IPC, so live_model dying
+# leaves it printed and the rest empty, which a consumer reads as "answered, layout
+# unknown" rather than throwing the line away.
 #
 # activeDesktop is last because it is the only free-text field; empty means no workspace is
 # marked active, which is a real state and not an error.
@@ -1908,23 +1896,15 @@ cmd_barstate() {
     ] | @tsv' 2>/dev/null || true
 }
 
+# ---------------------------------------------------------------- gui
+
 cmd_gui() {
-  command -v qs >/dev/null 2>&1 || die "quickshell (qs) not on PATH; is this feature switched in?"
-  if qs -c wslayout list 2>/dev/null | grep -q 'Process ID:'; then
-    local id=""
-    if command -v niri >/dev/null 2>&1; then
-      id=$(niri msg --json windows 2>/dev/null \
-        | jq -r 'first(.[] | select(.app_id == "org.quickshell" and .title == "Workspace Layout") | .id) // empty' 2>/dev/null || true)
-    fi
-    if [ -n "$id" ]; then
-      niri msg action focus-window --id "$id" >/dev/null 2>&1 || true
-      echo "wslayout: already open (raised)"
-    else
-      echo "wslayout: already running"
-    fi
-    return 0
-  fi
-  exec qs -c wslayout
+  # The window merged into System Settings (desktop/system-settings/); the verb
+  # survives so muscle memory and scripts keep working, landing on this tool's
+  # section of the one window.
+  command -v system-settings >/dev/null 2>&1 ||
+    die "system-settings not on PATH; is my.desktop.systemSettings wired and switched?"
+  exec system-settings gui workspaces
 }
 
 # ---------------------------------------------------------------- entry
@@ -1966,7 +1946,7 @@ wslayout - observe and replay niri workspace layouts
 
   The verbs above go through the desktops plugin, which owns the bookkeeping.
   They answer ok, busy (retry), or refused: <reason>; only ok exits 0.
-  wslayout gui                        open the observer window (raises an existing one)
+  wslayout gui                        open System Settings at the Workspaces section
   wslayout barstate                   one line for the bar capsule; see the function
 
   wslayout session save               snapshot every desktop (a timer does this for you)

@@ -1033,7 +1033,7 @@ wslayout capture <name>   # save the active workspace's arrangement (--all for e
 wslayout restore <name>   # put it back (--plan previews as JSON; --dry-run prints actions)
 wslayout desktop move 3 1 # reorder workspaces; labels renumber (also: lane move/order,
                           # window send/newlane — the niri-desktops plugin owns the bookkeeping)
-wslayout gui              # the manager window (idempotent: raises an open one)
+wslayout gui              # System Settings at the Workspaces section (also: system-settings gui)
 
 # Session across a reboot (subsystems/recovery/). A timer snapshots and a login service
 # restores, so these are for forcing the issue:
