@@ -371,14 +371,141 @@ from that asymmetry.</p>
 </div></div>
 
 <!-- ============================================================ -->
-<h2>5 · Honest limits, restated</h2>
+<h2>5 · Countermeasures — after coverage, not before</h2>
+
+<p>Everything above is <b>containment</b>: bounding what code can reach. This section is
+<b>countermeasures</b>: making the assets themselves inert, turning watching into blocking,
+and hardening the ground under all of it. They are deliberately sequenced last, and the
+reason is not laziness — each one is either unbearable or meaningless while ~71 apps still
+run unconfined.</p>
+
+<div class="rule">
+  <h3 style="margin-top:0">Why the order matters</h3>
+  <p>Blocking outbound traffic per app is noise when most apps are unboxed and their normal
+  traffic is unknown. Tripwires on secrets fire constantly when everything can legitimately
+  read them. Locking a drive is theatre when any of 71 processes can read it anyway. <b>Coverage
+  first makes each of these cheap, quiet, and meaningful</b> — a boxed app has a known, small
+  traffic profile, so an alarm on it is signal rather than noise.</p>
+</div>
+
+<h3>C1 — Make the assets inert <span class="chip bad">HIGHEST VALUE</span></h3>
+<div class="scroll"><table>
+  <tr><th>Countermeasure</th><th>What it changes</th><th>Notes</th></tr>
+  <tr><td><b>SSH key to a hardware token</b></td><td>A stolen key file becomes worthless: signing requires the physical device and a touch.</td><td>The one item that survives total compromise of the machine. Costs one purchase. Was S2 in the original plan and is still owed.</td></tr>
+  <tr><td><b>Crown-jewel tripwires</b></td><td>An audit watch on the SSH key, age key, and password database, so <i>any</i> process touching them fires — boxed or not.</td><td>Covers the one gap boxing structurally cannot: a box denies by absence, so there is no denial to log. This is the detection half.</td></tr>
+  <tr><td><b>Per-app secret compartments</b></td><td>Replaces the shared keyring, where any app holding the grant can read every app's stored secret.</td><td>Needs apps to cooperate and most Electron apps do not yet. Until then, keep the keyring list to one or two apps.</td></tr>
+  <tr><td><b>Clipboard retention</b></td><td>History expires on a clock; secret-flagged copies never stored; file mode tightened.</td><td>The unfinished remainder of S0. Small, independent, still worth doing.</td></tr>
+</table></div>
+
+<h3>C2 — Vault access: turn the drive off when not in use <span class="chip info">USER PROPOSAL, ASSESSED</span></h3>
+<p><b>The idea:</b> make the 4 TB vault unreadable to programs, reachable only when you are
+deliberately browsing it.</p>
+<p><b>The blocking fact:</b> "me" and "a program running as me" are indistinguishable to the
+kernel — file browsing <i>is</i> a program. A literal version cannot be built. Two things
+make a real version possible anyway:</p>
+<ul>
+  <li><b>Boxed apps already cannot see it.</b> The vault is absent from every confined app's
+    world. So the honest mechanism for "programs cannot touch my drive" is the door itself,
+    and it improves with every app boxed. Today's gap is the ~71 unboxed apps, not the mount.</li>
+  <li><b>The drive is already <code>noauto</code> + automount</b> — unmounted until something
+    touches the path. <b>Adding an idle timeout</b> (unmount after ~10–15 minutes idle) means
+    it spends most of the day genuinely unmounted, and an unmounted filesystem is unreadable
+    by everything, malicious or not. The nightly archiver and restic still mount it for the
+    seconds they need.</li>
+</ul>
+<p><b>Rejected alternatives, with reasons:</b> a separate owning user gives real isolation but
+breaks file browsing, media playback, and the archiver (the Kicksecure split-user pattern —
+friction that guarantees abandonment). Root-only + sudo means you cannot browse it either and
+trains password-reflex habits.</p>
+<p><b>Caveat:</b> it is a shingled (SMR) drive, so set the timeout generously and watch whether
+anything wakes it unprompted; a chatty poller would thrash the automount.</p>
+<p><b>Verdict:</b> the idle timeout is a one-line, no-friction win worth taking at the end.
+The rest of this idea is already being delivered by the boxing roster.</p>
+
+<h3>C3 — Turn watching into blocking</h3>
+<ul>
+  <li><b>OpenSnitch: log-only → prompt → per-app allowlist.</b> It can already block; it is
+    deliberately only watching. Graduating it is exactly the countermeasure that needs coverage
+    first: a boxed app has a small, knowable set of destinations, so a rule is writable and an
+    alarm means something. Today it would generate unanswerable prompts.</li>
+  <li><b>Its decisions must land in the durable stream.</b> Currently they live in a GUI that
+    log-only never starts, so they are discarded. Fixing that is owed regardless.</li>
+  <li><b>Per-app network policy</b> from the connect probe's data: once a month of traffic per
+    app is archived, "this app has never talked to anything but these five hosts" becomes a
+    rule rather than a guess.</li>
+</ul>
+
+<h3>C4 — Deepen the box</h3>
+<ul>
+  <li><b>seccomp for GUI boxes</b> — a syscall filter shrinks what a hijacked app can even
+    attempt, making kernel bugs harder to reach. The engine does not support it today: an
+    upstream contribution, our own wrapper, or an accepted-and-recorded gap. <b>The concrete
+    reason this matters is nested user namespaces</b> — see below.</li>
+  <li><b>Nested user namespaces: the sharpest unmitigated edge.</b> Measured on this machine:
+    a process inside a box CAN create nested user namespaces
+    (<code>unshare -U -r</code> succeeds; <code>max_user_namespaces</code> reads
+    2,147,483,647 inside). Unprivileged user namespaces are historically one of the most
+    productive sources of Linux privilege-escalation bugs, because inside one an ordinary
+    user holds capabilities that unlock kernel code paths otherwise reachable only by root.
+    A compromised boxed app that chains such a bug escapes to the host, and the box does not
+    slow it down.
+    <br><b>Why it is switched on anyway, deliberately:</b> unprivileged user namespaces are
+    what bubblewrap uses to build every box, and what Chromium uses for its own internal
+    sandbox. Turning them off would disable our containment and every Electron app's
+    protection at once — a strictly worse trade.
+    <br><b>The real fix is a per-box seccomp filter</b> denying <i>nested</i> namespace
+    creation to apps that do not need it, while the box's own outer namespace stays intact.
+    Chromium-based apps genuinely need the nesting; most apps do not, which makes this a
+    per-app dial once the mechanism exists. secureblue solves the same problem with
+    SELinux-confined namespaces, an approach unavailable on NixOS.
+    <br><b>Until then, what actually bounds it:</b> a current kernel through the update review
+    gate, the audit stream recording the execution, and the honest acknowledgement that this
+    is the concrete mechanism behind "the kernel is the ceiling".</li>
+  <li><b>Per-app UIDs</b> — today two boxes are isolated by namespace but share a uid, so
+    anything reachable by uid (the keyring, some sockets) is shared between them. Per-app users
+    would close that, and would also give network and audit attribution for free.</li>
+  <li><b>Landlock for CLI and dev commands</b> — the other half of the machine that the GUI
+    door does not touch: <code>npm</code>, <code>pip</code>, <code>cargo</code> confined to
+    their project directory. This is where the 2025 supply-chain worms actually landed.</li>
+</ul>
+
+<h3>C5 — Harden the ground under everything</h3>
+<ul>
+  <li><b>The service hardening sweep</b> (section 2) is the biggest of these and is already
+    scheduled ahead of this phase — it protects the trusted base that can never be boxed.</li>
+  <li><b>Verified boot (lanzaboote) and impermanence</b> — both already scaffolded and staged
+    in the backlog, deliberately unlanded. They protect against offline tampering and state
+    drift respectively, and they are the correct <i>last</i> layers: they change boot, so they
+    land one at a time with a reboot between.</li>
+  <li><b>Kernel lockdown / module restriction</b> — cheap sysctl-level tightening, some already
+    applied in Phase 1.</li>
+</ul>
+
+<h3>C6 — The option deliberately not taken</h3>
+<p><b>A virtual machine per application.</b> It is the only thing that escapes the shared-kernel
+ceiling, and every hardened project that chased stronger-than-bubblewrap isolation (Kicksecure,
+GrapheneOS) concluded the same. It is recorded here as evaluated and rejected, not overlooked:
+the friction — no GPU acceleration, heavy memory cost, per-VM toolchains — guarantees
+abandonment on a daily-driver workstation. Revisit only for a specific genuinely-untrusted
+workload, never as the default.</p>
+
+<p class="plain"><b>The sequencing rule, stated once</b>
+Containment bounds damage and needs no cooperation from the user. Countermeasures either cost
+friction (prompts, tokens, unmounted drives) or only produce signal once normal behavior is
+known. Spend the friction budget after coverage is high, when each alarm is rare and each rule
+is writable — not while the machine is still mostly unconfined.</p>
+
+<h2>6 · Honest limits, restated</h2>
 <ul>
   <li><b>The trusted base never reaches zero.</b> Something must provide the box, draw the
     screen, and ask you which file to open. The goal is a short, named, hardened, audited
     list — not an empty one.</li>
-  <li><b>The kernel is the ceiling.</b> Every box shares it. A kernel exploit defeats all of
-    this, and the only escape is a VM per app, which was evaluated and rejected because the
-    friction guarantees abandonment.</li>
+  <li><b>The kernel is the ceiling, and nested user namespaces are the concrete edge.</b>
+    Every box shares one kernel, and a boxed app can still create nested user namespaces —
+    verified, not assumed — which is the most common route to privilege-escalation bugs.
+    It stays enabled because bubblewrap and Chromium both require it; the mitigation is a
+    per-box seccomp filter that does not exist yet. The only true escape is a VM per app,
+    evaluated and rejected because the friction guarantees abandonment.</li>
   <li><b>Boxing bounds damage; it does not make code trustworthy.</b> A boxed Obsidian
     plugin can still read the vault. The point is that it cannot read anything else.</li>
   <li><b>Hardening a service is not boxing it.</b> A 9.6 service brought to 4.0 is still a
