@@ -124,7 +124,7 @@
         ];
 
         systemd.services.log-archive = {
-          description = "Archive completed days of audit and journal logs to the vault";
+          description = "Archive completed days of audit, journal and network logs to the vault";
 
           # Root, and deliberately lightly confined. It reads LAUREL's logs and the full
           # journal, and writes through an automount that a strict ProtectSystem would

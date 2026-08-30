@@ -6,7 +6,7 @@ window, compressed, in year/month folders. The vault's restic job (hdd1) then
 carries it to B2 on its own schedule, and that repo is deliberately append-only
 (prune = [ ]), which is exactly log semantics.
 
-Two streams, and the split between them is the whole point:
+Four streams, and the split between them is the whole point:
 
   audit   - LAUREL's enriched JSON. Compresses ~55x at zstd -12, so the verbose
             recorder is also the cheap one to keep: ~72 MB/day, ~26 GB/year.
@@ -16,6 +16,18 @@ Two streams, and the split between them is the whole point:
             double the bill for zero extra information. What is left -- service
             starts, crashes, boots -- is what LAUREL structurally cannot see, and
             it is tiny: ~4 MB/day, ~1.4 GB/year.
+  network - every connection this machine makes, from conntrack. Unfiltered on
+            purpose: filtering a recording is permanent, filtering a view is not.
+            Measured 2026-08-29 at ~3.9 MB/day, ~1.4 GB/year compressed.
+  attribution
+          - which process opened each connection, sampled from the socket table,
+            including inside confined apps (their traffic is invisible from the
+            host, so it is collected from within each box and tagged with the app
+            id). Answers the question the flow record structurally cannot.
+
+Audit answers what RAN, journal what services SAID, and these two what the
+machine TALKED TO and which program did it. None is a superset of another, which
+is why all four are kept.
 
 Design rules, each one load-bearing:
 
@@ -40,6 +52,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 LAUREL_DIR = Path(os.environ.get("LOG_ARCHIVE_LAUREL_DIR", "/var/log/laurel"))
+NETWORK_DIR = Path(os.environ.get("LOG_ARCHIVE_NETWORK_DIR", "/var/log/network"))
 DEST = Path(os.environ.get("LOG_ARCHIVE_DEST", "/mnt/hdd-1/nixos/logs"))
 STAGING = Path(os.environ.get("LOG_ARCHIVE_STAGING", "/var/lib/log-archive/staging"))
 LEVEL = os.environ.get("LOG_ARCHIVE_LEVEL", "12")
@@ -56,6 +69,11 @@ NON_AUDIT_TRANSPORTS = ["journal", "stdout", "kernel", "syslog", "driver"]
 STREAMS = {
     "audit": ("jsonl", "jsonl.zst"),
     "journal": ("export", "export.zst"),
+    # The connection record and the process behind it. Two streams rather than
+    # one merged file because they are produced by separate collectors with
+    # separate failure modes; a reader joins them on port and time.
+    "network": ("log", "log.zst"),
+    "attribution": ("jsonl", "jsonl.zst"),
 }
 
 
@@ -120,22 +138,29 @@ def compress(source, target):
     return True
 
 
-def laurel_files():
-    """Oldest first. LAUREL rotates audit.log -> .1 -> .2, so the highest
-    numbered generation holds the oldest events and the bare name the newest.
-    Processing in this order keeps each day's archive chronological."""
+def rotated_files(directory, basename):
+    """Oldest first, for any log that rotates <name> -> <name>.1 -> <name>.2.
+    The highest numbered generation holds the oldest events and the bare name
+    the newest, so this order keeps each day's archive chronological.
+
+    Shared by LAUREL and by the network streams, which rotate the same way on
+    purpose: one shape means one traversal, not a special case per stream."""
     numbered = []
-    for path in LAUREL_DIR.glob("audit.log.*"):
+    for path in directory.glob(f"{basename}.*"):
         try:
             numbered.append((int(path.name.rsplit(".", 1)[1]), path))
         except (ValueError, IndexError):
             continue
     numbered.sort(reverse=True)
     files = [path for _, path in numbered]
-    current = LAUREL_DIR / "audit.log"
+    current = directory / basename
     if current.exists():
         files.append(current)
     return files
+
+
+def laurel_files():
+    return rotated_files(LAUREL_DIR, "audit.log")
 
 
 def event_day(line):
@@ -153,15 +178,46 @@ def event_day(line):
         return None
 
 
-def bucket_audit(today):
+def network_day(line):
+    """conntrack with -o timestamp opens each line "[1788051596.350217]", so
+    the day is a slice, the same trick event_day() uses on LAUREL."""
+    if not line.startswith("["):
+        return None
+    dot = line.find(".", 1)
+    if dot < 0:
+        return None
+    try:
+        return date.fromtimestamp(int(line[1:dot]))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def attribution_day(line):
+    """The attribution collector writes one JSON object per line opening with
+    {"ts": <unixtime>. Sliced rather than parsed for the same reason."""
+    if not line.startswith('{"ts":'):
+        return None
+    dot = line.find(".", 6)
+    if dot < 0:
+        return None
+    try:
+        return date.fromtimestamp(int(line[6:dot]))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def bucket_stream(stream, files, day_of, today):
     """One streaming pass over every generation, appending each line to its own
-    day. Single-pass matters: per-day scans would re-read the whole ~28 GB live
-    window once per day archived."""
+    day. Single-pass matters: per-day scans would re-read the whole live window
+    once per day archived.
+
+    Generalised from the audit-only version when the network streams landed:
+    they rotate the same way and differ only in how a line carries its day."""
     handles = {}
     skip = set()
     written = set()
     try:
-        for path in laurel_files():
+        for path in files:
             try:
                 source = path.open("r", errors="replace")
             except OSError as exc:
@@ -169,20 +225,24 @@ def bucket_audit(today):
                 continue
             with source:
                 for line in source:
-                    day = event_day(line)
+                    day = day_of(line)
                     if day is None or day >= today or day in skip:
                         continue
                     if day not in handles:
-                        if already_have("audit", day):
+                        if already_have(stream, day):
                             skip.add(day)
                             continue
-                        handles[day] = staged_raw("audit", day).open("w")
+                        handles[day] = staged_raw(stream, day).open("w")
                         written.add(day)
                     handles[day].write(line)
     finally:
         for handle in handles.values():
             handle.close()
     return sorted(written)
+
+
+def bucket_audit(today):
+    return bucket_stream("audit", laurel_files(), event_day, today)
 
 
 def dump_journal(day):
@@ -260,6 +320,19 @@ def main():
         if compress(raw, staged_archive("audit", day)):
             log(f"audit {day} archived ({raw.stat().st_size // 1048576} MB raw)")
         raw.unlink(missing_ok=True)
+
+    # The two network streams, same treatment: they rotate like LAUREL and each
+    # line carries its own day, so they differ only in how that day is read.
+    for stream, basename, day_of in (
+        ("network", "network.log", network_day),
+        ("attribution", "attribution.log", attribution_day),
+    ):
+        files = rotated_files(NETWORK_DIR, basename)
+        for day in bucket_stream(stream, files, day_of, today):
+            raw = staged_raw(stream, day)
+            if compress(raw, staged_archive(stream, day)):
+                log(f"{stream} {day} archived ({raw.stat().st_size // 1048576} MB raw)")
+            raw.unlink(missing_ok=True)
 
     for back in range(LOOKBACK, 0, -1):
         day = today - timedelta(days=back)
