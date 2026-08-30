@@ -160,15 +160,30 @@
                 # so a whole-home tmpfs silently masks every grant (found live: the
                 # vault vanished from inside the box).
                 #
-                # Scratch an app may write and lose on exit: its cache, and /tmp
-                # (Electron singleton sockets and shm live there).
+                # Scratch an app may write and lose on exit: its cache. /tmp is NOT
+                # here, deliberately -- see the bind below.
                 tmpfs = [
-                  "/tmp"
                   (sloth.concat' sloth.homeDir "/.cache")
                 ];
 
                 bind.rw =
-                  map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRw
+                  # /tmp is a per-APP directory, stable across launches of the same
+                  # app -- never a per-launch tmpfs. Chromium/Electron single-instance
+                  # detection lives there: the profile's SingletonSocket symlink points
+                  # into /tmp, and a fresh tmpfs per launch means no launch can ever
+                  # see the previous one's socket, so every activation booted a whole
+                  # NEW instance (found live: 9 Obsidian processes, 3 Discords in the
+                  # tray, all sharing one profile). With a stable /tmp, launch #2
+                  # reaches launch #1's socket, hands over its request, and exits --
+                  # the normal open-a-window behavior. Per-app under the runtime dir:
+                  # other apps still cannot see it, and logout cleans it.
+                  [
+                    [
+                      (sloth.mkdir (sloth.concat' sloth.runtimeDir "/confined-tmp-${name}"))
+                      "/tmp"
+                    ]
+                  ]
+                  ++ map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRw
                   # The document portal's FUSE mount: where portal-granted files
                   # materialize. Whole mount rather than the per-app subtree, because
                   # the subtree only exists after a first grant and a bind made at
