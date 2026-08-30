@@ -344,16 +344,31 @@
       # desktop files and everything else nixpak rewrote are kept.
       confinedPackages = lib.mapAttrsToList (
         name: app:
-        let
-          wrapped = wrapApp name app;
-        in
-        pkgs.symlinkJoin {
-          name = "confined-${name}";
-          paths = [
-            (lib.hiPrio (journaledLauncher name wrapped))
-            wrapped
-          ];
-        }
+        # Priority -5, deliberately BETWEEN hiPrio (-10) and the default (5) --
+        # LOWER numbers win in buildEnv, which the first attempt got backwards: 6 is
+        # WORSE than the default, so the plain thunderbird beat the confined tree and
+        # /etc/profiles/bin/thunderbird resolved to the raw unsandboxed binary while
+        # the registry counted the app protected. The discord trap, reproduced at the
+        # priority layer; caught by checking the launcher target before launching. A
+        # programs.* Home Manager module (thunderbird's, notably) may install the same
+        # app unwrapped for its own declarative config machinery: the confined tree
+        # must beat that plain install (10) so the door owns the launch path. But the
+        # focus-app keybind machinery ships its own hiPrio (5) desktop entries for
+        # these apps, and matching hiPrio here made two priority-5 discord.desktop
+        # files collide and fail the build. Between the two, everything resolves:
+        # focus-app entry (-10) > confined tree (-5) > plain package (5).
+        lib.addMetaAttrs { priority = -5; } (
+          let
+            wrapped = wrapApp name app;
+          in
+          pkgs.symlinkJoin {
+            name = "confined-${name}";
+            paths = [
+              (lib.hiPrio (journaledLauncher name wrapped))
+              wrapped
+            ];
+          }
+        )
       ) cfg;
 
       socketServices = lib.mapAttrs' (

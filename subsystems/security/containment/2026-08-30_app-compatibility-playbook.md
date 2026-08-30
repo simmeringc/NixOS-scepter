@@ -104,6 +104,21 @@ cannot resolve uid → username ("Authorization required, but no authorization p
 specified"). This is the trap that made the facts baseline non-negotiable: a NULL display
 with a working server two feet away.
 
+**buildEnv priority runs BACKWARDS from intuition: lower numbers win.** Default is 5,
+hiPrio is -10. The confined tree's first "priority 6" therefore LOST to the plain
+package, and /etc/profiles/bin/thunderbird resolved to the raw unsandboxed binary while
+the registry counted the app protected — the discord wrong-binary trap reproduced one
+layer up. The door's trees sit at -5: below focus-app's hiPrio entries (-10), above
+plain installs (5). **Check the launch chain before launching** — read the profile
+binary, confirm it is the journaled launcher, confirm its exec target contains
+BUBBLEWRAP_ARGS. Thirty seconds, and it has now caught this class twice.
+
+**Self-matching process patterns keep killing the automation shell.** Any
+`pkill -f <pattern>` where the pattern text appears in the shell's own command line
+kills the shell mid-script (four times in two nights). Write patterns with a character
+class — `pkill -f '[.]thunderbird-wrapped'` — which matches the target but not its own
+literal text.
+
 **nixpak argument-order trap (on record from the first night, restated because it will
 recur):** binds are emitted BEFORE tmpfs mounts, so a tmpfs on a parent path silently
 masks every bind beneath it. Never tmpfs `$HOME`; only tmpfs scratch paths that contain
@@ -138,6 +153,14 @@ no binds.
   reference case for "declaration only".
 - **discord** — needed tier-2/3 grants (x11, audio, camera, keyring) and drove the
   facts baseline into existence. Its own header comment carries the full fault list.
-- **thunderbird (next)** — expect: keyring (mail passwords), the system CA bundle
-  (already baseline), no x11 prediction. The test of the claim that discovery is over:
-  it should land with a declaration and nothing else.
+- **thunderbird — LANDED 2026-08-30, the playbook test.** Score: the facts baseline
+  held (zero new baseline items needed); the x11 prediction was right (not needed); the
+  keyring prediction was WRONG in the good direction — Gecko keeps mail passwords inside
+  the profile (logins.json + key4.db), which homeRw covers, so no dangerous grant at
+  all. Its two wrinkles were both integration, not compatibility: the package must be
+  read back from `config.programs.thunderbird.package` (a customized build with baked
+  autoconfig — wrapping stock would strip the declarative mail setup), and the priority
+  trap above. Needed grants: profile dir, gpu, and `dbusOwn` of
+  `org.mozilla.thunderbird` + `.*` for Gecko's single-instance remoting (verified:
+  second launch reuses, count 1 -> 1). Verdict: discovery is over for the facts tier;
+  remaining per-app work is grants and packaging integration.

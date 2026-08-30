@@ -11,7 +11,7 @@ each change so the history stays legible without git archaeology._
 
 | | |
 |---|---|
-| Confined apps | **2** — Obsidian, Discord |
+| Confined apps | **3** — Obsidian, Discord, Thunderbird |
 | Launchable apps | 116 |
 | Coverage | 1/116 (reads 0%: the percentage floors until several apps land) |
 | Engine | nixpak (pinned input), on trial, our `my.apps` interface owns the seam |
@@ -246,3 +246,9 @@ unwrapped, which is what items 1–3 above are.
   tiers: facts always, costly by proof, dangerous by decision. All of it recorded in
   `2026-08-30_app-compatibility-playbook.md`, now the read-first document for boxing
   every further app. Thunderbird is next, and is the test that discovery is over.
+- **2026-08-30 (later)** — Thunderbird landed as the playbook's test case: declaration
+  only, zero new baseline items, keyring unnecessary (Gecko stores in-profile — the one
+  prediction that was wrong, in the good direction). Two integration lessons recorded in
+  the playbook: buildEnv priority runs backwards (the confined tree now sits at -5), and
+  the package must be read back from programs.thunderbird so the customized build is what
+  gets wrapped. Three apps confined; the facts tier is closed.

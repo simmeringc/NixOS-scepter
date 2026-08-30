@@ -11,6 +11,7 @@
   flake.modules.homeManager.thunderbird =
     {
       osConfig,
+      config,
       lib,
       pkgs,
       ...
@@ -125,6 +126,28 @@
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical {
+        # Through the application door (security/confinement/). The package is the
+        # CUSTOMIZED build programs.thunderbird configures below (read back from its
+        # option), never stock pkgs.thunderbird: wrapping stock would silently strip
+        # the baked-in autoconfig. The unwrapped copy programs.thunderbird installs
+        # for itself loses the launch path to the door's higher-priority entry.
+        # No keyring grant on purpose: Gecko keeps mail passwords inside the profile
+        # (logins.json + key4.db), which homeRw already covers -- the playbook
+        # predicted the keyring would be needed; testing says otherwise.
+        my.apps.thunderbird = {
+          package = config.programs.thunderbird.package;
+          homeRw = [ ".thunderbird" ];
+          gpu = true;
+          # Gecko single-instance remoting claims a bus name; without owning it a
+          # second launch cannot find the first. Exact name AND the wildcard: the
+          # proxy's glob grants children of the prefix, not the prefix itself.
+          dbusOwn = [
+            "org.mozilla.thunderbird"
+            "org.mozilla.thunderbird.*"
+          ];
+          env.MOZ_ENABLE_WAYLAND = "1";
+        };
+
         programs.thunderbird = {
           enable = true;
 
