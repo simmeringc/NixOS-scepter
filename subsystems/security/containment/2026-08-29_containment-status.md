@@ -54,8 +54,10 @@ Landlock. Same rule, same observability spine, three enforcement paths.
 back-channel *requires* the app to have its own network namespace; an isolated namespace
 has no connectivity by itself, and pasta is what puts connectivity back. It is not an
 optional dependency to reconsider: remove it and the choice is a leaking box or an app
-with no internet. What it cost us is attribution, and the fix is per-app capture (each box
-has its own pasta instance, and pasta can log its own traffic) rather than dropping it.
+with no internet. What it cost was attribution, and that was repaid the same day by an
+eBPF connect-time probe rather than by dropping pasta: the probe sees both the app's own
+socket inside the box and pasta's onward connection, so a boxed app's traffic is traceable
+end to end (`../logging/2026-08-29_logging-status.md`).
 
 **Tooling, settled.** Namespaces: in use, they are the box. seccomp: a real gap for GUI
 apps (the engine does not support it today) and free for services via systemd hardening.
@@ -95,10 +97,13 @@ on a foundation that cannot report is how a blind spot gets multiplied.
      writes to its scope's stdout and niri does not route that to journald, so the records
      are not collected yet (terminal launches capture fine). Until this lands, Rule 2 is
      half-met.
-   - **Per-app network attribution**, restoring what pasta took from OpenSnitch. Each box
-     has its own pasta instance and pasta can log its own traffic, so per-app capture is
-     the likely answer; the alternatives (per-app UIDs, OpenSnitch eBPF following into the
-     namespace, a veth pair per app) need proving before one is promised.
+   - **Per-app network attribution: DONE 2026-08-29.** What pasta took from OpenSnitch is
+     restored, and by a better mechanism than the per-app pasta capture proposed here: an
+     eBPF connect-time probe records every connection with its program, destination and
+     confined-app tag, host and box alike. Proven against traffic generated inside
+     Obsidian's sandbox — both the app's own socket (tagged `app=obsidian`) and pasta's
+     matching onward connection were recorded, so a boxed app's traffic is traceable end
+     to end. See `../logging/2026-08-29_logging-status.md`.
    - **Crown-jewel tripwires**: an audit watch on the SSH key, age key and password
      database, so *any* process touching them fires, independent of which box it came
      from. High signal, and it covers unconfined processes too.
@@ -122,12 +127,12 @@ on a foundation that cannot report is how a blind spot gets multiplied.
 
 ## Open risks and honest limits
 
-- **Containment is currently a wall, not a tripwire.** This is the largest gap and the
-  reason for Rule 2. A boxed app reaching for a file it cannot see gets "no such file" and
-  nothing is recorded: there is no path to deny and no denial to log, because the path
-  simply is not in the box. Bus calls now log; network attribution is lost under pasta;
-  jewel access has no watch. So today, malicious behavior inside a box is *prevented* but
-  largely *unobserved*. Item 1 of the next-steps list is exactly this.
+- **Containment is still more wall than tripwire, but less so.** A boxed app reaching for
+  a file it cannot see gets "no such file" and nothing is recorded: there is no path to
+  deny and no denial to log, because the path simply is not in the box. That part stands.
+  What has changed: bus calls now log, and network activity is fully recorded AND
+  attributed to the confined app (2026-08-29). What remains unobserved is filesystem
+  reaching inside a box, and the crown jewels still have no audit watch.
 - **Unconfined apps still see everything.** There is no machine-wide floor; protection
   arrives app by app. Every app not yet through the door keeps full access, and the six
   high-value files are still readable by any unconfined process. Confinement is the plan;

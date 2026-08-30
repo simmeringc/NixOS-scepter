@@ -17,7 +17,8 @@ another, which is why all of them are kept.
 | **journal** (journald) | "what happened, and what broke" | what programs *say* about themselves | yes: a program logs only what its author chose to log |
 | **audit** (auditd → LAUREL) | "what actually ran, and who started it" | kernel-level facts about execution and watched files | no: the kernel records regardless of the program's wishes |
 | **network** (conntrack) | "what did this machine connect to" | kernel connection table | no |
-| **attribution** (socket table) | "which program opened that connection" | per-socket owner, host and inside every box | no |
+| **connect** (eBPF probe) | "which program connected where, the instant it happened" | kernel connect/accept, with program, destination and confined-app tag | no |
+| **attribution** (socket table, 60s) | "what is open right now, and who owns it" | per-socket owner; the backstop for connections that predate a restart | no |
 
 The distinction that matters for security: a program controls its own journal entries and
 can simply stay silent, but it does not control the kernel's record that it executed. That
@@ -79,15 +80,29 @@ is how one compromised local service talking to another looks. The house rule is
 explicit: **capture canonically, filter when reading**, which is what audit and journal
 already do.
 
-**Attribution works, host and box.** conntrack records flows but not who opened them, so
-a second collector samples the kernel socket table, which carries the owning process.
-Confined apps need their own pass: a box has its own network namespace (that isolation is
-what closed the X11 leak), so its sockets are invisible from the host and are collected
-from inside, tagged with the app id. Verified live: 51 of 51 sockets named, and Obsidian's
-traffic tagged `obsidian: electron -> ...`.
+**Attribution works, host and box, by two mechanisms with different jobs.**
 
-**All four streams archive nightly.** The archiver's audit-only bucketing generalised;
-the two network streams rotate like LAUREL and differ only in how a line carries its day.
+- **The eBPF probe is primary.** The kernel reports each connect and accept as it happens,
+  with the program, both addresses and ports, and the confined app that owns it. Nothing
+  can open and close unseen. Proven against traffic generated from *inside* Obsidian's
+  sandbox: the probe recorded both halves of each connection — the app's own socket on the
+  sandbox's private address tagged `app=obsidian`, and pasta's matching connection out to
+  the real internet. So a boxed app's traffic is traceable from the app to what actually
+  left the machine.
+- **The sampler is the backstop, now at 60s.** It reads the socket table, so it sees
+  connections that were ALREADY OPEN when it started — the one thing the probe
+  structurally cannot do, and what a service restart (a rebuild, a crash) would otherwise
+  lose forever. It also cross-checks that the probe is still recording. Verified live at
+  51 of 51 sockets named.
+
+**Measured cost of that split** (the reason the sampler slowed rather than being deleted):
+the 2s sampler burned 118 CPU-seconds/hour, 3.3% of one core, walking every process's file
+table whether anything had happened or not. The probe costs 7.4 CPU-seconds/hour because
+it only works when a connection is actually made. At 60s the sampler drops to roughly 4,
+on par with the probe, and keeps its coverage.
+
+**All streams archive nightly.** The archiver's audit-only bucketing generalised; the
+network streams rotate like LAUREL and differ only in how a line carries its day.
 
 ### The debugging lesson, recorded so it is not relearned
 
@@ -130,11 +145,17 @@ like a defect.
   already had one unbounded recorder grow toward filling the root filesystem. Re-run it
   when the workload changes; the measurement is the gate, not a one-off.
 
-**Known gap, deliberate: attribution is sampled, not evented.** The socket table is read
-every 2 seconds, so a connection that opens and closes between samples is recorded as a
-flow but never attributed. Short-lived connections are exactly what a beacon uses, so this
-is a floor on coverage. An eBPF per-connect probe is the fix when it is worth the
-dependency; sampling is the version that works today with nothing new to trust.
+**The sampling gap is closed.** It was real: the socket table read every 2 seconds could
+not see a connection that opened and closed between samples, which is the shape a beacon
+uses. The eBPF probe closes it by firing at connect time. Verified on this kernel (6.18,
+BTF present) against deliberately sub-second connections, all captured, and against
+traffic from inside a sandbox, correctly tagged.
+
+**What the probe cannot do, and why the sampler stays.** It only sees connections MADE
+while it is running. Anything already established when it starts is invisible to it
+forever, so a service restart — a rebuild, a crash, a kernel update — leaves a hole the
+probe can never fill. The sampler reads current state, so it covers exactly that. Two
+collectors with different blind spots, neither redundant.
 
 ## Why containment made this urgent
 
@@ -176,5 +197,10 @@ attributed host and box, archiving nightly). What remains:
 - **2026-08-29 (later)** — Network recording measured (840 conn/hr, 1.38 GB/year), turned
   on **unfiltered** after the filter-at-record-time reasoning was rejected, attributed to
   the owning process for host and confined apps alike, and wired into the nightly archive.
-  Four streams now. Records the debugging lesson from attribution's silent failure and the
-  coverage guard added to prevent a repeat.
+  Records the debugging lesson from attribution's silent failure and the coverage guard
+  added to prevent a repeat.
+- **2026-08-29 (end of session)** — eBPF connect-time probe added, closing the
+  short-connection blind spot; proven to see inside sandboxes (both the app's socket and
+  its proxy's onward connection). The sampler stayed but slowed 2s -> 60s once measurement
+  showed it cost 16x the probe's CPU for a narrower job; it is now the backstop for
+  connections that predate a restart. Five streams.

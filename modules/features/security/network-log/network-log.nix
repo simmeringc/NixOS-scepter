@@ -216,14 +216,19 @@
 
         attributionInterval = lib.mkOption {
           type = lib.types.int;
-          default = 2;
+          default = 60;
           description = ''
-            Seconds between socket-table samples for attribution. The trade-off is
-            coverage against cost: a connection opening and closing entirely between two
-            samples is never attributed, and short-lived connections are exactly what a
-            beacon uses. 2s is cheap (one `ss` call plus one per confined app) and misses
-            less than any interval a human would pick by hand; the real fix for the gap
-            is an eBPF per-connect probe, which this is deliberately not yet.
+            Seconds between socket-table samples. 60 rather than the original 2 because
+            the eBPF probe now owns the short-connection case: it fires at connect time,
+            so nothing slips between samples. What is left for the sampler is the one
+            thing the probe structurally cannot do -- see connections that were ALREADY
+            OPEN when it started, which is what a service restart (a rebuild, a crash)
+            otherwise loses forever.
+
+            Measured cost of that change: the 2s sampler burned 118 CPU-seconds/hour
+            (3.3% of one core) walking every process's file table whether anything had
+            happened or not; at 60s that is ~4, on par with the probe itself. It also
+            serves as an independent cross-check that the probe is still recording.
           '';
         };
 
