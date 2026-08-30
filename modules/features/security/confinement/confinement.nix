@@ -148,7 +148,15 @@
                       "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
                       "/etc/ssl/certs/ca-certificates.crt"
                     ]
-                  ];
+                  ]
+                  # CPU topology. Chromium reads it at startup (core count, cache sizes,
+                  # cpufreq) and SEGFAULTS in the box without it -- Discord died at
+                  # status 139 with crashpad logging "open .../cpu0/cpufreq/...: No such
+                  # file". Read-only and not sensitive: it is the same information any
+                  # process on the host can read, and withholding it buys nothing while
+                  # breaking every Chromium-based app. Obsidian survived without it only
+                  # because its build does not probe as far.
+                  ++ [ "/sys/devices/system/cpu" ];
 
                 # NVIDIA device nodes are not covered by nixpak's gpu module (it binds
                 # /dev/dri and the driver userspace only); on this NVIDIA-primary host
@@ -180,6 +188,16 @@
                   # keeps a probing app from even knowing the doors exist. Empty
                   # string, not null: the nixpak launcher's argument evaluator panics
                   # on a JSON null, so null env values crash every launch.
+                  # A usable PATH. Nothing sets one inside the box, and an app whose
+                  # launcher shells out to ordinary tools then dies on "ln: command not
+                  # found" -- which is how Discord failed, in its own stage-modules
+                  # script, before it ever drew a window. The trap is already on record
+                  # from the ingest sandbox ("PATH does not survive"); this is the
+                  # general fix rather than a per-app workaround. coreutils only: the
+                  # box should carry what a launcher script needs, not a shell
+                  # environment.
+                  PATH = "${pkgs.coreutils}/bin";
+
                   WAYLAND_DISPLAY = socketName name;
                   DISPLAY = "";
                   NIRI_SOCKET = "";
@@ -211,7 +229,15 @@
       journaledLauncher =
         name: wrapped:
         let
-          inner = "${wrapped}/bin/${name}";
+          # lib.getExe, never "${wrapped}/bin/${name}". nixpak wraps the package's
+          # mainProgram, and a package whose mainProgram differs from the attribute name
+          # leaves its other binaries passed through RAW: discord ships bin/Discord
+          # (wrapped) beside bin/discord (the original, unsandboxed). Launching by
+          # attribute name therefore ran the app with no box at all while the confined
+          # registry counted it as protected -- a security report claiming coverage it
+          # did not have, which is worse than no report. getExe resolves to the same
+          # binary nixpak wrapped, by construction, so the two cannot drift apart.
+          inner = lib.getExe wrapped;
         in
         pkgs.writeShellScriptBin name ''
           exec ${pkgs.systemd}/bin/systemd-run \
