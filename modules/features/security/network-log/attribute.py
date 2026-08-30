@@ -96,40 +96,31 @@ def sample(namespace=None, app=None):
 def confined_namespaces():
     """Map each running confined app to a pid inside its network namespace.
 
-    Every box's pasta holds the sandbox pid as its last argument, and that pid
-    lives in the box's network namespace. The app id comes from the sandbox's
-    own environment (the door sets WAYLAND_DISPLAY to wayland-confined-<app>),
-    which is what ties a namespace to a name.
+    Finds the app's own processes, by the one thing that identifies a box from
+    the inside: the door sets WAYLAND_DISPLAY to wayland-confined-<app>, so any
+    process carrying that variable is both inside the box and self-identifying.
+    That pid is what nsenter needs, and the name comes with it.
 
-    Matching by environment rather than by pairing the Nth socket file with the
-    Nth pasta process: an earlier version did the latter and gave every app the
-    same pid, so confined records were never tagged. With one box running it
-    looked plausible; with two it would have mislabelled them.
+    Two earlier versions read the pid pasta was given instead, and both failed
+    for the same reason: that pid is the LAUNCHER, which runs on the host and
+    carries the host's WAYLAND_DISPLAY (wayland-1). Its environment can never
+    name a box. Scanning for the confined variable also drops the dependency on
+    pasta's argument layout entirely, and stays correct with several boxes
+    running, where pairing by position would mislabel them.
     """
     found = {}
-    try:
-        out = subprocess.run(
-            ["pgrep", "-af", "pasta"], capture_output=True, text=True, check=False
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return found
-
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) < 2 or not parts[-1].isdigit():
-            continue
-        sandbox_pid = int(parts[-1])
-        # The sandboxed process names its own box in WAYLAND_DISPLAY. Reading it
-        # from /proc keeps this working for any app the door wraps, with no list
-        # to maintain here and no guess about which pasta belongs to which app.
+    for entry in Path("/proc").glob("[0-9]*"):
         try:
-            environ = Path(f"/proc/{sandbox_pid}/environ").read_bytes()
+            environ = (entry / "environ").read_bytes()
         except OSError:
+            # Kernel threads and processes that exit mid-scan. Both are normal.
             continue
-        for entry in environ.split(b"\0"):
-            if entry.startswith(b"WAYLAND_DISPLAY=wayland-confined-"):
-                app = entry.decode(errors="replace").split("wayland-confined-", 1)[1]
-                found[app] = sandbox_pid
+        for item in environ.split(b"\0"):
+            if item.startswith(b"WAYLAND_DISPLAY=wayland-confined-"):
+                app = item.decode(errors="replace").split("wayland-confined-", 1)[1]
+                # First process found per app is enough: every process in a box
+                # shares the box's network namespace, which is what nsenter needs.
+                found.setdefault(app, int(entry.name))
                 break
     return found
 
