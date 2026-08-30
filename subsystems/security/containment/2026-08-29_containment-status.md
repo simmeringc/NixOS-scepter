@@ -11,7 +11,7 @@ each change so the history stays legible without git archaeology._
 
 | | |
 |---|---|
-| Confined apps | **1** — Obsidian (Discord attempted, reverted: see below) |
+| Confined apps | **2** — Obsidian, Discord |
 | Launchable apps | 116 |
 | Coverage | 1/116 (reads 0%: the percentage floors until several apps land) |
 | Engine | nixpak (pinned input), on trial, our `my.apps` interface owns the seam |
@@ -83,6 +83,14 @@ match.
 - **Local time and the system trust store** are baseline in every box: the host's
   `/etc/localtime` (so timestamps are not UTC) and the cacert bundle plus `SSL_CERT_FILE`
   (so apps that read the system store verify TLS correctly; Electron ships its own).
+- **Discord, wrapped**: its own config only, gpu, private x11, audio, camera, keyring
+  (`org.freedesktop.secrets` — the one dangerous grant on the roster; the playbook's
+  tier model governs who else ever gets it). Verified: logged in, own netns, jewels
+  absent, second launch reuses the instance.
+- **The facts baseline**: every box unconditionally carries identity
+  (passwd/group/nsswitch), machine-id, os-release, local time, the CA bundle, fonts,
+  locale, CPU topology, coreutils on PATH, and a stable per-app /tmp. No toggle, by
+  design: absence of any of these produced real, misleading crashes.
 - **Everything a box emits is collected** (Rule 2, met for three of the four boundaries):
   the filter proxy runs with `--log` so every bus call and every withheld name leaves a
   record; the app launches as a systemd user service so that record and the app's own
@@ -133,10 +141,14 @@ on a foundation that cannot report is how a blind spot gets multiplied.
    guarantees cannot silently rot. Cheap, and the highest-value next engineering item after
    the roster grows. Flagged in the nixpak-audit backlog item.
 
-## What boxing a second app taught us (Discord attempt, 2026-08-29)
+## What boxing a second app taught us (Discord, landed 2026-08-30)
 
-Discord did not land, and the attempt was worth more than the app would have been: it
-found three faults in the door that Obsidian alone never exposed.
+Discord is IN and stable — logged in via the keyring grant, isolated netns, ssh and the
+vault absent from its world, single-instance behavior working. Landing it took two
+sessions and EIGHT door fixes that Obsidian alone never exposed; the full fault list,
+the three-tier grant model it produced, and the debugging recipe now live in
+`2026-08-30_app-compatibility-playbook.md` beside this file — read that before boxing
+the next app. The first session's three faults, kept here for continuity:
 
 **The door was launching the wrong binary, and the report was lying about it.** It ran
 `${wrapped}/bin/<name>`, but nixpak wraps the package's *mainProgram*. discord ships
@@ -154,10 +166,15 @@ ingest sandbox and had simply not been applied here.
 segfaults without it. Read-only and not sensitive; withholding it broke every
 Chromium-based app for no gain.
 
-**Where it stopped:** with all three fixed, Discord renders but hangs on its own updater,
-which wants to stage modules into a writable tree. Discord is reverted to unconfined so
-it works, with the findings recorded in its own module so the next attempt starts there
-rather than repeating this. Obsidian was unaffected throughout.
+**The second session peeled five more layers** (each minidump- or probe-proven, all
+engine-level so every box inherits them): DISPLAY must be absent-not-blank; an `x11`
+dial giving a box-PRIVATE xwayland-satellite for native code that demands X
+unconditionally; that satellite needs Xwayland on PATH and is never silenced; a facts
+baseline (passwd/group/nsswitch + machine-id/os-release, matched against Flatpak's
+decade-tested runtime as the answer key) because even a private X server refuses clients
+it cannot identify; and a stable per-app /tmp, because Electron's single-instance
+markers live there and a per-launch tmpfs made every keypress boot a duplicate app (9
+Obsidians, 3 Discords, live). Details and the tier model: the playbook.
 
 **The transferable lesson:** the first app through a door proves the door exists; the
 second proves it generalises. Everything above was invisible with a sample size of one,
@@ -223,3 +240,9 @@ unwrapped, which is what items 1–3 above are.
   prompted by the pasta attribution regression. Next-steps reordered to put observability
   before coverage. Landed the same day: local time and the system trust store as box
   baselines, and bus-call logging with its collection gap recorded.
+- **2026-08-30** — Discord landed after five more engine fixes (x11 dial with box-private
+  satellite, absent-not-blank DISPLAY, the facts baseline, satellite unmuted, stable
+  per-app /tmp restoring single-instance behavior). The grant model settled into three
+  tiers: facts always, costly by proof, dangerous by decision. All of it recorded in
+  `2026-08-30_app-compatibility-playbook.md`, now the read-first document for boxing
+  every further app. Thunderbird is next, and is the test that discovery is over.
