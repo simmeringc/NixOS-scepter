@@ -22,6 +22,48 @@ The headline: the machinery works and the first real app runs inside it, verifie
 inside the box. Coverage is low because only one app is through the door. The number that
 matters is not the percentage yet, it is that the door exists and is proven.
 
+## The standardized model (the rule everything follows)
+
+Settled 2026-08-29, correcting an earlier and weaker framing ("confine the apps that run
+third-party code"). That was a friction heuristic, not a principle, and on a system where
+essentially all software is third-party it draws the line in the wrong place.
+
+**Rule 1 — contain everything outside a minimal, enumerated trusted base.** The only
+things that may run unconfined are the components that *implement* containment, because a
+box cannot contain the thing providing it: the kernel, systemd PID 1, niri, the session
+manager, the sandbox tools (bubblewrap, pasta, xdg-dbus-proxy, way-secure), and the
+security tooling that observes them. That list is short, written down, and driven toward
+zero. Everything else is contained, and an exception is a declaration in the repo with a
+stated reason, never a default.
+
+**Rule 2 — containment must be fully observable; it may never blind the log pipeline.**
+Anything we put in a box emits, attributed to that app, on every boundary it has: denied
+message-bus calls, its network activity, and file access to the crown jewels. This is a
+property of the door itself, inherited by every app, not per-app wiring. The rule exists
+because of a real regression: the pasta fix that closed the X11 leak also took per-app
+network attribution away from OpenSnitch. Prevention and detection are both required, and
+a fix that trades one for the other is incomplete.
+
+**Rule 3 — one model, three mechanisms, because the process types differ.** A GUI app, a
+background service and a terminal command cannot be confined by the same tool. GUI apps
+use the `my.apps` door (bubblewrap + security context + filtered bus). System services use
+systemd hardening (which also brings seccomp and cgroups). CLI and dev commands use
+Landlock. Same rule, same observability spine, three enforcement paths.
+
+**Why pasta is in the model, since it looks like an odd import.** Closing the X11
+back-channel *requires* the app to have its own network namespace; an isolated namespace
+has no connectivity by itself, and pasta is what puts connectivity back. It is not an
+optional dependency to reconsider: remove it and the choice is a leaking box or an app
+with no internet. What it cost us is attribution, and the fix is per-app capture (each box
+has its own pasta instance, and pasta can log its own traffic) rather than dropping it.
+
+**Tooling, settled.** Namespaces: in use, they are the box. seccomp: a real gap for GUI
+apps (the engine does not support it today) and free for services via systemd hardening.
+Landlock: the mechanism for the command-line half, not yet started. cgroups: already
+isolated per box; resource caps are a reliability nice-to-have, not a wall. Firejail:
+never — it needs root to do what bubblewrap does without it, and has the escape history to
+match.
+
 ## What is live
 
 - **The application door**: `my.apps.<name>` in `modules/features/security/confinement/`.
@@ -36,24 +78,56 @@ matters is not the percentage yet, it is that the door exists and is proven.
   works.
 - **The registry feeds the report on its own**: every declared app shows up in
   `security-surface`, so the coverage number moves as apps are added, with no second list.
+- **Local time and the system trust store** are baseline in every box: the host's
+  `/etc/localtime` (so timestamps are not UTC) and the cacert bundle plus `SSL_CERT_FILE`
+  (so apps that read the system store verify TLS correctly; Electron ships its own).
+- **Bus-call logging** (Rule 2, first piece): the filter proxy runs with `--log`, so every
+  bus call a boxed app makes and every one withheld leaves a record. Verified on a fresh
+  Obsidian launch; withheld traffic is marked `SKIPPED`.
 
 ## What is next, in order
 
-1. **Hands-on acceptance of Obsidian** (needs the user, not code): open and save files
+Reordered 2026-08-29 under Rule 2: **observability before coverage.** Wrapping more apps
+on a foundation that cannot report is how a blind spot gets multiplied.
+
+1. **Finish observability on the door**, so every later app inherits it:
+   - **Durable collection of the bus log.** Logging is on, but a desktop-launched app
+     writes to its scope's stdout and niri does not route that to journald, so the records
+     are not collected yet (terminal launches capture fine). Until this lands, Rule 2 is
+     half-met.
+   - **Per-app network attribution**, restoring what pasta took from OpenSnitch. Each box
+     has its own pasta instance and pasta can log its own traffic, so per-app capture is
+     the likely answer; the alternatives (per-app UIDs, OpenSnitch eBPF following into the
+     namespace, a veth pair per app) need proving before one is promised.
+   - **Crown-jewel tripwires**: an audit watch on the SSH key, age key and password
+     database, so *any* process touching them fires, independent of which box it came
+     from. High signal, and it covers unconfined processes too.
+2. **Hands-on acceptance of Obsidian** (needs the user, not code): open and save files
    through the dialog, and a week of daily use. A box that gets in the way is a box that
-   gets removed, so this week decides whether the policy is right. This is the one open gate
-   on calling the pilot done.
-2. **Discord**, then **Thunderbird**: the same pattern, each an evening now. Discord adds
-   the audio dial for voice; both inherit the network isolation fix.
-3. **The deferred earlier phases** (skipped by explicit decision to build the door first):
-   the systemd service hardening sweep, the Obsidian plugin triage, and moving the SSH key
-   to a hardware token. These are in the Part 4 plan beside this file as S0–S3.
+   gets removed, so this week decides whether the policy is right.
+3. **seccomp for the GUI boxes**: the engine does not support it today, so this is either
+   an upstream contribution, a wrapper of our own around the launcher, or an accepted gap
+   recorded with its reason. Services get it free via systemd hardening.
+4. **Extend the door across the rest of the GUI set** (trusted base excepted): Discord,
+   Thunderbird, the editor, then the remainder. Browsers are a deliberate special case —
+   wrapping one naively can break its own internal sandbox, so it needs its own pattern
+   researched first, not the standard treatment.
+5. **The other two mechanisms** (Rule 3): the systemd hardening sweep for services, and
+   Landlock for CLI and dev commands, both on the same observability spine.
+6. **The deferred earlier phases**: the Obsidian plugin triage and moving the SSH key to a
+   hardware token. These are in the Part 4 plan beside this file as S0–S3.
 4. **A regression test** that re-runs the inside-the-box probes on every rebuild, so the
    guarantees cannot silently rot. Cheap, and the highest-value next engineering item after
    the roster grows. Flagged in the nixpak-audit backlog item.
 
 ## Open risks and honest limits
 
+- **Containment is currently a wall, not a tripwire.** This is the largest gap and the
+  reason for Rule 2. A boxed app reaching for a file it cannot see gets "no such file" and
+  nothing is recorded: there is no path to deny and no denial to log, because the path
+  simply is not in the box. Bus calls now log; network attribution is lost under pasta;
+  jewel access has no watch. So today, malicious behavior inside a box is *prevented* but
+  largely *unobserved*. Item 1 of the next-steps list is exactly this.
 - **Unconfined apps still see everything.** There is no machine-wide floor; protection
   arrives app by app. Every app not yet through the door keeps full access, and the six
   high-value files are still readable by any unconfined process. Confinement is the plan;
@@ -99,3 +173,10 @@ unwrapped, which is what items 1–3 above are.
 - **2026-08-29** — First written. Container door live with Obsidian as the sole confined
   app; the X11 network-isolation fix and the clipboard-claim correction landed the same
   day; the sandboxing documents gathered into this `containment/` directory.
+- **2026-08-29 (later)** — The standardized model written down (Rules 1–3) after the
+  "confine only third-party-code apps" framing was rejected as too narrow: on this system
+  everything is someone else's code, so the line is now the trusted base, not risk
+  appetite. Full observability became a requirement of the door rather than a follow-up,
+  prompted by the pasta attribution regression. Next-steps reordered to put observability
+  before coverage. Landed the same day: local time and the system trust store as box
+  baselines, and bus-call logging with its collection gap recorded.
