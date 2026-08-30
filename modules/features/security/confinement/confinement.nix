@@ -69,6 +69,13 @@
               // lib.genAttrs app.dbusTalk (_: "talk")
               // lib.genAttrs app.dbusOwn (_: "own");
 
+              # Log every filtered bus call, so a boxed app reaching for a name we did
+              # not grant leaves a record instead of failing silently. Part of the
+              # full-observability rule: containment must feed the log pipeline, never
+              # blind it. --log rides in the proxy's own args (nixpak appends --filter
+              # after these).
+              dbus.args = lib.mkAfter [ "--log" ];
+
               gpu.enable = app.gpu;
               fonts.enable = true;
               locale.enable = true;
