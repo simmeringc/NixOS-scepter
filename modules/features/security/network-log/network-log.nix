@@ -50,8 +50,22 @@
         text = ''
           # -E event mode, -e NEW so this records connection ESTABLISHMENT rather than
           # every state change (the same flow would otherwise appear 3-4 times).
-          # Unbuffered through cat so a crash cannot lose a buffer's worth of history.
-          exec conntrack -E -e NEW -o timestamp
+          #
+          # DNS is dropped downstream rather than at the source: conntrack's event mode
+          # takes no port filter (only -p/-f, verified 2026-08-29), so grep is the filter.
+          # The reason is value, not volume. conntrack reports the flow, not the payload,
+          # so a port-53 record says only "this machine asked its resolver something" --
+          # the queried NAME, the one genuinely useful signal (a beacon resolving its
+          # command domain), is exactly what conntrack cannot see. Measured 2026-08-29:
+          # DNS dominated the sample, so keeping it would spend most of the stream on
+          # records that cannot answer the question they appear to answer. Name-level
+          # visibility, if wanted later, comes from the resolver's own query log.
+          #
+          # --line-buffered so a crash cannot lose a buffer's worth of history, and
+          # `|| true` on the pipeline's grep so an empty match never kills the recorder.
+          exec conntrack -E -e NEW -o timestamp \
+            | grep --line-buffered -v 'dport=53 ' \
+            || true
         '';
       };
 

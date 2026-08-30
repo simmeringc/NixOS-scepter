@@ -56,6 +56,7 @@
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
         my.security.logArchive.enable = true; # Nightly day-archive of audit + journal to the vault (~27 GB/year)
+        my.security.networkLog.enable = true; # The third stream: connections (measured 840/hr, 3.9 MB/day compressed)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.manager.enable = true; # Part 4: `security-surface`, the confinement baseline report
