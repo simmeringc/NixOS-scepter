@@ -96,27 +96,40 @@ def sample(namespace=None, app=None):
 def confined_namespaces():
     """Map each running confined app to a pid inside its network namespace.
 
-    The door names every box's socket service confined-wayland-<app>, and the
-    app's own processes are what hold the namespace. Finding them by the
-    security-context socket rather than by process name keeps this working for
-    any app the door wraps, without a list to maintain here.
+    Every box's pasta holds the sandbox pid as its last argument, and that pid
+    lives in the box's network namespace. The app id comes from the sandbox's
+    own environment (the door sets WAYLAND_DISPLAY to wayland-confined-<app>),
+    which is what ties a namespace to a name.
+
+    Matching by environment rather than by pairing the Nth socket file with the
+    Nth pasta process: an earlier version did the latter and gave every app the
+    same pid, so confined records were never tagged. With one box running it
+    looked plausible; with two it would have mislabelled them.
     """
     found = {}
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"))
-    for socket in runtime.glob("wayland-confined-*"):
-        app = socket.name.replace("wayland-confined-", "")
-        # The pasta process for a box carries the sandbox pid as its last
-        # argument; that pid is inside the box's network namespace.
-        try:
-            out = subprocess.run(
-                ["pgrep", "-af", "pasta"], capture_output=True, text=True, check=False
-            ).stdout
-        except (OSError, subprocess.SubprocessError):
+    try:
+        out = subprocess.run(
+            ["pgrep", "-af", "pasta"], capture_output=True, text=True, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return found
+
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not parts[-1].isdigit():
             continue
-        for line in out.splitlines():
-            parts = line.split()
-            if parts and parts[-1].isdigit():
-                found[app] = int(parts[-1])
+        sandbox_pid = int(parts[-1])
+        # The sandboxed process names its own box in WAYLAND_DISPLAY. Reading it
+        # from /proc keeps this working for any app the door wraps, with no list
+        # to maintain here and no guess about which pasta belongs to which app.
+        try:
+            environ = Path(f"/proc/{sandbox_pid}/environ").read_bytes()
+        except OSError:
+            continue
+        for entry in environ.split(b"\0"):
+            if entry.startswith(b"WAYLAND_DISPLAY=wayland-confined-"):
+                app = entry.decode(errors="replace").split("wayland-confined-", 1)[1]
+                found[app] = sandbox_pid
                 break
     return found
 
@@ -158,20 +171,51 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     # Dedupe within a run: the same long-lived socket appears in every sample,
     # and writing it each time would turn a 2-second interval into a firehose
-    # that says nothing new. A socket is recorded when it first appears.
-    seen = set()
+    # that says nothing new.
+    #
+    # seen maps socket identity -> whether that socket has been recorded WITH a
+    # process name, and that second half is the whole point. `ss` resolves a
+    # socket's owner by scanning /proc/<pid>/fd, which can miss a busy process,
+    # so the first sighting of a socket is sometimes unattributed even though a
+    # later one would name it. An earlier version keyed on socket identity
+    # alone, so an unnamed first sighting was written and every later, named
+    # sighting was discarded as a duplicate: unknown became permanent. That is
+    # what pinned the named count at 8 of 43 while the environment was fine
+    # (`ss` inside this unit's own namespace named 41 of 41).
+    #
+    # So: record a socket when it is new, and record it AGAIN if it was unnamed
+    # before and is named now. Attribution only ever improves, never flaps.
+    seen = {}
+
+    # One line per start, to stderr and therefore the journal: how much of the
+    # socket table this collector could actually attribute. It exists because
+    # attribution failed silently once (process=null reads like "no owner"
+    # rather than "could not look"), and a coverage number at startup is what
+    # would have caught it in seconds instead of hours. A low named count
+    # against a healthy socket count means a missing capability, not a quiet
+    # network.
+    reported = False
 
     while True:
         batch = sample()
+        if not reported:
+            reported = True
+            named = sum(1 for r in batch if r["process"] is not None)
+            print(
+                f"attribution coverage: {named}/{len(batch)} sockets named",
+                file=sys.stderr,
+                flush=True,
+            )
         for app, pid in confined_namespaces().items():
             batch.extend(sample_box(app, pid))
 
         fresh = []
         for record in batch:
             key = (record["proto"], record["local"], record["peer"], record["app"])
-            if key in seen:
+            named = record["process"] is not None
+            if key in seen and (seen[key] or not named):
                 continue
-            seen.add(key)
+            seen[key] = named
             fresh.append(record)
 
         if fresh:

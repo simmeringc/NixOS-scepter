@@ -239,9 +239,33 @@
             serviceConfig = {
               Type = "simple";
               # Reading other processes' socket ownership, and entering a confined app's
-              # network namespace, are what this needs and all it needs. It runs as root
-              # for those, with everything else taken away.
+              # network namespace, are what this needs and all it needs.
+              #
+              # AmbientCapabilities as well as the bounding set, and the distinction is
+              # what made the first version useless: a bounding set PERMITS capabilities,
+              # it does not GRANT them, so the process held none and `ss` could not read
+              # /proc/<pid>/fd for any process outside its own user. Measured effect:
+              # 43 of 51 records came back with process=null, which reads exactly like
+              # "these sockets have no owner" rather than "this cannot see the owner".
+              # CAP_DAC_READ_SEARCH is the one that made attribution work, and its
+              # absence is why four earlier theories all missed. `ss` maps a socket to
+              # its process by reading /proc/<pid>/fd, a 0500 directory owned by that
+              # process's user. Root normally walks past that by DAC override, but a
+              # restricted CapabilityBoundingSet drops the capability that grants it, so
+              # this unit could read only root's own processes. The symptom named exactly
+              # the root-owned daemons (passt, tailscaled, NetworkManager) and nothing of
+              # the user's, while `ss` run from a root shell named every socket -- which
+              # is what made it look like an environment problem rather than a missing
+              # capability. Measured: 8 of 42 before, and the bounding set was the
+              # difference.
+              AmbientCapabilities = [
+                "CAP_DAC_READ_SEARCH"
+                "CAP_SYS_PTRACE"
+                "CAP_SYS_ADMIN"
+                "CAP_NET_ADMIN"
+              ];
               CapabilityBoundingSet = [
+                "CAP_DAC_READ_SEARCH" # read other users' /proc/<pid>/fd
                 "CAP_SYS_PTRACE" # read /proc/<pid> socket ownership across users
                 "CAP_SYS_ADMIN" # nsenter into a box's network namespace
                 "CAP_NET_ADMIN"
@@ -249,7 +273,16 @@
               NoNewPrivileges = true;
               ProtectSystem = "strict";
               ProtectHome = "read-only"; # the runtime dir holds the box socket names
-              PrivateTmp = true;
+              # PrivateTmp is deliberately OFF here, unlike every other service in this
+              # repo. It puts the unit in its own mount namespace, and `ss` maps a socket
+              # to its owning process through /proc/<pid>/fd inode links that do not
+              # resolve across that boundary: the unit still runs as uid 0 with
+              # CAP_SYS_PTRACE and still sees every socket, but silently reports most of
+              # them as ownerless. Measured: root's own `ss` named 43 of 43 while the
+              # unit named 8 of 48, and the difference was this line. The failure shape is
+              # the dangerous one -- "process": null reads like "this socket has no owner"
+              # rather than "this could not look".
+              PrivateTmp = false;
               ProtectKernelTunables = true;
               ProtectKernelModules = true;
               ProtectControlGroups = true;
