@@ -49,25 +49,45 @@
         ];
         text = ''
           # -E event mode, -e NEW so this records connection ESTABLISHMENT rather than
-          # every state change (the same flow would otherwise appear 3-4 times).
+          # every state change (the same flow would otherwise appear 3-4 times). That is
+          # the only reduction here, and it is deduplication rather than filtering.
           #
-          # DNS is dropped downstream rather than at the source: conntrack's event mode
-          # takes no port filter (only -p/-f, verified 2026-08-29), so grep is the filter.
-          # The reason is value, not volume. conntrack reports the flow, not the payload,
-          # so a port-53 record says only "this machine asked its resolver something" --
-          # the queried NAME, the one genuinely useful signal (a beacon resolving its
-          # command domain), is exactly what conntrack cannot see. Measured 2026-08-29:
-          # DNS dominated the sample, so keeping it would spend most of the stream on
-          # records that cannot answer the question they appear to answer. Name-level
-          # visibility, if wanted later, comes from the resolver's own query log.
+          # NOTHING ELSE IS FILTERED, deliberately. Earlier revisions dropped DNS, then
+          # loopback and LAN/multicast, on a "value not volume" argument. That argument
+          # was wrong in a way worth recording so it is not re-made: if the objection is
+          # value, the fix is filtering at READ time, which is reversible, not at RECORD
+          # time, which is permanent. A filter here is a question permanently made
+          # unanswerable, and post-incident is exactly when the discarded records are
+          # wanted.
           #
-          # --line-buffered so a crash cannot lose a buffer's worth of history, and
-          # `|| true` on the pipeline's grep so an empty match never kills the recorder.
-          exec conntrack -E -e NEW -o timestamp \
-            | grep --line-buffered -v 'dport=53 ' \
-            || true
+          # What the discarded categories would actually have cost:
+          #   - LAN traffic is how a pivot to another device on the network looks (the
+          #     router, a printer, a TV). Dropping it leaves that attack path traceless.
+          #   - Loopback is how one compromised local service talking to another looks.
+          #     "It cannot leave the machine" is true in isolation and misleading in a
+          #     chain.
+          #   - DNS records cannot show WHAT was resolved, so they are near-useless, but
+          #     near-useless is not harmful, and at this rate there is no reason to spend
+          #     a permanent blind spot on tidiness.
+          #
+          # The economics settle it: measured 2026-08-29 at 1.38 GB/year unfiltered,
+          # against the audit stream's 26 GB/year on a vault already sized for decades of
+          # that. Full capture costs about 5% of a stream this machine already keeps.
+          # Capture canonically, filter at read time -- the same treatment audit and
+          # journal already get.
+          exec conntrack -E -e NEW -o timestamp
         '';
       };
+
+      # Attribution: conntrack knows the flow, this knows who opened it. Separate
+      # collector rather than one merged stream because the two have different failure
+      # modes and different privilege needs, and a reader correlates them by port and
+      # time. writePython3Bin runs flake8 at build time, so a typo fails the rebuild
+      # rather than a timer at 03:00 nobody is watching. E501 because flake8 wants 79
+      # columns and this repo formats to 100.
+      attributor = pkgs.writers.writePython3Bin "network-log-attribute" {
+        flakeIgnore = [ "E501" ];
+      } (builtins.readFile ./attribute.py);
 
       # The measurement: run the recorder for a bounded window, then report the rate and
       # the projected daily volume, compressed and uncompressed. This is the number that
@@ -145,6 +165,19 @@
           '';
         };
 
+        attributionInterval = lib.mkOption {
+          type = lib.types.int;
+          default = 2;
+          description = ''
+            Seconds between socket-table samples for attribution. The trade-off is
+            coverage against cost: a connection opening and closing entirely between two
+            samples is never attributed, and short-lived connections are exactly what a
+            beacon uses. 2s is cheap (one `ss` call plus one per confined app) and misses
+            less than any interval a human would pick by hand; the real fix for the gap
+            is an eBPF per-connect probe, which this is deliberately not yet.
+          '';
+        };
+
         keepFiles = lib.mkOption {
           type = lib.types.int;
           default = 8;
@@ -199,12 +232,57 @@
             };
           };
 
+          systemd.services.network-log-attribute = {
+            description = "Connection attribution (socket table -> ${cfg.directory})";
+            wantedBy = [ "multi-user.target" ];
+            after = [ "network.target" ];
+            serviceConfig = {
+              Type = "simple";
+              # Reading other processes' socket ownership, and entering a confined app's
+              # network namespace, are what this needs and all it needs. It runs as root
+              # for those, with everything else taken away.
+              CapabilityBoundingSet = [
+                "CAP_SYS_PTRACE" # read /proc/<pid> socket ownership across users
+                "CAP_SYS_ADMIN" # nsenter into a box's network namespace
+                "CAP_NET_ADMIN"
+              ];
+              NoNewPrivileges = true;
+              ProtectSystem = "strict";
+              ProtectHome = "read-only"; # the runtime dir holds the box socket names
+              PrivateTmp = true;
+              ProtectKernelTunables = true;
+              ProtectKernelModules = true;
+              ProtectControlGroups = true;
+              RestrictRealtime = true;
+              LockPersonality = true;
+              ReadWritePaths = [ cfg.directory ];
+              Restart = "on-failure";
+              RestartSec = 5;
+              Environment = [
+                "NETWORK_ATTRIB_LOG=${cfg.directory}/attribution.log"
+                "NETWORK_ATTRIB_SS=${pkgs.iproute2}/bin/ss"
+                "NETWORK_ATTRIB_INTERVAL=${toString cfg.attributionInterval}"
+                "PATH=${
+                  lib.makeBinPath [
+                    pkgs.iproute2
+                    pkgs.util-linux
+                    pkgs.procps
+                  ]
+                }"
+              ];
+              ExecStart = lib.getExe attributor;
+            };
+          };
+
           # Rotation by size, mirroring LAUREL's shape so log-archive can treat this as a
           # third source without a special case. copytruncate because the recorder holds
           # the file open and must not be restarted to rotate: a restart is a gap in the
           # record, which is the same reason auditd carries RefuseManualStop.
           services.logrotate.settings.network-log = {
-            files = "${cfg.directory}/network.log";
+            files = [
+              "${cfg.directory}/network.log"
+              "${cfg.directory}/attribution.log"
+            ];
             size = "${toString cfg.maxSizeMB}M";
             rotate = cfg.keepFiles;
             copytruncate = true;
