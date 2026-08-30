@@ -6,7 +6,7 @@ window, compressed, in year/month folders. The vault's restic job (hdd1) then
 carries it to B2 on its own schedule, and that repo is deliberately append-only
 (prune = [ ]), which is exactly log semantics.
 
-Four streams, and the split between them is the whole point:
+Five streams, and the split between them is the whole point:
 
   audit   - LAUREL's enriched JSON. Compresses ~55x at zstd -12, so the verbose
             recorder is also the cheap one to keep: ~72 MB/day, ~26 GB/year.
@@ -19,15 +19,17 @@ Four streams, and the split between them is the whole point:
   network - every connection this machine makes, from conntrack. Unfiltered on
             purpose: filtering a recording is permanent, filtering a view is not.
             Measured 2026-08-29 at ~3.9 MB/day, ~1.4 GB/year compressed.
+  connect - every connection at the instant the kernel makes it (eBPF), carrying
+            the program, both addresses, and the confined app that owns it. The
+            primary attribution record: nothing can open and close unseen.
   attribution
-          - which process opened each connection, sampled from the socket table,
-            including inside confined apps (their traffic is invisible from the
-            host, so it is collected from within each box and tagged with the app
-            id). Answers the question the flow record structurally cannot.
+          - the socket table sampled every 60s. Not redundant with connect: it
+            sees what is ALREADY OPEN, which is what a restart of the probe would
+            otherwise lose forever, and it cross-checks that the probe still runs.
 
-Audit answers what RAN, journal what services SAID, and these two what the
+Audit answers what RAN, journal what services SAID, and the last three what the
 machine TALKED TO and which program did it. None is a superset of another, which
-is why all four are kept.
+is why all five are kept.
 
 Design rules, each one load-bearing:
 
@@ -74,6 +76,7 @@ STREAMS = {
     # separate failure modes; a reader joins them on port and time.
     "network": ("log", "log.zst"),
     "attribution": ("jsonl", "jsonl.zst"),
+    "connect": ("log", "log.zst"),
 }
 
 
@@ -179,15 +182,23 @@ def event_day(line):
 
 
 def network_day(line):
-    """conntrack with -o timestamp opens each line "[1788051596.350217]", so
-    the day is a slice, the same trick event_day() uses on LAUREL."""
+    """Both network streams open each line with a bracketed unix timestamp, and
+    the day is a slice rather than a parse. conntrack writes a fractional part
+    ("[1788051596.350217]") and the eBPF probe writes whole seconds
+    ("[1788057677]"), so the seconds end at whichever of "." or "]" comes first.
+    Handling only the fractional form silently dated nothing from the probe,
+    which would have archived an empty stream and said so quietly."""
     if not line.startswith("["):
         return None
-    dot = line.find(".", 1)
-    if dot < 0:
+    end = -1
+    for index in range(1, min(len(line), 24)):
+        if line[index] in ".]":
+            end = index
+            break
+    if end < 0:
         return None
     try:
-        return date.fromtimestamp(int(line[1:dot]))
+        return date.fromtimestamp(int(line[1:end]))
     except (ValueError, OverflowError, OSError):
         return None
 
@@ -326,6 +337,9 @@ def main():
     for stream, basename, day_of in (
         ("network", "network.log", network_day),
         ("attribution", "attribution.log", attribution_day),
+        # connect.log opens each line "[<epoch>] EV ...", deliberately the same
+        # shape conntrack emits, so it dates by the same slice.
+        ("connect", "connect.log", network_day),
     ):
         files = rotated_files(NETWORK_DIR, basename)
         for day in bucket_stream(stream, files, day_of, today):

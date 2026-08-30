@@ -66,9 +66,10 @@ def main():
     cache = {}
     for line in sys.stdin:
         line = line.rstrip("\n")
-        if not line.startswith("EV "):
+        if " EV " not in line and not line.startswith("EV "):
             # bpftrace's own output, including the ready line that proves the
             # probes attached. Passed through so the health signal survives.
+            # Events carry a "[epoch] EV ..." prefix; anything else is chatter.
             print(line, flush=True)
             continue
         match = PID_RE.search(line)

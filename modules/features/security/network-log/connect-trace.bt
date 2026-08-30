@@ -40,8 +40,8 @@ kretprobe:tcp_v4_connect
     $saddr = ntop($sk->__sk_common.skc_rcv_saddr);
     $dport = bswap($sk->__sk_common.skc_dport);
     $lport = $sk->__sk_common.skc_num;
-    printf("EV connect pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
-           pid, uid, comm, $saddr, $lport, $daddr, $dport);
+    printf("[%s] EV connect pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+           strftime("%s", nsecs), pid, uid, comm, $saddr, $lport, $daddr, $dport);
   }
   delete(@sk4, tid);
 }
@@ -59,8 +59,8 @@ kretprobe:tcp_v6_connect
     $saddr = ntop($sk->__sk_common.skc_v6_rcv_saddr.in6_u.u6_addr8);
     $dport = bswap($sk->__sk_common.skc_dport);
     $lport = $sk->__sk_common.skc_num;
-    printf("EV connect pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
-           pid, uid, comm, $saddr, $lport, $daddr, $dport);
+    printf("[%s] EV connect pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+           strftime("%s", nsecs), pid, uid, comm, $saddr, $lport, $daddr, $dport);
   }
   delete(@sk6, tid);
 }
@@ -75,13 +75,13 @@ kretprobe:inet_csk_accept
     $dport = $sk->__sk_common.skc_dport;
     $lport = $sk->__sk_common.skc_num;
     if ($family == 2) {
-      printf("EV accept pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
-             pid, uid, comm,
+      printf("[%s] EV accept pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+             strftime("%s", nsecs), pid, uid, comm,
              ntop($sk->__sk_common.skc_daddr), bswap($dport),
              ntop($sk->__sk_common.skc_rcv_saddr), $lport);
     } else {
-      printf("EV accept pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
-             pid, uid, comm,
+      printf("[%s] EV accept pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+             strftime("%s", nsecs), pid, uid, comm,
              ntop($sk->__sk_common.skc_v6_daddr.in6_u.u6_addr8), bswap($dport),
              ntop($sk->__sk_common.skc_v6_rcv_saddr.in6_u.u6_addr8), $lport);
     }
