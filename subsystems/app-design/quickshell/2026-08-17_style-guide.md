@@ -12,19 +12,17 @@ who reads those as QML problems will search Qt's documentation and find nothing,
 Qt does not have them. What would survive a rewrite in another toolkit is the architecture
 — §1, §6, §7, §11, and the scale in §4. Everything else here is this stack's.
 
-There are four applications. **Airlock**
-(`modules/features/security/airlock/app/`) owns the security posture. **NixOS Manager**
-(`modules/features/base/nixos-manager/app/`) owns system composition and generations.
-**Disk Manager** (`modules/features/storage/disk-manager/app/`) owns the disks and
-the copies of them: drive health, encryption, filesystems, backups, restore.
-**Workspace Layout** (`modules/features/desktop/niri/workspace-layout/app/`) observes
-and restores window layouts. They are separate programs with separate processes, separate
-CLIs and separate windows. They look like siblings because they follow this document, not
-because they share code.
+There is one application: **System Settings**
+(`modules/features/desktop/system-settings/app/`), the 2026-08-29 consolidation of what
+were five separate windows (`subsystems/system-settings/2026-08-29_consolidation-plan.md`).
+Its sections keep the old programs' names and boundaries — Security, Storage, NixOS,
+Devices, Workspaces — and each section remains a face over its own CLI, which kept its
+own feature module and its own process model. The window is one process; the brains
+stayed five.
 
-The boundaries between the first three are worth stating, because each was drawn against
-the one before it: **Airlock owns change that has not happened yet.** **NixOS Manager owns
-what the system currently is.** **Disk Manager owns the hardware the system is stored on.**
+The boundaries between the first three sections are worth stating, because each was drawn
+against the one before it: **Security owns change that has not happened yet.** **NixOS owns
+what the system currently is.** **Storage owns the hardware the system is stored on.**
 A generation is a fact about the past and belongs to the second; an update candidate belongs
 to the first; a SMART counter belongs to the third.
 
@@ -168,21 +166,17 @@ for tables and event lists that genuinely want the width.
 
 ## 5. The component vocabulary
 
-Airlock, NixOS Manager and Disk Manager implement all of these and **each owns its own
-copy** (see §11). Workspace Layout carries `Theme`, `Nav`, `Store`, `Docs`, `Modals`,
-`InfoDot`, `AButton` and `StatusDot`, and draws a spatial map instead of listing facts:
-`LaneMap`, `WinTile` and the drag machinery of §14 (`DragHandle`, `DragController`,
-drop gaps, sidebar entries as drop targets) where the others have `Card` and `KVRow`.
-Its pages are a model (one per workspace), its modal stack adds a `plan` kind (the
-restore preview), and its saved-layout card is the one `Card`-shaped thing it owns.
-That is the recorded divergence, not drift.
+One copy of each lives at the root of System Settings' `app/` and every section imports
+it (§11). The Workspaces section draws a spatial map instead of listing facts: `LaneMap`,
+`WinTile` and the drag machinery of §14 (`DragHandle`, `DragController`, drop gaps,
+sidebar entries as drop targets) where the other sections have `Card` and `KVRow`; its
+sidebar entries are a model (one per workspace) and the modal stack's `plan` kind (the
+restore preview) exists for it. That is recorded divergence, not drift.
 
-Disk Manager's recorded divergence is smaller and lives on `Theme`: `duration`, `temp` and
-`pctColor`, because a disk surface formats hours, degrees and fill levels and no other
-application here has a use for any of the three. `Theme.bytes` also grew a TB branch, which
-the others inherit when someone next ports it. **This vocabulary is for an application
-that lists facts.** One that draws a picture takes the tokens, the health semantics and the
-info affordance, and invents its own marks.
+The consolidated `Theme` is the union the five copies had grown: `bytes` with the TB
+branch, `ago`, `duration`, `temp`, `pctColor`, `parked`. **This vocabulary is for a
+surface that lists facts.** One that draws a picture takes the tokens, the health
+semantics and the info affordance, and invents its own marks.
 
 - **`Card`** — a titled group. Optional health dot, optional info dot. `default property
   alias` so children nest naturally. Constrains to `measure` unless told not to.
@@ -254,7 +248,7 @@ Tier the refresh by what the data costs and how fast it actually changes:
   expensive collector after, merge when it lands.
 
 **Every process one of these spawns is an execve record in the LAUREL flight recorder
-Airlock displays.** A naive collector was measured at 258 execve syscalls per snapshot
+the Security section displays.** A naive collector was measured at 258 execve syscalls per snapshot
 and was one of the top continuous noise sources on this machine. Batch aggressively: one
 `systemctl show` for every unit, one `jq` assembling the snapshot, shell builtins instead
 of forks.
@@ -322,23 +316,23 @@ early. Escape **quits** rather than hides, for the reason in §12.
 
 ## 11. Borrowing
 
-The four applications share a vocabulary, not a library.
+The rule changed with the consolidation, and the change is itself the old rule applied.
 
-**Copy the components. Do not import across applications.** Any one of them must
-keep working if the others are deleted. A shared QML library would make one app's
-redesign a breaking change to the rest, which is exactly the coupling worth avoiding
-between tools with different release rhythms and different reasons to change.
+**Inside the one application: one shared library.** The root of `app/` owns the single
+`Theme`, `Modals`/`ModalLayer`, `Menus`, `DragController`, and component set; sections
+import them and never carry copies. Copy-don't-import existed to decouple programs with
+different release rhythms, and inside one program it protected nothing — the five
+drifted copies of `Theme.qml` were the evidence. A section that needs something a shared
+component lacks grows the shared component.
 
-What is shared is *this document*. When a component's behavior improves in one application,
-update the guide, then port the change deliberately to the others. Drift that the guide
-records is a decision. Drift the guide does not record is a bug.
+**Between the application and everything else that is still separate** — the Noctalia
+bar plugins (`sc-niri-desktops`, `sc-privacy-dot`, the gear) — the old rule stands:
+share a vocabulary, not a library. Copy deliberately, record drift here, never import
+across process boundaries.
 
-Copy is cheap here: the entire shared vocabulary is about 300 lines of QML. The coupling
-would not be.
-
-**What must not diverge:** the token names and scale (§4), the health semantics (§6), and
-the CLI-is-the-brain rule (§1). Those three are what make the windows read as one
-system. Everything else is free.
+**What must not diverge anywhere:** the token names and scale (§4), the health semantics
+(§6), and the CLI-is-the-brain rule (§1). Those three are what make every surface read
+as one system. Everything else is free.
 
 ## 12. Traps found the hard way
 
@@ -505,7 +499,7 @@ the same verb.
 
 ## 13. Packaging
 
-The pattern, from `airlock.nix`:
+The pattern, from `system-settings.nix`:
 
 - **The CLI is a `pkgs.writeShellApplication` installed system-wide**, not a Home Manager
   package. Noctalia bar widgets are systemd user services that resolve
