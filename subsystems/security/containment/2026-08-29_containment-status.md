@@ -11,7 +11,7 @@ each change so the history stays legible without git archaeology._
 
 | | |
 |---|---|
-| Confined apps | **1** — Obsidian |
+| Confined apps | **1** — Obsidian (Discord attempted, reverted: see below) |
 | Launchable apps | 116 |
 | Coverage | 1/116 (reads 0%: the percentage floors until several apps land) |
 | Engine | nixpak (pinned input), on trial, our `my.apps` interface owns the seam |
@@ -132,6 +132,36 @@ on a foundation that cannot report is how a blind spot gets multiplied.
 4. **A regression test** that re-runs the inside-the-box probes on every rebuild, so the
    guarantees cannot silently rot. Cheap, and the highest-value next engineering item after
    the roster grows. Flagged in the nixpak-audit backlog item.
+
+## What boxing a second app taught us (Discord attempt, 2026-08-29)
+
+Discord did not land, and the attempt was worth more than the app would have been: it
+found three faults in the door that Obsidian alone never exposed.
+
+**The door was launching the wrong binary, and the report was lying about it.** It ran
+`${wrapped}/bin/<name>`, but nixpak wraps the package's *mainProgram*. discord ships
+`bin/Discord` (wrapped) beside `bin/discord` (the original, raw), so the app ran with no
+box at all — while the confined registry counted it as protected. A security report
+claiming coverage it does not have is worse than no report. Now `lib.getExe`, which
+resolves to the binary nixpak actually wrapped, so the two cannot drift. Any package
+whose mainProgram differs from its attribute name would have hit this.
+
+**Boxes had no PATH.** An app whose own launcher shells out to ordinary tools died on
+`ln: command not found` before drawing a window. The trap was already on record from the
+ingest sandbox and had simply not been applied here.
+
+**Boxes lacked CPU topology.** Chromium reads `/sys/devices/system/cpu` at startup and
+segfaults without it. Read-only and not sensitive; withholding it broke every
+Chromium-based app for no gain.
+
+**Where it stopped:** with all three fixed, Discord renders but hangs on its own updater,
+which wants to stage modules into a writable tree. Discord is reverted to unconfined so
+it works, with the findings recorded in its own module so the next attempt starts there
+rather than repeating this. Obsidian was unaffected throughout.
+
+**The transferable lesson:** the first app through a door proves the door exists; the
+second proves it generalises. Everything above was invisible with a sample size of one,
+and two of the three would have silently weakened every app added later.
 
 ## Open risks and honest limits
 
