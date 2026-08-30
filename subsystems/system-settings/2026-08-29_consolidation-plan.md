@@ -67,6 +67,17 @@ them.
   workspace pages (reachable by click, follow, and IPC; j/k from one steps relative
   to the section's Layouts entry).
 
+- **D11 — Navigation is a rail and a column, not one list (2026-08-30).** The first
+  build's single grouped sidebar reproduced the shape macOS Ventura's System Settings
+  is criticized for: one long linear list in a landscape window. Redesigned to three
+  panes — a 64px icon rail of sections (drawn glyphs, warn/bad attention dots from the
+  rollup), a 210px page column for the selected section with search at its head, and
+  the content pane. Chosen over an accordion (parent-hopping costs a click per switch
+  and collapse fights the workspaces drop targets) and over drill-in (hides siblings,
+  adds a click everywhere). Search matches page and section names globally; keyboard
+  becomes j/k within the section, bracket keys across sections, slash for search. The
+  workspaces column is the old standalone sidebar unchanged, drop targets included.
+
 ## Architecture
 
 ```
@@ -137,6 +148,7 @@ status record; amend it as phases land.
 | P5 | Keybind Mod+Shift+Period | done 2026-08-29 |
 | P6 | Remove old app dirs, redirect old `gui` subcommands, doc rides | done 2026-08-29, folded into the P4 commit (same files) |
 | P7 | Style-guide amendment (D2 recorded as the rule for inside-one-app) | done 2026-08-29 |
+| P8 | Navigation redesign to rail + column + search (D11) | done 2026-08-30 |
 
 Known defect folded into P3: the Security Manager window has been unlaunchable since the
 Airlock rename (`Security ManagerMark {` in its shell.qml, an invalid type reference);

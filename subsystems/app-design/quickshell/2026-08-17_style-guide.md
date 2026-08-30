@@ -46,8 +46,14 @@ page is written against that JSON afterward. Never the other way around.
 
 ## 2. Application shape
 
-One `FloatingWindow`. Sidebar of pages on the left, content on the right, modal layer above
-both.
+One `FloatingWindow`. Navigation on the left, content on the right, modal layer above
+both. At System Settings' scale (five sections, forty-odd pages) the navigation is
+THREE panes: a slim icon rail of sections (drawn glyphs, attention dots from the
+rollup), then a page column for the selected section headed by search, then content.
+One flat list of every page was tried first and failed the way macOS Ventura's did —
+a linear phone pattern in a landscape window. A future app small enough for a single
+sidebar of pages may still use one; the rail earns its 64px only past a handful of
+sections.
 
 **Unless there is only one surface.** A sidebar listing one page is furniture: an
 application with a single live surface drops the sidebar, the `Loader` and `Nav`, and
