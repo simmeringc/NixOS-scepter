@@ -166,19 +166,33 @@ def laurel_files():
     return rotated_files(LAUREL_DIR, "audit.log")
 
 
+def _epoch_at(line, start, terminators):
+    """Read whole seconds beginning at `start`, ending at any of `terminators`.
+
+    Every stream writes a unix timestamp but they disagree on what follows the
+    seconds: a decimal point, a quote, a comma, a closing bracket. Hard-coding
+    one terminator per parser is what made the probe's whole-second timestamps
+    undatable, and that failure is silent (the line is simply dropped)."""
+    end = -1
+    for index in range(start, min(len(line), start + 18)):
+        if line[index] in terminators:
+            end = index
+            break
+    if end < 0:
+        return None
+    try:
+        return date.fromtimestamp(int(line[start:end]))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def event_day(line):
     """LAUREL writes {"ID":"<unixtime>.<ms>:<serial>", ... as the first key, so
     the day can be read by slicing rather than parsing the whole object. At tens
     of gigabytes per pass that difference is the run finishing or not."""
     if not line.startswith('{"ID":"'):
         return None
-    dot = line.find(".", 7)
-    if dot < 0:
-        return None
-    try:
-        return date.fromtimestamp(int(line[7:dot]))
-    except (ValueError, OverflowError, OSError):
-        return None
+    return _epoch_at(line, 7, '.:"')
 
 
 def network_day(line):
@@ -190,17 +204,7 @@ def network_day(line):
     which would have archived an empty stream and said so quietly."""
     if not line.startswith("["):
         return None
-    end = -1
-    for index in range(1, min(len(line), 24)):
-        if line[index] in ".]":
-            end = index
-            break
-    if end < 0:
-        return None
-    try:
-        return date.fromtimestamp(int(line[1:end]))
-    except (ValueError, OverflowError, OSError):
-        return None
+    return _epoch_at(line, 1, ".]")
 
 
 def attribution_day(line):
@@ -208,13 +212,7 @@ def attribution_day(line):
     {"ts": <unixtime>. Sliced rather than parsed for the same reason."""
     if not line.startswith('{"ts":'):
         return None
-    dot = line.find(".", 6)
-    if dot < 0:
-        return None
-    try:
-        return date.fromtimestamp(int(line[6:dot]))
-    except (ValueError, OverflowError, OSError):
-        return None
+    return _epoch_at(line, 6, '.,}')
 
 
 def bucket_stream(stream, files, day_of, today):
@@ -227,6 +225,8 @@ def bucket_stream(stream, files, day_of, today):
     handles = {}
     skip = set()
     written = set()
+    undated = 0
+    total = 0
     try:
         for path in files:
             try:
@@ -236,8 +236,16 @@ def bucket_stream(stream, files, day_of, today):
                 continue
             with source:
                 for line in source:
+                    total += 1
                     day = day_of(line)
-                    if day is None or day >= today or day in skip:
+                    if day is None:
+                        # A line whose day cannot be read is dropped, and silence
+                        # here is how a stream stops being archived while every
+                        # signal still says the run was healthy. Counted, and
+                        # reported below.
+                        undated += 1
+                        continue
+                    if day >= today or day in skip:
                         continue
                     if day not in handles:
                         if already_have(stream, day):
@@ -249,6 +257,10 @@ def bucket_stream(stream, files, day_of, today):
     finally:
         for handle in handles.values():
             handle.close()
+    if undated:
+        share = (undated * 100) // total if total else 0
+        log(f"WARNING {stream}: {undated} of {total} lines had no readable date "
+            f"({share}%) -- format drift? those lines are NOT archived")
     return sorted(written)
 
 
@@ -309,7 +321,17 @@ def flush():
             continue
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(source), str(target))
+            # Copy to a .tmp on the destination and rename, never a bare move.
+            # Staging is the SSD and the destination is the vault, so this is
+            # cross-filesystem: shutil.move degrades to copy + unlink, and the
+            # vault is LUKS + automount, i.e. the thing most likely to vanish
+            # mid-write. An interrupted bare move leaves a truncated archive that
+            # already_have() counts as done, after which the intact staged copy is
+            # deleted. Rename is atomic within the destination filesystem.
+            staged_tmp = tmp_of(target)
+            shutil.copyfile(str(source), str(staged_tmp))
+            os.replace(str(staged_tmp), str(target))
+            source.unlink()
         except OSError as exc:
             log(f"could not place {source.name}: {exc}")
             continue

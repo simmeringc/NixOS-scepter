@@ -50,6 +50,14 @@ def box_of(pid, cache):
     except OSError:
         return "?"
 
+    # An empty read is a process whose memory is already gone (a zombie, or one
+    # mid-exit). It opens fine and yields nothing, which would otherwise fall
+    # through the loop below and be recorded as a confident "-" (host process)
+    # and cached. That is the failure shape this whole subsystem keeps meeting:
+    # a blank that reads as an answer. It is "?" instead, and not cached.
+    if not environ:
+        return "?"
+
     result = "-"
     for item in environ.split(b"\0"):
         if item.startswith(b"WAYLAND_DISPLAY=wayland-confined-"):

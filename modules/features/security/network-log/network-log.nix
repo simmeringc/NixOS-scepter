@@ -280,7 +280,7 @@
               LockPersonality = true;
               MemoryDenyWriteExecute = true;
               ReadWritePaths = [ cfg.directory ];
-              Restart = "on-failure";
+              Restart = "always"; # a collector's value is continuity: a clean exit is still an outage
               RestartSec = 5;
               ExecStart = "${lib.getExe pkgs.bash} -c '${lib.getExe recorder} >> ${cfg.directory}/network.log'";
             };
@@ -343,7 +343,7 @@
               RestrictRealtime = true;
               LockPersonality = true;
               ReadWritePaths = [ cfg.directory ];
-              Restart = "on-failure";
+              Restart = "always"; # a collector's value is continuity: a clean exit is still an outage
               RestartSec = 5;
               Environment = [
                 "NETWORK_ATTRIB_LOG=${cfg.directory}/attribution.log"
@@ -379,17 +379,24 @@
               # lesson is that any collector reading another user's /proc needs it
               # explicitly, because a restricted bounding set drops what root would
               # otherwise have.
+              # DAC_READ_SEARCH and SYS_PTRACE both: /proc/<pid>/environ is gated by a
+              # ptrace-mode check as well as by file permissions, and a root process with
+              # a restricted bounding set satisfies neither for another user's process.
+              # The sampler unit carries both for the same reason; this one shipped with
+              # only the first, which is the narrower half.
               AmbientCapabilities = [
                 "CAP_BPF"
                 "CAP_PERFMON"
                 "CAP_SYS_RESOURCE"
                 "CAP_DAC_READ_SEARCH"
+                "CAP_SYS_PTRACE"
               ];
               CapabilityBoundingSet = [
                 "CAP_BPF"
                 "CAP_PERFMON"
                 "CAP_SYS_RESOURCE"
                 "CAP_DAC_READ_SEARCH"
+                "CAP_SYS_PTRACE"
               ];
               NoNewPrivileges = true;
               ProtectHome = true;
@@ -402,7 +409,7 @@
               # private mount namespace costs this collector nothing.
               PrivateTmp = true;
               ReadWritePaths = [ cfg.directory ];
-              Restart = "on-failure";
+              Restart = "always"; # bpftrace exits 0 on SIGTERM, which on-failure would not restart
               RestartSec = 10;
               ExecStart = "${lib.getExe pkgs.bash} -c '${lib.getExe connectTracer} >> ${cfg.directory}/connect.log'";
             };

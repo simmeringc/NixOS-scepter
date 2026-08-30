@@ -65,6 +65,42 @@ kretprobe:tcp_v6_connect
   delete(@sk6, tid);
 }
 
+/* UDP. Without these the probe misses DNS, QUIC/HTTP3 (most modern web traffic),
+ * and WireGuard/Tailscale entirely -- and "strict superset of the sampler" was
+ * false while they were absent, because `ss -tunp` covers UDP and this did not.
+ * udp_sendmsg fires per datagram, so this is the one place a rate limit is worth
+ * more than completeness: identical (pid, dst) pairs repeat constantly and the
+ * information is in the first one. */
+kprobe:udp_sendmsg,
+kprobe:udpv6_sendmsg
+{
+  $sk = (struct sock *)arg0;
+  $key = pid;
+  if ($sk != 0 && @udp_seen[$key] == 0) {
+    @udp_seen[$key] = 1;
+    $family = $sk->__sk_common.skc_family;
+    $dport = bswap($sk->__sk_common.skc_dport);
+    if ($family == 2) {
+      printf("[%s] EV udp pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+             strftime("%s", nsecs), pid, uid, comm,
+             ntop($sk->__sk_common.skc_rcv_saddr), $sk->__sk_common.skc_num,
+             ntop($sk->__sk_common.skc_daddr), $dport);
+    } else {
+      printf("[%s] EV udp pid=%d uid=%d comm=%s src=%s:%d dst=%s:%d\n",
+             strftime("%s", nsecs), pid, uid, comm,
+             ntop($sk->__sk_common.skc_v6_rcv_saddr.in6_u.u6_addr8), $sk->__sk_common.skc_num,
+             ntop($sk->__sk_common.skc_v6_daddr.in6_u.u6_addr8), $dport);
+    }
+  }
+}
+
+/* Clear the UDP dedupe every 10s so a genuinely new destination is not hidden
+ * behind an old one, while a chatty socket still costs one line per window. */
+interval:s:10
+{
+  clear(@udp_seen);
+}
+
 /* Inbound: something listening accepted a connection. Same fields, so a reader
  * treats both directions uniformly; the direction is in the event name. */
 kretprobe:inet_csk_accept
@@ -86,4 +122,13 @@ kretprobe:inet_csk_accept
              ntop($sk->__sk_common.skc_v6_rcv_saddr.in6_u.u6_addr8), $lport);
     }
   }
+}
+
+/* bpftrace prints every non-empty map at exit, which would land in connect.log as
+ * junk with no EV prefix. Clear them so shutdown is silent. */
+END
+{
+  clear(@sk4);
+  clear(@sk6);
+  clear(@udp_seen);
 }
