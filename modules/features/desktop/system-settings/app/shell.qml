@@ -717,49 +717,70 @@ ShellRoot {
             }
           }
 
-          // The liveness footer, the suite shape: how fresh the rollup is, then the
-          // keys. No Refresh button — Ctrl+R is the manual override.
+          // The liveness footer: how fresh the rollup is, and one quiet door to the
+          // key map. The full map lives in the "keys" Docs topic, never as footer
+          // prose — a wrapping key list read as clutter, and every new key made it
+          // worse. No Refresh button — Ctrl+R is the manual override.
           Column {
             id: footer
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Theme.pad
-            spacing: 3
+            spacing: 5
 
-            Row {
-              spacing: 6
+            // Anchored, not a free Row: the dot and the info affordance pin to the
+            // edges and the text elides between them, so the row can never overflow
+            // the column however long the stale sentence gets.
+            Item {
+              width: parent.width
+              height: 16
 
               Rectangle {
+                id: liveDot
                 width: 7
                 height: 7
                 radius: 3.5
                 color: !OverviewStore.started ? Theme.off : OverviewStore.stale ? Theme.warn : Theme.good
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
 
               Text {
                 // Names the ROLLUP deliberately: sections have their own event-driven
                 // freshness, and this row only describes the dot beside it.
-                text: !OverviewStore.started ? "rollup idle" : OverviewStore.stale ? "rollup stale — not answering" : "rollup: up to 30s behind"
+                text: !OverviewStore.started ? "rollup idle" : OverviewStore.stale ? "rollup not answering" : "rollup · 30s poll"
                 color: Theme.subtext
                 font.pointSize: Theme.fontS
+                elide: Text.ElideRight
+                anchors.left: liveDot.right
+                anchors.leftMargin: 6
+                anchors.right: liveInfo.left
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
               }
 
               InfoDot {
+                id: liveInfo
                 topic: "overview.health"
                 size: 13
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
               }
             }
 
             Text {
-              text: "j/k pages · [ ] sections · 1-9,0 jump · / search · Ctrl+R refresh · Esc close"
-              color: Theme.disabledText
+              text: "keyboard shortcuts"
+              color: kbMouse.containsMouse ? Theme.subtext : Theme.disabledText
               font.pointSize: Theme.fontS - 1
-              width: parent.width
-              wrapMode: Text.Wrap
+
+              MouseArea {
+                id: kbMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Modals.info("keys")
+              }
             }
           }
         }

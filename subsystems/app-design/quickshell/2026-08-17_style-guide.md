@@ -320,6 +320,13 @@ that yanks the screen is a browse nobody repeats.
 While a modal is open, navigation belongs to the page underneath and the handler returns
 early. Escape **quits** rather than hides, for the reason in §12.
 
+**The key map is documentation, not furniture.** The footer names nothing beyond a quiet
+"keyboard shortcuts" row that opens the full map as a Docs topic; the map itself never
+appears as footer prose. A key list inlined under the liveness row wrapped across three
+ragged lines the day the map grew past four entries, and every future key would have made
+it worse — a Docs topic grows for free. The same footer rule as §14's liveness row:
+anchor the edges and elide the middle, so no footer row can ever overflow its rail.
+
 ## 11. Borrowing
 
 The rule changed with the consolidation, and the change is itself the old rule applied.

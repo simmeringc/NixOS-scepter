@@ -32,6 +32,11 @@ Singleton {
         body: "Green means the surface was checked and is doing its job. Amber means the posture is not final or a signal is degraded — it wants a decision eventually, not right now. Red means something is failing right now. Grey means no data: the surface is off, or nothing has been collected yet.\n\nA surface with no data is never shown green. That rule is what makes the dots worth looking at — green has to mean something was actually verified, so a broken collector reads grey, not fine.\n\nThe dot beside the wordmark is the worst state across every section, taken from the same rollup the bar's gear icon reads. When it is green the whole window can be closed."
       },
 
+      "keys": {
+        title: "Keyboard",
+        body: "j and k, or the arrow keys, step through the current section's pages. The digits jump: 1 through 9 for the first nine rows, 0 for the tenth. In the Spaces section these walk every entry, including the live workspace pages.\n\nThe bracket keys switch sections: [ goes left along the rail, ] goes right, and each section remembers the page you left it on.\n\nSlash focuses search. Type a few letters, use the arrows to pick a result, and Enter opens it. Escape clears the search first, then peels open dialogs one at a time, and closes the window once nothing is open. q closes it immediately.\n\nCtrl+R refreshes whatever section you are looking at. There is no refresh button because everything here refreshes itself; the key exists for impatience, not necessity."
+      },
+
       "overview.sections": {
         title: "A section's row",
         body: "Each row is one section's own rollup: the state and the one-line summary are produced by that section's command-line tool, not by this window, so the row and the terminal can never disagree. Open lands on the section's first page and starts its collectors — that first visit is the moment the section begins costing anything.\n\nA grey row saying not collected means exactly that: the aggregator has no data for the section yet. It is never a guess at fine."
