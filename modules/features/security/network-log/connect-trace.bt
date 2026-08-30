@@ -1,0 +1,40 @@
+#!/usr/bin/env bpftrace
+/*
+ * Connect-time attribution: the kernel reports every outbound connection at the
+ * instant it is made, with the program that made it.
+ *
+ * This exists because the socket-table sampler cannot see a connection that opens
+ * and closes between two samples, and a short-lived connection is exactly what a
+ * beacon uses. Sampling is a patrol; this is a doorbell. Verified 2026-08-29
+ * against three deliberately sub-second curl connections, all captured.
+ *
+ * Boxed and unboxed alike: these probes fire in the kernel, so a confined app's
+ * own network namespace changes nothing about whether the event is seen. The pid
+ * is what ties a record back to a box, resolved by the reader rather than here,
+ * because bpftrace cannot read another process's environment.
+ *
+ * Both address families, and connect plus accept, so an inbound connection to
+ * something listening is recorded too rather than only outbound traffic.
+ *
+ * Output is one line per event, deliberately flat and greppable, prefixed so the
+ * collector can tell events from bpftrace's own chatter.
+ */
+
+BEGIN
+{
+  printf("connect-trace ready\n");
+}
+
+kprobe:tcp_v4_connect,
+kprobe:tcp_v6_connect
+{
+  printf("EV connect pid=%d uid=%d comm=%s\n", pid, uid, comm);
+}
+
+kretprobe:inet_csk_accept
+{
+  $sk = (struct sock *)retval;
+  if ($sk != 0) {
+    printf("EV accept pid=%d uid=%d comm=%s\n", pid, uid, comm);
+  }
+}

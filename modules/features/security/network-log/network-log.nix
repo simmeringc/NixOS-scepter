@@ -89,6 +89,22 @@
         flakeIgnore = [ "E501" ];
       } (builtins.readFile ./attribute.py);
 
+      # Connect-time attribution: the kernel reports each connection as it is made, so
+      # nothing can open and close between samples unseen. Runs ALONGSIDE the sampler
+      # rather than replacing it, deliberately: two independent records let the new one
+      # be shown to catch strictly more before the old one is retired, and this repo has
+      # just spent an evening on a collector that failed silently. The .bt script beside
+      # this file carries the probe definitions.
+      connectTracer = pkgs.writeShellApplication {
+        name = "network-log-connect-trace";
+        runtimeInputs = [ pkgs.bpftrace ];
+        text = ''
+          # -q suppresses bpftrace's own banner; the script prints its own ready line,
+          # which is the health signal that the probes actually attached.
+          exec bpftrace -q ${./connect-trace.bt}
+        '';
+      };
+
       # The measurement: run the recorder for a bounded window, then report the rate and
       # the projected daily volume, compressed and uncompressed. This is the number that
       # decides retention, and it is deliberately a separate verb from the always-on
@@ -162,6 +178,20 @@
             Size of one log file before rotation, in MB. Matches LAUREL's file size so the
             archiver sees the same shape from both streams. A hard bound on disk use until
             the measured rate justifies a different one.
+          '';
+        };
+
+        connectTrace = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = ''
+            Connect-time attribution via eBPF: the kernel reports every connection as it
+            is made, closing the sampler's blind spot on connections that open and close
+            between two samples (the shape a beacon uses). Verified on this kernel
+            (6.18, BTF present) against deliberately sub-second connections.
+
+            Runs alongside the sampler rather than replacing it, so the two records can
+            be compared before either is trusted alone.
           '';
         };
 
@@ -307,6 +337,43 @@
             };
           };
 
+          systemd.services.network-log-connect = lib.mkIf cfg.connectTrace {
+            description = "Connect-time attribution (eBPF -> ${cfg.directory})";
+            wantedBy = [ "multi-user.target" ];
+            after = [ "network.target" ];
+            serviceConfig = {
+              Type = "simple";
+              # eBPF attachment is a privileged operation and these are the capabilities
+              # it needs: BPF to load the programs, PERFMON to attach the probes, and
+              # SYS_RESOURCE for the memory lock a loaded program holds. Everything else
+              # is taken away, and the unit reads nothing from disk but its own script.
+              AmbientCapabilities = [
+                "CAP_BPF"
+                "CAP_PERFMON"
+                "CAP_SYS_RESOURCE"
+              ];
+              CapabilityBoundingSet = [
+                "CAP_BPF"
+                "CAP_PERFMON"
+                "CAP_SYS_RESOURCE"
+              ];
+              NoNewPrivileges = true;
+              ProtectHome = true;
+              ProtectSystem = "strict";
+              # bpftrace compiles its programs through a temporary file, so it needs
+              # somewhere writable: under ProtectSystem=strict it fails at startup with
+              # "unable to create /tmp/bpftrace.XXXXXX (Read-only file system)". PrivateTmp
+              # gives it its own, which is also the tighter answer than relaxing the rest.
+              # Unlike the sampler unit, nothing here reads other processes' /proc, so the
+              # private mount namespace costs this collector nothing.
+              PrivateTmp = true;
+              ReadWritePaths = [ cfg.directory ];
+              Restart = "on-failure";
+              RestartSec = 10;
+              ExecStart = "${lib.getExe pkgs.bash} -c '${lib.getExe connectTracer} >> ${cfg.directory}/connect.log'";
+            };
+          };
+
           # Rotation by size, mirroring LAUREL's shape so log-archive can treat this as a
           # third source without a special case. copytruncate because the recorder holds
           # the file open and must not be restarted to rotate: a restart is a gap in the
@@ -315,6 +382,7 @@
             files = [
               "${cfg.directory}/network.log"
               "${cfg.directory}/attribution.log"
+              "${cfg.directory}/connect.log"
             ];
             size = "${toString cfg.maxSizeMB}M";
             rotate = cfg.keepFiles;
