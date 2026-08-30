@@ -4,9 +4,15 @@
 # events are discarded as they happen. That leaves network activity the one part of the
 # posture with no durable record at all.
 #
-# What this owns: a connection recorder for the WHOLE host (every process, boxed or not),
-# writing one line per new outbound connection to its own file, which log-archive then
-# carries to the vault beside the audit and journal streams.
+# What this owns: three collectors for the WHOLE host (every process, boxed or not),
+# each writing its own file, which log-archive carries to the vault beside audit and
+# journal:
+#   network.log     - every connection, from conntrack. The flow record.
+#   attribution.log - which process owns each socket, sampled every 2s.
+#   connect.log     - every connection at the instant the kernel makes it (eBPF), with
+#                     program, destination, and the confined app that owns it. Catches
+#                     what sampling cannot: a connection that opens and closes between
+#                     two samples, which is the shape a beacon uses.
 #
 # Why conntrack rather than the alternatives:
 #   - It is the kernel's own connection table, so it sees every process without a per-app
@@ -17,16 +23,17 @@
 #     it stays the live GATE, and this is the RECORD. Wiring its decisions in here is a
 #     later step, not this module's job.
 #
-# What it deliberately does NOT do yet: attribute a connection to a process. conntrack
-# reports addresses and ports, not PIDs. Per-app attribution for confined apps comes from
-# each box's own pasta instance (a separate step); host-wide attribution needs either
-# OpenSnitch's stream or an eBPF probe, and both are follow-ups. Recording the flows
-# first is still strictly better than the nothing that exists today.
+# conntrack reports addresses and ports but never PIDs, which is why attribution is a
+# separate collector rather than a field on the flow record. Two of them, for now: the
+# sampler reads the socket table (complete per-socket detail, but blind to anything
+# shorter than its interval), and the eBPF probe fires at connect time (nothing missed,
+# and it carries the destination and the box tag too). The probe is the intended
+# long-term answer; the sampler stays until the two have been compared on real traffic.
 #
-# Volume is the open question and the reason for `measure` mode: audit taught this repo
-# that an unbounded recorder fills a disk (98.7 GB of raw auditd, 8.5 GB/day, found only
-# when it was two months from filling root). Run the measurement, read the rate, then
-# decide the retention. Nothing here is left running unattended until that number exists.
+# Volume was the open question and `network-log-measure` answered it: 840 connections
+# per hour, 3.9 MB/day compressed, 1.38 GB/year, against the audit stream's 26 GB/year on
+# a vault sized for decades. Re-measure when the workload changes; the measurement is the
+# gate that keeps this from repeating the raw auditd log's 98.7 GB.
 {
   flake.modules.nixos.networkLog =
     {
@@ -89,19 +96,31 @@
         flakeIgnore = [ "E501" ];
       } (builtins.readFile ./attribute.py);
 
-      # Connect-time attribution: the kernel reports each connection as it is made, so
-      # nothing can open and close between samples unseen. Runs ALONGSIDE the sampler
-      # rather than replacing it, deliberately: two independent records let the new one
-      # be shown to catch strictly more before the old one is retired, and this repo has
-      # just spent an evening on a collector that failed silently. The .bt script beside
-      # this file carries the probe definitions.
+      # Resolves the pid on each event to the confined app that owns it, which is the
+      # last thing the sampler did that the probe could not. A kernel program cannot read
+      # another process's environment, so this rides the live stream and reads it while
+      # the process is still alive -- post-processing the file would miss exactly the
+      # short-lived processes the probe exists to catch.
+      boxResolver = pkgs.writers.writePython3Bin "network-log-resolve-boxes" {
+        flakeIgnore = [ "E501" ];
+      } (builtins.readFile ./resolve-boxes.py);
+
+      # Connect-time attribution: the kernel reports each connection as it is made, with
+      # the program and the destination, so nothing can open and close between samples
+      # unseen. Runs ALONGSIDE the sampler for now, deliberately: two independent records
+      # let the new one be shown to catch strictly more before the old one is retired.
+      # The .bt script beside this file carries the probe definitions.
       connectTracer = pkgs.writeShellApplication {
         name = "network-log-connect-trace";
-        runtimeInputs = [ pkgs.bpftrace ];
+        runtimeInputs = [
+          pkgs.bpftrace
+          boxResolver
+        ];
         text = ''
           # -q suppresses bpftrace's own banner; the script prints its own ready line,
-          # which is the health signal that the probes actually attached.
-          exec bpftrace -q ${./connect-trace.bt}
+          # which is the health signal that the probes actually attached. Piped through
+          # the resolver so every event carries its app tag before it is written.
+          exec bpftrace -q ${./connect-trace.bt} | network-log-resolve-boxes
         '';
       };
 
@@ -347,15 +366,25 @@
               # it needs: BPF to load the programs, PERFMON to attach the probes, and
               # SYS_RESOURCE for the memory lock a loaded program holds. Everything else
               # is taken away, and the unit reads nothing from disk but its own script.
+              # DAC_READ_SEARCH for the same reason the sampler needs it: the resolver
+              # reads /proc/<pid>/environ to name the confined app, and that file is
+              # readable only by the process's own user unless DAC is overridden. Without
+              # it every event from another user's process is tagged app=? -- which is
+              # honest, but useless. This is the second unit to hit that exact gap; the
+              # lesson is that any collector reading another user's /proc needs it
+              # explicitly, because a restricted bounding set drops what root would
+              # otherwise have.
               AmbientCapabilities = [
                 "CAP_BPF"
                 "CAP_PERFMON"
                 "CAP_SYS_RESOURCE"
+                "CAP_DAC_READ_SEARCH"
               ];
               CapabilityBoundingSet = [
                 "CAP_BPF"
                 "CAP_PERFMON"
                 "CAP_SYS_RESOURCE"
+                "CAP_DAC_READ_SEARCH"
               ];
               NoNewPrivileges = true;
               ProtectHome = true;
