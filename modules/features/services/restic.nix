@@ -5,7 +5,9 @@
 #
 # ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
 #
-#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home plus /srv)
+#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home and /srv, plus
+#                                                the one service-state path that a rebuild
+#                                                cannot recreate; see the paths list)
 #   hdd1:  s3:<endpoint>/simmeringc-hdd1, holding the media vault, once it exists
 #
 # REACHED OVER B2'S S3-COMPATIBLE API, NOT restic's native `b2:` BACKEND. That is a
@@ -73,6 +75,33 @@
           paths = [
             "/home/simmeringc"
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
+
+            # The one thing under /var/lib worth carrying, and the list of what was
+            # examined and rejected matters as much as the inclusion, because the
+            # obvious instinct is to take the whole directory:
+            #
+            #   opensnitch  every file in its rules directory is a symlink into the
+            #               store, written by security/opensnitch.nix. A rebuild
+            #               reproduces it exactly; a restore would only fight it.
+            #   sbctl       holds a single empty files.json and no keys at all.
+            #               Revisit when lanzaboote lands (backlog/2026-08-19_staged-rollout.md).
+            #   tailscale   deliberately NOT restored. A replacement machine mints a
+            #               fresh node key and an existing signing node re-signs it
+            #               (subsystems/portability/2026-08-19_machine-rebuild.md, R6).
+            #               Carrying the old key forward would resurrect the exact
+            #               node that document's theft procedure exists to revoke.
+            #
+            # subjects.tsv is none of those. It is 500 hand-written names for past
+            # generations in 48 KB, nothing else on the machine or in git holds them,
+            # and a rebuild recreates the file empty rather than repopulating it.
+            "/var/lib/nixos-manager"
+
+            # Immich's Postgres database is covered WITHOUT a path here, and adding
+            # /var/lib/postgresql would be worse than nothing: restic walks a live
+            # database and stores a torn copy that restores into corruption. Immich
+            # writes a consistent dump to <mediaLocation>/backups at 02:00
+            # (services/immich.nix), which the /srv/immich line above already carries,
+            # and R6 restores from that dump rather than from a data directory.
           ];
 
           # Near-empty on purpose: the whole disk is backed up, with nothing skipped for
