@@ -28,9 +28,13 @@ What made each one live, neither of which a rebuild does:
 
 - **auditd**: `pkill -HUP auditd`. auditd(8) — "causes auditd to reconfigure... re-reads
   the configuration file". Confirmed: growth went to 0 bytes in 20s.
-- **LAUREL**: SIGHUP to auditd does NOT reload its plugins. `pkill -x laurel` instead, and
-  the dispatcher respawns it on the new config (`max_restarts`, default 10). Costs a few
-  seconds of dropped audit events; the journal keeps recording across the gap.
+- **LAUREL**: SIGHUP to auditd does NOT reload its plugins. `pkill -x -e -KILL laurel`
+  instead, and the dispatcher respawns it on the new config (`max_restarts`, default 10).
+  Costs a few seconds of dropped audit events; the journal keeps recording across the
+  gap. SIGKILL, not SIGTERM: plain `pkill -x laurel` worked on 2026-08-25 but was
+  ignored outright on 2026-08-30 (same PID, untouched, twice) — the plugin masks or
+  outlives TERM under the dispatcher, so send the signal it cannot ignore and let `-e`
+  prove the kill happened.
 
 Suspect this class whenever a unit carries `RefuseManualStop=yes` — that is precisely the
 set systemd will not restart during activation, and therefore the set where a rebuild is

@@ -222,4 +222,6 @@ attributed host and box, archiving nightly). What remains:
   execve re-measure the retention plan demands came back 107k/hour against the 51k
   baseline, attributable to three interactive agent sessions plus the diagnostics
   themselves; resting rate stands. Config went live the way this directory's plan says
-  it must: `pkill -x laurel` after the switch, never a rebuild alone.
+  it must — a kill and dispatcher respawn after the switch, never a rebuild alone —
+  with one correction earned on the way: laurel ignored SIGTERM this time, so the
+  runbook line is now `pkill -x -e -KILL laurel` (the plan carries the details).
