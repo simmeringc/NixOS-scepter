@@ -45,6 +45,11 @@ bootable-rollback. That trade was made knowingly and is not revisited by this re
 
 ## B · Boot integrity and hardware root of trust
 
+**The full plan for this section lives in `2026-08-30_verified-boot-plan.md`** beside this
+file: the measured state, the four-part dependency chain, the ordering argument, the
+procedure with its risk points, and the open decision about where the signing key lives.
+The entries below are the summary.
+
 **B1 — Secure Boot: NOMINAL, and the cause is now known: firmware quirk FQ0001.**
 
 Diagnosed 2026-08-30 with root. `sbctl` names it outright:
@@ -108,9 +113,21 @@ enforcement, but that is an expectation, not a measurement.
 what would let the machine prove it booted unmodified, and what would let secrets be
 sealed to a known-good boot state.
 
-**B3 — Verified boot (lanzaboote). STAGED, not landed.** Already scaffolded and correctly
-deferred: it changes boot, so it lands alone with a reboot to verify. Ranks below coverage
-and the service sweep, and depends on B1 being answered first.
+**B3 — Verified boot (lanzaboote). PLANNED, not next.** B1 is now answered, and the plan
+document carries the sequencing. Three additions from working it through:
+
+- **Root cannot disable Secure Boot from the OS** — the switch is firmware-side and needs
+  physical BIOS access. Root can *break* the boot (loud, obvious) but can only persist
+  invisibly if it can reach the signing key. **The key's location is therefore the entire
+  question**, and it is left open in the plan.
+- **An earlier assessment understated the USB-key option.** Keeping the key off the machine
+  genuinely does defend against root-level malware, not just physical theft. It costs
+  per-rebuild friction on a machine that rebuilds ~20 times on an active day, and its
+  failure mode (an unsigned generation, discovered only at the next reboot) is worse than
+  the friction. Leaning toward the encrypted root, revisit after encryption lands.
+- **B0 — a BIOS password is the free prerequisite** and currently the largest gap: without
+  one, anyone at the keyboard switches Secure Boot off and every layer above it is moot.
+  Do it at the next reboot regardless of whether the rest ever happens.
 
 **Does this layer matter?** Honest answer: it is the last mile, not the weak link. Every
 threat actually worked on this year — a malicious plugin, a poisoned update, a compromised
