@@ -98,8 +98,43 @@
       pkgs,
       ...
     }:
+    let
+      # Immich ships no icon of its own outside its web assets, and no installed theme has
+      # one, so bake the logo into hicolor under the name the entry asks for.
+      #
+      # This replaced an absolute /nix/store path in Icon=. Note what that change is and is
+      # not: BOTH forms load: Quickshell's icon provider was measured resolving the store path
+      # and the bare name alike, warning only on a genuinely unknown name, so the absolute
+      # path was NOT the cause of any missing icon and swapping it fixed nothing by itself.
+      # What the named form buys is that the entry stops carrying one immich build's store
+      # path, which otherwise dangles the moment that path is collected while the entry lives
+      # on. It is also what every packaged app here does (Sunshine ships
+      # Icon=dev.lizardbyte.app.Sunshine the same way).
+      #
+      # Delivered through home.packages rather than xdg.dataFile so it lands in the user
+      # profile beside the desktop entry itself, in one of the XDG_DATA_DIRS the lookup
+      # already walks. Every directory used here is one hicolor's index.theme actually lists,
+      # since a size it does not declare is a size the lookup skips.
+      #
+      # The sources are the stock favicons (favicon.png is a full-bleed 512px logo). Do NOT
+      # reach for the manifest-icon-* files beside them: those are maskable, so they carry
+      # safe-zone padding and would render visibly inset. Reaching into the server package's
+      # build output does couple this to upstream's layout, but a move there fails the build
+      # loudly, and a wrong path is then a local one-line fix -- unlike the vendor-CDN rot
+      # that ruled out an Electron client in comms/fastmail.nix.
+      immichIcon = pkgs.runCommand "immich-icon" { } ''
+        src=${pkgs.immich}/lib/node_modules/immich/build/www
+        install -Dm444 "$src/favicon.png" "$out/share/icons/hicolor/512x512/apps/immich.png"
+        install -Dm444 "$src/favicon-96.png" "$out/share/icons/hicolor/96x96/apps/immich.png"
+        install -Dm444 "$src/favicon-48.png" "$out/share/icons/hicolor/48x48/apps/immich.png"
+        install -Dm444 "$src/favicon-32.png" "$out/share/icons/hicolor/32x32/apps/immich.png"
+        install -Dm444 "$src/favicon-16.png" "$out/share/icons/hicolor/16x16/apps/immich.png"
+      '';
+    in
     {
       config = lib.mkIf (osConfig.my.roles.graphical && (osConfig.my.services.immich.enable or false)) {
+        home.packages = [ immichIcon ];
+
         xdg.desktopEntries.immich = {
           name = "Immich";
           comment = "Self-hosted photo library";
@@ -108,17 +143,8 @@
           # needs Tailscale.
           exec = "brave --app=http://localhost:2283";
 
-          # The real logo, lifted from the server package's web assets because no installed
-          # icon theme ships an Immich icon (fastmail.nix settles for a generic mail glyph
-          # for the same reason; here the asset exists, so use it). favicon.png is a
-          # full-bleed 512px PNG. Do NOT switch to the manifest-icon-* files beside it:
-          # those are maskable, so they carry safe-zone padding and render visibly inset.
-          #
-          # This reaches into the package's build output. If an Immich release moves the
-          # path the rebuild fails loudly, which is the tolerable failure: a wrong path is
-          # a local one-line fix, unlike the vendor-CDN rot that ruled out an Electron
-          # client in fastmail.nix.
-          icon = "${pkgs.immich}/lib/node_modules/immich/build/www/favicon.png";
+          # A bare theme name, resolved against the hicolor tree immichIcon installs above.
+          icon = "immich";
 
           # Network, not Graphics, and the difference is not cosmetic. Noctalia's launcher
           # groups an entry by the first hit in its own priority list (AudioVideo, Chat,
