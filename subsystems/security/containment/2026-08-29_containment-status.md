@@ -7,19 +7,19 @@ run evidence live in the files indexed at the bottom; this file is the running s
 points at them. Update it in place as the work moves; the update log at the end records
 each change so the history stays legible without git archaeology._
 
-## At a glance (as of 2026-08-29)
+## At a glance (as of 2026-08-31)
 
 | | |
 |---|---|
 | Confined apps | **3** — Obsidian, Discord, Thunderbird |
-| Launchable apps | 116 |
-| Coverage | 1/116 (reads 0%: the percentage floors until several apps land) |
+| Launchable apps | **59** (from 114 desktop entries; the counter was corrected 2026-08-31) |
+| Coverage | 3/59, **5%** |
 | Engine | nixpak (pinned input), on trial, our `my.apps` interface owns the seam |
 | Wayland gate | way-secure security-context socket per app, verified stripping the privileged protocols |
 | High-value files still exposed to unconfined apps | 6 of 6 (unchanged: the door bounds confined apps, it does not lock the files themselves) |
 
-The headline: the machinery works and the first real app runs inside it, verified from
-inside the box. Coverage is low because only one app is through the door. The number that
+The headline: the machinery works and three real apps run inside it, verified from inside
+the box. Coverage is low because only three apps are through the door. The number that
 matters is not the percentage yet, it is that the door exists and is proven.
 
 ## The standardized model (the rule everything follows)
@@ -80,6 +80,14 @@ match.
   works.
 - **The registry feeds the report on its own**: every declared app shows up in
   `security-surface`, so the coverage number moves as apps are added, with no second list.
+  Since 2026-08-31 the *denominator* is derived too: apps, not desktop entries, by three
+  spec-driven rules (NoDisplay/Hidden, no-Exec, same store path = one app), so a newly
+  installed app counts correctly with no list to edit.
+- **Nothing loads into a box through the environment** (2026-08-31): the launcher strips
+  `DISPLAY`, `LD_PRELOAD` and `LD_AUDIT`. There is exactly one environment channel into a
+  box, the user manager's environment block, and any process running as this user may write
+  it with `systemctl --user set-environment`. The calling shell's environment never arrives
+  at all — measured, not assumed.
 - **Local time and the system trust store** are baseline in every box: the host's
   `/etc/localtime` (so timestamps are not UTC) and the cacert bundle plus `SSL_CERT_FILE`
   (so apps that read the system store verify TLS correctly; Electron ships its own).
@@ -103,6 +111,12 @@ match.
 
 Reordered 2026-08-29 under Rule 2: **observability before coverage.** Wrapping more apps
 on a foundation that cannot report is how a blind spot gets multiplied.
+
+The full-coverage plan beside this file carries the same order as numbered steps. Steps 0
+(strip the loader variables) and 1 (fix the coverage counter) are **done, 2026-08-31**;
+**the next concrete boxing work is its step 2, Wave 1: Bitwarden and KeePassXC.** They hold
+every other secret on the machine, and the plan's standing caution applies — neither should
+need `org.freedesktop.secrets`, and if either does, that is a finding worth stopping on.
 
 1. **Finish observability on the door**, so every later app inherits it:
    - **Durable collection of the bus log: DONE 2026-08-29.** Every confined app now
@@ -202,8 +216,16 @@ and two of the three would have silently weakened every app added later.
   audit.md`, with the keep-or-eject decision as its output.
 - **The kernel is the ceiling.** All boxes share one kernel; a kernel exploit beats them.
   Accepted, and the same ceiling any engine would have.
-- **Cosmetic**: the wrapper leaves a dead desktop entry that inflates the launchable count
-  by one per app; the surface counter should skip those.
+- ~~**Cosmetic**: the wrapper leaves a dead desktop entry that inflates the launchable count
+  by one per app~~ — fixed 2026-08-31: an entry with no `Exec` starts nothing and is not
+  counted, which is exactly how those masked duplicates are shaped.
+- **The mainProgram divergence has now bitten three times** and should be assumed to have a
+  fourth layer. Discord's `bin/Discord` differs from the attribute name `discord`, and that
+  gap launched the app unboxed (fixed with `lib.getExe`), then resolved to the plain package
+  (fixed with buildEnv priority `-5`), then ran the bwrap wrapper directly from its desktop
+  entry, around the journaled launcher (fixed 2026-08-31 by shadowing both names). Each was
+  invisible until something downstream depended on the launcher. Any new app whose
+  mainProgram differs from its attribute name deserves the launch path checked by hand.
 
 ## Versus a Mac, where it stands today
 
@@ -283,3 +305,14 @@ measured rather than estimated. Its three findings worth carrying here:
   table, and the four-tier audit ledger with real line counts. The 2026-08-28 posture map
   gained a status banner recording that its plan was built, its engine trial passed, and
   two of its claims were corrected.
+- **2026-08-31** — The plan's steps 0 and 1 done, and step 0 turned out to be two fixes
+  rather than one. The launcher now strips `LD_PRELOAD` and `LD_AUDIT` beside `DISPLAY`,
+  and the plan's premise was corrected while proving it: a unit does not inherit the shell
+  that spawned it, so the channel is the user manager's environment block, writable by any
+  process running as this user. Stripping alone would have changed nothing for Discord,
+  because `Exec=Discord` in its desktop entry ran the bwrap wrapper directly and every
+  desktop and keybind launch went around the journaled launcher — no unit, no journal
+  identity, no stripping. The launcher now shadows the mainProgram name too. The coverage
+  counter counts apps instead of desktop entries by three derived rules, so the honest
+  reading is **3 of 59, 5%**, with 114 entries printed beside it. Both verified in the
+  built closure; **live only after the next `nixos-rebuild switch`.**

@@ -87,7 +87,7 @@
 number below was measured on this machine today, not estimated</p>
 
 <div class="cols cols-3" style="margin-top:18px">
-  <div class="panel"><div class="metric">3 / ~74<small>real apps confined</small></div></div>
+  <div class="panel"><div class="metric">3 / 59<small>real apps confined</small></div></div>
   <div class="panel"><div class="metric">31<small>services rated unsafe</small></div></div>
   <div class="panel"><div class="metric">14,138<small>lines in the must-audit core</small></div></div>
 </div>
@@ -106,10 +106,13 @@ number below was measured on this machine today, not estimated</p>
 <!-- ============================================================ -->
 <h2>1 · The boxing roster</h2>
 
-<h3>First, the denominator is wrong <span class="chip warn">FIX THIS</span></h3>
-<p>The surface report counts <b>114 launchable entries</b> and calls coverage 2%. That
-number is misleading in both directions, and the counter should be corrected before it
-drives any decision:</p>
+<h3>First, the denominator was wrong <span class="chip good">FIXED 2026-08-31</span></h3>
+<p>The surface report counted <b>114 launchable entries</b> and called coverage 2%. That
+number was misleading in both directions, and the counter was corrected before it drove any
+further decision. It now reads <b>114 entries → 59 apps</b>, both printed. The hand count
+below is what motivated the fix; the shipped rules collapse harder than it did (the store-path
+rule folds calibre's four tools and Brave's pinned web apps in as well), which is why the
+measured answer is 59 and not the ~74 estimated here:</p>
 
 <div class="scroll"><table>
   <tr><th>Category</th><th class="num">Count</th><th>What it actually is</th></tr>
@@ -119,14 +122,13 @@ drives any decision:</p>
   <tr><td>Helper / secondary entries</td><td class="num">~8</td><td>Sunshine's kwin+terminal shims, DaVinci utilities, previewers, <code>protontricks-launch</code></td></tr>
   <tr><td>Shadow duplicates</td><td class="num">3</td><td>the raw <code>discord</code>/<code>obsidian</code>/<code>thunderbird</code> entries left beside the confined ones</td></tr>
   <tr><td>Not an app at all</td><td class="num">1</td><td><code>mimeinfo.cache</code></td></tr>
-  <tr><td><b>Real, distinct applications</b></td><td class="num"><b>~74</b></td><td>the honest denominator</td></tr>
+  <tr><td><b>Real, distinct applications</b></td><td class="num"><b>~74</b></td><td>the hand estimate; the shipped counter measures <b>59</b></td></tr>
 </table></div>
 
 <p class="plain"><b>Plain summary</b>
-Coverage is 3 of about 74 real apps, not 3 of 114. Fixing the counter is a small job with
-outsized value: every future "are we there yet" reading depends on it, and today it both
-flatters us (counting Krita 21 times inflates the total) and insults us (the shadow
-duplicates make wrapped apps look unwrapped).</p>
+Coverage is 3 of 59 real apps, not 3 of 114. The old count both flattered us (counting Krita
+21 times inflated the total) and insulted us (the shadow duplicates made wrapped apps look
+unwrapped). Every "are we there yet" reading from here on is taken against 59.</p>
 
 <h3>Wave 1 — Credentials <span class="chip bad">HIGHEST VALUE TARGET</span></h3>
 <div class="apps">
@@ -330,19 +332,42 @@ from that asymmetry.</p>
 
 <div class="wave"><div class="wnum">0</div><div class="wbody">
   <h3 style="margin-top:0">Strip <code>LD_PRELOAD</code> / <code>LD_AUDIT</code> from every box
-    <span class="chip bad">DO FIRST · ~2 LINES</span></h3>
-  <p>Verified inherited into every box today. An inbound hole: anything that can set a session
-  environment variable gets its code loaded into every boxed app at launch, inside the box,
-  with the box's grants. Flatpak strips both. The journaled launcher already strips
-  <code>DISPLAY</code>, so this is the same mechanism with two more names — the cheapest real
-  security fix on this page.</p>
+    <span class="chip good">DONE 2026-08-31</span></h3>
+  <p>An inbound hole: anything that can set a session environment variable gets its code
+  loaded into every boxed app at launch, inside the box, with the box's grants. Flatpak
+  strips both. The journaled launcher already stripped <code>DISPLAY</code>, so this was the
+  same mechanism with two more names.</p>
+  <p><b>The channel is narrower than this page claimed, and the fix was wider.</b> A unit does
+  not inherit the shell that ran <code>systemd-run</code> — measured, <code>LD_PRELOAD</code>
+  set in the calling shell arrives unset inside the unit. It inherits the <i>user manager's</i>
+  environment block, which is where <code>DISPLAY=:0</code> comes from and which any process
+  running as this user may write with <code>systemctl --user set-environment</code>. One
+  channel, three names, now all three stripped.</p>
+  <p><b>Stripping them was only half the fix, because Discord never reached that launcher.</b>
+  nixpak ships upstream's desktop entry, so its Exec is upstream's command —
+  <code>Exec=Discord</code>, resolved off <code>PATH</code> — and the wrapped tree put that
+  exact name on <code>PATH</code> pointing straight at the bwrap wrapper. Every desktop and
+  keybind launch went around the launcher: boxed, but with no unit, no
+  <code>confined-discord</code> journal identity, and no environment stripping. That is the
+  mainProgram divergence a third time, after the <code>getExe</code> fix and the buildEnv
+  priority fix, now at the layer that actually starts the app. The launcher shadows the
+  mainProgram name too whenever it differs, so whichever name anything invokes lands in the
+  same place.</p>
 </div></div>
 
 <div class="wave"><div class="wnum">1</div><div class="wbody">
-  <h3 style="margin-top:0">Fix the coverage counter <span class="chip">SMALL</span></h3>
-  <p>Skip <code>/dev/null</code> shadow entries, collapse file-association and component
-  entries to their parent app, exclude non-apps. Every later percentage depends on this
-  being honest.</p>
+  <h3 style="margin-top:0">Fix the coverage counter <span class="chip good">DONE 2026-08-31</span></h3>
+  <p>Three derived rules rather than a curated list, so a newly installed app counts
+  correctly with nothing edited in the collector: the XDG spec's own
+  <code>NoDisplay</code>/<code>Hidden</code>, which is how file associations and config panels
+  already mark themselves as not-an-app; an entry with no <code>Exec</code> starts nothing,
+  which is how the raw entry beside a confined app is masked; and entries whose command
+  resolves into the same store path are one app, because one <code>my.apps</code> declaration
+  boxes all of them at once.</p>
+  <p><b>The report now reads 114 desktop entries → 59 apps, 3 confined, 5% coverage</b>, and
+  prints both numbers so the drop is visible rather than mysterious. 59 rather than the ~74
+  estimated on this page: the store-path rule collapses more than the hand count did —
+  LibreOffice's 7 to one, calibre's 4 to one, Brave and its 4 pinned web apps to one.</p>
 </div></div>
 
 <div class="wave"><div class="wnum">2</div><div class="wbody">
@@ -536,7 +561,7 @@ table at the end of the programme.</b></p>
   <tr><td><b>Privilege escalation</b></td><td><code>no_new_privs=1</code>, all mounts <code>nosuid</code>, zero capabilities, no system bus — every conventional user→root route verified closed</td><td>same</td><td><span class="chip good">EQUAL</span></td></tr>
   <tr><td><b>Kernel API surface</b></td><td><b>NOTHING.</b> All ~400 syscalls reachable, including nested namespace creation</td><td>~30-call denylist incl. namespaces, mount family, keyring, ptrace, perf, TIOCSTI</td><td><span class="chip bad">GAP</span></td></tr>
   <tr><td><b>Socket families</b></td><td><b>Unrestricted.</b> Exotic protocol families reachable (a recurring source of kernel CVEs)</td><td>blocks all but unix/inet/inet6/netlink</td><td><span class="chip bad">GAP</span></td></tr>
-  <tr><td><b>Environment sanitisation</b></td><td><b>Inherits <code>LD_PRELOAD</code> and <code>LD_AUDIT</code> — verified live.</b> Anything able to set them in the session injects code into every boxed app at launch</td><td>strips <code>LD_PRELOAD</code>, <code>LD_AUDIT</code>, <code>LD_LIBRARY_PATH</code></td><td><span class="chip bad">GAP — CHEAP FIX</span></td></tr>
+  <tr><td><b>Environment sanitisation</b></td><td><b>Closed 2026-08-31.</b> The launcher strips <code>DISPLAY</code>, <code>LD_PRELOAD</code> and <code>LD_AUDIT</code> off the one channel that reaches a box (the user manager's environment block; the calling shell's environment never arrives)</td><td>strips <code>LD_PRELOAD</code>, <code>LD_AUDIT</code>, <code>LD_LIBRARY_PATH</code></td><td><span class="chip good">EQUAL</span></td></tr>
   <tr><td><b>Resource limits</b></td><td>Only what the systemd unit gives; no explicit memory/CPU/pid caps per box</td><td>none by default either</td><td><span class="chip warn">BOTH WEAK</span></td></tr>
   <tr><td><b>Boot integrity</b></td><td>Secure Boot reports enabled, but <b>Measured UKI: no, Measured OS: no</b> and lanzaboote is not deployed — nothing is measured into the TPM, and an unsigned bootloader is loading</td><td>n/a (not its layer)</td><td><span class="chip bad">NOMINAL ONLY</span></td></tr>
   <tr><td><b>Code provenance</b></td><td>Content-addressed hashes + store verification + review gate</td><td>signed OSTree commits</td><td><span class="chip good">EQUAL/AHEAD</span></td></tr>
@@ -544,12 +569,13 @@ table at the end of the programme.</b></p>
 
 <h3>The three findings this table produced</h3>
 <ul>
-  <li><b><code>LD_PRELOAD</code> / <code>LD_AUDIT</code> are inherited into every box.</b> Verified
-    by setting them and reading them back inside. This is an inbound hole, not an escape:
-    anything that can set an environment variable in the session (a compromised unboxed app,
-    a modified shell profile) gets its code loaded into every boxed app at launch, inside the
-    box, with the box's grants. <b>The cheapest real fix on this page</b> — strip them in the
-    journaled launcher exactly as Flatpak does. Do this one before the end.</li>
+  <li><b><code>LD_PRELOAD</code> / <code>LD_AUDIT</code> reached every box. <span class="chip good">FIXED 2026-08-31</span></b>
+    An inbound hole, not an escape: anything that could set them got its code loaded into every
+    boxed app at launch, inside the box, with the box's grants. Now stripped in the journaled
+    launcher exactly as Flatpak does. Two corrections the fix produced: the channel is the
+    <i>user manager's</i> environment block and not the calling shell (a unit does not inherit
+    the shell that spawned it), and stripping alone was insufficient because Discord's desktop
+    entry ran the bwrap wrapper directly, around the launcher — see step 0 above.</li>
   <li><b>Socket families are unrestricted</b>, which only seccomp can fix, and which is a
     second reason the seccomp work matters beyond nested namespaces.</li>
   <li><b>Secure Boot is nominal.</b> <code>Measured UKI: no</code> / <code>Measured OS: no</code>
