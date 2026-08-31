@@ -5,9 +5,7 @@
 #
 # ONE REPOSITORY PER PHYSICAL DISK, and the bucket is named after the disk:
 #
-#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home and /srv, plus
-#                                                the one service-state path that a rebuild
-#                                                cannot recreate; see the paths list)
+#   ssd1:  s3:<endpoint>/simmeringc-ssd1, holding everything on the NVMe (/home plus /srv)
 #   hdd1:  s3:<endpoint>/simmeringc-hdd1, holding the media vault, once it exists
 #
 # REACHED OVER B2'S S3-COMPATIBLE API, NOT restic's native `b2:` BACKEND. That is a
@@ -76,32 +74,37 @@
             "/home/simmeringc"
             "/srv/immich" # empty today; covered from day one so photos are backed up the moment Immich is populated
 
-            # The one thing under /var/lib worth carrying, and the list of what was
-            # examined and rejected matters as much as the inclusion, because the
-            # obvious instinct is to take the whole directory:
+            # NOTHING FROM /var/lib, and the directory was walked in full (2026-08-31)
+            # rather than sampled, because "that service keeps state there" is a standing
+            # invitation to bolt on one path at a time. Each candidate failed differently,
+            # so the reasons are worth more than the conclusion:
             #
-            #   opensnitch  every file in its rules directory is a symlink into the
-            #               store, written by security/opensnitch.nix. A rebuild
-            #               reproduces it exactly; a restore would only fight it.
-            #   sbctl       holds a single empty files.json and no keys at all.
-            #               Revisit when lanzaboote lands (backlog/2026-08-19_staged-rollout.md).
-            #   tailscale   deliberately NOT restored. A replacement machine mints a
-            #               fresh node key and an existing signing node re-signs it
-            #               (subsystems/portability/2026-08-19_machine-rebuild.md, R6).
-            #               Carrying the old key forward would resurrect the exact
-            #               node that document's theft procedure exists to revoke.
+            #   opensnitch     its rules are all symlinks into the store, written by
+            #                  security/opensnitch.nix. A rebuild reproduces them exactly.
+            #   sbctl          an empty files.json and no keys. Revisit when lanzaboote
+            #                  lands (backlog/2026-08-19_staged-rollout.md).
+            #   tailscale      deliberately not restored: a replacement machine mints a
+            #                  fresh node key and an existing signing node re-signs it
+            #                  (subsystems/portability/2026-08-19_machine-rebuild.md, R6).
+            #                  Restoring the old key resurrects the very node that
+            #                  document's theft procedure exists to revoke.
+            #   postgresql     restic walking a live database stores a torn copy that
+            #                  restores into corruption. Immich writes a consistent dump
+            #                  to <mediaLocation>/backups at 02:00 (services/immich.nix),
+            #                  which the /srv/immich line above already carries.
+            #   nixos-manager  the case worth stating, because subjects.tsv IS
+            #                  irreplaceable and still does not belong here. It labels
+            #                  generations by the rev baked into each one, and the
+            #                  generations themselves live in /nix/var/nix/profiles, which
+            #                  no repo here covers and no restore recreates. A rebuilt
+            #                  machine starts at generation 1 with nothing for those rows
+            #                  to describe, and the activation script repopulates the file
+            #                  from git as new generations land.
             #
-            # subjects.tsv is none of those. It is 500 hand-written names for past
-            # generations in 48 KB, nothing else on the machine or in git holds them,
-            # and a rebuild recreates the file empty rather than repopulating it.
-            "/var/lib/nixos-manager"
-
-            # Immich's Postgres database is covered WITHOUT a path here, and adding
-            # /var/lib/postgresql would be worse than nothing: restic walks a live
-            # database and stores a torn copy that restores into corruption. Immich
-            # writes a consistent dump to <mediaLocation>/backups at 02:00
-            # (services/immich.nix), which the /srv/immich line above already carries,
-            # and R6 restores from that dump rather than from a data directory.
+            # The test that sorted these is not "could this be recreated" but "does
+            # restoring it do anything on the machine that receives it". Irreplaceable and
+            # worth backing up are different properties, and nixos-manager is the one that
+            # has the first without the second.
           ];
 
           # Near-empty on purpose: the whole disk is backed up, with nothing skipped for
