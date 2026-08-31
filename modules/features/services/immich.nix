@@ -120,10 +120,20 @@
           # client in fastmail.nix.
           icon = "${pkgs.immich}/lib/node_modules/immich/build/www/favicon.png";
 
-          categories = [
-            "Graphics"
-            "Photography"
-          ];
+          # Network, not Graphics, and the difference is not cosmetic. Noctalia's launcher
+          # groups an entry by the first hit in its own priority list (AudioVideo, Chat,
+          # WebBrowser, Game, Development, Graphics, Office, Education, System, Network,
+          # Misc), and Graphics outranks Network there, so leaving Graphics in would pin the
+          # icon to the image-editor group whatever else is listed beside it. Network files
+          # it with Sunshine (RemoteAccess;Network), which is the right neighbourhood: both
+          # are self-hosted servers on this box reached over HTTP, not local applications.
+          #
+          # Photography is dropped rather than kept alongside. The XDG spec ties it to the
+          # Graphics and Office main categories, so Network;Photography is a pairing the
+          # build-time validator has grounds to reject (see the Exec-quoting note in
+          # input/web-configurators.nix for how unforgiving that validator is), and the
+          # Comment above already says what this is.
+          categories = [ "Network" ];
 
           # Ties the window back to this entry, so the bar shows this icon and name instead
           # of treating it as an unrecognised Brave window.
