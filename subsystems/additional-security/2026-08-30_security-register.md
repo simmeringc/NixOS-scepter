@@ -45,20 +45,64 @@ bootable-rollback. That trade was made knowingly and is not revisited by this re
 
 ## B · Boot integrity and hardware root of trust
 
-**B1 — Secure Boot: NOMINAL, and this is the sharpest finding in this document.**
-`bootctl` reports `Secure Boot: enabled (user)` with keys enrolled (`SetupMode: 0`), and
-the board has TPM2. But:
+**B1 — Secure Boot: NOMINAL, and the cause is now known: firmware quirk FQ0001.**
 
-- `Measured UKI: no` and `Measured OS: no` — **nothing is being measured into the TPM**, so
-  there is no attestation of what actually booted.
-- **lanzaboote is not deployed** (still staged in `backlog/2026-08-19_staged-rollout.md`),
-  so the boot chain is unsigned by us — yet an unsigned systemd-boot loads under "enabled"
-  Secure Boot.
+Diagnosed 2026-08-30 with root. `sbctl` names it outright:
 
-Either the firmware is not truly enforcing, or something is providing a signature we have
-not identified. **"Enabled but not enforcing" is worse than "off"**, because it invites
-belief in a protection that is not there. **Resolve this question before scheduling the
-staged lanzaboote work** — the answer changes what that work is worth.
+> `Firmware: ‼ Your firmware has known quirks`
+> `FQ0001: Defaults to executing on Secure Boot policy violation (CRITICAL)`
+
+This is an **MSI motherboard defect**, documented in sbctl's firmware-quirk registry,
+affecting a wide range of AMD (A320–X570) and Intel (H310–Z690) boards from firmware
+released 2021–2022 onward. The board reports Secure Boot as enabled — the kernel agrees,
+logging `Secure boot enabled` at boot — while **performing no verification at all**. It
+executes any bootloader or option ROM, signed or not.
+
+**Confirmed independently by accident, which is the best kind of evidence.** The operator
+enabled Secure Boot in firmware so a game's anti-cheat would run under Windows, and NixOS
+continued to boot normally. With an unsigned bootloader and working enforcement, it should
+have refused. It did not. Two OSes booting where one should have been rejected is FQ0001
+behaving exactly as documented.
+
+**Not a breach — verified, not assumed.** Both installed copies of the bootloader
+(`/boot/EFI/systemd/systemd-bootx64.efi` and the firmware-fallback
+`/boot/EFI/BOOT/BOOTX64.EFI`, the classic hiding place) hash byte-identical to the systemd
+build in the store. The ESP holds nothing unexpected: the store-named kernel and initrd,
+systemd-boot's own fallback, a random seed, a marker file. Nothing else.
+
+**The vulnerability this creates, scoped honestly.** Working Secure Boot stops code running
+*before* the OS — a bootkit that survives reinstalls and can lie to everything above it,
+including all our logging. Without enforcement that protection is absent. But exploiting it
+needs either root already (an attacker who has beaten a box, the kernel, and everything
+else) or physical access — and without a BIOS password, physical access defeats Secure Boot
+anyway by switching it off. It does not touch the threats this programme actually works on.
+
+**The nuance that sets the order of work: fixing the firmware alone gains nothing.** The
+boot chain is unsigned, so a perfectly-behaving board would have nothing to verify. The
+quirk blocks a protection we have not built yet. Therefore: **sign first, enforce last.**
+
+**Dual-boot constraint, discovered while planning.** Windows lives on the second NVMe with
+its own recovery partition and boots on Microsoft's key. Enrolling custom keys **must**
+retain Microsoft's, or Windows stops booting *and* the NVIDIA option ROM may fail, leaving
+no display. `sbctl enroll-keys --microsoft` is the supported path; getting this wrong is
+the real risk in the whole procedure.
+
+**The sequence, in this order for a reason:**
+1. Rescue USB confirmed present; rollback generations confirmed in the boot menu.
+2. Add lanzaboote, generate keys, rebuild — the boot chain becomes signed. Safe: nothing
+   enforces yet, so a mistake changes nothing about booting.
+3. `sbctl verify` every boot file before touching firmware.
+4. BIOS: Setup Mode, then enroll our keys **with Microsoft's retained**.
+5. BIOS: fix FQ0001 — Secure Boot Mode → Custom, Image Execution Policy → *Deny Execute*
+   (or preset → Maximum Security).
+6. Reboot; confirm both NixOS and Windows boot, then confirm enforcement is real.
+7. Only then do measured boot and TPM sealing become meaningful — which is what makes the
+   staged encrypted-root work trustworthy.
+
+**Unverified, flagged rather than assumed:** `efibootmgr` is not installed, so the firmware's
+boot-entry list was never read; and whether TPM measurement is affected by FQ0001 is not
+addressed by the quirk's documentation. Measurements are expected to be independent of
+enforcement, but that is an expectation, not a measurement.
 
 **B2 — Measured boot / TPM attestation. GAP.** The hardware is present and unused. This is
 what would let the machine prove it booted unmodified, and what would let secrets be
