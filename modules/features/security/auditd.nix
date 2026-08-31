@@ -47,10 +47,19 @@
         };
         laurel.generations = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 112;
+          default = 28;
           description = ''
-            Rotated LAUREL generations to keep on the SSD. 112 x 256 MB = ~28 GB, which
-            at the measured rate is about 7 days live.
+            Rotated LAUREL generations to keep on the SSD. 28 x 256 MB = ~7 GB, roughly
+            the last day or two live at the measured rate.
+
+            The live window is a GREP CONVENIENCE, not the retention: log-archive.nix
+            compresses every completed day to the vault nightly (verified landing at
+            /mnt/hdd-1/nixos/logs, readable with `security-manager logs`), so shrinking
+            this loses nothing that has survived a night. It must stay comfortably above
+            one day of rotations (~16 at the measured rate) or the not-yet-archived tail
+            of today could age out before the 03:01 run picks it up. The previous 112
+            (~28 GB, ~7 days live) predates the archive being verified; once it was, the
+            live week bought little over the compressed one and the space was asked back.
 
             Size this by MEASUREMENT, not by feel. The window is not a duration, it is a
             process budget: execve dominates the stream, so it collapses the moment
@@ -61,14 +70,13 @@
               journalctl --since -1h | grep -c 'audit: EXECVE'
 
             Measured 2026-08-25: 51,437 execve/hour, 2.38 KB per LAUREL event, 165 MB/hour.
-            The previous 96 x 64 MB (~6 GB) bought only 37 HOURS, and that is not a
-            hypothetical: the 2026-08-24 breach sweep went looking for what TMOG did on
-            2026-08-22 and LAUREL had already deleted it. The investigation survived on
-            journald's thinner copy alone.
-
-            A recorder whose window is shorter than the time it takes to notice a problem
-            answers no question. Twenty-eight gigabytes on a 900 GB root is not a cost,
-            and the archive behind it makes this number a convenience rather than a limit.
+            Measured 2026-08-30: 107,256/hour, but with three interactive agent sessions
+            and their diagnostics running; treat the 08-25 number as the resting rate.
+            The old warning stands and the archive is what answers it now: the 2026-08-24
+            breach sweep went looking for what TMOG did on 2026-08-22 and the pre-archive
+            window had already deleted it. A recorder whose window is shorter than the
+            time it takes to notice a problem answers no question - today that window is
+            the vault's, not this one.
           '';
         };
       };
