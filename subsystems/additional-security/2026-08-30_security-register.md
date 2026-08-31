@@ -1,0 +1,190 @@
+# 2026-08-30_security-register.md: everything outside app containment, to consider one by one
+
+_Living register, first written 2026-08-30. **This subsystem is the home for security work
+that is NOT app confinement.** Containment has its own subsystem
+(`../security/containment/`) with a roster, a playbook, and a coverage plan; anything that
+would be true even if every app were already boxed belongs here instead._
+
+_The occasion: a fair criticism. The security programme was planned around the threats we
+had already thought of — files, clipboard, screen — rather than around a systematic sweep of
+what a hardened system can control. That is how an entire dimension (the kernel-call
+surface) went unmentioned for a week. This register exists so the next blind spot is a
+row somebody has to write "rejected, because…" against, rather than something nobody
+raised._
+
+**Every item carries a state.** `LIVE` (measured working), `NOMINAL` (claims to be on but
+is not enforcing), `GAP` (absent and wanted), `REJECTED` (considered and declined, with
+the reason), `OPEN` (undecided). Nothing sits unstated.
+
+---
+
+## A · Kernel self-protection
+
+Measured 2026-08-30 against a standard hardening recommendation. **Six of six settled.**
+
+| # | Item | State | Notes |
+|---|---|---|---|
+| A1 | `kernel.unprivileged_bpf_disabled = 1` | **LIVE** | verified `1` |
+| A2 | `net.core.bpf_jit_harden = 2` | **LIVE** | verified `2` with root; readable only as root, which is why an earlier user-level read looked like it was missing |
+| A3 | `kernel.kptr_restrict = 2` | **LIVE** | strictest setting |
+| A4 | `kernel.dmesg_restrict = 1` | **LIVE** | kernel log not readable by unprivileged processes |
+| A5 | `kernel.yama.ptrace_scope = 1` | **LIVE** | a process may read only its own children |
+| A6 | Disable unprivileged user namespaces | **REJECTED — would break containment** | This is the headline finding of the exercise. The recommendation's first line disables the mechanism bubblewrap uses to build **every box**, and that Chromium uses for its **own internal sandbox**. Following it would delete our confinement and every Electron app's protection at once. Also note the specific knob quoted (`kernel.unprivileged_userns_clone`) is a Debian/Ubuntu patch and does not exist on mainline kernels like ours. |
+
+**A7 — Kernel module blacklisting. OPEN.** Blacklisting unused filesystem and network
+modules shrinks the kernel's reachable attack surface (a malicious USB filesystem image
+cannot exploit a driver that is not loadable). Partially covered by Phase 1 hardening;
+never audited as a list. Worth a pass at the end.
+
+**A8 — Rolling release vs stable-tree backporting. REJECTED, deliberately.** Generic advice
+recommends a distro with long-term backported fixes. We run rolling NixOS with a review
+gate instead: fixes arrive faster, every change is reviewable, and every state is
+bootable-rollback. That trade was made knowingly and is not revisited by this register.
+
+---
+
+## B · Boot integrity and hardware root of trust
+
+**B1 — Secure Boot: NOMINAL, and this is the sharpest finding in this document.**
+`bootctl` reports `Secure Boot: enabled (user)` with keys enrolled (`SetupMode: 0`), and
+the board has TPM2. But:
+
+- `Measured UKI: no` and `Measured OS: no` — **nothing is being measured into the TPM**, so
+  there is no attestation of what actually booted.
+- **lanzaboote is not deployed** (still staged in `backlog/2026-08-19_staged-rollout.md`),
+  so the boot chain is unsigned by us — yet an unsigned systemd-boot loads under "enabled"
+  Secure Boot.
+
+Either the firmware is not truly enforcing, or something is providing a signature we have
+not identified. **"Enabled but not enforcing" is worse than "off"**, because it invites
+belief in a protection that is not there. **Resolve this question before scheduling the
+staged lanzaboote work** — the answer changes what that work is worth.
+
+**B2 — Measured boot / TPM attestation. GAP.** The hardware is present and unused. This is
+what would let the machine prove it booted unmodified, and what would let secrets be
+sealed to a known-good boot state.
+
+**B3 — Verified boot (lanzaboote). STAGED, not landed.** Already scaffolded and correctly
+deferred: it changes boot, so it lands alone with a reboot to verify. Ranks below coverage
+and the service sweep, and depends on B1 being answered first.
+
+**Does this layer matter?** Honest answer: it is the last mile, not the weak link. Every
+threat actually worked on this year — a malicious plugin, a poisoned update, a compromised
+chat app — operates *above* this layer. Its value is that it protects the thing that
+enforces everything else: if the kernel is tampered with, every box is theatre. We have a
+real compensating control Apple does not (the whole system is rebuildable from verified
+hashes, and store verification detects tampering), but the difference is
+**prevention versus detection**, and a sufficiently compromised kernel can defeat
+detection.
+
+---
+
+## C · What macOS has that we do not
+
+Recorded because the comparison keeps coming up, and because one item is genuinely
+unmatchable.
+
+| # | Item | Our position |
+|---|---|---|
+| C1 | **TCC — per-app consent prompts** for camera, mic, and protected folders, enforced whether the app cooperates or not | **GAP, unmatchable.** No Linux mechanism provides this outside Ubuntu's snap store. Our answer is deny-by-default plus the file picker: different, and for a boxed app arguably stricter. **Worth knowing:** TCC protects a *list of folders* (Desktop, Documents, Downloads, removable media) — **not** `~/.ssh`, `~/.aws`, or `~/.config`. On stock macOS, unsandboxed Obsidian reads your SSH key with no prompt. Our box denies it. For that specific threat we are ahead. |
+| C2 | **Code signing + notarization** — every binary verified before execution | **DIFFERENT.** We have content-addressed hashes, a read-only verified store, and a review gate on every update. Stronger provenance, weaker runtime enforcement: nothing checks a signature at exec time. |
+| C3 | **Hardware root of trust** — boot ROM in silicon, Secure Enclave | **GAP.** See B1/B2. Ours is firmware-level and currently nominal. |
+| C4 | **Sealed system volume** | **EQUIVALENT.** Read-only `/nix/store` plus store verification covers this in spirit, and covers *every* package rather than a protected list. |
+
+---
+
+## D · Detection and response
+
+**D1 — Crown-jewel tripwires. GAP, high value.** An audit watch on the SSH key, the age
+key, and the password database, so *any* process touching them fires — boxed or not. This
+is the one gap boxing structurally cannot close: a box denies by absence, so there is no
+denial to log. Covers unconfined processes too, which is most of the machine today.
+
+**D2 — OpenSnitch graduation. OPEN.** It can block and prompt; it is deliberately only
+watching, and its decisions currently live in a GUI that log-only never starts, so they are
+discarded rather than recorded. Two separate jobs: get its decisions into the durable
+stream (owed regardless), and eventually move it from watching to blocking (needs coverage
+first, or the prompts are unanswerable).
+
+**D3 — Continuous vulnerability inventory. GAP, cheap.** All **3,252** packages in the
+trusted-base closure are enumerable exactly and checkable against public vulnerability
+databases on a timer. This is the honest answer to "audit everything" for the ~90M lines we
+will never read: not review, but *accountability* — always knowing exactly what is running
+and whether any of it is known-bad. A service, not a project.
+
+**D4 — Network logging. LIVE.** Three collectors, attribution to the owning process and
+confined app, archived nightly to the vault. Verified end to end 2026-08-30. Recorded here
+only so the register is complete; it lives in `../security/logging/`.
+
+---
+
+## E · Data-at-rest and access
+
+**E1 — SSH key to a hardware token. GAP, highest value in this section.** A stolen key file
+becomes worthless: signing requires the physical device and a touch. **The only item in the
+entire security programme that survives total compromise of the machine.** Costs one
+purchase. Owed since the original plan (S2) and still not done.
+
+**E2 — Vault access restriction. OPEN, assessed.** The proposal was to make the 4 TB vault
+unreadable by programs, reachable only by deliberate browsing.
+
+- The literal form **cannot be built**: the kernel cannot distinguish "the user" from "a
+  program running as the user," and file browsing *is* a program.
+- **Boxed apps already cannot see it** — so the real mechanism is the boxing roster, and it
+  improves with every app confined. Today's gap is the ~71 unboxed apps, not the mount.
+- **The workable increment:** the drive is already `noauto` + automount. Adding an
+  **idle-unmount timeout** (~10–15 min) means it is genuinely absent most of the day, and an
+  unmounted filesystem is unreadable by everything. The nightly archiver and restic still
+  mount it for the seconds they need.
+- **Rejected alternatives:** a separate owning user (real isolation, but breaks browsing,
+  media, and the archiver — the Kicksecure pattern whose friction guarantees abandonment);
+  root-only + sudo (you cannot browse it either, and it trains password-reflex habits).
+- **Caveat:** SMR drive — set the timeout generously and watch for anything waking it
+  unprompted.
+
+**E3 — Clipboard retention. GAP, small.** History expires on a clock, secret-flagged copies
+never stored, file mode tightened. The unfinished remainder of the original S0. Independent
+of everything else.
+
+**E4 — Per-app secret compartments. GAP, blocked upstream.** The Secret Service keyring has
+no per-app compartments: any app holding that grant reads *every* stored secret. Until apps
+cooperate with a compartmented alternative, the mitigation is social — keep the grant list
+short enough to recite. Today: Discord only.
+
+---
+
+## F · Service hardening (the trusted base)
+
+**F1 — The sweep. GAP, biggest single win outside containment.** Measured 2026-08-30:
+**31 of 60 services rate UNSAFE**, 3 EXPOSED, only 35% at an acceptable level. Worst:
+`greetd` 9.8 (parses your password before anything else exists), then a wall at 9.6
+including `tailscaled`, `nix-daemon`, `udisks2`, `cups` — and, pointedly, our own
+`opensnitchd`, `osqueryd`, and `auditd`. **The watchers are among the least confined
+processes on the machine.**
+
+This is where the trusted base gets its treatment. The portals, the compositor, the
+terminal, and the security tooling can never be boxed — a box cannot contain the thing
+providing it — so they are protected by being pinned, reviewed, hardened, audited, and
+watched instead. Hardening is the "hardened" half and it is entirely undone.
+
+Method: SHH (in nixpkgs) profiles a running service and generates fitting options; review
+its output rather than trusting it. **Ours first.** Delete before hardening — seven libvirt
+units at 9.6 is an argument for disabling unused virtualization, not for hardening seven
+daemons. Acceptance: no repo-declared unit above 5.0, before/after counts recorded.
+
+Our own collectors set the target shape: `network-log` already scores **4.7 (OK)** because
+it was written with hardening from the start.
+
+---
+
+## G · How to use this register
+
+1. **Nothing here is scheduled.** Containment coverage and the service sweep (F1) come
+   first; this is the queue behind them.
+2. **Every item gets a decision, not silence.** Moving an item to `REJECTED` with a written
+   reason is a complete outcome, and preferable to leaving it `OPEN` indefinitely.
+3. **Re-run the measurements before acting on any row.** Several states here were wrong
+   when first assumed and only became right when measured — A2 read as missing until
+   checked as root, and B1 still reads as "enabled" while measuring nothing.
+4. **When a new dimension is discovered, add a section rather than a footnote.** The reason
+   this document exists is that a whole dimension had no place to live.

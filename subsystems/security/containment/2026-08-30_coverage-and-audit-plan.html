@@ -328,6 +328,16 @@ from that asymmetry.</p>
 <!-- ============================================================ -->
 <h2>4 · What happens next, in order</h2>
 
+<div class="wave"><div class="wnum">0</div><div class="wbody">
+  <h3 style="margin-top:0">Strip <code>LD_PRELOAD</code> / <code>LD_AUDIT</code> from every box
+    <span class="chip bad">DO FIRST · ~2 LINES</span></h3>
+  <p>Verified inherited into every box today. An inbound hole: anything that can set a session
+  environment variable gets its code loaded into every boxed app at launch, inside the box,
+  with the box's grants. Flatpak strips both. The journaled launcher already strips
+  <code>DISPLAY</code>, so this is the same mechanism with two more names — the cheapest real
+  security fix on this page.</p>
+</div></div>
+
 <div class="wave"><div class="wnum">1</div><div class="wbody">
   <h3 style="margin-top:0">Fix the coverage counter <span class="chip">SMALL</span></h3>
   <p>Skip <code>/dev/null</code> shadow entries, collapse file-association and component

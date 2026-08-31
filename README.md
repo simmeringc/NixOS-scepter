@@ -186,6 +186,7 @@ consistently throughout this README and in the folder names:
 │       ├── home.nix              # flake.homeConfigurations.simmeringc, the standalone door
 │       └── _template.nix.example # copy to <hostname>.nix to add a host (inert .example)
 ├── subsystems/                   # the record of each one: plans, results, evidence
+│   ├── additional-security/      # the register of security work that is NOT app containment
 │   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── audio/                    # the signal path both ways: the mic chain, its gain, and the playback baseline
