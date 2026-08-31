@@ -74,17 +74,113 @@ jewels_json="$(
              map({path: .[0], state: .[1], mode: .[2]})'
 )"
 
-# Confinement coverage. The denominator is the desktop-entry set, because a .desktop file
-# is what makes something launchable by a human, and that is the population this plan is
-# about. CLI tools are deliberately out of scope: they are the shell's problem and want a
-# different mechanism.
-apps_total=0
-for dir in "/etc/profiles/per-user/$USER/share/applications" \
-  /run/current-system/sw/share/applications; do
-  [ -d "$dir" ] || continue
-  n="$(find "$dir" -maxdepth 1 -name '*.desktop' 2>/dev/null | wc -l)"
-  apps_total=$((apps_total + n))
-done
+# Confinement coverage. The denominator is APPS, and it used to be desktop entries, which
+# is not the same population and was wrong by a factor worth caring about: 114 entries on
+# this machine are 59 apps. Krita ships 21 "open this filetype" associations, LibreOffice 7
+# components of one suite, Brave one entry per web app pinned to it, and the door leaves a
+# masked duplicate beside every app it wraps. Counting those one by one both flattered the
+# machine (a bigger total to be a small fraction of) and insulted it (wrapped apps showing
+# up as unwrapped), so every percentage quoted from it was wrong in an unknown direction.
+# CLI tools remain deliberately out of scope: they are the shell's problem and want
+# Landlock, not this door.
+#
+# Three rules, all derived rather than curated, so a newly installed app counts correctly
+# without anyone editing a list in here:
+#   - the XDG spec's own NoDisplay/Hidden, which is precisely how file associations, KDE
+#     config panels and helper entries already mark themselves as not-an-app;
+#   - an entry with no Exec starts nothing, which is how the raw entry beside a confined
+#     app is masked;
+#   - entries whose command resolves into the same store path are ONE app, because one
+#     my.apps declaration boxes all of them at once -- which collapses the LibreOffice
+#     suite, calibre's four tools and Brave's web apps to one each.
+#
+# One python3 process for the whole walk, not a pipeline per entry: see the EXEC BUDGET
+# note at the top of this file. Both numbers are reported, because a total that silently
+# dropped from 114 to 59 with no way to see the raw count is its own kind of dishonesty.
+read -r entries_total apps_total <<<"$(
+  python3 - "$USER" <<'PY' 2>/dev/null
+import os, shlex, shutil, sys, glob
+
+user = sys.argv[1]
+dirs = [f"/etc/profiles/per-user/{user}/share/applications",
+        "/run/current-system/sw/share/applications"]
+binpath = os.pathsep.join([f"/etc/profiles/per-user/{user}/bin",
+                           "/run/current-system/sw/bin"])
+
+def entry(path):
+    """Keys of the [Desktop Entry] group only. NoDisplay in an action group is not ours."""
+    keys, current = {}, None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("["):
+                current = line
+            elif current == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+                k, _, v = line.partition("=")
+                keys.setdefault(k.strip(), v.strip())
+    return keys
+
+def command(argv):
+    """The binary an Exec line runs: the first token that is not `env` or VAR=value."""
+    for tok in argv:
+        if tok != "env" and "=" not in tok.split("/")[0]:
+            return tok
+    return None
+
+def package(cmd):
+    """/nix/store/<hash>-<name>/bin/x -> <name>; the unit one my.apps declaration covers."""
+    if not cmd:
+        return None
+    target = cmd if cmd.startswith("/") else shutil.which(cmd, path=binpath)
+    if not target:
+        return None
+    real = os.path.realpath(target)
+    if not real.startswith("/nix/store/"):
+        return None
+    return real[len("/nix/store/"):].split("/")[0].split("-", 1)[-1]
+
+seen, apps, entries = set(), set(), 0
+for d in dirs:
+    for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+        base = os.path.basename(path)[: -len(".desktop")]
+        if base in seen:          # the user profile is read first and outranks the
+            continue              # system copy, exactly as XDG_DATA_DIRS ranks them
+        seen.add(base)
+        entries += 1
+        try:
+            keys = entry(path)
+        except OSError:
+            continue
+        if keys.get("NoDisplay", "").lower() == "true":
+            continue
+        if keys.get("Hidden", "").lower() == "true":
+            continue
+        line = keys.get("Exec", "")
+        if not line:
+            continue
+        try:
+            argv = shlex.split(line)
+        except ValueError:
+            argv = line.split()
+        cmd = command(argv)
+        pkg = package(cmd)
+        # focus-app is ours: `focus-app [--no-relaunch] <app-id> <the real command...>`.
+        # Unwrapped, or every app behind a focus keybind counts as one app named focus-app.
+        if pkg == "focus-app":
+            rest = argv[1:]
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+            cmd = command(rest[1:])          # past the app-id
+            pkg = package(cmd)
+        apps.add(pkg or base)
+
+print(entries, len(apps))
+PY
+)"
+if [ -z "${apps_total:-}" ]; then
+  entries_total=0
+  apps_total=0
+fi
 
 confined_json="$(jq -c '.confined // []' "$CONFIG" 2>/dev/null || echo '[]')"
 confined_n="$(jq -r 'length' <<<"$confined_json" 2>/dev/null || echo 0)"
@@ -126,6 +222,7 @@ report="$(jq -cn \
   --arg lsms "$lsms" \
   --argjson store_ro "$store_ro" \
   --argjson jewels "$jewels_json" \
+  --argjson entries_total "$entries_total" \
   --argjson apps_total "$apps_total" \
   --argjson confined_n "$confined_n" \
   --argjson confined "$confined_json" \
@@ -136,7 +233,7 @@ report="$(jq -cn \
      host: $host,
      kernel: {landlock_abi: $abi, ptrace_scope: $ptrace, lsms: $lsms, store_readonly: $store_ro},
      jewels: $jewels,
-     confinement: {applications: $apps_total, confined_count: $confined_n, confined: $confined, coverage_pct: $coverage},
+     confinement: {desktop_entries: $entries_total, applications: $apps_total, confined_count: $confined_n, confined: $confined, coverage_pct: $coverage},
      capture: {keyboard: $inputs, av: $capture}
    }')"
 
@@ -170,6 +267,7 @@ done < <(jq -r '.jewels[] | "\(.path)|\(.state)|\(.mode)"' <<<"$report")
 printf '\n'
 
 printf 'CONFINEMENT\n'
+printf '  %-24s %s\n' "desktop entries" "$(jq -r '.confinement.desktop_entries' <<<"$report")"
 printf '  %-24s %s\n' "launchable apps" "$(jq -r '.confinement.applications' <<<"$report")"
 printf '  %-24s %s\n' "confined" "$(jq -r '.confinement.confined_count' <<<"$report")"
 printf '  %-24s %s%%\n\n' "coverage" "$(jq -r '.confinement.coverage_pct' <<<"$report")"

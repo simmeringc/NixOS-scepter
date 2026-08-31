@@ -51,7 +51,8 @@
           pkgs.jq
           pkgs.findutils # find, for the single-pass /proc walks
           pkgs.util-linux # findmnt, for the store mount options
-          pkgs.python3 # the Landlock ABI probe: a syscall, with no file to read
+          pkgs.python3 # the Landlock ABI probe (a syscall, no file to read) and the
+          # desktop-entry walk, which is one process by budget
         ];
         text = builtins.readFile ./security-surface.sh;
       };
