@@ -167,6 +167,17 @@ debug {
 // Most apps look better letting the compositor draw borders instead of their own.
 prefer-no-csd
 
+// Where niri's OWN screenshot actions write. Caps+4 goes through
+// `niri msg action screenshot-window`, which always drops a copy here on top of the
+// clipboard hand-off it does for satty (desktop/niri/niri-screencapture.nix), so this
+// path has to agree with that module's shotDir or one capture lands in two places.
+// ~/inbox is where anything still needing sorting goes on this machine.
+//
+// The name is spelled out because niri's default is "Screenshot from %Y-%m-%d
+// %H-%M-%S.png" -- spaces and all -- which every shell path in ~/inbox would then have
+// to quote. Same shot-<stamp> form the capture scripts already use.
+screenshot-path "~/inbox/shot-%Y%m%d-%H%M%S.png"
+
 // The pointer niri itself draws. Both keys look redundant against niri's compiled-in
 // defaults ("default", 24) and neither is: niri reads THIS block and never XCURSOR_THEME
 // or XCURSOR_SIZE from its environment, and it overwrites both variables for everything it
@@ -487,7 +498,7 @@ binds {
     // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>; the capture
     // scripts live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
     // these clear of the plain Mod+1..9 lane binds. Editor captures save to
-    // ~/Pictures/Screenshots; recordings to ~/Videos.
+    // ~/inbox (see screenshot-path above); recordings to ~/Videos.
     // Ladder order: the two region shots lead (clipboard, then editor), OCR
     // beside them, then the whole targets to the editor (window, screen), 6 records.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }

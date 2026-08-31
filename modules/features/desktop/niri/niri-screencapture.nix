@@ -32,7 +32,7 @@
 #            clipboard. Re-listed as a script runtimeInput so each script is self-contained and
 #            does not depend on module load order.
 #
-# Saved screenshots land in ~/Pictures/Screenshots, recordings in ~/Videos.
+# Saved screenshots land in ~/inbox, recordings in ~/Videos.
 #
 # Gated on the niri desktop (inert under gnome/plasma, which have their own tooling); the osConfig
 # read uses an `or` default for the standalone Home Manager path, matching the
@@ -50,7 +50,14 @@
 
       # Save locations. The editor scripts mkdir these because neither grim nor satty creates
       # parents. Literal shell strings ($HOME expands at runtime), not Nix paths.
-      shotDir = "$HOME/Pictures/Screenshots";
+      #
+      # ~/inbox, not ~/Pictures/Screenshots: it is the one place on this machine for things
+      # that still need sorting, and it already collects browser downloads
+      # (browsers/brave.nix) and yt-dlp output (media/yt-dlp.nix). A shot is nearly always
+      # about to be pasted somewhere and then dropped, so it belongs with them rather than
+      # in a permanent library. Keep in step with `screenshot-path` in config.kdl, which is
+      # where Caps+4's compositor-side copy lands.
+      shotDir = "$HOME/inbox";
       recDir = "$HOME/Videos";
 
       # Caps+1: region -> clipboard, no editor. wl-copy needs an explicit image MIME type or it
