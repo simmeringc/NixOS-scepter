@@ -317,6 +317,17 @@
       # No fixed unit name: Electron re-activates a running instance, and a fixed name
       # would collide on the second launch. systemd names each run-uN.service; the
       # identifier is what makes them all one app in the log.
+      #
+      # UnsetEnvironment names the loader variables as well as DISPLAY, because there is
+      # exactly one environment channel into a box and all three arrive by it. A unit does
+      # NOT inherit the shell that ran systemd-run -- measured: LD_PRELOAD set in the
+      # calling shell arrives unset inside the unit -- it inherits the user manager's
+      # environment block, which is where DISPLAY=:0 comes from and which any process
+      # running as this user may write with `systemctl --user set-environment`. Left
+      # unstripped, one such write loads an attacker's shared object into every boxed app
+      # at launch, inside the box, holding that box's grants. Flatpak strips both names for
+      # the same reason. Verified: a probe var set in the manager block reaches a unit, and
+      # UnsetEnvironment removes it; the properties accumulate, so one name per line.
       journaledLauncher =
         name: wrapped:
         let
@@ -329,15 +340,37 @@
           # did not have, which is worse than no report. getExe resolves to the same
           # binary nixpak wrapped, by construction, so the two cannot drift apart.
           inner = lib.getExe wrapped;
+
+          # The mainProgram's own name gets a launcher too, whenever it differs from the
+          # attribute name. The desktop entry nixpak ships is upstream's, so its Exec is
+          # upstream's command -- `Exec=Discord`, resolved off PATH -- and the wrapped tree
+          # puts that exact name on PATH pointing STRAIGHT at the bwrap wrapper. Every
+          # desktop and keybind launch of Discord therefore went around this launcher: boxed,
+          # but with no unit, no `confined-discord` journal identity, and none of the
+          # UnsetEnvironment stripping above. The same divergence that once launched the app
+          # unboxed (getExe, below) and then resolved to the plain package (priority, below),
+          # now at the layer that actually starts it. Shadowing both names ends the class:
+          # whichever name anything invokes, it lands here.
+          mainProg = baseNameOf inner;
+
+          script = ''
+            exec ${pkgs.systemd}/bin/systemd-run \
+              --user --collect --same-dir \
+              --property=UnsetEnvironment=DISPLAY \
+              --property=UnsetEnvironment=LD_PRELOAD \
+              --property=UnsetEnvironment=LD_AUDIT \
+              --property=SyslogIdentifier=confined-${name} \
+              --property=Description="Confined ${name}" \
+              -- ${inner} "$@"
+          '';
         in
-        pkgs.writeShellScriptBin name ''
-          exec ${pkgs.systemd}/bin/systemd-run \
-            --user --collect --same-dir \
-            --property=UnsetEnvironment=DISPLAY \
-            --property=SyslogIdentifier=confined-${name} \
-            --property=Description="Confined ${name}" \
-            -- ${inner} "$@"
-        '';
+        pkgs.symlinkJoin {
+          name = "journaled-${name}";
+          paths = [
+            (pkgs.writeShellScriptBin name script)
+          ]
+          ++ lib.optional (mainProg != name) (pkgs.writeShellScriptBin mainProg script);
+        };
 
       # The wrapped app, with its binary shadowed by the journaled launcher. hiPrio so
       # the launcher wins over the package's own entry of the same name, while the
