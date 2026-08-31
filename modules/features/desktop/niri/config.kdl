@@ -377,6 +377,20 @@ binds {
     // this key would answer "go to Fastmail" with another Fastmail every press.
     Mod+Alt+Shift+M repeat=false hotkey-overlay-title="Open Fastmail" { spawn "focus-app" "--no-relaunch" "brave-app.fastmail.com__-Default" "brave" "--app=https://app.fastmail.com" "--class=fastmail"; }
 
+    // Photos (services/immich.nix): a Brave --app window onto the local Immich server, matched
+    // the same way as Fastmail above. The app-id is derived from the URL and the profile, so it
+    // is the same string StartupWMClass carries in immich.nix -- keep the two in step.
+    //
+    // THE PORT IS ABSENT from that string, because Chromium builds it from the host alone. So
+    // `brave-localhost__-Default` matches any localhost --app window, and Immich is merely the
+    // only one today; a second would need its own browser profile to stay distinguishable.
+    //
+    // --no-relaunch for the same reason as Fastmail, not TradingView: Chromium answers a repeat
+    // launch with a second window rather than raising the one already open, so without the flag
+    // this key would answer "go to Photos" with another Immich every press. No --class either,
+    // unlike Fastmail: nothing matches these windows by WM_CLASS and the desktop entry sets none.
+    Mod+Shift+I repeat=false hotkey-overlay-title="Open Photos (Immich)" { spawn "focus-app" "--no-relaunch" "brave-localhost__-Default" "brave" "--app=http://localhost:2283"; }
+
     // Charts (trading/tradingview.nix), through focus-app for the same reason as Thunderbird
     // above: the app takes an Electron single-instance lock (requestSingleInstanceLock in its
     // app.asar), so a second launch starts no process, it hands the argv to the running one,
