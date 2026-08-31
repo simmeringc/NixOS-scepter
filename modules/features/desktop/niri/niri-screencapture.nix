@@ -32,7 +32,7 @@
 #            clipboard. Re-listed as a script runtimeInput so each script is self-contained and
 #            does not depend on module load order.
 #
-# Saved screenshots land in ~/inbox, recordings in ~/Videos.
+# Saved screenshots and recordings both land in ~/inbox, kooha's included.
 #
 # Gated on the niri desktop (inert under gnome/plasma, which have their own tooling); the osConfig
 # read uses an `or` default for the standalone Home Manager path, matching the
@@ -40,6 +40,7 @@
 {
   flake.modules.homeManager.niri =
     {
+      config,
       osConfig,
       lib,
       pkgs,
@@ -48,17 +49,48 @@
     let
       onNiri = (osConfig.my.desktop.environment or "gnome") == "niri";
 
-      # Save locations. The editor scripts mkdir these because neither grim nor satty creates
-      # parents. Literal shell strings ($HOME expands at runtime), not Nix paths.
+      # Save location, one for every capture this module makes. The scripts mkdir it because
+      # neither grim, satty, nor gpu-screen-recorder creates parents. A literal shell string
+      # ($HOME expands at runtime), not a Nix path.
       #
-      # ~/inbox, not ~/Pictures/Screenshots: it is the one place on this machine for things
-      # that still need sorting, and it already collects browser downloads
-      # (browsers/brave.nix) and yt-dlp output (media/yt-dlp.nix). A shot is nearly always
-      # about to be pasted somewhere and then dropped, so it belongs with them rather than
-      # in a permanent library. Keep in step with `screenshot-path` in config.kdl, which is
-      # where Caps+4's compositor-side copy lands.
+      # ~/inbox, not ~/Pictures/Screenshots and ~/Videos: it is the one place on this machine
+      # for things that still need sorting, and it already collects browser downloads
+      # (browsers/brave.nix) and yt-dlp output (media/yt-dlp.nix). A capture is nearly always
+      # about to be pasted or uploaded somewhere and then dropped, so it belongs with them
+      # rather than in a permanent library; the few worth keeping get moved out by hand.
+      #
+      # Keep in step with two things outside this file: `screenshot-path` in config.kdl, where
+      # Caps+4's compositor-side copy lands, and kooha's saving-location below.
+      #
+      # Two bindings for one path, kept separate because shots and recordings are the kind of
+      # thing that gets split again later; the shot- and rec- filename prefixes are what tell
+      # them apart while they share a directory.
       shotDir = "$HOME/inbox";
-      recDir = "$HOME/Videos";
+      recDir = "$HOME/inbox";
+
+      # The same directory for kooha, which has no shell string to expand: gsettings wants an
+      # absolute path, taken from Home Manager rather than spelled out so it does not carry a
+      # username.
+      #
+      # saving-location is a GVariant BYTESTRING (gsettings type `ay`, how glib types a
+      # filename), and Home Manager's gvariant helpers stop at mkString. A bare Nix string
+      # would be written as type `s`, which is neither a build error nor a visible one:
+      # GSettings refuses the mismatched type on read and falls back to the default, so kooha
+      # would keep saving to ~/Videos with nothing saying why. So the path is spelled out as
+      # the array of bytes the type actually is.
+      #
+      # THE TRAILING 0 IS THE WHOLE THING. A bytestring is nul-terminated; glib's
+      # g_variant_get_bytestring hands back an empty string for an array that does not end in
+      # one, which is the same silent fallback by another route.
+      #
+      # Verify after a switch with `dconf read /io/github/seadve/Kooha/saving-location`: it
+      # prints `b'/home/simmeringc/inbox'` when the value is a well-formed bytestring, and a
+      # bare `[byte ...]` list when the terminator is missing.
+      koohaDir = "${config.home.homeDirectory}/inbox";
+      koohaSavingLocation = lib.hm.gvariant.mkArray lib.hm.gvariant.type.uchar (
+        map (c: lib.hm.gvariant.mkUchar (lib.strings.charToInt c)) (lib.stringToCharacters koohaDir)
+        ++ [ (lib.hm.gvariant.mkUchar 0) ]
+      );
 
       # Caps+1: region -> clipboard, no editor. wl-copy needs an explicit image MIME type or it
       # would offer grim's PNG bytes as text and paste targets would not treat it as an image. A
@@ -323,6 +355,13 @@
           pkgs.gpu-screen-recorder
           pkgs.kooha # simple one-click GUI recorder (no keybind; launch from Mod+Space)
         ];
+
+        # kooha is the one capture tool here with its own settings store, so pointing it at
+        # ~/inbox is a dconf write rather than a string in a script. Declared, and therefore
+        # REASSERTED AT EVERY ACTIVATION: picking another folder in kooha's own save dialog
+        # holds until the next rebuild and then reverts. Same trade-off weather/mousam.nix
+        # takes, and the reason is the same -- the value belongs to this file.
+        dconf.settings."io/github/seadve/Kooha".saving-location = koohaSavingLocation;
       };
     };
 }

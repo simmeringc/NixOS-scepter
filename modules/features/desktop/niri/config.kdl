@@ -497,8 +497,8 @@ binds {
     // CleanShot-X-style capture on the Caps/Hyper key 1-6. Caps = Ctrl+Alt+Shift+Super
     // (input/caps-hyper.nix), so these are Mod+Ctrl+Alt+Shift+<key>; the capture
     // scripts live in desktop/niri/niri-screencapture.nix. The extra modifiers keep
-    // these clear of the plain Mod+1..9 lane binds. Editor captures save to
-    // ~/inbox (see screenshot-path above); recordings to ~/Videos.
+    // these clear of the plain Mod+1..9 lane binds. Editor captures and recordings
+    // both save to ~/inbox (see screenshot-path above).
     // Ladder order: the two region shots lead (clipboard, then editor), OCR
     // beside them, then the whole targets to the editor (window, screen), 6 records.
     Mod+Ctrl+Alt+Shift+1 hotkey-overlay-title="Screenshot: region to clipboard [Hyper+1]" { spawn "shot-region-copy"; }
