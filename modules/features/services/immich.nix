@@ -10,8 +10,13 @@
 # interface, see network/tailscale.nix), and this machine uses http://localhost:2283.
 # Flip openFirewall below only if plain-LAN devices ever need direct access.
 #
+# The services start at boot (WantedBy=multi-user.target), not at login, so the library is
+# up before anyone logs in and the phone can back up to a machine sitting at the greeter.
+# The launcher entry at the bottom of this file is only a window onto that.
+#
 # First-run steps after the rebuild:
-#   1. Open http://localhost:2283 and create the admin account.
+#   1. Launch "Immich" from the app menu (or open http://localhost:2283) and create the
+#      admin account.
 #   2. Install the Immich app on the phone, point it at http://<tailscale-name>:2283,
 #      log in, and select the albums to back up.
 {
@@ -71,6 +76,68 @@
           # which is fine for a personal library: indexing is a one-time cost per
           # photo. CUDA offload to the GPU is a possible follow-up if imports feel
           # slow (swap in the CUDA variant of immich-machine-learning).
+        };
+      };
+    };
+
+  # Launcher entry: the web UI as a Brave app window, no tabs and no address bar, sitting
+  # in the menu next to real applications. Same mechanism as comms/fastmail.nix.
+  #
+  # A browser window rather than a native client because there is no native client: nixpkgs
+  # carries the server, immich-go, and the kiosk/frame projects, and nothing else. Upstream
+  # ships a phone app and a web app, so the web app IS the desktop app.
+  #
+  # Gated on the service AND the graphical role. The service gate needs `or false` because
+  # the standalone Home Manager entrypoint (hosts/home.nix) injects a stub osConfig holding
+  # only my.roles, and a bare attribute path would throw there. Resolving to false is also
+  # the right answer: a machine without the server has nothing on localhost:2283.
+  flake.modules.homeManager.immich =
+    {
+      osConfig,
+      lib,
+      pkgs,
+      ...
+    }:
+    {
+      config = lib.mkIf (osConfig.my.roles.graphical && (osConfig.my.services.immich.enable or false)) {
+        xdg.desktopEntries.immich = {
+          name = "Immich";
+          comment = "Self-hosted photo library";
+          # localhost, not the tailscale name: this machine reaches its own server directly,
+          # so the entry keeps working with the tailnet down. The phone is the side that
+          # needs Tailscale.
+          exec = "brave --app=http://localhost:2283";
+
+          # The real logo, lifted from the server package's web assets because no installed
+          # icon theme ships an Immich icon (fastmail.nix settles for a generic mail glyph
+          # for the same reason; here the asset exists, so use it). favicon.png is a
+          # full-bleed 512px PNG. Do NOT switch to the manifest-icon-* files beside it:
+          # those are maskable, so they carry safe-zone padding and render visibly inset.
+          #
+          # This reaches into the package's build output. If an Immich release moves the
+          # path the rebuild fails loudly, which is the tolerable failure: a wrong path is
+          # a local one-line fix, unlike the vendor-CDN rot that ruled out an Electron
+          # client in fastmail.nix.
+          icon = "${pkgs.immich}/lib/node_modules/immich/build/www/favicon.png";
+
+          categories = [
+            "Graphics"
+            "Photography"
+          ];
+
+          # Ties the window back to this entry, so the bar shows this icon and name instead
+          # of treating it as an unrecognised Brave window.
+          #
+          # MEASURED on the live window (2026-08-31), not derived: Chromium names an --app
+          # window's Wayland app_id <browser>-<host>_<path>-<profile>, with '/' becoming
+          # '_'. The --class flag does NOT set this on Wayland, whatever it looks like it
+          # should do; see the longer account in fastmail.nix.
+          #
+          # THE PORT IS NOT IN THE STRING (Chromium takes the host alone), so this matches
+          # any `brave --app=http://localhost:<anything>` window. Immich is the only such
+          # entry today. A second one would collide here and need a separate browser
+          # profile to stay distinguishable.
+          settings.StartupWMClass = "brave-localhost__-Default";
         };
       };
     };
