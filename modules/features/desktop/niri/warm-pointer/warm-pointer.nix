@@ -189,6 +189,15 @@
       cfg = osConfig.my.desktop.niri.warmPointer or { };
       warm = cfg.enable or false;
 
+      # True only where a NixOS layer actually declares this feature, which is what makes the
+      # assertions below meaningful. The standalone entrypoint (hosts/home.nix) injects a stub
+      # osConfig holding only my.roles, so `warm` falls to its default there while config.kdl
+      # still names the warm theme -- a disagreement that is an artefact of the stub rather
+      # than anything to fix, and it aborted the whole standalone evaluation. On the host the
+      # option is always declared, so the assertions keep their entire job: catching
+      # warmPointer.enable = false left beside a config.kdl that still says "Adwaita-Warm".
+      systemDeclares = (osConfig.my.desktop.niri or { }) ? warmPointer;
+
       themeName = "Adwaita-Warm";
       pointerTheme = if warm then themeName else "Adwaita";
       pointerSize = cfg.size or 20;
@@ -244,7 +253,7 @@
           x11.enable = true;
         };
 
-        assertions = [
+        assertions = lib.optionals systemDeclares [
           {
             assertion = niriDeclares ''xcursor-theme "${pointerTheme}"'';
             message = ''

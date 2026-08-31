@@ -114,7 +114,14 @@
   flake.modules.homeManager.web-configurators =
     { osConfig, lib, ... }:
     let
-      cfg = osConfig.my.input.webConfigurators;
+      # `or { }` because the standalone Home Manager entrypoint (hosts/home.nix) injects a
+      # stub osConfig carrying only my.roles, so a bare attribute path throws there and takes
+      # the whole `home-manager switch --flake ~/nixos#simmeringc` evaluation down with it --
+      # the mkIf condition below forces this value unconditionally, so laziness does not save
+      # it. Empty is also the right answer standalone: a machine with no NixOS layer declares
+      # no configurators, and the condition then gates every entry off. Same defensive read as
+      # network/sunshine.nix and services/immich.nix.
+      cfg = osConfig.my.input.webConfigurators or { };
     in
     {
       config = lib.mkIf (osConfig.my.roles.graphical && cfg != { }) {
