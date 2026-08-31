@@ -232,3 +232,22 @@ of the host that writes it — nothing here defends against a root attacker rewr
 and its backup together, and no tamper-evidence was added, on the reasoning that a hash
 manifest the same root can rewrite is theater. The window this buys is long, not infinite:
 it answers "what ran, and when", never "what was in that file".
+
+## 2026-08-30 addendum: the live window becomes headroom
+
+The "7 days live" number above is superseded. With the archive proven (every completed
+day landing on the vault and readable through `security-manager logs`), the SSD window
+stopped being retention and became slack over the one thing only it holds: today, until
+the 03:01 run. `laurel.generations` went 112 -> 56 (~28 GB -> ~14 GB) and the 85
+rotations whose days were already archived were deleted, returning ~20 GB. 28 was tried
+first the same day and raised, because a quiet today fits in 7 GB but a
+process-spawning storm or a night with the vault absent does not, and the window must
+cover both at once. The sizing rule the option carries is unchanged — measure, never
+feel — and the TMOG lesson stands with one word moved: the recorder whose window has to
+outlast noticing a problem is now the vault's, not the SSD's.
+
+The occasion is worth its line: the consolidated System Settings window resurrected a
+long-broken security surface whose events collector grepped every LAUREL rotation per
+poll, 27 GB at a time on an 8-second cadence. The collector now caches needles from
+immutable rotations and greps only the live file (~0.1s steady); the poll moved to 45s.
+The recorder's own volume was the first casualty of the recorder's own reader.

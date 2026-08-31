@@ -47,19 +47,22 @@
         };
         laurel.generations = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 28;
+          default = 56;
           description = ''
-            Rotated LAUREL generations to keep on the SSD. 28 x 256 MB = ~7 GB, roughly
-            the last day or two live at the measured rate.
+            Rotated LAUREL generations to keep on the SSD. 56 x 256 MB = ~14 GB, roughly
+            the last three days live at the resting rate.
 
             The live window is a GREP CONVENIENCE, not the retention: log-archive.nix
             compresses every completed day to the vault nightly (verified landing at
             /mnt/hdd-1/nixos/logs, readable with `security-manager logs`), so shrinking
-            this loses nothing that has survived a night. It must stay comfortably above
-            one day of rotations (~16 at the measured rate) or the not-yet-archived tail
-            of today could age out before the 03:01 run picks it up. The previous 112
-            (~28 GB, ~7 days live) predates the archive being verified; once it was, the
-            live week bought little over the compressed one and the space was asked back.
+            this loses nothing that has survived a night. What the window MUST cover is
+            the unarchived tail: today until the 03:01 run, times the slack for the two
+            ways that goes wrong at once - a process-spawning storm multiplying the rate,
+            and the vault (LUKS, noauto) being absent so a night's archive cannot land.
+            56 rides out either for days; 28 (~7 GB) was tried first and covered only a
+            quiet today. The previous 112 (~28 GB, ~7 days live) predates the archive
+            being verified; once it was, the live week bought little over the compressed
+            one and the space was asked back.
 
             Size this by MEASUREMENT, not by feel. The window is not a duration, it is a
             process budget: execve dominates the stream, so it collapses the moment

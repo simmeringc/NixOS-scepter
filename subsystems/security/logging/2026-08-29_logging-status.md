@@ -32,10 +32,12 @@ once, in whichever recorder holds the better version.
 
 ## Where each stream lives, and how long it survives
 
-- **Live window (SSD).** journald under its own cap; LAUREL at `/var/log/laurel/`, 256 MB
-  per file, rotating; both network streams at `/var/log/network/` (0750, root-only: they
-  carry every address this machine talks to), same rotation shape on purpose so the
-  archiver treats all of them uniformly.
+- **Live window (SSD).** journald under its own cap (~4 GB); LAUREL at
+  `/var/log/laurel/`, 256 MB per file, 56 generations (~14 GB, about three days at the
+  resting rate — sized as headroom over the unarchived tail of today, not as retention;
+  the reasoning lives on the option in `auditd.nix`); both network streams at
+  `/var/log/network/` (0750, root-only: they carry every address this machine talks
+  to), same rotation shape on purpose so the archiver treats all of them uniformly.
 - **Archive (vault, then B2).** `log-archive` compresses each *completed* day of all four
   streams to one file per day on the vault, where the append-only hdd1 restic job carries
   it off-machine. That is what turns a days-long window into a decades-long one.
@@ -208,3 +210,16 @@ attributed host and box, archiving nightly). What remains:
   its proxy's onward connection). The sampler stayed but slowed 2s -> 60s once measurement
   showed it cost 16x the probe's CPU for a narrower job; it is now the backstop for
   connections that predate a restart. Five streams.
+- **2026-08-30** — The LAUREL live window became headroom instead of retention:
+  generations 112 -> 56 (~28 GB -> ~14 GB), safe because the vault archive was verified
+  landing and readable (`security-manager logs`), so everything through yesterday exists
+  compressed regardless of the SSD window. The 85 rotations already covered by archived
+  days were deleted, reclaiming ~20 GB; 28 was tried first and raised to 56 the same day
+  for storm-and-vault-outage slack over the unarchived tail of today. Occasion: the
+  Security section of the new System Settings window had been grepping every rotation
+  (27 GB) per collect on an 8s poll — fixed by caching needles from immutable rotations
+  and grepping only the live file (~0.1s), with audit moved to the 45s refresh. The
+  execve re-measure the retention plan demands came back 107k/hour against the 51k
+  baseline, attributable to three interactive agent sessions plus the diagnostics
+  themselves; resting rate stands. Config went live the way this directory's plan says
+  it must: `pkill -x laurel` after the switch, never a rebuild alone.
