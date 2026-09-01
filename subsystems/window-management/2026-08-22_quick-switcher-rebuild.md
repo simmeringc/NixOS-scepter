@@ -706,3 +706,70 @@ None of these is shipped. They are ranked by what would bite first.
    and it needs machine-speed input to provoke. An attempt to fix it by carrying the
    destination through the switch queue fixed chained jumps and broke single ones into a
    double switch; that attempt was reverted and is not in the history.
+
+## Revision 9: the MRU shows more than two windows, and the scope stops sticking (2026-09-01)
+
+Reported symptom: a window (Obsidian) was "not in Mod+Tab", suspected to be fallout from
+moving a workspace between displays. It was neither the move nor the plugin. Two separate
+defaults were hiding windows, and both are one line of config each.
+
+### The strip is a single row, and most of it is off-screen
+
+`src/ui/mru.rs` lays every thumbnail out in ONE horizontal row and scrolls that row to the
+selection (`compute_view_pos`, centred only when the whole strip fits). Card size is
+therefore the entire question of how many windows the chord shows. With the stock
+`previews` defaults (`max-height 480`, `max-scale 0.5`) on DP-3:
+
+```
+working width (2560 logical - 2 x 192px strut - gaps): 2144 px
+strip width for the 19 windows open at the time:       7100 px
+                                                       ~6 of 19 visible
+```
+
+The widest single card was Obsidian's own, at 853px - 40% of the working width for one
+window. Anything more than a few steps back in recency is off the sides, which reads as
+absent rather than distant, because nothing on screen says the row continues.
+
+Now `previews { max-height 280; max-scale 0.35 }`, about 9 of 19. **Both dials are
+needed**: `max-height` only binds the wide windows, while a 372px terminal is already
+under it and is capped by `max-scale` instead. Lowering height alone stops helping around
+9 cards. `PREVIEW_MIN_SIZE` (16px) is not configurable.
+
+### Scope was sticky, and is now pinned per bind
+
+The scope row is not just a runtime toggle: `MruAdvance` resolves it as
+`scope.unwrap_or(window_mru_ui.scope())`, and the closed UI answers `scope()` with
+`previous_scope`, written on every close. One press of `W` or `O` therefore keeps
+filtering every later `Mod+Tab`, across the whole session, with no on-screen trace of why
+windows on other workspaces stopped appearing.
+
+`next-window` / `previous-window` take a `scope` property (`MruAction::NextWindow(Option
+<MruScope>, MruFilter)`), so `{ next-window scope="all"; }` re-pins All on every open
+while leaving S / A / W / O working while the switcher is up. `keybinds-below-niri.kdl`
+said the choice sticks; it no longer does, and that line changed with this one.
+
+### What was ruled out on the way
+
+- **Bind collisions.** niri's `recent-windows` defaults also claim `Alt+Tab`,
+  `Alt+Shift+Tab`, `Alt+grave`, `Mod+grave` and their Shift variants, and declaring a
+  `binds` block only removes the keys it redeclares. Harmless: `make_binds_iter` chains
+  `general_binds` first and comments that general binds take precedence, and `binds{}`
+  claims all six anyway (the four Grave chords for dictation and same-app cycling).
+- **`block-out-from`.** No rule matches `md.Obsidian`, so previews are not being blanked.
+- **The fullscreen seal.** Not applied at the time.
+- **Never-focused windows sort last.** `timestamp` is `Option<Duration>` and `None` orders
+  after every `Some` under `t2.cmp(t1)`, and it is only ever set on focus. A window placed
+  in the background (scaffold restore, the wslayout placement verbs, all of which
+  deliberately do not steal focus) has no timestamp and pins to the far end of the strip.
+  Not proven to be this report's cause and not fixed here, but it compounds the geometry
+  above exactly. This is open item 2 of Revision 8's list seen from the other side.
+
+### Verified
+
+- `niri validate` clean on the edited `config.kdl`, including `scope="all"` on both binds.
+- `cheatsheet-parse.py` output byte-identical before and after on `config.kdl` (126 binds,
+  8 sections, no phantom section from the new comments) and clean on
+  `keybinds-below-niri.kdl` (37 binds, 5 sections).
+- **Not live.** `config.kdl` deploys as a store symlink, so this needs a rebuild before
+  niri hot-reloads it. Hands-on pass pending: confirm the cards got smaller and that
+  `Mod+Tab` opens on All after `O` was pressed in a previous switcher session.

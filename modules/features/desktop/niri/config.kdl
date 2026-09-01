@@ -248,8 +248,8 @@ hotkey-overlay {
 // Declaring `binds` here REPLACES this node's defaults rather than adding to them,
 // which is exactly how the chord gets moved - but it also means these two lines are
 // now the whole set, so a new one has to be written here to exist. `recent-windows
-// { off; }` turns the switcher off entirely; `previews` and `highlight` are its other
-// children. The titles are what niri's own hotkey overlay shows; the Noctalia
+// { off; }` turns the switcher off entirely; `highlight` is the one child left
+// undeclared below. The titles are what niri's own hotkey overlay shows; the Noctalia
 // cheatsheet cannot see this node at all (it parses binds{} blocks), so these two
 // chords are also written into keybinds-below-niri.kdl.
 recent-windows {
@@ -271,6 +271,25 @@ recent-windows {
     // shell is a restart-on-failure systemd unit and the whole desktop already depends
     // on it, so that is not a new single point of failure.
     focus-command "noctalia-shell" "ipc" "call" "plugin:sc-niri-desktops" "focusWindow"
+
+    // PREVIEW SIZE IS HOW MANY WINDOWS THE CHORD SHOWS. The switcher lays every window
+    // out in one horizontal row and scrolls that row to the selection, so card size
+    // decides how much of the list is on screen and how much is off the sides. At the
+    // stock max-height 480 / max-scale 0.5 a 2528px-wide window renders an 853px card,
+    // and 19 windows make a 7100px strip against 2144px of working width on DP-3 (2560
+    // logical, minus niri's 192px struts): about 6 of 19 visible, the rest off-screen.
+    // Anything more than a few steps back in recency then reads as missing from Mod+Tab
+    // rather than merely distant, which is what sent a window-is-gone bug hunt into the
+    // scope row on 2026-09-01.
+    //
+    // Both dials are needed. max-height only binds the WIDE windows; a 372px terminal is
+    // already under it and takes max-scale instead. 280/0.35 puts about 9 of 19 on
+    // screen. Cards stop shrinking at 16px, which niri hardcodes.
+    previews {
+        max-height 280
+        max-scale 0.35
+    }
+
     binds {
         // #"Focus & Move"
         // A section header, and it earns its keep: the cheatsheet parser opens a binds
@@ -279,8 +298,14 @@ recent-windows {
         // switcher rather than in whatever bucket an uncategorised bind lands in.
         // What the sheet still cannot see is the scope row (S / A / W / O), which is
         // not a bind at all; that lives in keybinds-below-niri.kdl.
-        Mod+Tab hotkey-overlay-title="Recent Windows (niri): most recently used" { next-window; }
-        Mod+Shift+Tab hotkey-overlay-title="Recent Windows (niri): backwards" { previous-window; }
+        // The scope=all pin. Without it the switcher opens on whatever scope it was left
+        // in, and that choice outlives the switcher and the session - niri keeps it as
+        // previous_scope and reads it back on every open - so one stray W or O silently
+        // hides every window on another workspace, or another display, from then on,
+        // with nothing on screen saying why. Pinned, each open starts at All; the scope
+        // row still narrows the list while the switcher is up, it just stops persisting.
+        Mod+Tab hotkey-overlay-title="Recent Windows (niri): most recently used" { next-window scope="all"; }
+        Mod+Shift+Tab hotkey-overlay-title="Recent Windows (niri): backwards" { previous-window scope="all"; }
     }
 }
 
