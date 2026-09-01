@@ -313,6 +313,12 @@ Singleton {
   }
 
   function verb(args, label, doneMsg) {
+    verbCmd(["wslayout"].concat(args), label, doneMsg);
+  }
+
+  // The same ok/busy/refused machinery on an arbitrary command, for the one verb
+  // that goes to the plugin directly instead of through wslayout.
+  function verbCmd(cmd, label, doneMsg) {
     if (busy)
       return;
     busy = true;
@@ -320,7 +326,7 @@ Singleton {
     lastError = "";
     verbLabel = label;
     verbDoneMsg = doneMsg || (label + " done");
-    verbQueue = ["wslayout"].concat(args);
+    verbQueue = cmd;
     verbTriesLeft = 2;
     verbProc.command = verbQueue;
     verbProc.running = true;
@@ -334,6 +340,14 @@ Singleton {
     if (setKey !== undefined && setKey !== null && String(setKey) !== "")
       a = a.concat(["--display", String(setKey)]);
     verb(a, "reorder workspaces", "Workspaces reordered — position " + from + " is now position " + to);
+  }
+
+  // The cross-display move: the workspace lands at the END of the target display's
+  // strip (the plugin's moveDesktopTo explains why). Straight to the plugin — it
+  // answers the same ok/busy/refused contract the wslayout verbs speak. "primary"
+  // because the IPC transport cannot carry an empty argument.
+  function moveDesktopTo(position, setKey, display, doneMsg) {
+    verbCmd(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "moveDesktopTo", qualPos(position, setKey), String(display) === "" ? "primary" : String(display)], "move workspace", doneMsg || "Workspace moved — it landed at the end of its new display's list");
   }
 
   function reorderLanes(desktop, names, setKey) {

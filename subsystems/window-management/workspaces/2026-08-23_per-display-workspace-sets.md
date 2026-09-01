@@ -102,8 +102,19 @@ or monitor binds, and every chord then acts there.
   (recoverGroupToNew has no display argument); another row's + explains and
   refuses. Shelf drops on any row's PILLS work across sets.
 - Cross-display workspace MOVES (a whole workspace to another display outside
-  recovery) are deliberately not a strip gesture; lane moves and the recovery
-  verbs cover the intent.
+  recovery) were deliberately not a gesture anywhere; lane moves and the recovery
+  verbs covered the intent. Amended 2026-09-01: `moveDesktopTo` (plugin verb, IPC
+  only — wslayout carries no wrapper) is `recoverWorkspace`'s live-to-live twin
+  plus `removeDesktop`'s source renumber, in one batch: member lanes rename into
+  the target namespace where they sit (a hidden workspace's parked lanes never
+  move), the anchor unsets, the target's anchor is the reconciler's to mint, and
+  the source strip renumbers to 1..N. It lands at the END of the target strip for
+  recoverWorkspace's stated reason. Gestures: the overview strip's pill drag now
+  crosses rows (the foreign row's + pill is the drop), the manager takes a
+  workspace grip on another section's gaps and its + New workspace row, and the
+  workspace page carries the drag's menu twin ("Move to display"). The ACTIVE
+  workspace refuses — switch away first: taking the on-screen workspace is a
+  switch composed with a move, and parking order belongs to the switch machinery.
 - Dropping a recovery entry on a row's PILL used to merge its lanes into that
   workspace (`recoverLanes`), which threw away the entry's name, index and shape
   and left the record untrimmed. Amended 2026-08-23 evening: every drop on a row
@@ -167,3 +178,12 @@ Per house rule, passive checks by the agent, hands-on by the user.
   commands (`niri msg output DP-2 position set 20000 22000` / `-- -1728 161`),
   only between Moonlight sessions → rebuild for the CLI → `wslayout gui` browse.
   The fresh-session multi-set restore rides the next deliberate niri restart.
+- `moveDesktopTo` verified by readback with scratch workspaces, both directions
+  of complexity: an empty top-label move (anchor unset alone, target anchor
+  minted by the reconciler as `desk:4@DP-2`) and a mid-strip move that renumbered
+  the source in the same batch (`unset desk:4 | set desk:4 --workspace desk:5`,
+  journal clean of rejects). Refusals answered as written for same-display and
+  on-screen sources; `settings.json` matched the live rows after cleanup. Not
+  exercised live: a move carrying occupied lanes — that loop is
+  `recoverWorkspace`'s member walk verbatim; the pointer gestures are the user's
+  hands-on.

@@ -1033,7 +1033,9 @@ wslayout show             # the live layout as a tree (--json for the model both
 wslayout capture <name>   # save the active workspace's arrangement (--all for every workspace)
 wslayout restore <name>   # put it back (--plan previews as JSON; --dry-run prints actions)
 wslayout desktop move 3 1 # reorder workspaces; labels renumber (also: lane move/order,
-                          # window send/newlane — the niri-desktops plugin owns the bookkeeping)
+                          # window send/newlane — the niri-desktops plugin owns the bookkeeping;
+                          # a workspace moves DISPLAYS by drag or menu, or the plugin's
+                          # moveDesktopTo over IPC — no wslayout wrapper)
 wslayout gui              # System Settings at the Workspaces section (also: system-settings gui)
 
 # Session across a reboot (subsystems/recovery/). A timer snapshots and a login service

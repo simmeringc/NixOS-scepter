@@ -55,7 +55,10 @@ Rectangle {
       payload: ({
                   "position": root.position,
                   "label": root.label,
-                  "set": root.setKey
+                  "set": root.setKey,
+                  // For the cross-display drop's success sentence; the verbs
+                  // address by position + set, never by this.
+                  "display": root.desk ? String(root.desk.display || root.label) : root.label
                 })
       dragLabel: root.desk ? String(root.desk.display || "") : ""
       anchors.verticalCenter: parent.verticalCenter

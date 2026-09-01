@@ -9,9 +9,9 @@ import qs.workspaces
 Item {
   id: root
   property int gapIndex: 1
-  // Which display's strip this gap reorders ("" = primary); a grip carried from
-  // another set's section is refused — cross-display workspace moves are the
-  // recovery/merge verbs' business, not a sidebar reorder.
+  // Which display's strip this gap belongs to ("" = primary). A grip carried from
+  // another set's section is a move to THIS display — it lands at the end of this
+  // strip whatever gap catches it (moveDesktopTo is end-landing; reorder after).
   property string setKey: ""
   height: 8
 
@@ -35,7 +35,7 @@ Item {
       if (!p || p.position === undefined || p.position < 1)
         return;
       if (String(p.set || "") !== root.setKey) {
-        WorkspaceStore.lastError = "reorder workspaces — a workspace stays on its own display; use the recovery area or lane moves to cross displays";
+        WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), root.setKey, "Moved " + (p.display || ("workspace " + p.label)) + " here — it landed at the end of this display's list");
         return;
       }
       const from = p.position;

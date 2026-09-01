@@ -138,6 +138,40 @@ Item {
           }
 
           AButton {
+            id: moveDisplayBtn
+            // The cross-display drop's menu twin (the style guide's rule: where a
+            // menu duplicates a drag, that is the point). Hidden on the on-screen
+            // workspace — the move refuses it, switch away first — and with a
+            // single display there is nowhere to move to.
+            visible: !root.isActive && WorkspaceStore.sets.length > 1
+            label: "Move to display ▾"
+            enabled_: !WorkspaceStore.busy && root.position > 0
+            onClicked: {
+              var items = [];
+              const disp = root.desk ? String(root.desk.display || "") : "";
+              const sets = WorkspaceStore.sets;
+              for (var s = 0; s < sets.length; s++) {
+                const sk = String(sets[s].key || "");
+                if (sk === root.setKey)
+                  continue;
+                (function (ddKey, ddDev, ddCount) {
+                  const full = ddCount >= 10;
+                  items.push({
+                               "label": ddDev,
+                               "hint": full ? "full" : "",
+                               "enabled": !full,
+                               "run": function () {
+                                 WorkspaceStore.moveDesktopTo(root.position, root.setKey, ddKey, "Moved " + disp + " to " + ddDev + " — it is the last entry in its section");
+                               }
+                             });
+                })(sk, String(sets[s].device || sets[s].output || "the primary display"), (sets[s].desktops || []).length);
+              }
+              const p = moveDisplayBtn.mapToItem(null, 0, moveDisplayBtn.height + 4);
+              Menus.openAt("Move " + disp + " to", items, p.x, p.y);
+            }
+          }
+
+          AButton {
             // Layout capture is primary-set scoped for now; a secondary set's
             // shape is recoverable through the recovery area instead.
             visible: root.setKey === ""

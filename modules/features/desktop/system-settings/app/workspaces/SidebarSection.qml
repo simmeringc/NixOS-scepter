@@ -197,7 +197,7 @@ Column {
       anchors.right: parent.right
       anchors.rightMargin: 8
       anchors.verticalCenter: parent.verticalCenter
-      text: newRow.atCap ? "+ New workspace — ten is the ceiling" : (newDrop.containsDrag ? (DragController.kind === "window" ? "+ new workspace for this window" : "+ new workspace from this lane") : "+ New workspace")
+      text: newRow.atCap ? "+ New workspace — ten is the ceiling" : (newDrop.containsDrag ? (DragController.kind === "window" ? "+ new workspace for this window" : (DragController.kind === "desktop" ? "move the workspace to this display" : "+ new workspace from this lane")) : "+ New workspace")
       color: newRow.atCap ? Theme.disabledText : (newDrop.containsDrag ? Theme.accent : (newMouse.containsMouse ? Theme.text : Theme.subtext))
       font.pointSize: newRow.atCap ? Theme.fontS : Theme.fontM
       elide: Text.ElideRight
@@ -221,7 +221,7 @@ Column {
     DropArea {
       id: newDrop
       anchors.fill: parent
-      keys: ["window", "lane"]
+      keys: ["window", "lane", "desktop"]
       enabled: !WorkspaceStore.busy && !newRow.atCap
 
       onDropped: {
@@ -231,6 +231,10 @@ Column {
         else if (DragController.kind === "lane" && p && p.name)
           // Raw name: the CLI wrapper URI-encodes exactly once.
           WorkspaceStore.createDesktop("lane", String(p.name), "New workspace created from the lane", newRow.setKey);
+        else if (DragController.kind === "desktop" && p && p.position !== undefined && String(p.set || "") !== newRow.setKey)
+          // A workspace from ANOTHER display: the row is exactly where the move
+          // lands (moveDesktopTo appends). Same-set grips are the gaps' reorder.
+          WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), newRow.setKey, "Moved " + (p.display || ("workspace " + p.label)) + " here — it is the last entry in its section");
       }
     }
   }

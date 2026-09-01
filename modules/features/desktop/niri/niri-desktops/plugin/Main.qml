@@ -4000,6 +4000,13 @@ Item {
       return root.moveDesktop(from, to);
     }
 
+    // The cross-display move: one workspace to another display's set, landing at
+    // the end of its strip. display is a connector name ("primary" aliases like
+    // createDesktopOn's).
+    function moveDesktopTo(desktop: string, display: string): string {
+      return root.moveDesktopTo(desktop, display);
+    }
+
     function reorderLanes(desktop: string, order: string): string {
       return root.reorderLanes(desktop, order);
     }
@@ -5112,6 +5119,210 @@ Item {
     // must not be adopted. Clears the moment a model arrives without it.
     removalTombstones[qualLabel("mv", mdKey)] = true;
     migrateLabels(map, mdKey);
+    return "ok";
+  }
+
+  // Move ONE workspace to another display's set, landing at the END of that strip —
+  // the strip's cross-row pill drag and the manager's cross-display drops.
+  // recoverWorkspace's live-to-live twin: member lanes rename into the target
+  // namespace (renames resolve by name wherever a lane sits, so a hidden workspace's
+  // parked lanes never move at all — the workspace materializes on the target the
+  // first time that display switches to it), strays park, foreign members re-member,
+  // and the target's anchor is the reconciler's to mint from the dynamicDesktops
+  // record, exactly as after a recovery adopt. The source strip renumbers in the
+  // SAME batch, removeDesktop's arithmetic, so labels stay 1..N on both sides.
+  //
+  // End-landing on purpose, recoverWorkspace's reasoning: landing at a drop position
+  // means renumbering the target strip too, and the strip's own grip drag already
+  // does that as a second gesture on proven code.
+  //
+  // The ACTIVE workspace refuses: its lanes are on screen, and taking them is a
+  // switch composed with a move — parking order and focus belong to the switch
+  // machinery, not here. Switch away, then drag.
+  function moveDesktopTo(desktopStr, displayStr) {
+    const gate = verbGate();
+    if (gate !== "")
+      return gate;
+    if (pendingClose !== "" || pendingCloseLaneId !== -1)
+      return "refused: a close is pending";
+    if (editOpen && editSource !== "lane")
+      return "refused: a workspace rename is open";
+    const q = parseQual(desktopStr);
+    const sKey = normalizeSetKey(q.key);
+    const tKey = normalizeSetKey(displayStr);
+    if (sKey === tKey)
+      return "refused: that is the display it is already on";
+    const m = readModel();
+    if (!m.parkExists)
+      return "refused: no parking output (soft mode)";
+    if (m.managedKeys.indexOf(sKey) === -1)
+      return "refused: " + monitorTitle(sKey) + " is offline — its workspaces live in the recovery area";
+    if (m.managedKeys.indexOf(tKey) === -1)
+      return "refused: no display named " + displayStr + " is connected";
+    const sDs = deskSet(sKey);
+    const tDs = deskSet(tKey);
+    const label = q.label;
+    const sLabels = sDs.labels(m);
+    if (sLabels.indexOf(label) === -1)
+      return "refused: no such workspace";
+    if (sLabels.length <= 1)
+      return "refused: the last workspace stays with its display";
+    if (label === sDs.active(m, sLabels))
+      return "refused: that workspace is on screen — switch away from it first";
+    // The renumber assumes the invariant it maintains, moveDesktop's rule verbatim.
+    for (var c = 0; c < sLabels.length; c++) {
+      if (sLabels[c] !== String(c + 1))
+        return "refused: labels are not contiguous 1.." + sLabels.length;
+    }
+    // Mint max+1 on the target, addDesktop's pool (model minus tombstones, union
+    // settings) and the same ten-workspace ceiling.
+    var maxL = 0;
+    const pool = tDs.labels(m).filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, tKey))).concat(tDs.get("dynamicDesktops") || []);
+    for (var mi = 0; mi < pool.length; mi++) {
+      if (/^\d+$/.test(pool[mi]) && parseInt(pool[mi], 10) > maxL)
+        maxL = parseInt(pool[mi], 10);
+    }
+    if (maxL >= 10)
+      return "refused: " + monitorTitle(tDs.output(m)) + " is at the ten-workspace ceiling";
+    const newLbl = String(maxL + 1);
+    const sFm = sDs.get("foreignMembers") || ({});
+    pendingNames = [];
+    var cmds = [];
+    var renamed = ({});
+    var newNames = [];
+    var fmAdopt = [];
+    for (var i = 0; i < m.all.length; i++) {
+      const w = m.all[i];
+      if (w.name === "")
+        continue;
+      const d = parseDesk(w.name);
+      if (d !== null && d.key === sKey && d.gen === null && d.k !== null && d.label === label) {
+        const nn = freshLaneName(m, newLbl, tKey);
+        cmds.push(["set-workspace-name", nn, "--workspace", w.name]);
+        renamed[w.name] = nn;
+        newNames.push(nn);
+        if (w.output !== parkOutput)
+          cmds.push(["move-workspace-to-monitor", "--reference", nn, parkOutput]);
+      } else if (d !== null && d.key === sKey && d.gen === null && d.k === null && d.label === label) {
+        // The anchor goes with its workspace: left behind it resurrects the
+        // workspace through inferredLabels on a display it no longer belongs to.
+        cmds.push(["unset-workspace-name", w.name]);
+      } else if (d === null && Object.prototype.hasOwnProperty.call(sFm, w.name) && String(sFm[w.name]) === String(label)) {
+        fmAdopt.push(w.name);
+        newNames.push(w.name);
+        if (w.output !== parkOutput)
+          cmds.push(["move-workspace-to-monitor", "--reference", w.name, parkOutput]);
+      }
+    }
+    // Anchor missing mid-heal AND nothing above to renumber leaves nothing to send;
+    // an EMPTY workspace still moves (its batch is the anchor unset — the label
+    // record crosses in settings and the target's anchor recreation does the rest).
+    const removedN = parseInt(label, 10);
+    var shifted = [];
+    for (var s = 0; s < sLabels.length; s++) {
+      if (parseInt(sLabels[s], 10) > removedN)
+        shifted.push(parseInt(sLabels[s], 10));
+    }
+    shifted.sort((a, b) => a - b);
+    var map = ({});
+    var steps = [];
+    for (var v = 0; v < shifted.length; v++) {
+      map[String(shifted[v])] = String(shifted[v] - 1);
+      steps.push({
+                   "from": String(shifted[v]),
+                   "to": String(shifted[v] - 1)
+                 });
+    }
+    cmds = cmds.concat(relabelCmds(steps, m.all, sKey));
+    if (cmds.length === 0)
+      return "refused: nothing of that workspace is present to move";
+    switching = true;
+    relabelInFlight = true;
+    if (!runSerial(cmds)) {
+      switching = false;
+      relabelInFlight = false;
+      return "busy";
+    }
+    cullHoldoff = true;
+    // Target set first: the label exists the moment the batch lands. A lingering
+    // tombstone on the minted label (an earlier removal there) would cull it.
+    var dyn = tDs.get("dynamicDesktops") || [];
+    if (dyn.indexOf(newLbl) === -1)
+      dyn.push(newLbl);
+    tDs.set("dynamicDesktops", dyn);
+    delete removalTombstones[qualLabel(newLbl, tKey)];
+    const sNames = sDs.get("displayNames") || ({});
+    if (sNames[label] !== undefined) {
+      var tNames = tDs.get("displayNames") || ({});
+      tNames[newLbl] = sNames[label];
+      tDs.set("displayNames", tNames);
+    }
+    // Lane order crosses through the rename map, order first, unlisted members after
+    // — recoverWorkspace's merge.
+    var tLo = tDs.get("laneOrder") || ({});
+    const sOrder = ((sDs.get("laneOrder") || ({}))[label] || []).map(n => Object.prototype.hasOwnProperty.call(renamed, n) ? renamed[n] : String(n));
+    var ordered = [];
+    for (var ro = 0; ro < sOrder.length; ro++) {
+      if (newNames.indexOf(sOrder[ro]) !== -1)
+        ordered.push(sOrder[ro]);
+    }
+    for (var n2 = 0; n2 < newNames.length; n2++) {
+      if (ordered.indexOf(newNames[n2]) === -1)
+        ordered.push(newNames[n2]);
+    }
+    tLo[newLbl] = ordered;
+    tDs.set("laneOrder", tLo);
+    const sLf = sDs.get("lastFocused") || ({});
+    if (sLf[label] !== undefined) {
+      const lfOld = String(sLf[label]);
+      var tLf = tDs.get("lastFocused") || ({});
+      tLf[newLbl] = Object.prototype.hasOwnProperty.call(renamed, lfOld) ? renamed[lfOld] : lfOld;
+      tDs.set("lastFocused", tLf);
+    }
+    if (fmAdopt.length > 0) {
+      var tFm = tDs.get("foreignMembers") || ({});
+      for (var fa = 0; fa < fmAdopt.length; fa++)
+        tFm[fmAdopt[fa]] = newLbl;
+      tDs.set("foreignMembers", tFm);
+    }
+    // Scaffold marks ride the rename: one left on the old name hands the lane to
+    // the empty-lane culls.
+    var sc = cfg().scaffold || ({});
+    var scD = false;
+    for (var sn in renamed) {
+      if (Object.prototype.hasOwnProperty.call(renamed, sn) && Object.prototype.hasOwnProperty.call(sc, sn)) {
+        delete sc[sn];
+        sc[renamed[sn]] = true;
+        scD = true;
+      }
+    }
+    if (scD)
+      persist("scaffold", sc);
+    // Source set: the moved label's entries go, THEN the shift map — migrating first
+    // would land a shifted entry on the stale one. Tombstone what actually vanishes
+    // from this set's namespace: the pre-move maximum (removeDesktop's rule).
+    removalTombstones[qualLabel(shifted.length > 0 ? String(shifted[shifted.length - 1]) : label, sKey)] = true;
+    sDs.set("dynamicDesktops", (sDs.get("dynamicDesktops") || []).filter(l => l !== label));
+    var dn = sDs.get("displayNames") || ({});
+    delete dn[label];
+    sDs.set("displayNames", dn);
+    var lf = sDs.get("lastFocused") || ({});
+    delete lf[label];
+    sDs.set("lastFocused", lf);
+    var lo = sDs.get("laneOrder") || ({});
+    delete lo[label];
+    sDs.set("laneOrder", lo);
+    var fm = sDs.get("foreignMembers") || ({});
+    var fmDirty = false;
+    for (var fk in fm) {
+      if (Object.prototype.hasOwnProperty.call(fm, fk) && fm[fk] === label) {
+        delete fm[fk];
+        fmDirty = true;
+      }
+    }
+    if (fmDirty)
+      sDs.set("foreignMembers", fm);
+    migrateLabels(map, sKey);
     return "ok";
   }
 
@@ -6475,8 +6686,10 @@ Item {
       // Drag state, shared by every row on this screen: dragFrom is the carried
       // thing (>= 0 a workspace pill of dragSetKey's row, -2 a lost-shelf group,
       // -4 a recovery entry), dragTarget the slot under the pointer within
-      // dragTargetKey's row (-3 = that row's + pill). Workspace-pill reorder stays
-      // within its own row; the shelf and recovery drags aim at any row.
+      // dragTargetKey's row (-3 = that row's + pill). A workspace pill reorders
+      // within its own row and crosses rows as a move-to-display (the drop is the
+      // other row's + pill — moveDesktopTo lands at the end of that strip); the
+      // shelf and recovery drags aim at any row.
       property int dragFrom: -1
       property string dragSetKey: ""
       property int dragTarget: -1
@@ -6772,11 +6985,20 @@ Item {
                       stripWindow.dragTargetKey = rowBlock.rowKey;
                     }
                     if (pillMouse.dragging) {
-                      // Reorder stays WITHIN this row: cross-row workspace moves are
-                      // the manager's, not a strip gesture.
-                      const pr = pillMouse.mapToItem(pillRow, mouse.x, mouse.y);
-                      const under = pillRow.childAt(Math.max(1, Math.min(pr.x, pillRow.width - 1)), pillRow.height / 2);
-                      stripWindow.dragTarget = (under && under.index !== undefined) ? under.index : (pr.x <= 0 ? 0 : rowBlock.modelData.pills.length - 1);
+                      // In this row: reorder onto a slot (own + pill clamps to the
+                      // last slot, as the old row-local hit test did). In another
+                      // row: the whole row is one drop — "move to that display" —
+                      // aimed at its + pill, because moveDesktopTo lands at the end
+                      // of the strip and a positional slot there would lie. The gap
+                      // between rows keeps the last target (hysteresis).
+                      const hit = stripWindow.dropSlotAt(pillMouse, mouse.x, mouse.y);
+                      if (hit === null)
+                        return;
+                      stripWindow.dragTargetKey = hit.key;
+                      if (hit.key === rowBlock.rowKey)
+                        stripWindow.dragTarget = hit.slot === -3 ? rowBlock.modelData.pills.length - 1 : hit.slot;
+                      else
+                        stripWindow.dragTarget = -3;
                     }
                   }
 
@@ -6786,13 +7008,18 @@ Item {
                     const from = stripWindow.dragFrom;
                     const to = stripWindow.dragTarget;
                     const key = stripWindow.dragSetKey;
+                    const targetKey = stripWindow.dragTargetKey;
                     stripWindow.dragFrom = -1;
                     stripWindow.dragTarget = -1;
                     stripWindow.dragSetKey = "";
                     stripWindow.dragTargetKey = "";
                     pillMouse.dragging = false;
                     pillMouse.dragConsumed = true;
-                    if (from >= 0 && to >= 0 && to !== from) {
+                    if (from >= 0 && targetKey !== key) {
+                      const verdict = root.moveDesktopTo(root.qualLabel(String(from + 1), key), targetKey);
+                      if (verdict !== "ok")
+                        ToastService.showNotice("Move did not land", verdict + ".");
+                    } else if (from >= 0 && to >= 0 && to !== from) {
                       const verdict = root.moveDesktop(root.qualLabel(String(from + 1), key), root.qualLabel(String(to + 1), key));
                       if (verdict !== "ok")
                         ToastService.showNotice("Reorder did not land", verdict + " — try again.");
@@ -6833,7 +7060,7 @@ Item {
                     id: plusPill
 
                     readonly property bool usable: root.parkArrived && rowBlock.modelData.pills.length < 10
-                    readonly property bool dropLit: (stripWindow.dragFrom === -2 || stripWindow.dragFrom === -4) && stripWindow.dragTargetKey === rowBlock.rowKey && stripWindow.dragTarget === -3
+                    readonly property bool dropLit: (stripWindow.dragFrom === -2 || stripWindow.dragFrom === -4 || (stripWindow.dragFrom >= 0 && stripWindow.dragSetKey !== rowBlock.rowKey)) && stripWindow.dragTargetKey === rowBlock.rowKey && stripWindow.dragTarget === -3
 
                     // The workspace unit, exactly like the pills beside it. Sizing off its own text
                     // instead is what left it shorter than every pill in the row - the same bug
@@ -6845,7 +7072,9 @@ Item {
                     color: plusMouse.containsMouse && usable ? Color.mHover : Color.mSurfaceVariant
                     // A shelf or recovery drag hovering the + : the drop that makes a NEW
                     // workspace in this row's set out of the dragged group or entry (an
-                    // existing workspace may sit near the ten-lane ceiling).
+                    // existing workspace may sit near the ten-lane ceiling). A workspace
+                    // pill carried over from ANOTHER row lights it too: the whole foreign
+                    // row aims here, and the drop moves the workspace to this display.
                     border.color: plusPill.dropLit ? Color.mPrimary : "transparent"
                     border.width: plusPill.dropLit ? 2 : 0
 
