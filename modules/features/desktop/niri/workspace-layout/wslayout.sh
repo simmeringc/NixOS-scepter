@@ -250,16 +250,24 @@ readonly MODEL_JQ='
       # Every display carrying its own workspace set, primary first. `set` keys are
       # connector names; the primary output mirrors the plugin pin (Main.qml
       # sessionOutput, config.kdl 0,0) the same way `parked` mirrors DP-1.
-      sets: ([{ key: "",
+      # `online` comes from the plugin desktopRows probe, best effort: a set the
+      # plugin does not hold online (unplugged, or the stream plug parked away) is
+      # false, and with no probe at all (shell down) every set reads true so the
+      # GUIs degrade to the pre-flag behavior instead of graying everything.
+      sets: ((($rows.rows // []) | map(select(.online == true) | .key)) as $onlineKeys
+             | (($rows.rows // []) | length > 0) as $probed
+             | [{ key: "",
                 output: "DP-3",
                 device: ($outLabels["DP-3"] // "DP-3"),
                 activeDesktop: $active,
+                online: (($probed | not) or (($onlineKeys | index("")) != null)),
                 desktops: $primaryDesks }]
              + [$displaysCfg | to_entries[] | .key as $dk | .value as $dv
                 | { key: $dk,
                     output: $dk,
                     device: ($dv.device // ($outLabels[$dk] // $dk)),
                     activeDesktop: (($dv.activeDesktop // "") | tostring),
+                    online: (($probed | not) or (($onlineKeys | index($dk)) != null)),
                     desktops: ((($dv.dynamicDesktops // []) | map(tostring))
                                | map(. as $l | deskrec($lanes; $l; ($l + "@" + $dk);
                                        ($dv.displayNames // {});
@@ -323,12 +331,19 @@ live_model() {
   niri msg --json workspaces > "$d/ws" &
   niri msg --json windows > "$d/wins" &
   niri msg --json outputs > "$d/outs" &
+  # Best effort, never fatal: which sets the plugin holds ONLINE, for the model
+  # sets[].online flag. The model must keep working with the shell down, so a
+  # missing or garbled answer degrades to "assume online" inside the jq.
+  { noctalia-shell ipc call plugin:sc-niri-desktops desktopRows > "$d/rows" 2>/dev/null || true; } &
   wait || { rm -rf "$d"; die "could not read the niri model"; }
   ws=$(cat "$d/ws")
   wins=$(cat "$d/wins")
   outs=$(cat "$d/outs")
+  local rows
+  rows=$(cat "$d/rows" 2>/dev/null) || rows=""
   rm -rf "$d"
   [ -n "$ws" ] && [ -n "$wins" ] && [ -n "$outs" ] || die "could not read the niri model"
+  echo "$rows" | jq -e . >/dev/null 2>&1 || rows='{}'
   cfg=$(cat "$DESK_SETTINGS" 2>/dev/null) || cfg=""
   [ -n "$cfg" ] || cfg='{}'
   # A corrupt or half-written plugin settings file must not take the observer down
@@ -340,6 +355,7 @@ live_model() {
     --argjson wins "$wins" \
     --argjson outs "$outs" \
     --argjson cfg "$cfg" \
+    --argjson rows "$rows" \
     --arg stamp "$(date -Is)" \
     --arg host "$(uname -n)" \
     "$MODEL_JQ"

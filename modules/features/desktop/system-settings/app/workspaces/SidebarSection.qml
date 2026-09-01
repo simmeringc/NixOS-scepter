@@ -234,7 +234,7 @@ Column {
         else if (DragController.kind === "desktop" && p && p.position !== undefined && String(p.set || "") !== newRow.setKey)
           // A workspace from ANOTHER display: the row is exactly where the move
           // lands (moveDesktopTo appends). Same-set grips are the gaps' reorder.
-          WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), newRow.setKey, "Moved " + (p.display || ("workspace " + p.label)) + " to the end of this display's list");
+          WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), newRow.setKey, (p.active ? "Moving " : "Moved ") + (p.display || ("workspace " + p.label)) + " to the end of this display's list");
       }
     }
   }

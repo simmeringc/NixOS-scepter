@@ -56,9 +56,12 @@ Rectangle {
                   "position": root.position,
                   "label": root.label,
                   "set": root.setKey,
-                  // For the cross-display drop's success sentence; the verbs
-                  // address by position + set, never by this.
-                  "display": root.desk ? String(root.desk.display || root.label) : root.label
+                  // For the cross-display drop's notice sentence; the verbs
+                  // address by position + set, never by these. `active` picks the
+                  // tense: an on-screen move completes AFTER the switch away, so
+                  // its notice must not claim the move already happened.
+                  "display": root.desk ? String(root.desk.display || root.label) : root.label,
+                  "active": root.isActive
                 })
       dragLabel: root.desk ? String(root.desk.display || "") : ""
       anchors.verticalCenter: parent.verticalCenter

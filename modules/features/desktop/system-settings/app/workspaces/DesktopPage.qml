@@ -154,17 +154,19 @@ Item {
                 const sk = String(sets[s].key || "");
                 if (sk === root.setKey)
                   continue;
-                (function (ddKey, ddDev, ddCount) {
+                (function (ddKey, ddDev, ddCount, ddOff) {
+                  // An offline set is listed but says so: the model keeps offline
+                  // displays' sets visible, and a pick would only refuse.
                   const full = ddCount >= 10;
                   items.push({
                                "label": ddDev,
-                               "hint": full ? "full" : "",
-                               "enabled": !full,
+                               "hint": ddOff ? "offline" : (full ? "full" : ""),
+                               "enabled": !ddOff && !full,
                                "run": function () {
-                                 WorkspaceStore.moveDesktopTo(root.position, root.setKey, ddKey, "Moved " + disp + " to the end of " + ddDev + "'s list");
+                                 WorkspaceStore.moveDesktopTo(root.position, root.setKey, ddKey, (root.isActive ? "Moving " : "Moved ") + disp + " to the end of " + ddDev + "'s list");
                                }
                              });
-                })(sk, String(sets[s].device || sets[s].output || "the primary display"), (sets[s].desktops || []).length);
+                })(sk, String(sets[s].device || sets[s].output || "the primary display"), (sets[s].desktops || []).length, sets[s].online === false);
               }
               const p = moveDisplayBtn.mapToItem(null, 0, moveDisplayBtn.height + 4);
               Menus.openAt("Move " + disp + " to", items, p.x, p.y);

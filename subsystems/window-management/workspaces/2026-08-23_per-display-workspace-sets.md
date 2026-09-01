@@ -122,6 +122,16 @@ or monitor binds, and every chord then acts there.
   knowable up front fires first. Known wrinkle: initiating it from a display that
   does not hold the keyboard pins focus to the source display (switchToIndex's
   own rule), and nothing brings it back.
+- Accepted risks of the move, from the 2026-09-01 clear-eyes pass, recorded not
+  hidden. (1) Drops address by POSITION captured at drag start; the manager
+  freezes its own view during a drag but the plugin can renumber underneath
+  (a chord close, another session), and the drop then moves whatever now holds
+  that position — the reorder drag has always had the same exposure. (2) The
+  two-act move validates before arming, but the completion re-validates half a
+  second later; if the target filled or a close armed in that window, the screen
+  has already switched when the refusal toasts. (3) Chording back to the armed
+  workspace mid-flow gets switched away again each pass until the 10s watchdog
+  gives up — pendingClose behaves identically.
 - Dropping a recovery entry on a row's PILL used to merge its lanes into that
   workspace (`recoverLanes`), which threw away the entry's name, index and shape
   and left the record untrimmed. Amended 2026-08-23 evening: every drop on a row
@@ -162,7 +172,12 @@ or monitor binds, and every chord then acts there.
   `settings.recovery`, so it lists RETIRED records only; `wslayout recover list`
   reads `recoveryState` from the plugin and sees pending groups too. The manager's
   sidebar has always listed offline sets (the CLI model builds `sets[]` from the
-  records, not from `managedKeys`) but does not yet mark them offline.
+  records, not from `managedKeys`) but does not yet mark them offline. Amended
+  2026-09-01: the model now carries `sets[].online`, a best-effort desktopRows
+  probe folded into `wslayout show --json` that defaults every set to online when
+  the shell is not answering, and the workspace page's Move to display menu
+  disables offline targets with an "offline" hint. The sidebar sections
+  themselves still do not mark offline.
 
 ## Verification
 

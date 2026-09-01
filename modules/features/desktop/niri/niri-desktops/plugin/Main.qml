@@ -291,9 +291,10 @@ Item {
       // not mint — so this one failure class is announced instead of only logged.
       if (root.relabelInFlight) {
         root.relabelInFlight = false;
+        // "change", not "reorder": moveDesktopTo runs relabel chains too.
         if (exitCode !== 0)
-          ToastService.showWarning("Workspace reorder incomplete",
-                                   "niri rejected part of the rename chain; compare the pills against niri msg -j workspaces.",
+          ToastService.showWarning("Workspace change incomplete",
+                                   "niri rejected part of the rename chain, compare the pills against niri msg -j workspaces.",
                                    8000);
       }
       // A batch just changed reality, so ask for the model instead of waiting for the
@@ -5187,11 +5188,17 @@ Item {
     interval: 10000
     repeat: false
     onTriggered: {
-      if (root.pendingMoveDesktop !== "") {
-        root.pendingMoveDesktop = "";
-        root.pendingMoveTarget = "";
-        ToastService.showNotice("Move did not land", "the display never switched away from that workspace.");
-      }
+      if (root.pendingMoveDesktop === "")
+        return;
+      // Two give-up shapes, told apart so the toast never claims what it cannot
+      // know: the switch never landed (the workspace is still on screen), or the
+      // switch landed and the completion stayed busy for the whole window.
+      const wq = root.parseQual(root.pendingMoveDesktop);
+      const wRow = root.rowOf(wq.key);
+      const stillOn = wRow !== null && wRow.activeLabel === wq.label;
+      root.pendingMoveDesktop = "";
+      root.pendingMoveTarget = "";
+      ToastService.showNotice("Move did not land", stillOn ? "the display never switched away from that workspace." : "the move never completed, the workspace stayed on its display.");
     }
   }
 
@@ -7096,7 +7103,7 @@ Item {
                     if (from >= 0 && targetKey !== key) {
                       const verdict = root.moveDesktopTo(root.qualLabel(String(from + 1), key), targetKey);
                       if (verdict !== "ok")
-                        ToastService.showNotice("Move did not land", verdict + ".");
+                        ToastService.showNotice("Move did not land", (verdict === "busy" ? "the plugin is busy, try again" : verdict) + ".");
                     } else if (from >= 0 && to >= 0 && to !== from) {
                       const verdict = root.moveDesktop(root.qualLabel(String(from + 1), key), root.qualLabel(String(to + 1), key));
                       if (verdict !== "ok")
