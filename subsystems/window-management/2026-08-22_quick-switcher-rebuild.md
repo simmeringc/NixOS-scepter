@@ -773,3 +773,22 @@ said the choice sticks; it no longer does, and that line changed with this one.
 - **Not live.** `config.kdl` deploys as a store symlink, so this needs a rebuild before
   niri hot-reloads it. Hands-on pass pending: confirm the cards got smaller and that
   `Mod+Tab` opens on All after `O` was pressed in a previous switcher session.
+
+### Correction, same day: 280/0.35 stunted the small windows
+
+Revision 9's values were wrong about which dial does what, and it showed immediately on
+the first look: terminals and Dolphin rendered far smaller than the big windows, an
+uneven skyline rather than a row. The two settings are not both width levers. max-height
+is the row height. max-scale is the ZOOM cap, and it is the one a small window hits
+first - a 456px-tall terminal at 0.35 stops at 160 tall while every big window fills the
+280 row. That disparity is stock behaviour too (0.5 gives 228 vs 480), but 0.35
+sharpened it, and the revision's "both dials are needed" comment was the mistake spelled
+out: using max-scale for strip width shrinks precisely the cards that were already
+smallest.
+
+Fixed by inverting the roles: max-scale HIGH so every window can reach the row height,
+max-height alone carrying the width. Now `max-height 220`, `max-scale 0.75`: with the
+same 19 windows the strip is 4630px (vs 4547 at the bad values - the same ~9 cards
+visible) and every card is 214-220 tall. max-scale still exists to stop genuinely tiny
+windows rendering near 1:1; for it to bind at 0.75 a window has to be under ~300px tall,
+which is a popup, and a popup rendering at three-quarter size is fine.

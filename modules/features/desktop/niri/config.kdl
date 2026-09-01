@@ -282,12 +282,19 @@ recent-windows {
     // rather than merely distant, which is what sent a window-is-gone bug hunt into the
     // scope row on 2026-09-01.
     //
-    // Both dials are needed. max-height only binds the WIDE windows; a 372px terminal is
-    // already under it and takes max-scale instead. 280/0.35 puts about 9 of 19 on
-    // screen. Cards stop shrinking at 16px, which niri hardcodes.
+    // The two dials have different jobs, and only ONE of them is for width. max-height
+    // is the row height, and shrinking it is how the strip gets shorter. max-scale is
+    // the zoom cap - how close to 1:1 a window may render - and it is what a SMALL
+    // window hits first: at the stock 0.5 a 456px-tall terminal stops at 228 while big
+    // windows fill the row, which is the uneven-skyline look. Using max-scale for width
+    // (tried at 0.35, 2026-09-01) stunts exactly those cards further, terminals at
+    // 130x160 beside a 498x272 Obsidian. So max-scale stays HIGH so everything can reach
+    // the row height, and max-height alone carries the width: 220/0.75 puts ~9 of 19 on
+    // screen with every card 214-220 tall. Cards stop shrinking at 16px, which niri
+    // hardcodes.
     previews {
-        max-height 280
-        max-scale 0.35
+        max-height 220
+        max-scale 0.75
     }
 
     binds {
