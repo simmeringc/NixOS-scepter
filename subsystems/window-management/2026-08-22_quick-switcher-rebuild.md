@@ -771,9 +771,15 @@ said the choice sticks; it no longer does, and that line changed with this one.
 - `cheatsheet-parse.py` output byte-identical before and after on `config.kdl` (126 binds,
   8 sections, no phantom section from the new comments) and clean on
   `keybinds-below-niri.kdl` (37 binds, 5 sections).
-- **Not live.** `config.kdl` deploys as a store symlink, so this needs a rebuild before
-  niri hot-reloads it. Hands-on pass pending: confirm the cards got smaller and that
-  `Mod+Tab` opens on All after `O` was pressed in a previous switcher session.
+- **Live on save, no rebuild.** `~/.config/niri/config.kdl` resolves through the
+  home-manager store link to the repo working tree (the out-of-store convention the
+  README describes, and Revision 6 already relied on), and niri's watcher reloaded on
+  every edit today - eight loads in the journal. The session that made this change
+  wrongly reported it as needing a rebuild, three times, from a stale note; the tell it
+  missed was the uneven-skyline report arriving minutes after 280/0.35 was saved, which
+  could only have been live. Seen by eye: the skyline (which led to the correction
+  below). Not yet confirmed by eye: `Mod+Tab` opening on All after `O` was pressed in a
+  previous switcher session.
 
 ### Correction, same day: 280/0.35 stunted the small windows
 
