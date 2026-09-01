@@ -291,12 +291,13 @@ recent-windows {
     // windows fill the row, which is the uneven-skyline look. Using max-scale for width
     // (tried at 0.35, 2026-09-01) stunts exactly those cards further, terminals at
     // 130x160 beside a 498x272 Obsidian. So max-scale stays HIGH so everything can reach
-    // the row height, and max-height alone carries the width: 220/0.75 puts ~7 of 19 on
-    // screen with every card 214-220 tall (a window wider than the screen's own 16:9 is
-    // bound by width first and gets a shorter card). The other width lever is the
-    // highlight padding, just below. Cards stop shrinking at 16px, which niri hardcodes.
+    // the row height, and max-height alone carries the width. 220 fit ~8 of 19 but the
+    // cards were too small to read; 300 is the readable size, ~6 of 19 on screen, every
+    // card 292-300 tall (a window wider than the screen's own 16:9 is bound by width
+    // first and gets a shorter card). The other width lever is the highlight padding,
+    // just below. Cards stop shrinking at 16px, which niri hardcodes.
     previews {
-        max-height 220
+        max-height 300
         max-scale 0.75
     }
 
@@ -304,7 +305,7 @@ recent-windows {
     // padding is charged to EVERY card, selected or not, because the strip is laid out
     // at padding + 16px gap + padding between neighbours (plus a 2px border each side).
     // At the stock 30 that is 80px between cards, 60 of them ring allowance; at 12 it is
-    // 44px, and ~8 of 19 fit instead of ~7. The ring itself is unchanged in colour and
+    // 44px, about one more card on screen. The ring itself is unchanged in colour and
     // width, just tighter to the card. Below about 8 the gain flattens out.
     highlight {
         padding 12

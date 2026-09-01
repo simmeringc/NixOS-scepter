@@ -825,3 +825,11 @@ Two smaller wording errors fixed in the same pass: config.kdl called `highlight`
 child left undeclared" (so are `debounce-ms` and `open-delay-ms`), and the row-height
 claim needs its caveat - a window wider than the screen's own aspect is bound by width
 first and gets a shorter card.
+
+### Correction 3, same day: 220 was too small to read
+
+Seen by eye with everything live: at 220 the cards fit but the content in them did not
+read. `max-height 300` now, `max-scale 0.75` and `highlight { padding 12 }` unchanged:
+about 6 of 19 on screen, every card 292-300 tall. That is the readable size; it is still
+a card more than stock (about 5), with a uniform row instead of the skyline. Width is now
+spent on legibility on purpose, and the remaining off-screen cards are one Tab each away.
