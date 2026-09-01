@@ -132,6 +132,22 @@ or monitor binds, and every chord then acts there.
   has already switched when the refusal toasts. (3) Chording back to the armed
   workspace mid-flow gets switched away again each pass until the 10s watchdog
   gives up — pendingClose behaves identically.
+- Position was two different numbers, found by the second clear-eyes pass the
+  same day. The wslayout model computed `position` from the raw index in the
+  `dynamicDesktops` array and listed workspaces in that order, while the plugin
+  resolves a position against label-sorted pills. The array is not promised
+  sorted: `migrateLabels` mapped it in place, so one in-row rotation left
+  `[1,3,2]` on DP-2, and from then on every position-addressed manager verb on
+  that set (switch, close, rename, reorder, and the cross-display move) hit the
+  neighbour. Fixed on both sides: `migrateLabels` re-sorts after the map so the
+  record stays canonical, and the model sorts numerically before indexing and
+  before building each set's list (which also fixes `unique`'s string order
+  putting "10" before "2"). Verified by rendering a deliberately reversed
+  settings copy through `wslayout show --json`: positions and list order follow
+  labels. Workspace ENTRIES in the sidebar now take a workspace grip from
+  another display's section too, the same end-landing move the gaps and the +
+  row make, and a same-set grip no longer lights an entry it would do nothing
+  on.
 - Dropping a recovery entry on a row's PILL used to merge its lanes into that
   workspace (`recoverLanes`), which threw away the entry's name, index and shape
   and left the record untrimmed. Amended 2026-08-23 evening: every drop on a row

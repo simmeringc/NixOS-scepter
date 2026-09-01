@@ -107,7 +107,11 @@ readonly MODEL_JQ='
       display: ($l + " - " + (if (($nm[$l] // "") == "") then "Workspace" else $nm[$l] end)),
       name: ($nm[$l] // ""),
       named: (($nm[$l] // "") != ""),
-      position: (($dyn // []) | index($l) // null | if . == null then null else . + 1 end),
+      # Position is the index in LABEL order, never the raw array order: the plugin
+      # resolves a position against label-sorted pills, and the recorded array is
+      # not promised sorted (a rotation once left [1,3,2] behind, and every
+      # position-addressed verb then hit the neighbour).
+      position: (($dyn // []) | sort_by(tonumber? // 0) | index($l) // null | if . == null then null else . + 1 end),
       active: ($l == $act),
       lanes: ([$lanes[] | select(.desktop == $q and (.anchor | not))] as $set
               | (($ord[$l] // [])
@@ -231,7 +235,9 @@ readonly MODEL_JQ='
   # keeps its old shape and means THE PRIMARY SET, so every existing consumer is
   # unchanged; the sets array carries every display, primary included.
   | ([$lanes[] | select(.desktop != null) | .desktop] | unique) as $labels
-  | ($labels | map(select(contains("@") | not))) as $primaryLabels
+  # Numeric order, not the string order `unique` leaves: "10" sorts before "2"
+  # there, and the list order must agree with the positions deskrec assigns.
+  | ($labels | map(select(contains("@") | not)) | sort_by(tonumber? // 0)) as $primaryLabels
   | ($primaryLabels | map(. as $l
       | deskrec($lanes; $l; $l; $names; $order; ($cfg.dynamicDesktops // []); $active))) as $primaryDesks
   | {
@@ -268,7 +274,7 @@ readonly MODEL_JQ='
                     device: ($dv.device // ($outLabels[$dk] // $dk)),
                     activeDesktop: (($dv.activeDesktop // "") | tostring),
                     online: (($probed | not) or (($onlineKeys | index($dk)) != null)),
-                    desktops: ((($dv.dynamicDesktops // []) | map(tostring))
+                    desktops: ((($dv.dynamicDesktops // []) | map(tostring) | sort_by(tonumber? // 0))
                                | map(. as $l | deskrec($lanes; $l; ($l + "@" + $dk);
                                        ($dv.displayNames // {});
                                        ($dv.laneOrder // {});

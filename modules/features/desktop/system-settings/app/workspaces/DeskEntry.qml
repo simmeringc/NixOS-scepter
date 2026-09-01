@@ -26,9 +26,13 @@ Rectangle {
   // share it so the rail reads as one rhythm.
   height: 30
   radius: Theme.radius - 4
-  color: drop.containsDrag ? Theme.selection : (selected ? Theme.selection : (entryMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent"))
-  border.color: drop.containsDrag ? Theme.accent : "transparent"
-  border.width: drop.containsDrag ? 1 : 0
+  // A drag the drop below will act on. A workspace grip from THIS set hovering
+  // an entry is nothing (the gaps carry reorder), so it must not light the row
+  // as if a drop did something.
+  readonly property bool dropLive: drop.containsDrag && !(DragController.kind === "desktop" && String((DragController.payload || ({})).set || "") === root.setKey)
+  color: dropLive ? Theme.selection : (selected ? Theme.selection : (entryMouse.containsMouse ? Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.5) : "transparent"))
+  border.color: dropLive ? Theme.accent : "transparent"
+  border.width: dropLive ? 1 : 0
 
   // The suite's current-page mark: an accent bar on the left edge.
   Rectangle {
@@ -120,11 +124,14 @@ Rectangle {
   }
 
   // Send-to-this-desktop by drop, without visiting its page. Same-desktop drops
-  // are ignored here; the page's own gaps carry positions.
+  // are ignored here; the page's own gaps carry positions. A workspace grip from
+  // ANOTHER display's section is a move to this display (end-landing, like the
+  // gaps and the + row): the entries are the biggest targets in a section, and
+  // a drop on one must not go silent.
   DropArea {
     id: drop
     anchors.fill: parent
-    keys: ["window", "lane"]
+    keys: ["window", "lane", "desktop"]
     enabled: !WorkspaceStore.busy
 
     onDropped: {
@@ -135,6 +142,8 @@ Rectangle {
         WorkspaceStore.sendWindow(p.id, root.label, "Sent " + (p.app || "the window") + " to " + disp, root.setKey);
       else if (DragController.kind === "lane" && p && p.name && !(String(p.desktop) === root.label && String(p.set || "") === root.setKey))
         WorkspaceStore.moveLane(p.name, root.label, null, "Moved the lane to " + disp, root.setKey);
+      else if (DragController.kind === "desktop" && p && p.position !== undefined && String(p.set || "") !== root.setKey)
+        WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), root.setKey, (p.active ? "Moving " : "Moved ") + (p.display || ("workspace " + p.label)) + " to the end of this display's list");
     }
   }
 }

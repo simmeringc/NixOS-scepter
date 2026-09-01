@@ -4861,7 +4861,11 @@ Item {
     const mk = key === undefined ? "" : key;
     const ds = deskSet(mk);
     const ren = l => map[l] !== undefined ? map[l] : l;
-    ds.set("dynamicDesktops", (ds.get("dynamicDesktops") || []).map(ren));
+    // Mapped in place AND re-sorted: a rotation maps 2<->3 into [1,3,2], and the
+    // wslayout model read position off this array's index, so an unsorted record
+    // made the manager address the wrong workspace. Order carries no meaning here
+    // (every reader sorts or tests membership), so canonical is label order.
+    ds.set("dynamicDesktops", (ds.get("dynamicDesktops") || []).map(ren).sort((x, y) => x.localeCompare(y, undefined, {numeric: true})));
     const dn0 = ds.get("displayNames") || ({});
     var dn = ({});
     for (var k1 in dn0) {
