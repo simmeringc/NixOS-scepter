@@ -248,8 +248,8 @@ hotkey-overlay {
 // Declaring `binds` here REPLACES this node's defaults rather than adding to them,
 // which is exactly how the chord gets moved - but it also means these two lines are
 // now the whole set, so a new one has to be written here to exist. `recent-windows
-// { off; }` turns the switcher off entirely; `highlight`, `debounce-ms` and
-// `open-delay-ms` stay at their defaults. The titles are what niri's own hotkey overlay shows; the Noctalia
+// { off; }` turns the switcher off entirely; `debounce-ms` and `open-delay-ms` stay
+// at their defaults. The titles are what niri's own hotkey overlay shows; the Noctalia
 // cheatsheet cannot see this node at all (it parses binds{} blocks), so these two
 // chords are also written into keybinds-below-niri.kdl.
 recent-windows {
@@ -293,12 +293,21 @@ recent-windows {
     // 130x160 beside a 498x272 Obsidian. So max-scale stays HIGH so everything can reach
     // the row height, and max-height alone carries the width: 220/0.75 puts ~7 of 19 on
     // screen with every card 214-220 tall (a window wider than the screen's own 16:9 is
-    // bound by width first and gets a shorter card). The remaining width lever is
-    // `highlight { padding }`, 30px a side by default and left alone. Cards stop
-    // shrinking at 16px, which niri hardcodes.
+    // bound by width first and gets a shorter card). The other width lever is the
+    // highlight padding, just below. Cards stop shrinking at 16px, which niri hardcodes.
     previews {
         max-height 220
         max-scale 0.75
+    }
+
+    // The ring around the current card is drawn `padding` outside it, and that same
+    // padding is charged to EVERY card, selected or not, because the strip is laid out
+    // at padding + 16px gap + padding between neighbours (plus a 2px border each side).
+    // At the stock 30 that is 80px between cards, 60 of them ring allowance; at 12 it is
+    // 44px, and ~8 of 19 fit instead of ~7. The ring itself is unchanged in colour and
+    // width, just tighter to the card. Below about 8 the gain flattens out.
+    highlight {
+        padding 12
     }
 
     binds {

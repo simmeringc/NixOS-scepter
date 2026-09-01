@@ -812,7 +812,8 @@ The shape of the conclusion holds (uniform row, roughly half again as many cards
 stock) but "~9 of 19" in config.kdl and the a30f95e / 0657f0c messages was ~7, and the
 comment is corrected. The one width lever not touched is `highlight { padding }`: at 30
 a side it is 60px of every card's footprint, and taking it to 12 would fit about one more
-card. Left at default because it is the switcher's focus ring, and that look is settled.
+card. Taken to 12 the same day on request: the ring keeps its colour and width and sits
+tighter to the card, the gap between cards drops from 80px to 44px, and ~8 of 19 fit.
 
 Two smaller wording errors fixed in the same pass: config.kdl called `highlight` "the one
 child left undeclared" (so are `debounce-ms` and `open-delay-ms`), and the row-height
