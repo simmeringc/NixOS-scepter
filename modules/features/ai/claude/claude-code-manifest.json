@@ -1,0 +1,10 @@
+{
+  "version": "2.1.257",
+  "platforms": {
+    "linux-x64": {
+      "binary": "claude",
+      "checksum": "9a64bda9d8722a1fa05bef9a5961d07e0331b99597eda9e2f6a732f3a0ff7f05",
+      "size": 215469464
+    }
+  }
+}
