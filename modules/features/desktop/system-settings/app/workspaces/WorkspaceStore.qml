@@ -184,7 +184,7 @@ Singleton {
       if (code !== 0) {
         root.niriAnswering = false;
         if (root.ready)
-          root.lastError = "wslayout show exited " + code + " — is niri answering IPC?";
+          root.lastError = "wslayout show exited " + code + ", is niri answering IPC?";
       }
       if (root.refreshPending) {
         root.refreshPending = false;
@@ -277,7 +277,7 @@ Singleton {
           root.verbTriesLeft--;
           verbRetry.restart();
         } else {
-          root.lastError = root.verbLabel + " — " + (line === "" ? "no answer from the niri-desktops plugin" : line);
+          root.lastError = root.verbLabel + ": " + (line === "" ? "no answer from the niri-desktops plugin" : line);
           root.verbQueue = null;
           root.selectNewestOver = -1; // a refused create must not hijack selection later
         }
@@ -339,7 +339,7 @@ Singleton {
     var a = ["desktop", "move", String(from), String(to)];
     if (setKey !== undefined && setKey !== null && String(setKey) !== "")
       a = a.concat(["--display", String(setKey)]);
-    verb(a, "reorder workspaces", "Workspaces reordered — position " + from + " is now position " + to);
+    verb(a, "reorder workspaces", "Workspaces reordered, position " + from + " is now position " + to);
   }
 
   // The cross-display move: the workspace lands at the END of the target display's
@@ -347,7 +347,7 @@ Singleton {
   // answers the same ok/busy/refused contract the wslayout verbs speak. "primary"
   // because the IPC transport cannot carry an empty argument.
   function moveDesktopTo(position, setKey, display, doneMsg) {
-    verbCmd(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "moveDesktopTo", qualPos(position, setKey), String(display) === "" ? "primary" : String(display)], "move workspace", doneMsg || "Workspace moved — it landed at the end of its new display's list");
+    verbCmd(["noctalia-shell", "ipc", "call", "plugin:sc-niri-desktops", "moveDesktopTo", qualPos(position, setKey), String(display) === "" ? "primary" : String(display)], "move workspace", doneMsg || "Workspace moved to the end of its new display's list");
   }
 
   function reorderLanes(desktop, names, setKey) {
@@ -442,7 +442,7 @@ Singleton {
 
   function moveWindowToLane(id, laneName) {
     if (!laneName || laneName === "") {
-      lastError = "move window — that lane is still settling, try again in a second";
+      lastError = "move window: that lane is still settling, try again in a second";
       return;
     }
     rawMover.command = ["niri", "msg", "action", "move-window-to-workspace", "--window-id", String(id), "--focus", "false", String(laneName)];
@@ -485,7 +485,7 @@ Singleton {
         try {
           Modals.plan(root.planName, JSON.parse(this.text));
         } catch (e) {
-          root.lastError = "preview — could not read the plan";
+          root.lastError = "preview: could not read the plan";
         }
       }
     }
@@ -582,7 +582,7 @@ Singleton {
         events.running = true;
       root.refresh();
       if (root.ready && root.lastRefreshAt > 0 && (Date.now() - root.lastRefreshAt) > 30000)
-        root.lastError = "the layout has not refreshed in " + Math.round((Date.now() - root.lastRefreshAt) / 1000) + "s — niri may not be answering";
+        root.lastError = "the layout has not refreshed in " + Math.round((Date.now() - root.lastRefreshAt) / 1000) + "s, niri may not be answering";
     }
   }
 

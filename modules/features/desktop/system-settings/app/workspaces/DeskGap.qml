@@ -35,7 +35,7 @@ Item {
       if (!p || p.position === undefined || p.position < 1)
         return;
       if (String(p.set || "") !== root.setKey) {
-        WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), root.setKey, "Moved " + (p.display || ("workspace " + p.label)) + " here — it landed at the end of this display's list");
+        WorkspaceStore.moveDesktopTo(p.position, String(p.set || ""), root.setKey, "Moved " + (p.display || ("workspace " + p.label)) + " to the end of this display's list");
         return;
       }
       const from = p.position;

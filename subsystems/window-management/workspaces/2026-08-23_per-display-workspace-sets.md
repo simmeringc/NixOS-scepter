@@ -112,9 +112,16 @@ or monitor binds, and every chord then acts there.
   recoverWorkspace's stated reason. Gestures: the overview strip's pill drag now
   crosses rows (the foreign row's + pill is the drop), the manager takes a
   workspace grip on another section's gaps and its + New workspace row, and the
-  workspace page carries the drag's menu twin ("Move to display"). The ACTIVE
-  workspace refuses — switch away first: taking the on-screen workspace is a
-  switch composed with a move, and parking order belongs to the switch machinery.
+  workspace page carries the drag's menu twin ("Move to display"). Amended
+  2026-09-01 later the same day, on the report that the on-screen refusal was the
+  first thing hit: the ACTIVE workspace now moves too, in two acts — the verb
+  arms `pendingMove`, switches to the neighbour (the close sweep's rule and
+  choice), and the reconcile pass completes the move once the lanes are parked,
+  `pendingClose`'s exact shape with a 10s watchdog as the give-up path. Arming is
+  the LAST guard on purpose: it switches the user's screen, so every refusal
+  knowable up front fires first. Known wrinkle: initiating it from a display that
+  does not hold the keyboard pins focus to the source display (switchToIndex's
+  own rule), and nothing brings it back.
 - Dropping a recovery entry on a row's PILL used to merge its lanes into that
   workspace (`recoverLanes`), which threw away the entry's name, index and shape
   and left the record untrimmed. Amended 2026-08-23 evening: every drop on a row
@@ -187,3 +194,10 @@ Per house rule, passive checks by the agent, hands-on by the user.
   exercised live: a move carrying occupied lanes — that loop is
   `recoverWorkspace`'s member walk verbatim; the pointer gestures are the user's
   hands-on.
+- The two-act ACTIVE move (2026-09-01): guards-before-arm verified live (a bad
+  target and a same-display call on the on-screen workspace both refused with no
+  switch dispatched), and the non-active path re-verified through the
+  restructured entry after the shell reload. The arm-switch-complete sequence
+  itself switches a visible screen, so per house rule it was not fired by the
+  agent; the failure surface is the "Move did not land" toast (hard refusals
+  verbatim, watchdog at 10s).

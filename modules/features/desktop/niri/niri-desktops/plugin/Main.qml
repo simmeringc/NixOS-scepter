@@ -2333,7 +2333,7 @@ Item {
           if (pendingClose !== "" && parseQual(pendingClose).key === rKey2)
             pendingClose = "";
           cullHoldoff = true;
-          ToastService.showNotice("Display offline", (recAll[recKey].device || rKey2) + "'s workspaces moved to the recovery area — Mod+D to restore.");
+          ToastService.showNotice("Display offline", (recAll[recKey].device || rKey2) + "'s workspaces moved to the recovery area, Mod+D to restore.");
         }
         if (dispatched && lostAdoptedIds.length > 0) {
           // The adoption batch RENAMED lanes: relabel rule, one pass of cull
@@ -2342,7 +2342,7 @@ Item {
           cullHoldoff = true;
           for (var la = 0; la < lostAdoptedIds.length; la++)
             delete pendingLostWs[lostAdoptedIds[la]];
-          ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " lane" : " lanes") + " kept on the recovery shelf — Mod+D to recover.");
+          ToastService.showNotice("Monitor disconnected", lostAdoptedIds.length + (lostAdoptedIds.length === 1 ? " lane" : " lanes") + " kept on the recovery shelf, Mod+D to recover.");
         }
       }
 
@@ -2764,6 +2764,38 @@ Item {
             pendingClose = "";
         }
         // Otherwise the runner is busy; the next pass retries.
+      }
+    }
+
+    // Finish a cross-display move that caught the workspace ON SCREEN: keep
+    // switching it away until the switch lands, then run the move against the
+    // parked lanes — the pendingClose shape one block up, same neighbour rule,
+    // same per-pass retry. "busy" stays armed; a hard refusal reports and
+    // disarms (it will not clear on its own); the watchdog covers a switch that
+    // never settles.
+    if (pendingMoveDesktop !== "") {
+      const pmq = parseQual(pendingMoveDesktop);
+      const pmRow = rowOf(pmq.key);
+      const pmPills = pmRow !== null ? pmRow.pills : [];
+      var pm = -1;
+      for (var pk = 0; pk < pmPills.length; pk++) {
+        if (pmPills[pk].label === pmq.label)
+          pm = pk;
+      }
+      if (pmRow === null || pm === -1) {
+        pendingMoveDesktop = "";
+        pendingMoveTarget = "";
+      } else if (pm === pmRow.activeIndex) {
+        if (!runnerBusy && !switching)
+          switchToIndex(pm > 0 ? pm - 1 : 1, pmq.key);
+      } else if (!runnerBusy && !switching) {
+        const pmVerdict = moveDesktopCore(pendingMoveDesktop, pendingMoveTarget);
+        if (pmVerdict !== "busy") {
+          pendingMoveDesktop = "";
+          pendingMoveTarget = "";
+          if (pmVerdict !== "ok")
+            ToastService.showNotice("Move did not land", pmVerdict + ".");
+        }
       }
     }
   }
@@ -4881,6 +4913,11 @@ Item {
       if (pq.key === mk && map[pq.label] !== undefined)
         pendingClose = qualLabel(map[pq.label], mk);
     }
+    if (pendingMoveDesktop !== "") {
+      const pmq2 = parseQual(pendingMoveDesktop);
+      if (pmq2.key === mk && map[pmq2.label] !== undefined)
+        pendingMoveDesktop = qualLabel(map[pmq2.label], mk);
+    }
     if (confirmCloseKind === "desktop") {
       const cq = parseQual(confirmCloseTarget);
       if (cq.key === mk && map[cq.label] !== undefined)
@@ -5136,10 +5173,35 @@ Item {
   // means renumbering the target strip too, and the strip's own grip drag already
   // does that as a second gesture on proven code.
   //
-  // The ACTIVE workspace refuses: its lanes are on screen, and taking them is a
-  // switch composed with a move — parking order and focus belong to the switch
-  // machinery, not here. Switch away, then drag.
+  // The ACTIVE workspace moves too, in two acts: its lanes are on screen, and taking
+  // them is a switch composed with a move — parking order and focus belong to the
+  // switch machinery, not here. So the verb arms pendingMove, switches to the
+  // neighbour (the close sweep's rule and choice), and the reconcile pass completes
+  // the move once the lanes are parked, exactly the pendingClose shape. The
+  // watchdog timer is the give-up path.
+  property string pendingMoveDesktop: ""
+  property string pendingMoveTarget: ""
+
+  Timer {
+    id: moveWatchTimer
+    interval: 10000
+    repeat: false
+    onTriggered: {
+      if (root.pendingMoveDesktop !== "") {
+        root.pendingMoveDesktop = "";
+        root.pendingMoveTarget = "";
+        ToastService.showNotice("Move did not land", "the display never switched away from that workspace.");
+      }
+    }
+  }
+
   function moveDesktopTo(desktopStr, displayStr) {
+    if (pendingMoveDesktop !== "")
+      return "refused: a move is already pending";
+    return moveDesktopCore(desktopStr, displayStr);
+  }
+
+  function moveDesktopCore(desktopStr, displayStr) {
     const gate = verbGate();
     if (gate !== "")
       return gate;
@@ -5156,7 +5218,7 @@ Item {
     if (!m.parkExists)
       return "refused: no parking output (soft mode)";
     if (m.managedKeys.indexOf(sKey) === -1)
-      return "refused: " + monitorTitle(sKey) + " is offline — its workspaces live in the recovery area";
+      return "refused: " + monitorTitle(sKey) + " is offline, its workspaces are in the recovery area";
     if (m.managedKeys.indexOf(tKey) === -1)
       return "refused: no display named " + displayStr + " is connected";
     const sDs = deskSet(sKey);
@@ -5167,8 +5229,6 @@ Item {
       return "refused: no such workspace";
     if (sLabels.length <= 1)
       return "refused: the last workspace stays with its display";
-    if (label === sDs.active(m, sLabels))
-      return "refused: that workspace is on screen — switch away from it first";
     // The renumber assumes the invariant it maintains, moveDesktop's rule verbatim.
     for (var c = 0; c < sLabels.length; c++) {
       if (sLabels[c] !== String(c + 1))
@@ -5184,6 +5244,24 @@ Item {
     }
     if (maxL >= 10)
       return "refused: " + monitorTitle(tDs.output(m)) + " is at the ten-workspace ceiling";
+    // Last of the guards ON PURPOSE: arming switches the user's screen, so every
+    // refusal that can be known now must fire before it.
+    if (label === sDs.active(m, sLabels)) {
+      // On screen: arm the two-act flow (header note). The immediate switch is
+      // for snap; the reconcile pass re-dispatches it if this one was dropped,
+      // then runs the move. The arm check keeps a deferred retry that catches a
+      // lagging model from restarting the watchdog forever.
+      if (pendingMoveDesktop === qualLabel(label, sKey) && pendingMoveTarget === tKey)
+        return "busy";
+      pendingMoveDesktop = qualLabel(label, sKey);
+      pendingMoveTarget = tKey;
+      moveWatchTimer.restart();
+      const ai = parseInt(label, 10) - 1;
+      if (!runnerBusy && !switching)
+        switchToIndex(ai > 0 ? ai - 1 : 1, sKey);
+      reconcileSoon();
+      return "ok";
+    }
     const newLbl = String(maxL + 1);
     const sFm = sDs.get("foreignMembers") || ({});
     pendingNames = [];
@@ -5397,7 +5475,7 @@ Item {
         }
       }
       if (onStrip.length !== stripCount)
-        return "refused: the strip changed underneath the reorder — try again";
+        return "refused: the strip changed underneath the reorder, try again";
       var cmds = [];
       for (var c = 0; c < onStrip.length; c++)
         cmds.push(["move-workspace-to-index", "--reference", onStrip[c], String(c + 1)]);
@@ -5739,7 +5817,7 @@ Item {
       switching = true;
     if (!runSerial(cmds)) {
       switching = false;
-      return "refused: the runner is busy — try again";
+      return "refused: the runner is busy, try again";
     }
     cullHoldoff = true;
     return "ok";
@@ -5801,7 +5879,7 @@ Item {
           found = m.all[i];
       }
       if (found === null)
-        return "refused: a shelf lane vanished — try again";
+        return "refused: a shelf lane vanished, try again";
       wss.push(found);
     }
 
@@ -5835,7 +5913,7 @@ Item {
         cmds.push(["move-workspace-to-monitor", "--reference", newNames[mv], parkOutput]);
     }
     if (!runSerial(cmds))
-      return "refused: the runner is busy — try again";
+      return "refused: the runner is busy, try again";
     cullHoldoff = true;
     delete removalTombstones[label];
     var dyn = cfg().dynamicDesktops || [];
@@ -5883,7 +5961,7 @@ Item {
       // exist, and point at the door that is open.
       const dispAll = cfg().displays || ({});
       if (Object.prototype.hasOwnProperty.call(dispAll, recKeyStr))
-        return "refused: " + monitorTitle(recKeyStr) + " is offline but not retired yet — bring its workspaces over one at a time, or reconnect it";
+        return "refused: " + monitorTitle(recKeyStr) + " is offline but not retired yet, bring its workspaces over one at a time or reconnect it";
       return "refused: nothing in recovery under " + recKeyStr;
     }
     const rec = recAll[recKeyStr];
@@ -5944,7 +6022,7 @@ Item {
         cmds.push(["unset-workspace-name", ds.anchorName(liveLabels[0])]);
     }
     if (Object.keys(renamed).length === 0)
-      return "refused: the recovery lanes vanished — try again";
+      return "refused: the recovery lanes vanished, try again";
     if (!runSerial(cmds))
       return "busy";
     const renOf = n => Object.prototype.hasOwnProperty.call(renamed, n) ? renamed[n] : n;
@@ -6049,9 +6127,9 @@ Item {
     // set owns a row of its own, and taking a workspace off a display you can see is a
     // different gesture with a different answer (lane drags, or the strip's own).
     if (rPendingSrc && m.managedKeys.indexOf(rFrom) !== -1)
-      return "refused: " + monitorTitle(rFrom) + " is connected — drag its lanes instead";
+      return "refused: " + monitorTitle(rFrom) + " is connected, drag its workspaces or lanes instead";
     if (rPendingSrc && rFrom === tKey)
-      return "refused: that is the display it is already on — name another one";
+      return "refused: that is the display it is already on, name another one";
     const labels = ds.labels(m);
     var maxL = 0;
     const pool = labels.filter(l => !Object.prototype.hasOwnProperty.call(removalTombstones, qualLabel(l, tKey))).concat(ds.get("dynamicDesktops") || []);
@@ -6095,7 +6173,7 @@ Item {
       }
     }
     if (newNames.length === 0)
-      return "refused: nothing left of that workspace — it may have emptied";
+      return "refused: nothing left of that workspace, it may have emptied";
     if (cmds.length > 0 && !runSerial(cmds))
       return "busy";
     var dyn = ds.get("dynamicDesktops") || [];
@@ -6194,7 +6272,7 @@ Item {
     if (group === null)
       return "refused: nothing on the shelf for " + monKey;
     if (group.live)
-      return "refused: those windows are already on " + monitorTitle(monKey) + " — reconnect the stream to see them";
+      return "refused: those windows are already on " + monitorTitle(monKey) + ", reconnect the stream to see them";
     if (!group.present)
       return "refused: " + monitorTitle(monKey) + " is not connected";
     var cmds = [];
@@ -6210,7 +6288,7 @@ Item {
     if (cmds.length === 0)
       return "refused: nothing to restore";
     if (!runSerial(cmds))
-      return "refused: the runner is busy — try again";
+      return "refused: the runner is busy, try again";
     var lfR2 = cfg().lostFrom || ({});
     var lfDirty2 = false;
     for (var n2 = 0; n2 < names.length; n2++) {
@@ -7022,7 +7100,7 @@ Item {
                     } else if (from >= 0 && to >= 0 && to !== from) {
                       const verdict = root.moveDesktop(root.qualLabel(String(from + 1), key), root.qualLabel(String(to + 1), key));
                       if (verdict !== "ok")
-                        ToastService.showNotice("Reorder did not land", verdict + " — try again.");
+                        ToastService.showNotice("Reorder did not land", verdict + ", try again.");
                     }
                   }
 
@@ -7214,12 +7292,12 @@ Item {
                       }
                       const verdictN = root.recoverGroupToNew(shelfPill.modelData.key);
                       if (verdictN !== "ok")
-                        ToastService.showNotice("Recover did not land", verdictN + " — try again.");
+                        ToastService.showNotice("Recover did not land", verdictN + ", try again.");
                     } else if (toRow !== null && to >= 0 && to < toRow.pills.length) {
                       const refs = shelfPill.modelData.lanes.map(l => l.name !== "" ? l.name : String(l.id));
                       const verdict = root.recoverLanes(refs, root.qualLabel(toRow.pills[to].label, toKey));
                       if (verdict !== "ok")
-                        ToastService.showNotice("Recover did not land", verdict + " — try again.");
+                        ToastService.showNotice("Recover did not land", verdict + ", try again.");
                     }
                   }
 
@@ -7229,7 +7307,7 @@ Item {
                       return;
                     }
                     if (shelfPill.modelData.live) {
-                      ToastService.showNotice(shelfPill.modelData.title, "These windows are still on " + shelfPill.modelData.title + " — reconnect the stream to see them, or drag the pill onto + for a new workspace.");
+                      ToastService.showNotice(shelfPill.modelData.title, "These windows are still on " + shelfPill.modelData.title + " , reconnect the stream to see them or drag the pill onto + for a new workspace.");
                       return;
                     }
                     if (!shelfPill.modelData.present) {
@@ -7238,7 +7316,7 @@ Item {
                     }
                     const verdict = root.restoreLost(shelfPill.modelData.key);
                     if (verdict !== "ok")
-                      ToastService.showNotice("Restore did not land", verdict + " — try again.");
+                      ToastService.showNotice("Restore did not land", verdict + ", try again.");
                   }
                 }
               }
@@ -7303,7 +7381,7 @@ Item {
                   onClicked: {
                     const verdictA = root.restoreSet(recGroup.modelData.recKey, recGroup.modelData.fromKey);
                     if (verdictA !== "ok")
-                      ToastService.showNotice("Restore did not land", verdictA + " — try again.");
+                      ToastService.showNotice("Restore did not land", verdictA + ", try again.");
                   }
                 }
               }
@@ -7399,7 +7477,7 @@ Item {
                       if (to === -3) {
                         const verdictW = root.recoverWorkspace(recGroup.modelData.recKey, recPill.modelData.label, toKey === "" ? "primary" : toKey);
                         if (verdictW !== "ok")
-                          ToastService.showNotice("Recover did not land", verdictW + " — try again.");
+                          ToastService.showNotice("Recover did not land", verdictW + ", try again.");
                       }
                     }
 
@@ -7414,7 +7492,7 @@ Item {
                       }
                       const verdictE = root.recoverWorkspace(recGroup.modelData.recKey, recPill.modelData.label, recGroup.modelData.fromKey);
                       if (verdictE !== "ok")
-                        ToastService.showNotice("Restore did not land", verdictE + " — try again.");
+                        ToastService.showNotice("Restore did not land", verdictE + ", try again.");
                     }
                   }
                 }

@@ -140,10 +140,10 @@ Item {
           AButton {
             id: moveDisplayBtn
             // The cross-display drop's menu twin (the style guide's rule: where a
-            // menu duplicates a drag, that is the point). Hidden on the on-screen
-            // workspace — the move refuses it, switch away first — and with a
+            // menu duplicates a drag, that is the point). The on-screen workspace
+            // moves too — the plugin switches to the neighbour first. With a
             // single display there is nowhere to move to.
-            visible: !root.isActive && WorkspaceStore.sets.length > 1
+            visible: WorkspaceStore.sets.length > 1
             label: "Move to display ▾"
             enabled_: !WorkspaceStore.busy && root.position > 0
             onClicked: {
@@ -161,7 +161,7 @@ Item {
                                "hint": full ? "full" : "",
                                "enabled": !full,
                                "run": function () {
-                                 WorkspaceStore.moveDesktopTo(root.position, root.setKey, ddKey, "Moved " + disp + " to " + ddDev + " — it is the last entry in its section");
+                                 WorkspaceStore.moveDesktopTo(root.position, root.setKey, ddKey, "Moved " + disp + " to the end of " + ddDev + "'s list");
                                }
                              });
                 })(sk, String(sets[s].device || sets[s].output || "the primary display"), (sets[s].desktops || []).length);
