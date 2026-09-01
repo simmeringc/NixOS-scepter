@@ -45,7 +45,8 @@ binds {
     // nothing while it is up. It is the RECENCY half of window switching; Alt+Tab, our
     // own quick switcher, is the SPATIAL half - Mod+Tab for "the thing I was just in",
     // Alt+Tab to look at the strip and pick. `recent-windows { off; }` turns this one
-    // off; `previews` sizes the cards there and `highlight` is the child nothing sets. See
+    // off; `previews` sizes the cards there; `highlight`, `debounce-ms` and `open-delay-ms`
+    // stay stock. See
     // subsystems/window-management/2026-08-22_quick-switcher-rebuild.md.
     //
     // Its header row spells the mnemonics out (Scope: All Workspace Output). The choice

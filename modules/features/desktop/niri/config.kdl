@@ -248,8 +248,8 @@ hotkey-overlay {
 // Declaring `binds` here REPLACES this node's defaults rather than adding to them,
 // which is exactly how the chord gets moved - but it also means these two lines are
 // now the whole set, so a new one has to be written here to exist. `recent-windows
-// { off; }` turns the switcher off entirely; `highlight` is the one child left
-// undeclared below. The titles are what niri's own hotkey overlay shows; the Noctalia
+// { off; }` turns the switcher off entirely; `highlight`, `debounce-ms` and
+// `open-delay-ms` stay at their defaults. The titles are what niri's own hotkey overlay shows; the Noctalia
 // cheatsheet cannot see this node at all (it parses binds{} blocks), so these two
 // chords are also written into keybinds-below-niri.kdl.
 recent-windows {
@@ -276,8 +276,10 @@ recent-windows {
     // out in one horizontal row and scrolls that row to the selection, so card size
     // decides how much of the list is on screen and how much is off the sides. At the
     // stock max-height 480 / max-scale 0.5 a 2528px-wide window renders an 853px card,
-    // and 19 windows make a 7100px strip against 2144px of working width on DP-3 (2560
-    // logical, minus niri's 192px struts): about 6 of 19 visible, the rest off-screen.
+    // and between cards sit 80px (30px highlight padding and a 2px border each side,
+    // plus a 16px gap), so 19 windows made an ~8200px strip against 2144px of working
+    // width on DP-3 (2560 logical, minus niri's 192px struts): about 5 of 19 visible,
+    // the rest off-screen.
     // Anything more than a few steps back in recency then reads as missing from Mod+Tab
     // rather than merely distant, which is what sent a window-is-gone bug hunt into the
     // scope row on 2026-09-01.
@@ -289,9 +291,11 @@ recent-windows {
     // windows fill the row, which is the uneven-skyline look. Using max-scale for width
     // (tried at 0.35, 2026-09-01) stunts exactly those cards further, terminals at
     // 130x160 beside a 498x272 Obsidian. So max-scale stays HIGH so everything can reach
-    // the row height, and max-height alone carries the width: 220/0.75 puts ~9 of 19 on
-    // screen with every card 214-220 tall. Cards stop shrinking at 16px, which niri
-    // hardcodes.
+    // the row height, and max-height alone carries the width: 220/0.75 puts ~7 of 19 on
+    // screen with every card 214-220 tall (a window wider than the screen's own 16:9 is
+    // bound by width first and gets a shorter card). The remaining width lever is
+    // `highlight { padding }`, 30px a side by default and left alone. Cards stop
+    // shrinking at 16px, which niri hardcodes.
     previews {
         max-height 220
         max-scale 0.75

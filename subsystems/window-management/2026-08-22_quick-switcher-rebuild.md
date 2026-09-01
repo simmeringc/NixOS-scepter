@@ -710,8 +710,9 @@ None of these is shipped. They are ranked by what would bite first.
 ## Revision 9: the MRU shows more than two windows, and the scope stops sticking (2026-09-01)
 
 Reported symptom: a window (Obsidian) was "not in Mod+Tab", suspected to be fallout from
-moving a workspace between displays. It was neither the move nor the plugin. Two separate
-defaults were hiding windows, and both are one line of config each.
+moving a workspace between displays. Most likely neither the move nor the plugin: the
+symptom was gone before it could be observed, but two separate defaults were each
+hiding windows on their own, and both are one line of config each.
 
 ### The strip is a single row, and most of it is off-screen
 
@@ -792,3 +793,28 @@ same 19 windows the strip is 4630px (vs 4547 at the bad values - the same ~9 car
 visible) and every card is 214-220 tall. max-scale still exists to stop genuinely tiny
 windows rendering near 1:1; for it to bind at 0.75 a window has to be under ~300px tall,
 which is a popup, and a popup rendering at three-quarter size is fine.
+
+### Correction 2, same day: the gap between cards is 80px, not 16
+
+Every strip width above undercounts. `GAP` (16px) is not the spacing between cards:
+`Inner::thumbnails()` lays them out at `padding + GAP + padding`, where `padding` is
+`highlight.padding` (30 by default) plus `BORDER` (2), so 80px between each pair. With 19
+windows that is another ~1150px of strip. Corrected, same window set:
+
+```
+                          strip      visible
+stock  480 / 0.5         ~8240 px    ~5 of 19
+bad    280 / 0.35        ~5680 px    ~7 of 19
+now    220 / 0.75        ~5770 px    ~7 of 19
+```
+
+The shape of the conclusion holds (uniform row, roughly half again as many cards as
+stock) but "~9 of 19" in config.kdl and the a30f95e / 0657f0c messages was ~7, and the
+comment is corrected. The one width lever not touched is `highlight { padding }`: at 30
+a side it is 60px of every card's footprint, and taking it to 12 would fit about one more
+card. Left at default because it is the switcher's focus ring, and that look is settled.
+
+Two smaller wording errors fixed in the same pass: config.kdl called `highlight` "the one
+child left undeclared" (so are `debounce-ms` and `open-delay-ms`), and the row-height
+claim needs its caveat - a window wider than the screen's own aspect is bound by width
+first and gets a shorter card.
