@@ -204,7 +204,7 @@ consistently throughout this README and in the folder names:
 │   ├── monitoring/               # the tools that say what this machine is doing, what they cost, what they miss
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
-│   ├── portability/              # rebuilding from bare metal, and what leaving Nix would cost
+│   ├── portability/              # rebuilding from bare metal, what leaving Nix would cost, macOS parity
 │   ├── power/                    # walking away and going down: idle, lock, suspend, shutdown
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
