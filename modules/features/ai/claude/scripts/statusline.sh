@@ -215,17 +215,9 @@ fi
 style_seg=""
 [ -n "$out_style" ] && [ "$out_style" != "default" ] && style_seg="${SEP}${DIM}${out_style}${RESET}"
 
-# --- caveman badge (plugin reads its own flag file — passes nothing on stdin)
-cv_seg=""
-cv_script="$HOME/.claude/plugins/marketplaces/caveman/hooks/caveman-statusline.sh"
-if [ -x "$cv_script" ] || [ -f "$cv_script" ]; then
-  cv_out=$(bash "$cv_script" 2>/dev/null)
-  [ -n "$cv_out" ] && cv_seg=" ${cv_out}"
-fi
-
 # --- output
 printf '%s%s%s%s%s%s%s%s%s%s%s\n' \
   "$BLUE" "$dir_name" "$RESET" \
   "$git_seg" \
-  "$SEP" "$CYAN" "$model" "$RESET" "${effort_str}${cv_seg}" \
+  "$SEP" "$CYAN" "$model" "$RESET" "${effort_str}" \
   "$SEP" "${ctx_seg}${rl_seg}${dur_seg}${style_seg}"
