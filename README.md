@@ -925,7 +925,8 @@ each. The staged inputs that are not here yet are in `backlog/2026-08-19_staged-
   integrated as a NixOS module (*Home Manager integration*).
 - [NixOS options search](https://search.nixos.org/options) and
   [Home Manager options search](https://home-manager-options.extranix.com/): verify
-  option names and paths instead of guessing; the `mcp-nixos` MCP server does this live.
+  option names and paths instead of guessing (the `mcp-nixos` MCP server did this live
+  until it was switched off on 2026-09-02).
 - [plasma-manager](https://github.com/nix-community/plasma-manager): declarative KDE
   Plasma config, wired into Home Manager in `mkHost.nix`; inert unless a host selects the
   plasma desktop.

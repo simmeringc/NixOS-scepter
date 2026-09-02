@@ -38,29 +38,13 @@
             manifest = lib.importJSON ./claude-code-manifest.json;
           };
 
-          # Declared MCP servers. The HM module bakes these into a generated plugin
-          # (claude-code-home-manager) and links it into ~/.claude/skills/, where current
-          # Claude Code discovers personal plugins; it never touches the app-managed
-          # ~/.claude.json. That link is also why the skills entries below
-          # are per-skill symlinks, not one directory symlink. Only the server *entry* (URL,
-          # transport) is declared: OAuth consent runs in-app per machine via /mcp and the
-          # token stays in Claude Code's own state, never in Nix.
-          mcpServers = {
-            # Fastmail's official hosted MCP (mail, calendar, contacts over JMAP).
-            # Remote server, so nothing runs locally and there is nothing to update.
-            fastmail = {
-              type = "http";
-              url = "https://api.fastmail.com/mcp";
-            };
-
-            # Live NixOS/HM/nixpkgs option and package lookup: the agent queries real
-            # option names before writing them instead of building the system to
-            # spell-check its memory. Local stdio server, version-pinned from nixpkgs.
-            mcp-nixos = {
-              type = "stdio";
-              command = lib.getExe pkgs.mcp-nixos;
-            };
-          };
+          # No MCP servers, by decision on 2026-09-02: every outside connection from the
+          # agent (Fastmail's hosted MCP, the mcp-nixos lookup server) was switched off along
+          # with the mail sign-outs. Should one come back, declare it here as
+          # `mcpServers.<name> = { type; url|command; }`: the HM module bakes the entries
+          # into a generated plugin (claude-code-home-manager) under ~/.claude/skills/ and
+          # never touches the app-managed ~/.claude.json; only the server entry is declared,
+          # OAuth consent runs in-app via /mcp and the token stays in Claude Code's state.
 
           # NB: we intentionally do NOT set `context = ./CLAUDE.md` here. That would bake a
           # read-only store copy of the instructions, so every edit needs a rebuild. Instead
@@ -114,8 +98,8 @@
         # Skills, same out-of-store treatment as CLAUDE.md (authored config we iterate on),
         # but linked PER SKILL, not as one whole-directory symlink. The
         # home-manager claude-code module (with claude-code >= 2.1.157) delivers each managed
-        # plugin, including the generated claude-code-home-manager plugin that carries the
-        # mcpServers above, as its own entry inside ~/.claude/skills/. A child entry cannot be
+        # plugin, including the generated claude-code-home-manager plugin (which would carry
+        # any mcpServers declared above), as its own entry inside ~/.claude/skills/. A child entry cannot be
         # installed under a parent that is itself a symlink (home-manager-files fails with
         # "outside $HOME"), so ~/.claude/skills must be a real directory. Consequence: EDITING
         # a skill still takes effect immediately with no rebuild (each link points at the live
