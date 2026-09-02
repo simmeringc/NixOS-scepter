@@ -93,7 +93,12 @@ is already verified from the outside per app, which is the assurance that most d
 covers the failure we care about, so the code audit is defense in depth rather than a
 blocker on wrapping the next app.
 
-## Companion worth doing first, cheaply
+## Companion worth doing first, cheaply — DONE 2026-09-02
+
+Landed as the build-time launch-chain check plus `confinement-verify` in
+`modules/features/security/confinement/`; see the containment status doc, "What is
+next" item 7. The paragraph below is what was asked for, kept for the record.
+
 
 A small automatic test that re-runs the inside-the-box probes (jewels absent, clipboard
 watch refused, X11 refused, outbound works) on every rebuild, so the guarantees cannot

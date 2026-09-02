@@ -83,6 +83,10 @@ match.
   Since 2026-08-31 the *denominator* is derived too: apps, not desktop entries, by three
   spec-driven rules (NoDisplay/Hidden, no-Exec, same store path = one app), so a newly
   installed app counts correctly with no list to edit.
+- **Every box is re-verified, automatically** (2026-09-02): a build-time check on the
+  launch chain that fails the rebuild, and `confinement-verify` at every login and
+  switch, reported as `confirmed N/M` in `security-surface`. Details under "What is
+  next", item 7.
 - **Nothing loads into a box through the environment** (2026-08-31): the launcher strips
   `DISPLAY`, `LD_PRELOAD` and `LD_AUDIT`. There is exactly one environment channel into a
   box, the user manager's environment block, and any process running as this user may write
@@ -151,9 +155,18 @@ need `org.freedesktop.secrets`, and if either does, that is a finding worth stop
    Landlock for CLI and dev commands, both on the same observability spine.
 6. **The deferred earlier phases**: the Obsidian plugin triage and moving the SSH key to a
    hardware token. These are in the Part 4 plan beside this file as S0–S3.
-4. **A regression test** that re-runs the inside-the-box probes on every rebuild, so the
-   guarantees cannot silently rot. Cheap, and the highest-value next engineering item after
-   the roster grows. Flagged in the nixpak-audit backlog item.
+7. **A regression test: DONE 2026-09-02.** Two layers in `confinement/`. At build time,
+   the assembled user profile is checked for every declared app (both launch names are
+   the journaled launcher, its target is a nixpak wrapper, it strips the three
+   environment names, the confined desktop entry exists and starts the app, no desktop
+   entry anywhere runs the wrapper around the launcher); a failure fails the rebuild.
+   Exercised against all four historical bugs, each one caught. On the machine,
+   `confinement-verify` (a user unit at login and after every switch, also a command)
+   starts each real box around `confinement-probe` and judges what it sees inside:
+   jewels absent, no host sockets in the runtime dir, no capabilities, NoNewPrivs,
+   own process table, host X0 unreachable, clipboard watch refused, outbound working.
+   `security-surface` now prints `confirmed 3/3` beside `confined 3`, from that verdict
+   file, and says "never this session" rather than passing when the file is absent.
 
 ## What boxing a second app taught us (Discord, landed 2026-08-30)
 
@@ -219,6 +232,11 @@ and two of the three would have silently weakened every app added later.
 - ~~**Cosmetic**: the wrapper leaves a dead desktop entry that inflates the launchable count
   by one per app~~ — fixed 2026-08-31: an entry with no `Exec` starts nothing and is not
   counted, which is exactly how those masked duplicates are shaped.
+- **The confined tree passes the package's OTHER binaries through raw.** The verifier
+  reports them as `passthrough`: `obsidian-cli`, and Thunderbird's `.thunderbird-wrapped`
+  (the real binary its wrapper script execs). They sit on PATH unboxed. Reported rather
+  than failed, because whether each belongs on PATH at all is a per-app decision not yet
+  taken; the clean answer is for the confined tree to ship only the launchers in `bin/`.
 - **The mainProgram divergence has now bitten three times** and should be assumed to have a
   fourth layer. Discord's `bin/Discord` differs from the attribute name `discord`, and that
   gap launched the app unboxed (fixed with `lib.getExe`), then resolved to the plain package
@@ -316,3 +334,10 @@ measured rather than estimated. Its three findings worth carrying here:
   counter counts apps instead of desktop entries by three derived rules, so the honest
   reading is **3 of 59, 5%**, with 114 entries printed beside it. Both verified in the
   built closure; **live only after the next `nixos-rebuild switch`.**
+- **2026-09-02** — The regression test landed (item 7 under "What is next"). While
+  building it: the in-box probe cannot read namespace depth from `NSpid` (a fresh
+  `/proc` lists pids relative to the reader), so own-namespace is judged by the size of
+  the process table instead, which is what the posture map already measured. The
+  verifier also surfaced that each confined tree passes the package's other binaries
+  through raw (`obsidian-cli`, `.thunderbird-wrapped`); recorded as an open risk above.
+  The 2026-08-31 fixes are live (switched 06:24).

@@ -24,6 +24,12 @@
 #     sandboxed, so file dialogs grant exactly the picked file (document portal).
 #   - Devices: mic/speakers (audio) and GPU (gpu) are opt-in dials, off by default.
 #   - Network: on by default (dial), observed by OpenSnitch either way.
+#
+# Tested, not trusted: a build-time check on the assembled profile fails the rebuild if
+# any launch path for a declared app bypasses the box, and confinement-verify (a user
+# unit at login and after every switch, also a command) starts each real box around a
+# probe and reports what it sees inside to security-surface. See "the regression test"
+# below.
 { inputs, ... }:
 {
   flake.modules.homeManager.confinement =
@@ -372,37 +378,53 @@
           ++ lib.optional (mainProg != name) (pkgs.writeShellScriptBin mainProg script);
         };
 
-      # The wrapped app, with its binary shadowed by the journaled launcher. hiPrio so
-      # the launcher wins over the package's own entry of the same name, while the
-      # desktop files and everything else nixpak rewrote are kept.
-      confinedPackages = lib.mapAttrsToList (
+      # Every box, resolved once: the nixpak-wrapped package, the binary it actually
+      # wraps, that binary's name, the journaled launcher in front of it, and the
+      # installed tree. The confined packages, the build-time check and the runtime
+      # verifier all read from here, so the thing installed and the thing tested are
+      # one thing and cannot drift apart.
+      boxes = lib.mapAttrs (
         name: app:
-        # Priority -5, deliberately BETWEEN hiPrio (-10) and the default (5) --
-        # LOWER numbers win in buildEnv, which the first attempt got backwards: 6 is
-        # WORSE than the default, so the plain thunderbird beat the confined tree and
-        # /etc/profiles/bin/thunderbird resolved to the raw unsandboxed binary while
-        # the registry counted the app protected. The discord trap, reproduced at the
-        # priority layer; caught by checking the launcher target before launching. A
-        # programs.* Home Manager module (thunderbird's, notably) may install the same
-        # app unwrapped for its own declarative config machinery: the confined tree
-        # must beat that plain install (10) so the door owns the launch path. But the
-        # focus-app keybind machinery ships its own hiPrio (5) desktop entries for
-        # these apps, and matching hiPrio here made two priority-5 discord.desktop
-        # files collide and fail the build. Between the two, everything resolves:
-        # focus-app entry (-10) > confined tree (-5) > plain package (5).
-        lib.addMetaAttrs { priority = -5; } (
-          let
-            wrapped = wrapApp name app;
-          in
-          pkgs.symlinkJoin {
-            name = "confined-${name}";
-            paths = [
-              (lib.hiPrio (journaledLauncher name wrapped))
-              wrapped
-            ];
-          }
-        )
+        let
+          wrapped = wrapApp name app;
+          inner = lib.getExe wrapped;
+          launcher = journaledLauncher name wrapped;
+        in
+        {
+          inherit inner launcher;
+          inherit (app) id;
+          mainProg = baseNameOf inner;
+
+          # The wrapped app, with its binary shadowed by the journaled launcher. hiPrio
+          # so the launcher wins over the package's own entry of the same name, while
+          # the desktop files and everything else nixpak rewrote are kept.
+          #
+          # Priority -5, deliberately BETWEEN hiPrio (-10) and the default (5) --
+          # LOWER numbers win in buildEnv, which the first attempt got backwards: 6 is
+          # WORSE than the default, so the plain thunderbird beat the confined tree and
+          # /etc/profiles/bin/thunderbird resolved to the raw unsandboxed binary while
+          # the registry counted the app protected. The discord trap, reproduced at the
+          # priority layer; caught by checking the launcher target before launching. A
+          # programs.* Home Manager module (thunderbird's, notably) may install the same
+          # app unwrapped for its own declarative config machinery: the confined tree
+          # must beat that plain install (10) so the door owns the launch path. But the
+          # focus-app keybind machinery ships its own hiPrio (5) desktop entries for
+          # these apps, and matching hiPrio here made two priority-5 discord.desktop
+          # files collide and fail the build. Between the two, everything resolves:
+          # focus-app entry (-10) > confined tree (-5) > plain package (5).
+          tree = lib.addMetaAttrs { priority = -5; } (
+            pkgs.symlinkJoin {
+              name = "confined-${name}";
+              paths = [
+                (lib.hiPrio launcher)
+                wrapped
+              ];
+            }
+          );
+        }
       ) cfg;
+
+      confinedPackages = lib.mapAttrsToList (_: b: b.tree) boxes;
 
       socketServices = lib.mapAttrs' (
         name: app:
@@ -430,6 +452,147 @@
           Install.WantedBy = [ "graphical-session.target" ];
         }
       ) cfg;
+
+      # ---- the regression test ----------------------------------------------------
+      # Two layers, because each of the three launch-path bugs on record was invisible
+      # to a check one layer below it (a raw binary launched by attribute name; a
+      # buildEnv priority that let the plain package win; a desktop entry that ran the
+      # bwrap wrapper around the launcher). A guarantee that is checked once by hand
+      # and then trusted is a guarantee that rots, and every one of those did.
+      #
+      # Layer 1 runs at BUILD time against the assembled user profile, the same files
+      # the shell and the desktop resolve: every name the app answers to must be the
+      # journaled launcher, the launcher's target must be a nixpak wrapper, the
+      # launcher must strip the three environment names, the confined desktop entry
+      # must exist and start the app, and no desktop entry anywhere may point an
+      # absolute path at anything but the launcher. A failure fails the rebuild, so a
+      # broken box never becomes the live system.
+      #
+      # Layer 2 runs on the MACHINE, at login and after every switch: each real box is
+      # started with confinement-probe in place of the app, and what the probe sees
+      # from inside is judged and written where security-surface reads it. That is the
+      # 2026-08-29 inside-the-box probe, made permanent.
+      launchPathCheck = ''
+        confinement_check() {
+          local name=$1 main=$2 id=$3 launcher=$4 inner=$5
+          local profile=$out/home-path
+          local n live want f exec_line tok base first
+          fail() { echo "confinement: $name: $1" >&2; exit 1; }
+
+          for n in "$name" "$main"; do
+            live=$(readlink -f "$profile/bin/$n" 2>/dev/null || true)
+            want=$(readlink -f "$launcher/bin/$n")
+            [ -n "$live" ] && [ "$live" = "$want" ] ||
+              fail "bin/$n resolves to '$live', not the journaled launcher $want"
+          done
+
+          grep -qF -- "-- $inner " "$launcher/bin/$name" ||
+            fail "launcher does not exec the wrapped binary $inner"
+          grep -q BUBBLEWRAP_ARGS "$inner" ||
+            fail "launcher target $inner is not a nixpak wrapper"
+          for n in DISPLAY LD_PRELOAD LD_AUDIT; do
+            grep -q "UnsetEnvironment=$n" "$launcher/bin/$name" ||
+              fail "launcher does not strip $n"
+          done
+
+          f=$profile/share/applications/$id.desktop
+          [ -e "$f" ] || fail "confined desktop entry $id.desktop is not installed"
+          first=$(sed -n 's/^Exec=//p' "$f" | head -1 |
+            awk '{ for (i = 1; i <= NF; i++) { if ($i == "env" || $i ~ /=/) continue; print $i; exit } }')
+          base=''${first##*/}
+          [ "$base" = "$name" ] || [ "$base" = "$main" ] ||
+            fail "$id.desktop starts '$first', not the app"
+
+          for f in "$profile"/share/applications/*.desktop; do
+            exec_line=$(sed -n 's/^Exec=//p' "$f" 2>/dev/null | head -1)
+            [ -n "$exec_line" ] || continue
+            for tok in $exec_line; do
+              base=''${tok##*/}
+              [ "$base" = "$name" ] || [ "$base" = "$main" ] || continue
+              case "$tok" in
+                */*)
+                  [ "$(readlink -f "$tok")" = "$(readlink -f "$launcher/bin/$base")" ] ||
+                    fail "$(basename "$f") runs '$tok' directly, around the launcher"
+                  ;;
+              esac
+            done
+          done
+        }
+      ''
+      + lib.concatStrings (
+        lib.mapAttrsToList (
+          name: b:
+          "confinement_check ${
+            lib.escapeShellArgs [
+              name
+              b.mainProg
+              b.id
+              "${b.launcher}"
+              b.inner
+            ]
+          }\n"
+        ) boxes
+      );
+
+      probe = pkgs.writeShellScript "confinement-probe" (
+        lib.replaceStrings
+          [ "@wlPaste@" "@timeout@" ]
+          [ "${pkgs.wl-clipboard}/bin/wl-paste" "${pkgs.coreutils}/bin/timeout" ]
+          (builtins.readFile ./confinement-probe.sh)
+      );
+
+      manifest = pkgs.writeText "confinement-manifest.json" (
+        builtins.toJSON (
+          lib.mapAttrsToList (name: b: {
+            inherit name;
+            inherit (b) id mainProg inner;
+            launcher = "${b.launcher}/bin/${name}";
+            tree = "${b.tree}";
+          }) boxes
+        )
+      );
+
+      verify = pkgs.writeShellApplication {
+        name = "confinement-verify";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.gnugrep
+          pkgs.gnused
+        ];
+        text = ''
+          MANIFEST=${manifest}
+          PROBE=${probe}
+        ''
+        + builtins.readFile ./confinement-verify.sh;
+      };
+
+      verifyService = {
+        confinement-verify = {
+          Unit = {
+            Description = "Verify every confined app's box from inside";
+            PartOf = [ "graphical-session.target" ];
+            # After the sockets, so the clipboard check has a compositor to be
+            # refused by rather than no socket at all.
+            After = [
+              "graphical-session.target"
+            ]
+            ++ map (n: "confined-wayland-${n}.service") (lib.attrNames cfg);
+          };
+          Service = {
+            Type = "oneshot";
+            ExecStart = lib.getExe verify;
+            # The same three names the journaled launcher strips, so the probe's
+            # `display` line describes the box and not this unit's environment.
+            UnsetEnvironment = [
+              "DISPLAY"
+              "LD_PRELOAD"
+              "LD_AUDIT"
+            ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+        };
+      };
     in
     {
       options.my.apps = lib.mkOption {
@@ -554,8 +717,9 @@
       };
 
       config = lib.mkIf (cfg != { }) {
-        home.packages = confinedPackages;
-        systemd.user.services = socketServices;
+        home.packages = confinedPackages ++ [ verify ];
+        home.extraBuilderCommands = launchPathCheck;
+        systemd.user.services = socketServices // verifyService;
       };
     };
 

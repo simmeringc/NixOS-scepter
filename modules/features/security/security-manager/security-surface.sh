@@ -182,6 +182,22 @@ if [ -z "${apps_total:-}" ]; then
   apps_total=0
 fi
 
+# Confirmed, not just counted. confinement-verify (security/confinement/) starts each
+# declared box around a probe at login and after every switch and writes its verdicts
+# here; this report reads them rather than re-running them, because a verification
+# spawns a proxy, pasta and bwrap per app and this report is meant to be cheap enough
+# for a timer. Absent file means never verified this session, which is reported as
+# such rather than as a pass.
+verify_file="${XDG_STATE_HOME:-$HOME/.local/state}/confinement/verify.json"
+verified_json='{"at":null,"ok":0,"total":0,"failing":[]}'
+if [ -r "$verify_file" ]; then
+  verified_json="$(jq -c '{at: .at,
+                            ok: ([.apps[] | select(.ok)] | length),
+                            total: (.apps | length),
+                            failing: [.apps[] | select(.ok | not) | .name]}' "$verify_file" 2>/dev/null ||
+    echo "$verified_json")"
+fi
+
 confined_json="$(jq -c '.confined // []' "$CONFIG" 2>/dev/null || echo '[]')"
 confined_n="$(jq -r 'length' <<<"$confined_json" 2>/dev/null || echo 0)"
 coverage=0
@@ -227,13 +243,14 @@ report="$(jq -cn \
   --argjson confined_n "$confined_n" \
   --argjson confined "$confined_json" \
   --argjson coverage "$coverage" \
+  --argjson verified "$verified_json" \
   --argjson inputs "$inputs_json" \
   --argjson capture "$capture_json" \
   '{
      host: $host,
      kernel: {landlock_abi: $abi, ptrace_scope: $ptrace, lsms: $lsms, store_readonly: $store_ro},
      jewels: $jewels,
-     confinement: {desktop_entries: $entries_total, applications: $apps_total, confined_count: $confined_n, confined: $confined, coverage_pct: $coverage},
+     confinement: {desktop_entries: $entries_total, applications: $apps_total, confined_count: $confined_n, confined: $confined, coverage_pct: $coverage, verified: $verified},
      capture: {keyboard: $inputs, av: $capture}
    }')"
 
@@ -270,6 +287,10 @@ printf 'CONFINEMENT\n'
 printf '  %-24s %s\n' "desktop entries" "$(jq -r '.confinement.desktop_entries' <<<"$report")"
 printf '  %-24s %s\n' "launchable apps" "$(jq -r '.confinement.applications' <<<"$report")"
 printf '  %-24s %s\n' "confined" "$(jq -r '.confinement.confined_count' <<<"$report")"
+printf '  %-24s %s\n' "confirmed" "$(jq -r '.confinement.verified |
+  if .at == null then "never this session (run confinement-verify)"
+  elif (.failing | length) > 0 then "\(.ok)/\(.total)  FAILING: \(.failing | join(", "))  (\(.at))"
+  else "\(.ok)/\(.total)  (\(.at))" end' <<<"$report")"
 printf '  %-24s %s%%\n\n' "coverage" "$(jq -r '.confinement.coverage_pct' <<<"$report")"
 
 printf 'CAPTURE SURFACE  (who can watch you right now)\n'
