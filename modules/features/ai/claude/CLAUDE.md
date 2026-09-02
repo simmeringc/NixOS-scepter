@@ -213,34 +213,3 @@ out-of-store symlink per skill (the directory itself is real so Home Manager can
 plugin links beside them). Editing a skill is live; adding or removing one needs `git add`
 plus a rebuild, because the per-skill links are generated at build time. Commit either
 way.
-
-### graphify
-
-**graphify** (`~/.claude/skills/graphify/SKILL.md`): any input to knowledge graph. Trigger:
-`/graphify`. When the user types `/graphify`, invoke the Skill tool with `skill: "graphify"`
-before doing anything else.
-
-If the current project has a `graphify-out/` directory at its root, a knowledge graph of the
-codebase exists. **Code is authoritative; the graph is a summary that may be stale, so verify
-edges against actual code before acting on them.**
-
-Consult the graph before changes when:
-
-- Refactoring a function that may have many callers (check god nodes first)
-- Asked "is there already something that does X?": the graph has `semantically_similar_to`
-  edges across files
-- Tracing a flow across modules (for example checkout to subscription to webhook)
-- Orienting in an unfamiliar area before reading code
-
-Useful invocations:
-
-- `/graphify explain "FunctionName"`: neighbors of one node
-- `/graphify query "<question>"`: BFS, "what connects to X"
-- `/graphify path "A" "B"`: shortest path between two concepts
-- Skim `graphify-out/GRAPH_REPORT.md` for community labels and god nodes
-
-Skip the graph when bug-fixing within one or two files, adding features inside a familiar
-module, or when `grep` answers it faster.
-
-INFERRED edges are model guesses (each carries a `confidence_score`). EXTRACTED edges are
-AST-truth. Don't propose changes based solely on INFERRED edges without reading the code.
