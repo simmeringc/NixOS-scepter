@@ -1,5 +1,8 @@
 # NixOS configuration: paradigm and architecture
 
+> **Parked 2026-09-02.** The daily driver moved back to the Mac; this machine is kept,
+> not wiped. The handoff notes say where everything is and how to resume.
+>
 > **Read this first.** This file is the source of truth for *how* this NixOS
 > configuration is structured and *why*. It assumes no Nix knowledge. Any agent (Claude
 > included) editing this repo should read it before touching modules, so changes stay
