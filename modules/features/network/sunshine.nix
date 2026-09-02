@@ -237,11 +237,21 @@
           # Catch sinks that already exist (a restart mid-session).
           apply
 
-          # One line per object add carries the name, so this fires about three times per
-          # session start rather than on every property of every changed object.
+          # pw-mon prints an object's FULL property block under every event header, not just
+          # `added:`. A volume change is a `changed:` event on the sink, so its property dump
+          # carries the node.name line too. The first version matched the name alone and so
+          # re-applied 0.50 within 0.3 s of every slider move for as long as a session was
+          # up (journal: `node 90 0.72 -> 0.50` a dozen times in four seconds of dragging).
+          # Tracking the header and acting only under `added:` restricts this to the three
+          # sink creations per session start, which is all it was ever meant to catch.
+          ev=""
           pw-mon 2>/dev/null | while read -r line; do
             case "$line" in
+              added:|changed:|removed:)
+                ev="$line"
+                ;;
               *'node.name = "sink-sunshine-'*)
+                [ "$ev" = "added:" ] || continue
                 # The add event can land a hair before WirePlumber has finished with the
                 # node; a beat here is cheaper than a retry loop.
                 sleep 0.3
