@@ -34,28 +34,43 @@ while IFS= read -r app; do
   launcher=$(jq -r .launcher <<<"$app")
   inner=$(jq -r .inner <<<"$app")
   tree=$(jq -r .tree <<<"$app")
+  mapfile -t clis < <(jq -r '.cli[]?' <<<"$app")
+  mapfile -t allowed < <(jq -r '.allowed[]?' <<<"$app")
   problems=()
 
   # (1) The live launch chain. Both names the app answers to must be the journaled
   # launcher, and the launcher's target must be a nixpak wrapper. This is the check
   # the three launch-path bugs on record would each have failed.
-  for n in "$name" "$main"; do
+  for n in $(printf '%s\n' "$name" "$main" | sort -u); do
     live=$(readlink -f "$PROFILE/bin/$n" 2>/dev/null || true)
     want=$(readlink -f "${launcher%/*}/$n" 2>/dev/null || true)
-    [ -n "$live" ] && [ "$live" = "$want" ] || problems+=("bin/$n on the live profile is not the journaled launcher")
+    [ -n "$live" ] && [ "$live" = "$want" ] || problems+=("bin/$n on the live profile is not this build's launcher (not switched yet?)")
   done
   grep -q BUBBLEWRAP_ARGS "$inner" 2>/dev/null || problems+=("launcher target is not a nixpak wrapper")
 
-  # Other executables the confined tree puts on PATH. These are the package's own
-  # binaries passed through RAW, not boxed (obsidian-cli, .thunderbird-wrapped).
-  # Reported, not failed: whether each belongs on PATH at all is a per-app decision.
+  # Nothing else on PATH from this tree. Anything not a launcher or a declared
+  # helper is the package's own binary passed through raw, unboxed, beside a boxed
+  # app: the false coverage this whole module exists to prevent.
   passthrough=$(
     for f in "$tree"/bin/* "$tree"/bin/.[!.]*; do
-      [ -e "$f" ] || continue
+      [ -e "$f" ] || [ -L "$f" ] || continue
       b=${f##*/}
-      [ "$b" = "$name" ] || [ "$b" = "$main" ] || printf '%s\n' "$b"
+      ok=0
+      for n in "${allowed[@]}"; do [ "$b" = "$n" ] && ok=1; done
+      [ "$ok" = 1 ] || printf '%s\n' "$b"
     done | jq -R . | jq -sc .
   )
+  [ "$(jq length <<<"$passthrough")" -eq 0 ] || problems+=("raw binaries on PATH: $(jq -r 'join(", ")' <<<"$passthrough")")
+
+  # Each declared helper on the live profile is the box's shim, and that shim runs a
+  # nixpak wrapper.
+  for n in "${clis[@]}"; do
+    live=$(readlink -f "$PROFILE/bin/$n" 2>/dev/null || true)
+    want=$(readlink -f "$tree/bin/$n" 2>/dev/null || true)
+    [ -n "$live" ] && [ "$live" = "$want" ] || problems+=("cli bin/$n on the live profile is not the box's shim")
+    target=$(sed -n 's/^exec .* \(\/nix\/store\/[^ ]*\) "\$@"$/\1/p' "$live" 2>/dev/null || true)
+    { [ -n "$target" ] && grep -q BUBBLEWRAP_ARGS "$target" 2>/dev/null; } || problems+=("cli bin/$n does not run a nixpak wrapper")
+  done
 
   # (2) The box itself. The nixpak wrapper is a sequence of exports followed by an
   # exec of the launcher; replaying the exports with NIXPAK_APP_EXE pointed at the

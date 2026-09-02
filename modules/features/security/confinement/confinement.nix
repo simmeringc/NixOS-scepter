@@ -24,6 +24,9 @@
 #     sandboxed, so file dialogs grant exactly the picked file (document portal).
 #   - Devices: mic/speakers (audio) and GPU (gpu) are opt-in dials, off by default.
 #   - Network: on by default (dial), observed by OpenSnitch either way.
+#   - PATH: only the app and the commands declared under `cli` (helpers that run in
+#     the same box). Everything else the package ships in bin/ is dropped, so a boxed
+#     package exposes nothing unboxed.
 #
 # Tested, not trusted: a build-time check on the assembled profile fails the rebuild if
 # any launch path for a declared app bypasses the box, and confinement-verify (a user
@@ -104,6 +107,10 @@
             { sloth, ... }:
             {
               app.package = if app.x11 then withPrivateX11 name app.package else app.package;
+              # Helper commands ride in the same box: nixpak wraps each one with the
+              # identical sandbox, so `obsidian-cli` sees the same private world as
+              # the Obsidian it talks to.
+              app.extraEntrypoints = map (c: "/bin/${c}") app.cli;
               flatpak.appId = app.id;
               flatpak.desktopFile = app.desktopFile;
 
@@ -173,22 +180,40 @@
                 ];
 
                 bind.rw =
-                  # /tmp is a per-APP directory, stable across launches of the same
-                  # app -- never a per-launch tmpfs. Chromium/Electron single-instance
-                  # detection lives there: the profile's SingletonSocket symlink points
-                  # into /tmp, and a fresh tmpfs per launch means no launch can ever
-                  # see the previous one's socket, so every activation booted a whole
-                  # NEW instance (found live: 9 Obsidian processes, 3 Discords in the
-                  # tray, all sharing one profile). With a stable /tmp, launch #2
-                  # reaches launch #1's socket, hands over its request, and exits --
-                  # the normal open-a-window behavior. Per-app under the runtime dir:
-                  # other apps still cannot see it, and logout cleans it.
+                  # The runtime dir is a per-APP directory too, bound over
+                  # $XDG_RUNTIME_DIR so the doc, bus and socket binds below land
+                  # inside it. Without this, each bwrap instance gets a fresh empty
+                  # runtime dir, and anything the app creates there is invisible to
+                  # everything else -- which is where obsidian-cli went blind: Obsidian
+                  # listens on $XDG_RUNTIME_DIR/.obsidian-cli.sock, and a helper in a
+                  # sibling box (or on the host) could not see it. One real directory
+                  # per app, shared by the app and its own helpers, still hiding every
+                  # other app's and the host's sockets. It is what a runtime dir is to
+                  # an unboxed app: session-scoped and its own. First in the list, so
+                  # the finer binds under it mount inside it.
                   [
                     [
-                      (sloth.mkdir (sloth.concat' sloth.runtimeDir "/confined-tmp-${name}"))
-                      "/tmp"
+                      (sloth.mkdir (sloth.concat' sloth.runtimeDir "/confined-run-${name}"))
+                      sloth.runtimeDir
                     ]
                   ]
+                  ++
+                    # /tmp is a per-APP directory, stable across launches of the same
+                    # app -- never a per-launch tmpfs. Chromium/Electron single-instance
+                    # detection lives there: the profile's SingletonSocket symlink points
+                    # into /tmp, and a fresh tmpfs per launch means no launch can ever
+                    # see the previous one's socket, so every activation booted a whole
+                    # NEW instance (found live: 9 Obsidian processes, 3 Discords in the
+                    # tray, all sharing one profile). With a stable /tmp, launch #2
+                    # reaches launch #1's socket, hands over its request, and exits --
+                    # the normal open-a-window behavior. Per-app under the runtime dir:
+                    # other apps still cannot see it, and logout cleans it.
+                    [
+                      [
+                        (sloth.mkdir (sloth.concat' sloth.runtimeDir "/confined-tmp-${name}"))
+                        "/tmp"
+                      ]
+                    ]
                   ++ map (p: sloth.concat' sloth.homeDir "/${p}") app.homeRw
                   # The document portal's FUSE mount: where portal-granted files
                   # materialize. Whole mount rather than the per-app subtree, because
@@ -388,12 +413,38 @@
         let
           wrapped = wrapApp name app;
           inner = lib.getExe wrapped;
+          mainProg = baseNameOf inner;
           launcher = journaledLauncher name wrapped;
+
+          # A helper command's launcher: the same box (nixpak wrapped it beside the
+          # app), with the same three environment names stripped. Not a systemd unit,
+          # because a command-line tool's output belongs to the terminal that ran it;
+          # the box is the guarantee, the journal identity is the GUI app's.
+          cliShims = map (
+            c:
+            pkgs.writeShellScriptBin c ''
+              exec ${pkgs.coreutils}/bin/env -u DISPLAY -u LD_PRELOAD -u LD_AUDIT ${wrapped}/bin/${c} "$@"
+            ''
+          ) app.cli;
+
+          # Everything the confined tree may put on PATH. The check and the verifier
+          # fail on anything else.
+          allowed = lib.unique (
+            [
+              name
+              mainProg
+            ]
+            ++ app.cli
+          );
         in
         {
-          inherit inner launcher;
-          inherit (app) id;
-          mainProg = baseNameOf inner;
+          inherit
+            inner
+            launcher
+            mainProg
+            allowed
+            ;
+          inherit (app) id cli;
 
           # The wrapped app, with its binary shadowed by the journaled launcher. hiPrio
           # so the launcher wins over the package's own entry of the same name, while
@@ -417,8 +468,23 @@
               name = "confined-${name}";
               paths = [
                 (lib.hiPrio launcher)
-                wrapped
-              ];
+              ]
+              ++ cliShims
+              ++ [ wrapped ];
+              # bin/ holds the launchers and the declared helpers, nothing else. The
+              # package's remaining binaries (obsidian-cli before it was declared,
+              # Thunderbird's .thunderbird-wrapped) are raw and unboxed, and putting
+              # them on PATH beside a boxed app is exactly the false coverage this
+              # module exists to prevent. Dropped here, asserted by the check below.
+              postBuild = ''
+                for f in "$out"/bin/* "$out"/bin/.[!.]*; do
+                  [ -e "$f" ] || [ -L "$f" ] || continue
+                  case "''${f##*/}" in
+                    ${lib.concatMapStringsSep " | " lib.escapeShellArg allowed}) ;;
+                    *) rm -f "$f" ;;
+                  esac
+                done
+              '';
             }
           );
         }
@@ -474,10 +540,34 @@
       # 2026-08-29 inside-the-box probe, made permanent.
       launchPathCheck = ''
         confinement_check() {
-          local name=$1 main=$2 id=$3 launcher=$4 inner=$5
+          local name=$1 main=$2 id=$3 launcher=$4 inner=$5 tree=$6
+          shift 6
           local profile=$out/home-path
-          local n live want f exec_line tok base first
+          local n live want f exec_line tok base first target ok
           fail() { echo "confinement: $name: $1" >&2; exit 1; }
+
+          # Nothing on PATH from this tree but the launchers and declared helpers.
+          for f in "$tree"/bin/* "$tree"/bin/.[!.]*; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            base=''${f##*/}
+            ok=0
+            for n in "$name" "$main" "$@"; do [ "$base" = "$n" ] && ok=1; done
+            [ "$ok" = 1 ] || fail "confined tree puts '$base' on PATH unboxed"
+          done
+
+          # Each declared helper: the profile's command is the tree's shim, and the
+          # shim runs a nixpak wrapper with the loader variables stripped.
+          for n in "$@"; do
+            live=$(readlink -f "$profile/bin/$n" 2>/dev/null || true)
+            want=$(readlink -f "$tree/bin/$n" 2>/dev/null || true)
+            [ -n "$live" ] && [ "$live" = "$want" ] ||
+              fail "cli bin/$n resolves to '$live', not the box's shim"
+            target=$(sed -n 's/^exec .* \(\/nix\/store\/[^ ]*\) "\$@"$/\1/p' "$live")
+            [ -n "$target" ] && grep -q BUBBLEWRAP_ARGS "$target" ||
+              fail "cli bin/$n does not run a nixpak wrapper"
+            grep -q -- "-u LD_PRELOAD -u LD_AUDIT" "$live" ||
+              fail "cli bin/$n does not strip the loader variables"
+          done
 
           for n in "$name" "$main"; do
             live=$(readlink -f "$profile/bin/$n" 2>/dev/null || true)
@@ -523,13 +613,17 @@
         lib.mapAttrsToList (
           name: b:
           "confinement_check ${
-            lib.escapeShellArgs [
-              name
-              b.mainProg
-              b.id
-              "${b.launcher}"
-              b.inner
-            ]
+            lib.escapeShellArgs (
+              [
+                name
+                b.mainProg
+                b.id
+                "${b.launcher}"
+                b.inner
+                "${b.tree}"
+              ]
+              ++ b.cli
+            )
           }\n"
         ) boxes
       );
@@ -545,7 +639,13 @@
         builtins.toJSON (
           lib.mapAttrsToList (name: b: {
             inherit name;
-            inherit (b) id mainProg inner;
+            inherit (b)
+              id
+              mainProg
+              inner
+              cli
+              allowed
+              ;
             launcher = "${b.launcher}/bin/${name}";
             tree = "${b.tree}";
           }) boxes
@@ -703,6 +803,18 @@
                   type = lib.types.attrsOf lib.types.str;
                   default = { };
                   description = "Extra environment variables inside the box (for example the Electron Wayland hint).";
+                };
+                cli = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = ''
+                    Other commands the package ships that run in the SAME box, named by
+                    their file under bin/: a helper that talks to the running app, such
+                    as obsidian-cli. They share the app's private home, /tmp and runtime
+                    dir, which is how a helper finds the app's socket. Everything else
+                    the package puts in bin/ is dropped from PATH, so a boxed package
+                    exposes nothing unboxed.
+                  '';
                 };
               };
             }

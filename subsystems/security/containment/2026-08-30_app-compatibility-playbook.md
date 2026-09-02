@@ -119,6 +119,31 @@ kills the shell mid-script (four times in two nights). Write patterns with a cha
 class — `pkill -f '[.]thunderbird-wrapped'` — which matches the target but not its own
 literal text.
 
+**A helper command cannot reach a boxed app from outside the box.** `obsidian-cli`
+finds Obsidian through a socket in `$XDG_RUNTIME_DIR`; the boxed Obsidian created that
+socket inside its private runtime dir, so the CLI on the host reported "unable to find
+Obsidian" from the day the app was boxed (found 2026-09-02, while deciding what to do
+about raw binaries on PATH). Two engine changes answer it, and both generalise. Every
+box now has a per-app runtime dir (`$XDG_RUNTIME_DIR/confined-run-<name>`, bound over
+`$XDG_RUNTIME_DIR` inside, the finer doc/bus/socket binds landing within it), the same
+shape as the per-app `/tmp`: session-scoped, shared by the app and its own helpers,
+invisible to every other app and to the host's sockets. And a declaration may name
+helper commands under `cli = [ ... ]`; nixpak wraps each in the identical box
+(`extraEntrypoints`), a shim strips the three environment names, and the helper sees
+the app's socket because it shares the app's runtime dir. Verified: two instances of
+the same box see each other's runtime-dir entries; the host sees them under the
+per-app directory and nowhere else.
+
+**A boxed package puts nothing else on PATH.** The confined tree ships exactly the
+launchers and the declared `cli` commands. Before 2026-09-02 it passed the package's
+remaining binaries through raw (`obsidian-cli`, Thunderbird's `.thunderbird-wrapped`),
+unboxed, on PATH beside the boxed app, which is the false coverage the door exists to
+prevent. Now dropped by construction, asserted by the build-time check, and a failure
+in the verifier. The consequence for a multi-program package (calibre ships four): its
+other programs are absent from PATH and their menu entries do nothing until each is
+declared, either under `cli` (same box) or as its own app. That is the decision being
+forced rather than hidden.
+
 **nixpak argument-order trap (on record from the first night, restated because it will
 recur):** binds are emitted BEFORE tmpfs mounts, so a tmpfs on a parent path silently
 masks every bind beneath it. Never tmpfs `$HOME`; only tmpfs scratch paths that contain
@@ -150,7 +175,10 @@ no binds.
 ## Per-app notes
 
 - **obsidian** — clean through the door; needed only vaults + config + gpu. The
-  reference case for "declaration only".
+  reference case for "declaration only". Since 2026-09-02 also `cli = [ "obsidian-cli" ]`,
+  the reference case for a helper in the same box (see the trap above). Note the CLI
+  finds only an Obsidian launched after that change: the running instance must be
+  relaunched once for its socket to land in the shared runtime dir.
 - **discord** — needed tier-2/3 grants (x11, audio, camera, keyring) and drove the
   facts baseline into existence. Its own header comment carries the full fault list.
 - **thunderbird — LANDED 2026-08-30, the playbook test.** Score: the facts baseline

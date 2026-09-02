@@ -232,11 +232,10 @@ and two of the three would have silently weakened every app added later.
 - ~~**Cosmetic**: the wrapper leaves a dead desktop entry that inflates the launchable count
   by one per app~~ — fixed 2026-08-31: an entry with no `Exec` starts nothing and is not
   counted, which is exactly how those masked duplicates are shaped.
-- **The confined tree passes the package's OTHER binaries through raw.** The verifier
-  reports them as `passthrough`: `obsidian-cli`, and Thunderbird's `.thunderbird-wrapped`
-  (the real binary its wrapper script execs). They sit on PATH unboxed. Reported rather
-  than failed, because whether each belongs on PATH at all is a per-app decision not yet
-  taken; the clean answer is for the confined tree to ship only the launchers in `bin/`.
+- ~~**The confined tree passes the package's OTHER binaries through raw.**~~ Closed
+  2026-09-02: the tree ships only the launchers and the commands declared under `cli`;
+  anything else is dropped, asserted at build time, and a verifier failure. See the
+  playbook's "A boxed package puts nothing else on PATH".
 - **The mainProgram divergence has now bitten three times** and should be assumed to have a
   fourth layer. Discord's `bin/Discord` differs from the attribute name `discord`, and that
   gap launched the app unboxed (fixed with `lib.getExe`), then resolved to the plain package
@@ -341,3 +340,11 @@ measured rather than estimated. Its three findings worth carrying here:
   verifier also surfaced that each confined tree passes the package's other binaries
   through raw (`obsidian-cli`, `.thunderbird-wrapped`); recorded as an open risk above.
   The 2026-08-31 fixes are live (switched 06:24).
+- **2026-09-02 (later)** — That risk closed the same day, and it uncovered a broken
+  tool: `obsidian-cli` had not been able to find Obsidian since the app was boxed,
+  because the app's socket lived in the box's private runtime dir. Every box now has a
+  per-app runtime dir shared with its own helpers, a declaration can name helper
+  commands under `cli` (wrapped in the identical box), and the confined tree puts
+  nothing else on PATH. Obsidian declares `obsidian-cli`. Both mechanisms verified from
+  inside; the CLI itself works against an Obsidian launched after the switch. Details in
+  the playbook.

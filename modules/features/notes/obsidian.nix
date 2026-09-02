@@ -22,6 +22,11 @@
             ".config/obsidian"
           ];
           gpu = true;
+          # The helper CLI (Claude drives Obsidian with it) rides in the same box: it
+          # finds the app through the socket in the box's per-app runtime dir, which
+          # nothing outside the box can see. Left undeclared it sat on PATH raw and
+          # could not find the boxed app at all.
+          cli = [ "obsidian-cli" ];
           # Electron picks Wayland on its own when the hint is auto and only a Wayland
           # socket is visible; without it, some builds probe for X11 and give up.
           env.ELECTRON_OZONE_PLATFORM_HINT = "auto";
