@@ -108,6 +108,18 @@ Two stray project stores were live, against the one-directory invariant set on 2
 
 The repo itself was clean, and has been in every commit on every ref.
 
+## State on 2026-09-02
+
+Drifted again, and swept while parking the machine: four stray stores under
+`~/.claude/projects/` named for paths inside this repo (`-home-simmeringc-nixos`, holding
+only an empty `memory/`; `...-modules-features-ai-claude`, five transcripts and two sidecar
+directories; `...-modules-features-security-security-manager`, one transcript;
+`...-subsystems-system-settings`, three). Zero UUID collisions with the hub; nine transcripts
+and two sidecars moved in, the empty memory directory and the four stores removed. One
+live session at the time, rooted at `~`. The repo tree itself held nothing named `.claude`.
+Hub afterwards: one store, 342 transcripts. The procedure below was followed as written,
+with `DRY=1` first.
+
 ## Consolidating a stray store
 
 Move its `*.jsonl` transcripts and sidecar directories into `-home-simmeringc`, then delete
