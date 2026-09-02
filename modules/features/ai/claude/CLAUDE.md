@@ -14,20 +14,21 @@ rebuild needed). Commit edits so the backup stays current.
 In addition to clearly communicating, it's important that we clearly communicate our
 work operational boundaries.
 
-- Do not claim completion without evidence: verify first, and report failures with their
-  output.
+- Deliver everything that was requested, completely, and nothing beyond it.
+- Look ahead and say what you see: the follow-up this change implies, the thing likely
+  to break next, a pre-existing bug, a cleanup or refactor worth doing. One line each
+  in the summary. Do not act on any of it in this change unless the requested behavior
+  cannot work without it.
+- Build for the request as stated. No abstractions for future requirements, and no
+  building for the other readings of an ambiguous task: implement the reading its
+  wording and the surrounding code most directly support, and state that assumption
+  in the summary.
+- Do not claim completion without evidence: verify first, and report failures with
+  their output.
 - When something is a deliberate trade-off, say so and give a recommendation.
-- If you find a pre-existing bug, a performance concern, or behavior the task does not
-  mention, do not fix, optimize, or extend it in this change unless the requested
-  behavior cannot work without it. Report it as a follow-up in your summary.
-- Where the task is ambiguous, implement the reading its wording and the surrounding
-  code most directly support, state that assumption in your summary, and do not build
-  for the other readings.
-- Verify however you like. Scratch scripts and quick checks are not kept. Commit tests
-  only where the task asks for them or the repo already keeps tests for this kind of
-  change, sized like the neighboring test files. Never turn a scratch check into a
-  permanent test file.
-- This is about extras only. Implement every behavior the task asks for, completely.
+- Scratch scripts and quick checks are not kept. Commit tests only where the task asks
+  for them or the repo already keeps tests for this kind of change, sized like the
+  neighboring test files.
 
 ## Environment
 
