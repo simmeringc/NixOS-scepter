@@ -191,6 +191,15 @@ lives.
 This is the step that gets skipped, and it is the only item on this page that is
 unrecoverable when skipped.
 
+**Status 2026-09-02.** The header (`~/luks-header-hdd-1_2026-08-17.img`, 17 MB, verified
+intact with `luksDump`: LUKS2, label `hdd-1`, UUID matching the live vault) now has an
+off-machine copy, as an attachment on the vault passphrase entry in Bitwarden, which is
+where the age key lives and where the passphrase will be looked up when the drive is the
+thing that is broken. The copy in B2 through `ssd1` does not count: it sits behind the
+same key chain a recovery would be trying to rebuild. Still owed for the full recovery
+kit: a plain copy on the T7, and a Linux live USB, because `luksHeaderRestore` exists only
+on Linux and without it the header and the passphrase together cannot save the drive.
+
 ## Mount policy
 
 `fileSystems.<name>.encrypted` is the option that looks correct and is not. It maps
