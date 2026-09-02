@@ -316,7 +316,6 @@
               "gmail"
               "icloud"
               "work"
-              "colorado"
               "alias1"
               "alias2"
               "alias3"
@@ -445,19 +444,6 @@
               // {
                 "mail.smtpserver.smtp_${id}.username" = "icloud@example.com";
               };
-          };
-        };
-
-        # CU Boulder is Office365 via Thunderbird's native Exchange support, not IMAP:
-        # the -ews flavor presets the EWS endpoint and OAuth2, matching how the account
-        # was originally connected in-app (server type "ews").
-        accounts.email.accounts.colorado = {
-          address = "school@example.edu";
-          realName = "Conner Simmering";
-          flavor = "outlook.office365.com-ews";
-          thunderbird = {
-            enable = true;
-            settings = folderName "CU";
           };
         };
 
