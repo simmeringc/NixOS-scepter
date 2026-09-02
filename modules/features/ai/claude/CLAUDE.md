@@ -11,9 +11,6 @@ rebuild needed). Commit edits so the backup stays current.
 
 ## Hard Operational Boundaries
 
-In addition to clearly communicating, it's important that we clearly communicate our
-work operational boundaries.
-
 - Deliver everything that was requested, completely, and nothing beyond it.
 - Look ahead and say what you see: the follow-up this change implies, the thing likely
   to break next, a pre-existing bug, a cleanup or refactor worth doing. One line each
@@ -215,9 +212,7 @@ They are managed by Home Manager from `modules/features/ai/claude/skills/`, one
 out-of-store symlink per skill (the directory itself is real so Home Manager can place
 plugin links beside them). Editing a skill is live; adding or removing one needs `git add`
 plus a rebuild, because the per-skill links are generated at build time. Commit either
-way. The statusline script lives beside them at
-`modules/features/ai/claude/scripts/statusline.sh`, wired in by the managed-settings block
-in `claude-code.nix`.
+way.
 
 ### graphify
 

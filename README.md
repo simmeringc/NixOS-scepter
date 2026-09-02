@@ -828,7 +828,9 @@ while theme and every other live preference stay app-managed.
 listed — enumerating them here would be a second copy that goes stale on the next edit to
 that module. The shape it shows: declare the package, the global `CLAUDE.md` and the
 `commands/`, `skills/` and `scripts/` directories; pin policy in managed settings; leave
-`settings.json`, session state, history, caches and `.credentials.json` alone.
+`settings.json`, session state, history, caches and `.credentials.json` alone. The
+statusline script is `scripts/statusline.sh` in that module, pointed at by the
+managed-settings block in `claude-code.nix`.
 
 **Convention: authored config we iterate on is an out-of-store symlink to the repo, so
 edits are live.** For a declared file we edit often (the global `CLAUDE.md`), we link it
