@@ -17,6 +17,17 @@ work operational boundaries.
 - Do not claim completion without evidence: verify first, and report failures with their
   output.
 - When something is a deliberate trade-off, say so and give a recommendation.
+- If you find a pre-existing bug, a performance concern, or behavior the task does not
+  mention, do not fix, optimize, or extend it in this change unless the requested
+  behavior cannot work without it. Report it as a follow-up in your summary.
+- Where the task is ambiguous, implement the reading its wording and the surrounding
+  code most directly support, state that assumption in your summary, and do not build
+  for the other readings.
+- Verify however you like. Scratch scripts and quick checks are not kept. Commit tests
+  only where the task asks for them or the repo already keeps tests for this kind of
+  change, sized like the neighboring test files. Never turn a scratch check into a
+  permanent test file.
+- This is about extras only. Implement every behavior the task asks for, completely.
 
 ## Environment
 
@@ -35,17 +46,17 @@ forced by a tool or a language rather than chosen.
 
 **`_` is a structural separator, not a word separator, and a name gets at most one.** It
 marks where one *field* of a name ends and the next begins; `-` separates words inside a
-field. In practice the only field boundary is the date, so a dated filename reads
-date → `_` → kebab topic: `2026-08-15_niri-session-restore.md`. Never
+field. In practice the only field boundary is the date, so a dated filename reads as
+the date, then `_`, then the kebab topic: `2026-08-15_niri-session-restore.md`. Never
 `2026-08-15_niri_session_restore.md`; the underscore does not propagate.
 
-Both halves have to be what they are. All-hyphen hides the seam —
+Both halves have to be what they are. All-hyphen hides the seam:
 `2026-08-15-niri-session-restore` gives no clue where the date stops. All-underscore
 stops the date being ISO. One `_` at the join is what keeps both readable.
 
 ### Dates
 
-**Always ISO `YYYY-MM-DD`** — in filenames, in directory names, in prose, and in anything
+**Always ISO `YYYY-MM-DD`** in filenames, in directory names, in prose, and in anything
 the code itself emits. Never `MM-DD-YY`: it is ambiguous to most of the world, it does not
 sort, and one format means never having to decide.
 
@@ -55,23 +66,23 @@ directory listing then reads chronologically,
 which is the axis that matters for documents whose whole point is *when*. Finding one by
 subject is what search is for.
 
-**A directory holding one run of something is named by the date alone** — no topic, because
+**A directory holding one run of something is named by the date alone**, no topic, because
 the parent directory already says what was run: `security/outputs/2026-08-16/`,
 `color-management/measurements/2026-08-16/`. Same rule as filenames, taken to its end: when
 *when* is the only thing distinguishing two of these, the date is the whole name.
 
 Inside such a directory the date has done its job, so order by what the run actually did:
 
-- **A pipeline's stages take a zero-padded `NN-` prefix** in execution order —
+- **A pipeline's stages take a zero-padded `NN-` prefix** in execution order:
   `00-scan-log.txt`, `01-types.txt`, `02-type-histogram.txt`. Reading the directory then
   replays the run. Pad to two digits so the tenth stage does not sort before the second.
 - **The human entry point is `SUMMARY.md`**, ALLCAPS like any other interface name, so it
   sits at the top of the listing and is obviously the thing to open first.
-- **Subject subdirectories when one run covers several things** —
+- **Subject subdirectories when one run covers several things**:
   `measurements/2026-08-16/<display>/`. Date first, subject second, never the reverse.
 
 **When a file gets a date at all:** when the date is part of what the file *is*. It
-records a moment — a plan as of a day, a review, a measurement run, a results log. Written
+records a moment: a plan as of a day, a review, a measurement run, a results log. Written
 once and then amended in place; the date says when it was written and never changes
 afterward, even years of appendices later.
 
@@ -79,7 +90,8 @@ afterward, even years of appendices later.
 skill. Those are edited to match reality, and dating them adds nothing.
 
 The default test: *in six months, when this no longer matches the world, do you rewrite
-this file or write a new one beside it?* Rewrite it → no date. New one beside it → date.
+this file or write a new one beside it?* Rewrite means no date. A new file beside it
+means a date.
 
 **A repo may declare record areas where every document is dated regardless**, maintained
 files included; there the date is a birth date, never a freshness claim, and the file is
@@ -96,13 +108,13 @@ interface files are exempt everywhere: tools read and write them by exact name.
   a *symbol*; a file named after a concern is kebab, always.
 - **ALLCAPS when the name is an interface** read by a tool or by long convention:
   `README.md`, `CLAUDE.md`, `SKILL.md`, `LICENSE`, `Makefile`. Some of these are
-  load-bearing — Claude Code finds skills by the exact name `SKILL.md`.
+  required by the tool: Claude Code finds skills by the exact name `SKILL.md`.
 - **A leading `_` or `.` where the ecosystem uses it to mean "skip me"**, e.g. a build
   system that walks a directory and must not pick a file up. Follow the tool's rule, and
   say in a comment which tool it is, because these fail confusingly.
 
 **Never renormalize vendored or third-party content**, and never renormalize a naming
-convention that belongs to someone else — an external deliverable spec, another team's
+convention that belongs to someone else: an external deliverable spec, another team's
 export format, an upstream project's files. The mismatch is the signal that it is not
 yours to edit. Match the surrounding project when working inside it.
 
@@ -176,6 +188,9 @@ consistent across projects.
   account for a staged file, stop and ask rather than committing it.
 - Stage immediately before committing, never earlier. A file left staged while you keep
   working is a file the other session will commit for you.
+- Edit files surgically. Rewrite a whole file only when it is short or most of it is
+  changing. Parallel sessions share this working tree, and a whole-file rewrite clobbers
+  another session's in-flight edits where a targeted edit does not.
 
 ## Commands
 
