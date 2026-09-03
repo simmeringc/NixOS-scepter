@@ -187,6 +187,14 @@
               diagnostics = false;
               anthropic_retention = false;
             };
+            # No AI in the editor, at all. Telemetry off is not the same thing: with a
+            # Zed account signed in, edit prediction is on by default and sends the text
+            # around the cursor to Zed's servers as you type, skipping only files that
+            # match its built-in secret patterns. On 2026-09-02 a plain text file of
+            # freshly rotated credentials was edited in Zed with that active, and the
+            # rotation had to be done twice. Predictions, the agent panel and the
+            # assistant all go with this one switch.
+            disable_ai = true;
             session.trust_all_worktrees = true;
 
             # Use nixd (the repo's Nix LSP, README 8) for .nix files and disable the
