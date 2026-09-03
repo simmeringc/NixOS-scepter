@@ -232,6 +232,24 @@ if due S7; then
   [ "$ok" = 1 ] || { echo "   verification FAILED; nothing committed, old age key kept in $T until you exit"; read -rp "   press Enter to finish "; exit 1; }
   git -C "$REPO" add -- .sops.yaml secrets/secrets.yaml
   git -C "$REPO" commit -q -m "feat(secrets): roll every key ($DATE)" -- .sops.yaml secrets/secrets.yaml && echo "   committed .sops.yaml and secrets.yaml (push when GitHub is signed in)"
+
+  # Every copy of the repo has to carry the new age recipient. The one on this machine
+  # is not the copy a rebuild-from-backup reaches for; the drives are. Push first, then
+  # fast-forward each checkout. A drive that is not mounted is reported, not fatal: the
+  # credentials are already rotated and a later `git pull --ff-only` finishes the job.
+  # SYNC_TARGETS is newline-separated, not space-separated, because a removable drive's
+  # mount point can contain spaces (/run/media/<user>/T7 Shield/...).
+  if git -C "$REPO" push -q; then echo "   pushed"; else echo "   PUSH FAILED; the drives below will not get the new secrets either"; fi
+  branch=$(git -C "$REPO" rev-parse --abbrev-ref HEAD)
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    if [ ! -d "$t/.git" ]; then echo "   skipped $t (not a checkout; drive not mounted?)"; continue; fi
+    if git -C "$t" fetch -q origin "$branch" && git -C "$t" merge -q --ff-only "origin/$branch"; then
+      echo "   synced $t to $(git -C "$t" rev-parse --short HEAD)"
+    else
+      echo "   COULD NOT sync $t; run: git -C '$t' pull --ff-only"
+    fi
+  done <<<"${SYNC_TARGETS:-}"
 fi
 
 say "done"

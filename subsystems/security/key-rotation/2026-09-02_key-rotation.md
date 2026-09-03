@@ -151,6 +151,15 @@ keyslots, one passphrase, one keyfile, both opening the drive.
    a slot number that did not exist. A `sed` capture replaces it. Two failure checks that
    used `&& echo` rather than aborting were also made to abort.
 
+**A fourth change, from the same review.** S7 committed the re-encrypted secrets and
+stopped. The copies of this repository on the vault and the T7 kept a `secrets.yaml` only
+the retired age key could open, and those are the copies a rebuild-from-backup reaches
+for. S7 now pushes and then fast-forwards every checkout named in
+`my.security.keyRotation.syncTargets`. A drive that is not mounted is reported and
+skipped rather than failing the run, because by that point the credentials are already
+rotated. The list is passed newline-separated: a removable drive's mount point can
+contain a space.
+
 **Still open, and deliberately not fixed here.** `setsec` passes each new value to
 `sops --set` on the command line, so every rotated secret is recorded in the audit log in
 cleartext as process arguments. On 2026-09-03 that put all seven values in

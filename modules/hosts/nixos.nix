@@ -67,7 +67,13 @@
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.manager.enable = true; # Part 4: `security-surface`, the confinement baseline report
-        my.security.keyRotation.enable = true; # `rotate-keys`: roll every credential in one run (subsystems/security/key-rotation/)
+        my.security.keyRotation.enable = true;
+        # Both backup copies of this repo, fast-forwarded after a rotation so no drive
+        # keeps a secrets.yaml that only the retired age key can open.
+        my.security.keyRotation.syncTargets = [
+          "/mnt/hdd-1/nixos-files/nixos"
+          "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos"
+        ]; # `rotate-keys`: roll every credential in one run (subsystems/security/key-rotation/)
         my.security.usbguard.enable = true; # Phase 5: USB allowlist (mode = observe until soak done)
 
         # The Windows disk belongs to Windows and is never mounted from here. ntfs3

@@ -42,12 +42,30 @@
           export B2_ENDPOINT=${restic.s3Endpoint}
           export B2_REPOS="ssd1:${restic.ssd1Bucket} hdd1:${restic.hdd1Bucket}"
           export NIXOS_HOST=${config.networking.hostName}
+          export SYNC_TARGETS=${lib.escapeShellArg (lib.concatStringsSep "\n" cfg.syncTargets)}
         ''
         + builtins.readFile ./rotate-keys.sh;
       };
     in
     {
-      options.my.security.keyRotation.enable = lib.mkEnableOption "the rotate-keys command";
+      options.my.security.keyRotation = {
+        enable = lib.mkEnableOption "the rotate-keys command";
+
+        # After committing the re-encrypted secrets, rotate-keys pushes and then
+        # fast-forwards each of these checkouts, so every copy of the repo carries the
+        # new age recipient. Without it the drives keep a secrets.yaml only the OLD age
+        # key can open, which is the copy a rebuild-from-backup would reach for. A
+        # target that is missing (drive not mounted, vault locked) is reported and
+        # skipped, never treated as a failure: the rotation itself is already done.
+        # Joined with newlines, not spaces: a removable drive's mount point can contain
+        # one (/run/media/<user>/T7 Shield/...).
+        syncTargets = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "/mnt/hdd-1/nixos-files/nixos" ];
+          description = "Repository checkouts to fast-forward after the secrets commit is pushed.";
+        };
+      };
       config = lib.mkIf cfg.enable {
         environment.systemPackages = [ rotateKeys ];
       };
