@@ -1,0 +1,194 @@
+# rotate-keys: roll every credential this machine holds, in one run.
+#
+# Run it in a terminal, as yourself. Everything it makes goes into a file only you read
+# ($HOME/rotation-<date>.txt, mode 600) THE MOMENT it exists, never to the screen: the
+# whole point is that no value passes through a transcript, a screen, or an editor with a
+# model attached. It asks you for exactly four things, all typed hidden: the current B2
+# master key (ID, then key), and after you regenerate it in the console, the new one.
+# Root steps (the drive, the switch) go through sudo.
+#
+# Order, and why: the age key first, so everything after it is encrypted only to the new
+# one; then every value that key guards (restic password, B2 bucket keys); then the drive
+# (passphrase, keyfile), each added by the key that still exists, so no old secret is
+# ever needed and a lost one cannot stop the run; then a fresh header backup, because an
+# old header re-enables old keys; then verification, and only then the old age key is
+# shredded and the secrets committed.
+#
+# Resume from a step after a failure: `rotate-keys S4` skips S1..S3. S4 and S5 run
+# together; resuming at S5 asks for the passphrase S4 set.
+set -euo pipefail
+shopt -s nullglob
+: "${VAULT_UUID:?}" "${VAULT_MAPPER:?}" "${VAULT_MOUNT:?}" "${B2_ENDPOINT:?}" "${B2_REPOS:?}" "${NIXOS_HOST:?}"
+REPO=${REPO:-$HOME/nixos}
+DATE=$(date -I)
+REC=$HOME/rotation-$DATE.txt
+KEYDIR=$HOME/.config/sops/age; KEY=$KEYDIR/keys.txt
+SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
+DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
+LABEL=$(basename "$VAULT_MOUNT")
+FROM=${1:-S1}
+export SOPS_AGE_KEY_FILE=$KEY
+
+T=$(mktemp -d /dev/shm/rotate-keys.XXXXXX); chmod 700 "$T"
+cleanup() { shred -u "$T"/* 2>/dev/null || true; rmdir "$T" 2>/dev/null || true; }
+trap cleanup EXIT
+E=$T/nokeys; mkdir -p "$E"            # an empty XDG_CONFIG_HOME, so a decrypt test uses ONE key
+
+say() { printf '\n== %s ==\n' "$*"; }
+rec() { { printf '## %s\n' "$1"; cat; printf '\n\n'; } >>"$REC"; chmod 600 "$REC"; echo "   recorded: $1"; }
+sec() { sops -d --extract "$1" "$SECRETS"; }
+setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")" "$SECRETS"; }
+due() { [[ ! "$1" < "$FROM" ]]; }
+jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
+repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed 's/^/export /')"; }
+
+say "preflight"
+touch "$REC"; chmod 600 "$REC"
+sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
+sudo -v
+echo "   secrets open, sudo ready, record file: $REC"
+
+if due S1; then
+  say "S1 age key"
+  age-keygen -o "$KEY.new" 2>"$T/pub"
+  NEWPUB=$(sed -n 's/^Public key: //p' "$T/pub"); [ -n "$NEWPUB" ]
+  CUR=$(grep -oE 'age1[a-z0-9]+' "$RULES" | head -1)
+  sed -i "s|$CUR|$NEWPUB|" "$RULES"
+  sops updatekeys -y "$SECRETS" >/dev/null 2>&1
+  XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY.new sops -d "$SECRETS" >/dev/null
+  if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY sops -d "$SECRETS" >/dev/null 2>&1; then echo "   old key still opens the file; stop."; exit 1; fi
+  mv "$KEY" "$T/age.old"; mv "$KEY.new" "$KEY"; chmod 600 "$KEY"
+  echo "   secrets re-encrypted to $NEWPUB; old key refused; new key in place"
+  rec "age key (sops), $DATE" <"$KEY"
+fi
+
+if due S2; then
+  say "S2 restic repository password"
+  OLD_PW=$(sec '["restic"]["password"]')
+  NEW_PW=$(openssl rand -base64 32 | tr -d '\n'); printf '%s' "$NEW_PW" >"$T/rpw"
+  rec "restic repository password (every repository), $DATE" <<<"$NEW_PW"
+  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
+    RESTIC_PASSWORD=$OLD_PW restic -q -r "s3:$B2_ENDPOINT/$b" key add --new-password-file "$T/rpw"
+  done
+  setsec '["restic"]["password"]' "$NEW_PW"
+  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
+    RESTIC_PASSWORD=$NEW_PW restic -q -r "s3:$B2_ENDPOINT/$b" snapshots --latest 1 >/dev/null
+    for id in $(RESTIC_PASSWORD=$NEW_PW restic -r "s3:$B2_ENDPOINT/$b" key list --json | python3 -c 'import json,sys; print(" ".join(k["id"] for k in json.load(sys.stdin) if not k.get("current")))'); do
+      RESTIC_PASSWORD=$NEW_PW restic -q -r "s3:$B2_ENDPOINT/$b" key remove "$id"
+    done
+    echo "   $b: opens with the new password, $(RESTIC_PASSWORD=$NEW_PW restic -r "s3:$B2_ENDPOINT/$b" key list --json | jsonlen) key"
+  done
+  unset OLD_PW NEW_PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+fi
+
+if due S3; then
+  say "S3 B2 bucket keys, then the master key"
+  read -rsp "   current master key ID: " MID; echo; read -rsp "   current master application key: " MKEY; echo
+  b2v4 account authorize "$MID" "$MKEY" >/dev/null; unset MKEY
+  STAMP=$(date +%Y-%m-%d-%H%M)
+  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}
+    out=$(b2v4 key create --bucket "$b" "$b-$STAMP" listBuckets,listFiles,readFiles,writeFiles)
+    id=${out%% *}; k=${out##* }
+    setsec "[\"restic\"][\"b2-env-$r\"]" "AWS_ACCESS_KEY_ID=$id"$'\n'"AWS_SECRET_ACCESS_KEY=$k"$'\n'
+    rec "B2 application key: bucket $b, $DATE" <<<"AWS_ACCESS_KEY_ID=$id"$'\n'"AWS_SECRET_ACCESS_KEY=$k"
+    unset k
+  done
+  PW=$(sec '["restic"]["password"]')
+  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
+    RESTIC_PASSWORD=$PW restic -q -r "s3:$B2_ENDPOINT/$b" snapshots --latest 1 >/dev/null && echo "   $b: opens with the new bucket key"
+  done
+  unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  b2v4 key list | awk -v s="-$STAMP" '$2 !~ s {print $1, $2}' | while read -r id name; do
+    [ -n "$id" ] && b2v4 key delete "$id" >/dev/null && echo "   deleted old key $name"
+  done
+  b2v4 account clear >/dev/null
+  echo "   now, in the Backblaze console: Account > Application Keys > Generate New Master Application Key"
+  read -rsp "   NEW master key ID: " NID; echo; read -rsp "   NEW master application key: " NKEY; echo
+  b2v4 account authorize "$NID" "$NKEY" >/dev/null && b2v4 account clear >/dev/null && echo "   new master key verified and cleared from the CLI"
+  rec "B2 master application key (ID, then key), $DATE" <<<"$NID"$'\n'"$NKEY"; unset NKEY
+fi
+
+if due S4; then
+  say "S4 vault passphrase"
+  NEW_PASS=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32); printf '%s' "$NEW_PASS" >"$T/pass"
+  rec "vault $LABEL LUKS passphrase, $DATE" <<<"$NEW_PASS"; unset NEW_PASS
+  sudo -v
+  sudo cryptsetup luksAddKey --key-file "$KF" --new-keyfile "$T/pass" "$DEV"
+  sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" && echo "   new passphrase opens the drive (added by the current keyfile; no old passphrase needed)"
+elif due S5; then
+  read -rsp "   the vault passphrase S4 set: " P; echo; printf '%s' "$P" >"$T/pass"; unset P
+  sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV"
+fi
+
+if due S5; then
+  say "S5 vault keyfile"
+  NEW_KF=$(openssl rand -base64 64 | tr -d '\n')
+  setsec '["vault"]["keyfile"]' "$NEW_KF"
+  rec "vault $LABEL LUKS keyfile (the machine's own key), $DATE" <<<"$NEW_KF"
+  sudo -v
+  echo "   switching so the new keyfile is materialised..."
+  if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
+  sudo cat "$KF" | cmp -s - <(printf '%s' "$NEW_KF") && echo "   $KF holds the new value"
+  unset NEW_KF
+  sudo cryptsetup luksAddKey --key-file "$T/pass" --new-keyfile "$KF" "$DEV"
+  sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" && echo "   new keyfile opens the drive"
+  keep=(); kill=()
+  for s in $(sudo cryptsetup luksDump "$DEV" | grep -oE '^\s+[0-9]+: luks2' | grep -oE '[0-9]+'); do
+    if sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$T/pass" "$DEV" 2>/dev/null; then keep+=("$s=passphrase")
+    elif sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$KF" "$DEV" 2>/dev/null; then keep+=("$s=keyfile")
+    else kill+=("$s"); fi
+  done
+  [ "${#keep[@]}" -ge 2 ] || { echo "   fewer than two verified slots; refusing to retire anything"; exit 1; }
+  for s in "${kill[@]}"; do sudo cryptsetup luksKillSlot --key-file "$T/pass" "$DEV" "$s" && echo "   retired slot $s"; done
+  echo "   slots kept: ${keep[*]}"
+  sudo umount "$VAULT_MOUNT" 2>/dev/null || true
+  sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service"
+  sudo mount "$VAULT_MOUNT" && echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
+fi
+
+if due S6; then
+  say "S6 header backup"
+  NEWH=$HOME/luks-header-${LABEL}_$DATE.img
+  sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
+  for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
+    for f in "$d"/luks-header-"${LABEL}"_*.img; do
+      [ "$f" = "$NEWH" ] && continue
+      { shred -u "$f" 2>/dev/null || sudo shred -u "$f"; } && echo "   destroyed $f"
+    done
+  done
+  cp "$NEWH" "$VAULT_MOUNT/inbox/" 2>/dev/null || sudo cp "$NEWH" "$VAULT_MOUNT/inbox/"
+  for d in /run/media/"$USER"/*/unencrypted/inbox; do cp "$NEWH" "$d/" && echo "   copied to $d"; done
+  sync; echo "   new header: $NEWH, copied to the vault's inbox"
+fi
+
+if due S7; then
+  say "S7 verify"
+  ok=1
+  if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY sops -d "$SECRETS" >/dev/null; then echo "   new age key opens the secrets"; else ok=0; fi
+  if [ -f "$T/age.old" ]; then
+    if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$T/age.old sops -d "$SECRETS" >/dev/null 2>&1; then echo "   OLD age key still opens the secrets"; ok=0; else echo "   old age key refused"; fi
+  fi
+  PW=$(sec '["restic"]["password"]')
+  for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
+    n=$(RESTIC_PASSWORD=$PW restic -r "s3:$B2_ENDPOINT/$b" key list --json 2>/dev/null | jsonlen || echo 0)
+    if [ "$n" = 1 ]; then echo "   $b: opens, one key"; else echo "   $b: $n keys"; ok=0; fi
+  done; unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  h=$(find "$HOME" -maxdepth 1 -name "luks-header-${LABEL}_*.img" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+  n=$(cryptsetup luksDump "$h" | grep -cE '^\s+[0-9]+: luks2')
+  if [ "$n" = 2 ]; then echo "   header backup: two slots"; else echo "   header backup: $n slots"; ok=0; fi
+  if findmnt -n "$VAULT_MOUNT" >/dev/null; then echo "   vault mounted"; else echo "   vault NOT mounted"; ok=0; fi
+  [ "$ok" = 1 ] || { echo "   verification FAILED; nothing committed, old age key kept in $T until you exit"; read -rp "   press Enter to finish "; exit 1; }
+  git -C "$REPO" add -- .sops.yaml secrets/secrets.yaml
+  git -C "$REPO" commit -q -m "feat(secrets): roll every key ($DATE)" -- .sops.yaml secrets/secrets.yaml && echo "   committed .sops.yaml and secrets.yaml (push when GitHub is signed in)"
+fi
+
+say "done"
+echo "recorded in $REC:"; grep '^## ' "$REC" | sed 's/^## /   /'
+cat <<MSG
+
+   1. Open $REC in nano or Text Editor only. Paste it into the Bitwarden NixOS-secrets note.
+   2. On the vault passphrase entry, replace the header attachment with the newest
+      luks-header-${LABEL}_*.img in your home; delete the old attachment.
+   3. shred -u $REC
+   4. rm -f ~/.cache/cliphist/db   (clipboard history; the last place an old key ever sat)
+MSG

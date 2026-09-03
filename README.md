@@ -177,7 +177,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── printing/             # printing
 │   │   ├── production/           # my.production.enable: video, audio, music, image, vector, stream
 │   │   ├── profiles/             # my.profiles.* -> my.roles.*, the host-facing knob
-│   │   ├── security/             # sops, auditd, usbguard, opensnitch; security-manager/ suite; confinement/ door
+│   │   ├── security/             # sops, auditd, usbguard, opensnitch; security-manager/ suite; confinement/ door; key-rotation/
 │   │   ├── services/             # self-hosted: immich, restic, media-vault
 │   │   ├── storage/              # the disks and what is on them; both surfaces are foldered
 │   │   ├── trading/              # my.trading.enable: the jvm contract, broker apps, tradingview
@@ -211,7 +211,7 @@ consistently throughout this README and in the folder names:
 │   ├── power/                    # walking away and going down: idle, lock, suspend, shutdown
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
-│   ├── security/                 # endpoint posture: plans, protocols, outputs, containment/, logging/
+│   ├── security/                 # endpoint posture: plans, protocols, outputs, containment/, logging/, key-rotation/
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── system-settings/          # every settings and monitoring surface behind one window, one gear, one key
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
