@@ -39,7 +39,7 @@ trap cleanup EXIT
 E=$T/nokeys; mkdir -p "$E"            # an empty XDG_CONFIG_HOME, so a decrypt test uses ONE key
 
 say() { printf '\n== %s ==\n' "$*"; }
-rec() { { printf '## %s\n' "$1"; cat; printf '\n\n'; } >>"$REC"; chmod 600 "$REC"; echo "   recorded: $1"; }
+rec() { { printf '## %s  [set %s]\n' "$1" "$(date '+%Y-%m-%d %H:%M:%S %Z')"; cat; printf '\n\n'; } >>"$REC"; chmod 600 "$REC"; echo "   recorded: $1"; }
 sec() { sops -d --extract "$1" "$SECRETS"; }
 setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")" "$SECRETS"; }
 due() { [[ ! "$1" < "$FROM" ]]; }
@@ -47,7 +47,7 @@ jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
 say "preflight"
-touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run %s from %s\n\n' "$(date +%H:%M)" "$FROM" >>"$REC"
+touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run started %s from %s\n\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$FROM" >>"$REC"
 sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
 sudo -v
 sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the machine's keyfile ($KF) does not open the vault; stop before changing anything."; exit 1; }
@@ -64,14 +64,14 @@ if due S1; then
   if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY sops -d "$SECRETS" >/dev/null 2>&1; then echo "   old key still opens the file; stop."; exit 1; fi
   mv "$KEY" "$T/age.old"; mv "$KEY.new" "$KEY"; chmod 600 "$KEY"
   echo "   secrets re-encrypted to $NEWPUB; old key refused; new key in place"
-  rec "age key (sops), $DATE" <"$KEY"
+  rec "age key (sops)" <"$KEY"
 fi
 
 if due S2; then
   say "S2 restic repository password"
   OLD_PW=$(sec '["restic"]["password"]')
   NEW_PW=$(openssl rand -base64 32 | tr -d '\n'); printf '%s' "$NEW_PW" >"$T/rpw"
-  rec "restic repository password (every repository), $DATE" <<<"$NEW_PW"
+  rec "restic repository password (every repository)" <<<"$NEW_PW"
   for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
     RESTIC_PASSWORD=$OLD_PW restic -q -r "s3:$B2_ENDPOINT/$b" key add --new-password-file "$T/rpw"
   done
@@ -95,7 +95,7 @@ if due S3; then
     out=$(b2v4 key create --bucket "$b" "$b-$STAMP" listBuckets,listFiles,readFiles,writeFiles)
     id=${out%% *}; k=${out##* }
     setsec "[\"restic\"][\"b2-env-$r\"]" "AWS_ACCESS_KEY_ID=$id"$'\n'"AWS_SECRET_ACCESS_KEY=$k"$'\n'
-    rec "B2 application key: bucket $b, $DATE" <<<"AWS_ACCESS_KEY_ID=$id"$'\n'"AWS_SECRET_ACCESS_KEY=$k"
+    rec "B2 application key: bucket $b" <<<"AWS_ACCESS_KEY_ID=$id"$'\n'"AWS_SECRET_ACCESS_KEY=$k"
     unset k
   done
   PW=$(sec '["restic"]["password"]')
@@ -115,13 +115,13 @@ if due S3; then
     echo "   not accepted by Backblaze; try again"; NKEY=""
   done
   [ -n "$NKEY" ] || { echo "   no working master key entered; stop (the bucket keys are done, rerun: rotate-keys S4 after fixing this in the console)"; exit 1; }
-  rec "B2 master application key (ID, then key), $DATE" <<<"$NID"$'\n'"$NKEY"; unset NKEY
+  rec "B2 master application key (ID, then key)" <<<"$NID"$'\n'"$NKEY"; unset NKEY
 fi
 
 if due S4; then
   say "S4 vault passphrase"
   NEW_PASS=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32); printf '%s' "$NEW_PASS" >"$T/pass"
-  rec "vault $LABEL LUKS passphrase, $DATE" <<<"$NEW_PASS"; unset NEW_PASS
+  rec "vault $LABEL LUKS passphrase" <<<"$NEW_PASS"; unset NEW_PASS
   sudo -v
   sudo cryptsetup luksAddKey --key-file "$KF" --new-keyfile "$T/pass" "$DEV"
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" || { echo "   the new passphrase does not open the drive; stop."; exit 1; }
@@ -140,7 +140,7 @@ if due S5; then
   sudo mount "$VAULT_MOUNT"; echo "   the vault can be unmounted and remounted; proceeding"
   NEW_KF=$(openssl rand -base64 64 | tr -d '\n')
   setsec '["vault"]["keyfile"]' "$NEW_KF"
-  rec "vault $LABEL LUKS keyfile (the machine's own key), $DATE" <<<"$NEW_KF"
+  rec "vault $LABEL LUKS keyfile (the machine's own key)" <<<"$NEW_KF"
   sudo -v
   echo "   switching so the new keyfile is materialised..."
   if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
@@ -215,13 +215,13 @@ def flush():
 for line in open(p).read().splitlines(keepends=True):
     if line.startswith("#### "): continue
     if line.startswith("## "):
-        flush(); cur = line[3:].strip(); buf = [line]
+        flush(); cur = line[3:].split("  [set ")[0].strip(); buf = [line]
     elif cur is not None: buf.append(line)
 flush()
 tmp = p + ".tmp"; fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.write(fd, "".join(blocks[k] for k in order).encode()); os.close(fd); os.replace(tmp, p); os.chmod(p, 0o600)
 PY
-echo "recorded in $REC (one block per label):"; grep '^## ' "$REC" | sed 's/^## /   /'
+echo "recorded in $REC (one block per label, each stamped with the moment it was set):"; grep '^## ' "$REC" | sed 's/^## /   /'
 cat <<MSG
 
    1. Open $REC in nano or Text Editor only. Paste it into the Bitwarden NixOS-secrets note.
