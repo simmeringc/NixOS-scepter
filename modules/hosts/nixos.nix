@@ -55,7 +55,8 @@
         my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
-        my.security.logArchive.enable = true; # Nightly day-archive of audit + journal to the vault (~27 GB/year)
+        # Off since 2026-09-02 with the vault no longer automounting (parked; the handoff notes).
+        my.security.logArchive.enable = false;
         my.security.networkLog.enable = true; # The third stream: connections (measured 840/hr, 3.9 MB/day compressed)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
@@ -137,7 +138,11 @@
         # listBuckets,listFiles,readFiles,writeFiles. Verified against the API rather than
         # the console, by authorizing as each key and confirming it is refused when it
         # tries to list the other bucket.
-        my.services.restic.enable = true; # ssd1: all of /home, hourly, 90-day history
+        # Off since 2026-09-02: B2 is being sunset with the move to the Mac, and this box
+        # is parked (the handoff notes). The last snapshots of both repositories were taken that
+        # day, by hand, before this flipped. The declarations below stay as they were, so
+        # turning this back on restores the exact shape.
+        my.services.restic.enable = false;
 
         # The media vault: 4 TB WD Blue, LUKS2 + btrfs, mounted at /vault on first access.
         # M2 of subsystems/storage/2026-08-16_media-vault-plan.md; the disk was formatted
@@ -146,6 +151,8 @@
         my.services.mediaVault.enable = true;
         my.services.mediaVault.luksUuid = "9ff8a400-a1ad-46c2-b363-5150138cb870";
         my.services.mediaVault.fsUuid = "da33c43d-0dfe-427f-9a67-21be85f7a972";
+        # Parked 2026-09-02: the vault mounts by hand only. See the handoff notes.
+        my.services.mediaVault.automount = false;
 
         # The HDD repo: M4 of the vault plan, deliberately not set until M3 had filled
         # the disk and a reboot had shown the vault unlocking and mounting on its own,

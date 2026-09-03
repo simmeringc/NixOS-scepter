@@ -139,6 +139,18 @@
           '';
         };
 
+        automount = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = ''
+            Mount on first access (x-systemd.automount). Off, the entry is `noauto` only:
+            the disk stays locked and unmounted until someone runs `mount /mnt/hdd-1` (or
+            opens it by passphrase when the keyfile is not on the machine). Off is the
+            parked-machine setting: nothing on the box can reach the vault by accident,
+            and the nightly jobs that used to pull it in are expected to be off too.
+          '';
+        };
+
         mapperName = lib.mkOption {
           type = lib.types.str;
           default = "hdd1";
@@ -171,7 +183,9 @@
         # option set, not assumed), so this is written directly. `noauto` keeps the unlock
         # off the boot path; the mount below pulls it in on demand via x-systemd.requires.
         environment.etc.crypttab.text = ''
-          ${cfg.mapperName} UUID=${cfg.luksUuid} ${config.sops.secrets."vault/keyfile".path} luks,noauto,nofail
+          ${cfg.mapperName} UUID=${cfg.luksUuid} ${
+            config.sops.secrets."vault/keyfile".path
+          } luks,noauto,nofail
         '';
 
         # Hide the LOCKED container from file managers, so the sidebar offers exactly one
@@ -217,7 +231,9 @@
             # asleep until something actually reads it. `noauto` is what keeps it off the
             # boot path; `x-systemd.automount` is what makes the path exist anyway.
             "noauto"
-            "x-systemd.automount"
+          ]
+          ++ lib.optional cfg.automount "x-systemd.automount"
+          ++ [
 
             # THIS LINE IS WHAT MAKES THE UNLOCK HAPPEN. Without it, touching the mount
             # point waits for /dev/mapper/${cfg.mapperName} to appear and nothing ever
