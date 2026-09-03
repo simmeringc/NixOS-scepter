@@ -161,7 +161,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── calculator/           # gnome-calculator, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
 │   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime, text-editor), then one folder per DE
-│   │   ├── dev/                  # zed, git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
+│   │   ├── dev/                  # git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
 │   │   ├── gamedev/              # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── gaming/               # steam (my.gaming.steam)
 │   │   ├── hardware/             # nvidia, bluetooth, logitech, argyllcms, ddcutil (my.hardware.*)
@@ -814,8 +814,8 @@ For a config file the app rewrites live (theme, model, window state):
 
 - If the program's Home Manager module offers a **writable merge** (for example
   `programs.zed-editor` with `mutableUserSettings = true`, which deep-merges declared
-  settings into the real file and leaves it writable), use it: you get declarative
-  defaults *and* live in-app edits.
+  settings into the real file and leaves it writable; this repo used it until Zed was
+  removed on 2026-09-02), use it: you get declarative defaults *and* live in-app edits.
 - If the module only writes a **read-only symlink** and the app rewrites that file (for
   example `programs.claude-code`'s `settings.json`), prefer to leave it app-managed.
   Owning it makes the file read-only and breaks the app's live writes. Declare only the
