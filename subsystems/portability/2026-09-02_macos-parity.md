@@ -104,7 +104,7 @@ Module names are `modules/features/<dir>/<file>`; subsystem names are directorie
 | `desktop/niri` and `subsystems/window-management/`, `keybinds/`, `recovery/`, `desktop-shell/`, `notifications/` | Scrolling tiling, per-display workspace sets, the keybind stack, session restore, notification routing and jump | Each subsystem's record |
 | `subsystems/typography/`, `cursors/` | The per-app typography and cursor decisions | The records; the mechanism (fontconfig, cursor themes) does not apply |
 | `security/confinement` (the door) | Contain everything outside a minimal trusted base; every box observable; three mechanisms for three process types | `subsystems/security/containment/`, read the status doc first |
-| `security/auditd` + LAUREL, `network-log`, `log-archive`, `hardening` | Every process audited, every connection attributed, a decades-long flight recorder, kernel self-protection | `subsystems/security/logging/` and `additional-security/` |
+| `security/auditd` + LAUREL, `network-log`, `log-archive`, `hardening` | Every process audited, every connection attributed, a decades-long flight recorder, kernel self-protection | `subsystems/security/logging/` and `security/plans/` |
 
 For the last two rows the intent transfers but cannot be delivered on a Mac by a user.
 The register's own comparison (`subsystems/security/plans/2026-08-30_security-register.md`,
