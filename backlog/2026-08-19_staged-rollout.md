@@ -36,9 +36,10 @@ partitioning and, more importantly, *proves* the config is truly reproducible. N
 else on this list is trustworthy until a wipe-and-rebuild has actually been done once.
 
 _2026-09-03: disko is in (`hardware/nixos.nix`), with LUKS2 declared in the layout, so
-steps 3 and the LUKS half of 5 land together. `nixos-anywhere` is not used: the built
-system is 39.3 GiB and the live USB has 30 GiB of RAM, so the closure is exported to the
-T7 as a binary cache and copied into the new disk instead. Runbook and status:
+steps 3 and the LUKS half of 5 land together. `nixos-anywhere` is not used: it installs
+over SSH from a second machine, and the live USB runs the format script and
+`nixos-install --flake` itself. A binary cache of the built system sits on the T7 and the
+HDD as the no-network fallback only. Runbook and status:
 `subsystems/portability/2026-09-03_root-reinstall.md`._
 
 **5. LUKS and TPM, then lanzaboote (secure boot).** One at a time, verifying boot between

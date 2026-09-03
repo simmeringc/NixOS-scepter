@@ -16,10 +16,10 @@ Amend in place as the reinstall proceeds; the "Status" section is the record._
 
 The design is the one fixed in 2026-08 (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
 "Encryption model", and `backlog/2026-08-19_staged-rollout.md` steps 3 and 5). One change
-from that plan: no `nixos-anywhere`. The built system is 39.3 GiB and the installer runs
-from 30 GiB of RAM, so the install cannot build or download the closure on the live USB.
-Instead the system was built here, exported to the T7 as a binary cache, and is copied
-straight into the new disk's store. No network is needed during the install.
+from that plan: no `nixos-anywhere`. It installs over SSH from a second machine, and there
+is no need for one when the live USB can run the two commands itself. The install is the
+plain Nix story: the repo is the whole input, the installer downloads what the public cache
+has and builds the rest onto the new disk.
 
 ## What the T7 carries for this
 
@@ -28,23 +28,14 @@ All under `T7 Shield/unencrypted/nixos-files/`:
 | path | what |
 |---|---|
 | `nixos/` | this repo, fast-forwarded to the commit that shipped this runbook |
-| `nixos-install-cache/` | a `file://` binary cache: the built system (3205 store paths, 39.3 GiB, 16 GiB compressed) and the two disko scripts; unsigned, so every `nix copy` from it needs `--no-check-sigs` |
+| `nixos-install-cache/` | fallback only: the system as built here, exported as a `file://` binary cache (3205 store paths, 39.3 GiB, 16 GiB compressed) with the disko format script, for an install with no network. Also on the HDD. Unsigned, so every `nix copy` from it needs `--no-check-sigs` |
 | `nixos-claude/` | a copy of `~/.claude` without credentials (memory, transcripts, settings) |
 | `nixos-logs/` | the log archive, also on the HDD |
 
-The exact store paths are in two one-line files beside the cache, `SYSTEM` and `FORMAT`,
-written after the final build. They are not written here because the system path embeds
-the git revision it was built from (`system.configurationRevision`, base/generations.nix),
-so a commit that named the path would change the path. `FORMAT` is stable:
-
-```
-/nix/store/j09l95xiq8hsb9177ahdwin165igni9l-disko-destroy-format-mount/bin/disko-destroy-format-mount
-```
-
-The format script names the disk by id, `nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED` (the WD
-Blue 1 TB). The Windows disk is `nvme-T-FORCE_TM8FPZ002T_TPBF2503310120100275` and is never
-mentioned in the layout. The script asks for confirmation before it touches anything unless
-it is given `--yes-wipe-all-disks`.
+The layout names the disk by id, `nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED` (the WD Blue
+1 TB). The Windows disk is `nvme-T-FORCE_TM8FPZ002T_TPBF2503310120100275` and is never
+mentioned in it. The format script shows what it is about to do and asks for confirmation
+before it touches anything.
 
 ## Gates, all of them before the wipe
 
@@ -71,8 +62,9 @@ it is given `--yes-wipe-all-disks`.
 
 ## The install, from the live USB
 
-Boot the USB. Open a terminal, `sudo -i`. Plug in the T7. It mounts through the file
-manager, or by hand: find it with `lsblk -o NAME,LABEL,SIZE` (the `T7 Shield` label) and
+Boot the USB with an ethernet cable in (the installer downloads from the public Nix
+cache). Open a terminal, `sudo -i`. Plug in the T7. It mounts through the file manager,
+or by hand: find it with `lsblk -o NAME,LABEL,SIZE` (the `T7 Shield` label) and
 
 ```sh
 mkdir -p /t7 && mount -o uid=1000,gid=100 /dev/disk/by-label/T7\\x20Shield /t7
@@ -82,39 +74,66 @@ Then, in order:
 
 ```sh
 export NIX_CONFIG="experimental-features = nix-command flakes"
-CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
-SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
-FORMAT=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/FORMAT)
 
-# 1. the format script, into the installer's own store (458 MiB)
-nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
+# 1. the repo, into the installer's memory. Root cannot use a git checkout owned by
+#    another user in place, and the copy is under 1 GiB.
+cp -r /t7/unencrypted/nixos-files/nixos /root/nixos
 
-# 2. wipe, partition, encrypt, format, mount at /mnt. It shows the layout and asks to
-#    confirm, then asks for the NEW root passphrase twice. Choose it now and put it in
-#    Bitwarden as "nixos root LUKS passphrase" the moment it is typed.
-"$FORMAT"
+# 2. wipe, partition, encrypt, format, mount at /mnt, from the layout in the repo. disko
+#    is the flake's own pinned input; this fetches it and builds the format script. The
+#    script shows the layout and asks to confirm, then asks for the NEW root passphrase
+#    twice. Choose it now and put it in Bitwarden as "nixos root LUKS passphrase" the
+#    moment it is typed.
+nix run github:nix-community/disko/ff8702b4de27f72b4c78573dfb89ec74e36abdf1 -- \
+  --mode destroy,format,mount --flake /root/nixos#nixos
 
 # 3. what it made: cryptroot open, btrfs subvolumes on /mnt, /mnt/nix, /mnt/home, ESP on /mnt/boot
 lsblk /dev/disk/by-id/nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED && findmnt -R /mnt
 
-# 4. the whole system, T7 -> the new disk's store (16 GiB read, 39 GiB written)
-nix copy --from "$CACHE" --to "local?root=/mnt" --no-check-sigs "$SYSTEM"
+# 4. build the system onto the new disk and install the bootloader. Downloads about
+#    10 to 15 GiB, compiles the custom pieces (niri patches, the Quickshell apps, the
+#    sandbox wrappers), writes systemd-boot into the ESP. About an hour on a good line.
+nixos-install --flake /root/nixos#nixos --root /mnt --no-root-password --no-channel-copy
 
-# 5. make it the system profile and install systemd-boot into the ESP (writes the
-#    "Linux Boot Manager" firmware entry and puts it first; fixed at first boot)
-nixos-install --root /mnt --no-root-password --no-channel-copy --system "$SYSTEM"
-
-# 6. the user's password. Not declared in the repo (users.mutableUsers is the default),
+# 5. the user's password. Not declared in the repo (users.mutableUsers is the default),
 #    so without this the login screen accepts nothing.
 nixos-enter --root /mnt -c 'passwd simmeringc'
 
-# 7. done
+# 6. done
 umount -R /mnt && cryptsetup close cryptroot && reboot
 ```
 
-Step 4 is the long one. Step 5 only links a profile and writes the bootloader; the age
-key is not there, so sops prints a warning about secrets it cannot decrypt, which is
-expected (they are created at the first switch after the key is restored).
+Step 4 prints a sops warning about secrets it cannot decrypt, which is expected: the age
+key is not there, and the secrets are created at the first switch after it is restored.
+The bootloader step writes a "Linux Boot Manager" firmware entry and puts it first; that
+is fixed at first boot.
+
+### Fallback: no network
+
+Same steps, but nothing is downloaded or built. The cache holds the system exactly as it
+was built here from the commit named inside it (`nixos-version --configuration-revision`
+on the installed system says which), and two one-line files beside it, `SYSTEM` and
+`FORMAT`, name the store paths. Replace steps 2 and 4 with:
+
+```sh
+CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
+SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
+FORMAT=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/FORMAT)
+
+# 2. the format script from the cache (458 MiB into memory), then run it
+nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
+"$FORMAT"
+
+# 4. the whole system, T7 -> the new disk's store (16 GiB read, 39 GiB written), then
+#    make it the profile and install the bootloader
+nix copy --from "$CACHE" --to "local?root=/mnt" --no-check-sigs "$SYSTEM"
+nixos-install --root /mnt --no-root-password --no-channel-copy --system "$SYSTEM"
+```
+
+The paths are not written here because the system path embeds the git revision it was
+built from (`system.configurationRevision`, base/generations.nix), so a commit that named
+the path would change the path. The cache is a snapshot; after the first boot the repo
+rebuild supersedes it and the folder can be deleted from both drives.
 
 ## First boot
 
@@ -123,12 +142,11 @@ expected (they are created at the first switch after the key is restored).
 2. `sudo efibootmgr` lists the entries; put Windows first again:
    `sudo efibootmgr -o <Windows Boot Manager>,<Linux Boot Manager>,<the rest>`.
 3. Age key from Bitwarden into `~/.config/sops/age/keys.txt`, mode 600, the directory 700.
-4. The repo: `cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos" ~/nixos`, then
-   `git -C ~/nixos remote set-url origin https://github.com/simmeringc/NixOS-scepter.git` once
-   `gh auth login` has run (the T7 copy's remote already points at GitHub; the copy is
-   only to avoid a clone over the network).
-5. `sudo nixos-rebuild switch --flake ~/nixos#nixos`. This is the same closure as the
-   installed generation plus the decrypted secrets; it should download nothing.
+4. The repo: `cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos" ~/nixos`
+   (its remote already points at GitHub; the copy only avoids a clone over the network),
+   then `gh auth login`.
+5. `sudo nixos-rebuild switch --flake ~/nixos#nixos`. Same closure as the installed
+   generation plus the decrypted secrets; it should download nothing.
 6. Checks: `lsblk` shows `cryptroot` under the WD Blue with `/`, `/nix`, `/home` on it;
    `sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-root-luks` shows LUKS2 with one
    keyslot; `security-surface` and `confinement-verify` pass; the vault opens by hand
@@ -143,11 +161,9 @@ expected (they are created at the first switch after the key is restored).
 
 There is nothing to roll back to on the SSD once step 2 has run, and nothing that needs
 rolling back: Windows boots from its own disk, every input to the install is on the T7, and
-the steps are idempotent from step 2 onward. Start again from the USB. If the built system
-will not boot at all, the fallback is the T7 checkout plus network: boot the USB, run the
-format script, then `nixos-install --flake /t7/unencrypted/nixos-files/nixos#nixos --root /mnt`, which
-builds into the new disk's store (`--store /mnt`) and downloads from cache.nixos.org, slow
-but not RAM-bound.
+the steps are idempotent from step 2 onward. Start again from the USB. If the network is
+the problem, use the fallback above. If the built system will not boot, the fault is in
+the repo, and the fix is a commit here or on the Mac, then the same install again.
 
 ## After this
 
@@ -162,5 +178,9 @@ where the layout lives now; the old by-uuid scan is gone with the disk it descri
   written, the system built without switching (the running system is still the ext4
   install and must not switch to this layout before the reinstall: its generation would
   point at a `cryptroot` that does not exist). Dry run of the format script read; closure
-  exported to the T7, then rebuilt from the clean commit and the delta exported, `SYSTEM`
-  and `FORMAT` written. Gates G1 to G6 open.
+  exported to the T7 as a binary cache. Gates G1 to G6 open.
+- 2026-09-03 05:20: procedure flipped. The cache had been written up as the install and
+  the plain `nixos-install --flake` as the fallback, on the claim that the 39 GiB closure
+  would not fit the installer's 30 GiB of RAM. Wrong: the installer builds onto the new
+  disk, not into memory. The plain install is the procedure; the cache stays as the
+  no-network fallback, now on the HDD as well as the T7.
