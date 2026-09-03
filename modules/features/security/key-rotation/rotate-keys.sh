@@ -21,7 +21,7 @@ shopt -s nullglob
 : "${VAULT_UUID:?}" "${VAULT_MAPPER:?}" "${VAULT_MOUNT:?}" "${B2_ENDPOINT:?}" "${B2_REPOS:?}" "${NIXOS_HOST:?}"
 REPO=${REPO:-$HOME/nixos}
 DATE=$(date -I)
-REC=$HOME/rotation-$DATE.txt
+REC=$HOME/rotation-$(date '+%Y-%m-%d_%H%M%S').txt   # one file per run, stamped like everything else
 KEYDIR=$HOME/.config/sops/age; KEY=$KEYDIR/keys.txt
 SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
 DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
@@ -221,6 +221,8 @@ tmp = p + ".tmp"; fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
 os.write(fd, "".join(blocks[k] for k in order).encode()); os.close(fd); os.replace(tmp, p); os.chmod(p, 0o600)
 PY
 echo "recorded in $REC (one block per label, each stamped with the moment it was set):"; grep '^## ' "$REC" | sed 's/^## /   /'
+others=$(find "$HOME" -maxdepth 1 -name 'rotation-*.txt' ! -name "$(basename "$REC")" -printf '%f ' 2>/dev/null || true)
+[ -z "$others" ] || echo "   also in your home from earlier runs (stale unless this run resumed partway): $others"
 cat <<MSG
 
    1. Open $REC in nano or Text Editor only. Paste it into the Bitwarden NixOS-secrets note.
