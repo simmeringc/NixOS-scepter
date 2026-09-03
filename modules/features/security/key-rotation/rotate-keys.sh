@@ -30,6 +30,7 @@ FROM=${1:-S1}
 [[ "$FROM" =~ ^S[1-7]$ ]] || { echo "usage: rotate-keys [S1..S7]   (resume from a step)"; exit 2; }
 USER=${USER:-$(id -un)}
 export SOPS_AGE_KEY_FILE=$KEY
+export GIT_PAGER=cat PAGER=cat   # the repo's commit hook runs git grep; no pager in a run
 cd "$REPO"   # sops updatekeys finds .sops.yaml by walking up from the working directory
 
 T=$(mktemp -d /dev/shm/rotate-keys.XXXXXX); chmod 700 "$T"
@@ -203,7 +204,24 @@ if due S7; then
 fi
 
 say "done"
-echo "recorded in $REC:"; grep '^## ' "$REC" | sed 's/^## /   /'
+# Aborted starts on the same day appended stale blocks; keep the LAST block per label.
+python3 - "$REC" <<'PY'
+import os, sys
+p = sys.argv[1]; blocks = {}; order = []; cur = None; buf = []
+def flush():
+    if cur is not None:
+        if cur not in blocks: order.append(cur)
+        blocks[cur] = "".join(buf)
+for line in open(p).read().splitlines(keepends=True):
+    if line.startswith("#### "): continue
+    if line.startswith("## "):
+        flush(); cur = line[3:].strip(); buf = [line]
+    elif cur is not None: buf.append(line)
+flush()
+tmp = p + ".tmp"; fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, "".join(blocks[k] for k in order).encode()); os.close(fd); os.replace(tmp, p); os.chmod(p, 0o600)
+PY
+echo "recorded in $REC (one block per label):"; grep '^## ' "$REC" | sed 's/^## /   /'
 cat <<MSG
 
    1. Open $REC in nano or Text Editor only. Paste it into the Bitwarden NixOS-secrets note.
