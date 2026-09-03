@@ -114,3 +114,47 @@ sign GitHub out again if the machine is parked.
   have one key. The fixes those runs produced: the tool changes into the repo, sets
   `GIT_PAGER=cat`, names its record file per run, stamps every value, and keeps the
   header in one place.
+
+## 2026-09-03: the run that half-applied, and what changed because of it
+
+The second full run reached S5 and stopped there, leaving the rotation half applied. It
+is the failure the tool was written to prevent, so the cause and the three fixes are
+recorded here.
+
+**What happened.** S5 materialised the new keyfile by running `nixos-rebuild switch`
+before adding it to a keyslot. The repository's head carried the disk layout staged for
+the root reinstall (`subsystems/portability/2026-09-03_root-reinstall.md`), so that
+switch built a generation whose root filesystem is a LUKS mapper this machine did not
+have. The machine could not boot it, systemd spent three minutes timing out on the
+missing device, and the reboot that recovered it killed the run. By then the new keyfile
+was written into `secrets.yaml` but was in no keyslot, so the value the reinstalled
+machine would deploy opened nothing. The vault itself was never at risk: no slot had
+been retired, and the new passphrase from S4 was already added and verified.
+
+**Recovered by hand**, without any switch: the keyfile was decrypted out of `secrets.yaml`
+into tmpfs, added to a keyslot authorised by the new passphrase, verified, the old slots
+retired, and the header backed up. Final state proved by reading the header back: two
+keyslots, one passphrase, one keyfile, both opening the drive.
+
+**Three fixes, all in `rotate-keys.sh`:**
+
+1. **The keyslot is written from tmpfs, not from `/run/secrets`.** Both copies come from
+   one variable, so they cannot disagree, and the rotation no longer depends on a switch
+   at all. Deployment moved to an optional step after the retirements.
+2. **That optional step refuses to switch when the configuration's root filesystem is not
+   the one the machine booted from.** It compares the two resolved device paths. This is
+   the general form of what went wrong, not a patch for one layout.
+3. **The slot-number parser was wrong.** `grep -oE '[0-9]+'` over `0: luks2` returns both
+   `0` and the `2` from `luks2`, so every dump line produced a phantom slot which failed
+   both key tests and was then handed to `luksKillSlot`. Harmless, because a retirement
+   is only ever reached by a slot failing both tests, but it wasted a destructive call on
+   a slot number that did not exist. A `sed` capture replaces it. Two failure checks that
+   used `&& echo` rather than aborting were also made to abort.
+
+**Still open, and deliberately not fixed here.** `setsec` passes each new value to
+`sops --set` on the command line, so every rotated secret is recorded in the audit log in
+cleartext as process arguments. On 2026-09-03 that put all seven values in
+`/var/log/laurel` on a disk that is about to be wiped, which contains it this time. The
+fix is to decrypt to tmpfs, edit the document there, and re-encrypt, so no value is ever
+an argument. It is not done under time pressure because it changes the encryption
+plumbing and a full run cannot be rehearsed before the reinstall.

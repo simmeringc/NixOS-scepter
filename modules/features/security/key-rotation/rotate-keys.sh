@@ -134,35 +134,67 @@ fi
 if due S5; then
   say "S5 vault keyfile"
   sudo -v
-  if ! sudo umount "$VAULT_MOUNT" 2>/dev/null; then
-    echo "   something holds $VAULT_MOUNT open (a file manager window, a terminal inside it). Close it, then: rotate-keys S5"; exit 1
-  fi
-  sudo mount "$VAULT_MOUNT"; echo "   the vault can be unmounted and remounted; proceeding"
   NEW_KF=$(openssl rand -base64 64 | tr -d '\n')
+  printf '%s' "$NEW_KF" >"$T/kf"; chmod 600 "$T/kf"
   setsec '["vault"]["keyfile"]' "$NEW_KF"
   rec "vault $LABEL LUKS keyfile (the machine's own key)" <<<"$NEW_KF"
-  sudo -v
-  echo "   switching so the new keyfile is materialised..."
-  if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
-  sudo cat "$KF" | cmp -s - <(printf '%s' "$NEW_KF") || { echo "   $KF does not hold the new value after the switch; stop."; exit 1; }
-  echo "   $KF holds the new value"
   unset NEW_KF
-  sudo cryptsetup luksAddKey --key-file "$T/pass" --new-keyfile "$KF" "$DEV"
-  sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the new keyfile does not open the drive; stop."; exit 1; }
+
+  # The keyslot is written from the tmpfs copy, never from $KF. Materialising the
+  # secret first would put a `nixos-rebuild switch` in the middle of the rotation,
+  # and on 2026-09-03 that switch built a generation from a disk layout staged for a
+  # reinstall the machine had not had yet. The machine could not boot, the reboot
+  # that recovered it killed the run, and the keyfile never reached a keyslot: the
+  # rotation was left half applied, which is the one state this tool exists to avoid.
+  # The two copies come from one variable, so they cannot disagree. Deployment is a
+  # separate, optional step below.
+  sudo cryptsetup luksAddKey --key-file "$T/pass" --new-keyfile "$T/kf" "$DEV" \
+    || { echo "   could not add the new keyfile to a keyslot; stop."; exit 1; }
+  sudo cryptsetup open --test-passphrase --key-file "$T/kf" "$DEV" \
+    || { echo "   the new keyfile does not open the drive; stop."; exit 1; }
   echo "   new keyfile opens the drive"
-  keep=(); kill=()
-  for s in $(sudo cryptsetup luksDump "$DEV" | grep -oE '^\s+[0-9]+: luks2' | grep -oE '[0-9]+'); do
+
+  # Slot numbers come from a sed capture, not `grep -oE '[0-9]+'`: that reads the 2
+  # in "luks2" as a second slot number, so every line yielded a phantom slot that
+  # failed both tests and was then handed to luksKillSlot.
+  keep=(); retire=()
+  for s in $(sudo cryptsetup luksDump "$DEV" | sed -nE 's/^[[:space:]]+([0-9]+): luks2.*/\1/p'); do
     if sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$T/pass" "$DEV" 2>/dev/null; then keep+=("$s=passphrase")
-    elif sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$KF" "$DEV" 2>/dev/null; then keep+=("$s=keyfile")
-    else kill+=("$s"); fi
+    elif sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$T/kf" "$DEV" 2>/dev/null; then keep+=("$s=keyfile")
+    else retire+=("$s"); fi
   done
   [ "${#keep[@]}" -ge 2 ] || { echo "   fewer than two verified slots; refusing to retire anything"; exit 1; }
-  for s in "${kill[@]}"; do sudo cryptsetup luksKillSlot --key-file "$T/pass" "$DEV" "$s" && echo "   retired slot $s"; done
+  for s in "${retire[@]}"; do
+    sudo cryptsetup luksKillSlot --key-file "$T/pass" "$DEV" "$s" || { echo "   could not retire slot $s; stop."; exit 1; }
+    echo "   retired slot $s"
+  done
   echo "   slots kept: ${keep[*]}"
-  sudo umount "$VAULT_MOUNT" 2>/dev/null || true
-  sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service"
-  sudo mount "$VAULT_MOUNT" || { echo "   $VAULT_MOUNT did not come back through the system unit; stop."; exit 1; }
-  echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
+
+  # Optional: put the new keyfile where the running system reads it, and prove the
+  # vault comes back through the system unit. Refused when the configuration's root
+  # filesystem is not the one this machine booted from, which is exactly the shape
+  # that broke 2026-09-03. Skipping it costs nothing here: the keyfile is already in
+  # a keyslot and in $SECRETS, so the next switch on a matching machine deploys it.
+  say "S5b materialise the new keyfile"
+  cfg_root=$(nix eval --raw "path:$REPO#nixosConfigurations.$NIXOS_HOST.config.fileSystems.\"/\".device" 2>/dev/null || true)
+  run_root=$(findmnt -no SOURCE / 2>/dev/null)
+  if [ -z "$cfg_root" ]; then
+    echo "   cannot read the configuration's root filesystem; not switching."
+  elif [ "$(readlink -f "$cfg_root" 2>/dev/null)" != "$(readlink -f "$run_root" 2>/dev/null)" ]; then
+    echo "   the configuration's root filesystem is $cfg_root"
+    echo "   but this machine booted from $run_root."
+    echo "   Switching would build a generation it cannot boot. NOT switching."
+    echo "   The rotation is complete without this step."
+  else
+    sudo -v
+    if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
+    sudo cat "$KF" | cmp -s - "$T/kf" || { echo "   $KF does not hold the new value after the switch; stop."; exit 1; }
+    echo "   $KF holds the new value"
+    sudo umount "$VAULT_MOUNT" 2>/dev/null || true
+    sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service"
+    sudo mount "$VAULT_MOUNT" || { echo "   $VAULT_MOUNT did not come back through the system unit; stop."; exit 1; }
+    echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
+  fi
 fi
 
 if due S6; then
