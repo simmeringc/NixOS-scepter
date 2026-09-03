@@ -23,7 +23,7 @@ straight into the new disk's store. No network is needed during the install.
 
 ## What the T7 carries for this
 
-All under `T7 Shield/unencrypted/`:
+All under `T7 Shield/unencrypted/nixos-files/`:
 
 | path | what |
 |---|---|
@@ -58,7 +58,7 @@ it is given `--yes-wipe-all-disks`.
   `/var/lib/tailscale/tailscaled.state` (root-owned; it holds the node key) into the vault
   before the wipe and restore it after, or disable tailnet lock first.
 - **G3. Everything is pushed and the three checkouts agree** (`git status` clean here,
-  same commit on `~/nixos`, `/mnt/hdd-1/nixos`, the T7's `nixos/`, and GitHub).
+  same commit on `~/nixos`, `/mnt/hdd-1/nixos-files/nixos`, the T7's `nixos-files/nixos/`, and GitHub).
 - **G4. Last sync of `~/.claude`** into `nixos-claude/` on the HDD and the T7, then
   `gh auth logout` and Claude Code `/logout`. From here the box has no credentials.
 - **G5. Accepted losses.** The last 14 days of journal and audit logs on the SSD (the
@@ -82,9 +82,9 @@ Then, in order:
 
 ```sh
 export NIX_CONFIG="experimental-features = nix-command flakes"
-CACHE="file:///t7/unencrypted/nixos-install-cache"
-SYSTEM=$(cat /t7/unencrypted/nixos-install-cache/SYSTEM)
-FORMAT=$(cat /t7/unencrypted/nixos-install-cache/FORMAT)
+CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
+SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
+FORMAT=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/FORMAT)
 
 # 1. the format script, into the installer's own store (458 MiB)
 nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
@@ -123,7 +123,7 @@ expected (they are created at the first switch after the key is restored).
 2. `sudo efibootmgr` lists the entries; put Windows first again:
    `sudo efibootmgr -o <Windows Boot Manager>,<Linux Boot Manager>,<the rest>`.
 3. Age key from Bitwarden into `~/.config/sops/age/keys.txt`, mode 600, the directory 700.
-4. The repo: `cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos" ~/nixos`, then
+4. The repo: `cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos" ~/nixos`, then
    `git -C ~/nixos remote set-url origin https://github.com/simmeringc/NixOS-scepter.git` once
    `gh auth login` has run (the T7 copy's remote already points at GitHub; the copy is
    only to avoid a clone over the network).
@@ -145,7 +145,7 @@ There is nothing to roll back to on the SSD once step 2 has run, and nothing tha
 rolling back: Windows boots from its own disk, every input to the install is on the T7, and
 the steps are idempotent from step 2 onward. Start again from the USB. If the built system
 will not boot at all, the fallback is the T7 checkout plus network: boot the USB, run the
-format script, then `nixos-install --flake /t7/unencrypted/nixos#nixos --root /mnt`, which
+format script, then `nixos-install --flake /t7/unencrypted/nixos-files/nixos#nixos --root /mnt`, which
 builds into the new disk's store (`--store /mnt`) and downloads from cache.nixos.org, slow
 but not RAM-bound.
 

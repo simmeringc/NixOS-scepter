@@ -82,7 +82,7 @@ the redundant half.
 One complete day per file, compressed, in year/month folders, kept effectively forever.
 
 ```
-/mnt/hdd-1/nixos-logs/
+/mnt/hdd-1/nixos-files/nixos-logs/
   audit/2026/08/2026-08-25.jsonl.zst
   audit-raw/2026-08-08_to_2026-08-25_raw-auditd.log.zst
   journal/2026/08/2026-08-25.export.zst
