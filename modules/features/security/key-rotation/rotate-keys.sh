@@ -26,8 +26,8 @@ KEYDIR=$HOME/.config/sops/age; KEY=$KEYDIR/keys.txt
 SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
 DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
 LABEL=$(basename "$VAULT_MOUNT")
-FROM=${1:-S1}
-[[ "$FROM" =~ ^S[1-7]$ ]] || { echo "usage: rotate-keys [S1..S7]   (resume from a step)"; exit 2; }
+FROM=${1:-S1}; TO=${2:-S7}   # roll steps FROM..TO; S7 (verify + commit) always runs
+[[ "$FROM" =~ ^S[1-7]$ && "$TO" =~ ^S[1-7]$ && ! "$TO" < "$FROM" ]] || { echo "usage: rotate-keys [FROM [TO]]   steps S1..S7, e.g. 'rotate-keys S2 S3' rolls only the restic password and the B2 keys"; exit 2; }
 USER=${USER:-$(id -un)}
 export SOPS_AGE_KEY_FILE=$KEY
 export GIT_PAGER=cat PAGER=cat   # the repo's commit hook runs git grep; no pager in a run
@@ -42,12 +42,12 @@ say() { printf '\n== %s ==\n' "$*"; }
 rec() { { printf '## %s  [set %s]\n' "$1" "$(date '+%Y-%m-%d %H:%M:%S %Z')"; cat; printf '\n\n'; } >>"$REC"; chmod 600 "$REC"; echo "   recorded: $1"; }
 sec() { sops -d --extract "$1" "$SECRETS"; }
 setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")" "$SECRETS"; }
-due() { [[ ! "$1" < "$FROM" ]]; }
+due() { [[ "$1" == S7 || ( ! "$1" < "$FROM" && ! "$1" > "$TO" ) ]]; }
 jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
 say "preflight"
-touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run started %s from %s\n\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$FROM" >>"$REC"
+touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run started %s, steps %s to %s\n\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$FROM" "$TO" >>"$REC"
 sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
 sudo -v
 sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the machine's keyfile ($KF) does not open the vault; stop before changing anything."; exit 1; }

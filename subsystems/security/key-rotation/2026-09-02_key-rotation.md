@@ -89,6 +89,7 @@ is now off in the config and Zed itself is gone; the rule is what stops the next
 ```sh
 rotate-keys          # everything, S1 to S7
 rotate-keys S4       # resume from the vault passphrase after a failure; asks nothing extra
+rotate-keys S2 S3    # roll only the restic password and the B2 keys (S7 verifies and commits regardless)
 ```
 
 Each run writes its own record, `~/rotation-YYYY-MM-DD_HHMMSS.txt`, named for the moment
