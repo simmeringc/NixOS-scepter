@@ -443,15 +443,15 @@ sorted by subject. The tier rule ("does it still change?") sorts most of them on
 
 | → `/mnt/hdd-1` (finished) | | → `/home` (still changing) | |
 |---|---|---|---|
-| `media_backups` | 560 G | `notes` | 48 G |
-| `photos_videos` | 183 G | `trading` | 37 G |
-| `configs_backups` | 73 G | `AI` | 24 G |
-| `camera-roll` | 43 G | `dev_cloud` | 13 G |
+| `media-backups` | 560 G | `notes` | 48 G |
+| `photos-videos` | 183 G | `trading` | 37 G |
+| `configs-backups` | 73 G | `AI` | 24 G |
+| `camera-roll` | 43 G | `dev-cloud` | 13 G |
 | `music` | 25 G | `documents` | 6.5 G |
-| `movies` | 10 G | `dev_local` | 3.2 G |
+| `movies` | 10 G | `dev-local` | 3.2 G |
 | | | `writing` | 2.9 G |
 
-`media_backups` is not backups. It is a topical library of courses, podcasts and books, and
+`media-backups` is not backups. It is a topical library of courses, podcasts and books, and
 it is the single largest thing on the disk.
 
 **Three need a human call and are the reason this phase is not mechanical:** `production`

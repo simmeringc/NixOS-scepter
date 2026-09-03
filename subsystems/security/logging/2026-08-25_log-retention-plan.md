@@ -91,7 +91,7 @@ One complete day per file, compressed, in year/month folders, kept effectively f
 Scoped under a top-level directory named for the HOST (`nixos-logs`, beside `nixos/`, which
 since 2026-09-02 is a checkout of this repo; an archive must never sit inside a working
 tree, where one `git clean` deletes it). The vault's other top-level entries
-(`movies`, `photos_videos`, `business`) are content this machine merely stores; these are a
+(`movies`, `photos-videos`, `business`) are content this machine merely stores; these are a
 record of the machine itself, and if a second machine ever archives here its logs must not
 merge into these. `nixos` is the hostname, lowercase per the repo's naming rule — it names
 this box, not the NixOS project.

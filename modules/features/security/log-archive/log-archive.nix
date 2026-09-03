@@ -65,7 +65,7 @@
             to keep them local-only.
 
             Scoped under a top-level directory named for the HOST, not for the kind of
-            data. The vault's other top-level entries (movies, photos_videos, business)
+            data. The vault's other top-level entries (movies, photos-videos, business)
             are content this machine merely stores; these logs are a record of the machine
             ITSELF, and if a second machine ever archives here its logs must not merge
             into these. `nixos` is the hostname, and lowercase per the repo's naming rule
