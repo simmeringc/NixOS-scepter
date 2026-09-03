@@ -160,6 +160,27 @@ skipped rather than failing the run, because by that point the credentials are a
 rotated. The list is passed newline-separated: a removable drive's mount point can
 contain a space.
 
+**A review of those fixes found four more, all in the new code.** Worth recording because
+three of them would only have shown up on the machine the reinstall produces:
+
+1. **The root-filesystem guard would have refused forever after the reinstall.** It
+   compared `findmnt -no SOURCE /`, and on a btrfs root findmnt prints the subvolume with
+   it (`/dev/mapper/cryptroot[/@]`), which resolves to nothing. The comparison could never
+   match, so the guard would have silently disabled the deployment step on every future
+   run, with a message that reads like a correct refusal. `--nofsroot` fixes it.
+2. **The optional step could still abort the run**, which is the whole failure it was
+   added to prevent: `set -e` plus an unchecked `systemctl restart` or `mount` would have
+   killed the process before the header backup and the commit. It is a function now,
+   called with `|| ...`, and every command inside it returns instead of exiting.
+3. **`readlink -f` does not fail on a missing final component**, so a configuration
+   naming an absent device compared as though it were real. Today's correct refusal was
+   accidental. `readlink -e` requires the whole path to exist.
+4. **The sync could report success while leaving a checkout behind.** If the push failed,
+   the fetch and fast-forward still succeeded against the old commit and printed
+   "synced". It now compares the checkout's HEAD against the local one and names both
+   when they differ. A detached HEAD skips the whole block rather than fetching
+   `origin/HEAD`.
+
 **Still open, and deliberately not fixed here.** `setsec` passes each new value to
 `sops --set` on the command line, so every rotated secret is recorded in the audit log in
 cleartext as process arguments. On 2026-09-03 that put all seven values in

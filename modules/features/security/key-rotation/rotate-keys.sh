@@ -46,6 +46,49 @@ due() { [[ "$1" == S7 || ( ! "$1" < "$FROM" && ! "$1" > "$TO" ) ]]; }
 jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
+# Optional last part of S5: put the new keyfile where the running system reads it and
+# prove the vault comes back through the system unit. A function called with `|| ...` so
+# that NOTHING in here can abort the run: on 2026-09-03 a failure in this step killed the
+# process before the header backup and the commit, which is how a finished rotation ended
+# up recorded nowhere. Every command is therefore checked and returns rather than exits.
+materialise_keyfile() {
+  local cfg_root run_root a b
+  cfg_root=$(nix eval --raw "path:$REPO#nixosConfigurations.$NIXOS_HOST.config.fileSystems.\"/\".device" 2>/dev/null || true)
+  # --nofsroot, because on a btrfs root findmnt prints the subvolume too
+  # ("/dev/mapper/cryptroot[/@]"), which resolves to nothing and would make this guard
+  # refuse forever on exactly the machine the reinstall produces.
+  run_root=$(findmnt -no SOURCE --nofsroot / 2>/dev/null || true)
+  if [ -z "$cfg_root" ] || [ -z "$run_root" ]; then
+    echo "   cannot read a root filesystem (configuration='$cfg_root' running='$run_root')."; return 1
+  fi
+  # readlink -e, not -f: -f happily returns a path whose final component does not exist,
+  # so a configuration pointing at an absent mapper would compare as a real device.
+  a=$(readlink -e "$cfg_root" 2>/dev/null || true)
+  b=$(readlink -e "$run_root" 2>/dev/null || true)
+  if [ -z "$a" ] || [ -z "$b" ] || [ "$a" != "$b" ]; then
+    echo "   the configuration's root filesystem is $cfg_root"
+    echo "   but this machine booted from $run_root."
+    echo "   Switching would build a generation it cannot boot. NOT switching."
+    return 1
+  fi
+  if findmnt -n "$VAULT_MOUNT" >/dev/null 2>&1; then
+    sudo umount "$VAULT_MOUNT" 2>/dev/null \
+      || { echo "   something holds $VAULT_MOUNT open; close it and re-run: rotate-keys S5"; return 1; }
+    sudo mount "$VAULT_MOUNT" || { echo "   could not remount $VAULT_MOUNT; not switching."; return 1; }
+  fi
+  sudo -v || return 1
+  echo "   switching so the new keyfile is materialised..."
+  sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null \
+    || { tail -5 "$T/switch.log"; echo "   the switch failed."; return 1; }
+  sudo cat "$KF" | cmp -s - "$T/kf" || { echo "   $KF does not hold the new value after the switch."; return 1; }
+  echo "   $KF holds the new value"
+  sudo umount "$VAULT_MOUNT" 2>/dev/null || true
+  sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service" \
+    || { echo "   the vault unit did not restart."; return 1; }
+  sudo mount "$VAULT_MOUNT" || { echo "   $VAULT_MOUNT did not come back through the system unit."; return 1; }
+  echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
+}
+
 say "preflight"
 touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run started %s, steps %s to %s\n\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$FROM" "$TO" >>"$REC"
 sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
@@ -170,31 +213,8 @@ if due S5; then
   done
   echo "   slots kept: ${keep[*]}"
 
-  # Optional: put the new keyfile where the running system reads it, and prove the
-  # vault comes back through the system unit. Refused when the configuration's root
-  # filesystem is not the one this machine booted from, which is exactly the shape
-  # that broke 2026-09-03. Skipping it costs nothing here: the keyfile is already in
-  # a keyslot and in $SECRETS, so the next switch on a matching machine deploys it.
   say "S5b materialise the new keyfile"
-  cfg_root=$(nix eval --raw "path:$REPO#nixosConfigurations.$NIXOS_HOST.config.fileSystems.\"/\".device" 2>/dev/null || true)
-  run_root=$(findmnt -no SOURCE / 2>/dev/null)
-  if [ -z "$cfg_root" ]; then
-    echo "   cannot read the configuration's root filesystem; not switching."
-  elif [ "$(readlink -f "$cfg_root" 2>/dev/null)" != "$(readlink -f "$run_root" 2>/dev/null)" ]; then
-    echo "   the configuration's root filesystem is $cfg_root"
-    echo "   but this machine booted from $run_root."
-    echo "   Switching would build a generation it cannot boot. NOT switching."
-    echo "   The rotation is complete without this step."
-  else
-    sudo -v
-    if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
-    sudo cat "$KF" | cmp -s - "$T/kf" || { echo "   $KF does not hold the new value after the switch; stop."; exit 1; }
-    echo "   $KF holds the new value"
-    sudo umount "$VAULT_MOUNT" 2>/dev/null || true
-    sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service"
-    sudo mount "$VAULT_MOUNT" || { echo "   $VAULT_MOUNT did not come back through the system unit; stop."; exit 1; }
-    echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
-  fi
+  materialise_keyfile || echo "   not done, and not needed: the keyfile is already in a keyslot and in $SECRETS."
 fi
 
 if due S6; then
@@ -239,17 +259,28 @@ if due S7; then
   # credentials are already rotated and a later `git pull --ff-only` finishes the job.
   # SYNC_TARGETS is newline-separated, not space-separated, because a removable drive's
   # mount point can contain spaces (/run/media/<user>/T7 Shield/...).
-  if git -C "$REPO" push -q; then echo "   pushed"; else echo "   PUSH FAILED; the drives below will not get the new secrets either"; fi
+  head_local=$(git -C "$REPO" rev-parse HEAD)
   branch=$(git -C "$REPO" rev-parse --abbrev-ref HEAD)
-  while IFS= read -r t; do
-    [ -n "$t" ] || continue
-    if [ ! -d "$t/.git" ]; then echo "   skipped $t (not a checkout; drive not mounted?)"; continue; fi
-    if git -C "$t" fetch -q origin "$branch" && git -C "$t" merge -q --ff-only "origin/$branch"; then
-      echo "   synced $t to $(git -C "$t" rev-parse --short HEAD)"
-    else
-      echo "   COULD NOT sync $t; run: git -C '$t' pull --ff-only"
-    fi
-  done <<<"${SYNC_TARGETS:-}"
+  if [ "$branch" = HEAD ]; then
+    echo "   $REPO is on a detached HEAD; not pushing and not syncing the backup checkouts"
+  else
+    if git -C "$REPO" push -q; then echo "   pushed"; else echo "   PUSH FAILED; the checkouts below cannot get the new secrets"; fi
+    while IFS= read -r t; do
+      [ -n "$t" ] || continue
+      if [ ! -d "$t/.git" ]; then echo "   skipped $t (not a checkout; drive not mounted?)"; continue; fi
+      if git -C "$t" fetch -q origin "$branch" && git -C "$t" merge -q --ff-only "origin/$branch"; then
+        # A merge can succeed and still leave the checkout behind, when the push failed
+        # or someone else moved the branch. Report the commit, never a bare "synced".
+        if [ "$(git -C "$t" rev-parse HEAD)" = "$head_local" ]; then
+          echo "   synced $t"
+        else
+          echo "   $t is at $(git -C "$t" rev-parse --short HEAD), NOT at $(git -C "$REPO" rev-parse --short HEAD); it does not have the new secrets"
+        fi
+      else
+        echo "   COULD NOT sync $t; run: git -C '$t' pull --ff-only"
+      fi
+    done <<<"${SYNC_TARGETS:-}"
+  fi
 fi
 
 say "done"
