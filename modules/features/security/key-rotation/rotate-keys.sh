@@ -27,10 +27,12 @@ SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
 DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
 LABEL=$(basename "$VAULT_MOUNT")
 FROM=${1:-S1}
+[[ "$FROM" =~ ^S[1-7]$ ]] || { echo "usage: rotate-keys [S1..S7]   (resume from a step)"; exit 2; }
+USER=${USER:-$(id -un)}
 export SOPS_AGE_KEY_FILE=$KEY
 
 T=$(mktemp -d /dev/shm/rotate-keys.XXXXXX); chmod 700 "$T"
-cleanup() { shred -u "$T"/* 2>/dev/null || true; rmdir "$T" 2>/dev/null || true; }
+cleanup() { find "$T" -type f -exec shred -u {} + 2>/dev/null || true; rm -rf "$T"; }
 trap cleanup EXIT
 E=$T/nokeys; mkdir -p "$E"            # an empty XDG_CONFIG_HOME, so a decrypt test uses ONE key
 
@@ -40,21 +42,22 @@ sec() { sops -d --extract "$1" "$SECRETS"; }
 setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")" "$SECRETS"; }
 due() { [[ ! "$1" < "$FROM" ]]; }
 jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
-repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed 's/^/export /')"; }
+repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
 say "preflight"
-touch "$REC"; chmod 600 "$REC"
+touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run %s from %s\n\n' "$(date +%H:%M)" "$FROM" >>"$REC"
 sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
 sudo -v
-echo "   secrets open, sudo ready, record file: $REC"
+sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the machine's keyfile ($KF) does not open the vault; stop before changing anything."; exit 1; }
+echo "   secrets open, the machine's keyfile opens the vault, sudo ready, record file: $REC"
 
 if due S1; then
   say "S1 age key"
-  age-keygen -o "$KEY.new" 2>"$T/pub"
+  rm -f "$KEY.new"; age-keygen -o "$KEY.new" 2>"$T/pub"
   NEWPUB=$(sed -n 's/^Public key: //p' "$T/pub"); [ -n "$NEWPUB" ]
   CUR=$(grep -oE 'age1[a-z0-9]+' "$RULES" | head -1)
   sed -i "s|$CUR|$NEWPUB|" "$RULES"
-  sops updatekeys -y "$SECRETS" >/dev/null 2>&1
+  sops updatekeys -y "$SECRETS" >"$T/uk.log" 2>&1 || { cat "$T/uk.log"; exit 1; }
   XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY.new sops -d "$SECRETS" >/dev/null
   if XDG_CONFIG_HOME=$E SOPS_AGE_KEY_FILE=$KEY sops -d "$SECRETS" >/dev/null 2>&1; then echo "   old key still opens the file; stop."; exit 1; fi
   mv "$KEY" "$T/age.old"; mv "$KEY.new" "$KEY"; chmod 600 "$KEY"
@@ -95,7 +98,8 @@ if due S3; then
   done
   PW=$(sec '["restic"]["password"]')
   for pair in $B2_REPOS; do r=${pair%%:*}; b=${pair#*:}; repo_env "$r"
-    RESTIC_PASSWORD=$PW restic -q -r "s3:$B2_ENDPOINT/$b" snapshots --latest 1 >/dev/null && echo "   $b: opens with the new bucket key"
+    RESTIC_PASSWORD=$PW restic -q -r "s3:$B2_ENDPOINT/$b" snapshots --latest 1 >/dev/null || { echo "   $b does NOT open with the new bucket key; stop."; exit 1; }
+    echo "   $b: opens with the new bucket key"
   done
   unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
   b2v4 key list | awk -v s="-$STAMP" '$2 !~ s {print $1, $2}' | while read -r id name; do
@@ -103,8 +107,12 @@ if due S3; then
   done
   b2v4 account clear >/dev/null
   echo "   now, in the Backblaze console: Account > Application Keys > Generate New Master Application Key"
-  read -rsp "   NEW master key ID: " NID; echo; read -rsp "   NEW master application key: " NKEY; echo
-  b2v4 account authorize "$NID" "$NKEY" >/dev/null && b2v4 account clear >/dev/null && echo "   new master key verified and cleared from the CLI"
+  for _try in 1 2 3; do
+    read -rsp "   NEW master key ID: " NID; echo; read -rsp "   NEW master application key: " NKEY; echo
+    if b2v4 account authorize "$NID" "$NKEY" >/dev/null 2>&1; then b2v4 account clear >/dev/null; echo "   new master key verified and cleared from the CLI"; break; fi
+    echo "   not accepted by Backblaze; try again"; NKEY=""
+  done
+  [ -n "$NKEY" ] || { echo "   no working master key entered; stop (the bucket keys are done, rerun: rotate-keys S4 after fixing this in the console)"; exit 1; }
   rec "B2 master application key (ID, then key), $DATE" <<<"$NID"$'\n'"$NKEY"; unset NKEY
 fi
 
@@ -114,7 +122,8 @@ if due S4; then
   rec "vault $LABEL LUKS passphrase, $DATE" <<<"$NEW_PASS"; unset NEW_PASS
   sudo -v
   sudo cryptsetup luksAddKey --key-file "$KF" --new-keyfile "$T/pass" "$DEV"
-  sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" && echo "   new passphrase opens the drive (added by the current keyfile; no old passphrase needed)"
+  sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" || { echo "   the new passphrase does not open the drive; stop."; exit 1; }
+  echo "   new passphrase opens the drive (added by the current keyfile; no old passphrase needed)"
 elif due S5; then
   read -rsp "   the vault passphrase S4 set: " P; echo; printf '%s' "$P" >"$T/pass"; unset P
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV"
@@ -122,16 +131,23 @@ fi
 
 if due S5; then
   say "S5 vault keyfile"
+  sudo -v
+  if ! sudo umount "$VAULT_MOUNT" 2>/dev/null; then
+    echo "   something holds $VAULT_MOUNT open (a file manager window, a terminal inside it). Close it, then: rotate-keys S5"; exit 1
+  fi
+  sudo mount "$VAULT_MOUNT"; echo "   the vault can be unmounted and remounted; proceeding"
   NEW_KF=$(openssl rand -base64 64 | tr -d '\n')
   setsec '["vault"]["keyfile"]' "$NEW_KF"
   rec "vault $LABEL LUKS keyfile (the machine's own key), $DATE" <<<"$NEW_KF"
   sudo -v
   echo "   switching so the new keyfile is materialised..."
   if ! sudo nixos-rebuild switch --flake "$REPO#$NIXOS_HOST" 2>&1 | tee "$T/switch.log" >/dev/null; then tail -5 "$T/switch.log"; exit 1; fi
-  sudo cat "$KF" | cmp -s - <(printf '%s' "$NEW_KF") && echo "   $KF holds the new value"
+  sudo cat "$KF" | cmp -s - <(printf '%s' "$NEW_KF") || { echo "   $KF does not hold the new value after the switch; stop."; exit 1; }
+  echo "   $KF holds the new value"
   unset NEW_KF
   sudo cryptsetup luksAddKey --key-file "$T/pass" --new-keyfile "$KF" "$DEV"
-  sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" && echo "   new keyfile opens the drive"
+  sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the new keyfile does not open the drive; stop."; exit 1; }
+  echo "   new keyfile opens the drive"
   keep=(); kill=()
   for s in $(sudo cryptsetup luksDump "$DEV" | grep -oE '^\s+[0-9]+: luks2' | grep -oE '[0-9]+'); do
     if sudo cryptsetup open --test-passphrase --key-slot "$s" --key-file "$T/pass" "$DEV" 2>/dev/null; then keep+=("$s=passphrase")
@@ -143,12 +159,14 @@ if due S5; then
   echo "   slots kept: ${keep[*]}"
   sudo umount "$VAULT_MOUNT" 2>/dev/null || true
   sudo systemctl restart "systemd-cryptsetup@$VAULT_MAPPER.service"
-  sudo mount "$VAULT_MOUNT" && echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
+  sudo mount "$VAULT_MOUNT" || { echo "   $VAULT_MOUNT did not come back through the system unit; stop."; exit 1; }
+  echo "   $VAULT_MOUNT re-opened by the keyfile through the system unit and mounted"
 fi
 
 if due S6; then
   say "S6 header backup"
   NEWH=$HOME/luks-header-${LABEL}_$DATE.img
+  [ -e "$NEWH" ] && { shred -u "$NEWH" 2>/dev/null || sudo shred -u "$NEWH"; }
   sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
   for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
     for f in "$d"/luks-header-"${LABEL}"_*.img; do
@@ -157,7 +175,8 @@ if due S6; then
     done
   done
   cp "$NEWH" "$VAULT_MOUNT/inbox/" 2>/dev/null || sudo cp "$NEWH" "$VAULT_MOUNT/inbox/"
-  for d in /run/media/"$USER"/*/unencrypted/inbox; do cp "$NEWH" "$d/" && echo "   copied to $d"; done
+  t7=0; for d in /run/media/"$USER"/*/unencrypted/inbox; do cp "$NEWH" "$d/" && echo "   copied to $d"; t7=1; done
+  [ "$t7" = 1 ] || echo "   no T7 mounted: copy $NEWH to its inbox yourself, and destroy any older header there"
   sync; echo "   new header: $NEWH, copied to the vault's inbox"
 fi
 
