@@ -91,10 +91,25 @@ rotate-keys          # everything, S1 to S7
 rotate-keys S4       # resume from the vault passphrase after a failure; asks nothing extra
 ```
 
-It ends with the four things it cannot do: paste the file into Bitwarden, replace the
-header attachment there, shred the file, delete the clipboard history database. Then push.
+Each run writes its own record, `~/rotation-YYYY-MM-DD_HHMMSS.txt`, named for the moment
+it started, and every block inside carries the moment its value was set. The header
+backup is written the same way, `~/luks-header-hdd-1_YYYY-MM-DD_HHMMSS.img`, and every
+older header in the usual places is destroyed first. Both files exist for one purpose,
+the Bitwarden paste and attachment, and are shredded once that is done.
+
+It ends with the things it cannot do: paste the record into Bitwarden, replace the header
+attachment there, shred both files, delete the clipboard history database. Then push, and
+sign GitHub out again if the machine is parked.
 
 ## State
 
-- **2026-09-02**: rolled by hand once (all eight), and again with `rotate-keys` after the
-  Zed exposure. Current header backup `luks-header-hdd-1_<date>.img`, slots 2 and 3 only.
+- **2026-09-02, by hand**: all eight rolled once, one step at a time. Produced the
+  procedure, the incident list above, and the tool.
+- **2026-09-02, `rotate-keys`, three runs**: the first two stopped early (a `config file
+  not found` from running outside the repo; a pager opened by the commit hook) and each
+  left stale blocks in the day's record file; the third ran S1 to S7 clean at 21:44 and is
+  the state now. Every credential on the machine dates from that run. Header backup in
+  Bitwarden only; the vault has two slots, passphrase and keyfile; both B2 repositories
+  have one key. The fixes those runs produced: the tool changes into the repo, sets
+  `GIT_PAGER=cat`, names its record file per run, stamps every value, and keeps the
+  header in one place.
