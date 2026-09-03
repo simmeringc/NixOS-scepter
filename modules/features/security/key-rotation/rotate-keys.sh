@@ -30,6 +30,7 @@ FROM=${1:-S1}
 [[ "$FROM" =~ ^S[1-7]$ ]] || { echo "usage: rotate-keys [S1..S7]   (resume from a step)"; exit 2; }
 USER=${USER:-$(id -un)}
 export SOPS_AGE_KEY_FILE=$KEY
+cd "$REPO"   # sops updatekeys finds .sops.yaml by walking up from the working directory
 
 T=$(mktemp -d /dev/shm/rotate-keys.XXXXXX); chmod 700 "$T"
 cleanup() { find "$T" -type f -exec shred -u {} + 2>/dev/null || true; rm -rf "$T"; }
