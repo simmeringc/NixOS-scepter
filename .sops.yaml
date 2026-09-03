@@ -11,4 +11,4 @@
 # `sops updatekeys secrets/secrets.yaml` so existing files re-encrypt to both.
 creation_rules:
   - path_regex: secrets/.*\.yaml$
-    age: age1222padqg20yhwmmgpwv3p9naec83uqp6ye0r86gax7ykznqyvewqn6veju
+    age: age15qsfpp90lhlvhl45jpgtyry34d6ujr3e9euuscugk3v4vmwqfa9spc4zpp
