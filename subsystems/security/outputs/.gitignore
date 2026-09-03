@@ -5,6 +5,11 @@
 # The breach-sweep protocol (protocols/2026-08-23_breach-sweep.md) has always
 # described this file as the thing enforcing that rule. It did not exist until
 # 2026-08-24, when the second run wrote its stages here and the claim was checked.
+#
+# 2026-09-02: the raw stages (56 files, 264 MB, runs 2026-08-24, -25 and -29) were moved
+# off the repo tree to the vault, /mnt/hdd-1/nixos/logs/security-outputs/<date>/, beside
+# the nightly log archive, ahead of the root-disk reinstall. Only the SUMMARY.md files
+# remain here. A future run's stages still land here and stay untracked by this rule.
 *
 !*/
 !*/SUMMARY.md
