@@ -107,7 +107,7 @@ Module names are `modules/features/<dir>/<file>`; subsystem names are directorie
 | `security/auditd` + LAUREL, `network-log`, `log-archive`, `hardening` | Every process audited, every connection attributed, a decades-long flight recorder, kernel self-protection | `subsystems/security/logging/` and `additional-security/` |
 
 For the last two rows the intent transfers but cannot be delivered on a Mac by a user.
-The register's own comparison (`subsystems/additional-security/2026-08-30_security-register.md`,
+The register's own comparison (`subsystems/security/plans/2026-08-30_security-register.md`,
 section "What macOS has that we do not") holds in both directions: the Mac gives per-app
 consent for camera, microphone, screen and a few folders, Keychain prompts naming the
 app, and a hardware root of trust; it withholds the box, the bus filter, syscall
@@ -142,7 +142,7 @@ Of the three rules in the containment status doc, on a Mac:
 - **Rule 3 (three mechanisms for three process types)** collapses to one: nothing for GUI
   apps, nothing for the CLI, and system services are Apple's.
 
-What does transfer from the programme is the register (`additional-security/`): every
+What does transfer from the programme is the register (`security/plans/`): every
 item with a state, nothing left unstated. A Mac session should open a Mac register with
 the same shape and the Mac's own rows, rather than porting this one.
 

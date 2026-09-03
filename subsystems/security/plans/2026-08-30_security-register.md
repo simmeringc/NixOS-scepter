@@ -1,9 +1,11 @@
 # 2026-08-30_security-register.md: everything outside app containment, to consider one by one
 
-_Living register, first written 2026-08-30. **This subsystem is the home for security work
-that is NOT app confinement.** Containment has its own subsystem
-(`../security/containment/`) with a roster, a playbook, and a coverage plan; anything that
-would be true even if every app were already boxed belongs here instead._
+_Living register, first written 2026-08-30. **This is the home for security work that is
+NOT app confinement.** Containment has its own directory (`../containment/`) with a
+roster, a playbook, and a coverage plan; anything that would be true even if every app
+were already boxed belongs here instead. Moved 2026-09-03 from a top-level
+`additional-security/` subsystem into `security/plans/`, beside the endpoint, update and
+ingest plans it grew out of: it is a plan among plans, not a second security subsystem._
 
 _The occasion: a fair criticism. The security programme was planned around the threats we
 had already thought of — files, clipboard, screen — rather than around a systematic sweep of
