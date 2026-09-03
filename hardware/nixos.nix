@@ -35,7 +35,8 @@
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
 
-  # Root disk: WD Blue SN550 1 TB. GPT, a 1 GiB ESP, and one LUKS2 container holding a
+  # Root disk: the WD Blue SN550 1 TB NVMe (not the 4 TB WD Blue HDD, which is the vault).
+  # GPT, a 1 GiB ESP, and one LUKS2 container holding a
   # btrfs filesystem with three subvolumes. The passphrase is asked for at format time
   # (askPassword) and at every boot until the TPM step of the staged rollout
   # (backlog/2026-08-19_staged-rollout.md); it lives in Bitwarden with the vault's.

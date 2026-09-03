@@ -32,9 +32,10 @@ All under `T7 Shield/unencrypted/nixos-files/`:
 | `nixos-claude/` | a copy of `~/.claude` without credentials (memory, transcripts, settings) |
 | `nixos-logs/` | the log archive, also on the HDD |
 
-The layout names the disk by id, `nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED` (the WD Blue
-1 TB). The Windows disk is `nvme-T-FORCE_TM8FPZ002T_TPBF2503310120100275` and is never
-mentioned in it. The format script shows what it is about to do and asks for confirmation
+The layout names the disk by id, `nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED`: the root SSD,
+a WD Blue SN550 1 TB NVMe. The vault HDD is also sold as "WD Blue" (4 TB, spinning, LUKS at
+`/mnt/hdd-1`); it is a different drive and is never touched. The Windows disk is
+`nvme-T-FORCE_TM8FPZ002T_TPBF2503310120100275` and is never mentioned in the layout. The format script shows what it is about to do and asks for confirmation
 before it touches anything.
 
 ## Gates, all of them before the wipe
@@ -147,7 +148,7 @@ rebuild supersedes it and the folder can be deleted from both drives.
    then `gh auth login`.
 5. `sudo nixos-rebuild switch --flake ~/nixos#nixos`. Same closure as the installed
    generation plus the decrypted secrets; it should download nothing.
-6. Checks: `lsblk` shows `cryptroot` under the WD Blue with `/`, `/nix`, `/home` on it;
+6. Checks: `lsblk` shows `cryptroot` under the root SSD with `/`, `/nix`, `/home` on it;
    `sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-root-luks` shows LUKS2 with one
    keyslot; `security-surface` and `confinement-verify` pass; the vault opens by hand
    (`systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1`).
