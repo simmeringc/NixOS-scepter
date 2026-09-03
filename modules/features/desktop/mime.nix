@@ -10,7 +10,8 @@
 # claude-code's managed-settings.
 #
 # markdown specifically: a .md file resolves to text/markdown, calibre-ebook-viewer claims
-# that type's text/x-markdown alias, and Zed's desktop entry claims only text/plain. Without
+# that type's text/x-markdown alias, and the text editor's desktop entry claims only
+# text/plain (true of GNOME Text Editor now and of Zed before it, 2026-09-02). Without
 # an explicit default the ebook viewer is the sole claimant and wins. Both spellings are
 # listed because callers query either the canonical type or the alias.
 #
@@ -47,10 +48,11 @@
 # rather than its editor. The office types LibreOffice already answered for (xlsx, ods, pptx,
 # rtf, csv) are pinned too: they were winning on alphabetical luck, not policy.
 #
-# source code specifically: Zed's desktop entry claims text/plain and nothing else, so every
-# other code type had no handler at all and double-clicking a .json or a .py did nothing. The
+# source code specifically: the text editor's desktop entry claims text/plain and nothing
+# else, so every other code type had no handler at all and double-clicking a .json or a .py
+# did nothing. The
 # list is curated, not exhaustive: these are the types worth a double-click. A pin works even
-# though Zed's desktop file does not declare the type, because the default is resolved from
+# though the editor's desktop file does not declare the type, because the default is resolved from
 # this file rather than from the app's MimeType line. Left out on purpose: .tscn
 # (application/x-godot-scene), since opening a Godot scene outside its project is a Godot
 # decision rather than a text editor's, and application/x-desktop, since a .desktop file is
@@ -137,30 +139,30 @@
         application/rtf=writer.desktop
         text/csv=calc.desktop
 
-        text/plain=dev.zed.Zed.desktop
-        text/markdown=dev.zed.Zed.desktop
-        text/x-markdown=dev.zed.Zed.desktop
-        text/x-log=dev.zed.Zed.desktop
-        text/x-patch=dev.zed.Zed.desktop
-        application/json=dev.zed.Zed.desktop
-        application/toml=dev.zed.Zed.desktop
-        application/yaml=dev.zed.Zed.desktop
-        application/sql=dev.zed.Zed.desktop
-        application/xml=dev.zed.Zed.desktop
-        application/x-shellscript=dev.zed.Zed.desktop
-        text/javascript=dev.zed.Zed.desktop
-        text/css=dev.zed.Zed.desktop
-        text/rust=dev.zed.Zed.desktop
-        text/x-go=dev.zed.Zed.desktop
-        text/x-python=dev.zed.Zed.desktop
-        text/x-lua=dev.zed.Zed.desktop
-        text/x-java=dev.zed.Zed.desktop
-        text/x-csrc=dev.zed.Zed.desktop
-        text/x-chdr=dev.zed.Zed.desktop
-        text/x-c++src=dev.zed.Zed.desktop
-        application/x-ruby=dev.zed.Zed.desktop
-        application/x-gdscript=dev.zed.Zed.desktop
-        application/x-subrip=dev.zed.Zed.desktop
+        text/plain=org.gnome.TextEditor.desktop
+        text/markdown=org.gnome.TextEditor.desktop
+        text/x-markdown=org.gnome.TextEditor.desktop
+        text/x-log=org.gnome.TextEditor.desktop
+        text/x-patch=org.gnome.TextEditor.desktop
+        application/json=org.gnome.TextEditor.desktop
+        application/toml=org.gnome.TextEditor.desktop
+        application/yaml=org.gnome.TextEditor.desktop
+        application/sql=org.gnome.TextEditor.desktop
+        application/xml=org.gnome.TextEditor.desktop
+        application/x-shellscript=org.gnome.TextEditor.desktop
+        text/javascript=org.gnome.TextEditor.desktop
+        text/css=org.gnome.TextEditor.desktop
+        text/rust=org.gnome.TextEditor.desktop
+        text/x-go=org.gnome.TextEditor.desktop
+        text/x-python=org.gnome.TextEditor.desktop
+        text/x-lua=org.gnome.TextEditor.desktop
+        text/x-java=org.gnome.TextEditor.desktop
+        text/x-csrc=org.gnome.TextEditor.desktop
+        text/x-chdr=org.gnome.TextEditor.desktop
+        text/x-c++src=org.gnome.TextEditor.desktop
+        application/x-ruby=org.gnome.TextEditor.desktop
+        application/x-gdscript=org.gnome.TextEditor.desktop
+        application/x-subrip=org.gnome.TextEditor.desktop
 
         image/png=org.gnome.Loupe.desktop
         image/jpeg=org.gnome.Loupe.desktop
