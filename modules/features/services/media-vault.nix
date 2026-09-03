@@ -217,7 +217,12 @@
           "C+ /mnt/ssd-1.txt 0644 root root - ${mntReadme}"
         ];
 
-        services.udev.extraRules = ''
+        # Only while the automatic door exists. With automount off (the parked machine),
+        # the second door is the only door, so the locked container is shown: Dolphin
+        # lists `hdd-1` with a lock, asks for the passphrase on click, and mounts it under
+        # /run/media. The Windows disk stays hidden by security/hidden-disks.nix, which
+        # is a separate rule by serial and unaffected here.
+        services.udev.extraRules = lib.mkIf cfg.automount ''
           SUBSYSTEM=="block", ENV{ID_FS_UUID}=="${cfg.luksUuid}", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{UDISKS_IGNORE}="1"
         '';
 

@@ -55,6 +55,12 @@
         my.security.osquery.enable = true; # Phase 4: scheduled persistence-surface queries
         my.security.auditd.enable = true; # Phase 4: trimmed forensic flight recorder
         my.security.auditd.laurel.enable = true; # Phase 4: LAUREL enriched-JSON audit log (overlay-fixed build)
+        # Two weeks live on the SSD since 2026-09-02, because the nightly archive to the
+        # vault is off (parked; the handoff notes) and this window is the only window. Sized from
+        # the measured busy rate, 58 generations over three days: 256 x 256 MB = 64 GB
+        # covers a fortnight like that; idle, the same budget holds far longer. LAUREL
+        # rotates by size, not time, so this is the honest form of "two weeks".
+        my.security.auditd.laurel.generations = 256;
         # Off since 2026-09-02 with the vault no longer automounting (parked; the handoff notes).
         my.security.logArchive.enable = false;
         my.security.networkLog.enable = true; # The third stream: connections (measured 840/hr, 3.9 MB/day compressed)
