@@ -93,8 +93,19 @@ say "preflight"
 touch "$REC"; chmod 600 "$REC"; printf '#### rotate-keys run started %s, steps %s to %s\n\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$FROM" "$TO" >>"$REC"
 sops -d "$SECRETS" >/dev/null || { echo "the current age key does not open $SECRETS; stop."; exit 1; }
 sudo -v
-sudo cryptsetup open --test-passphrase --key-file "$KF" "$DEV" || { echo "   the machine's keyfile ($KF) does not open the vault; stop before changing anything."; exit 1; }
-echo "   secrets open, the machine's keyfile opens the vault, sudo ready, record file: $REC"
+# The vault keyfile comes out of the repository, not out of $KF. sops-nix only
+# materialises $KF when the RUNNING generation was built from the current secrets, which
+# is not true right after a re-key, on a rolled-back generation, or on a freshly
+# installed machine before its first switch. On 2026-09-03 that made a full run
+# impossible: /run/secrets did not exist, so preflight failed before anything started.
+# The repository is the source of truth; $KF is only a deployment of it, and S5b is where
+# the deployment gets checked.
+sops -d --extract '["vault"]["keyfile"]' "$SECRETS" | tr -d '\n' >"$T/kf.cur" \
+  || { echo "cannot read the vault keyfile out of $SECRETS; stop."; exit 1; }
+chmod 600 "$T/kf.cur"
+sudo cryptsetup open --test-passphrase --key-file "$T/kf.cur" "$DEV" \
+  || { echo "   the vault keyfile recorded in $SECRETS does not open the vault; stop before changing anything."; exit 1; }
+echo "   secrets open, the recorded keyfile opens the vault, sudo ready, record file: $REC"
 
 if due S1; then
   say "S1 age key"
@@ -166,7 +177,7 @@ if due S4; then
   NEW_PASS=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32); printf '%s' "$NEW_PASS" >"$T/pass"
   rec "vault $LABEL LUKS passphrase" <<<"$NEW_PASS"; unset NEW_PASS
   sudo -v
-  sudo cryptsetup luksAddKey --key-file "$KF" --new-keyfile "$T/pass" "$DEV"
+  sudo cryptsetup luksAddKey --key-file "$T/kf.cur" --new-keyfile "$T/pass" "$DEV"
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" || { echo "   the new passphrase does not open the drive; stop."; exit 1; }
   echo "   new passphrase opens the drive (added by the current keyfile; no old passphrase needed)"
 elif due S5; then

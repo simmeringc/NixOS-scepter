@@ -181,6 +181,14 @@ three of them would only have shown up on the machine the reinstall produces:
    when they differ. A detached HEAD skips the whole block rather than fetching
    `origin/HEAD`.
 
+**A fifth defect, found when the next full run was about to start.** Preflight and S4
+authorised themselves with `/run/secrets/vault/keyfile`. sops-nix only puts that file
+there when the *running* generation was built from the current secrets, which is false
+right after a re-key, on a rolled-back generation, and on a freshly installed machine
+before its first switch. All three were true on 2026-09-03, so a full run could not even
+start. Both now decrypt the keyfile out of `secrets.yaml`, which is the source of truth;
+`$KF` is only a deployment of it, and S5b is the step that checks the deployment.
+
 **Still open, and deliberately not fixed here.** `setsec` passes each new value to
 `sops --set` on the command line, so every rotated secret is recorded in the audit log in
 cleartext as process arguments. On 2026-09-03 that put all seven values in
