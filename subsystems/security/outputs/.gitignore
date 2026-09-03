@@ -7,7 +7,7 @@
 # 2026-08-24, when the second run wrote its stages here and the claim was checked.
 #
 # 2026-09-02: the raw stages (56 files, 264 MB, runs 2026-08-24, -25 and -29) were copied
-# to the vault, /mnt/hdd-1/nixos-logs/security-outputs/<date>/, beside the nightly log
+# to the vault, /mnt/hdd-1/nixos-files/nixos-logs/security-outputs/<date>/, beside the nightly log
 # archive, ahead of the root-disk reinstall that will take the copies here. They stay here
 # too, untracked by this rule, until that reinstall; the vault copy is the one that lasts.
 *

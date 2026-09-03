@@ -54,7 +54,7 @@
 
             The live window is a GREP CONVENIENCE, not the retention: log-archive.nix
             compresses every completed day to the vault nightly (verified landing at
-            /mnt/hdd-1/nixos-logs, readable with `security-manager logs`), so shrinking
+            /mnt/hdd-1/nixos-files/nixos-logs, readable with `security-manager logs`), so shrinking
             this loses nothing that has survived a night. What the window MUST cover is
             the unarchived tail: today until the 03:01 run, times the slack for the two
             ways that goes wrong at once - a process-spawning storm multiplying the rate,

@@ -149,7 +149,9 @@ archive's own numbers to any rate derived from window arithmetic.
 5. Archive scoped to `/mnt/hdd-1/nixos/logs`, under a top-level directory named for the
    host rather than sitting at the vault root beside `movies` and `business`. **Moved.**
    Moved again 2026-09-03 to `/mnt/hdd-1/nixos-logs` (and `nixos-logs/` on the T7) once
-   `nixos/` became a repo checkout; the archiver default and the suite fallback follow.
+   `nixos/` became a repo checkout, and later that day under `nixos-files/`, the one
+   top-level folder on each drive for everything of this machine's; the archiver default
+   and the suite fallback follow.
 
 **Proven durable, 2026-08-25 21:53.** The machine rebooted, and everything above was
 applied by signal beforehand (`pkill -HUP auditd`, `pkill -x laurel`) — which is runtime
