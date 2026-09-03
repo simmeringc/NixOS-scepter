@@ -1,7 +1,7 @@
 """Nightly log archiver: one compressed file per complete day, on the vault.
 
 The SSD holds a short LIVE window you can grep without decompressing anything.
-This moves each COMPLETED day out to /mnt/hdd-1/nixos/logs before it ages out of that
+This moves each COMPLETED day out to /mnt/hdd-1/nixos-logs before it ages out of that
 window, compressed, in year/month folders. The vault's restic job (hdd1) then
 carries it to B2 on its own schedule, and that repo is deliberately append-only
 (prune = [ ]), which is exactly log semantics.
@@ -55,7 +55,7 @@ from pathlib import Path
 
 LAUREL_DIR = Path(os.environ.get("LOG_ARCHIVE_LAUREL_DIR", "/var/log/laurel"))
 NETWORK_DIR = Path(os.environ.get("LOG_ARCHIVE_NETWORK_DIR", "/var/log/network"))
-DEST = Path(os.environ.get("LOG_ARCHIVE_DEST", "/mnt/hdd-1/nixos/logs"))
+DEST = Path(os.environ.get("LOG_ARCHIVE_DEST", "/mnt/hdd-1/nixos-logs"))
 STAGING = Path(os.environ.get("LOG_ARCHIVE_STAGING", "/var/lib/log-archive/staging"))
 LEVEL = os.environ.get("LOG_ARCHIVE_LEVEL", "12")
 LOOKBACK = int(os.environ.get("LOG_ARCHIVE_LOOKBACK_DAYS", "14"))

@@ -206,7 +206,7 @@ went looking for what TMOG did two days earlier and LAUREL had already deleted i
 journald's thinner copy as the only surviving record by luck.
 
 That gap is closed. Every completed day of audit and non-audit journal is now compressed to
-`/mnt/hdd-1/nixos/logs/` and kept indefinitely
+`/mnt/hdd-1/nixos-logs/` and kept indefinitely
 (`subsystems/security/logging/2026-08-25_log-retention-plan.md`). Read either tier through one
 command, which resolves the seam itself:
 

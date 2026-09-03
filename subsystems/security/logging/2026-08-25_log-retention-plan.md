@@ -82,13 +82,15 @@ the redundant half.
 One complete day per file, compressed, in year/month folders, kept effectively forever.
 
 ```
-/mnt/hdd-1/nixos/logs/
+/mnt/hdd-1/nixos-logs/
   audit/2026/08/2026-08-25.jsonl.zst
   audit-raw/2026-08-08_to_2026-08-25_raw-auditd.log.zst
   journal/2026/08/2026-08-25.export.zst
 ```
 
-Scoped under a top-level directory named for the HOST. The vault's other top-level entries
+Scoped under a top-level directory named for the HOST (`nixos-logs`, beside `nixos/`, which
+since 2026-09-02 is a checkout of this repo; an archive must never sit inside a working
+tree, where one `git clean` deletes it). The vault's other top-level entries
 (`movies`, `photos_videos`, `business`) are content this machine merely stores; these are a
 record of the machine itself, and if a second machine ever archives here its logs must not
 merge into these. `nixos` is the hostname, lowercase per the repo's naming rule — it names
@@ -146,6 +148,8 @@ archive's own numbers to any rate derived from window arithmetic.
 4. `security-manager logs` reads both tiers, resolving the seam itself. **Live.**
 5. Archive scoped to `/mnt/hdd-1/nixos/logs`, under a top-level directory named for the
    host rather than sitting at the vault root beside `movies` and `business`. **Moved.**
+   Moved again 2026-09-03 to `/mnt/hdd-1/nixos-logs` (and `nixos-logs/` on the T7) once
+   `nixos/` became a repo checkout; the archiver default and the suite fallback follow.
 
 **Proven durable, 2026-08-25 21:53.** The machine rebooted, and everything above was
 applied by signal beforehand (`pkill -HUP auditd`, `pkill -x laurel`) — which is runtime
