@@ -19,9 +19,11 @@
         # compressed RAM sat empty, which is the exact failure this file exists to stop.
         priority = 1;
 
-        # Root is plain ext4, not LUKS (that is a staged layer,
-        # backlog/2026-08-19_staged-rollout.md), so without this every swapped-out page
-        # is process memory in cleartext on the disk, readable from any later boot.
+        # Added when root was plain ext4, so that no swapped-out page sat in cleartext on
+        # the disk. Root is LUKS from the 2026-09-03 reinstall (hardware/nixos.nix), which
+        # makes this redundant rather than wrong; it stays because it costs nothing and
+        # the swapfile then never depends on which disk layout it landed on. On btrfs
+        # nixpkgs creates the file with nocow, which is what a swapfile there needs.
         # zram never had that exposure because it never left RAM, so introducing a disk
         # tier is what creates it and it gets closed here rather than deferred. Fresh
         # random key per boot, upstream's default AES-XTS cipher, which is free at swap

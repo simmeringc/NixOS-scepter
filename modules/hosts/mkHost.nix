@@ -51,6 +51,10 @@
           # home-manager; inert until a host enables my.security.sops (security/sops.nix).
           inputs.sops-nix.nixosModules.sops
 
+          # disko: turns the disko.devices layout in the hardware file into fileSystems,
+          # swap and initrd LUKS entries, and builds the format script the installer runs.
+          inputs.disko.nixosModules.disko
+
           # Wiring shared by every host.
           (
             { lib, ... }:

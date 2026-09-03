@@ -125,6 +125,11 @@ age key, and (for the vault disk, if it needs reformatting) the LUKS passphrase.
 
 ### R2. Install a minimal NixOS
 
+_Superseded 2026-09-03: disko landed and the layout is in `hardware/nixos.nix`. The
+install is now the procedure in `2026-09-03_root-reinstall.md` (format script, then the
+built system copied in from the T7's binary cache; `nixos-anywhere` was dropped because the
+closure does not fit the installer's RAM). What follows is the pre-disko text._
+
 Until staged-rollout step 3 lands there is no declarative partitioning: boot the NixOS
 ISO, partition by hand to match today's shape (ESP + ext4 root, no root LUKS yet),
 install, boot, log in as `simmeringc`. Once disko + `nixos-anywhere` land, this whole

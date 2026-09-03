@@ -35,6 +35,16 @@
       url = "github:nixpak/nixpak";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Declarative disk layout: partitions, LUKS and filesystems described in
+    # hardware/<host>.nix and applied by one script from the installer. Added 2026-09-03
+    # for the root reinstall (subsystems/portability/2026-09-03_root-reinstall.md); it
+    # also generates the fileSystems and boot.initrd.luks entries, so the hand-kept
+    # hardware scan is gone.
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   # Thin entrypoint: hand the whole modules/ tree to import-tree.

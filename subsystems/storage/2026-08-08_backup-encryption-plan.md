@@ -9,6 +9,10 @@ Tier 1 has now been applied to Tier 2 and passed, so **Phase 3 is unblocked** an
 second copy is no longer holding anything up. `backlog/2026-08-19_staged-rollout.md` step 4
 carries the amended order._
 
+_**Amended 2026-09-03: Phase 3 started.** disko and the LUKS2 root layout are committed and
+the reinstall is staged from the T7: `subsystems/portability/2026-09-03_root-reinstall.md`.
+TPM unlock and lanzaboote remain after it._
+
 _**Amended 2026-08-18: Phase 3 is sequenced, not started.** Decided today: the NVMe LUKS
 reinstall waits for the vault M4 restore test, for two reasons; the reinstall should not
 interrupt a multi-day upload running from this machine, and the disk wipe it performs is

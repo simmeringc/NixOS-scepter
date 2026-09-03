@@ -1,5 +1,6 @@
 # Bootloader baseline: systemd-boot on UEFI.
-# (LUKS / TPM / lanzaboote are staged later. See backlog/2026-08-19_staged-rollout.md.)
+# (Root LUKS arrives with the 2026-09-03 reinstall, hardware/nixos.nix; TPM / lanzaboote
+# are staged after it. See backlog/2026-08-19_staged-rollout.md.)
 # The record for the two settings below, and the reboot procedure that verifies them, is
 # subsystems/boot/2026-08-18_boot-menu-readability.md.
 {
