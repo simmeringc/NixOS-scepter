@@ -921,7 +921,7 @@ cmd_logs() {
   # Must match log-archive.nix's `destination` default; that option's description
   # says the same in the other direction. Host-scoped so a second machine
   # archiving to this vault cannot merge its record into this one.
-  local archive_root="${LOG_ARCHIVE_DEST:-/mnt/hdd-1/nixos/logs}"
+  local archive_root="${LOG_ARCHIVE_DEST:-/mnt/hdd-1/nixos-logs}"
   local laurel_dir="${LOG_ARCHIVE_LAUREL_DIR:-/var/log/laurel}"
 
   local start_s end_s

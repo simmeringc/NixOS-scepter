@@ -57,7 +57,7 @@
 
         destination = lib.mkOption {
           type = lib.types.str;
-          default = "/mnt/hdd-1/nixos/logs";
+          default = "/mnt/hdd-1/nixos-logs";
           description = ''
             Archive root. Anything under the vault mount is picked up by the hdd1 restic
             job, which carries `exclude = [ ]` and `prune = [ ]`, so archives reach B2 and
