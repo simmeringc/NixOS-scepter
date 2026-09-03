@@ -13,7 +13,7 @@ Eight things, and the difference between them matters more than their names:
 | | What it is | What it opens | Where it lives |
 |---|---|---|---|
 | age key | the one key to `secrets/secrets.yaml` | items 3, 5, 6 | `~/.config/sops/age/keys.txt`, Bitwarden |
-| LUKS header backup | not a key; a copy of the vault's lock mechanism | nothing without item 4 | home, vault `inbox/`, T7 `inbox/`, Bitwarden |
+| LUKS header backup | not a key; a copy of the vault's lock mechanism | nothing without item 4 | Bitwarden only (written to home, stamped, for attaching) |
 | vault keyfile | the machine's own key to the vault, for unattended boot | the vault | encrypted in `secrets.yaml` |
 | vault passphrase | the human key to the vault | the vault | Bitwarden |
 | restic repository password | encrypts every backup snapshot | both B2 repositories | encrypted in `secrets.yaml` |
@@ -58,8 +58,9 @@ is now off in the config and Zed itself is gone; the rule is what stops the next
    the drive by the new passphrase, then every slot that is neither the new passphrase nor
    the new keyfile is retired, only after both are verified. The vault is closed and
    re-opened through the system's own unlock unit as the proof.
-6. **Header backup.** A fresh one, and every other copy destroyed, because a header
-   backup carries the keyslots: an old one restores old keys.
+6. **Header backup.** A fresh one, stamped, in the home directory for the Bitwarden
+   attachment, and every other copy destroyed, because a header backup carries the
+   keyslots: an old one restores old keys, and every copy is one more key.
 7. **Verify, then commit.** Isolated decrypt tests (an empty `XDG_CONFIG_HOME`, so sops
    cannot quietly use the default key file), one restic key per repository, two slots in
    the header, the vault mounted. Only then is the old age key shredded and the

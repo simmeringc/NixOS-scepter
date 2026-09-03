@@ -193,10 +193,10 @@ unrecoverable when skipped.
 
 **Status 2026-09-02.** Every key on this drive was rolled that day (passphrase, keyfile,
 and the age key that guards the keyfile), so the 2026-08-17 header backup became a way to
-re-enable dead keys and every copy of it was destroyed. The current backup is
-`luks-header-hdd-1_2026-09-02.img` (16 MiB, slots 2 and 3 only: the new passphrase and the
-new keyfile), in the home directory, in `inbox/` on the HDD and on the T7, and as the
-attachment on the vault passphrase entry in Bitwarden, which is where the age key lives
+re-enable dead keys and every copy of it was destroyed. The current backup is the
+attachment on the vault passphrase entry in Bitwarden, and nowhere else by decision
+(2026-09-02): `rotate-keys` writes each new one to the home directory, stamped, for
+attaching, and destroys every older copy it finds. Bitwarden is which is where the age key lives
 and where the passphrase will be looked up when the drive is the thing that is broken. The copy in B2 through `ssd1` does not count: it sits behind the
 same key chain a recovery would be trying to rebuild. Still owed for the full recovery
 kit: a plain copy on the T7, and a Linux live USB, because `luksHeaderRestore` exists only

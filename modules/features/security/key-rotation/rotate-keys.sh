@@ -167,19 +167,18 @@ fi
 
 if due S6; then
   say "S6 header backup"
-  NEWH=$HOME/luks-header-${LABEL}_$DATE.img
-  [ -e "$NEWH" ] && { shred -u "$NEWH" 2>/dev/null || sudo shred -u "$NEWH"; }
-  sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
+  # One copy, stamped like everything else, in the home directory, for the Bitwarden
+  # attachment. No copies on the vault or the T7: a header carries the keyslots, so
+  # every copy is a key, and the fewer places it sits the better. Any older header
+  # found in the usual places is destroyed, because an old header re-enables old keys.
+  NEWH=$HOME/luks-header-${LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
   for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
     for f in "$d"/luks-header-"${LABEL}"_*.img; do
-      [ "$f" = "$NEWH" ] && continue
       { shred -u "$f" 2>/dev/null || sudo shred -u "$f"; } && echo "   destroyed $f"
     done
   done
-  cp "$NEWH" "$VAULT_MOUNT/inbox/" 2>/dev/null || sudo cp "$NEWH" "$VAULT_MOUNT/inbox/"
-  t7=0; for d in /run/media/"$USER"/*/unencrypted/inbox; do cp "$NEWH" "$d/" && echo "   copied to $d"; t7=1; done
-  [ "$t7" = 1 ] || echo "   no T7 mounted: copy $NEWH to its inbox yourself, and destroy any older header there"
-  sync; echo "   new header: $NEWH, copied to the vault's inbox"
+  sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
+  sync; echo "   new header: $NEWH (attach this to Bitwarden; it exists nowhere else)"
 fi
 
 if due S7; then
@@ -226,7 +225,8 @@ cat <<MSG
 
    1. Open $REC in nano or Text Editor only. Paste it into the Bitwarden NixOS-secrets note.
    2. On the vault passphrase entry, replace the header attachment with the newest
-      luks-header-${LABEL}_*.img in your home; delete the old attachment.
+      luks-header-${LABEL}_*.img in your home; delete the old attachment. Then
+      shred -u that .img too: Bitwarden is its only home.
    3. shred -u $REC
    4. rm -f ~/.cache/cliphist/db   (clipboard history; the last place an old key ever sat)
 MSG
