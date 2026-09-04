@@ -607,14 +607,13 @@ ours.
 
 6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
 
-7. **BIOS password: not set yet, to be explored.** Everything in Parts 6 and 7 can be
-   switched off by anyone who reaches the firmware setup, so a setup password is the lock
-   on the locks. Not done on 2026-09-03; what to explore before setting one: MSI's
-   administrator versus user password (only the first should gate setup and the boot
-   menu; a user password prompts at every power-on, which this machine does not want),
-   whether it survives a firmware update, and where it is recorded (Bitwarden, beside
-   the root passphrase). Until then this line stays, and the security register's B0
-   stays open.
+7. **BIOS password.** Everything in Parts 6 and 7 can be switched off by anyone who
+   reaches the firmware setup, so a setup password is the lock on the locks. Set
+   2026-09-04: MSI's administrator password, which gates setup and the boot menu (a user
+   password would prompt at every power-on, which this machine does not want); recorded
+   in Bitwarden beside the root passphrase. It does not touch PCR 7. Still to learn:
+   whether a firmware update keeps it. On a reinstall it is already in place; on a new
+   board, set it here.
 
 **Reinstall from here on.** Part 2 step 3 (Secure Boot off for the stick) still holds:
 the stick is unsigned, and so is the freshly installed system's loader. The firmware
