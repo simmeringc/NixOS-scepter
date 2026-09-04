@@ -524,9 +524,13 @@ ours.
    the signed images boot at all.
 
 3. **Enrol the keys.** In firmware setup (Del): Security, Secure Boot, mode "Custom",
-   Key Management, and put the firmware in **Setup Mode** (the option is named "Reset
-   to Setup Mode" or "Delete PK"; do NOT clear all keys, that drops the forbidden list).
-   Leave Secure Boot itself disabled for this boot. Save, boot, then:
+   Key Management, and put the firmware in **Setup Mode**. On this MSI board the only
+   way there is "Delete all Secure Boot variables" (done 2026-09-03); it also drops the
+   forbidden list (dbx), which `enroll-keys` does not put back, so the dbx is restored
+   separately afterwards (step 5). This board shows no "Image Execution Policy" option,
+   so the FQ0001 quirk sbctl reports cannot be switched off in setup; the stick test in
+   step 5 is what tells whether the board enforces. Leave Secure Boot itself disabled
+   for this boot. Save, boot, then:
 
    ```sh
    sudo sbctl enroll-keys --microsoft
@@ -546,7 +550,9 @@ ours.
    `sbctl verify` for the unsigned file.
 
 5. **Re-bind the TPM.** PCR 7 changed, so the slot from Part 6 no longer unseals and the
-   passphrase prompt is back. Re-enrol against PCR 7 alone, which is now our policy:
+   passphrase prompt is back (typing it at the prompt is the fallback; every wrong try
+   is a red "Failed to activate" line and systemd retries). Re-enrol against PCR 7
+   alone, which is now our policy:
 
    ```sh
    sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-root-luks
@@ -554,8 +560,14 @@ ours.
    ```
 
    Header to where the record says (both drives' `drive-boot-keys/`, older root header
-   shredded). Reboot: no prompt, Secure Boot on. Boot Windows once to let BitLocker
-   settle, if it is on.
+   shredded). Reboot: no prompt, Secure Boot on. At that boot menu (F11), pick the
+   unsigned USB stick once: it must be refused with a security violation. If it boots,
+   the board runs unsigned images despite Secure Boot (FQ0001), and the TPM binding is
+   the protection that remains. Boot Windows once to let BitLocker settle, if it is on.
+
+   The forbidden list: after "Delete all Secure Boot variables" no live `dbx` exists.
+   `fwupdmgr` sees the `UEFI dbx` device but, with no version to compare, offers no
+   release; restoring it is an open item in the handoff notes.
 
 6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
 
