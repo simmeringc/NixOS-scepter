@@ -38,6 +38,7 @@ live USB can run the commands itself, and the Mac drives it over Tailscale (Part
 | 3 | stick on the tailnet, so the Mac can drive | 10 min |
 | 4 | wipe, encrypt, install the cached system | 20 min |
 | 5 | first boot, then rebuild to HEAD | ~1 h, mostly unattended |
+| 6, 7 | TPM2 unlock and Secure Boot, in the reinstall order given in Part 7 | 30 min, three reboots |
 
 ## Part 1. Before you shut this machine down
 
@@ -54,6 +55,10 @@ Everything below must be true. Check each one.
       2026-09-03 its uploads were broken, so both headers sit in
       `nixos-files/drive-boot-keys/` on the HDD and the T7 instead (the handoff notes, to-do
       step 3). Once they are attached in Bitwarden, shred the drive copies.
+- [ ] **The Secure Boot signing keys are backed up and current**: `sbctl-keys_*.tar.gz`
+      in `drive-boot-keys/` on both drives (a tar of `/var/lib/sbctl`). Without it the
+      reinstalled system cannot sign anything the firmware will accept, and the only way
+      out is a Setup Mode trip with new keys (Part 7 steps 1 to 4 from scratch).
 - [ ] **The install cache is current.** `nixos-files/nixos-install-cache/` on both the T7
       and the HDD, holding the system you want to land on. Part 4 installs *this*, not
       HEAD, so a stale cache means a longer rebuild in Part 5. Check the commit inside it
@@ -432,8 +437,10 @@ here. If one is wrong at the next reinstall, the module named is where it is fix
 Still by hand, each already a step above: the age key (step 8), the vault mount (step
 10), `gh auth login` and `sudo tailscale up` (steps 6 and 12), the Sunshine web UI
 login and the Moonlight PIN (remote-desktop pairing runbook §2 and §4), Claude memory
-(step 13) and Claude Code's own sign-in (`claude`, then `/login`, a browser login like
-gh's). Nothing else.
+(step 13), Claude Code's own sign-in (`claude`, then `/login`, a browser login like
+gh's), and the boot chain: the signing keys restored, Secure Boot turned on in the
+firmware, and the TPM keyslot enrolled (Parts 6 and 7, in the reinstall order at the end
+of Part 7). Nothing else.
 
 This runbook is the whole procedure for THIS box's root disk, to be followed alone.
 What it does not cover: the state of the machine between reinstalls and the work in
@@ -596,8 +603,30 @@ ours.
    stays open.
 
 **Reinstall from here on.** Part 2 step 3 (Secure Boot off for the stick) still holds:
-the stick is unsigned. After Part 5, Secure Boot stays off until this Part is repeated
-with the keys restored from the inventory; Parts 6 and 7 are part of every reinstall.
+the stick is unsigned, and so is the freshly installed system's loader. The firmware
+keeps our enrolled keys across a disk wipe, so on a reinstall the order is shorter than
+the first time and runs Part 7 before Part 6:
+
+1. After Part 5 (the rebuild at HEAD, Secure Boot still off), restore the signing keys
+   from the inventory, before `my.boot.secureBoot` is switched on:
+
+   ```sh
+   sudo tar -C /var/lib -xzf "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/drive-boot-keys/sbctl-keys_<date>.tar.gz"
+   sudo sbctl status        # Owner GUID must match the one the firmware holds
+   ```
+
+   The host already carries `my.boot.secureBoot.enable = true`, so the rebuild in Part 5
+   would have failed to sign without the keys; if it did, restore them and switch again.
+2. `sudo sbctl verify`, then Part 7 step 4: Secure Boot on in setup, reboot,
+   `bootctl status` says enabled. No Setup Mode trip and no enrolment: the keys in the
+   firmware are the ones just restored. If `sbctl status` shows a different owner GUID
+   or no keys, the firmware was reset; then Part 7 steps 3 and 4 in full.
+3. Part 6 once, against PCR 7 directly (`--tpm2-pcrs=7`; enforcement is already on), then
+   `rotate-keys root S6` for the header, then the reboot that proves the no-prompt boot.
+4. Part 7 step 5's dbx check and step 7's BIOS password.
+
+Part 4 step 2 and Part 5 step 2 still describe the passphrase prompt: it is what every
+reinstall's first boots use until step 3 here has run.
 
 ## If something goes wrong
 
