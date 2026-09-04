@@ -24,8 +24,8 @@
           # NOT derived from the SSH host key: the Phase 3 reinstall replaces host keys,
           # and the key that guards the backups must survive that wipe. Unencrypted on
           # disk on purpose (the machine must decrypt unattended at boot); its at-rest
-          # protection is the Phase 3 LUKS layer. Revisit the path when impermanence
-          # lands (it must live on the persisted volume).
+          # protection is the LUKS2 root (landed 2026-09-03). Impermanence was declined
+          # (backlog/2026-09-04_impermanence.md), so the path stays in home.
           age.keyFile = "/home/simmeringc/.config/sops/age/keys.txt";
 
           # Never mint a key silently: a fresh machine must restore the Bitwarden key,
@@ -41,6 +41,13 @@
         # passphrase). /home is a subvolume of the same encrypted root, so mounting it in
         # the initrd costs nothing; it is what sops-nix asks for when the key is in home.
         fileSystems."/home".neededForBoot = true;
+
+        # The key is restored by hand from the T7 (exFAT, no modes), so it arrives 644 and
+        # the security-surface check reports it exposed. Pin it to 0600 at every boot;
+        # `z` only adjusts an existing file and never creates one.
+        systemd.tmpfiles.rules = [
+          "z /home/simmeringc/.config/sops/age/keys.txt 0600 simmeringc users -"
+        ];
       };
     };
 }
