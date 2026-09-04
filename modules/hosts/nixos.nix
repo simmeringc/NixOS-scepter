@@ -400,6 +400,11 @@
         # See subsystems/recovery/2026-08-16_session-recovery-plan.md.
         my.desktop.niri.sessionRecovery.enable = false;
 
+        # Every niri start opens ONE workspace with ONE lane. The plugin would rebuild
+        # the previous session's workspaces and lanes, empty; by request (2026-09-03)
+        # that shape is not wanted either. See desktop/niri/niri-desktops/fresh-session.nix.
+        my.desktop.niri.freshSession.enable = true;
+
         # The reopen half is on its own switch: wslayout-track feeds
         # the undo stack behind Mod+Shift+T (config.kdl), needing nothing from the snapshot
         # above. Plan R7 kept exactly this piece.

@@ -166,3 +166,13 @@ exactly what will come back.
    Friday again. Removing one is a middle-click on its pill.
 3. **A large recorded shape means a large batch at login.** Roughly two IPC actions per
    workspace and per lane, serial. Nothing caps it.
+
+## Amendment 2026-09-03: shape restore turned off by request
+
+After the root reinstall the operator asked for the opposite of what this record built:
+every niri start opens one workspace holding one lane, whatever the last session held.
+`niri-desktops/fresh-session.nix` (option `my.desktop.niri.freshSession.enable`, on in the
+host) resets the plugin's recorded workspaces and lanes just before the shell starts,
+but only when niri itself is fresh: no `desk:*` workspace exists yet. A shell restart
+inside a running session keeps its lanes. The restore code in Main.qml is untouched and
+runs whenever the option is off.

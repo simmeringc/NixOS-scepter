@@ -545,3 +545,9 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   the repo (`storage/file-manager/dolphin/`), the bar's transparency and left cluster are
   sync services (`desktop/niri/noctalia-bar-background.nix`, `noctalia-bar-order.nix`).
   Lanes and the age key remain by hand.
+- **2026-09-03 21:00; second pass on the fresh home.** Clipboard history was empty
+  (Noctalia's recorder is off by default; declared on in `niri-clipboard.nix`), the bar
+  still carried a tint (blur-behind, off in `noctalia-bar-background.nix`), and the speech
+  model is now fetched by the rebuild (`voxtype.nix`) instead of by hand. Every niri start
+  opens one workspace with one lane (`niri-desktops/fresh-session.nix`). Nothing in this
+  list needs a manual step on the next reinstall.
