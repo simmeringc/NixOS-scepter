@@ -509,9 +509,15 @@ ours.
    switch. lanzaboote signs every generation and installs its own loader. Check:
 
    ```sh
-   sudo sbctl verify        # every file under /boot: signed
-   bootctl status           # Current Boot Loader: systemd-boot stub, lanzaboote entries
+   sudo sbctl verify        # every EFI/Linux stub and the loader: signed
+   sudo bootctl status      # root-only ESP, so sudo; Current Boot Loader: systemd-boot
    ```
+
+   One red line is expected: `EFI/nixos/kernel-<version>.efi is not signed`. lanzaboote's
+   per-generation images are small signed stubs that carry the hashes of the shared
+   kernel and initrd files under `EFI/nixos/` and verify them before booting, so those
+   files need no signature and `sbctl` does not know it. Anything else unsigned is a
+   real finding. Do not delete `EFI/nixos/`: every stub boots from it.
 
    Reboot. The menu looks the same (lanzaboote honours the console mode and the forty
    generations). Secure Boot is still off, so nothing is enforced yet; this reboot proves
