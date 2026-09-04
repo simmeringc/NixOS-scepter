@@ -12,6 +12,10 @@
 #   - wl-clipboard: provides wl-copy / wl-paste. Noctalia auto-starts the capture watchers
 #                   itself ("wl-paste --watch cliphist store" for text and images,
 #                   autoWatch=true), so no watcher service of our own is needed here.
+#                   It starts them ONLY while appLauncher.enableClipboardHistory is true,
+#                   which is off in Noctalia's defaults: a fresh home (2026-09-03) had a
+#                   working clipboard and an empty history, because nothing was recording.
+#                   Declared below beside auto-paste, for the same reason.
 #   - wtype:        synthesises the paste keystroke after the entry is on the clipboard.
 #                   Without it, Enter on an entry copies and stops; Noctalia's
 #                   ProgramCheckerService runs `command -v wtype` and greys the auto-paste
@@ -76,7 +80,7 @@
           # grow if one of them is ever seen losing its write, not as a special case.
           for _ in $(seq 1 60); do
             if [ -f "$settings" ]; then
-              if [ "$(jq -r '.appLauncher.autoPasteClipboard == true' "$settings" 2>/dev/null)" = "true" ]; then
+              if [ "$(jq -r '(.appLauncher.autoPasteClipboard == true) and (.appLauncher.enableClipboardHistory == true)' "$settings" 2>/dev/null)" = "true" ]; then
                 held=$((held + 1))
                 if [ "$held" -ge 3 ]; then
                   exit 0
@@ -84,7 +88,7 @@
               else
                 held=0
                 tmp="$(mktemp "$settings.XXXXXX")"
-                if jq '.appLauncher.autoPasteClipboard = true' "$settings" > "$tmp" 2>/dev/null; then
+                if jq '.appLauncher.autoPasteClipboard = true | .appLauncher.enableClipboardHistory = true' "$settings" > "$tmp" 2>/dev/null; then
                   mv "$tmp" "$settings"
                 else
                   rm -f "$tmp"
@@ -107,7 +111,7 @@
 
         systemd.user.services.noctalia-auto-paste = {
           Unit = {
-            Description = "Paste clipboard-history entries on Enter (niri session)";
+            Description = "Record clipboard history and paste entries on Enter (niri session)";
             PartOf = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
             # After the other services that write settings.json, so this runs once the shell
