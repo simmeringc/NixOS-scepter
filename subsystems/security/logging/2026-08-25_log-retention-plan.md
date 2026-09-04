@@ -270,6 +270,7 @@ is on again, at `~/nixos-logs` on the encrypted root SSD: the module default, th
 fallback, and the host all say so, and a tmpfiles rule gives the directory to the user so
 the root-run archiver's output reads like any folder in home. The 3.3 GB written to the
 vault before the move stays where it is, under `nixos-files/nixos-logs`, in the never-pruned
-hdd1 job. New days go to B2 through the hourly ssd1 job instead, which prunes: a file
-deleted from `~/nixos-logs` leaves B2 ninety days later. Nothing deletes archives, so the
-record is as long as the SSD holds it.
+hdd1 job. New days are local only: restic has been off since the parking and stays off
+by decision (2026-09-03, "not in daily use, finishing the production build"). With it
+back on, the hourly ssd1 job would carry the folder to B2, pruning a deleted file after
+ninety days. Nothing deletes archives, so the record is as long as the SSD holds it.

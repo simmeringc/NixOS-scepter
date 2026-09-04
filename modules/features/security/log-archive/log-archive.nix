@@ -1,14 +1,15 @@
 # log-archive: the flight recorder stops being a 7-day window and becomes a decades-long
 # one. Nightly, each COMPLETED day of LAUREL audit and non-audit journal is compressed to
-# one file per day under ~/nixos-logs on the root SSD, in year/month folders, where the
-# hourly ssd1 restic job carries it to B2.
+# one file per day under ~/nixos-logs on the root SSD, in year/month folders.
 #
 # The SSD, not the vault, since 2026-09-03: the vault stopped automounting when the
 # machine was parked (by decision, the handoff notes), and an archive that waits for a disk
 # someone has to unlock by hand is an archive that silently stops. Home is always there.
-# What changes: the ssd1 job prunes, so a day DELETED from ~/nixos-logs leaves B2 ninety
-# days later, where the vault job kept everything forever. Nothing deletes archives, so
-# in practice the record is as long as the SSD holds it (36 years per terabyte, below).
+# Off-machine copies: none while restic is off (also since the parking, by decision).
+# When it is turned back on, the hourly ssd1 job covers /home and so this folder; that
+# job prunes, so a day DELETED here would leave B2 ninety days later, where the vault's
+# job kept everything forever. Nothing deletes archives, so in practice the record is as
+# long as the SSD holds it (36 years per terabyte, below).
 #
 # Why this exists. The 2026-08-24 breach sweep went looking for what TMOG did on
 # 2026-08-22 and LAUREL had already deleted it: a 6 GB budget against a 165 MB/hour
@@ -68,9 +69,9 @@
           description = ''
             Archive root. Under the home directory on the root SSD, which is always
             mounted, so the nightly run never waits on the vault (LUKS, opened by hand
-            since 2026-09-03). Everything under /home is in the hourly ssd1 restic job,
-            so archives reach B2 within the hour; that job prunes, so a file deleted here
-            is gone from B2 ninety days later. The vault path this replaced
+            since 2026-09-03). Local only while restic is off; with it on, everything
+            under /home is in the hourly ssd1 job, which prunes, so a file deleted here
+            would leave B2 ninety days later. The vault path this replaced
             (/mnt/hdd-1/nixos-files/nixos-logs) sat in the never-pruned hdd1 job and
             still holds the archives written before the move.
 
