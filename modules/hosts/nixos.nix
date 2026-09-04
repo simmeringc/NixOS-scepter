@@ -70,6 +70,10 @@
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)
         my.security.manager.enable = true; # Part 4: `security-surface`, the confinement baseline report
         my.security.keyRotation.enable = true;
+        # TPM2 unlock of the root: the initrd tries the chip, the passphrase stays as the
+        # fallback. The keyslot is enrolled by hand once (reinstall runbook, Part 6) and
+        # re-enrolled after lanzaboote. See boot/tpm2-unlock.nix.
+        my.boot.tpm2Unlock.enable = true;
         # Both backup copies of this repo, fast-forwarded after a rotation so no drive
         # keeps a secrets.yaml that only the retired age key can open.
         my.security.keyRotation.syncTargets = [

@@ -47,6 +47,11 @@ each. Keep a USB rescue stick handy from here on. This is the **root** disk only
 media vault's LUKS is a separate, non-boot concern with its own order
 (`subsystems/storage/2026-08-16_media-vault-plan.md`) and does not wait on this step.
 
+_2026-09-03: LUKS landed with the reinstall. The systemd initrd turned out to be this
+nixpkgs's default already. TPM2 unlock is `boot/tpm2-unlock.nix` plus a one-time
+enrolment, Part 6 of the reinstall runbook, against PCRs 0+2+7 until lanzaboote changes
+the measurements. Lanzaboote is next; Secure Boot stays OFF until it is the bootloader._
+
 > **This step carries the largest remaining hole in the design.** Since 2026-08-17 the
 > cloud backups are live, and the age key that unlocks their credentials sits in plaintext
 > on this unencrypted root disk. The client-side AES-256 and the delete-less application

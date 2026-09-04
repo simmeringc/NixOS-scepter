@@ -442,6 +442,44 @@ flight, which is the handoff notes; and a different machine, which is
 (the disk id, the stream output's plug and the colour calibration in here are this
 hardware's).
 
+## Part 6. TPM2 unlock (after the reinstall has settled)
+
+Staged-rollout step 5, first half. After this the machine boots to the login screen with
+no passphrase prompt; the passphrase stays as the fallback and everywhere else. The
+module is `boot/tpm2-unlock.nix` (host: `my.boot.tpm2Unlock.enable`), which only makes
+the initrd TRY the chip; the keyslot is enrolled here, by hand, once.
+
+1. The switch that carries the module has happened, and the current root passphrase is
+   to hand (Bitwarden, "nixos root LUKS passphrase").
+2. Enrol. It asks for the passphrase to authorise the new slot, then seals a key in the
+   TPM against PCRs 0+2+7 (firmware, option ROMs, Secure Boot policy; the choice and its
+   cost are in the module header):
+
+   ```sh
+   sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+2+7 /dev/disk/by-partlabel/disk-root-luks
+   ```
+
+   Then confirm two slots, one of them `systemd-tpm2`:
+
+   ```sh
+   sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-root-luks | grep -E '^\s+[0-9]+: luks2|systemd-tpm2'
+   ```
+
+3. Re-take the root header, a keyslot changed: `rotate-keys root S6`. Then put the new
+   header where the record says (Bitwarden; or `nixos-files/luks-drive-headers/` on both
+   drives while Bitwarden uploads are broken) and shred the older root header wherever
+   it sits. A header from before this step restores a disk the TPM cannot open.
+4. Reboot. Expect: no passphrase prompt, straight to the login screen. If the prompt
+   appears instead, the TPM refused (a firmware setting changed, or the enrolment did
+   not take); type the passphrase, boot, and read
+   `journalctl -b -u systemd-cryptsetup@cryptroot` for the reason. The passphrase always
+   works; nothing here can lock you out.
+5. Strike the passphrase-at-every-boot lines from Part 4 step 2 and Part 5 step 2, and
+   update the handoff notes.
+
+After lanzaboote (Part 7, when it lands) the measurements change: re-run step 2 with
+`--tpm2-pcrs=7+11` after `--wipe-slot=tpm2`, then step 3 again.
+
 ## If something goes wrong
 
 | what you see | what it means | what to do |
@@ -456,6 +494,7 @@ hardware's).
 | first boot: login rejected | password not set | boot the stick, then `cryptsetup open /dev/disk/by-partlabel/disk-root-luks cryptroot`, `mount -o subvol=/@ /dev/mapper/cryptroot /mnt`, and Part 4 step 6 again |
 | first boot: no terminal, Mod+T does nothing | the cached generation is missing the store path its niri config symlinks to | Part 5 step 4. The rebuild fixes it; do not chase the symlinks |
 | after the rebuild, sops still complains | age key missing or wrong | Part 5 step 8; the public line must match the `.sops.yaml` recipient |
+| after Part 6, the passphrase prompt is back | the TPM refused: a PCR moved (firmware update, Secure Boot toggled, the disk in another machine) or the slot was wiped | type the passphrase; `journalctl -b -u systemd-cryptsetup@cryptroot`; re-enrol per Part 6 step 2 with `--wipe-slot=tpm2` first |
 | Part 5 as root over SSH: `git: command not found`, `efibootmgr: command not found` | root's PATH is only `/run/current-system/sw/bin` | use the full paths in Part 5 step 4 |
 | `gh auth login` prints the code, Brave opens, GitHub says "all set", and gh never says "Logged in" | gh waits for its browser command; xdg-open execs Brave, and with Brave not yet running that is the whole browser | quit Brave and gh finishes on its own (the approved code is good for 15 min). Fixed at HEAD by `dev/git.nix`, which hands links to `systemd-run`; the cached generation may predate it |
 

@@ -30,7 +30,9 @@
 # disk changes; the record is a copy, not the only copy.
 #
 # `rotate-keys root` runs only the root halves of S4 and S6, then S7: the vault's
-# passphrase and keyfile stay as they are. `rotate-keys S4 S6` rolls both drives.
+# passphrase and keyfile stay as they are. `rotate-keys root S6` takes only the root
+# header, which every keyslot change on it needs (TPM2 enrolment, re-enrolment after
+# lanzaboote). `rotate-keys S4 S6` rolls both drives.
 #
 # Resume from a step after a failure: `rotate-keys S4` skips S1..S3. S4 and S5 run
 # together; resuming at S5 asks for the passphrase S4 set.
@@ -45,7 +47,9 @@ SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
 DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
 LABEL=$(basename "$VAULT_MOUNT")
 PART=all
-if [ "${1:-}" = root ]; then PART=root; set -- S4 S6; fi   # the root SSD alone: its halves of S4 and S6, then S7
+# The root SSD alone: its halves of S4 and S6, then S7. A range after `root` narrows it,
+# so `rotate-keys root S6` re-takes only the header (after a TPM2 enrolment, say).
+if [ "${1:-}" = root ]; then PART=root; shift; set -- "${1:-S4}" "${2:-S6}"; fi
 FROM=${1:-S1}; TO=${2:-S7}   # roll steps FROM..TO; S7 (verify + commit) always runs
 [[ "$FROM" =~ ^S[1-7]$ && "$TO" =~ ^S[1-7]$ && ! "$TO" < "$FROM" ]] || { echo "usage: rotate-keys [FROM [TO]] | rotate-keys root   steps S1..S7, e.g. 'rotate-keys S2 S3' rolls only the restic password and the B2 keys; 'root' rolls only the root SSD passphrase and takes its header"; exit 2; }
 USER=${USER:-$(id -un)}
