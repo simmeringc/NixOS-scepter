@@ -67,6 +67,10 @@ step 6, impermanence, remains of this list._
 **6. Impermanence, last.** Only once we actually know what needs persisting, learned the
 easy way rather than by losing data.
 
+_2026-09-04: separated into its own backlog entry, `2026-09-04_impermanence.md`, and
+decided against for a traditional desktop; the condition for revisiting is written there.
+With that, this rollout is complete._
+
 ## Inputs these steps add
 
 Each is added to `flake.nix` with `inputs.nixpkgs.follows = "nixpkgs"` when its step

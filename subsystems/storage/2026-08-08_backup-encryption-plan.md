@@ -9,11 +9,14 @@ Tier 1 has now been applied to Tier 2 and passed, so **Phase 3 is unblocked** an
 second copy is no longer holding anything up. `backlog/2026-08-19_staged-rollout.md` step 4
 carries the amended order._
 
-_**Amended 2026-09-04: Phase 3 landed** except impermanence, which this plan defers by
-design. The reinstall put the root on LUKS2 (`2026-09-03_root-reinstall.md`), TPM2 unlock
-and lanzaboote followed the same night, verified by reboot; the record is
-`subsystems/boot/2026-09-04_secure-boot-chain.md`. The residual risk this plan carried, the
-age key in the clear on an unencrypted root, is closed._
+_**Amended 2026-09-04: Phase 3 landed.** The reinstall put the root on LUKS2
+(`2026-09-03_root-reinstall.md`), TPM2 unlock and lanzaboote followed the same night,
+verified by reboot; the record is `subsystems/boot/2026-09-04_secure-boot-chain.md`. The
+residual risk this plan carried, the age key in the clear on an unencrypted root, is
+closed. Impermanence is separated out of this plan into
+`backlog/2026-09-04_impermanence.md` and decided against for a traditional desktop; it was
+a hygiene property filed here by adjacency, not a storage goal. What this plan still lists
+as undone: Phase 2, the Dropbox drain, deferred by decision (the handoff notes)._
 
 _**Amended 2026-09-03: Phase 3 started.** disko and the LUKS2 root layout are committed and
 the reinstall is staged from the T7: `subsystems/portability/2026-09-03_root-reinstall.md`.
