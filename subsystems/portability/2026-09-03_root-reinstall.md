@@ -674,6 +674,11 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   list needs a manual step on the next reinstall.
 - **2026-09-03 21:15; log archive back on**, at `~/nixos-logs` on the SSD (module
   default and host), since the vault is opened by hand now. Automatic; no reinstall step.
+- **2026-09-03 22:46; TPM2 unlock live** (Part 6). Root passphrase rolled at 22:19,
+  TPM keyslot enrolled against PCRs 0+2+7, header re-taken and placed on both drives,
+  reboot opened the root in two seconds with no prompt. Part 4 step 2 and Part 5 step 2
+  still describe the prompt: it remains the fallback, and the first boot of a reinstall
+  asks for it until Part 6 is repeated.
 - **2026-09-03 21:20; orange pointer.** Two colour-pipeline state files were never in
   the repo (`srgb-clamp-mode`, `warm-layer`); without them the pointer was warmed twice.
   Seeded and declared (`niri-srgb-clamp.nix`, host `warmLayer.outputDefaults`). Automatic.
