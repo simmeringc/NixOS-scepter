@@ -477,8 +477,85 @@ the initrd TRY the chip; the keyslot is enrolled here, by hand, once.
 5. Strike the passphrase-at-every-boot lines from Part 4 step 2 and Part 5 step 2, and
    update the handoff notes.
 
-After lanzaboote (Part 7, when it lands) the measurements change: re-run step 2 with
-`--tpm2-pcrs=7+11` after `--wipe-slot=tpm2`, then step 3 again.
+After lanzaboote (Part 7) the measurements change: re-run step 2 with `--tpm2-pcrs=7`
+after `--wipe-slot=tpm2`, then step 3 again.
+
+## Part 7. Secure Boot with our own keys (lanzaboote)
+
+Staged-rollout step 5, second half. After this the firmware boots only images signed by
+this machine's keys, and the TPM slot is bound to that fact. Module `boot/secure-boot.nix`
+(host: `my.boot.secureBoot.enable`), input `lanzaboote` pinned to a release in
+`flake.nix`. Four reboots, one per stage; the rescue stick within reach for all of them.
+This board is an MSI with AMI firmware: Del opens setup, F11 the boot menu.
+
+**Before anything: Windows.** The Windows disk shares this firmware. If BitLocker is on
+there, export its recovery key first (Windows: Settings, or `manage-bde -protectors
+C: -get` in an admin prompt); enrolling our keys changes PCR 7 and BitLocker will ask for
+it once. Windows itself keeps booting, because the Microsoft keys are enrolled alongside
+ours.
+
+1. **Keys.** With the option still off, switch (that installs `sbctl`), then:
+
+   ```sh
+   sudo sbctl create-keys
+   ```
+
+   Keys land in `/var/lib/sbctl`, root-only. They are part of what a reinstall must bring
+   back: without them every generation is unsigned and the firmware refuses it, so add
+   them to the key-rolling inventory and to Bitwarden (or the drives' `luks-drive-headers`
+   folder while uploads are broken), as a tar of that directory.
+
+2. **Signed images, Secure Boot still off.** Host: `my.boot.secureBoot.enable = true`,
+   switch. lanzaboote signs every generation and installs its own loader. Check:
+
+   ```sh
+   sudo sbctl verify        # every file under /boot: signed
+   bootctl status           # Current Boot Loader: systemd-boot stub, lanzaboote entries
+   ```
+
+   Reboot. The menu looks the same (lanzaboote honours the console mode and the forty
+   generations). Secure Boot is still off, so nothing is enforced yet; this reboot proves
+   the signed images boot at all.
+
+3. **Enrol the keys.** In firmware setup (Del): Security, Secure Boot, mode "Custom",
+   Key Management, and put the firmware in **Setup Mode** (the option is named "Reset
+   to Setup Mode" or "Delete PK"; do NOT clear all keys, that drops the forbidden list).
+   Leave Secure Boot itself disabled for this boot. Save, boot, then:
+
+   ```sh
+   sudo sbctl enroll-keys --microsoft
+   sudo sbctl status        # Setup Mode: disabled; our keys and Microsoft's listed
+   ```
+
+   `--microsoft` keeps the Microsoft certificates: the 5080's option ROM and the Windows
+   loader are signed by them, and dropping them is how people brick a desktop.
+
+4. **Turn Secure Boot on.** Firmware setup again: Secure Boot enabled. Save, reboot.
+
+   ```sh
+   bootctl status | grep 'Secure Boot'   # enabled (user)
+   ```
+
+   If the firmware refuses to boot: Secure Boot off again in setup, boot, and read
+   `sbctl verify` for the unsigned file.
+
+5. **Re-bind the TPM.** PCR 7 changed, so the slot from Part 6 no longer unseals and the
+   passphrase prompt is back. Re-enrol against PCR 7 alone, which is now our policy:
+
+   ```sh
+   sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-root-luks
+   rotate-keys root S6
+   ```
+
+   Header to where the record says (both drives' `luks-drive-headers/`, older root header
+   shredded). Reboot: no prompt, Secure Boot on. Boot Windows once to let BitLocker
+   settle, if it is on.
+
+6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
+
+**Reinstall from here on.** Part 2 step 3 (Secure Boot off for the stick) still holds:
+the stick is unsigned. After Part 5, Secure Boot stays off until this Part is repeated
+with the keys restored from the inventory; Parts 6 and 7 are part of every reinstall.
 
 ## If something goes wrong
 
@@ -495,6 +572,8 @@ After lanzaboote (Part 7, when it lands) the measurements change: re-run step 2 
 | first boot: no terminal, Mod+T does nothing | the cached generation is missing the store path its niri config symlinks to | Part 5 step 4. The rebuild fixes it; do not chase the symlinks |
 | after the rebuild, sops still complains | age key missing or wrong | Part 5 step 8; the public line must match the `.sops.yaml` recipient |
 | after Part 6, the passphrase prompt is back | the TPM refused: a PCR moved (firmware update, Secure Boot toggled, the disk in another machine) or the slot was wiped | type the passphrase; `journalctl -b -u systemd-cryptsetup@cryptroot`; re-enrol per Part 6 step 2 with `--wipe-slot=tpm2` first |
+| after Part 7 step 4, the firmware will not boot Linux | an unsigned file on the ESP, or the keys were not enrolled | Secure Boot off in setup, boot, `sudo sbctl verify`, `sudo sbctl status`; fix, then step 4 again |
+| after Part 7, Windows asks for a BitLocker recovery key | PCR 7 changed when our keys were enrolled | the key exported before step 1; enter it once, Windows re-seals |
 | Part 5 as root over SSH: `git: command not found`, `efibootmgr: command not found` | root's PATH is only `/run/current-system/sw/bin` | use the full paths in Part 5 step 4 |
 | `gh auth login` prints the code, Brave opens, GitHub says "all set", and gh never says "Logged in" | gh waits for its browser command; xdg-open execs Brave, and with Brave not yet running that is the whole browser | quit Brave and gh finishes on its own (the approved code is good for 15 min). Fixed at HEAD by `dev/git.nix`, which hands links to `systemd-run`; the cached generation may predate it |
 

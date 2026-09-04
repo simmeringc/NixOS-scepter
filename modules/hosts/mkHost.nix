@@ -55,6 +55,10 @@
           # swap and initrd LUKS entries, and builds the format script the installer runs.
           inputs.disko.nixosModules.disko
 
+          # lanzaboote: the boot.lanzaboote.* options. Inert until a host enables
+          # my.boot.secureBoot (boot/secure-boot.nix).
+          inputs.lanzaboote.nixosModules.lanzaboote
+
           # Wiring shared by every host.
           (
             { lib, ... }:

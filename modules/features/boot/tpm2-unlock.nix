@@ -23,10 +23,11 @@
 # would need a re-enrolment at every generation. The cost of that choice, stated: with
 # Secure Boot off, another operating system booted on THIS board measures the same
 # 0+2+7, so the TPM protects against the disk leaving the machine, not against someone
-# at the machine with a USB stick. Lanzaboote (the next step) closes that: Secure Boot
-# on changes PCR 7 and the signed unified image measures into PCR 11, and the enrolment
-# is redone against 7+11 then. Every enrolment is a keyslot change, so the root header is
-# re-taken after it (rotate-keys root S6).
+# at the machine with a USB stick. Lanzaboote (boot/secure-boot.nix) closes that: with
+# our keys enrolled and Secure Boot on, PCR 7 holds a policy nobody can reproduce
+# without the signing key, and the enrolment is redone against 7 alone then. Every
+# enrolment is a keyslot change, so the root header is re-taken after it
+# (rotate-keys root S6).
 {
   flake.modules.nixos.tpm2-unlock =
     { config, lib, ... }:

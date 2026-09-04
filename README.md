@@ -157,7 +157,7 @@ consistently throughout this README and in the folder names:
 │   │   ├── ai/                   # grok; claude/ and voxtype/ carry their own data files
 │   │   ├── audio/                # pipewire, capture gain, the processed mic, the network mic, the 50% sink default
 │   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
-│   │   ├── boot/                 # tpm2-unlock (my.boot.*): the encrypted root opens without a prompt
+│   │   ├── boot/                 # my.boot.*: tpm2-unlock (the root opens without a prompt), secure-boot (lanzaboote)
 │   │   ├── browsers/             # brave, the only one
 │   │   ├── calculator/           # gnome-calculator, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)

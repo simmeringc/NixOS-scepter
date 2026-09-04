@@ -45,6 +45,17 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Secure Boot: signs each generation's kernel and initrd into one unified image with
+    # keys this machine made (sbctl), so the firmware boots only what this repo built.
+    # Staged-rollout step 5, second half (backlog/2026-08-19_staged-rollout.md), added
+    # 2026-09-03 after TPM2 unlock; the module boot/secure-boot.nix stays off until the
+    # keys exist and are enrolled (reinstall runbook, Part 7). Pinned to a release, not a
+    # branch: this is the boot chain.
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.1.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   # Thin entrypoint: hand the whole modules/ tree to import-tree.

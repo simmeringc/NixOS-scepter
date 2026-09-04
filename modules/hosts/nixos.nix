@@ -74,6 +74,10 @@
         # fallback. The keyslot is enrolled by hand once (reinstall runbook, Part 6) and
         # re-enrolled after lanzaboote. See boot/tpm2-unlock.nix.
         my.boot.tpm2Unlock.enable = true;
+        # Secure Boot (lanzaboote). OFF until the sbctl keys exist and are enrolled;
+        # flipping it is a step of the reinstall runbook's Part 7, not a config edit
+        # made on its own. See boot/secure-boot.nix.
+        my.boot.secureBoot.enable = false;
         # Both backup copies of this repo, fast-forwarded after a rotation so no drive
         # keeps a secrets.yaml that only the retired age key can open.
         my.security.keyRotation.syncTargets = [

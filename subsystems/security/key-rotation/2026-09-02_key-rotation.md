@@ -23,6 +23,7 @@ between them matters more than their names:
 | Backblaze account login | email, password, second factor | the console | Bitwarden |
 | root SSD passphrase | the only key to the encrypted root; typed at every boot until TPM2 unlock | the root SSD | Bitwarden |
 | root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden only, attached beside the vault's |
+| Secure Boot signing keys (`/var/lib/sbctl`, once Part 7 of the reinstall runbook has run) | the keys the firmware trusts; every generation is signed with them | nothing directly; without them a reinstall cannot produce a bootable signed image until the firmware is put back in Setup Mode | this machine, root-only, plus a tar in Bitwarden (or the drives' `luks-drive-headers/` while uploads are broken). Not rolled by the tool yet: a roll means re-enrolling the firmware |
 
 The Backblaze pair is rolled in the console; everything else is rolled by the tool.
 
