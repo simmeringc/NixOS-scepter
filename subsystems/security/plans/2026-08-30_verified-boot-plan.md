@@ -1,10 +1,15 @@
 # 2026-08-30_verified-boot-plan.md: signed boot, and what has to be true first
 
-_Snapshot: 2026-08-30. Status: **PLANNED, not started, and deliberately not next.** The
-diagnosis is complete and measured; the work is sequenced behind disk encryption for a
-reason this document explains. Subject: making the boot chain verifiable — lanzaboote, key
-enrollment, and the firmware fix — plus the three things that must be true for any of it to
-mean anything._
+_Snapshot: 2026-08-30. Status: **LANDED 2026-09-03, in this document's order**, except
+step 0 (the BIOS password, still unverified) and the Windows boot check of step 6. The
+record of what was built and measured is `subsystems/boot/2026-09-04_secure-boot-chain.md`;
+the procedure is Parts 6 and 7 of `subsystems/portability/2026-09-03_root-reinstall.md`.
+The open decision below closed on option A. Everything under this line is the 2026-08-30
+diagnosis and plan, kept as written. Original status: PLANNED, not started, and
+deliberately not next; the diagnosis is complete and measured; the work is sequenced
+behind disk encryption for a reason this document explains. Subject: making the boot chain
+verifiable — lanzaboote, key enrollment, and the firmware fix — plus the three things that
+must be true for any of it to mean anything._
 
 _Companion to the B section of `2026-08-30_security-register.md`, which carries the
 one-paragraph summary. This is the full reasoning, the ordering argument, and the

@@ -193,7 +193,7 @@ consistently throughout this README and in the folder names:
 │   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── audio/                    # the signal path both ways: the mic chain, its gain, and the playback baseline
-│   ├── boot/                     # how this machine starts, and how the menu that starts it is read
+│   ├── boot/                     # how this machine starts: the signed, TPM-unlocked chain, and the menu that starts it
 │   ├── browsers/                 # which browser is default, and which settings Nix can and cannot own
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── communications/           # mail, calendars, contacts: one declared client for every identity

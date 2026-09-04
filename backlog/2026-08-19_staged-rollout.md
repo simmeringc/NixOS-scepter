@@ -54,7 +54,9 @@ the measurements. Lanzaboote is next; Secure Boot stays OFF until it is the boot
 Later the same night: `lanzaboote` v1.1.0 is an input, `boot/secure-boot.nix` is the
 module (off until the keys exist), and Part 7 of the reinstall runbook is the procedure:
 keys, signed images with Secure Boot still off, Setup Mode and enrolment with the
-Microsoft keys kept, Secure Boot on, TPM re-bound to PCR 7._
+Microsoft keys kept, Secure Boot on, TPM re-bound to PCR 7. **Step 5 landed in full on
+2026-09-03**; the record is `subsystems/boot/2026-09-04_secure-boot-chain.md`. Only
+step 6, impermanence, remains of this list._
 
 > **This step carries the largest remaining hole in the design.** Since 2026-08-17 the
 > cloud backups are live, and the age key that unlocks their credentials sits in plaintext

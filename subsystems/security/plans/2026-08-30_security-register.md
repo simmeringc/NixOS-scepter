@@ -52,6 +52,16 @@ file: the measured state, the four-part dependency chain, the ordering argument,
 procedure with its risk points, and the open decision about where the signing key lives.
 The entries below are the summary.
 
+> **Amended 2026-09-04: B1, B2 (sealing) and B3 are LIVE.** The chain landed on
+> 2026-09-03 in the plan's order: encrypted root (the reinstall), lanzaboote signing every
+> generation, our keys enrolled with Microsoft's kept, Secure Boot on, the root's TPM slot
+> sealed to PCR 7 afterwards. The unsigned USB stick was refused at the boot menu, so on
+> BIOS 2.A07 the FQ0001 warning below did not translate into non-enforcement; the warning
+> is still printed. The open decision on the signing key's location closed on option A
+> (the encrypted root). What remains open is B0, the BIOS password, and a Windows boot
+> check. The record: `subsystems/boot/2026-09-04_secure-boot-chain.md`. The text below is
+> the 2026-08-30 state, kept as the diagnosis it was.
+
 **B1 — Secure Boot: NOMINAL, and the cause is now known: firmware quirk FQ0001.**
 
 Diagnosed 2026-08-30 with root. `sbctl` names it outright:
@@ -111,12 +121,14 @@ boot-entry list was never read; and whether TPM measurement is affected by FQ000
 addressed by the quirk's documentation. Measurements are expected to be independent of
 enforcement, but that is an expectation, not a measurement.
 
-**B2 — Measured boot / TPM attestation. GAP.** The hardware is present and unused. This is
-what would let the machine prove it booted unmodified, and what would let secrets be
-sealed to a known-good boot state.
+**B2 — Measured boot / TPM attestation. SEALING LIVE (2026-09-03), attestation not.** The
+root's LUKS key is sealed in the TPM against PCR 7 and released only under our Secure
+Boot policy; the machine does not yet prove its boot to anyone else, and the predicted
+per-generation policy (pcrlock) is the follow-up in the boot record.
 
-**B3 — Verified boot (lanzaboote). PLANNED, not next.** B1 is now answered, and the plan
-document carries the sequencing. Three additions from working it through:
+**B3 — Verified boot (lanzaboote). LIVE (2026-09-03).** Every generation is a signed
+stub over hash-checked kernel and initrd; `sbctl verify` clean; the firmware refuses the
+unsigned stick. The 2026-08-30 sequencing notes below stand as written:
 
 - **Root cannot disable Secure Boot from the OS** — the switch is firmware-side and needs
   physical BIOS access. Root can *break* the boot (loud, obvious) but can only persist
