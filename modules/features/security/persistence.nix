@@ -79,7 +79,12 @@
       mkNotify = _name: w: {
         Unit = {
           Description = "Alert on persistence change in ${w.label}";
-          After = [ "graphical-session.target" ];
+          # The target alone says the session is up, not that the notification daemon
+          # inside it is; it is the shell, so order behind it as well.
+          After = [
+            "graphical-session.target"
+            "noctalia-shell.service"
+          ];
         };
         Service = {
           Type = "oneshot";

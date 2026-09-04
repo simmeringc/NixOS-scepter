@@ -181,7 +181,14 @@
           # .zshrc and .npmrc are not listed: tmpfiles must not touch a store symlink. The
           # same two directories are what the persistence alert (persistence.nix) watches,
           # and its unit failed on their absence for the same reason.
+          # The parents are listed on purpose. tmpfiles creates a missing parent as root,
+          # and on a fresh home at first boot ~/.config and ~/.local do not exist yet
+          # (Home Manager makes them later, as the user): a root-owned ~/.config would
+          # then fail every activation and login that writes there. Explicit, user-owned
+          # parents first; existing ones are left as they are.
           systemd.tmpfiles.rules = [
+            "d ${home}/.config 0755 simmeringc users -"
+            "d ${home}/.local 0755 simmeringc users -"
             "d ${home}/.config/autostart 0755 simmeringc users -"
             "d ${home}/.local/bin 0755 simmeringc users -"
             "f ${home}/.bashrc 0644 simmeringc users -"

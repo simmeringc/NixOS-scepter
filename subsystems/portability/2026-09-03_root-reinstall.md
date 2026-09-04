@@ -399,13 +399,21 @@ worked.
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
 
-13. **Claude memory**, if wanted, is the `projects/` folder **only**:
+13. **Claude Code's state**, if wanted. `projects/` (memory) at least; on 2026-09-04 the
+    rest was brought over too and the working set is: `projects`, `history.jsonl`,
+    `sessions`, `file-history`, `plans`, `tasks`, `feedback`, and `settings.json` (model,
+    effort level, theme, the permission-prompt choice: app-managed, not declared). Copy
+    what does not exist yet and merge the two that accumulate:
 
     ```sh
-    mkdir -p ~/.claude && cp -r "/t7/unencrypted/nixos-files/nixos-claude/projects" ~/.claude/
+    B="/t7/unencrypted/nixos-files/nixos-claude"
+    mkdir -p ~/.claude
+    for d in projects sessions file-history plans tasks feedback; do rsync -a --ignore-existing "$B/$d/" ~/.claude/$d/; done
+    cat "$B/history.jsonl" ~/.claude/history.jsonl 2>/dev/null > ~/.claude/h && mv ~/.claude/h ~/.claude/history.jsonl
+    jq -s '.[0] * .[1]' "$B/settings.json" ~/.claude/settings.json > ~/.claude/s && mv ~/.claude/s ~/.claude/settings.json
     ```
 
-    Only that folder. Home Manager owns `CLAUDE.md`, `commands`, `scripts` and `skills/*`
+    Never the whole folder. Home Manager owns `CLAUDE.md`, `commands`, `scripts` and `skills/*`
     in `~/.claude` as symlinks; copying the whole folder over them breaks the next rebuild.
 
 14. **Secure Boot stays off.** Turning it on now blocks the boot: systemd-boot is
