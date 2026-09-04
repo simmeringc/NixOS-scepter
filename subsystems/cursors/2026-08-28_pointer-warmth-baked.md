@@ -316,3 +316,15 @@ and the module asserts against `config.kdl`, because those fail on their own.
 
 Same shape as the `accepted but ignored` entries elsewhere in `subsystems/`: no error, no
 diff, just a different result on the glass.
+
+## Amendment 2026-09-03: the orange pointer came back on a fresh home
+
+The root reinstall reproduced the bug this record fixed, from the other side. Both inputs
+the bake assumes were runtime files in the home directory and neither was declared:
+`~/.config/niri/srgb-clamp-mode` (`warm`, the CTM carrying the warmth) and
+`~/.config/niri/warm-layer` (the ramp at unity for the LG). With no files, the clamp came
+up bare and gamma-hold held its measured warm ramp, so the desktop was warmed by the ramp
+and the pointer, already warm from the bake, was warmed again by it: bright orange. Now
+declared: the clamp module seeds the mode file to `warm` when absent, and the host lists
+DP-3 and DP-2 in `warmLayer.outputDefaults` at unity, the declared resting state the
+warm-layer module already had for guest panels.

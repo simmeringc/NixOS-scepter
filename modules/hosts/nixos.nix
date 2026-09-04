@@ -289,8 +289,9 @@
 
         # sRGB gamut clamp: patch niri to program the KMS color pipeline so the wide-gamut LG
         # panel stops oversaturating sRGB content. Runtime mode switching via
-        # ~/.config/niri/srgb-clamp-mode (no file = full clamp).
-        # See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
+        # ~/.config/niri/srgb-clamp-mode; the module seeds it to `warm` (the 24/7 state,
+        # warmth carried by the CTM) when absent, since no file means a bare clamp and the
+        # pointer bake assumes warm. See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         #
         # ON, with the matrix derived from MEASURED primaries
         # (subsystems/color-management): EDID primaries overstate this panel's gamut by
@@ -310,8 +311,15 @@
         # desktop/niri/warm-layer/ and subsystems/color-management/2026-08-21_lived-white-match.md.
         my.desktop.niri.warmLayer.enable = true;
 
-        # External HDMI panels rest unwarmed: the lived white was measured for the LG,
-        # and a guest panel should show the calibrated base until dialed by hand.
+        # Every panel rests at unity. The LG's warmth is carried by the clamp's `warm`
+        # mode (the CTM, seeded below) since 2026-08-28, not by this ramp, and the pointer
+        # bitmaps are baked for exactly that split: a warm ramp on top lands on the
+        # pointer as well and turns it orange, which is what the 2026-09-03 fresh home
+        # showed with no state file to say otherwise. Guest panels rest unwarmed because
+        # the lived white was measured for the LG alone. The dial (Device Manager, Color)
+        # still moves any of them at runtime; the measured multipliers remain its 100.
+        my.desktop.niri.warmLayer.outputDefaults."DP-3" = "1.0 1.0 1.0";
+        my.desktop.niri.warmLayer.outputDefaults."DP-2" = "1.0 1.0 1.0";
         my.desktop.niri.warmLayer.outputDefaults."HDMI-A-2" = "1.0 1.0 1.0";
 
         # The pointer, warmed to match the calibration above. The NVIDIA hardware cursor

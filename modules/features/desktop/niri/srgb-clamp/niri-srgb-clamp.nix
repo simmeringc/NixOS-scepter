@@ -123,6 +123,20 @@
     in
     {
       config = lib.mkIf clampOn {
+        # The mode file is runtime state (device-manager writes it) and was never in the
+        # repo, so a fresh home came up with no file, which the patch reads as a bare
+        # clamp: no warmth in the CTM, gamma-hold's ramp warming the desktop instead, and
+        # the pointer, baked for the CTM split, warmed twice into orange (2026-09-03).
+        # Seed `warm`, the 24/7 state, when the file is absent; never overwrite, so the
+        # dial and the probe modes keep working.
+        home.activation.srgbClampModeSeed = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          mode="''${XDG_CONFIG_HOME:-$HOME/.config}/niri/srgb-clamp-mode"
+          if [ ! -e "$mode" ]; then
+            ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$mode")"
+            printf 'warm\n' > "$mode"
+          fi
+        '';
+
         systemd.user.services.niri-srgb-scanout-revive = {
           Unit = {
             Description = "Re-arm KMS color-prop scanout with a full modeset (niri session)";
