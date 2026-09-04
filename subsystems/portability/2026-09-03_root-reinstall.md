@@ -78,7 +78,9 @@ Then shut down normally. Leave the T7 and the USB stick plugged in.
 2. Pick the USB stick, `nixos-graphical-26.05-x86_64`.
 3. If the firmware refuses it with a Secure Boot message: open the setup (Del), find
    Secure Boot under the Windows/boot settings, set it to Disabled, save, and try again.
-   Turn it back on at the end of Part 5.
+   **Leave it off.** The installed system boots an unsigned systemd-boot until lanzaboote
+   lands ("After this"); with Secure Boot enforced the firmware refuses it and the
+   machine does not boot. Lanzaboote's own step is what turns it back on.
 4. You land on a normal desktop running from the stick. **Ignore the installer icon on
    it.** That wizard installs a generic NixOS with its own disk layout, which would not
    match the repo. Everything happens in a terminal instead.
@@ -399,8 +401,10 @@ worked.
     Only that folder. Home Manager owns `CLAUDE.md`, `commands`, `scripts` and `skills/*`
     in `~/.claude` as symlinks; copying the whole folder over them breaks the next rebuild.
 
-14. **Secure Boot**: if it was turned off in Part 2, turn it back on and reboot once to
-    prove the new system boots under it.
+14. **Secure Boot stays off.** Turning it on now blocks the boot: systemd-boot is
+    unsigned until lanzaboote lands. That step (see "After this") enrols the signing
+    keys, switches to signed images, and is the one that turns Secure Boot on. An
+    earlier version of this line said the opposite and was a trap.
 
 15. Update "Status" below, the key-rolling checklist, and the handoff notes.
 
@@ -471,7 +475,9 @@ nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
 ```
 
 The cache is a snapshot. After Part 5's rebuild supersedes it, refresh it rather than
-deleting it: a stale cache is what makes the next reinstall slow.
+deleting it: a stale cache is what makes the next reinstall slow. Refresh it after any
+switch worth reinstalling onto, on both drives; the export command lands with step 7 of
+the to-do in the handoff notes and is named here when it does.
 
 ## Appendix: compiling HEAD on the stick
 
@@ -500,6 +506,18 @@ The staged rollout continues from step 5 (`backlog/2026-08-19_staged-rollout.md`
 initrd plus TPM2 unlock so the passphrase is not typed at every boot, then lanzaboote for a
 signed boot chain, each verified by a reboot. Impermanence last. `hardware/nixos.nix` is
 where the layout lives now; the old by-uuid scan is gone with the disk it described.
+
+The working order, with everything else that follows the reinstall, is the dated to-do
+in the handoff notes ("2026-09-03: the reinstall ran, and the order of work after it"). Two
+rules that span those steps and belong here so a reinstall does not undo them:
+
+- **Secure Boot stays off until lanzaboote is the bootloader.** Each of the three boot
+  steps (systemd initrd, TPM2 unlock, lanzaboote) is one reboot with the rescue stick to
+  hand, and each adds its own Part to this runbook when it lands.
+- **Every keyslot change on the root re-takes its header** (`rotate-keys S6`, attachment
+  in Bitwarden replaced): the passphrase roll, TPM2 enrolment, and the re-enrolment after
+  lanzaboote changes the boot measurements. A header from before any of them restores a
+  disk the current keys cannot open.
 
 ## Key-rolling protocol: additions from this reinstall
 
