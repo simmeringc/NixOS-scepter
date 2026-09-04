@@ -2,7 +2,7 @@
 # (Root LUKS arrives with the 2026-09-03 reinstall, hardware/nixos.nix; TPM / lanzaboote
 # are staged after it. See backlog/2026-08-19_staged-rollout.md.)
 # The record for the two settings below, and the reboot procedure that verifies them, is
-# subsystems/boot/2026-08-18_boot-menu-readability.md.
+# subsystems/typography/2026-08-18_boot-menu-readability.md.
 {
   flake.modules.nixos.base =
     { pkgs, ... }:
@@ -21,7 +21,7 @@
       # mode 2 exists and took effect; an earlier revision of this comment claimed the
       # opposite ("no mode 2, wrapped to mode 0, GOP stays 4K") from a wrong inference
       # and is retracted. The record with the journal excerpts is
-      # subsystems/boot/2026-08-18_boot-menu-readability.md.
+      # subsystems/typography/2026-08-18_boot-menu-readability.md.
       #
       # UEFI fixes only modes 0 (80x25) and 1 (80x50, optional); 2 onward is OEM. The
       # NixOS option is an enum (0/1/2/5/auto/max/keep), but a higher mode verified at
@@ -56,7 +56,7 @@
       # 1024x768 under nvidia-drm), and at those sizes a LARGER font on an upscaled
       # console is what makes boot text enormous (that was fbcon=font:TER16x32, now
       # deleted). Record and measurements:
-      # subsystems/boot/2026-08-18_boot-menu-readability.md.
+      # subsystems/typography/2026-08-18_boot-menu-readability.md.
       #
       # The font is the only size dial left, because the resolution cannot rise. The
       # grid is the per-axis minimum over the lit heads, the smallest is the sinkless

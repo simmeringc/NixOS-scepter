@@ -1,5 +1,5 @@
 # Boot-console evidence capture. The boot record
-# (subsystems/boot/2026-08-18_boot-menu-readability.md) works from journal excerpts of
+# (subsystems/typography/2026-08-18_boot-menu-readability.md) works from journal excerpts of
 # the kernel console's geometry, and journal retention on this machine is under a day,
 # so that evidence keeps expiring before anyone reads it: three diagnoses in five days
 # each began with the journal already vacuumed. This unit writes the current boot's

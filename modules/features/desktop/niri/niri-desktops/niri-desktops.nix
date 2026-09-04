@@ -67,7 +67,7 @@
         # re-modes every output at session start, so this governs only boot,
         # tuigreet, and bare VTs. One mode value on purpose: if the parking mode
         # ever changes, change both lines together.
-        # Record: subsystems/boot/2026-08-18_boot-menu-readability.md.
+        # Record: subsystems/typography/2026-08-18_boot-menu-readability.md.
         boot.kernelParams = [
           "video=${config.my.desktop.niri.parkingOutput}:1024x768@60e"
           "video=${config.my.desktop.deviceManager.primary}:1024x768@60"

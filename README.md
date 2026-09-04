@@ -193,7 +193,6 @@ consistently throughout this README and in the folder names:
 │   ├── adjutant/                 # a resident system AI: voice, face, and the mind behind them
 │   ├── app-design/               # the house style for the applications written here, one dir per stack
 │   ├── audio/                    # the signal path both ways: the mic chain, its gain, and the playback baseline
-│   ├── boot/                     # how this machine starts: the signed, TPM-unlocked chain, and the menu that starts it
 │   ├── browsers/                 # which browser is default, and which settings Nix can and cannot own
 │   ├── color-management/         # display colour on the wide-gamut panel: clamp, matrices, evidence
 │   ├── communications/           # mail, calendars, contacts: one declared client for every identity
@@ -212,11 +211,11 @@ consistently throughout this README and in the folder names:
 │   ├── power/                    # walking away and going down: idle, lock, suspend, shutdown
 │   ├── recovery/                 # carrying a session across a reboot, in three layers
 │   ├── remote-desktop/           # driving this desktop from another machine, over the tailnet
-│   ├── security/                 # endpoint posture: plans/ (incl. the register), protocols, outputs, containment/, logging/, key-rotation/
+│   ├── security/                 # endpoint posture: plans/ (incl. the register), protocols, outputs, containment/, logging/, key-rotation/, boot/ (the signed, TPM-unlocked chain)
 │   ├── storage/                  # where the data lives, how it is encrypted, what copies exist
 │   ├── system-settings/          # every settings and monitoring surface behind one window, one gear, one key
 │   ├── terminal/                 # the emulator, the multiplexer, the shell, and what survives a reboot
-│   ├── typography/               # what text this machine has and how it renders
+│   ├── typography/               # what text this machine has and how it renders, the boot console included
 │   ├── virtualization/           # the operating systems this machine hosts as guests, per OS and version
 │   ├── weather/                  # what this machine knows about the sky, without asking where it is
 │   ├── window-capture/           # screenshots, recording, and the overlay question behind them

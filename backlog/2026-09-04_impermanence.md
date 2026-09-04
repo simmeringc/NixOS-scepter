@@ -3,7 +3,7 @@
 _Captured 2026-09-04. Status: **candidate work, deliberately not scheduled, and as of this
 date decided against for how this machine is used.** Occasion: the storage plan's Phase 3
 landed the night before (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
-`subsystems/boot/2026-09-04_secure-boot-chain.md`) with impermanence as the one part not
+`subsystems/security/boot/2026-09-04_secure-boot-chain.md`) with impermanence as the one part not
 done, and the question of whether to finish it was asked and answered. Subject: what
 impermanence would be here, what it would cost, and the condition under which it comes
 back._

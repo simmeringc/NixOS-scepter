@@ -2,7 +2,7 @@
 
 _Snapshot: 2026-08-30. Status: **LANDED 2026-09-03, in this document's order**, except
 step 0 (the BIOS password, still unverified) and the Windows boot check of step 6. The
-record of what was built and measured is `subsystems/boot/2026-09-04_secure-boot-chain.md`;
+record of what was built and measured is `subsystems/security/boot/2026-09-04_secure-boot-chain.md`;
 the procedure is Parts 6 and 7 of `subsystems/portability/2026-09-03_root-reinstall.md`.
 The open decision below closed on option A. Everything under this line is the 2026-08-30
 diagnosis and plan, kept as written. Original status: PLANNED, not started, and

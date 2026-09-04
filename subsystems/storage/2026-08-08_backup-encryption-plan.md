@@ -11,7 +11,7 @@ carries the amended order._
 
 _**Amended 2026-09-04: Phase 3 landed.** The reinstall put the root on LUKS2
 (`2026-09-03_root-reinstall.md`), TPM2 unlock and lanzaboote followed the same night,
-verified by reboot; the record is `subsystems/boot/2026-09-04_secure-boot-chain.md`. The
+verified by reboot; the record is `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The
 residual risk this plan carried, the age key in the clear on an unencrypted root, is
 closed. Impermanence is separated out of this plan into
 `backlog/2026-09-04_impermanence.md` and decided against for a traditional desktop; it was
