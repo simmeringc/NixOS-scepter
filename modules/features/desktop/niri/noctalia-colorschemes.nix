@@ -14,8 +14,8 @@
 # scheme on the next rebuild; we only ever diverge on the one color we mean to.
 #
 # Gunmetal: a self-contained dark palette (not derived from a bundled scheme) built around three
-# roles the bar reads directly. mSurface is gunmetal (the transparent bar/panel background; the
-# transparency is the bar's own backgroundOpacity, an app-managed setting, not a palette value).
+# roles the bar reads directly. mSurface is gunmetal (the panel background; the bar itself
+# has no fill, per noctalia-bar-background.nix, so this colour shows on panels, not the bar).
 # mPrimary is goldenrod and mSecondary is white, which is what makes the lane pills land
 # where we want them: the Lane widget resolves its focused pill to `primary` and its
 # occupied/empty pills to `secondary` (WorkspacePill.qml -> Color.resolveColorKey), so the ACTIVE

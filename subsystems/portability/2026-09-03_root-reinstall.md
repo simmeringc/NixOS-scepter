@@ -536,3 +536,11 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   rebuild. Part 5 reordered to match.
 - **2026-09-03 21:00; this file rewritten** into the order that worked, superseded
   reasoning removed.
+- **2026-09-03 20:30; the fresh home.** Rebuild done, session restarted, and the desktop
+  showed what the repo had never declared: voxtype without its speech model (app cache;
+  `voxtype setup --download --model parakeet-tdt-0.6b-v3`, which also writes through the
+  config symlink into the repo, revert that), Dolphin with every panel open, the bar opaque
+  with the lanes in the centre. The Dolphin panel set and default view are now seeded from
+  the repo (`storage/file-manager/dolphin/`), the bar's transparency and left cluster are
+  sync services (`desktop/niri/noctalia-bar-background.nix`, `noctalia-bar-order.nix`).
+  Lanes and the age key remain by hand.

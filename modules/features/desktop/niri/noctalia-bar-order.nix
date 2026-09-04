@@ -16,7 +16,17 @@
 # volume, then notification history. SystemMonitor is the CPU/memory tile; Brightness is the
 # display control.
 #
-# Only this TAIL is declared. Nothing to the left of the gear is named here, which is what
+# The LEFT cluster's head is declared too, since 2026-09-03: the desktop pill, then the
+# Lane pills. Both had been dragged into place in Noctalia's UI and lived only in the home
+# directory; the reinstall put the lanes back in the centre cluster. The desktop pill's own
+# module pins itself to left[0] (niri-desktops/), and this run agrees with it; what this
+# adds is the Lane widget's place directly after it. One widget is RETIRED outright, the
+# ActiveWindow title: the patched Lane widget under-reports its width once lanes carry
+# names, so anything laid out after it in the left or centre cluster paints over the last
+# pills. The title is dropped rather than parked on the right, where it only repeated what
+# the focused window's own title bar says.
+#
+# On the right, only the TAIL is declared. Nothing between the head and the gear is named here, which is what
 # lets this coexist with the widget modules that place themselves and would otherwise fight
 # a whole-cluster declaration: the privacy dot (security/privacy-indicator/), the media
 # widget (noctalia-media.nix) and the tray (noctalia-tray.nix). None of them is in the run
@@ -73,6 +83,15 @@
         "Clock"
       ];
 
+      # Left to right from the bar's left edge. The desktop pill first, then the lanes.
+      leftHead = [
+        "plugin:sc-niri-desktops"
+        "Workspace"
+      ];
+
+      # Removed from every cluster on each login; see the header.
+      retired = [ "ActiveWindow" ];
+
       setNoctaliaBarOrder = pkgs.writeShellApplication {
         name = "noctalia-set-bar-order";
         runtimeInputs = [
@@ -82,6 +101,8 @@
         text = ''
           settings="$HOME/.config/noctalia/settings.json"
           order='${builtins.toJSON rightTail}'
+          head='${builtins.toJSON leftHead}'
+          gone='${builtins.toJSON retired}'
 
           # Both jq programs are written inline rather than held in shell variables: a
           # single-quoted string containing $order trips shellcheck's SC2016 when it is
@@ -94,31 +115,46 @@
               # order, and appears nowhere else. Checking the tail slice rather than the
               # relative order matters — a stray widget dragged into the middle of the run
               # keeps the relative order intact and still has to be fixed.
-              if [ "$(jq --argjson order "$order" -r '
+              # Correct on the left means: the head sits at the very START of the left
+              # cluster, in this order, and appears nowhere else; and no retired id
+              # survives in any cluster.
+              if [ "$(jq --argjson order "$order" --argjson head "$head" --argjson gone "$gone" -r '
                      ([.bar.widgets.right[]? | .id]) as $r
+                     | ([.bar.widgets.left[]? | .id]) as $l
                      | ($order | length) as $k
                      | ($r | length) as $n
+                     | ($head | length) as $h
                      | ($n >= $k)
                        and ($r[($n - $k):] == $order)
                        and ([.bar.widgets.left[]?, .bar.widgets.center[]?]
                               | map(select(.id as $i | ($order | index($i)) != null)) | length == 0)
                        and ([.bar.widgets.right[]?]
                               | map(select(.id as $i | ($order | index($i)) != null)) | length == $k)
+                       and ($l[:$h] == $head)
+                       and ([.bar.widgets.left[]?]
+                              | map(select(.id as $i | ($head | index($i)) != null)) | length == $h)
+                       and ([.bar.widgets.center[]?, .bar.widgets.right[]?]
+                              | map(select(.id as $i | ($head | index($i)) != null)) | length == 0)
+                       and ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]
+                              | map(select(.id as $i | ($gone | index($i)) != null)) | length == 0)
                    ' "$settings" 2>/dev/null)" = "true" ]; then
                 exit 0
               fi
               # Lift each declared widget out of whichever cluster holds it, keeping its
-              # settings object, drop every copy, then append the run in order. The
-              # `.id as $i` dance is not decoration — inside `$order | index(...)` the
-              # input is $order, so a bare `.id` would read the id off the array and fail.
+              # settings object, drop every copy (retired ids included), then prepend the
+              # head on the left and append the tail on the right. The `.id as $i` dance
+              # is not decoration — inside `$order | index(...)` the input is $order, so a
+              # bare `.id` would read the id off the array and fail.
               tmp="$(mktemp "$settings.XXXXXX")"
-              if jq --argjson order "$order" '
+              if jq --argjson order "$order" --argjson head "$head" --argjson gone "$gone" '
                    def strip($o): map(select(.id as $i | ($o | index($i)) == null));
+                   def clean: strip($order) | strip($head) | strip($gone);
                    ([.bar.widgets.left[]?, .bar.widgets.center[]?, .bar.widgets.right[]?]) as $all
                    | ($order | map(. as $id | (($all | map(select(.id == $id)))[0] // {"id": $id}))) as $tail
-                   | .bar.widgets.left   = ((.bar.widgets.left   // []) | strip($order))
-                   | .bar.widgets.center = ((.bar.widgets.center // []) | strip($order))
-                   | .bar.widgets.right  = (((.bar.widgets.right // []) | strip($order)) + $tail)
+                   | ($head | map(. as $id | (($all | map(select(.id == $id)))[0] // {"id": $id}))) as $front
+                   | .bar.widgets.left   = ($front + ((.bar.widgets.left // []) | clean))
+                   | .bar.widgets.center = ((.bar.widgets.center // []) | clean)
+                   | .bar.widgets.right  = (((.bar.widgets.right // []) | clean) + $tail)
                  ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
@@ -135,7 +171,7 @@
       config = lib.mkIf onNiri {
         systemd.user.services.noctalia-bar-order = {
           Unit = {
-            Description = "Pin the Noctalia bar's right-cluster order (niri session)";
+            Description = "Pin the Noctalia bar's left head and right-cluster order (niri session)";
             PartOf = [ "noctalia-shell.service" ];
             Requires = [ "noctalia-shell.service" ];
             # After every other service that writes bar.widgets, so this lands last and

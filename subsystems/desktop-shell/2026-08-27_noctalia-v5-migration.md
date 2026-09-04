@@ -275,3 +275,13 @@ rather than a boundary enforced by anything.
 
 The five open questions above are all cheaper to answer against a stable release than against
 beta.9, which is the other half of the reason to wait.
+
+## Amendment 2026-09-03: what the reinstall showed was never declared
+
+The root reinstall started the shell on an empty home. Every sync service above ran and
+every value it owns came back identical; what did not come back had only ever been clicked
+into Noctalia's UI: the bar's transparency, the Lane widget's place in the left cluster,
+and the absence of the ActiveWindow title. All three are declared now:
+`noctalia-bar-background.nix` (separate bar opacity, 0) and the left head plus a retired
+list in `noctalia-bar-order.nix`. The lanes themselves are the niri-desktops plugin's own
+state file (`subsystems/recovery/2026-08-18_desktop-scaffold-restore.md`), still undeclared.
