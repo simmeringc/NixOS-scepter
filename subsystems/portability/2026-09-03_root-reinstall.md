@@ -429,8 +429,16 @@ here. If one is wrong at the next reinstall, the module named is where it is fix
 
 Still by hand, each already a step above: the age key (step 8), the vault mount (step
 10), `gh auth login` and `sudo tailscale up` (steps 6 and 12), the Sunshine web UI
-login and the Moonlight PIN (remote-desktop pairing runbook §2 and §4), and Claude
-memory (step 13). Nothing else.
+login and the Moonlight PIN (remote-desktop pairing runbook §2 and §4), Claude memory
+(step 13) and Claude Code's own sign-in (`claude`, then `/login`, a browser login like
+gh's). Nothing else.
+
+This runbook is the whole procedure for THIS box's root disk, to be followed alone.
+What it does not cover: the state of the machine between reinstalls and the work in
+flight, which is the handoff notes; and a different machine, which is
+`2026-08-19_machine-rebuild.md` and `2026-08-22_hardware-migration.md` beside this file
+(the disk id, the stream output's plug and the colour calibration in here are this
+hardware's).
 
 ## If something goes wrong
 
