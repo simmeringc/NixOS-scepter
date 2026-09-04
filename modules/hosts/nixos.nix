@@ -221,11 +221,15 @@
         # half of the trade. Reasoning at the head of the module.
         my.storage.diskManager.enable = true;
 
-        # The vault's LUKS header image, made at M1 before any data existed. The Keys page
-        # watches that this file still exists; nothing reads it. The date in the name is
-        # when it was made and changes only when the header is re-backed-up (which any key
-        # slot change requires - update this path then).
-        my.storage.diskManager.luksHeaderBackup = "/home/simmeringc/luks-header-hdd-1_2026-08-17.img";
+        # The vault's LUKS header image, re-taken by rotate-keys after the 2026-09-03
+        # keyslot roll. It lives beside the root SSD's header and the Secure Boot key tar
+        # in nixos-files/drive-boot-keys/ on the vault and on the T7 (Bitwarden uploads
+        # were broken that day; the rule is still Bitwarden). The Keys page watches that
+        # this file still exists; nothing reads it, and while the vault is parked
+        # (opened by hand, mediaVault.automount = false) the row reads missing. The date
+        # in the name is when it was made and changes only when the header is re-taken,
+        # which any key slot change requires - update this path then.
+        my.storage.diskManager.luksHeaderBackup = "/mnt/hdd-1/nixos-files/drive-boot-keys/luks-header-hdd-1_2026-09-03_141806.img";
 
         # Dolphin's sidebar in two sections: System for the folders KDE puts there, and a
         # second one below it for ~/inbox that takes over the name Places. Neither the rename
