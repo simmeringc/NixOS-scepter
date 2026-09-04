@@ -40,7 +40,9 @@ once, in whichever recorder holds the better version.
   `/var/log/network/` (0750, root-only: they carry every address this machine talks
   to), same rotation shape on purpose so the archiver treats all of them uniformly.
 - **Archive (root SSD, local only).** `log-archive` compresses each *completed* day of all
-  five streams to one file per day at `~/nixos-logs` on the root SSD (since 2026-09-03; the
+  five streams to one file per day at `~/nixos-logs` on the root SSD (`audit/`, `journal/`,
+  and the three network streams grouped as `network/{flows,attribution,connect}/` since
+  2026-09-04; the archive moved to the SSD 2026-09-03; the
   days before the move stay on the vault under `nixos-files/nixos-logs/`). Restic is off by
   decision, so nothing leaves the machine: the record is as long as the SSD holds it, and
   it has no off-machine copy.

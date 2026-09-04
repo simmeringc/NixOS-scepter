@@ -71,12 +71,21 @@ NON_AUDIT_TRANSPORTS = ["journal", "stdout", "kernel", "syslog", "driver"]
 STREAMS = {
     "audit": ("jsonl", "jsonl.zst"),
     "journal": ("export", "export.zst"),
-    # The connection record and the process behind it. Two streams rather than
-    # one merged file because they are produced by separate collectors with
+    # The connection record and the process behind it. Separate streams rather
+    # than one merged file because they are produced by separate collectors with
     # separate failure modes; a reader joins them on port and time.
     "network": ("log", "log.zst"),
     "attribution": ("jsonl", "jsonl.zst"),
     "connect": ("log", "log.zst"),
+}
+
+# stream -> folder under DEST. The three network collectors are one subject, so
+# they file together under network/ (flows, attribution, connect) beside audit/
+# and journal/; the stream names above stay as staging-file prefixes.
+ARCHIVE_DIR = {
+    "network": "network/flows",
+    "attribution": "network/attribution",
+    "connect": "network/connect",
 }
 
 
@@ -89,7 +98,8 @@ def tmp_of(path):
 
 
 def dest_path(stream, day):
-    return DEST / stream / f"{day:%Y}" / f"{day:%m}" / f"{day:%Y-%m-%d}.{STREAMS[stream][1]}"
+    folder = ARCHIVE_DIR.get(stream, stream)
+    return DEST / folder / f"{day:%Y}" / f"{day:%m}" / f"{day:%Y-%m-%d}.{STREAMS[stream][1]}"
 
 
 def staged_raw(stream, day):

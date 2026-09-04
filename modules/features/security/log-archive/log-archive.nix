@@ -1,6 +1,8 @@
 # log-archive: the flight recorder stops being a 7-day window and becomes a decades-long
 # one. Nightly, each COMPLETED day of LAUREL audit and non-audit journal is compressed to
-# one file per day under ~/nixos-logs on the root SSD, in year/month folders.
+# one file per day under ~/nixos-logs on the root SSD, in year/month folders: audit/
+# and journal/ at the top, the three network collectors under network/ (flows,
+# attribution, connect).
 #
 # The SSD, not the vault, since 2026-09-03: the vault stopped automounting when the
 # machine was parked (by decision, the handoff notes), and an archive that waits for a disk

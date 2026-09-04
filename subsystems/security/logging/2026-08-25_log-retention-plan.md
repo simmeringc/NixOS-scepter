@@ -88,6 +88,12 @@ One complete day per file, compressed, in year/month folders, kept effectively f
   journal/2026/08/2026-08-25.export.zst
 ```
 
+_Amended 2026-09-04: the archive is `~/nixos-logs` on the root SSD (the vault keeps the
+days before 2026-09-03), and the three network collectors file together under
+`network/` because they are one subject: `network/flows/` (conntrack, was `network/`),
+`network/attribution/` and `network/connect/`, each in the same year/month layout.
+The existing days on both drives were moved into that shape the same day._
+
 Scoped under a top-level directory named for the HOST (`nixos-logs`, beside `nixos/`, which
 since 2026-09-02 is a checkout of this repo; an archive must never sit inside a working
 tree, where one `git clean` deletes it). The vault's other top-level entries

@@ -5,8 +5,8 @@
 # posture with no durable record at all.
 #
 # What this owns: three collectors for the WHOLE host (every process, boxed or not),
-# each writing its own file, which log-archive carries to the vault beside audit and
-# journal:
+# each writing its own file, which log-archive files under network/ in the archive
+# (flows, attribution, connect) beside audit and journal:
 #   network.log     - every connection, from conntrack. The flow record.
 #   attribution.log - which process owns each socket, sampled every 2s.
 #   connect.log     - every connection at the instant the kernel makes it (eBPF), with
