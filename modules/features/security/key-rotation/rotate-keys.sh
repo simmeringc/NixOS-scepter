@@ -286,9 +286,12 @@ fi
 if vault_due S6; then
   say "S6 vault header backup"
   # One copy, stamped like everything else, in the home directory, for the Bitwarden
-  # attachment. No copies on the vault or the T7: a header carries the keyslots, so
-  # every copy is a key, and the fewer places it sits the better. Any older header
-  # found in the usual places is destroyed, because an old header re-enables old keys.
+  # attachment: a header carries the keyslots, so every copy is a key, and the fewer
+  # places it sits the better. Any older header found in the usual places is destroyed,
+  # because an old header re-enables old keys. The recorded exception (2026-09-03,
+  # Bitwarden uploads broken): a copy in nixos-files/drive-boot-keys/ on the vault and
+  # the T7, which this sweep does not touch and does not refresh, so after a run replace
+  # those by hand until the T7 is locked and Bitwarden takes the file.
   NEWH=$HOME/luks-header-${LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
   for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
     for f in "$d"/luks-header-"${LABEL}"_*.img; do
@@ -296,13 +299,13 @@ if vault_due S6; then
     done
   done
   sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
-  sync; echo "   new header: $NEWH (attach this to Bitwarden; it exists nowhere else)"
+  sync; echo "   new header: $NEWH (attach this to Bitwarden, and replace the drive-boot-keys copies)"
 fi
 
 if root_due S6; then
   say "S6 root SSD header backup"
-  # The same treatment as the vault's. Its keyslots are the passphrase and, once TPM2
-  # unlock lands, the TPM slot, so this is re-taken after either changes.
+  # The same treatment as the vault's. Its keyslots are the passphrase and the TPM2
+  # slot (boot/tpm2-unlock.nix), so this is re-taken after either changes.
   {
     NEWR=$HOME/luks-header-${ROOT_LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
     for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
@@ -311,7 +314,7 @@ if root_due S6; then
       done
     done
     sudo cryptsetup luksHeaderBackup "$ROOT_DEV" --header-backup-file "$NEWR"; sudo chown "$USER" "$NEWR"; chmod 600 "$NEWR"
-    sync; echo "   new root header: $NEWR (attach this to Bitwarden beside the vault's; it exists nowhere else)"
+    sync; echo "   new root header: $NEWR (attach this to Bitwarden beside the vault's, and replace the drive-boot-keys copy)"
   }
 fi
 

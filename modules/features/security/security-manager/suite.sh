@@ -819,10 +819,11 @@ cmd_gui() {
 }
 
 # ---------------------------------------------------------------------------
-# logs: read the flight recorder across the live window AND the vault archive.
+# logs: read the flight recorder across the live window AND the archive.
 #
-# The recorder now has two tiers -- roughly a week uncompressed on the SSD, then
-# one compressed file per day on the vault, forever (see
+# The recorder now has two tiers -- roughly two weeks uncompressed on the SSD, then
+# one compressed file per day in ~/nixos-logs, forever (the vault holds the days
+# before 2026-09-03; see
 # subsystems/security/plans/2026-08-25_log-retention-plan.md). Without this verb
 # that split is the user's problem: knowing which tier a date lives in, finding
 # the right YYYY/MM folder, and remembering to zstd -dc it. An archive nobody can

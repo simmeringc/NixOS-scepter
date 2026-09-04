@@ -383,10 +383,10 @@ def main():
 
     if vault_up or dest_available():
         moved = flush()
-        log(f"placed {moved} archive(s) on the vault")
+        log(f"placed {moved} archive(s) in the archive")
     else:
         waiting = len(list(STAGING.glob("*.zst")))
-        log(f"vault down; {waiting} archive(s) held in {STAGING}")
+        log(f"archive destination unavailable; {waiting} archive(s) held in {STAGING}")
     return 0
 
 
