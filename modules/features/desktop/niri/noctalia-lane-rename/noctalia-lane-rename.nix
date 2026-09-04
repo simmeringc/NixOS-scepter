@@ -31,6 +31,11 @@
                 # After the rename patch: its hunks are written against the
                 # renamed pill (shared MouseArea, laneEditor plumbing).
                 ./workspace-drag-reorder.patch
+                # The widget's reported width comes from the laid-out pills, not from
+                # stock's per-index estimate, which knew nothing of labeled pills and
+                # let the next widget paint over them (2026-09-03). Context is stock
+                # lines, so it applies in any position; last for the same reason.
+                ./workspace-width-from-pills.patch
               ];
             });
           })

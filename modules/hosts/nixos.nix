@@ -25,7 +25,10 @@
         my.hardware.argyllcms.enable = true; # Calibrite Display Pro HL: udev rules + spotread/dispcal
         my.hardware.ddcutil.enable = true; # scriptable monitor OSD: LG brightness + RGB gains over DDC/CI
         my.network.tailscale.enable = true; # mesh VPN; run `sudo tailscale up` once after rebuild
-        my.network.mosh.enable = true; # roaming-resilient SSH for remote sessions
+        # mosh bootstraps over SSH and no sshd runs here (Tailscale SSH is the only remote
+        # shell, and it is not the OpenSSH mosh needs), so this was dead weight. Off since
+        # 2026-09-04; flip it with sshd if a roaming shell is ever wanted.
+        my.network.mosh.enable = false;
         my.network.syncthing.enable = true; # P2P sync of KeePassXC db + notes with the phone
         my.network.sunshine.enable = true; # remote desktop over the tailnet; pair Moonlight once at https://localhost:47990
         my.services.immich.enable = true; # photo server; first run: create admin at http://localhost:2283

@@ -1,0 +1,19 @@
+--- a/Modules/Bar/Widgets/Workspace.qml
++++ b/Modules/Bar/Widgets/Workspace.qml
+@@ -201,7 +201,15 @@
+ 
+   readonly property bool appVisible: showApplications && (!showApplicationsHover || root.isHovered)
+ 
+-  implicitWidth: appVisible ? (isVertical ? groupedGrid.implicitWidth : Math.round(groupedGrid.implicitWidth + horizontalPadding * hasLabel)) : (isVertical ? barHeight : computeWidth())
++  // Patched (nixos noctalia-lane-rename): the horizontal width comes from the pill row
++  // itself, not from computeWidth(). computeWidth() sums getWorkspaceWidth(), stock's
++  // characters-times-advance estimate for a bare index, and knows nothing about the
++  // labeled pills the plugin draws ("3 - Storage"), which are measured off their text
++  // (WorkspacePill.qml, laneMetrics). With nine named lanes the estimate under-reported
++  // by hundreds of pixels and whatever the bar laid out next painted over the last pills
++  // (2026-09-03). pillRow lays the real pills out at their real widths; its
++  // implicitWidth is the truth, plus the padding computeWidth() added.
++  implicitWidth: appVisible ? (isVertical ? groupedGrid.implicitWidth : Math.round(groupedGrid.implicitWidth + horizontalPadding * hasLabel)) : (isVertical ? barHeight : Style.toOdd(pillRow.implicitWidth + horizontalPadding * 2))
+   implicitHeight: appVisible ? (isVertical ? Math.round(groupedGrid.implicitHeight + horizontalPadding * 0.6 * hasLabel) : barHeight) : (isVertical ? computeHeight() : barHeight)
+ 
+   function getWorkspaceWidth(ws, activeOverride) {
