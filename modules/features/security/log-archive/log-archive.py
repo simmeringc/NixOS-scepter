@@ -310,8 +310,25 @@ def dump_journal(day):
     return True
 
 
+def hand_to_owner(path):
+    """Give a placed archive, and the folders made for it, to whoever owns DEST.
+
+    The service runs as root because the sources are root's, but the archive is
+    the user's to read and rearrange, and a root-owned folder under a user-owned
+    tree needs sudo for every move. Walks up from the file to just below DEST."""
+    owner = DEST.stat()
+    current = path
+    while current != DEST:
+        try:
+            os.chown(current, owner.st_uid, owner.st_gid)
+        except OSError as exc:
+            log(f"could not hand {current.name} to the archive's owner: {exc}")
+            return
+        current = current.parent
+
+
 def flush():
-    """Drain staging onto the vault. Runs even when this pass produced nothing,
+    """Drain staging into the archive. Runs even when this pass produced nothing,
     so a backlog left by an outage clears on the next successful run."""
     moved = 0
     for source in sorted(STAGING.glob("*.zst")):
@@ -341,6 +358,7 @@ def flush():
             staged_tmp = tmp_of(target)
             shutil.copyfile(str(source), str(staged_tmp))
             os.replace(str(staged_tmp), str(target))
+            hand_to_owner(target)
             source.unlink()
         except OSError as exc:
             log(f"could not place {source.name}: {exc}")
