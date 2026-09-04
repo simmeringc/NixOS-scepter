@@ -74,6 +74,21 @@ Everything below must be true. Check each one.
 - [ ] **The three checkouts agree**: `~/nixos`, `/mnt/hdd-1/nixos-files/nixos`, the T7's
       `nixos-files/nixos`, and GitHub, all on the same commit, `git status` clean.
 - [ ] **Last copy of `~/.claude`** into `nixos-files/nixos-claude/` on both drives.
+      Without the credential file, the caches, what Home Manager owns (symlinks back into
+      this repo) and the background jobs' temp trees, which hold source checkouts with
+      `:` in file names that exFAT refuses:
+
+      ```sh
+      rsync -a --exclude='.credentials.json' --exclude='mcp-needs-auth-cache.json' \
+        --exclude='cache/' --exclude='image-cache/' --exclude='paste-cache/' \
+        --exclude='session-env/' --exclude='shell-snapshots/' --exclude='jobs/*/tmp/' \
+        --exclude='CLAUDE.md' --exclude='commands' --exclude='scripts' --exclude='skills' \
+        ~/.claude/ /mnt/hdd-1/nixos-files/nixos-claude/
+      ```
+
+      Then the HDD's `nixos-files/` onto the T7 (`rsync -rt --modify-window=2 --delete
+      --exclude='/nixos/'`; the checkout goes by git, and exFAT keeps no modes) and
+      prove it: file lists, then a checksum over each folder.
 - [ ] **Signed out**: `gh auth logout`, and `/logout` inside Claude Code.
 - [ ] **You accept losing**: the last 14 days of logs on the SSD beyond what was archived,
       the Sunshine/Moonlight pairing, Steam installs, browser profiles, shell history.
@@ -707,8 +722,22 @@ nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
 
 The cache is a snapshot. After Part 5's rebuild supersedes it, refresh it rather than
 deleting it: a stale cache is what makes the next reinstall slow. Refresh it after any
-switch worth reinstalling onto, on both drives; the export command lands with step 7 of
-the to-do in the handoff notes and is named here when it does.
+switch worth reinstalling onto, on both drives. The refresh (first run 2026-09-04): only
+paths the cache lacks are written, so it takes seconds after a small change.
+
+```sh
+C=/mnt/hdd-1/nixos-files/nixos-install-cache
+nix copy --to "file://$C?compression=zstd" /run/current-system
+readlink -f /run/current-system > "$C/SYSTEM"
+F=$(nix build --no-link --print-out-paths ~/nixos#nixosConfigurations.nixos.config.system.build.destroyFormatMount)
+nix copy --to "file://$C?compression=zstd" "$F"
+echo "$F/bin/disko-destroy-format-mount" > "$C/FORMAT"
+nix path-info --store "file://$C" -r "$(cat "$C/SYSTEM")" | wc -l   # must equal the local closure count
+```
+
+Check `nixos-version --configuration-revision` against `git rev-parse HEAD` first, so the
+cache names the commit you think it does. Then mirror `nixos-files/` onto the T7 (the
+pre-reinstall checklist has the rsync line).
 
 ## Appendix: compiling HEAD on the stick
 
