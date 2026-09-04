@@ -565,9 +565,24 @@ ours.
    the board runs unsigned images despite Secure Boot (FQ0001), and the TPM binding is
    the protection that remains. Boot Windows once to let BitLocker settle, if it is on.
 
-   The forbidden list: after "Delete all Secure Boot variables" no live `dbx` exists.
-   `fwupdmgr` sees the `UEFI dbx` device but, with no version to compare, offers no
-   release; restoring it is an open item in the handoff notes.
+   The forbidden list: after "Delete all Secure Boot variables" no live `dbx` exists,
+   `enroll-keys` does not write one, and `fwupdmgr` offers nothing (no version to
+   compare, and this board's db holds Microsoft's 2023 certificates, which fwupd files
+   under a "dbx2" scheme LVFS does not carry yet). Write the firmware's own factory
+   copy back, signed with our KEK, which the firmware now trusts:
+
+   ```sh
+   tail -c +5 /sys/firmware/efi/efivars/dbxDefault-8be4df61-93ca-11d2-aa0d-00e098032b8c > /tmp/dbxDefault.esl
+   E=$(nix build nixpkgs#efitools --no-link --print-out-paths)/bin
+   sudo $E/sign-efi-sig-list -k /var/lib/sbctl/keys/KEK/KEK.key -c /var/lib/sbctl/keys/KEK/KEK.pem dbx /tmp/dbxDefault.esl /tmp/dbx.auth
+   sudo chattr -i /sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f 2>/dev/null; sudo $E/efi-updatevar -f /tmp/dbx.auth dbx
+   ```
+
+   On 2026-09-03 the factory list (BIOS 2.A07) held 431 entries and already contained
+   all 416 of Microsoft's 2024-11-01 update, so it was the current list. Microsoft's
+   own signed append was refused afterwards: its 2024 timestamp is older than our
+   write, and this firmware enforces that on appends. If a newer Microsoft list is
+   ever needed, apply it FIRST (its timestamp), then the factory list as an append.
 
 6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
 
