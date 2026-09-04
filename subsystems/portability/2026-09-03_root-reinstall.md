@@ -843,6 +843,12 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   reboot opened the root in two seconds with no prompt. Part 4 step 2 and Part 5 step 2
   still describe the prompt: it remains the fallback, and the first boot of a reinstall
   asks for it until Part 6 is repeated.
+- **2026-09-04 00:55; secrets were missing at every boot.** The vault asked for its
+  passphrase because `/run/secrets/vault/keyfile` did not exist: the activation script
+  runs in the initrd, before `/home` is mounted, so sops could not read the age key and
+  installed nothing; only a later switch re-ran activation with `/home` present. Every
+  boot since the reinstall had been like that. `security/sops.nix` now marks `/home` as
+  needed for boot. Proof is the next reboot: `ls /run/secrets` without a switch first.
 - **2026-09-03 23:46; Secure Boot live** (Part 7). Keys made and backed up to both
   drives, every generation signed, the MSI firmware put in Setup Mode by deleting all
   variables (the only way it offered; no Image Execution Policy option), our keys and

@@ -32,6 +32,15 @@
           # not generate a new one that can't read the committed secrets.
           age.generateKey = false;
         };
+
+        # The key lives under /home, and the activation script that installs the secrets
+        # runs inside the initrd, before stage 2 mounts anything not marked for boot. On
+        # the reinstalled system that meant "cannot read keyfile" at every boot, no
+        # /run/secrets at all, and secrets that appeared only after the next switch
+        # (found 2026-09-04: the vault's keyfile was missing and it fell back to the
+        # passphrase). /home is a subvolume of the same encrypted root, so mounting it in
+        # the initrd costs nothing; it is what sops-nix asks for when the key is in home.
+        fileSystems."/home".neededForBoot = true;
       };
     };
 }
