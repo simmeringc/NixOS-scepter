@@ -263,12 +263,12 @@ worked.
    2026-09-03:
 
    ```sh
-   sudo tailscale set --ssh         # on this box, for this window only
+   sudo tailscale set --ssh         # only on a generation older than network/tailscale.nix's flag
    ssh root@<this-box>              # from the Mac: no key, no password
    ```
 
-   It is a root door, so `network/tailscale.nix` turns it back OFF at every daemon
-   start; nothing to undo afterwards, but re-run the `set` after a reboot mid-window.
+   `network/tailscale.nix` keeps it on at every daemon start, so on the rebuilt system
+   nothing needs typing; the cached generation may predate the flag.
 
    Driving it as root over SSH: root's `PATH` is `/run/current-system/sw/bin` and carries
    neither `git` nor `efibootmgr`. Use `/etc/profiles/per-user/simmeringc/bin/git` and
@@ -363,9 +363,10 @@ worked.
     pre-wipe key, never to be re-trusted, is
     `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0`.
 
-    Tailscale SSH is off again by the time you read this: `network/tailscale.nix`
-    applies `--ssh=false` through `services.tailscale.extraSetFlags` at every daemon
-    start. Step 4 turns it on for the window; nothing turns it off but the next boot.
+    Tailscale SSH stays on: `network/tailscale.nix` applies `--ssh` through
+    `services.tailscale.extraSetFlags` at every daemon start, so the Mac's root access
+    survives rebuilds and re-registrations. Tailnet lock is the planned control on the
+    account side; until it is on, the Tailscale login is a root credential for this box.
 
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).

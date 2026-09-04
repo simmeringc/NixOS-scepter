@@ -24,16 +24,18 @@
           # `tailscale up --advertise-exit-node` / `--advertise-routes=...`) only if this
           # host should serve as an exit node or subnet router.
           useRoutingFeatures = "client";
-          # Tailscale SSH OFF, reasserted by `tailscale set` at every daemon start. It is
-          # a root login with no key and no password for whatever the tailnet ACL allows,
-          # sshd is not running, so this is the only remote door, and nothing in the
-          # security posture (opensnitch, auditd, the sandboxes) sees a root SSH session.
-          # It earned its place exactly once: the Mac drove the 2026-09-03 reinstall's
-          # Part 5 through it (subsystems/portability/2026-09-03_root-reinstall.md). For
-          # that window, `sudo tailscale set --ssh` turns it on by hand; the next daemon
-          # start turns it back off. extraUpFlags would not do for either direction: the
-          # module only passes those to its auth-key autoconnect, which is not used here.
-          extraSetFlags = [ "--ssh=false" ];
+          # Tailscale SSH ON, reasserted by `tailscale set` at every daemon start, so it
+          # survives a reinstall and a re-registration. It is the Mac's way in: a root
+          # login with no key and no password for whatever the tailnet ACL allows, which
+          # is what drove the 2026-09-03 reinstall's Part 5
+          # (subsystems/portability/2026-09-03_root-reinstall.md). Decided on 2026-09-03
+          # with the exposure stated: sshd is not running, so this is the only remote
+          # door; it is exactly as safe as the Mac and the Tailscale account; nothing in
+          # the security posture (opensnitch, auditd, the sandboxes) gates an incoming
+          # root session. The account half is to be closed by tailnet lock, deferred.
+          # extraUpFlags would not do: the module only passes those to its auth-key
+          # autoconnect, which is not used here.
+          extraSetFlags = [ "--ssh" ];
         };
 
         # Trust the tailscale interface so tailnet peers are not blocked by the host
