@@ -222,9 +222,9 @@
         # half of the trade. Reasoning at the head of the module.
         my.storage.diskManager.enable = true;
 
-        # The T7 Shield is a VeraCrypt volume from the lock-up of 2026-09-04
+        # The T7 Shield carries a Cryptomator vault from the lock-up of 2026-09-04
         # (subsystems/storage/2026-09-04_t7-lock.md); this is what opens it here.
-        my.storage.veracrypt.enable = true;
+        my.storage.cryptomator.enable = true;
 
         # The vault's LUKS header image, re-taken by rotate-keys after the 2026-09-03
         # keyslot roll. It lives beside the root SSD's header and the Secure Boot key tar
