@@ -599,6 +599,12 @@ ours.
    write, and this firmware enforces that on appends. If a newer Microsoft list is
    ever needed, apply it FIRST (its timestamp), then the factory list as an append.
 
+   **Do this BEFORE step 5, or repeat step 5 after it.** The dbx is one of the Secure
+   Boot variables PCR 7 measures, so writing it changes the value the TPM slot is sealed
+   to, and the next boot asks for the passphrase (2026-09-04 00:50, found this way).
+   The same holds for any later change to PK, KEK, db or dbx: re-seal, re-take the
+   header.
+
 6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
 
 7. **BIOS password: not set yet, to be explored.** Everything in Parts 6 and 7 can be
@@ -652,6 +658,7 @@ reinstall's first boots use until step 3 here has run.
 | after the rebuild, sops still complains | age key missing or wrong | Part 5 step 8; the public line must match the `.sops.yaml` recipient |
 | after Part 6, the passphrase prompt is back | the TPM refused: a PCR moved (firmware update, Secure Boot toggled, the disk in another machine) or the slot was wiped | type the passphrase; `journalctl -b -u systemd-cryptsetup@cryptroot`; re-enrol per Part 6 step 2 with `--wipe-slot=tpm2` first |
 | after Part 7 step 4, the firmware will not boot Linux | an unsigned file on the ESP, or the keys were not enrolled | Secure Boot off in setup, boot, `sudo sbctl verify`, `sudo sbctl status`; fix, then step 4 again |
+| the passphrase prompt is back after a Secure Boot variable changed (a dbx write, a re-enrolment) or a firmware update | PCR 7 moved; the TPM slot is sealed to the old value | type the passphrase, then Part 7 step 5 again: re-seal and re-take the header. A BIOS password does NOT do this (PCR 1, unsealed) |
 | after Part 7, Windows asks for a BitLocker recovery key | PCR 7 changed when our keys were enrolled | the key exported before step 1; enter it once, Windows re-seals |
 | Part 5 as root over SSH: `git: command not found`, `efibootmgr: command not found` | root's PATH is only `/run/current-system/sw/bin` | use the full paths in Part 5 step 4 |
 | `gh auth login` prints the code, Brave opens, GitHub says "all set", and gh never says "Logged in" | gh waits for its browser command; xdg-open execs Brave, and with Brave not yet running that is the whole browser | quit Brave and gh finishes on its own (the approved code is good for 15 min). Fixed at HEAD by `dev/git.nix`, which hands links to `systemd-run`; the cached generation may predate it |

@@ -63,6 +63,10 @@ boot state, because sealing to an unverified boot state seals to nothing.
 - **The passphrase stays.** Slot 0, in Bitwarden. It opens the disk when the TPM refuses:
   a firmware update, Secure Boot toggled, the disk in another machine, or the chip's
   policy simply out of date after a change. Every one of those is a prompt, never a loss.
+  Seen once already: the dbx restore of 2026-09-03 23:56 came after the seal, and the
+  next boot asked (PCR 7 measures every Secure Boot variable, the forbidden list
+  included). Re-seal after any of them changes; the BIOS password, set 2026-09-04, does
+  not touch PCR 7.
 
 ## What the reinstall runbook must now carry, and does
 
@@ -97,9 +101,8 @@ locked (the handoff notes, to-do step 8). Accepted on 2026-09-03 with that step 
 
 ## Open, in order
 
-1. **BIOS password.** Without one, anyone at the keyboard turns Secure Boot off or enters
-   Setup Mode, and every layer here is moot to a person with the box. Two minutes in
-   setup; the plan called it the largest gap and it still is.
+1. ~~**BIOS password.**~~ Set 2026-09-04 (the administrator password, gating setup; in
+   Bitwarden). The plan's B0 is closed with it.
 2. **Boot Windows once** to confirm it starts under our keys.
 3. **Measured boot proper** (lanzaboote's pcrlock mode, PCRs 0+4+7 with a predicted
    policy) when its generation cap and systemd's "experimental" are acceptable.
