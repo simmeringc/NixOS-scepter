@@ -2,9 +2,12 @@
 
 _Written 2026-09-03. The root SSD is wiped and NixOS is reinstalled from this repo with an
 encrypted root, so nothing from the old home survives and the disk is encrypted at rest.
-The Windows disk is untouched and stays the firmware default. The box stays usable.
-Written to be followed alone, from a printout or the Mac, with no assistant on this
-machine. Amend in place as the reinstall proceeds; the "Status" section is the record._
+The Windows disk is untouched and stays the firmware default. The box stays usable._
+
+_Rewritten 2026-09-03 21:00 after the reinstall actually ran, to record the procedure that
+worked rather than the one first drafted. The parts are in the order you execute them.
+Everything that failed on the day is in "If something goes wrong"; the running record is
+"Status"._
 
 ## What this does, in one paragraph
 
@@ -24,7 +27,17 @@ own disk, never notices. Afterwards the machine asks for a passphrase at every b
 The design is the one fixed in 2026-08 (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
 "Encryption model", and `backlog/2026-08-19_staged-rollout.md` steps 3 and 5). One change
 from that plan: no `nixos-anywhere`, which installs over SSH from a second machine; the
-live USB can run the two commands itself.
+live USB can run the commands itself, and the Mac drives it over Tailscale (Part 3).
+
+**Shape of the day, and roughly how long each part takes:**
+
+| part | what | time |
+|---|---|---|
+| 1 | pre-shutdown checklist | 20 min |
+| 2 | boot the stick | 5 min |
+| 3 | stick on the tailnet, so the Mac can drive | 10 min |
+| 4 | wipe, encrypt, install the cached system | 20 min |
+| 5 | first boot, then rebuild to HEAD | ~1 h, mostly unattended |
 
 ## Part 1. Before you shut this machine down
 
@@ -39,10 +52,16 @@ Everything below must be true. Check each one.
       key ids. The old 2026-08-17 header attachment is deleted.
 - [ ] **The header copy on the T7 is deleted** (it sits at the top of `unencrypted/`).
       Bitwarden only.
-- [ ] **On the Mac**, `tailscale lock status` shows its own key as `tlpub:a186ab17` (prefix), the
-      second trusted signing key. If it does not, this machine cannot rejoin the tailnet
-      after the wipe: copy `/var/lib/tailscale/tailscaled.state` into the vault first
-      (`sudo cp` it to `/mnt/hdd-1/nixos-files/`), or disable tailnet lock.
+- [ ] **The install cache is current.** `nixos-files/nixos-install-cache/` on both the T7
+      and the HDD, holding the system you want to land on. Part 4 installs *this*, not
+      HEAD, so a stale cache means a longer rebuild in Part 5. Check the commit inside it
+      against HEAD.
+- [ ] **Tailnet lock.** On the Mac, `tailscale lock status` must show its own key as
+      `tlpub:a186ab17` (prefix) among the trusted signing keys, or nothing can rejoin the tailnet
+      after the wipe. Write down this box's own lock key too ("This node's tailnet-lock
+      key"): it dies with the SSD and gets removed from the trusted set in Part 5. Confirm
+      the tailnet-lock **disablement secrets** are in Bitwarden; they are the only way back
+      if every signing key is lost at once.
 - [ ] **The three checkouts agree**: `~/nixos`, `/mnt/hdd-1/nixos-files/nixos`, the T7's
       `nixos-files/nixos`, and GitHub, all on the same commit, `git status` clean.
 - [ ] **Last copy of `~/.claude`** into `nixos-files/nixos-claude/` on both drives.
@@ -59,7 +78,7 @@ Then shut down normally. Leave the T7 and the USB stick plugged in.
 2. Pick the USB stick, `nixos-graphical-26.05-x86_64`.
 3. If the firmware refuses it with a Secure Boot message: open the setup (Del), find
    Secure Boot under the Windows/boot settings, set it to Disabled, save, and try again.
-   Turn it back on after Part 5 is done.
+   Turn it back on at the end of Part 5.
 4. You land on a normal desktop running from the stick. **Ignore the installer icon on
    it.** That wizard installs a generic NixOS with its own disk layout, which would not
    match the repo. Everything happens in a terminal instead.
@@ -79,11 +98,64 @@ Then shut down normally. Leave the T7 and the USB stick plugged in.
    One reply line means you are online. If not, the network icon in the panel connects
    Wi-Fi.
 
-## Part 3. Wipe the SSD and install
+**The stick is a RAM disk.** Its whole filesystem lives in memory: a reset loses the
+browser session, anything copied to `/root`, its Tailscale identity, and any SSH key you
+installed. It loses nothing on the SSD, the T7 or the HDD, so a reset is cheap. This
+matters in Part 4, where building on the stick can exhaust that memory.
 
-Six commands, one at a time. Each says what you should see.
+## Part 3. Put the stick on the tailnet (recommended)
 
-**1. Mount the T7 and copy the repo into the stick's memory.** The copy is under 1 GB.
+Lets the Mac drive the rest over SSH, which is how 2026-09-03 actually went: copy and paste
+from Bitwarden, keep a log, and survive the stick's desktop locking up. Everything here is
+RAM and dies with the stick; the tailnet *node* it creates outlives it, so delete it in
+Part 5.
+
+```sh
+export NIX_CONFIG="experimental-features = nix-command flakes"
+nix shell nixpkgs#tailscale
+modprobe tun
+mkdir -p /var/lib/tailscale
+tailscaled --state=/var/lib/tailscale/tailscaled.state >/tmp/tailscaled.log 2>&1 &
+tailscale up --hostname=nixos-live
+```
+
+Open the URL it prints in the stick's browser and sign in. Booting the stick a second time
+(after a reset): the earlier `nixos-live` entry still exists, so use a fresh name
+(`--hostname=nixos-live2`) or delete the old one in the admin console first.
+
+If `tailscale lock status` on the Mac lists the node as locked out, sign it there:
+`tailscale lock sign nodekey:<key>`. On 2026-09-03 neither stick session needed this.
+
+The stick's `sshd` is already running and root accepts keys. From the Mac:
+
+```sh
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/nixos-live   # first time only, reused after
+tailscale file cp ~/.ssh/nixos-live.pub nixos-live:      # or nixos-live2:, whatever it is named
+```
+
+and on the stick:
+
+```sh
+tailscale file get /root/ && mkdir -p /root/.ssh && chmod 700 /root/.ssh
+cat /root/nixos-live.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+```
+
+Then `ssh -i ~/.ssh/nixos-live root@nixos-live` from the Mac.
+
+**Run anything long detached**, so an SSH drop cannot kill it:
+
+```sh
+nohup setsid <command> > /root/<name>.log 2>&1 < /dev/null &
+echo $! > /root/<name>.pid
+```
+
+Under load the stick can take 30 s to answer an SSH banner; that is not a failure.
+
+## Part 4. Wipe the SSD and install
+
+Six steps. Each says what you should see.
+
+**1. Mount the T7 and copy the repo into the stick's memory.** Under 1 GB.
 
 ```sh
 mkdir -p /t7 && mount -o uid=1000,gid=100 /dev/disk/by-label/T7\\x20Shield /t7
@@ -91,11 +163,25 @@ ls /t7/unencrypted/nixos-files
 cp -r /t7/unencrypted/nixos-files/nixos /root/nixos
 ```
 
-You should see `nixos  nixos-claude  nixos-install-cache  nixos-logs` from the `ls`. If the
-mount says the device is busy or already mounted, the desktop mounted it for you; then use
-`/run/media/nixos/T7 Shield` in place of `/t7` in every command that follows.
+The `ls` should show `nixos  nixos-claude  nixos-install-cache  nixos-logs`. If the mount
+says busy or already mounted, the desktop mounted it for you: use
+`/run/media/nixos/T7 Shield` in place of `/t7` everywhere below. Doing this step twice:
+`rm -rf /root/nixos` first, or the second `cp -r` nests a copy inside the first.
 
-**2. Wipe the SSD, encrypt it, format it.** This is the point of no return for the SSD.
+**2. Make sure nothing on the SSD is mounted.** The stick's desktop auto-mounts every
+filesystem it can see, the old root included, and a mounted partition makes step 3 fail
+half-way through. This is the single most likely thing to go wrong.
+
+```sh
+systemctl stop udisks2
+grep nvme0n1 /proc/mounts
+```
+
+Nothing printed means you are clear. If a line comes back, unmount that path and check
+again. Stopping `udisks2` prevents new auto-mounts but does not undo existing ones.
+`umount: target is busy` is in the failure table; `fuser` and `lsof` are not on the stick.
+
+**3. Wipe the SSD, encrypt it, format it.** The point of no return for the SSD.
 
 ```sh
 export NIX_CONFIG="experimental-features = nix-command flakes"
@@ -103,174 +189,261 @@ nix run github:nix-community/disko/ff8702b4de27f72b4c78573dfb89ec74e36abdf1 -- \
   --mode destroy,format,mount --flake /root/nixos#nixos
 ```
 
-It is quiet for a few minutes first (downloading the tool and reading the repo). Then it
-prints the disk layout and asks you to confirm. Check that the disk it names is
-`nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED` and nothing else, and answer yes. Next it asks
-`Enter password for /dev/disk/by-partlabel/disk-root-luks:` twice. This is the NEW root
+Quiet for a few minutes first (fetching the tool, reading the repo). Then it prints the
+layout and asks you to confirm. **Check that the disk it names is
+`nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED` and nothing else**, then answer yes. It asks
+`Enter password for /dev/disk/by-partlabel/disk-root-luks:` twice: this is the NEW root
 passphrase. Invent it now, type it (nothing is echoed), and put it in Bitwarden as
-"nixos root LUKS passphrase" before you do anything else. When the command returns, the
-SSD is formatted and mounted under `/mnt`.
+"nixos root LUKS passphrase" before doing anything else.
 
-**3. Look at what it made.**
+Re-running after a failure, when the SSD is already formatted and you only want it mounted,
+use `--mode mount` instead. It never destroys, and it asks for the passphrase.
+
+**4. Look at what it made.**
 
 ```sh
 lsblk /dev/disk/by-id/nvme-WDC_WDS100T2B0C-00PXH0_SERIAL-REDACTED
 findmnt -R /mnt
 ```
 
-The first shows two partitions, the second with `cryptroot` under it. The second shows
-`/mnt`, `/mnt/nix`, `/mnt/home` on `/dev/mapper/cryptroot` and `/mnt/boot` on the small
-partition. If any of the four is missing, stop and rerun command 2.
+Expect two partitions with `cryptroot` under the second, and four mounts: `/mnt`,
+`/mnt/nix`, `/mnt/home` on `/dev/mapper/cryptroot`, `/mnt/boot` on the small one. If any of
+the four is missing, stop and rerun step 3.
 
-**4. Install the system.** The long one.
+**5. Install the cached system.** This copies the system the T7 cache already holds and
+compiles nothing. It took 20 seconds on 2026-09-03 with most paths already on the SSD;
+budget 10 to 20 minutes onto an empty one.
 
 ```sh
-nixos-install --flake /root/nixos#nixos --root /mnt --no-root-password --no-channel-copy
+CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
+SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
+nix copy --from "$CACHE" --to "local?root=/mnt" --no-check-sigs "$SYSTEM"
+nixos-install --root /mnt --no-root-password --no-channel-copy --system "$SYSTEM"
 ```
 
-It downloads most of the system from the public Nix cache (10 to 15 GB) and compiles the
-custom pieces (the patched window manager, the Quickshell apps, the sandbox wrappers) onto
-the new disk, then writes the bootloader. Expect about an hour and a wall of "copying path"
-and "building" lines. Two things are normal: warnings from sops that secrets cannot be
-decrypted (the age key is not there yet), and long pauses on big builds. The last line is
-`installation finished!`.
+One `copying path` line per store path, then the bootloader, then `installation finished!`.
 
-If it stops with an error, read the last ten lines. A network drop or a cache timeout is
-fixed by running the exact same command again; it continues where it stopped. An error
-that names a file in the repo means a bug in the config; fix it from the Mac, push, copy
-the repo again (command 1's last line, after `rm -rf /root/nixos`), rerun command 4.
+**What you are installing is the commit named inside the cache, not HEAD**, and its secrets
+are encrypted to the age key of that commit. Part 5 brings it to HEAD and does the
+compiling there, on a machine with real swap. Do not try to compile HEAD on the stick; the
+appendix explains why and what it costs.
 
-**5. Set your login password.** The repo does not carry one, so without this the login
-screen accepts nothing.
+**6. Set the login password, then unmount and reboot.** The repo carries no password, so
+without this the login screen accepts nothing.
 
 ```sh
 nixos-enter --root /mnt -c 'passwd simmeringc'
-```
-
-Type the new login password twice.
-
-**6. Unmount and reboot.**
-
-```sh
 umount -R /mnt && cryptsetup close cryptroot && reboot
 ```
 
-Pull the stick out when the screen goes dark.
+Put the login password in Bitwarden. Pull the stick out when the screen goes dark.
 
-## Part 4. First boot
+## Part 5. First boot and rebuild
 
-1. Boot-menu key (F11), pick **Linux Boot Manager**. The stick's own entry may still be
-   listed if it is plugged in; not that one.
-2. A plain text line asks for the passphrase for `disk-root-luks`. Type the root
-   passphrase from Bitwarden; nothing is echoed. A wrong one just asks again.
-3. The login screen. User `simmeringc`, the password from Part 3 step 5. The desktop
-   comes up as it always did.
-4. Open a terminal and put Windows back first in the firmware boot order:
+**Read this before starting.** You are booting the *cached* system, not HEAD. Expect: no
+keybinds, no terminal on Mod+T, sops warnings, services that need secrets staying down.
+None of it is broken; step 6 fixes all of it. The steps below are in the order that
+worked.
+
+1. **Boot menu** (F11), pick **Linux Boot Manager**. Not the stick's entry, if it is still
+   plugged in.
+2. **Passphrase.** A plain text line asks for `disk-root-luks`. Type the root passphrase
+   from Bitwarden; nothing is echoed, a wrong one just asks again. A passphrase at every
+   boot is by design until TPM2 unlock lands (see "After this").
+3. **Log in** as `simmeringc` with the password from Part 4 step 6.
+4. **Get a terminal.** The cached generation can be missing the store path its niri config
+   symlinks to, so niri starts with no binds and Mod+T does nothing. Any of:
 
    ```sh
-   sudo efibootmgr
+   niri msg action spawn -- ghostty      # from any shell that can reach the session
    ```
 
-   Note the four-digit numbers of `Windows Boot Manager` and `Linux Boot Manager`, then
-   (with your numbers, Windows first):
+   a TTY (`Ctrl+Alt+F2`, back with `Ctrl+Alt+F1`), or SSH from the Mac. **Tailscale SSH
+   gives root directly** under the default ACL, which is how the Mac drove all of Part 5 on
+   2026-09-03:
 
    ```sh
-   sudo efibootmgr -o 0000,0004,0005,0001
+   sudo tailscale up --ssh          # on this box, once
+   ssh root@<this-box>              # from the Mac: no key, no password
    ```
 
-5. Restore the age key from Bitwarden. It is the whole `keys.txt`, three lines, the last
-   one starting `AGE-SECRET-KEY-1`:
+   Driving it as root over SSH: root's `PATH` is `/run/current-system/sw/bin` and carries
+   neither `git` nor `efibootmgr`. Use `/etc/profiles/per-user/simmeringc/bin/git` and
+   `ls -d /nix/store/*efibootmgr*/bin/efibootmgr`. `udisksctl` also fails over SSH (no
+   polkit agent), so mount by hand.
+
+5. **Check the firmware boot order. Usually a no-op.** systemd-boot's installer generally
+   leaves Windows first already:
+
+   ```sh
+   sudo efibootmgr | grep -E "BootOrder|^Boot0"
+   ```
+
+   If Windows is the first id in `BootOrder`, do nothing. If not, reorder with *your own
+   numbers*, Windows first: `sudo efibootmgr -o <windows>,<linux>,<rest>`. The ids change
+   between boots; naming one that does not exist makes the whole command a silent no-op.
+
+6. **Bring the repo home and rebuild.** This is the hour, and the step that gives you your
+   machine back. The T7 mounts itself if you click it in a file manager; otherwise:
+
+   ```sh
+   sudo mkdir -p /t7
+   sudo mount -o uid=1000,gid=100 /dev/disk/by-label/T7\ Shield /t7
+   cp -r /t7/unencrypted/nixos-files/nixos ~/nixos
+
+   nohup setsid sudo nixos-rebuild switch --flake ~/nixos#nixos > ~/rebuild.log 2>&1 &
+   tail -f ~/rebuild.log
+   ```
+
+   It compiles the custom pieces (window manager, Quickshell apps, sandbox wrappers). Safe
+   here where the stick was not: this machine has ~77 GiB of swap and a real disk.
+
+   Two things the original recipe asked for that you **do not need yet**:
+   - `gh auth login`; the flake is a local checkout and builds off disk.
+   - the age key: sops decrypts at *activation*, not build time, so the rebuild builds and
+     switches without it. You get warnings and secret-dependent services stay down; the
+     desktop comes back regardless.
+
+7. **Log out and back in.** Keybinds, terminal and the desktop are yours again.
+
+8. **Restore the age key** whenever Bitwarden is to hand (the Mac or a phone is fine, it
+   does not have to be this box). The whole `keys.txt`, three lines, the last starting
+   `AGE-SECRET-KEY-1`:
 
    ```sh
    mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
-   gnome-text-editor ~/.config/sops/age/keys.txt
+   nano ~/.config/sops/age/keys.txt
+   chmod 600 ~/.config/sops/age/keys.txt
+   sudo nixos-rebuild switch --flake ~/nixos#nixos    # re-run, now with secrets
    ```
 
-   Paste, save, close, then `chmod 600 ~/.config/sops/age/keys.txt`.
-6. Bring the repo home. The T7 mounts itself when you click it in Dolphin, at
-   `/run/media/simmeringc/T7 Shield`:
+   The public-key line must read
+   `age19y6sf74duda0aw96qgqyg4q024nmghe4hz6ucawn3e68x8jv6gssc6z5nq`, the recipient in
+   `.sops.yaml`. A different one means the wrong key and nothing will decrypt.
 
-   ```sh
-   cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos" ~/nixos
-   gh auth login
-   sudo nixos-rebuild switch --flake ~/nixos#nixos
-   ```
-
-   The rebuild should download nothing; it decrypts the secrets now that the key is back.
-7. Check the disk is what it should be:
+9. **Check the disk:**
 
    ```sh
    lsblk
    sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-root-luks | grep -A1 Keyslots
    ```
 
-   `lsblk` shows `cryptroot` under the SSD with `/`, `/nix` and `/home` on it. The dump
-   shows one keyslot.
-8. Open the vault by hand (no automount, by decision):
+   `cryptroot` under the SSD carrying `/`, `/nix`, `/home`; one keyslot.
 
-   ```sh
-   sudo systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1 && ls /mnt/hdd-1
-   ```
-
-9. `security-surface` and `confinement-verify` should both pass.
-10. `sudo tailscale up`, then sign the new node from the Mac. Pair Moonlight again if the
-    remote desktop is wanted (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
-11. Claude memory, if wanted, is the `projects/` folder only:
+10. **Open the vault by hand** (no automount, by decision):
 
     ```sh
-    mkdir -p ~/.claude && cp -r "/run/media/simmeringc/T7 Shield/unencrypted/nixos-files/nixos-claude/projects" ~/.claude/
+    sudo systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1 && ls /mnt/hdd-1
+    ```
+
+11. **`security-surface` and `confinement-verify`** should both pass.
+
+12. **Tailscale cleanup and lock keys.** In the admin console (login.tailscale.com) delete
+    the dead nodes: the old box's entry, and any `nixos-live*` from Part 3. The old entry
+    must go before this box can take its name: otherwise it registers as `nixos-1`.
+
+    Then rotate the signing key. Lock keeps a small set of trusted signing keys; this box's
+    private half died with the SSD. On this box, `sudo tailscale lock status` prints "This
+    node's tailnet-lock key: tlpub:<new>". On the Mac, **add the new key before removing
+    the dead one**, so the trusted set never drops to a single key:
+
+    ```sh
+    tailscale lock add tlpub:<new>
+    tailscale lock remove tlpub:<old>
+    tailscale lock status
+    ```
+
+    Known keys as of 2026-09-03: the Mac is
+    `tlpub:a186ab17fd929736385edadeb59a48cca83b71af2c5cfba017b4fa27c0072d48`; the rebuilt
+    box is
+    `tlpub:df40b8db16eb2a613dca6466e03a06f3b4b8e76099796ae41315d35effdb2942`; the dead
+    pre-wipe key, never to be re-trusted, is
+    `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0`.
+
+    To keep the Mac's root SSH access across rebuilds, put `--ssh` in
+    `services.tailscale.extraUpFlags` in the repo rather than running it by hand.
+
+    Re-pair Moonlight if the remote desktop is wanted
+    (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
+
+13. **Claude memory**, if wanted, is the `projects/` folder **only**:
+
+    ```sh
+    mkdir -p ~/.claude && cp -r "/t7/unencrypted/nixos-files/nixos-claude/projects" ~/.claude/
     ```
 
     Only that folder. Home Manager owns `CLAUDE.md`, `commands`, `scripts` and `skills/*`
-    in `~/.claude` as symlinks, and copying the whole folder over them breaks the next
-    rebuild.
-12. If Secure Boot was turned off in Part 2, turn it back on now and reboot once to prove
-    the new system boots under it.
+    in `~/.claude` as symlinks; copying the whole folder over them breaks the next rebuild.
 
-Then update the "Status" section below and the handoff notes.
+14. **Secure Boot**: if it was turned off in Part 2, turn it back on and reboot once to
+    prove the new system boots under it.
+
+15. Update "Status" below, the key-rolling checklist, and the handoff notes.
 
 ## If something goes wrong
 
 | what you see | what it means | what to do |
 |---|---|---|
 | the stick will not boot | Secure Boot | Part 2 step 3 |
-| command 2 names a different disk | wrong layout copied | stop; the repo on the T7 is not the one that shipped this runbook; check `git -C /root/nixos log -1` |
-| command 2 or 4 fails on the network | no internet on the stick | fix the connection, or use the no-network fallback below |
-| command 4 fails naming a repo file | a config bug | fix from the Mac, push, recopy, rerun command 4 |
-| first boot: passphrase rejected every time | typo at format time | boot the stick again and start from command 2 (nothing is lost; the SSD held nothing) |
-| first boot: login rejected | password not set | boot the stick, mount the T7, then `cryptsetup open /dev/disk/by-partlabel/disk-root-luks cryptroot`, `mount -o subvol=/@ /dev/mapper/cryptroot /mnt`, and Part 3 step 5 again |
-| rebuild in Part 4 complains about secrets | age key missing or wrong | Part 4 step 5 again; the key must be the one Bitwarden holds from the last roll |
+| Part 4 step 3 names a different disk | wrong layout copied | stop; the repo on the T7 is not the one that shipped this runbook; check `git -C /root/nixos log -1` |
+| Part 4 step 3, after the two passphrase prompts: `Device /dev/disk/by-partlabel/disk-root-luks does not exist or access denied` | the desktop had the old root mounted; disko wrote the new GPT (`sgdisk -p /dev/nvme0n1` shows both partitions) but the kernel kept the stale partition 2, so its symlink never appeared | Part 4 step 2, then `partprobe /dev/nvme0n1 && udevadm settle`; `ls -l /dev/disk/by-partlabel/` must show both `disk-root-*`; rerun step 3. The passphrase was never used, type the same one |
+| `umount: target is busy`, and `fuser` / `lsof` are not on the stick | a desktop process holds a file on it (Nautilus, 2026-09-03) | find it: `for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null \| grep -q ssd-1 && echo $p $(cat $p/comm); done`, then `kill <pid>` by number. Not `pkill -f <name>`: it matches the shell running it and kills your own session |
+| a build fails with `Cannot build '<hash>-<Something>.deb.drv'`, `curl: (22) <url> 403` | a vendor pulled a pinned download (`Grok_Bot_0.16.0.deb` from downloads.cursor.com, 2026-09-03) | the built package is usually in the T7 cache: `H=$(grep -l '<pkgname>' /t7/unencrypted/nixos-files/nixos-install-cache/*.narinfo \| head -1)`; `P=$(grep ^StorePath $H \| cut -d' ' -f2)`; `nix copy --from file:///t7/unencrypted/nixos-files/nixos-install-cache --to local?root=/mnt --no-check-sigs $P`; rerun, it resumes. Not in the cache: comment out the module's `home.packages` line, rerun, fix the URL later |
+| the stick's desktop stops responding, new SSH connections hang at the banner, but `tailscale ping` answers and an existing SSH session stays up | you are compiling on the stick (appendix). It is RAM only; nix builds scratch in `/tmp` (tmpfs), one job per core, RAM fills, no swap, the kernel thrashes instead of killing anything. It can stay like this for hours (2026-09-03: two) | hold the power button, boot the stick, Part 3 if wanted, then Part 4 from step 1 with `--mode mount` in place of step 3 (never destroy: the SSD is fine) and step 5 as written. Everything already on the SSD is reused |
+| first boot: passphrase rejected every time | typo at format time | boot the stick and start from Part 4 step 3; nothing is lost, the SSD held nothing |
+| first boot: login rejected | password not set | boot the stick, then `cryptsetup open /dev/disk/by-partlabel/disk-root-luks cryptroot`, `mount -o subvol=/@ /dev/mapper/cryptroot /mnt`, and Part 4 step 6 again |
+| first boot: no terminal, Mod+T does nothing | the cached generation is missing the store path its niri config symlinks to | Part 5 step 4. The rebuild fixes it; do not chase the symlinks |
+| after the rebuild, sops still complains | age key missing or wrong | Part 5 step 8; the public line must match the `.sops.yaml` recipient |
+| Part 5 as root over SSH: `git: command not found`, `efibootmgr: command not found` | root's PATH is only `/run/current-system/sw/bin` | use the full paths in Part 5 step 4 |
 
-There is nothing to roll back to on the SSD once command 2 has run, and nothing that needs
-rolling back: Windows boots from its own disk, every input to the install is on the T7,
-and commands 2 to 6 can be repeated from the top.
+There is nothing to roll back to on the SSD once Part 4 step 3 has run, and nothing that
+needs rolling back: Windows boots from its own disk, every input is on the T7, and Part 4
+can be repeated from the top.
 
-## Fallback: no network on the stick
+## The T7 install cache
 
 The T7 and the HDD each carry `nixos-files/nixos-install-cache/`, the system exactly as it
 was built on this machine from the commit named inside it (`nixos-version
 --configuration-revision` on the installed system says which). Two one-line files beside
-it, `SYSTEM` and `FORMAT`, name the store paths. Replace commands 2 and 4 with:
+it, `SYSTEM` and `FORMAT`, name the store paths. Part 4 step 5 installs from it.
+
+The paths are not written into this document because a system path embeds the git revision
+it was built from (`system.configurationRevision`, `base/generations.nix`), so naming one
+would change it.
+
+**With no network on the stick**, the format script comes from the cache too, replacing
+Part 4 step 3:
 
 ```sh
 CACHE="file:///t7/unencrypted/nixos-files/nixos-install-cache"
-SYSTEM=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/SYSTEM)
 FORMAT=$(cat /t7/unencrypted/nixos-files/nixos-install-cache/FORMAT)
-
-# 2. the format script from the cache (458 MiB into memory), then run it
 nix copy --from "$CACHE" --no-check-sigs "$(dirname "$(dirname "$FORMAT")")"
 "$FORMAT"
-
-# 4. the whole system, T7 -> the new disk (16 GiB read, 39 GiB written), then make it
-#    the profile and install the bootloader
-nix copy --from "$CACHE" --to "local?root=/mnt" --no-check-sigs "$SYSTEM"
-nixos-install --root /mnt --no-root-password --no-channel-copy --system "$SYSTEM"
 ```
 
-The paths are not written here because the system path embeds the git revision it was
-built from (`system.configurationRevision`, base/generations.nix), so a commit that named
-the path would change the path. The cache is a snapshot; after the first boot the repo
-rebuild supersedes it and the folder can be deleted from both drives.
+The cache is a snapshot. After Part 5's rebuild supersedes it, refresh it rather than
+deleting it: a stale cache is what makes the next reinstall slow.
+
+## Appendix: compiling HEAD on the stick
+
+**Do not do this unless the T7 has no usable cache.** Part 4 step 5 exists because this
+does not work well on a RAM-only installer: on 2026-09-03 it ran 110 minutes with the
+desktop frozen and no progress before being reset. The output goes to the SSD, but the
+*build scratch* goes to `/tmp`, which is RAM.
+
+If you must, these three additions are what make it survivable: swap and build scratch on
+the SSD, one derivation at a time.
+
+```sh
+btrfs filesystem mkswapfile --size 16g /mnt/.install-swap && swapon /mnt/.install-swap
+mkdir -p /mnt/.install-tmp
+TMPDIR=/mnt/.install-tmp nixos-install --flake /root/nixos#nixos --root /mnt \
+  --no-root-password --no-channel-copy --max-jobs 1 --cores 8
+swapoff /mnt/.install-swap && rm /mnt/.install-swap && rm -rf /mnt/.install-tmp
+```
+
+Remove both helpers before rebooting. Expect an hour or more and 10 to 15 GB from the
+public cache. sops warnings are normal; the age key is not there yet.
 
 ## After this
 
@@ -279,20 +452,87 @@ initrd plus TPM2 unlock so the passphrase is not typed at every boot, then lanza
 signed boot chain, each verified by a reboot. Impermanence last. `hardware/nixos.nix` is
 where the layout lives now; the old by-uuid scan is gone with the disk it described.
 
+## Key-rolling protocol: additions from this reinstall
+
+Rule, from today: **any new encrypted volume or credential a change introduces joins
+`rotate-keys` and the Bitwarden inventory in the same commit as the change.** The SSD root
+did not, and the gap is closed here. Each line stays a checkbox until it is in both places.
+
+- [ ] **Root LUKS passphrase** ("nixos root LUKS passphrase" in Bitwarden, invented at
+      Part 4 step 3). Add it to `rotate-keys` as a rolled secret, same cadence as the vault
+      passphrase: `cryptsetup luksChangeKey /dev/disk/by-partlabel/disk-root-luks`, new
+      passphrase into Bitwarden, then the header re-take below.
+- [ ] **Root LUKS header backup**, the treatment the vault header already gets. After first
+      boot: `sudo cryptsetup luksHeaderBackup /dev/disk/by-partlabel/disk-root-luks
+      --header-backup-file luks-header-root-ssd_$(date +%Y%m%d).img`, attach it to the
+      Bitwarden entry, shred the local file, delete the previous attachment. Re-take it after
+      every passphrase or keyslot change; a header backup carries the keyslots of the moment
+      it was taken, so an old one restores an old passphrase.
+- [ ] **Login password** for `simmeringc` (Part 4 step 6) into Bitwarden; the repo does not
+      carry it.
+- [ ] **TPM2 unlock**, when staged-rollout step 5 lands: it adds a keyslot. Enrolling it,
+      re-enrolling after firmware or Secure Boot changes, and the header re-take all belong
+      in `rotate-keys` too.
+- [ ] **Encryption model doc** (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
+      "Encryption model"): add the root SSD as a second LUKS2 volume beside `hdd-1`, with its
+      passphrase, header, and unlock path.
+- [ ] **Tailnet lock signing key.** It lives in `/var/lib/tailscale/tailscaled.state` on
+      the root SSD, so every reinstall kills it and leaves a dead key in the trusted set.
+      Part 5 step 12 adds the new one and removes the old; put that pair of commands in the
+      reinstall recipe of `rotate-keys`, and confirm the tailnet-lock **disablement
+      secrets** are in Bitwarden.
+- [ ] **Refresh the install cache** after the rebuild settles, on both the T7 and the HDD.
+      Part 4 is only as fast as the cache is current.
+- [ ] **Throwaways from this run**, delete rather than roll: the `nixos-live` and
+      `nixos-live2` tailnet nodes and the old `nixos` entry; the Mac's `~/.ssh/nixos-live`
+      keypair (`rm ~/.ssh/nixos-live*`).
+
 ## Status
 
-- 2026-09-03 04:36: disko added to the flake (input `disko`, module in `mkHost`), the layout
-  written, the system built without switching (the running system is still the ext4
-  install and must not switch to this layout before the reinstall: its generation would
-  point at a `cryptroot` that does not exist). Dry run of the format script read; closure
-  exported to the T7 as a binary cache. Gates open.
-- 2026-09-03 05:20: procedure flipped. The cache had been written up as the install and
-  the plain `nixos-install --flake` as the fallback, on the claim that the 39 GiB closure
-  would not fit the installer's 30 GiB of RAM. Wrong: the installer builds onto the new
-  disk, not into memory. The plain install is the procedure; the cache stays as the
-  no-network fallback, now on the HDD as well as the T7.
-- 2026-09-03 06:00: rewritten as a walkthrough to be followed without an assistant:
-  the pre-shutdown checklist, the firmware keys, what each command prints, the failure
-  table. Final backups ran the same night (`ssd1` snapshot `fedc1942`; `hdd1` and the log
-  archive in the run log). The full key roll follows the backups; the reinstall follows
-  the roll.
+- **2026-09-03 04:36; prepared.** disko added to the flake (input `disko`, module in
+  `mkHost`), the layout written, the system built without switching. Dry run of the format
+  script read; the closure exported to the T7 as a binary cache. Final backups ran that
+  night (`ssd1` snapshot `fedc1942`; `hdd1` and the log archive in the run log), then the
+  full key roll.
+- **2026-09-03 15:06; first attempt at the wipe failed.** `luksFormat` reported
+  `disk-root-luks does not exist or access denied`. The stick's desktop had auto-mounted
+  the old ext4 root at `/run/media/nixos/ssd-1`; disko wrote the new GPT but the kernel
+  kept the stale partition 2, so the symlink never appeared. Nautilus held the mount and
+  `fuser` is not on the stick. Fixed from the Mac over Tailscale: holder found through
+  `/proc`, killed by PID, `umount`, `partprobe`. The symlink appeared at 16:13 and the wipe
+  rerun clean (LUKS2, argon2id, one keyslot, `@` `@nix` `@home` under `/mnt`). Windows disk
+  and vault untouched throughout. Now Part 4 step 2 and two failure-table rows.
+- **2026-09-03 16:25; a vendor 403.** `Grok_Bot_0.16.0.deb` gone from downloads.cursor.com,
+  confirmed from two networks. The built package was copied out of the T7 cache and the
+  install resumed. Other pinned vendor URLs (claude-desktop, grok-linux-x64) answered 200.
+  Now a failure-table row.
+- **2026-09-03 16:30 to 18:20; compiling on the stick failed.** 110 minutes, desktop
+  frozen, sshd refusing new connections from about 16:45, the process alive but not
+  progressing past the `bwrap` wrappers. Cause: build scratch in the stick's RAM with no
+  swap, one job per core. Hard reset at 18:20. **This is why Part 4 installs from the cache
+  and compiling moved to the appendix.** An earlier note in this file had argued the
+  opposite on the grounds that "the installer builds onto the new disk, not into memory":
+  true of outputs, false of scratch.
+- **2026-09-03 18:33 to 18:40; the install that worked.** Stick rebooted, rejoined the
+  tailnet as `nixos-live2`, `udisks2` stopped before anything touched the SSD. `cryptroot`
+  opened at 18:39, `--mode mount` brought up the four mounts, the cache copy needed only 58
+  paths (the rest were already on the SSD), and `nixos-install --system` finished at 18:40.
+  **20 seconds from passphrase to `installation finished!`, 24 GiB of RAM free throughout.**
+  Boot entry verified: Generation 1, kernel 6.18.42, kernel and initrd on the ESP, initrd
+  referencing `disk-root-luks`.
+- **2026-09-03 18:46; closed out.** Login password set (yescrypt), `umount -R /mnt`,
+  `cryptsetup close cryptroot`, SSD showing only `disk-root-ESP` and `disk-root-luks`.
+- **2026-09-03 19:00; first boot.** LUKS prompt accepted, login fine, but niri came up with
+  no keybinds and no terminal: the cached generation's `~/.config/niri/config.kdl` symlinks
+  to an `hm_config.kdl` store path the cache does not carry (same for voxtype and
+  quickshell). Worked around with `niri msg action spawn -- ghostty`. Confirmed **Tailscale
+  SSH grants root under the default ACL**, so the Mac drove the rest as root. Boot order
+  needed no change: systemd-boot had already put Windows first, and this file's old example
+  named a `0003` the firmware does not have, so the command was rejected and changed
+  nothing. Both now in Part 5.
+- **2026-09-03 19:20; rebuild to HEAD started.** T7 mounted by hand, repo copied to
+  `~/nixos` at `d1840b9` clean, `nixos-rebuild switch` detached under `nohup`, 77 GiB of
+  swap behind it. Age key and `gh auth login` deliberately deferred; neither blocks the
+  rebuild. Part 5 reordered to match.
+- **2026-09-03 21:00; this file rewritten** into the order that worked, superseded
+  reasoning removed.
