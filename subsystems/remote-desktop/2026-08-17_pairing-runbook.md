@@ -31,6 +31,12 @@ Then, in the Tailscale admin console, **turn off key expiry for this node.** Key
 after 180 days by default. If that fires while away from the machine, remote access dies and
 the fix needs physical access.
 
+_Amended 2026-09-03:_ the tailnet is locked, so a node with a fresh key (every root
+reinstall) also has to be signed from the Mac before it can see peers, and the new node gets
+a new `100.x` address, so add the host to Moonlight by its MagicDNS name `nixos` rather than
+the address. The lock, the signing commands and the expiry checkbox for the current node
+are in `subsystems/network/2026-09-03_tailnet-and-tailcat.md`.
+
 On the Mac: install **Tailscale** and **Moonlight**, both from the Mac App Store, and sign
 Tailscale into the same account.
 

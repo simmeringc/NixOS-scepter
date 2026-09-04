@@ -368,6 +368,12 @@ worked.
     survives rebuilds and re-registrations. Tailnet lock is the planned control on the
     account side; until it is on, the Tailscale login is a root credential for this box.
 
+    _Correction, 2026-09-03 (same day, later):_ the lock **is** on and was on before this
+    reinstall; `tailscale lock status` prints "Tailnet Lock is ENABLED", and this step's own
+    key rotation only makes sense because of it. The Tailscale login alone therefore cannot
+    add a node. The tailnet as a whole, lock included, is now recorded in
+    `subsystems/network/2026-09-03_tailnet-and-tailcat.md`.
+
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
 

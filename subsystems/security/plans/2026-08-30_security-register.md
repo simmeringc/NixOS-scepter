@@ -214,6 +214,15 @@ no per-app compartments: any app holding that grant reads *every* stored secret.
 cooperate with a compartmented alternative, the mitigation is social — keep the grant list
 short enough to recite. Today: Discord only.
 
+**E5 — Tailscale SSH is the only remote door. LIVE, assessed 2026-09-03.** `sshd` is off;
+`tailscaled` serves SSH and, under the personal tailnet's default ACL, grants root with no key
+and no password to any signed node. Nothing on this box gates it. The controls are all
+upstream of the machine: tailnet lock (on; an account compromise cannot add a node), the
+ACL, and the Mac's own security. Two things keep it honest and both are owed: this node's key
+expiry is not yet disabled after the reinstall, and the lock's disablement secret has never
+been confirmed saved. Record: `subsystems/network/2026-09-03_tailnet-and-tailcat.md`. Do not
+add tailcat to this machine as a second door; the same record says why.
+
 ---
 
 ## F · Service hardening (the trusted base)

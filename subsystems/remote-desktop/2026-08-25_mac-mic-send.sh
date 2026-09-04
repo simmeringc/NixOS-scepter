@@ -20,7 +20,7 @@
 # keeps the orange recording dot lit in the menu bar and costs battery. Ctrl-C ends it.
 set -eu
 
-HOST="${MIC_HOST:-100.64.0.1}"   # nixos, tailnet address (also nixos.tail-example.ts.net)
+HOST="${MIC_HOST:-nixos.tail-example.ts.net}"   # MagicDNS name: the 100.x address changes per reinstall
 PORT="${MIC_PORT:-46998}"           # must match source.port in mic-remote.nix
 DEVICE="${MIC_DEVICE:-:0}"          # ":N" is avfoundation for "no video, audio device N"
 
