@@ -222,7 +222,11 @@ S3-compatible endpoint, so moving providers is a change of one option.
 Uniform trust boundary: keys exist only on this machine and in Bitwarden. Backblaze
 stores ciphertext in both tiers; a subpoena or breach on their side yields nothing.
 
-- NVMe at rest: LUKS full-disk (Phase 3), TPM auto-unlock, lanzaboote secure boot.
+- NVMe at rest: LUKS2 since the 2026-09-03 reinstall
+  (`subsystems/portability/2026-09-03_root-reinstall.md`): one passphrase slot, typed at
+  boot, the header backed up to Bitwarden beside the vault's, both rolled by `rotate-keys`
+  (`subsystems/security/key-rotation/`). TPM2 auto-unlock and lanzaboote are the next
+  staged steps and each adds to what the header must be re-taken after.
 - Media vault at rest: LUKS2, keyfile from sops here and a Bitwarden passphrase for any
   other machine. This is also what keeps the dual-booted Windows out of the library.
 - **Both tiers in cloud: restic AES-256 + Poly1305-AES**, key from the repo password via
@@ -243,8 +247,8 @@ real reduction in what can go permanently wrong.
 This is a **desktop**, not a laptop. Earlier drafts said laptop throughout and the theft
 model was written around a machine that travels; it does not.
 
-- NVMe (`nvme0n1`): Tier 1 primary. Today **ext4 and unencrypted**: LUKS arrives with the
-  Phase 3 reinstall, and until then the age key sits in the clear on this disk.
+- NVMe (`nvme0n1`): Tier 1 primary. **LUKS2 + btrfs since 2026-09-03**, declared in
+  `hardware/nixos.nix`; ext4 and unencrypted before that, with the age key in the clear.
 - 4 TB WD Blue on SATA: the Tier 2 primary, LUKS + btrfs at `/mnt/hdd-1`. Details, phases and
   hardware constraints in `2026-08-16_media-vault-plan.md`. It is SMR, which forbids a
   restic *repository* on the disk; the repo lives in B2, so this is satisfied.

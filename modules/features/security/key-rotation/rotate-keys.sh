@@ -3,16 +3,25 @@
 # Run it in a terminal, as yourself. Everything it makes goes into a file only you read
 # ($HOME/rotation-<date>.txt, mode 600) THE MOMENT it exists, never to the screen: the
 # whole point is that no value passes through a transcript, a screen, or an editor with a
-# model attached. It asks you for exactly four things, all typed hidden: the current B2
-# master key (ID, then key), and after you regenerate it in the console, the new one.
-# Root steps (the drive, the switch) go through sudo.
+# model attached. It asks you for exactly six things, all typed hidden: the current B2
+# master key (ID, then key), after you regenerate it in the console the new one, and for
+# the root SSD its current passphrase and, optionally, the new one. Root steps (the
+# drives, the switch) go through sudo.
 #
 # Order, and why: the age key first, so everything after it is encrypted only to the new
-# one; then every value that key guards (restic password, B2 bucket keys); then the drive
+# one; then every value that key guards (restic password, B2 bucket keys); then the vault
 # (passphrase, keyfile), each added by the key that still exists, so no old secret is
-# ever needed and a lost one cannot stop the run; then a fresh header backup, because an
-# old header re-enables old keys; then verification, and only then the old age key is
+# ever needed and a lost one cannot stop the run; then the root SSD's passphrase, the one
+# credential here with no second key behind it, so its current value IS needed and is
+# tested before anything changes; then fresh header backups of both containers, because
+# an old header re-enables old keys; then verification, and only then the old age key is
 # shredded and the secrets committed.
+#
+# The root SSD (since 2026-09-03): one keyslot, a passphrase typed at every boot until
+# TPM2 unlock lands. It has no keyfile and never will, so luksChangeKey against the
+# typed current passphrase is the only way to roll it, and the header step must run
+# after any keyslot change on it, TPM2 enrolment included. ROOT_DEV empty skips all of
+# it, for a host without an encrypted root.
 #
 # Resume from a step after a failure: `rotate-keys S4` skips S1..S3. S4 and S5 run
 # together; resuming at S5 asks for the passphrase S4 set.
@@ -185,6 +194,38 @@ elif due S5; then
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV"
 fi
 
+if due S4 && [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+  say "S4 root SSD passphrase"
+  # The one credential with nothing behind it: the root has a single passphrase slot and
+  # no keyfile, so the current value is typed (hidden) and proven to open the container
+  # BEFORE anything changes. A wrong one stops the run here with the disk untouched.
+  read -rsp "   current root SSD passphrase: " RP; echo; printf '%s' "$RP" >"$T/root.cur"; unset RP
+  sudo cryptsetup open --test-passphrase --key-file "$T/root.cur" "$ROOT_DEV" \
+    || { echo "   that passphrase does not open the root SSD; stop, nothing changed."; exit 1; }
+  # This passphrase is TYPED AT EVERY BOOT until TPM2 unlock lands, so a generated
+  # 32-character value is offered, not imposed: leave the prompt blank to generate,
+  # or type one (twice) that a human can enter at a LUKS prompt.
+  read -rsp "   new root SSD passphrase (blank = generate 32 random characters): " RN; echo
+  if [ -z "$RN" ]; then
+    RN=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32)
+  else
+    read -rsp "   again: " RN2; echo
+    [ "$RN" = "$RN2" ] || { echo "   the two entries differ; stop, nothing changed."; exit 1; }
+    unset RN2
+  fi
+  printf '%s' "$RN" >"$T/root.new"; rec "root SSD LUKS passphrase (typed at every boot)" <<<"$RN"; unset RN
+  # luksChangeKey replaces the slot the current passphrase opens with the new one in a
+  # single operation; --key-file is the current, the positional file the new.
+  sudo cryptsetup luksChangeKey --key-file "$T/root.cur" "$ROOT_DEV" "$T/root.new" \
+    || { echo "   luksChangeKey failed; the current passphrase still opens the root SSD. Stop."; exit 1; }
+  sudo cryptsetup open --test-passphrase --key-file "$T/root.new" "$ROOT_DEV" \
+    || { echo "   the NEW root passphrase does not open the root SSD. Do not reboot; re-run with the record's value."; exit 1; }
+  if sudo cryptsetup open --test-passphrase --key-file "$T/root.cur" "$ROOT_DEV" 2>/dev/null; then
+    echo "   the OLD root passphrase still opens the root SSD; stop."; exit 1
+  fi
+  echo "   new root passphrase opens the root SSD; the old one is refused. Next boot asks for the new one."
+fi
+
 if due S5; then
   say "S5 vault keyfile"
   sudo -v
@@ -242,6 +283,19 @@ if due S6; then
   done
   sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
   sync; echo "   new header: $NEWH (attach this to Bitwarden; it exists nowhere else)"
+
+  # The root SSD's header, the same treatment. Its keyslots are the passphrase and,
+  # once TPM2 unlock lands, the TPM slot, so this is re-taken after either changes.
+  if [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+    NEWR=$HOME/luks-header-${ROOT_LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
+    for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
+      for f in "$d"/luks-header-"${ROOT_LABEL}"_*.img; do
+        { shred -u "$f" 2>/dev/null || sudo shred -u "$f"; } && echo "   destroyed $f"
+      done
+    done
+    sudo cryptsetup luksHeaderBackup "$ROOT_DEV" --header-backup-file "$NEWR"; sudo chown "$USER" "$NEWR"; chmod 600 "$NEWR"
+    sync; echo "   new root header: $NEWR (attach this to Bitwarden beside the vault's; it exists nowhere else)"
+  fi
 fi
 
 if due S7; then
@@ -260,6 +314,20 @@ if due S7; then
   n=$(cryptsetup luksDump "$h" | grep -cE '^\s+[0-9]+: luks2')
   if [ "$n" = 2 ]; then echo "   header backup: two slots"; else echo "   header backup: $n slots"; ok=0; fi
   if findmnt -n "$VAULT_MOUNT" >/dev/null; then echo "   vault mounted"; else echo "   vault NOT mounted"; ok=0; fi
+  if [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+    hr=$(find "$HOME" -maxdepth 1 -name "luks-header-${ROOT_LABEL}_*.img" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+    if [ -n "$hr" ]; then
+      nr=$(cryptsetup luksDump "$hr" | grep -cE '^\s+[0-9]+: luks2')
+      # One slot (the passphrase) until TPM2 unlock adds its own; two after. Zero is a
+      # header of nothing and anything more is a slot nobody put there.
+      if [ "$nr" = 1 ] || [ "$nr" = 2 ]; then echo "   root header backup: $nr slot(s)"; else echo "   root header backup: $nr slots"; ok=0; fi
+    else
+      echo "   no root header backup in $HOME"; ok=0
+    fi
+    if [ -f "$T/root.new" ]; then
+      if sudo cryptsetup open --test-passphrase --key-file "$T/root.new" "$ROOT_DEV"; then echo "   new root passphrase opens the root SSD"; else echo "   new root passphrase does NOT open the root SSD"; ok=0; fi
+    fi
+  fi
   [ "$ok" = 1 ] || { echo "   verification FAILED; nothing committed, old age key kept in $T until you exit"; read -rp "   press Enter to finish "; exit 1; }
   git -C "$REPO" add -- .sops.yaml secrets/secrets.yaml
   git -C "$REPO" commit -q -m "feat(secrets): roll every key ($DATE)" -- .sops.yaml secrets/secrets.yaml && echo "   committed .sops.yaml and secrets.yaml (push when GitHub is signed in)"
@@ -321,6 +389,9 @@ cat <<MSG
    2. On the vault passphrase entry, replace the header attachment with the newest
       luks-header-${LABEL}_*.img in your home; delete the old attachment. Then
       shred -u that .img too: Bitwarden is its only home.
-   3. shred -u $REC
-   4. rm -f ~/.cache/cliphist/db   (clipboard history; the last place an old key ever sat)
+   3. Same for the root SSD: its passphrase into "nixos root LUKS passphrase", the newest
+      luks-header-${ROOT_LABEL:-root-ssd}_*.img attached there, the old attachment deleted,
+      the .img shredded. Then reboot once to prove the new passphrase at the LUKS prompt.
+   4. shred -u $REC
+   5. rm -f ~/.cache/cliphist/db   (clipboard history; the last place an old key ever sat)
 MSG

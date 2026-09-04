@@ -1,10 +1,10 @@
 # Key rotation: `rotate-keys` rolls every credential this machine holds in one run
 # (age key, restic password, B2 bucket and master keys, vault passphrase and keyfile,
-# header backup), records each value into a file only the operator reads, prints no
-# secret, and commits the re-encrypted secrets. The procedure and its history:
-# subsystems/security/key-rotation/. Cross-layer in the sense that it reads the vault
-# and restic options for the values it needs, so a renamed bucket or a moved vault
-# needs no edit here.
+# root SSD passphrase, both header backups), records each value into a file only the
+# operator reads, prints no secret, and commits the re-encrypted secrets. The procedure
+# and its history: subsystems/security/key-rotation/. Cross-layer in the sense that it
+# reads the vault, restic and initrd LUKS options for the values it needs, so a renamed
+# bucket, a moved vault or a renamed root container needs no edit here.
 {
   flake.modules.nixos.key-rotation =
     {
@@ -17,6 +17,10 @@
       cfg = config.my.security.keyRotation;
       vault = config.my.services.mediaVault;
       restic = config.my.services.restic;
+      # The encrypted root, when the host has one: the initrd's LUKS entry named by
+      # hardware/nixos.nix (disko). Empty on a host without it, and the tool skips the
+      # root steps on an empty value rather than guessing a device.
+      rootLuks = config.boot.initrd.luks.devices.cryptroot.device or "";
       rotateKeys = pkgs.writeShellApplication {
         name = "rotate-keys";
         runtimeInputs = [
@@ -42,6 +46,8 @@
           export B2_ENDPOINT=${restic.s3Endpoint}
           export B2_REPOS="ssd1:${restic.ssd1Bucket} hdd1:${restic.hdd1Bucket}"
           export NIXOS_HOST=${config.networking.hostName}
+          export ROOT_DEV=${lib.escapeShellArg rootLuks}
+          export ROOT_LABEL=root-ssd
           export SYNC_TARGETS=${lib.escapeShellArg (lib.concatStringsSep "\n" cfg.syncTargets)}
         ''
         + builtins.readFile ./rotate-keys.sh;

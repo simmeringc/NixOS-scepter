@@ -8,7 +8,8 @@ what order, and what it must never do._
 
 ## The inventory
 
-Eight things, and the difference between them matters more than their names:
+Ten things since 2026-09-03 (eight until the root SSD was encrypted), and the difference
+between them matters more than their names:
 
 | | What it is | What it opens | Where it lives |
 |---|---|---|---|
@@ -20,8 +21,10 @@ Eight things, and the difference between them matters more than their names:
 | B2 bucket keys (two) | authorize restic to talk to each bucket; decrypt nothing | one bucket each | encrypted in `secrets.yaml`, Backblaze |
 | B2 master application key | the account's root key | everything in the account | Bitwarden, Backblaze |
 | Backblaze account login | email, password, second factor | the console | Bitwarden |
+| root SSD passphrase | the only key to the encrypted root; typed at every boot until TPM2 unlock | the root SSD | Bitwarden |
+| root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden only, attached beside the vault's |
 
-The last two are rolled in the Backblaze console; everything else is rolled by the tool.
+The Backblaze pair is rolled in the console; everything else is rolled by the tool.
 
 ## The one rule
 
@@ -196,3 +199,34 @@ cleartext as process arguments. On 2026-09-03 that put all seven values in
 fix is to decrypt to tmpfs, edit the document there, and re-encrypt, so no value is ever
 an argument. It is not done under time pressure because it changes the encryption
 plumbing and a full run cannot be rehearsed before the reinstall.
+
+## 2026-09-03: the root SSD joins the run
+
+The reinstall put the root on LUKS2 with one passphrase slot and no keyfile (there will
+never be one: the passphrase, and later the TPM, are what open it). It joined the tool
+the same day, per the runbook's rule that a new encrypted volume joins `rotate-keys` in
+the same commit as the change.
+
+**What is different about it.** Every other credential is rolled by a key that still
+exists, so the run never needs an old secret. The root has no second key, so its step
+asks for the current passphrase (typed hidden) and proves it opens the container before
+anything changes; a wrong one stops the run with the disk untouched. The change itself
+is `luksChangeKey`, one operation that replaces the slot, followed by a test that the
+new value opens the disk and the old one no longer does. Because this passphrase is
+typed at every boot until TPM2 lands, the new value is offered as a choice: blank
+generates 32 random characters, or a typed one (twice) that a human can enter at a
+prompt. The value goes into the record file either way.
+
+**Where it sits in the order.** S4, after the vault passphrase; S6 takes its header
+backup after the vault's, `luks-header-root-ssd_<stamp>.img`, older copies destroyed
+first; S7 checks the header holds one slot (two once TPM2 is enrolled) and that the new
+passphrase opens the disk. The device comes from the host's initrd LUKS entry through
+the module, so a renamed container needs no edit here; an empty value skips every root
+step.
+
+**After TPM2.** Enrolment adds a keyslot, so S6 is re-run afterwards (`rotate-keys S6`),
+and the header attachment in Bitwarden replaced. A header from before the enrolment
+restores a disk the TPM cannot open.
+
+**Not yet run.** The first run of these steps is step 3 of the post-reinstall plan in
+the handoff notes.

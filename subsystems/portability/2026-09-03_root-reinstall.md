@@ -488,6 +488,9 @@ Rule, from today: **any new encrypted volume or credential a change introduces j
 `rotate-keys` and the Bitwarden inventory in the same commit as the change.** The SSD root
 did not, and the gap is closed here. Each line stays a checkbox until it is in both places.
 
+- [x] **In `rotate-keys` since 2026-09-03** (S4 rolls the root passphrase, S6 takes its
+      header; `subsystems/security/key-rotation/`). The Bitwarden half of the two lines
+      below happens at the first run, step 3 of the plan in the handoff notes.
 - [ ] **Root LUKS passphrase** ("nixos root LUKS passphrase" in Bitwarden, invented at
       Part 4 step 3). Add it to `rotate-keys` as a rolled secret, same cadence as the vault
       passphrase: `cryptsetup luksChangeKey /dev/disk/by-partlabel/disk-root-luks`, new
@@ -503,7 +506,7 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
 - [ ] **TPM2 unlock**, when staged-rollout step 5 lands: it adds a keyslot. Enrolling it,
       re-enrolling after firmware or Secure Boot changes, and the header re-take all belong
       in `rotate-keys` too.
-- [ ] **Encryption model doc** (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
+- [x] **Encryption model doc** (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
       "Encryption model"): add the root SSD as a second LUKS2 volume beside `hdd-1`, with its
       passphrase, header, and unlock path.
 - [ ] **Tailnet lock signing key.** It lives in `/var/lib/tailscale/tailscaled.state` on
