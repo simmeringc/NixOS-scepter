@@ -41,7 +41,9 @@
           # Tailscale account cannot add a node, so the nodes that can use this door are the
           # signed ones. extraUpFlags would not do: the module only passes those to its
           # auth-key autoconnect, which is not used here.
-          extraSetFlags = [ "--ssh" ];
+          # --operator lets the desktop user drive tailscaled (Taildrop receive, status)
+          # without sudo. Set at every daemon start like --ssh, so it survives a reinstall.
+          extraSetFlags = [ "--ssh" "--operator=simmeringc" ];
         };
 
         # Trust the tailscale interface so tailnet peers are not blocked by the host
