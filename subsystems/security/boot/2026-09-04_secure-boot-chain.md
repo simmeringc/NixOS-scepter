@@ -93,17 +93,18 @@ locked (the handoff notes, to-do step 8). Accepted on 2026-09-03 with that step 
 | plan said | found on 2026-09-03 |
 |---|---|
 | Secure Boot nominal: FQ0001 makes the firmware execute on policy violation | sbctl still reports FQ0001 on BIOS 2.A07, and setup shows no Image Execution Policy to switch. **The stick test says otherwise**: with our keys enrolled and Secure Boot on, the unsigned stick was refused. On this firmware the quirk did not bite; the warning stays, the test is the fact |
-| BIOS password: the free prerequisite, unverified | **still unverified** (the one open item below) |
+| BIOS password: the free prerequisite, unverified | set 2026-09-04, MSI's administrator password, in Bitwarden |
 | encrypted root before signing | done in that order, 2026-09-03 |
 | Setup Mode, then enrol with Microsoft's kept | done; on MSI only "Delete all Secure Boot variables" reaches Setup Mode, which also drops the dbx (restored, above) |
-| verify both OSes boot | Linux verified. **Windows not yet booted since the enrolment**; BitLocker is off on that disk, so no recovery prompt is expected |
+| verify both OSes boot | both verified: Linux 2026-09-03 23:46, Windows 2026-09-04 (BitLocker off there, no recovery prompt) |
 | TPM sealing meaningful only after enforcement | sealed to PCR 7 after enforcement, as the plan required |
 
 ## Open, in order
 
 1. ~~**BIOS password.**~~ Set 2026-09-04 (the administrator password, gating setup; in
    Bitwarden). The plan's B0 is closed with it.
-2. **Boot Windows once** to confirm it starts under our keys.
+2. ~~**Boot Windows once**~~ Done 2026-09-04: Windows started normally under our keys,
+   Microsoft's certificates having been kept at enrolment.
 3. **Measured boot proper** (lanzaboote's pcrlock mode, PCRs 0+4+7 with a predicted
    policy) when its generation cap and systemd's "experimental" are acceptable.
 4. **Key rolling for the signing keys**: a procedure in `rotate-keys` that re-signs every

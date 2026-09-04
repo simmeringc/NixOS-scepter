@@ -578,7 +578,20 @@ ours.
    shredded). Reboot: no prompt, Secure Boot on. At that boot menu (F11), pick the
    unsigned USB stick once: it must be refused with a security violation. If it boots,
    the board runs unsigned images despite Secure Boot (FQ0001), and the TPM binding is
-   the protection that remains. Boot Windows once to let BitLocker settle, if it is on.
+   the protection that remains.
+
+6. **Dual-boot checkpoint: boot Windows once.** With Secure Boot enforcing our keys,
+   Windows must still start (its loader is signed by the Microsoft certificates kept in
+   step 3). Done 2026-09-04: it booted normally. If BitLocker is on there it asks for
+   its recovery key once (the key exported before step 1); if Windows refuses to boot
+   at all, the Microsoft keys were dropped at enrolment: Setup Mode again, step 3 with
+   `--microsoft`.
+
+7. **Checkpoint: secrets at the next boot.** Before any switch, `ls /run/secrets/vault/`
+   must show the keyfile. It did not from 2026-09-03 to 2026-09-04 (the age key sits in
+   `/home`, which the initrd did not mount before activation; `security/sops.nix` marks
+   it needed for boot now). A boot without secrets shows up as the vault asking for its
+   passphrase and, with restic on, failed backups.
 
    The forbidden list: after "Delete all Secure Boot variables" no live `dbx` exists,
    `enroll-keys` does not write one, and `fwupdmgr` offers nothing (no version to
@@ -605,9 +618,9 @@ ours.
    The same holds for any later change to PK, KEK, db or dbx: re-seal, re-take the
    header.
 
-6. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
+8. Update "Status" here, the handoff notes, the staged rollout, and the encryption model.
 
-7. **BIOS password.** Everything in Parts 6 and 7 can be switched off by anyone who
+9. **BIOS password.** Everything in Parts 6 and 7 can be switched off by anyone who
    reaches the firmware setup, so a setup password is the lock on the locks. Set
    2026-09-04: MSI's administrator password, which gates setup and the boot menu (a user
    password would prompt at every power-on, which this machine does not want); recorded
@@ -636,7 +649,8 @@ the first time and runs Part 7 before Part 6:
    or no keys, the firmware was reset; then Part 7 steps 3 and 4 in full.
 3. Part 6 once, against PCR 7 directly (`--tpm2-pcrs=7`; enforcement is already on), then
    `rotate-keys root S6` for the header, then the reboot that proves the no-prompt boot.
-4. Part 7 step 5's dbx check and step 7's BIOS password.
+4. Part 7 steps 5 to 7 (the dbx, the Windows boot, the secrets at boot) and step 9, the
+   BIOS password, which the firmware keeps across a disk wipe.
 
 Part 4 step 2 and Part 5 step 2 still describe the passphrase prompt: it is what every
 reinstall's first boots use until step 3 here has run.
