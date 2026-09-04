@@ -24,6 +24,14 @@
           # `tailscale up --advertise-exit-node` / `--advertise-routes=...`) only if this
           # host should serve as an exit node or subnet router.
           useRoutingFeatures = "client";
+          # Tailscale SSH on, applied by `tailscale set` at every daemon start, so it
+          # survives a reinstall and a re-registration without anyone remembering
+          # `--ssh` on the up command. This is what let the Mac drive the whole of the
+          # 2026-09-03 reinstall's Part 5 as root with no key and no password
+          # (subsystems/portability/2026-09-03_root-reinstall.md). extraUpFlags would
+          # not do: the module only passes those to its auth-key autoconnect, which is
+          # not used here.
+          extraSetFlags = [ "--ssh" ];
         };
 
         # Trust the tailscale interface so tailnet peers are not blocked by the host

@@ -360,8 +360,9 @@ worked.
     pre-wipe key, never to be re-trusted, is
     `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0`.
 
-    To keep the Mac's root SSH access across rebuilds, put `--ssh` in
-    `services.tailscale.extraUpFlags` in the repo rather than running it by hand.
+    The Mac's root SSH access survives rebuilds and re-registrations on its own:
+    `network/tailscale.nix` applies `--ssh` through `services.tailscale.extraSetFlags`
+    at every daemon start. Plain `sudo tailscale up` is enough.
 
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
