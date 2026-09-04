@@ -60,14 +60,27 @@
         };
       };
 
+      # Bound to the graphical session, not default.target: the alert is a desktop
+      # notification, and at login the watched directories are written before the
+      # notification daemon is up (Bitwarden rewrites its autostart entry at launch,
+      # 2026-09-03), so a watch that started earlier fired into nothing and the unit
+      # failed at every login. Starting the watch with the session means a change made
+      # during the seconds before it is not popped up; auditd records it regardless.
       mkPath = _name: w: {
-        Unit.Description = "Watch ${w.label} for persistence changes";
+        Unit = {
+          Description = "Watch ${w.label} for persistence changes";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
         Path.PathModified = w.specifier;
-        Install.WantedBy = [ "default.target" ];
+        Install.WantedBy = [ "graphical-session.target" ];
       };
 
       mkNotify = _name: w: {
-        Unit.Description = "Alert on persistence change in ${w.label}";
+        Unit = {
+          Description = "Alert on persistence change in ${w.label}";
+          After = [ "graphical-session.target" ];
+        };
         Service = {
           Type = "oneshot";
           ExecStart = "${pkgs.libnotify}/bin/notify-send -u critical 'Persistence change' 'Change detected in ${w.label}'";
