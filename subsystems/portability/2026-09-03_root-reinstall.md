@@ -52,7 +52,7 @@ Everything below must be true. Check each one.
       key ids. The old 2026-08-17 header attachment is deleted.
 - [ ] **The header copies are where the record says.** The rule is Bitwarden only; on
       2026-09-03 its uploads were broken, so both headers sit in
-      `nixos-files/luks-drive-headers/` on the HDD and the T7 instead (the handoff notes, to-do
+      `nixos-files/drive-boot-keys/` on the HDD and the T7 instead (the handoff notes, to-do
       step 3). Once they are attached in Bitwarden, shred the drive copies.
 - [ ] **The install cache is current.** `nixos-files/nixos-install-cache/` on both the T7
       and the HDD, holding the system you want to land on. Part 4 installs *this*, not
@@ -466,7 +466,7 @@ the initrd TRY the chip; the keyslot is enrolled here, by hand, once.
    ```
 
 3. Re-take the root header, a keyslot changed: `rotate-keys root S6`. Then put the new
-   header where the record says (Bitwarden; or `nixos-files/luks-drive-headers/` on both
+   header where the record says (Bitwarden; or `nixos-files/drive-boot-keys/` on both
    drives while Bitwarden uploads are broken) and shred the older root header wherever
    it sits. A header from before this step restores a disk the TPM cannot open.
 4. Reboot. Expect: no passphrase prompt, straight to the login screen. If the prompt
@@ -502,7 +502,7 @@ ours.
 
    Keys land in `/var/lib/sbctl`, root-only. They are part of what a reinstall must bring
    back: without them every generation is unsigned and the firmware refuses it, so add
-   them to the key-rolling inventory and to Bitwarden (or the drives' `luks-drive-headers`
+   them to the key-rolling inventory and to Bitwarden (or the drives' `drive-boot-keys`
    folder while uploads are broken), as a tar of that directory.
 
 2. **Signed images, Secure Boot still off.** Host: `my.boot.secureBoot.enable = true`,
@@ -547,7 +547,7 @@ ours.
    rotate-keys root S6
    ```
 
-   Header to where the record says (both drives' `luks-drive-headers/`, older root header
+   Header to where the record says (both drives' `drive-boot-keys/`, older root header
    shredded). Reboot: no prompt, Secure Boot on. Boot Windows once to let BitLocker
    settle, if it is on.
 
