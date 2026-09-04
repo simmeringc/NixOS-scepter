@@ -4,7 +4,11 @@
 # This installs and runs tailscaled and puts the `tailscale` CLI on PATH. It does not
 # log the machine in: that is a one-time interactive step, run after the rebuild:
 #   sudo tailscale up
-# Re-auth and node identity then persist in /var/lib/tailscale across reboots.
+# Re-auth and node identity then persist in /var/lib/tailscale across reboots. The tailnet
+# is locked, so a node with a fresh key (every root reinstall) must also be signed from the
+# other signing node. What is on the tailnet, what this trusted interface exposes, the
+# rejoin procedure, and where tailcat (Tailscale's account-free sibling) does and does not
+# fit are subsystems/network/2026-09-03_tailnet-and-tailcat.md.
 {
   flake.modules.nixos.tailscale =
     { config, lib, ... }:
@@ -32,9 +36,11 @@
           # with the exposure stated: sshd is not running, so this is the only remote
           # door; it is exactly as safe as the Mac and the Tailscale account; nothing in
           # the security posture (opensnitch, auditd, the sandboxes) gates an incoming
-          # root session. The account half is to be closed by tailnet lock, deferred.
-          # extraUpFlags would not do: the module only passes those to its auth-key
-          # autoconnect, which is not used here.
+          # root session. The account half is closed by tailnet lock, which is on (read
+          # live 2026-09-03; the "deferred" this line used to say was stale): a compromised
+          # Tailscale account cannot add a node, so the nodes that can use this door are the
+          # signed ones. extraUpFlags would not do: the module only passes those to its
+          # auth-key autoconnect, which is not used here.
           extraSetFlags = [ "--ssh" ];
         };
 

@@ -204,6 +204,7 @@ consistently throughout this README and in the folder names:
 │   ├── keybinds/                 # every layer between a keypress and an action, and the cheatsheet
 │   ├── memory-management/        # what this box does when RAM runs out: the tiers, the tuning, the evidence
 │   ├── monitoring/               # the tools that say what this machine is doing, what they cost, what they miss
+│   ├── network/                  # the tailnet: what is on it, what it exposes, rejoining it, and where tailcat fits
 │   ├── nixos-operations/         # how Nix works, what this system is made of, and the app that shows it
 │   ├── notifications/            # one funnel for every user-facing event on this desktop
 │   ├── portability/              # rebuilding from bare metal, what leaving Nix would cost, macOS parity
@@ -1026,9 +1027,11 @@ nix flake update --flake ~/nixos && sudo nixos-rebuild switch --flake ~/nixos#ni
 security-manager-ingest-signatures                      # refresh ClamAV signatures (needs network)
 security-manager-ingest-sandbox <batch> <cmd> [args]    # run one scanner, read-only and offline
 
-# Tailnet (network/tailscale.nix). One interactive browser login per machine:
+# Tailnet (network/tailscale.nix; subsystems/network/2026-09-03_tailnet-and-tailcat.md for what
+# is exposed over it, tailnet lock, and the rejoin after a reinstall). One browser login per machine:
 sudo tailscale up
 tailscale status                  # peers and their 100.x addresses
+tailscale lock status             # tailnet lock is on; a fresh node must be signed from the Mac
 
 # Remote desktop (network/sunshine.nix; subsystems/remote-desktop/2026-08-17_pairing-runbook.md for
 # first-run pairing, which has a mislabelled field):
