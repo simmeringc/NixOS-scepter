@@ -58,9 +58,10 @@ The entries below are the summary.
 > sealed to PCR 7 afterwards. The unsigned USB stick was refused at the boot menu, so on
 > BIOS 2.A07 the FQ0001 warning below did not translate into non-enforcement; the warning
 > is still printed. The open decision on the signing key's location closed on option A
-> (the encrypted root). What remains open is B0, the BIOS password, and a Windows boot
-> check. The record: `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The text below is
-> the 2026-08-30 state, kept as the diagnosis it was.
+> (the encrypted root). B0, the BIOS password, was set on 2026-09-04 (the administrator
+> password, in Bitwarden); what remains open is a Windows boot check. The record:
+> `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The text below is the
+> 2026-08-30 state, kept as the diagnosis it was.
 
 **B1 — Secure Boot: NOMINAL, and the cause is now known: firmware quirk FQ0001.**
 
