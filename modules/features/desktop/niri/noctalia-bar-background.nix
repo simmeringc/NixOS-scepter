@@ -10,6 +10,10 @@
 #   gray strip that appeared on the 2026-09-03 fresh home: the value below was set, and
 #   ignored, until this flag joined it.
 # - bar.backgroundOpacity = 0. The bar's own layer, once separated.
+# - general.enableBlurBehind = false. Noctalia asks the compositor to blur behind its
+#   surfaces; niri has no blur, so the request paints as a flat tint over the whole bar
+#   strip, a hard-edged ribbon that survives an opacity of 0. Off, the wallpaper shows
+#   through untouched. Panels lose nothing: they never got blur on niri either.
 #
 # Panels (control center, launcher, notifications) keep the panel opacity; only the bar
 # strip goes. Until 2026-09-03 this was clicked into Noctalia's UI and lived only in the
@@ -46,6 +50,7 @@
               if jq -e '
                     (.bar.useSeparateOpacity == true)
                     and (.bar.backgroundOpacity == 0)
+                    and (.general.enableBlurBehind == false)
                   ' "$settings" >/dev/null 2>&1; then
                 exit 0
               fi
@@ -53,6 +58,7 @@
               if jq '
                     .bar.useSeparateOpacity = true
                     | .bar.backgroundOpacity = 0
+                    | .general.enableBlurBehind = false
                   ' "$settings" > "$tmp" 2>/dev/null; then
                 mv "$tmp" "$settings"
                 exit 0
