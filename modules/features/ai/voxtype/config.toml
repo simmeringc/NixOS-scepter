@@ -6,10 +6,10 @@
 # variant emits no punctuation but its accuracy is a class below; a live test read as
 # "inaccurate"). TDT's own inferred punctuation is stripped by the
 # voxtype-strip-model-punctuation.patch in voxtype.nix, and spoken punctuation is off
-# below, so transcripts carry NO punctuation at all. Models are
-# app-managed cache in ~/.local/share/voxtype/models/:
-#   parakeet-tdt-0.6b-v3/  from huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
-#   parakeet-ctc-0.6b/     kept on disk (model_type = "ctc" to try it again)
+# below, so transcripts carry NO punctuation at all. The model lives in
+# ~/.local/share/voxtype/models/, where voxtype.nix links it from the Nix store:
+#   parakeet-tdt-0.6b-v3/  huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx, pinned
+#   parakeet-ctc-0.6b/     not shipped; model_type = "ctc" would need it added the same way
 engine = "parakeet"
 
 [parakeet]

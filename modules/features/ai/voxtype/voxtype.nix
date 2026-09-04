@@ -40,9 +40,13 @@
 #   2. Transcription: Parakeet TDT v3 over ONNX Runtime on CPU, recording from the
 #      RNNoise-denoised source. NO PUNCTUATION from any source: the model's inferred
 #      punctuation is stripped by the strip-model-punctuation patch below, and voxtype's
-#      spoken-punctuation words are off in config.toml. Model files are app-managed
-#      cache, not in Nix: downloaded once into
-#      ~/.local/share/voxtype/models/ (sources and the CTC alternative in config.toml).
+#      spoken-punctuation words are off in config.toml. The model files come from the
+#      Nix store (parakeetModel below, five fetchurl files from the pinned Hugging Face
+#      revision, 2.5 GB), linked into ~/.local/share/voxtype/models/ where voxtype
+#      looks. They were app-managed cache until 2026-09-03, when the reinstall's empty
+#      home left the daemon crash-looping on a missing model; a rebuild fetches them now
+#      and the install cache carries them. Never run `voxtype setup --download` here: it
+#      writes through the config symlink into the repo's config.toml.
 #   3. Output: paste mode (config.toml): the transcription goes to the clipboard and one
 #      Shift+Insert keystroke inserts it whole. The keystroke goes out via wtype, which
 #      works under niri since 26.04 added the virtual-keyboard protocol (older comments
@@ -148,6 +152,42 @@
       # state file (state_file = "auto" writes idle/recording/transcribing on change) and
       # ducks/restores per-stream volumes. The saved-volumes file doubles as the "am I
       # ducked" flag; a trap restores on service stop so volumes can never stay stuck low.
+      # The transcription model, pinned to one Hugging Face revision and hashed, so a
+      # rebuild anywhere yields the same bytes and an offline install from the cache has
+      # them. linkFarm builds the directory layout voxtype expects under models/<name>/.
+      parakeetModel =
+        let
+          rev = "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce";
+          file =
+            name: hash:
+            pkgs.fetchurl {
+              url = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/${rev}/${name}";
+              inherit name hash;
+            };
+        in
+        pkgs.linkFarm "parakeet-tdt-0.6b-v3" [
+          {
+            name = "config.json";
+            path = file "config.json" "sha256-ZmkDx2uXmMrywhCv1PbNYLCKjb+YAOyNejvA0hSKxGY=";
+          }
+          {
+            name = "decoder_joint-model.onnx";
+            path = file "decoder_joint-model.onnx" "sha256-6Xjd9miFJxgsEP3i60uDBoQhZImF7yP3qGvnMr6HBsE=";
+          }
+          {
+            name = "encoder-model.onnx";
+            path = file "encoder-model.onnx" "sha256-mKdLIbTMABfB5wMDGaSpb0qVBuUPBwjzpRbQKnfJa7E=";
+          }
+          {
+            name = "encoder-model.onnx.data";
+            path = file "encoder-model.onnx.data" "sha256-miLTcsUUVcNPE0BdolILrvtxJb0WmBOXVhQj7TLSTzY=";
+          }
+          {
+            name = "vocab.txt";
+            path = file "vocab.txt" "sha256-1YVEZ56kvGrFY9H1Ret9R0vWz6Rn8KbiwdwcfTfjw10=";
+          }
+        ];
+
       duckOtherAudio = pkgs.writeShellApplication {
         name = "voxtype-duck";
         runtimeInputs = [
@@ -250,6 +290,10 @@
 
         # Authored config, out-of-store symlink for live edits. The daemon reads
         # it once at startup: `systemctl --user restart voxtype` after editing.
+        # The model directory voxtype searches first (config.toml names the model), as a
+        # link into the store. Read-only is fine: inference only reads.
+        xdg.dataFile."voxtype/models/parakeet-tdt-0.6b-v3".source = parakeetModel;
+
         xdg.configFile."voxtype/config.toml".source =
           config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos/modules/features/ai/voxtype/config.toml";
 
