@@ -18,6 +18,8 @@ Everything lives in `~/nixos/modules/features/storage/file-manager/dolphin/`:
 | Live file | Declared as | Dolphin can write it? | Capture? |
 |---|---|---|---|
 | `~/.local/share/user-places.xbel` | `dolphin/user-places.xbel` | yes | **yes, this is the usual one** |
+| `~/.local/state/dolphinstaterc` | `dolphin/dolphinstaterc` | yes | **yes, when the panel set changes** (Folders, Information, Terminal; also window geometry) |
+| `~/.local/share/dolphin/view_properties/global/.directory` | `dolphin/view-properties.directory` | yes | **yes, when the default view changes** (view mode, previews) |
 | `~/.config/dolphinrc` | `xdg.configFile."dolphinrc"` | **no**, store symlink | only via the unpin loop below |
 | `~/.config/baloofilerc` | `xdg.configFile."baloofilerc"` | **no**, store symlink | no, hand-authored policy |
 | `~/.config/kdeglobals` | `modules/features/desktop/qt.nix` | **no**, store symlink | not this skill's file |
@@ -31,7 +33,8 @@ to drift. Never capture it.
 Check mtimes first rather than assuming which file moved:
 
 ```bash
-ls -la --time-style=full-iso ~/.local/share/user-places.xbel ~/.config/dolphinrc
+ls -la --time-style=full-iso ~/.local/share/user-places.xbel ~/.config/dolphinrc \
+       ~/.local/state/dolphinstaterc ~/.local/share/dolphin/view_properties/global/.directory
 find ~/.local/share/dolphin/view_properties -newermt "-1 day"
 ```
 
@@ -55,6 +58,18 @@ chmod 0644 ~/nixos/modules/features/storage/file-manager/dolphin/user-places.xbe
 That is the whole capture. The module references the file by relative path
 (`placesSeed = ./user-places.xbel`), so nothing in `dolphin.nix` needs touching.
 
+The panel set and the default view are captured the same way, into the two seeds beside it.
+Quit every Dolphin window first: the state file is written on exit.
+
+```bash
+cp ~/.local/state/dolphinstaterc ~/nixos/modules/features/storage/file-manager/dolphin/dolphinstaterc
+cp ~/.local/share/dolphin/view_properties/global/.directory \
+   ~/nixos/modules/features/storage/file-manager/dolphin/view-properties.directory
+```
+
+Keep only the `[State]` group in `dolphinstaterc`; the `N screens:` size keys are this
+monitor's and add nothing to a seed.
+
 Seeding only runs when the live file is **absent**, so this never fights the GUI and never
 needs Dolphin closed - `user-places.xbel` is written the moment a place is added. The repo
 copy is the reinstall source, not the runtime source.
@@ -65,8 +80,10 @@ a sidebar entry pointing at a path that only exists on one machine is worth a qu
 
 ## Step 3 - only if the change was a dolphinrc setting
 
-Panel visibility, toolbar layout, menubar, window state. `dolphinrc` is a read-only store
-symlink, so **Dolphin has already silently discarded the change** and it has to be redone:
+Menubar, Places icon size, the per-mode icon sizes, anything else Dolphin's Settings dialog
+writes to `dolphinrc`. Panel visibility and window geometry are NOT here; they are
+`dolphinstaterc`, step 2. `dolphinrc` is a read-only store symlink, so **Dolphin has already
+silently discarded the change** and it has to be redone:
 
 1. `pkill dolphin` - every instance. KConfig tests writability once at process start and
    caches the answer, so unpinning under a running Dolphin does nothing and the diff in step 4

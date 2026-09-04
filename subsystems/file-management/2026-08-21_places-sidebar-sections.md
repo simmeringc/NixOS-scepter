@@ -142,3 +142,15 @@ Set `placesSections.enable = false` and keep the bookmark. `~/inbox` stays in th
 under the stock Places header with no rebuild at all, and the patch waits in the repo for
 whenever the build is convenient. This is the state to fall back to if the rebuild proves
 more trouble than the two headings are worth.
+
+## Amendment 2026-09-03: the reinstall exposed two undeclared files
+
+The root reinstall (`subsystems/portability/2026-09-03_root-reinstall.md`) started Dolphin on
+an empty home for the first time since dolphinrc was pinned. Every panel came up visible,
+Folders above the sidebar, Information on the right, and a Terminal strip that only says
+Konsole is not installed. Cause: the pinned `Version=202` tells Dolphin this is not a first
+run, and hiding those panels is first-run behaviour; with no saved window state, the docks
+keep their constructed state, which is visible. The default view had also reverted to icons.
+Both now come from seeds beside `user-places.xbel`: `dolphinstaterc` (panel set, seeded to
+`~/.local/state`) and `view-properties.directory` (Details view, previews off, seeded to the
+global view properties). Seed-if-absent like the sidebar, recaptured by `dolphin-save`.

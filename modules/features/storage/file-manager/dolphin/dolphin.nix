@@ -87,6 +87,9 @@
       # in the middle of the one above. An unpatched kio ignores it and the entry is an
       # ordinary place.
       placesSeed = ./user-places.xbel;
+      # Panel set and default view mode; see the dolphinStateSeed comment below.
+      stateSeed = ./dolphinstaterc;
+      viewSeed = ./view-properties.directory;
     in
     {
       config = lib.mkIf osConfig.my.roles.graphical (
@@ -116,6 +119,28 @@
               if [ ! -e "$places" ]; then
                 ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$places")"
                 ${pkgs.coreutils}/bin/install -m 0644 ${placesSeed} "$places"
+              fi
+            '';
+
+            # Window state and the default view, seeded the same way, for the same reason,
+            # and with one more: the pinned dolphinrc says Version=202, and Dolphin hides
+            # the Folders, Information and Terminal panels only on a first run (version
+            # below 200). A fresh home therefore opens with every panel visible, and with
+            # no Konsole the Terminal one is a permanent error strip. The state file
+            # (panel visibility, window geometry) lives at ~/.local/state and the default
+            # view mode (Details, previews off; the closest Dolphin gets to a plain list) in
+            # the global view properties. Both are Dolphin-written after this, so both are
+            # seeds, never pins. Recapture with the dolphin-save skill.
+            home.activation.dolphinStateSeed = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+              state="${config.home.homeDirectory}/.local/state/dolphinstaterc"
+              if [ ! -e "$state" ]; then
+                ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$state")"
+                ${pkgs.coreutils}/bin/install -m 0600 ${stateSeed} "$state"
+              fi
+              view="${config.home.homeDirectory}/.local/share/dolphin/view_properties/global/.directory"
+              if [ ! -e "$view" ]; then
+                ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$view")"
+                ${pkgs.coreutils}/bin/install -m 0644 ${viewSeed} "$view"
               fi
             '';
 
