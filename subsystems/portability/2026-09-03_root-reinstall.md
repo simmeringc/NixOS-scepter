@@ -50,8 +50,10 @@ Everything below must be true. Check each one.
 - [ ] **Bitwarden has**: the age key (the whole `keys.txt`), the vault passphrase, the vault
       header `luks-header-hdd-1_<stamp>.img` as an attachment, the restic password, the B2
       key ids. The old 2026-08-17 header attachment is deleted.
-- [ ] **The header copy on the T7 is deleted** (it sits at the top of `unencrypted/`).
-      Bitwarden only.
+- [ ] **The header copies are where the record says.** The rule is Bitwarden only; on
+      2026-09-03 its uploads were broken, so both headers sit in
+      `nixos-files/luks-drive-headers/` on the HDD and the T7 instead (the handoff notes, to-do
+      step 3). Once they are attached in Bitwarden, shred the drive copies.
 - [ ] **The install cache is current.** `nixos-files/nixos-install-cache/` on both the T7
       and the HDD, holding the system you want to land on. Part 4 installs *this*, not
       HEAD, so a stale cache means a longer rebuild in Part 5. Check the commit inside it
