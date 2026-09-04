@@ -129,7 +129,7 @@ If `tailscale lock status` on the Mac lists the node as locked out, sign it ther
 The stick's `sshd` is already running and root accepts keys. From the Mac:
 
 ```sh
-ssh-keygen -t ed25519 -N "" -f ~/.ssh/nixos-live   # first time only, reused after
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/nixos-live   # fresh for each reinstall; deleted after (throwaways)
 tailscale file cp ~/.ssh/nixos-live.pub nixos-live:      # or nixos-live2:, whatever it is named
 ```
 
