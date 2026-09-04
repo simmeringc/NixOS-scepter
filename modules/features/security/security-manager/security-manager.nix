@@ -67,7 +67,6 @@
             "$HOME/.ssh"
             "$HOME/.config/sops/age/keys.txt"
             "$HOME/.config/Bitwarden/data.json"
-            "$HOME/.config/google-chrome"
             "$HOME/.config/BraveSoftware"
             "$HOME/.cache/cliphist/db"
           ];
