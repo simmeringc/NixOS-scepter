@@ -152,7 +152,8 @@
           # NOT anchored with ^. The scanner sees these under the sandbox mount point
           # (/batch/documents/...), so a start-of-string anchor never matches and the
           # rule is silently dead. Verified by counting findings with and without the
-          # config on a planted-credential tree; see the plan's "verify the allowlist".
+          # config on a planted-credential tree; see the first-run notes in
+          # subsystems/security/plans/2026-08-11_ingest-security-plan.md.
           "(^|/)documents/" # personal records
           "(^|/)writing/" # Scrivener manuscripts
           "/\\.trash/" # deleted notes are still notes
@@ -239,7 +240,8 @@
         #
         # ON since 2026-08-28. It was off while the rebuild kept dying: the daemon built
         # sixteen packages at once and earlyoom killed it four times. base/nix.nix caps that
-        # at four jobs of four cores now, which is what made the build finishable.
+        # at four jobs now (cores left uncapped by decision), which is what made the build
+        # finishable.
         #
         # The standing cost, which is the reason to reconsider rather than the reason it was
         # off: kio sits under every KDE package here, so this drops all of them out of the
@@ -309,12 +311,14 @@
         # warmth carried by the CTM) when absent, since no file means a bare clamp and the
         # pointer bake assumes warm. See desktop/niri/srgb-clamp/niri-srgb-clamp.nix.
         #
-        # ON, with the matrix derived from MEASURED primaries
-        # (subsystems/color-management): EDID primaries overstate this panel's gamut by
-        # 3.3x and over-correct into flatness. Re-derived from the measured primaries it is
-        # 35% as strong, and it lands green on the sRGB spec (dE 15.9 -> ~0), which is the
-        # difference actually visible against the Mac. Row sums are exactly 2^32, so grays
-        # and white pass through untouched and this cannot fight the DDC white-point fix.
+        # ON, but the daily mode applies NO gamut matrix. The 2026-08-27 entry of
+        # subsystems/color-management/2026-07-05_srgb-clamp-results.md found the reference
+        # was wrong: the Mac renders wide-gamut, this panel cannot reach it, and the
+        # uncorrected panel is the closest match, so every clamp made it worse. Mode `warm`
+        # keeps the KMS pipeline for the warmth CTM alone. The measured-primaries matrix
+        # (35% of the EDID-derived one, dE 15.9 -> ~0 against the sRGB spec) stays available
+        # as mode `clamp` for measurement work. Row sums are exactly 2^32 in every mode, so
+        # grays and white pass through untouched and this cannot fight the DDC white point.
         my.desktop.niri.srgbClamp.enable = true;
 
         # The warm layer above that calibration: per-channel gamma multipliers held by
@@ -461,10 +465,10 @@
         # asked for -t 0, so a message worth acting on vanishes at the same rate as one
         # that is not. See desktop/niri/noctalia-sticky-notifications.nix.
         #
-        # Thunderbird is listed for its calendar reminders and currently matches nothing:
-        # calendar alarms open Thunderbird's own dialog and never reach the notification
-        # daemon. The pref that makes them arrive here is calendar.notifications.times
-        # (comms/thunderbird.nix), still unset. See subsystems/notifications/.
+        # Thunderbird is listed for its calendar reminders. Calendar alarms open
+        # Thunderbird's own dialog and never reach the notification daemon; what arrives
+        # here is the blanket 15-minute notice set by calendar.notifications.times in
+        # comms/thunderbird.nix. See subsystems/notifications/.
         my.desktop.niri.stickyNotifications.enable = true;
         my.desktop.niri.stickyNotifications.patterns = [ "Thunderbird" ];
 
