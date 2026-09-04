@@ -22,8 +22,8 @@ _**Amended 2026-09-04: parked.** The vault no longer unlocks itself:
 `noauto` only, the udev rule that hid the locked container is off with it, and the disk is
 opened by hand (`sudo systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1`;
 the handoff notes). Restic is off by decision since the same day (`hdd1Path` stays set, so one
-host line turns the job back on); the last `hdd1` snapshot is `ce288897` of 2026-09-02, and
-one final manual snapshot is on the the handoff notes list. The scrub timer and smartd, listed
+host line turns the job back on); the last `hdd1` snapshot is `ef7beb8f` of 2026-09-04, the
+final manual one, 4.6 GiB added in 25 minutes. The scrub timer and smartd, listed
 under "Health" below as missing, are both live. The header copies moved: see the
 amendment under "Status 2026-09-02" in the header-backup section._
 
