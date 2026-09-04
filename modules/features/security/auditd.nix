@@ -172,6 +172,25 @@
             "-w ${home}/.profile -p wa -k persist"
             "-w ${home}/.npmrc -p wa -k persist"
           ];
+
+          # A watch on a path that does not exist aborts the whole rule load: auditctl
+          # stops at the first error, so one missing directory left the recorder with NO
+          # rules, execve included, and a red FAILED at every boot. A fresh home has none
+          # of the four below (2026-09-03, the reinstall). Create them empty, owned by the
+          # user, before the rules load; existing ones are left as they are. The HM-owned
+          # .zshrc and .npmrc are not listed: tmpfiles must not touch a store symlink. The
+          # same two directories are what the persistence alert (persistence.nix) watches,
+          # and its unit failed on their absence for the same reason.
+          systemd.tmpfiles.rules = [
+            "d ${home}/.config/autostart 0755 simmeringc users -"
+            "d ${home}/.local/bin 0755 simmeringc users -"
+            "f ${home}/.bashrc 0644 simmeringc users -"
+            "f ${home}/.profile 0644 simmeringc users -"
+          ];
+          systemd.services.audit-rules-nixos = {
+            after = [ "systemd-tmpfiles-setup.service" ];
+            wants = [ "systemd-tmpfiles-setup.service" ];
+          };
         })
 
         (lib.mkIf lcfg.enable {
