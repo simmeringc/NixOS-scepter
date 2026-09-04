@@ -395,6 +395,7 @@ worked.
 | first boot: no terminal, Mod+T does nothing | the cached generation is missing the store path its niri config symlinks to | Part 5 step 4. The rebuild fixes it; do not chase the symlinks |
 | after the rebuild, sops still complains | age key missing or wrong | Part 5 step 8; the public line must match the `.sops.yaml` recipient |
 | Part 5 as root over SSH: `git: command not found`, `efibootmgr: command not found` | root's PATH is only `/run/current-system/sw/bin` | use the full paths in Part 5 step 4 |
+| `gh auth login` prints the code, Brave opens, GitHub says "all set", and gh never says "Logged in" | gh waits for its browser command; xdg-open execs Brave, and with Brave not yet running that is the whole browser | quit Brave and gh finishes on its own (the approved code is good for 15 min). Fixed at HEAD by `dev/git.nix`, which hands links to `systemd-run`; the cached generation may predate it |
 
 There is nothing to roll back to on the SSD once Part 4 step 3 has run, and nothing that
 needs rolling back: Windows boots from its own disk, every input is on the T7, and Part 4

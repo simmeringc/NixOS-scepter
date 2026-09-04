@@ -29,7 +29,18 @@
           ];
         };
 
-        programs.gh.enable = true; # GitHub CLI
+        programs.gh = {
+          enable = true; # GitHub CLI
+
+          # Open links through a transient user unit rather than a child process. gh runs
+          # its browser command and WAITS for it; xdg-open on this desktop execs Brave,
+          # and when Brave is not already running that exec is the whole browser, so
+          # `gh auth login` blocks until Brave quits and never collects the token GitHub
+          # has already approved (2026-09-03, first login after the reinstall). Brave's
+          # stderr also landed in the terminal for the same reason. systemd-run returns
+          # once the unit is started, and the browser lives in its own scope.
+          settings.browser = "systemd-run --user --collect --quiet xdg-open";
+        };
       };
     };
 }
