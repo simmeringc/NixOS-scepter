@@ -291,9 +291,10 @@ use is real.
 ## 7. Open, unverified, owed
 
 - [ ] **Disable key expiry for the post-reinstall node** in the admin console
-      (pairing runbook step 1). Expires 2027-03-03 otherwise; the Mac's 2027-02-13 too.
-- [ ] **`sudo tailscale lock status`**: confirm the trusted set is exactly the Mac's key and
-      this box's new key, with the dead pre-wipe key removed (root-reinstall step 12).
+      (root-reinstall step 12, which now carries the check). Expires 2027-03-03 otherwise;
+      the Mac's 2027-02-13 too.
+- [x] **`sudo tailscale lock status`**: trusted set confirmed 2026-09-03 as the Mac's key and
+      this box's new key, the dead pre-wipe key removed (root-reinstall step 12).
 - [ ] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19.
 - [ ] **Delete the `nixos-live*` nodes and the old `nixos` entry** in the admin console, if
       not already done (root-reinstall throwaways).

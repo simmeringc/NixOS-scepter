@@ -374,6 +374,19 @@ worked.
     add a node. The tailnet as a whole, lock included, is now recorded in
     `subsystems/network/2026-09-03_tailnet-and-tailcat.md`.
 
+    **Then disable key expiry for the new node.** Every reinstall registers a fresh node,
+    and a fresh node has expiry on (180 days). In the admin console open the `nixos`
+    machine, "Disable key expiry". Check on the box:
+
+    ```sh
+    tailscale status --json | grep KeyExpiry   # the Self entry must read "0001-01-01T00:00:00Z"
+    ```
+
+    Skipped on 2026-09-03 and caught after the fact: the new node was minted expiring
+    2027-03-03. If this fires while away, the tailnet, Sunshine and Tailscale SSH all die at
+    once and the fix needs physical access, which is the one thing a reinstall runbook
+    exists to avoid.
+
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
 
@@ -523,6 +536,8 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
       secrets** are in Bitwarden.
 - [ ] **Refresh the install cache** after the rebuild settles, on both the T7 and the HDD.
       Part 4 is only as fast as the cache is current.
+- [ ] **Key expiry off for the post-reinstall `nixos` node** (step 12). Read live
+      2026-09-03: it expires 2027-03-03, so this is not yet done.
 - [ ] **Throwaways from this run**, delete rather than roll: the `nixos-live` and
       `nixos-live2` tailnet nodes and the old `nixos` entry; the Mac's `~/.ssh/nixos-live`
       keypair (`rm ~/.ssh/nixos-live*`).
