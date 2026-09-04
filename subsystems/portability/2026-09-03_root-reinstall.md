@@ -551,3 +551,5 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   model is now fetched by the rebuild (`voxtype.nix`) instead of by hand. Every niri start
   opens one workspace with one lane (`niri-desktops/fresh-session.nix`). Nothing in this
   list needs a manual step on the next reinstall.
+- **2026-09-03 21:15; log archive back on**, at `~/nixos-logs` on the SSD (module
+  default and host), since the vault is opened by hand now. Automatic; no reinstall step.

@@ -1,7 +1,14 @@
 # log-archive: the flight recorder stops being a 7-day window and becomes a decades-long
 # one. Nightly, each COMPLETED day of LAUREL audit and non-audit journal is compressed to
-# one file per day on the vault, in year/month folders, where the existing append-only
-# hdd1 restic job carries it to B2.
+# one file per day under ~/nixos-logs on the root SSD, in year/month folders, where the
+# hourly ssd1 restic job carries it to B2.
+#
+# The SSD, not the vault, since 2026-09-03: the vault stopped automounting when the
+# machine was parked (by decision, the handoff notes), and an archive that waits for a disk
+# someone has to unlock by hand is an archive that silently stops. Home is always there.
+# What changes: the ssd1 job prunes, so a day DELETED from ~/nixos-logs leaves B2 ninety
+# days later, where the vault job kept everything forever. Nothing deletes archives, so
+# in practice the record is as long as the SSD holds it (36 years per terabyte, below).
 #
 # Why this exists. The 2026-08-24 breach sweep went looking for what TMOG did on
 # 2026-08-22 and LAUREL had already deleted it: a 6 GB budget against a 165 MB/hour
@@ -53,23 +60,24 @@
     in
     {
       options.my.security.logArchive = {
-        enable = lib.mkEnableOption "nightly compressed day-archive of audit and journal logs to the vault";
+        enable = lib.mkEnableOption "nightly compressed day-archive of audit and journal logs to ~/nixos-logs";
 
         destination = lib.mkOption {
           type = lib.types.str;
-          default = "/mnt/hdd-1/nixos-files/nixos-logs";
+          default = "/home/simmeringc/nixos-logs";
           description = ''
-            Archive root. Anything under the vault mount is picked up by the hdd1 restic
-            job, which carries `exclude = [ ]` and `prune = [ ]`, so archives reach B2 and
-            are never expired. That is deliberate for logs; point this outside the vault
-            to keep them local-only.
+            Archive root. Under the home directory on the root SSD, which is always
+            mounted, so the nightly run never waits on the vault (LUKS, opened by hand
+            since 2026-09-03). Everything under /home is in the hourly ssd1 restic job,
+            so archives reach B2 within the hour; that job prunes, so a file deleted here
+            is gone from B2 ninety days later. The vault path this replaced
+            (/mnt/hdd-1/nixos-files/nixos-logs) sat in the never-pruned hdd1 job and
+            still holds the archives written before the move.
 
-            Scoped under a top-level directory named for the HOST, not for the kind of
-            data. The vault's other top-level entries (movies, photos-videos, business)
-            are content this machine merely stores; these logs are a record of the machine
-            ITSELF, and if a second machine ever archives here its logs must not merge
-            into these. `nixos` is the hostname, and lowercase per the repo's naming rule
-            -- it names this box, not the NixOS project.
+            Named `nixos-logs` for the HOST, matching the `nixos-files/nixos-logs` folder
+            on the backup drives: a record of this machine itself, kept apart from any
+            other machine's. `nixos` is the hostname, lowercase per the repo's naming
+            rule, not the NixOS project.
 
             `security-manager logs` carries the same default independently, in suite.sh.
             Change both together.
@@ -123,8 +131,13 @@
           }
         ];
 
+        # The archiver runs as root, so left alone the directory and every year/month
+        # folder under it would be root's. Own the root of it for the user up front, so the
+        # archive reads like any other folder in home (files land 0644, folders 0755).
+        systemd.tmpfiles.rules = [ "d ${cfg.destination} 0755 simmeringc users -" ];
+
         systemd.services.log-archive = {
-          description = "Archive completed days of audit, journal and network logs to the vault";
+          description = "Archive completed days of audit, journal and network logs to ~/nixos-logs";
 
           # Root, and deliberately lightly confined. It reads LAUREL's logs and the full
           # journal, and writes through an automount that a strict ProtectSystem would
@@ -153,7 +166,7 @@
         };
 
         systemd.timers.log-archive = {
-          description = "Nightly log archive to the vault";
+          description = "Nightly log archive to ~/nixos-logs";
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnCalendar = cfg.startAt;

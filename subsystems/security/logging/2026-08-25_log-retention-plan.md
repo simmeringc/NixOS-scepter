@@ -261,3 +261,15 @@ long-broken security surface whose events collector grepped every LAUREL rotatio
 poll, 27 GB at a time on an 8-second cadence. The collector now caches needles from
 immutable rotations and greps only the live file (~0.1s steady); the poll moved to 45s.
 The recorder's own volume was the first casualty of the recorder's own reader.
+
+## Amendment 2026-09-03: the archive moved to the root SSD
+
+The vault stopped automounting when the machine was parked (by decision), so the archive
+was switched off on 2026-09-02 rather than left waiting for a disk. After the reinstall it
+is on again, at `~/nixos-logs` on the encrypted root SSD: the module default, the suite's
+fallback, and the host all say so, and a tmpfiles rule gives the directory to the user so
+the root-run archiver's output reads like any folder in home. The 3.3 GB written to the
+vault before the move stays where it is, under `nixos-files/nixos-logs`, in the never-pruned
+hdd1 job. New days go to B2 through the hourly ssd1 job instead, which prunes: a file
+deleted from `~/nixos-logs` leaves B2 ninety days later. Nothing deletes archives, so the
+record is as long as the SSD holds it.

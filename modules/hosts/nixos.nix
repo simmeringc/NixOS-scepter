@@ -61,8 +61,10 @@
         # covers a fortnight like that; idle, the same budget holds far longer. LAUREL
         # rotates by size, not time, so this is the honest form of "two weeks".
         my.security.auditd.laurel.generations = 256;
-        # Off since 2026-09-02 with the vault no longer automounting (parked; the handoff notes).
-        my.security.logArchive.enable = false;
+        # Nightly, to ~/nixos-logs on the root SSD (the module's default). Off from
+        # 2026-09-02 to 2026-09-03 while it still targeted the vault, which no longer
+        # automounts; now it targets a disk that is always there.
+        my.security.logArchive.enable = true;
         my.security.networkLog.enable = true; # The third stream: connections (measured 840/hr, 3.9 MB/day compressed)
         my.security.persistence.enable = true; # Phase 4: persistence alerts + persistence-report CLI
         my.security.privacyIndicator.enable = true; # Phase 4: OverSight-style mic/camera privacy dot (niri/Noctalia)

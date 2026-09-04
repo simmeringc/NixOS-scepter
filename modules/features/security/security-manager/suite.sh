@@ -919,9 +919,9 @@ cmd_logs() {
   esac
 
   # Must match log-archive.nix's `destination` default; that option's description
-  # says the same in the other direction. Host-scoped so a second machine
-  # archiving to this vault cannot merge its record into this one.
-  local archive_root="${LOG_ARCHIVE_DEST:-/mnt/hdd-1/nixos-files/nixos-logs}"
+  # says the same in the other direction. Home on the root SSD since 2026-09-03, so
+  # reading the archive never waits on the vault.
+  local archive_root="${LOG_ARCHIVE_DEST:-/home/simmeringc/nixos-logs}"
   local laurel_dir="${LOG_ARCHIVE_LAUREL_DIR:-/var/log/laurel}"
 
   local start_s end_s
