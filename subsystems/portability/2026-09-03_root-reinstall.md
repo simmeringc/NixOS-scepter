@@ -385,6 +385,28 @@ worked.
 
 15. Update "Status" below, the key-rolling checklist, and the handoff notes.
 
+### What a fresh home looks like after the rebuild, and what is still by hand
+
+Verified 2026-09-03, the evening after the reinstall, by living on the empty home. Each
+line below was found missing that evening and is declared now; none of them needs a step
+here. If one is wrong at the next reinstall, the module named is where it is fixed.
+
+| comes back on its own | declared in |
+|---|---|
+| pointer warm white, not orange (clamp mode `warm`, ramps at unity) | `desktop/niri/srgb-clamp/`, host `warmLayer.outputDefaults` |
+| bar transparent, no tint, lanes at the left, no window-title widget | `desktop/niri/noctalia-bar-background.nix`, `noctalia-bar-order.nix` |
+| clipboard history recorded | `desktop/niri/niri-clipboard.nix` |
+| Dolphin: Places panel only, Details view | `storage/file-manager/dolphin/` seeds |
+| voxtype's speech model | `ai/voxtype/voxtype.nix` (store) |
+| one workspace with one lane at every start | `desktop/niri/niri-desktops/fresh-session.nix` |
+| nightly log archive to `~/nixos-logs` | `security/log-archive/`, host |
+| `gh` opens links without hanging on Brave | `dev/git.nix` |
+| Tailscale SSH on | `network/tailscale.nix` |
+
+Still by hand, each already a step above: the age key (step 8), the vault mount (step
+10), `gh auth login` and `sudo tailscale up` (steps 6 and 12), Moonlight pairing, and
+Claude memory (step 13). Nothing else.
+
 ## If something goes wrong
 
 | what you see | what it means | what to do |
