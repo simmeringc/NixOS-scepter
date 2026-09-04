@@ -4,28 +4,32 @@
 # Electron, wrap. Using it needs a Cursor account on SuperGrok Heavy, Cursor Ultra, or
 # Cursor Teams Premium; without one the app is only a login screen.
 #
-# Upstream ships everything under the internal codename "sand": the binary, the .desktop
-# file, the icon, and the sand:// scheme the sign-in callback returns through. Only the
-# command is renamed to grok-bot, so both names appear below on purpose. Leave the desktop
-# file named sand.desktop and its MimeType alone; that entry is what associates the
-# sand:// callback with this app.
+# Upstream's internal codename "sand" is mostly gone since 0.39.0: the binary, the
+# .desktop file and the icon are all named grok-bot now, and the desktop entry already
+# carries `Exec=grok-bot %U` and `StartupWMClass=grok-bot`. What remains of it is the
+# application directory, still `opt/Grok Bot`, and the sand:// scheme kept beside
+# grokbot:// in the entry's MimeType: the sign-in callback may return through either, so
+# leave that line alone.
 #
-# Version bumps are manual and need TWO values, because the Linux download path is keyed by
-# build commit while mac and windows use the version directory. Both live in the download
-# map in the product page's JS, which the site serves only to a browser user agent:
+# Version bumps are manual. Since 2026-09 the product page links Cursor's update API, which
+# redirects to the versioned .deb; the redirect target is the URL to pin, since the API
+# path carries an opaque build id and moves. The map (one entry per platform) lives in
+# the page's JS, served only to a browser user agent:
 #   UA='Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
-#   curl -sA "$UA" https://x.ai/bot | rg -o '/_next/static/chunks/[^"]+' \
-#     | xargs -I{} curl -sA "$UA" "https://x.ai{}" \
-#     | rg -o 'a="[0-9.]+",r="[^"]+",n="[0-9a-f]+"' | sort -u
-# a is the version, n is the commit. Then refresh the hash with
-#   nix store prefetch-file <the assembled url>
+#   curl -sA "$UA" https://x.ai/bot | grep -oE '/_next/static/chunks/[^"]+' | sort -u \
+#     | xargs -I{} curl -sA "$UA" "https://x.ai{}" | grep -oE 'linuxDebX64:`[^`]*`'
+#   curl -sI "https://api2.cursor.sh/updates/download/stable/linux-x64/grok-bot-<id>" | grep -i location
+# The location is the url below (commit directory, version in the file name); then
+#   nix store prefetch-file <that url>
+# The earlier path (downloads.cursor.com/sand/.../Grok_Bot_<v>.deb) went 403 on 2026-09-03
+# and the runbook's failure table records the day it did.
 #
 # Notes:
 #   - chrome-sandbox ships non-suid; Chromium falls back to the user-namespace sandbox,
 #     which NixOS allows by default (security/hardening.nix does not restrict userns).
-#   - StartupWMClass is corrected to grok-bot. Electron takes the Wayland app_id from the
-#     command name, so upstream's "Grok Bot" matches no window and a bar keyed on app_id
-#     shows no icon for it.
+#   - StartupWMClass=grok-bot, asserted at install. Electron takes the Wayland app_id from
+#     the command name, so a class of "Grok Bot" (the sand-era value) matched no window and
+#     a bar keyed on app_id showed no icon for it.
 #   - Wayland is forced, not hinted, per the bitwarden/tradingview/claude-desktop precedent
 #     (--ozone-platform=auto picked x11 under niri when tested there).
 #   - Account and settings are app-managed under ~/.config/Grok Bot, so nothing here
@@ -43,12 +47,12 @@
     let
       grok-bot = pkgs.stdenv.mkDerivation (finalAttrs: {
         pname = "grok-bot";
-        version = "0.16.0";
+        version = "0.39.0";
 
         # The commit in the path is not derivable from the version; see the bump recipe above.
         src = pkgs.fetchurl {
-          url = "https://downloads.cursor.com/sand/stable/076e9d4bf42abbfa576702aea18ddbc49d9d3ab5/linux/x64/Grok_Bot_${finalAttrs.version}.deb";
-          hash = "sha256-mdizlmQZQbpLiJp5HpMGc3s5jAw5NPY6lUVDCRAZK8w=";
+          url = "https://downloads.cursor.com/grokbot/stable/d8bc9c753edddb313047c9c69b480b7f8f321087/linux/x64/grok-bot_${finalAttrs.version}_amd64.deb";
+          hash = "sha256-rkmK2vcfn/FzSnhhY8WAf6UBZay1qhArto9D6tlt5P4=";
         };
 
         nativeBuildInputs = with pkgs; [
@@ -116,19 +120,21 @@
           mkdir -p $out/bin $out/lib $out/share
           cp -r "opt/Grok Bot" $out/lib/grok-bot
           cp -r usr/share/applications usr/share/icons $out/share/
-          substituteInPlace $out/share/applications/sand.desktop \
-            --replace-fail '"/opt/Grok Bot/sand"' 'grok-bot' \
-            --replace-fail 'StartupWMClass=Grok Bot' 'StartupWMClass=grok-bot'
+          # The entry ships with a bare `grok-bot %U` and the right window class since
+          # 0.39.0; the substitutions the sand-era entry needed are gone. Assert the two
+          # lines this module relies on, so a future rename fails the build loudly.
+          grep -q '^Exec=grok-bot %U$' $out/share/applications/grok-bot.desktop
+          grep -q '^StartupWMClass=grok-bot$' $out/share/applications/grok-bot.desktop
           runHook postInstall
         '';
 
-        # The .desktop Exec becomes a bare "grok-bot %U": resolved via PATH to this wrapper,
+        # The .desktop Exec is a bare "grok-bot %U": resolved via PATH to this wrapper,
         # so the file needs no store-path substitution. gappsWrapperArgs is folded in by hand
         # (dontWrapGApps) so the binary is wrapped exactly once. xdg-utils is on PATH so the
         # bot can hand links it opens back to the desktop's default browser.
         dontWrapGApps = true;
         preFixup = ''
-          makeWrapper $out/lib/grok-bot/sand $out/bin/grok-bot \
+          makeWrapper $out/lib/grok-bot/grok-bot $out/bin/grok-bot \
             "''${gappsWrapperArgs[@]}" \
             --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]} \
             --add-flags "--ozone-platform=wayland --enable-features=UseOzonePlatform"
