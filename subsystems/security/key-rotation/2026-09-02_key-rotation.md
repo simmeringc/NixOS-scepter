@@ -212,10 +212,12 @@ exists, so the run never needs an old secret. The root has no second key, so its
 asks for the current passphrase (typed hidden) and proves it opens the container before
 anything changes; a wrong one stops the run with the disk untouched. The change itself
 is `luksChangeKey`, one operation that replaces the slot, followed by a test that the
-new value opens the disk and the old one no longer does. Because this passphrase is
-typed at every boot until TPM2 lands, the new value is offered as a choice: blank
-generates 32 random characters, or a typed one (twice) that a human can enter at a
-prompt. The value goes into the record file either way.
+new value opens the disk and the old one no longer does. The new value is typed, twice,
+never generated, and the reason is where the record lives: `~/rotation-*.txt` sits inside
+the volume this passphrase unlocks. A generated value the operator has never seen, in a
+file behind the prompt that now demands it, is a permanent lockout one power cut away.
+Typed, the operator knows it before the disk changes and the record is a copy. It is
+also typed at every boot until TPM2 lands, so it has to be enterable at a LUKS prompt.
 
 **Where it sits in the order.** S4, after the vault passphrase; S6 takes its header
 backup after the vault's, `luks-header-root-ssd_<stamp>.img`, older copies destroyed
@@ -224,9 +226,17 @@ passphrase opens the disk. The device comes from the host's initrd LUKS entry th
 the module, so a renamed container needs no edit here; an empty value skips every root
 step.
 
+**Run it alone.** `rotate-keys root` runs only the root halves of S4 and S6, then S7;
+the vault's passphrase and keyfile are untouched. `rotate-keys S4 S6` rolls both drives.
+Adding the part also fixed a standing defect in S7: it looked for header files in home
+on every run, and after a finished run they are shredded, so a partial run such as
+`rotate-keys S2 S3` failed verification and committed nothing. Header checks now run only
+when S6 did.
+
 **After TPM2.** Enrolment adds a keyslot, so S6 is re-run afterwards (`rotate-keys S6`),
 and the header attachment in Bitwarden replaced. A header from before the enrolment
 restores a disk the TPM cannot open.
 
-**Not yet run.** The first run of these steps is step 3 of the post-reinstall plan in
-the handoff notes.
+**Not yet run.** The first run is step 3 of the post-reinstall plan in the handoff notes:
+`rotate-keys root`, then the Bitwarden paste and attachment BEFORE any reboot, then one
+reboot to prove the passphrase at the prompt.

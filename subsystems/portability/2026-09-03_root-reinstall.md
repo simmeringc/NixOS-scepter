@@ -488,9 +488,10 @@ Rule, from today: **any new encrypted volume or credential a change introduces j
 `rotate-keys` and the Bitwarden inventory in the same commit as the change.** The SSD root
 did not, and the gap is closed here. Each line stays a checkbox until it is in both places.
 
-- [x] **In `rotate-keys` since 2026-09-03** (S4 rolls the root passphrase, S6 takes its
-      header; `subsystems/security/key-rotation/`). The Bitwarden half of the two lines
-      below happens at the first run, step 3 of the plan in the handoff notes.
+- [x] **In `rotate-keys` since 2026-09-03** (`rotate-keys root`: S4 rolls the root
+      passphrase, S6 takes its header; `subsystems/security/key-rotation/`). The
+      Bitwarden half of the two lines below happens at the first run, step 3 of the
+      plan in the handoff notes, before any reboot: the record lives inside the disk.
 - [ ] **Root LUKS passphrase** ("nixos root LUKS passphrase" in Bitwarden, invented at
       Part 4 step 3). Add it to `rotate-keys` as a rolled secret, same cadence as the vault
       passphrase: `cryptsetup luksChangeKey /dev/disk/by-partlabel/disk-root-luks`, new

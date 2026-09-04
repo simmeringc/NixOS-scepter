@@ -3,10 +3,10 @@
 # Run it in a terminal, as yourself. Everything it makes goes into a file only you read
 # ($HOME/rotation-<date>.txt, mode 600) THE MOMENT it exists, never to the screen: the
 # whole point is that no value passes through a transcript, a screen, or an editor with a
-# model attached. It asks you for exactly six things, all typed hidden: the current B2
+# model attached. It asks you for exactly seven things, all typed hidden: the current B2
 # master key (ID, then key), after you regenerate it in the console the new one, and for
-# the root SSD its current passphrase and, optionally, the new one. Root steps (the
-# drives, the switch) go through sudo.
+# the root SSD its current passphrase and the new one twice. Root steps (the drives, the
+# switch) go through sudo.
 #
 # Order, and why: the age key first, so everything after it is encrypted only to the new
 # one; then every value that key guards (restic password, B2 bucket keys); then the vault
@@ -23,6 +23,15 @@
 # after any keyslot change on it, TPM2 enrolment included. ROOT_DEV empty skips all of
 # it, for a host without an encrypted root.
 #
+# The root's new passphrase is TYPED, never generated, and the reason is where the
+# record lives: $HOME is inside the volume that passphrase unlocks. A generated value the
+# operator has never seen, sitting in a file behind the prompt that now demands it, is a
+# permanent lockout one power cut away. Typed twice, the operator knows it before the
+# disk changes; the record is a copy, not the only copy.
+#
+# `rotate-keys root` runs only the root halves of S4 and S6, then S7: the vault's
+# passphrase and keyfile stay as they are. `rotate-keys S4 S6` rolls both drives.
+#
 # Resume from a step after a failure: `rotate-keys S4` skips S1..S3. S4 and S5 run
 # together; resuming at S5 asks for the passphrase S4 set.
 set -euo pipefail
@@ -35,8 +44,10 @@ KEYDIR=$HOME/.config/sops/age; KEY=$KEYDIR/keys.txt
 SECRETS=$REPO/secrets/secrets.yaml; RULES=$REPO/.sops.yaml
 DEV=/dev/disk/by-uuid/$VAULT_UUID; KF=/run/secrets/vault/keyfile
 LABEL=$(basename "$VAULT_MOUNT")
+PART=all
+if [ "${1:-}" = root ]; then PART=root; set -- S4 S6; fi   # the root SSD alone: its halves of S4 and S6, then S7
 FROM=${1:-S1}; TO=${2:-S7}   # roll steps FROM..TO; S7 (verify + commit) always runs
-[[ "$FROM" =~ ^S[1-7]$ && "$TO" =~ ^S[1-7]$ && ! "$TO" < "$FROM" ]] || { echo "usage: rotate-keys [FROM [TO]]   steps S1..S7, e.g. 'rotate-keys S2 S3' rolls only the restic password and the B2 keys"; exit 2; }
+[[ "$FROM" =~ ^S[1-7]$ && "$TO" =~ ^S[1-7]$ && ! "$TO" < "$FROM" ]] || { echo "usage: rotate-keys [FROM [TO]] | rotate-keys root   steps S1..S7, e.g. 'rotate-keys S2 S3' rolls only the restic password and the B2 keys; 'root' rolls only the root SSD passphrase and takes its header"; exit 2; }
 USER=${USER:-$(id -un)}
 export SOPS_AGE_KEY_FILE=$KEY
 export GIT_PAGER=cat PAGER=cat   # the repo's commit hook runs git grep; no pager in a run
@@ -52,6 +63,8 @@ rec() { { printf '## %s  [set %s]\n' "$1" "$(date '+%Y-%m-%d %H:%M:%S %Z')"; cat
 sec() { sops -d --extract "$1" "$SECRETS"; }
 setsec() { sops --set "$1 $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")" "$SECRETS"; }
 due() { [[ "$1" == S7 || ( ! "$1" < "$FROM" && ! "$1" > "$TO" ) ]]; }
+vault_due() { [ "$PART" = all ] && due "$1"; }   # the vault halves of S4, S5, S6; off under `rotate-keys root`
+root_due() { [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ] && due "$1"; }
 jsonlen() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'; }
 repo_env() { eval "$(sec "[\"restic\"][\"b2-env-$1\"]" | sed -E "s/^([A-Z_]+)=(.*)$/export \\1='\\2'/")"; }
 
@@ -181,7 +194,7 @@ if due S3; then
   rec "B2 master application key (ID, then key)" <<<"$NID"$'\n'"$NKEY"; unset NKEY
 fi
 
-if due S4; then
+if vault_due S4; then
   say "S4 vault passphrase"
   NEW_PASS=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32); printf '%s' "$NEW_PASS" >"$T/pass"
   rec "vault $LABEL LUKS passphrase" <<<"$NEW_PASS"; unset NEW_PASS
@@ -189,12 +202,12 @@ if due S4; then
   sudo cryptsetup luksAddKey --key-file "$T/kf.cur" --new-keyfile "$T/pass" "$DEV"
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV" || { echo "   the new passphrase does not open the drive; stop."; exit 1; }
   echo "   new passphrase opens the drive (added by the current keyfile; no old passphrase needed)"
-elif due S5; then
+elif vault_due S5; then
   read -rsp "   the vault passphrase S4 set: " P; echo; printf '%s' "$P" >"$T/pass"; unset P
   sudo cryptsetup open --test-passphrase --key-file "$T/pass" "$DEV"
 fi
 
-if due S4 && [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+if root_due S4; then
   say "S4 root SSD passphrase"
   # The one credential with nothing behind it: the root has a single passphrase slot and
   # no keyfile, so the current value is typed (hidden) and proven to open the container
@@ -202,17 +215,13 @@ if due S4 && [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
   read -rsp "   current root SSD passphrase: " RP; echo; printf '%s' "$RP" >"$T/root.cur"; unset RP
   sudo cryptsetup open --test-passphrase --key-file "$T/root.cur" "$ROOT_DEV" \
     || { echo "   that passphrase does not open the root SSD; stop, nothing changed."; exit 1; }
-  # This passphrase is TYPED AT EVERY BOOT until TPM2 unlock lands, so a generated
-  # 32-character value is offered, not imposed: leave the prompt blank to generate,
-  # or type one (twice) that a human can enter at a LUKS prompt.
-  read -rsp "   new root SSD passphrase (blank = generate 32 random characters): " RN; echo
-  if [ -z "$RN" ]; then
-    RN=$(openssl rand -base64 30 | tr -d '\n=+/' | head -c 32)
-  else
-    read -rsp "   again: " RN2; echo
-    [ "$RN" = "$RN2" ] || { echo "   the two entries differ; stop, nothing changed."; exit 1; }
-    unset RN2
-  fi
+  # Typed, twice, never generated: see the header. It is also typed at every boot until
+  # TPM2 unlock lands, so choose one a human can enter at a LUKS prompt.
+  read -rsp "   new root SSD passphrase (typed at every boot; its record lives INSIDE this disk): " RN; echo
+  [ -n "$RN" ] || { echo "   empty; stop, nothing changed."; exit 1; }
+  read -rsp "   again: " RN2; echo
+  [ "$RN" = "$RN2" ] || { echo "   the two entries differ; stop, nothing changed."; exit 1; }
+  unset RN2
   printf '%s' "$RN" >"$T/root.new"; rec "root SSD LUKS passphrase (typed at every boot)" <<<"$RN"; unset RN
   # luksChangeKey replaces the slot the current passphrase opens with the new one in a
   # single operation; --key-file is the current, the positional file the new.
@@ -226,7 +235,7 @@ if due S4 && [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
   echo "   new root passphrase opens the root SSD; the old one is refused. Next boot asks for the new one."
 fi
 
-if due S5; then
+if vault_due S5; then
   say "S5 vault keyfile"
   sudo -v
   NEW_KF=$(openssl rand -base64 64 | tr -d '\n')
@@ -269,8 +278,8 @@ if due S5; then
   materialise_keyfile || echo "   not done, and not needed: the keyfile is already in a keyslot and in $SECRETS."
 fi
 
-if due S6; then
-  say "S6 header backup"
+if vault_due S6; then
+  say "S6 vault header backup"
   # One copy, stamped like everything else, in the home directory, for the Bitwarden
   # attachment. No copies on the vault or the T7: a header carries the keyslots, so
   # every copy is a key, and the fewer places it sits the better. Any older header
@@ -283,10 +292,13 @@ if due S6; then
   done
   sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file "$NEWH"; sudo chown "$USER" "$NEWH"; chmod 600 "$NEWH"
   sync; echo "   new header: $NEWH (attach this to Bitwarden; it exists nowhere else)"
+fi
 
-  # The root SSD's header, the same treatment. Its keyslots are the passphrase and,
-  # once TPM2 unlock lands, the TPM slot, so this is re-taken after either changes.
-  if [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+if root_due S6; then
+  say "S6 root SSD header backup"
+  # The same treatment as the vault's. Its keyslots are the passphrase and, once TPM2
+  # unlock lands, the TPM slot, so this is re-taken after either changes.
+  {
     NEWR=$HOME/luks-header-${ROOT_LABEL}_$(date '+%Y-%m-%d_%H%M%S').img
     for d in "$HOME" "$VAULT_MOUNT/inbox" /run/media/"$USER"/*/unencrypted/inbox; do
       for f in "$d"/luks-header-"${ROOT_LABEL}"_*.img; do
@@ -295,7 +307,7 @@ if due S6; then
     done
     sudo cryptsetup luksHeaderBackup "$ROOT_DEV" --header-backup-file "$NEWR"; sudo chown "$USER" "$NEWR"; chmod 600 "$NEWR"
     sync; echo "   new root header: $NEWR (attach this to Bitwarden beside the vault's; it exists nowhere else)"
-  fi
+  }
 fi
 
 if due S7; then
@@ -310,23 +322,30 @@ if due S7; then
     n=$(RESTIC_PASSWORD=$PW restic -r "s3:$B2_ENDPOINT/$b" key list --json 2>/dev/null | jsonlen || echo 0)
     if [ "$n" = 1 ]; then echo "   $b: opens, one key"; else echo "   $b: $n keys"; ok=0; fi
   done; unset PW AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-  h=$(find "$HOME" -maxdepth 1 -name "luks-header-${LABEL}_*.img" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-  n=$(cryptsetup luksDump "$h" | grep -cE '^\s+[0-9]+: luks2')
-  if [ "$n" = 2 ]; then echo "   header backup: two slots"; else echo "   header backup: $n slots"; ok=0; fi
-  if findmnt -n "$VAULT_MOUNT" >/dev/null; then echo "   vault mounted"; else echo "   vault NOT mounted"; ok=0; fi
-  if [ -n "${ROOT_DEV:-}" ] && [ -e "$ROOT_DEV" ]; then
+  # Header checks only for a run that took headers: after a finished run they are
+  # shredded (Bitwarden is their only home), so a partial run such as `rotate-keys S2 S3`
+  # used to fail here on their absence and commit nothing.
+  if vault_due S6; then
+    h=$(find "$HOME" -maxdepth 1 -name "luks-header-${LABEL}_*.img" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+    n=$(cryptsetup luksDump "$h" 2>/dev/null | grep -cE '^\s+[0-9]+: luks2' || true)
+    if [ "$n" = 2 ]; then echo "   header backup: two slots"; else echo "   header backup: $n slots"; ok=0; fi
+  fi
+  if [ "$PART" = all ]; then
+    if findmnt -n "$VAULT_MOUNT" >/dev/null; then echo "   vault mounted"; else echo "   vault NOT mounted"; ok=0; fi
+  fi
+  if root_due S6; then
     hr=$(find "$HOME" -maxdepth 1 -name "luks-header-${ROOT_LABEL}_*.img" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
     if [ -n "$hr" ]; then
-      nr=$(cryptsetup luksDump "$hr" | grep -cE '^\s+[0-9]+: luks2')
+      nr=$(cryptsetup luksDump "$hr" 2>/dev/null | grep -cE '^\s+[0-9]+: luks2' || true)
       # One slot (the passphrase) until TPM2 unlock adds its own; two after. Zero is a
       # header of nothing and anything more is a slot nobody put there.
       if [ "$nr" = 1 ] || [ "$nr" = 2 ]; then echo "   root header backup: $nr slot(s)"; else echo "   root header backup: $nr slots"; ok=0; fi
     else
       echo "   no root header backup in $HOME"; ok=0
     fi
-    if [ -f "$T/root.new" ]; then
-      if sudo cryptsetup open --test-passphrase --key-file "$T/root.new" "$ROOT_DEV"; then echo "   new root passphrase opens the root SSD"; else echo "   new root passphrase does NOT open the root SSD"; ok=0; fi
-    fi
+  fi
+  if [ -f "$T/root.new" ]; then
+    if sudo cryptsetup open --test-passphrase --key-file "$T/root.new" "$ROOT_DEV"; then echo "   new root passphrase opens the root SSD"; else echo "   new root passphrase does NOT open the root SSD"; ok=0; fi
   fi
   [ "$ok" = 1 ] || { echo "   verification FAILED; nothing committed, old age key kept in $T until you exit"; read -rp "   press Enter to finish "; exit 1; }
   git -C "$REPO" add -- .sops.yaml secrets/secrets.yaml
@@ -391,7 +410,8 @@ cat <<MSG
       shred -u that .img too: Bitwarden is its only home.
    3. Same for the root SSD: its passphrase into "nixos root LUKS passphrase", the newest
       luks-header-${ROOT_LABEL:-root-ssd}_*.img attached there, the old attachment deleted,
-      the .img shredded. Then reboot once to prove the new passphrase at the LUKS prompt.
+      the .img shredded. Do this BEFORE any reboot: the record is inside the disk that
+      passphrase unlocks. Then reboot once to prove it at the LUKS prompt.
    4. shred -u $REC
    5. rm -f ~/.cache/cliphist/db   (clipboard history; the last place an old key ever sat)
 MSG
