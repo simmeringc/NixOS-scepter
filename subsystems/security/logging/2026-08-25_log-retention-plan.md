@@ -175,13 +175,16 @@ meantime — every completed day older than the window is already permanent on t
    auditd owns the audit socket and pipes laurel on stdin (laurel runs as auditd's child),
    while journald holds an independent subscription (`_TRANSPORT=audit`) — but verify by
    measurement, not by that reasoning.
-5. **Check whether auditd writes its own third copy** at `/var/log/audit/audit.log`. The
+5. ~~**Check whether auditd writes its own third copy** at `/var/log/audit/audit.log`. The
    config names no `write_logs`, and the directory is root-only, so this is unresolved.
-   `sudo ls -la /var/log/audit/`. If it is writing, kill it: laurel is the archive.
+   `sudo ls -la /var/log/audit/`. If it is writing, kill it: laurel is the archive.~~
+   Resolved the same day: it was writing one (the 98.7 GiB log this document opens with),
+   and `security.auditd.settings.write_logs = false` in `auditd.nix` stopped it.
 6. Raise the journal cap now that it is no longer flooded. ~190 MB/day of real service logs
    against 8 GB is about six weeks live.
 
-**Phase 3.** `security-manager logs --since <date> [--until] [--grep] [--stream]`.
+**Phase 3. DONE.** `security-manager logs --since <date> [--until] [--grep] [--stream]
+[--list]` exists (`suite.sh`); Stage 9 of the breach sweep reads through it.
 
 **Sidecar, unrelated but found in the same sweep.** The `ld_preload` osquery query selects a
 `name` column that `process_envs` does not have, so it has errored every hour since it was
@@ -261,6 +264,11 @@ long-broken security surface whose events collector grepped every LAUREL rotatio
 poll, 27 GB at a time on an 8-second cadence. The collector now caches needles from
 immutable rotations and greps only the live file (~0.1s steady); the poll moved to 45s.
 The recorder's own volume was the first casualty of the recorder's own reader.
+
+_2026-09-02: generations went 56 -> 256 (64 GB). With the vault parked and the archive
+off, the SSD window was the only window again, so it was sized as retention: two weeks at
+the measured busy rate of 58 generations over three days (the host comment in
+`modules/hosts/nixos.nix`). It stays at 256 after the archive's move to the SSD._
 
 ## Amendment 2026-09-03: the archive moved to the root SSD
 

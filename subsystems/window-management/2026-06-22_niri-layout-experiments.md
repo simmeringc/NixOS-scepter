@@ -42,10 +42,10 @@ Current binds that matter here (see `config.kdl`):
 
 ## Tabbed columns
 
-> Note: the `Mod+W` bind for this was removed; `Mod+W` now closes the focused window
-> (it took over `Mod+Q`). The `toggle-column-tabbed-display` action below is therefore
-> unbound. To follow the recipe, temporarily bind it to a free key in config.kdl, e.g.
-> `Mod+T { toggle-column-tabbed-display; }`, and substitute that key for `Mod+W` below.
+> Note: the `Mod+W` bind for this was removed and `Mod+W` is free; `Mod+Q` closes the
+> focused window. The `toggle-column-tabbed-display` action below is therefore unbound.
+> To follow the recipe, temporarily bind it in config.kdl as
+> `Mod+W { toggle-column-tabbed-display; }` and the steps below work as written.
 
 A column can show its windows two ways:
 

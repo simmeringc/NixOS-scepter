@@ -86,7 +86,7 @@ it until it is put back into Setup Mode.
 | Secure Boot signing keys (PK, KEK, db) | `/var/lib/sbctl` on the root, root-only; a tar in `drive-boot-keys/` on both drives | not yet: a roll means a new Setup Mode trip; open in the key-rotation record |
 
 The T7 copy of the header and the keys sits on an unencrypted drive until that drive is
-locked (the handoff notes, to-do step 8). Accepted on 2026-09-03 with that step in view.
+locked (the handoff notes, the T7 lock-up step). Accepted on 2026-09-03 with that step in view.
 
 ## What was measured, against the 2026-08-30 plan
 

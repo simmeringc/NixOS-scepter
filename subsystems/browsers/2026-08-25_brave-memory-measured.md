@@ -120,7 +120,7 @@ minutes. Renderer count was flat at 126 throughout.
 | Layer | Verdict |
 | --- | --- |
 | zram (150% of RAM), 32 GiB encrypted swap | untested here, system-level, kept |
-| earlyoom (4% / 2%) | never fired, kept as the backstop |
+| earlyoom (4% mem / 10% swap free) | never fired, kept as the backstop |
 | `low-memory-monitor` + `LinuxLowMemoryMonitor:critical_level/100` | **works, measured, kept** |
 | `InfiniteTabsFreezing` | **inert, removed** |
 | Memory Saver at Maximum | Brave's own, set by hand, not yet evaluable |

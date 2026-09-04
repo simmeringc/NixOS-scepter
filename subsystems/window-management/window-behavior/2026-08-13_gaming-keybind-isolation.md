@@ -4,8 +4,10 @@ _Snapshot: 2026-08-13. Status: SHIPPED AND VERIFIED, gamescope ABANDONED. The fe
 up generic and is named for what it does: **fullscreen-focus**, living at
 `modules/features/desktop/niri/fullscreen-focus/` under `my.desktop.niri.fullscreenFocus`.
 The trigger is any FULLSCREEN window, not a Steam-game match: while one is focused, niri is
-swapped onto a cut-down bind set, an unfocused fullscreen app's audio mutes, and voxtype's
-evdev hotkey is replaced by a compositor bind. gamescope was removed entirely (see
+swapped onto a cut-down bind set, an unfocused fullscreen app's audio mutes, and the one
+evdev grabber no compositor can suppress, `voxtype-ptt-watcher.service`, is paused (the
+unit swap list is empty by design; PTT on Right Ctrl, F13, keeps working sealed in).
+gamescope was removed entirely (see
 "gamescope + Steam: BLOCKED" below for why, kept because the diagnosis is not obvious).
 Subject: `desktop/niri/fullscreen-focus/`, `ai/voxtype/`, `desktop/niri/config.kdl`._
 
@@ -38,9 +40,9 @@ tabbed away from is the daemon's main job.
 **A fullscreen bind set MUST contain a way out of fullscreen.** This was learned the hard
 way: `Mod+Shift+F` fullscreened a Firefox window, niri considered it fullscreen while
 YouTube's own player did not, the binds stripped, and the only listed exit was an overview
-key that did not un-fullscreen. That is a locked session. There are now deliberately two
-exits, `Mod+Shift+F` and `Mod+D`, and `ExecStopPost` restores the real config so even a
-SIGKILL of the daemon cannot strand the workspace.
+key that did not un-fullscreen. That is a locked session. There are now deliberately three
+exits, `Mod+Shift+F`, `Mod+D` and `Hyper+D`, and `ExecStopPost` restores the real config so
+even a SIGKILL of the daemon cannot strand the workspace.
 
 **Every bind in that set carries `allow-inhibiting=false`.** That is the precedence
 guarantee: niri handles them itself and never passes them to the window, even for an app
@@ -76,9 +78,9 @@ nothing for the other two, which is why the obvious single fixes all fall short.
 
 | layer | component | what it steals in-game | can gamescope stop it? |
 | --- | --- | --- | --- |
-| evdev (hardware) | `voxtype.service` (hold Left Ctrl PTT), `voxtype-middle-ptt.service` | Ctrl = crouch starts dictation; `voxtype-duck.service` ducks game audio to listen; transcript is typed into the game | **No** |
+| evdev (hardware) | `voxtype.service` (hold Left Ctrl PTT), `voxtype-middle-ptt.service`. _Amended 2026-09-04: the live units are `voxtype.service` (Right Ctrl, F13), `voxtype-ptt-watcher.service` and `voxtype-duck.service`; there is no middle-ptt unit_ | Ctrl = crouch starts dictation; `voxtype-duck.service` ducks game audio to listen; transcript is typed into the game | **No** |
 | evdev (hardware) | `xremap` (`input/mac-keys.nix`) | Caps->Hyper kills Caps as a game key; `Alt+Left/Right` -> `Ctrl+arrow`; `Super+C/V/X/A/Z` | **No** |
-| compositor | niri binds | `Mod+W` closes the game, `Mod+arrows` tile it, launcher/overview/etc. | **Yes** |
+| compositor | niri binds | `Mod+Q` closes the game, `Mod+arrows` tile it, launcher/overview/etc. | **Yes** |
 
 voxtype is the worst of the three and the least obvious. Left Ctrl is crouch in effectively
 every shooter, and `mac-keys.nix` already documents why voxtype cannot filter it out by
@@ -329,7 +331,7 @@ are grabbed rather than flipping blindly, or it inverts the first time gamescope
 the grab on its own. Whether gamescope re-requests on every focus gain is unknown and needs
 observing against a running game.
 
-### 3. What `Mod+W` does to a gamescope window
+### 3. What `Mod+Q` does to a gamescope window
 
 Whether niri's `close-window` reaches the game as a graceful quit request or terminates
 gamescope and takes the game with it. Assume the ungraceful case until measured, and use the
@@ -344,6 +346,10 @@ Resolve with, while a game is open:
 ```sh
 niri msg --json windows | jq '.[] | {app_id, title, pid}'
 ```
+
+_Closed 2026-08-21: verified on WARDOGS, the app-id is `steam_app_<appid>` through
+xwayland-satellite, and `config.kdl` carries the `^steam_app_` rule (open on DP-3,
+open-fullscreen)._
 
 ## Implementation sketch
 

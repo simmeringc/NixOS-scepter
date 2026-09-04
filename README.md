@@ -54,9 +54,9 @@ how to organize the files, and these five rules are this repo's answer.
 - **Staged rollout.** The layers that can stop a machine booting are written switched off,
   then turned on one at a time, rebooting in between. When boot breaks, only one thing had
   changed.
-  *In Nix terms:* the advanced layers are stubbed and enabled **one at a time**, verifying
-  boot between each, never all at once on a fresh install
-  (`backlog/2026-08-19_staged-rollout.md`).
+  *In Nix terms:* an advanced layer ships as a disabled feature and is enabled on its own,
+  verifying boot, never all at once on a fresh install; the record of doing it is
+  `backlog/2026-08-19_staged-rollout.md`.
 
 If you only remember one rule: **add behavior by writing a feature module that
 declares an option, then enable that option in a host.** Don't inline machine-specific
@@ -110,8 +110,8 @@ config is split into modules instead of one inline `configuration.nix`.
 
 6. **Auditability.** One command checks the whole configuration before anything is built or
    installed, so a mistake surfaces in review rather than at the next boot.
-   *In this repo:* `nix flake check`. Declarative secrets (sops-nix) landed; declarative
-   storage (disko) is staged and has not landed
+   *In this repo:* `nix flake check`. Declarative secrets (sops-nix, 2026-08-08) and
+   declarative storage (disko, 2026-09-03) have both landed
    (`backlog/2026-08-19_staged-rollout.md`).
 
 The dendritic pattern is what delivers the last four. Because every file is a module and
@@ -144,9 +144,9 @@ consistently throughout this README and in the folder names:
 ├── .githooks/                    # pre-commit gitleaks gate, armed by dev/git.nix
 ├── .sops.yaml                    # sops rules: the age PUBLIC key. The private key is never here
 ├── secrets/                      # sops-encrypted, committed as ciphertext (safe by design)
-│   └── secrets.yaml              # restic repo password + the two B2 keys; edit with `sops`
+│   └── secrets.yaml              # restic password, the two B2 keys, the vault's LUKS keyfile; edit with `sops`
 ├── hardware/                     # per-host hardware facts + disko disk layout, OUTSIDE modules/ so import-tree skips them
-│   └── nixos.nix                 # this machine's scan; never hand-edited, never shared between hosts
+│   └── nixos.nix                 # this machine: the generated scan + the authored disko layout; never shared between hosts
 ├── modules/                      # the dendritic tree: every .nix here is auto-imported, no manual wiring
 │   ├── flake/                    # flake-level wiring, not feature config
 │   │   ├── dendritic.nix         # declares flake.modules.<class>.<name>, the storage option
@@ -156,12 +156,12 @@ consistently throughout this README and in the folder names:
 │   ├── features/                 # one concern per file, in folders named for the concern
 │   │   ├── ai/                   # grok; claude/ and voxtype/ carry their own data files
 │   │   ├── audio/                # pipewire, capture gain, the processed mic, the network mic, the 50% sink default
-│   │   ├── base/                 # the system baseline; every file merges into modules.nixos.base
+│   │   ├── base/                 # the system baseline; most files merge into modules.nixos.base
 │   │   ├── boot/                 # my.boot.*: tpm2-unlock (the root opens without a prompt), secure-boot (lanzaboote)
 │   │   ├── browsers/             # brave, the only one
 │   │   ├── calculator/           # gnome-calculator, the only one
 │   │   ├── comms/                # discord + thunderbird (mail and calendar)
-│   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime, text-editor, user-dirs), then one folder per DE
+│   │   ├── desktop/              # desktop-neutral bits (fonts, gtk, qt, mime, text-editor, user-dirs), then niri/ and the app folders
 │   │   ├── dev/                  # git, lazygit, nix-ld, envfs; shell/ holds zsh, ghostty
 │   │   ├── gamedev/              # my.gamedev.enable: godot, aseprite, tiled, blender
 │   │   ├── gaming/               # steam (my.gaming.steam)
@@ -225,7 +225,7 @@ consistently throughout this README and in the folder names:
     ├── 2026-07-05_future-considerations.md    # architecture and organization questions worth revisiting
     ├── 2026-08-13_macos-app-migration.md      # the macOS-to-Linux application and capability gap map
     ├── 2026-08-19_staged-rollout.md           # the advanced layers, the order they land in, and why that order
-    ├── 2026-08-26_job-watcher-app.md          # a manager for the 18 periodic timers nothing currently watches
+    ├── 2026-08-26_job-watcher-app.md          # a manager for the periodic timers nothing currently watches
     ├── 2026-08-26_mac-camera-as-webcam.md     # the client's camera as a local V4L2 device, since this machine has none
     ├── 2026-08-28_macos-pointer.md            # a macOS-like pointer: theme candidates, and the size ladder in the way
     ├── 2026-08-29_nixpak-audit.md             # understand the sandbox engine, then audit the code paths we run
@@ -314,8 +314,9 @@ is data the repo ships rather than documentation of the repo.
   This file.
 - **`subsystems/<name>/`** — the record of one subsystem: the plans that specify what its
   modules must do, the results of building them, and the evidence gathered from this
-  hardware. These are not commentary, and some are not even prose — Security Manager
-  reads and writes `modules/features/security/security-manager/_outputs/` by name.
+  hardware. These are not commentary, and some are not even prose: a breach sweep leaves
+  its raw stages (local, gitignored) under `subsystems/security/outputs/<date>/` beside a
+  hand-written `SUMMARY.md`, the one file of the run that is committed.
 - **`backlog/`** — work not started. Captured so it is not lost, deliberately not
   scheduled, and an item sitting untouched for months is the expected outcome rather than a
   missed deadline. An item that gets picked up and grows a plan *moves* to `subsystems/`; it
@@ -361,10 +362,9 @@ they look arbitrary.
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Staged inputs are NOT here yet: each is added (with inputs.nixpkgs.follows =
-    # "nixpkgs") only when its step lands (backlog/2026-08-19_staged-rollout.md). Those are:
-    # disko, nixos-anywhere, lanzaboote, impermanence. (sops-nix graduated to a
-    # real input 2026-08-08; mcp-nixos needed no input, it ships from nixpkgs.)
+    # The other inputs, each with inputs.nixpkgs.follows = "nixpkgs": sops-nix (secrets),
+    # nixpak (application confinement), disko (the disk layout), lanzaboote (Secure Boot).
+    # The real file says above each one why it is here.
   };
 
   outputs = inputs@{ flake-parts, import-tree, ... }:
@@ -429,22 +429,22 @@ so they are never confused with the thousands NixOS itself defines. A feature mo
 its concern *and* exposes a knob in that namespace:
 
 ```nix
-# modules/features/desktop/gnome/gnome.nix  (illustrative)
+# modules/features/desktop/options.nix + desktop/niri/niri.nix  (illustrative, condensed)
 {
   flake.modules.nixos.desktop = { config, lib, ... }:
     let cfg = config.my.desktop;
     in {
-      # NixOS-layer option that any host can flip:
+      # NixOS-layer option that any host can flip (options.nix):
       options.my.desktop.environment = lib.mkOption {
-        type = lib.types.enum [ "gnome" "plasma" "headless" ];
-        default = "gnome";
+        type = lib.types.enum [ "niri" "headless" ];
+        default = "niri";
         description = "Which desktop this host runs.";
       };
 
-      config = lib.mkIf (cfg.environment == "gnome") {
-        services.xserver.enable = true;
-        services.displayManager.gdm.enable = true;
-        services.desktopManager.gnome.enable = true;
+      # The desktop itself gates on it (niri.nix):
+      config = lib.mkIf (cfg.environment == "niri") {
+        programs.niri.enable = true;
+        services.greetd.enable = true;
       };
     };
 }
@@ -461,7 +461,7 @@ its concern *and* exposes a knob in that namespace:
       {
         my.profiles.workstation.enable = true;  # desktop + GUI apps + full dev
         my.hardware.nvidia.enable      = true;  # host hardware (not implied by profile)
-        my.desktop.environment         = "gnome";
+        my.desktop.environment         = "niri";
       }
     ];
   };
@@ -472,8 +472,8 @@ The point: structure (features) is reusable; data (host choices) is a short
 declaration. The host picks a profile and the `my.*` options decide what turns on. All
 the wiring that is identical across machines lives in `mkHost` (see *Profiles, roles, and
 hosts*), so a second host is another ~10-line file. When this machine and a future
-Framework laptop both want GNOME, they both set `my.profiles.workstation.enable = true`,
-with zero duplication.
+Framework laptop both want the niri desktop, they both set
+`my.profiles.workstation.enable = true`, with zero duplication.
 
 ### Cross-layer features
 
@@ -528,7 +528,7 @@ module that reads any other system option through `osConfig` (for example
 `osConfig.my.desktop.environment` or `osConfig.my.power.*`) must default it with `or`:
 `osConfig.my.desktop.environment or "gnome"`. A bare access throws `attribute 'desktop'
 missing` and breaks the `homeConfigurations` output, since the stub has no such attribute.
-The conventions list restates this; the worked example is `desktop/gnome/gnome-dconf.nix`.
+The conventions list restates this; the worked example is `desktop/niri/notification-jump/notification-jump.nix`.
 
 ### Profiles, roles, and hosts
 
@@ -592,11 +592,6 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
 - **Keep user software at the user level.** Install user apps as
   `flake.modules.homeManager.*` features; use a system-level `programs.*` (nixos class)
   only when it genuinely must be system-wide.
-- **Manage KDE Plasma config with `plasma-manager`.** It is the `programs.plasma.*` module
-  for KDE (the prefer-a-module rule above), wired into Home Manager in `mkHost.nix` and
-  `home.nix`. It seeds defaults while leaving KDE's System Settings editable, so it does not
-  trip the read-only-symlink caveat in *Application config*. The GNOME counterpart is plain `dconf.settings`
-  (`desktop/gnome/gnome-dconf.nix`). Both session modules gate on `my.desktop.environment`.
 - **Default `osConfig` reads beyond `my.roles`** with `or`, e.g.
   `osConfig.my.desktop.environment or "gnome"`, or the standalone `homeConfigurations`
   output stops evaluating (*Home Manager integration*).
@@ -608,9 +603,11 @@ the cross-host boilerplate lives there once. It takes `{ hostname, hardware, sys
   relevant feature.
 - **Keep the entry point (`flake.nix`) thin.** No business logic; it only hands
   `modules/` to import-tree.
-- **Never enable a staged layer speculatively.** disko, LUKS and TPM, lanzaboote and
-  impermanence are scaffolded as disabled features and land one at a time, boot verified
-  between each. The order and its reasoning are in `backlog/2026-08-19_staged-rollout.md`.
+- **The staged boot layers have landed; do not switch one off or add one speculatively.**
+  disko, LUKS with TPM2 unlock and lanzaboote are on in `modules/hosts/nixos.nix`, landed
+  one at a time with boot verified between each; impermanence was declined
+  (`backlog/2026-09-04_impermanence.md`). The order and its reasoning are in
+  `backlog/2026-08-19_staged-rollout.md`.
 - **Don't bump `system.stateVersion`** (*This machine*). Changing it is a migration, not a cleanup.
 - **Preserve the passwordless `nixos-rebuild` rule** for `simmeringc` (`base/users.nix`);
   the agent workflow depends on it.
@@ -644,8 +641,8 @@ context.** Treat them as part of the code, not decoration.
    `subsystems/` record and a line in the layout tree.
    Look at the existing files for the house style:
    ```nix
-   # Bootloader baseline: systemd-boot on UEFI.
-   # (LUKS / TPM / lanzaboote are staged later. See backlog/2026-08-19_staged-rollout.md.)
+   # TPM2 unlock of the encrypted root: no passphrase at boot on this machine, the
+   # passphrase everywhere else.
    ```
 
 2. **Document every option it declares.** An `lib.mkOption` always has a `description`
@@ -660,7 +657,7 @@ context.** Treat them as part of the code, not decoration.
    ```
 
 4. **Comment host option selections when they aren't self-evident.** A bare
-   `my.desktop.environment = "gnome";` is fine; anything with a reason gets the reason.
+   `my.desktop.environment = "niri";` is fine; anything with a reason gets the reason.
 
 5. **Flag preserved behavior and landmines.** When a line exists to match the
    pre-migration system, mirror an upstream default, or must-not-be-removed, say so
@@ -688,8 +685,8 @@ context.** Treat them as part of the code, not decoration.
 
 **Maintenance rule:** a comment that no longer matches the code is a **bug**; fix it
 in the same edit that changes the code. Stale documentation is worse than none. When
-you add a staged feature (disko/sops/etc.), document *why it's disabled* and *what
-enabling it depends on*, right at the toggle.
+a feature ships disabled, document *why it's disabled* and *what enabling it depends
+on*, right at the toggle.
 
 **Keep this README and `subsystems/` in sync with the repo (required).** The README is the
 source of truth; treat updating it as part of the change, not an afterthought. In the
@@ -742,10 +739,11 @@ for package derivations and templates. Everything else under `modules/` must be 
 flake-parts module, and getting this wrong fails at eval with an unhelpful error.
 
 The global exceptions all have instances here, so recognize them before "fixing" one:
-the `.qml` files under `niri/` and `security/security-manager/` are PascalCase because the QML
-engine resolves a type from its filename; `mkHost.nix` is camelCase because it declares
-`flake.lib.mkHost`; `SUMMARY.md` is written by name by Security Manager, and `SKILL.md` is found
-by name by Claude Code. Vendored content keeps upstream's naming
+the `.qml` files under `desktop/niri/niri-desktops/plugin/`, `desktop/system-settings/` and
+`security/privacy-indicator/plugin/` are PascalCase because the QML engine resolves a type
+from its filename; `mkHost.nix` is camelCase because it declares `flake.lib.mkHost`;
+`SUMMARY.md` is the one file of a breach sweep the outputs `.gitignore` lets through, by
+name, and `SKILL.md` is found by name by Claude Code. Vendored content keeps upstream's naming
 (`ai/claude/skills/prompt-master/`, `dev/shell/p10k.zsh`), as does the client report
 spec in `skills/report-context/SKILL.md`, which is another organization's convention.
 
@@ -755,13 +753,14 @@ Runbooks, roadmaps and the style guide included, with no exceptions; wearing its
 part of what makes a record a record, and an edited-in-place file simply keeps its
 original date while its content stays true. The only undated names are the ALLCAPS
 interface files, which are not documents of this rule's kind: tools read and write them by
-exact name (Security Manager writes `SUMMARY.md`; `NOTES.md` sits inside a dated run directory).
-Modules and this README sit outside the record directories and follow the global
-default, which leaves maintained files undated. The three
-dated run directories are `subsystems/security/outputs/<date>/`,
-`subsystems/color-management/measurements/<date>/` and `subsystems/audio/measurements/<date>/`;
-all three follow the global rule (date-only name, `NN-` stage prefixes inside, an ALLCAPS entry
-point). `base/generations.nix` emits the same ISO format into boot-menu labels.
+exact name (the sweep protocol's `SUMMARY.md`, whitelisted by the outputs `.gitignore`;
+`NOTES.md` sits inside a dated run directory). Modules and this README sit outside the
+record directories and follow the global default, which leaves maintained files undated.
+The four dated run directories are `subsystems/security/outputs/<date>/`,
+`subsystems/storage/outputs/<date>/`, `subsystems/color-management/measurements/<date>/`
+and `subsystems/audio/measurements/<date>/`; all four follow the global rule (date-only
+name, `NN-` stage prefixes inside where stages are kept, an ALLCAPS entry point).
+`base/generations.nix` emits the same ISO format into boot-menu labels.
 
 Folder structure is documentation (import-tree ignores nesting), so make it say what
 the code is.
@@ -775,7 +774,7 @@ the code is.
 - **Group a module with its data files in a folder, and put the module file inside it.**
   A feature that ships data (a CLAUDE.md, a theme, a script) gets a folder holding both,
   and the module references the data by relative path. Examples:
-  `ai/claude/claude-code.nix` beside `ai/claude/CLAUDE.md` (`context = ./CLAUDE.md`),
+  `ai/claude/claude-code.nix` beside `ai/claude/CLAUDE.md`,
   and `home-manager/home-manager.nix`. Name the module file for the folder or the tool,
   never `default.nix` (that is a reserved entry-point name, *Repository layout*).
 - **Single-concern files may be flat or foldered.** A lone module with no data files can
@@ -909,16 +908,16 @@ repo. For a cloned third-party project, read the file before allowing it. Blanke
 clones would hand every upstream author a shell on this machine, which is not a trade the
 rest of the security layer would survive.
 
-Worked example: `~/game_dev/dragonstar` pins a nixpkgs rev for its Godot and is rooted, in
-its own repo; the system-wide Godot in `gamedev/godot.nix` stays on unstable for everything
+Worked example: the `dragonstar` Godot project pins a nixpkgs rev in its own repo. It lives
+on the vault, not in this fresh home; copying it back and running `direnv allow` once
+re-roots it. The system-wide Godot in `gamedev/godot.nix` stays on unstable for everything
 else. Which version it pins is recorded there, not here.
 
 ---
 
 ## Toolchain and inputs
 
-What the mechanics and the conventions are built on, with the documentation for
-each. The staged inputs that are not here yet are in `backlog/2026-08-19_staged-rollout.md`.
+What the mechanics and the conventions are built on, with the documentation for each.
 
 **Core.** Flakes and the NixOS module system, plus:
 
@@ -933,9 +932,6 @@ each. The staged inputs that are not here yet are in `backlog/2026-08-19_staged-
   [Home Manager options search](https://home-manager-options.extranix.com/): verify
   option names and paths instead of guessing (the `mcp-nixos` MCP server did this live
   until it was switched off on 2026-09-02).
-- [plasma-manager](https://github.com/nix-community/plasma-manager): declarative KDE
-  Plasma config, wired into Home Manager in `mkHost.nix`; inert unless a host selects the
-  plasma desktop.
 
 **The dendritic pattern**, consulted when verifying this repo is to-spec:
 
@@ -967,7 +963,7 @@ import wiring; per-host config duplication.
 | Hostname | `nixos` |
 | Primary user | `simmeringc` (Conner Simmering) |
 | Profile | `workstation` (`my.profiles.workstation.enable`): desktop + GUI apps + full dev |
-| Desktop | niri + Noctalia shell; Plasma 6 and GNOME selectable via `my.desktop.environment` |
+| Desktop | niri + Noctalia shell (`my.desktop.environment = "niri"`); `headless` is the only other value |
 | nixpkgs | `nixos-unstable` |
 | `stateVersion` | `26.05`. **Never** bump casually; see `man configuration.nix` |
 | Agent rebuild | passwordless `nixos-rebuild` for `simmeringc` is wired and must stay |
@@ -975,7 +971,7 @@ import wiring; per-host config duplication.
 **What is enabled is deliberately not listed here.** `modules/hosts/nixos.nix` is that
 list, it is the one that actually builds, and unlike a table it cannot go stale. Read it
 before changing a feature (rule 1 of the agent checklist); the hardware it points at is
-`hardware/nixos.nix`, generated and never hand-edited.
+`hardware/nixos.nix`, whose scan half is generated and whose disko half is authored.
 
 ---
 
@@ -996,13 +992,13 @@ bash ~/nixos/nix-init.sh
 home-manager switch --flake ~/nixos#simmeringc
 
 # Pre-commit hygiene. The `unknown flake output 'modules'` warning is expected and benign;
-# deadnix excludes hardware/ because those scans are generated and must not be hand-edited.
+# deadnix excludes hardware/ because the scan half of that file is generated output.
 nix fmt && statix check ~/nixos && deadnix --exclude ~/nixos/hardware ~/nixos && nix flake check ~/nixos
 
-# Inspect what a rebuild would change (nvd lives in the dev shell):
+# Inspect what a rebuild would change (nvd is on the system PATH, base/nh.nix):
 nixos-rebuild build --flake ~/nixos#nixos
 nix store diff-closures /run/current-system ./result   # always available
-nix develop -c nvd diff /run/current-system ./result   # prettier, needs dev shell
+nvd diff /run/current-system ./result                  # prettier
 
 # Dev shell (nixd, statix, deadnix, nvd):
 nix develop
@@ -1013,8 +1009,8 @@ sudo nix-collect-garbage --delete-older-than 30d   # drop generations older than
 sudo nix-collect-garbage -d                        # drop ALL old generations (keep current)
 nix-store --optimise                               # one-off dedupe of the existing store
 
-# Update inputs, reviewed (Security Manager; subsystems/security/plans/). A weekly timer runs `pull`
-# unattended, so normally only these three are manual:
+# Update inputs, reviewed (Security Manager; subsystems/security/plans/). The weekly `pull` timer
+# is unarmed on this host (my.security.manager.updates.autoPull = false), so all four are by hand:
 security-manager pull      # candidate branch: flake update + build (not switch) + scan + triage
 security-manager status    # quarantine clocks and verdicts
 security-manager report    # read the committed candidate review
@@ -1049,8 +1045,8 @@ wslayout desktop move 3 1 # reorder workspaces; labels renumber (also: lane move
                           # moveDesktopTo over IPC — no wslayout wrapper)
 wslayout gui              # System Settings at the Workspaces section (also: system-settings gui)
 
-# Session across a reboot (subsystems/recovery/). A timer snapshots and a login service
-# restores, so these are for forcing the issue:
+# Session across a reboot (subsystems/recovery/). The snapshot timer and the login restore are
+# off on this host (my.desktop.niri.sessionRecovery.enable = false), so these are the manual path:
 wslayout session save     # snapshot now (~/.local/state/wslayout/session.json)
 wslayout session restore  # put it back now (--force: again, even if login already did)
 wslayout undo             # reopen the last closed window (--list to see the stack)
@@ -1078,10 +1074,12 @@ apply them in, not a second copy of them.
 4. Comment every file and every non-obvious line (*Documentation and comments*), which
    sets a ceiling as well as a floor: no history, no dates, no narrative.
    Over-documenting is its own defect, and it is the one this repo has had.
-5. Do not enable disko, LUKS, lanzaboote or impermanence speculatively (*Conventions*).
+5. Do not switch off a boot layer (disko, LUKS and TPM2, lanzaboote) or add one
+   speculatively (*Conventions*).
 6. Verify with `nix flake check` and a `nixos-rebuild build` before claiming success, and
    report failures with their output (*Conventions*).
-7. Never hand-edit a `hardware/<host>.nix` scan, and never bump `stateVersion`.
+7. Never hand-edit the generated scan half of `hardware/<host>.nix` (the disko half is
+   authored), and never bump `stateVersion`.
 8. Update this README and the affected `subsystems/` record in the same commit
    (*Documentation and comments*).
 9. Scan the staged diff for secrets before committing (*Conventions*). The store is world-readable and

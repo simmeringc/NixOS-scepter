@@ -144,10 +144,10 @@ ramps persist into the next session exactly as the CTM does.
 Nothing above is restored by logging back in — the mode file and the warmth state file are
 both persistent, so a return to niri lands on an uncorrected, unwarmed desktop:
 
-    echo clamp > ~/.config/niri/srgb-clamp-mode
+    echo warm > ~/.config/niri/srgb-clamp-mode                # the 24/7 mode; `clamp` is the accuracy toggle
     device-manager warmth-reset                           # back to the declared multipliers
     for o in DP-1 DP-2 DP-3; do niri msg output $o off; sleep 1; niri msg output $o on; sleep 2; done
-    python3 tools/read-color-pipeline.py                  # expect the clamp matrix + warm ramp
+    python3 tools/read-color-pipeline.py                  # expect the warm CTM, ramp at unity on DP-3
 
 The off/on is the documented revival trick (results doc §17.1). **A VT switch does NOT re-arm**
 — it reprograms properties but skips the full modeset — so logging out is not sufficient

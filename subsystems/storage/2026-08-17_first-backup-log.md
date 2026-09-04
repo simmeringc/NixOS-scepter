@@ -151,7 +151,8 @@ empty. `/mnt` is the conventional home for attached drives, and the rename finis
 naming job: the label, the path and the bucket now all say the same word.
 
 **Absent-disk safety was proven structurally rather than by unplugging**, because it is an
-internal SATA disk. `vault.mount` has an empty `RequiredBy` and `WantedBy`,
+internal SATA disk. `mnt-hdd\x2d1.mount` (`vault.mount` before the move to `/mnt` above)
+has an empty `RequiredBy` and `WantedBy`,
 `systemd-cryptsetup@hdd1.service` is not pulled in by `cryptsetup.target`, and
 `local-fs.target` lists only the automount, under `Wants`. Nothing on the boot path touches
 the disk. When it is absent the costs are a ~10s stall then an error on any access, and a
@@ -172,3 +173,11 @@ setting `hdd1Path` turns an absent disk into a failed nightly unit, which is cor
    config and plan disagree and one of them is wrong.
 5. **The NVMe is still unencrypted**, which is the largest hole in the whole design and the
    reason all of the above rests on less than it appears to. Phase 3.
+
+_Amended 2026-09-04: 1, 2, 3 and 5 are closed. The repo password and every other value are
+in Bitwarden and the B2 master key was rolled with them, by `rotate-keys` on 2026-09-02 and
+again 2026-09-03 (`subsystems/security/key-rotation/`). The 2026-08-17 header was destroyed
+at that roll; the current vault header sits in `nixos-files/drive-boot-keys/` on the HDD and
+the T7 (Bitwarden's uploads were broken; the handoff notes). The root went LUKS2 on 2026-09-03
+(`subsystems/portability/2026-09-03_root-reinstall.md`). 4 stands as written, and restic is
+off by decision since 2026-09-02, so nothing prunes at all._

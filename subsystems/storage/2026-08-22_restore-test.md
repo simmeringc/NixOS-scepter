@@ -107,7 +107,10 @@ a deep verify, after checking no restic is running, escalating to `--remove-all`
 - **S2 of the storage-health plan is met.** `disk-manager browse` is backed by
   `restic mount`, and a file has now been read back through it on both repositories.
 - **The T7 can be wiped** whenever wanted. It has held the archive's second copy since the
-  migration precisely because the vault was unproven; it no longer is.
+  migration precisely because the vault was unproven; it no longer is. _Amended 2026-09-04:
+  superseded. The T7 is again the second copy of everything (the HDD was mirrored from it on
+  2026-09-02), restic is off by decision so B2 is frozen at the 2026-09-02 snapshots, and the
+  the handoff notes list locks the T7 rather than wiping it._
 
 ## The scrub, run the same night
 
@@ -134,7 +137,9 @@ alone.
 Its result now has somewhere durable to live — `/var/lib/disk-manager/scrub-history.jsonl`,
 via `disk-manager scrubs`. Before that it existed only in btrfs's last-run status file and in
 a journal that holds about a day on this machine, so a monthly check was becoming
-unanswerable within a day of each run.
+unanswerable within a day of each run. _Amended 2026-09-04: durable across reboots, not
+across the 2026-09-03 root reinstall, which left `/var/lib/disk-manager` empty; this scrub's
+record is gone from the machine and the numbers above are what remains of it._
 
 ## The apparatus, and where it lives
 
@@ -152,7 +157,9 @@ Artifacts go to `/var/lib/disk-manager/restore-test/<stamp>/`, pruned to the las
 runs, with a `result.json` the collector reads so the application can say when the last test
 ran and whether it passed. Restored data goes to scratch and is deleted; the snapshot
 inventory, which is tens of megabytes and regenerable, never lands in a retained directory
-at all.
+at all. _Amended 2026-09-04: this run's artifacts no longer exist on this machine; the root
+reinstall of 2026-09-03 emptied `/var/lib/disk-manager`, and `outputs/2026-08-22/SUMMARY.md`
+is the only record._
 
 The stages are in the file header at `modules/features/storage/disk-manager/restore-test.sh`.
 Stage 0 is the one worth knowing about here: before touching B2, it builds a throwaway local

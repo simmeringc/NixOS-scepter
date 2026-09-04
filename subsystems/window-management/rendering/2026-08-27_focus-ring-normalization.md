@@ -37,12 +37,6 @@ per-edge gradient. Do not exempt windows from it casually:
   resize margins or drag handles. The PiP window was exempted on that fear and the
   exemption itself caused the detached-ring wonk; see its section below.
 
-**Editing it takes a rebuild.** The live `~/.config/niri/config.kdl` is a store symlink,
-not out-of-store: edits to the repo file do nothing until `nixos-rebuild switch`, and
-niri hot-reloads only when the symlink's target changes. To trial a change live, copy the
-store file over the symlink, iterate, then restore the symlink and rebuild (the results
-section describes this being done).
-
 **Verify by pixel, never by eye.** Screenshots judged by eye are how "different colors
 and gradients" persisted as a mystery. The method that settles it: `grim -t ppm` per
 output, window rects from `niri msg --json windows` (`tile_pos_in_workspace_view` +
@@ -185,14 +179,10 @@ Two config commits, both live: the explicit `focus-ring` block (step 1), then th
 exemption (step 3). Step 2 checks passed with nothing to change: no `border`,
 `tab-indicator`, or `shadow` block exists anywhere in the config.
 
-**One rollout correction to the plan:** the live config is a Nix store symlink, not an
-out-of-store one, so a config edit needs a `nixos-rebuild switch` to go live, and hot
-reload only fires when the symlink target changes. The step-3 trial was still done live,
-by temporarily materializing `~/.config/niri/config.kdl` as a real file (restored to the
-store symlink immediately after). Rebuilds ran from `git+file:///home/simmeringc/nixos`
-rather than the path, deliberately: a parallel session had an uncommitted revision of the
-`hide-spare-lane` niri source patch in the working tree, and a path-flake rebuild would
-have compiled it in.
+**One rollout note:** the rebuilds (for the clip patch) ran from
+`git+file:///home/simmeringc/nixos` rather than the path, deliberately: a parallel session
+had an uncommitted revision of the `hide-spare-lane` niri source patch in the working tree,
+and a path-flake rebuild would have compiled it in.
 
 **What the pixel probes found.** After step 1 alone, the ring was the right hue but never
 the right value: every sampled band pixel was exactly `#468C8F` multiplied by a uniform

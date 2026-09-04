@@ -3,6 +3,13 @@
 **Status: built 2026-08-17.** The CLI and the window exist and run. Unproven over time: no
 generation has been rolled back through it and no prune has been run through it yet.
 
+_Naming, 2026-09-04: "Airlock" throughout is the security suite, renamed `security-manager`
+on 2026-08-23; `airlock` survives as an exec alias, so the verbs quoted here still run._
+
+_2026-09-04: the counts below (333 generations, numbered to 347) are the 2026-08-17
+measurement. The 2026-09-03 root reinstall reset the history: 15 generations live, and
+`/var/lib/nixos-manager/subjects.tsv` was carried back by hand._
+
 The second homegrown application. Airlock owns whether the system should change. This one owns
 what the system currently *is*, and how to move between the states it has already been in.
 
@@ -14,7 +21,7 @@ That is not an exaggeration of an inconvenience, it is the literal state. Before
 
 - The **boot menu** listed every one of them in a 4K text console rendered with an 8x16 bitmap font.
   Unreadable and unusable, and it is the emergency path anyway. Fixed separately in
-  `base/boot.nix` (`consoleMode = "2"`, `configurationLimit = 40`; the first attempt used
+  `base/boot.nix` (`consoleMode = "1"`, `configurationLimit = 40`; the first attempt used
   `consoleMode = "0"`, which overshot into enormous soft glyphs on 25 rows).
 - **`nvd` and `nix-diff` were installed but unreachable.** Both are vendored into Airlock's
   `runtimeInputs` and into the devShell, so they exist in the store and resolve inside those
@@ -40,7 +47,7 @@ Airlock already reads generations. `airlock generations --json` exists in `suite
 | --- | --- | --- |
 | Question | "I applied an update. How do I undo it?" | "What is my system made of, and where has it been?" |
 | Scope | Last 8, read-only, in update context | All 333, diffable, prunable, actionable |
-| Lives on | UpdatesPage, below the apply gate | Its own application |
+| Lives on | UpdatesPage, below the apply gate | Its own application (since 2026-08-29 a section of the one System Settings window; `nixos-manager gui` lands on it) |
 
 The rule: **Airlock owns change that has not happened yet. NixOS Manager owns state that
 already exists.** An update candidate is Airlock's. A generation is a fact about the past
@@ -167,7 +174,8 @@ is no fact on any of these pages that can change without the user having caused 
 - **Automatic pruning.** `nix.gc.options` stays empty. This application makes the manual act
   easy; it does not make it automatic. The policy is not being reversed by a GUI.
 - **A bar widget.** Airlock has one because a security posture has an ambient state worth
-  glancing at. Generation count does not. Nothing here is urgent.
+  glancing at. Generation count does not. Nothing here is urgent. _2026-09-04: moot since
+  2026-08-29; the five applications share one System Settings window and one bar gear._
 
 ## 6. Open questions
 

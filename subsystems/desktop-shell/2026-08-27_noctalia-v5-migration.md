@@ -1,7 +1,8 @@
 # 2026-08-27_noctalia-v5-migration.md: Noctalia v5, a rewrite the customizations do not survive
 
-_Snapshot: 2026-08-27, amended 2026-08-28 on teardown. Status: EVALUATED, HELD. Nothing in
-this repo ever changed and the live session is untouched, still `noctalia-shell` 4.7.7 from
+_Snapshot: 2026-08-27, amended 2026-08-28 on teardown, 2026-09-03 (section at the end) and
+2026-09-04 (inline). Status: EVALUATED, HELD. Nothing in this repo ever changed and the live
+session is untouched, still `noctalia-shell` 4.7.7 from
 nixpkgs. v5.0.0 built clean from upstream's own flake, ran under a nested niri beside the live
 session, and kept its state entirely off the live shell's files (proven, not assumed). The
 finding that governs every decision below: v5 is not a new version of the shell we patch, it is
@@ -86,9 +87,11 @@ naming now:
 - The five Quickshell apps (nixos-manager, device-manager, disk-manager, security-manager,
   workspace-layout) read Noctalia's `colors.json` from that directory in their `Theme.qml`
   to stay in tone with the bar. Those apps are otherwise indifferent to which shell is
-  running; their theming is not.
+  running; their theming is not. _Amended 2026-09-04: one app since 2026-08-29, System
+  Settings, whose `system-settings/app/Theme.qml` is the single reader._
 - Home Manager places `apps-group` and `tray` into that directory as out-of-store symlinks,
-  so v4 and v5 want the same path for different content.
+  so v4 and v5 want the same path for different content. _Amended 2026-09-04: only `tray`
+  now; `noctalia-apps-group` was deleted with the consolidation._
 
 ## What the migration buys
 
@@ -245,12 +248,14 @@ through nixpkgs review: upstream's build scripts ran as the user.
    express per-display sets, recovery and the overview rows is unknown and is the question
    that decides whether the migration is months or weeks.
 3. **What happens to the five Quickshell apps' theming** when `colors.json` is no longer
-   written by the bar.
+   written by the bar. _Amended 2026-09-04: one app, one `Theme.qml` (System Settings)._
 4. **Does a v5 session graduate to a greeter entry?** `desktop/options.nix` already has
    `extraSessions` (built for the KWin colour evaluation, currently `enum [ "plasma" ]`,
    default empty, which is why only `niri.desktop` is installed). Widening it is the natural
    home for a real v5 session — but a greeter entry nobody picks is only another thing to
-   keep building, so it waits until the session is drivable.
+   keep building, so it waits until the session is drivable. _Amended 2026-09-04:
+   `extraSessions` is gone; it went with the single-desktop change (298d027) the same day
+   this record was written, so a v5 entry would need the option re-added, not widened._
 5. **When to cut over.** Not before a stable v5 tag, and not before the answers above.
 
 ## What has NOT been decided

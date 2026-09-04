@@ -16,8 +16,10 @@ fact. What changed since:_
 
 - _The custom section is named **Places**, not Areas, so the name KDE gave the built-in
   section moves to the custom one and the built-in becomes System._
-- _`base/nix.nix` caps the daemon at `max-jobs = 4`, `cores = 4`. That is what made the build
-  finishable; it was the daemon default of sixteen wide that earlyoom kept killing._
+- _`base/nix.nix` caps the daemon at `max-jobs = 4` and leaves `cores = 0` on purpose (every
+  core to each job; capping both was tried and made the common one-package rebuild four
+  times slower). Bounding jobs is what made the build finishable; it was the daemon default
+  of sixteen wide that earlyoom kept killing._
 - _The build ran clean at that cap - no OOM kill, no failed derivation - and reproduced the
   **same** `kio` store path recorded under Verified, `lw1rkkcr...`, which had been
   garbage-collected in between. 28 KDE packages built from source; the 72 figure a dry-run

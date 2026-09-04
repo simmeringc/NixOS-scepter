@@ -17,11 +17,12 @@
 # an old header re-enables old keys; then verification, and only then the old age key is
 # shredded and the secrets committed.
 #
-# The root SSD (since 2026-09-03): one keyslot, a passphrase typed at every boot until
-# TPM2 unlock lands. It has no keyfile and never will, so luksChangeKey against the
-# typed current passphrase is the only way to roll it, and the header step must run
-# after any keyslot change on it, TPM2 enrolment included. ROOT_DEV empty skips all of
-# it, for a host without an encrypted root.
+# The root SSD (since 2026-09-03): a passphrase keyslot, which is the fallback, and a
+# TPM2 keyslot that unlocks it at boot (boot/tpm2-unlock.nix). It has no keyfile and
+# never will, so luksChangeKey against the typed current passphrase is the only way to
+# roll it, and the header step must run after any keyslot change on it, TPM2 enrolment
+# included (`rotate-keys root S6`). ROOT_DEV empty skips all of it, for a host without
+# an encrypted root.
 #
 # The root's new passphrase is TYPED, never generated, and the reason is where the
 # record lives: $HOME is inside the volume that passphrase unlocks. A generated value the

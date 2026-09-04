@@ -196,8 +196,9 @@ global_prep_cmd = [{"do":"/run/current-system/sw/bin/device-manager stream-gate 
 capture = wlr
 ```
 
-`device-manager stream-output DP-2` writes the same two lines; the three copies of the
-resting coordinates (config.kdl, this prep, device-manager.sh) must move together.
+`device-manager stream-output DP-2` writes the same two lines; the four copies of the
+resting coordinates (config.kdl, this prep, device-manager.sh, and the seed in
+`sunshine.nix`) must move together.
 
 The `stream-gate` entry (added 2026-08-22) runs before either slide: on that day a
 Moonlight connect landed while rebuild switches were blinking the connectors, sunshine
@@ -212,9 +213,12 @@ dialog on the desktop at every restart, login, and reboot; cancelling it is what
 `[portalgrab] ... response code: 2` startup error was. The portal path loses to
 screencopy here anyway, so nothing is given up by pinning.
 
-They are app-managed rather than declared in Nix, so a config reset loses them and the host
-goes back to a black screen. If that happens twice, declare them via
-`services.sunshine.settings` and accept losing web UI configuration (design doc §2).
+They are app-managed rather than declared in Nix. Since 2026-09-03 `sunshine.nix` seeds this
+exact block at Home Manager activation when the file is absent or empty (the reinstall's
+0-byte conf is what prompted it), so a wipe or an emptied file heals at the next switch. A
+reset that leaves a non-empty conf without these keys still loses them and the host goes
+back to a black screen. If that happens twice, declare them via `services.sunshine.settings`
+and accept losing web UI configuration (design doc §2).
 
 ## 3b. Client-side settings, and the one that is counter-intuitive
 
@@ -494,8 +498,9 @@ CTA image (`2026-08-20_plug-edid-3456x2234.bin`) or the factory original back.
 
 ## 4. Pair the client
 
-1. In Moonlight on the Mac, add this host by its `100.x` Tailscale address. mDNS discovery
-   is deliberately off (design doc §2), so it will not appear on its own.
+1. In Moonlight on the Mac, add this host by its MagicDNS name `nixos`, not its `100.x`
+   address, which changes with every reinstall (§1 amendment). mDNS discovery is
+   deliberately off (design doc §2), so it will not appear on its own.
 2. Moonlight shows a PIN.
 3. Enter that PIN on the web UI's **PIN** page, here.
 4. The host's app list appears in Moonlight. Launch "Desktop".

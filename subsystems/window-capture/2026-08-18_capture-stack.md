@@ -1,7 +1,8 @@
 # 2026-08-18_capture-stack.md: the capture ladder, and the GeForce-Experience question
 
 _Snapshot: 2026-08-18. Status: **ladder SHIPPED (Hyper 1-6), window-pick overlay SHIPPED
-awaiting a niri session restart; FPS overlay and replay buffer CONSIDERED, NOT BUILT.**
+and its compositor half confirmed live 2026-09-04, the overlay itself never verified on
+screen; FPS overlay and replay buffer CONSIDERED, NOT BUILT.**
 This subsystem started as "is there a GeForce Experience for Linux": the answer is that it
 splits into a screenshot/recording half (built, this document) and an in-game FPS-overlay
 half plus a ShadowPlay replay buffer (scoped, not built, see Considered below). Subject:
@@ -73,7 +74,11 @@ and both outcomes notify.
 ## Open
 
 - Verify the Hyper+4 overlay after the next session restart (boxes on DP-3, hover
-  highlight, id round-trip, fallback never firing).
+  highlight, id round-trip, fallback never firing). _Amended 2026-09-04: many restarts
+  since, including the 2026-09-03 reinstall, and no result was ever recorded. The
+  compositor half is proven: `niri msg --json windows` reports `tile_pos_in_workspace_view`
+  for a tiled window, so the patch is in the running niri. The on-screen behaviour is
+  still unverified by hand._
 - Decide MangoHud wiring (Steam-wide vs per-game) when the FPS overlay is actually
   wanted; the 32-bit note above is the only trap.
 - Replay buffer: resident `gpu-screen-recorder -r` service + save-bind (natural fit:

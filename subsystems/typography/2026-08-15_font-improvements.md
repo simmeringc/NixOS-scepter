@@ -2,7 +2,8 @@
 
 _Snapshot: 2026-08-15. **Status as of 2026-08-27: every item is settled.** Items 0 through 6
 shipped; item 7 is closed as decided against. The only thing still open anywhere in here is
-the browser half of item 5, and the only unmeasured surfaces are GTK and Dolphin. Subject:
+the browser half of item 5, and the only unmeasured surface is Dolphin (GTK was measured
+2026-08-27, below). Subject:
 `modules/features/desktop/fonts.nix`, with a touch to `modules/features/desktop/gtk.nix`._
 
 _**Resuming this? Read the "Pick it up here" section first.** It carries the current state
@@ -67,10 +68,12 @@ my.desktop.fontRendering.subpixel.enable      = false;   # CLOSED, decided again
 
 **All four rendering questions are now answered and none is queued work.** What remains in
 this document is item 4's other half (the serif generic, decided: leave it), item 5 (done),
-and the two things nobody has measured: GTK and Dolphin.
+and the one thing nobody has measured: Dolphin (GTK was measured 2026-08-27, below).
 
-**And an instrument.** The Device Manager has a Typography page now, in the Video group
-(`subsystems/device-management/2026-08-26_typography-page.md`). The `fc-match` sweep this
+**And an instrument.** There is a Typography page now, in the System Settings window since
+2026-08-29 (`desktop/system-settings/app/devices/TypographyPage.qml`; it opened in Device
+Manager's Video group, `subsystems/device-management/2026-08-26_typography-page.md`). The
+`fc-match` sweep this
 document's risk list tells you to re-run after any change to `fonts.nix` is that page: it
 parses the alias list out of the generated fontconfig rules and grades each one, so a family
 that stops resolving where it should goes amber without anyone remembering to check. It also
@@ -269,8 +272,9 @@ dialog and the voxtype OSD. Dolphin is Qt Widgets and all five shell apps are Qt
 **Items 6 and 7 are settled**: stem darkening on with a chosen curve, subpixel closed and
 decided against. Both are above.
 
-**Nothing in this document is queued work.** What is left is two things nobody has measured,
-GTK and Dolphin, for either rendering toggle.
+**Nothing in this document is queued work.** What is left is the one surface nobody has
+measured, Dolphin, for either rendering toggle (GTK was measured 2026-08-27: it does not
+honour stem darkening).
 
 ## Where it stands
 
@@ -653,5 +657,5 @@ Three reasons to expect this one to lose, all of which the A/B should confirm or
 7. ~~Item 7, subpixel.~~ CLOSED 2026-08-27, decided against rather than tried.
 
 **This list is finished.** The two things left anywhere in this document are the browser half
-of item 5 and the fact that GTK and Dolphin have never been measured for either rendering
-setting. Neither is queued.
+of item 5 and the fact that Dolphin has never been measured for either rendering setting
+(GTK was, 2026-08-27). Neither is queued.

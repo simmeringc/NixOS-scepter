@@ -59,7 +59,7 @@ The entries below are the summary.
 > BIOS 2.A07 the FQ0001 warning below did not translate into non-enforcement; the warning
 > is still printed. The open decision on the signing key's location closed on option A
 > (the encrypted root). B0, the BIOS password, was set on 2026-09-04 (the administrator
-> password, in Bitwarden); what remains open is a Windows boot check. The record:
+> password, in Bitwarden); Windows verified booting under our keys the same day. The record:
 > `subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The text below is the
 > 2026-08-30 state, kept as the diagnosis it was.
 
@@ -164,7 +164,7 @@ unmatchable.
 |---|---|---|
 | C1 | **TCC — per-app consent prompts** for camera, mic, and protected folders, enforced whether the app cooperates or not | **GAP, unmatchable.** No Linux mechanism provides this outside Ubuntu's snap store. Our answer is deny-by-default plus the file picker: different, and for a boxed app arguably stricter. **Worth knowing:** TCC protects a *list of folders* (Desktop, Documents, Downloads, removable media) — **not** `~/.ssh`, `~/.aws`, or `~/.config`. On stock macOS, unsandboxed Obsidian reads your SSH key with no prompt. Our box denies it. For that specific threat we are ahead. |
 | C2 | **Code signing + notarization** — every binary verified before execution | **DIFFERENT.** We have content-addressed hashes, a read-only verified store, and a review gate on every update. Stronger provenance, weaker runtime enforcement: nothing checks a signature at exec time. |
-| C3 | **Hardware root of trust** — boot ROM in silicon, Secure Enclave | **GAP.** See B1/B2. Ours is firmware-level and currently nominal. |
+| C3 | **Hardware root of trust** — boot ROM in silicon, Secure Enclave | **GAP, narrowed.** See B1/B2. Ours is firmware-level and LIVE since 2026-09-03 (own keys enrolled, root sealed to the TPM); the silicon root of trust stays the Mac's. |
 | C4 | **Sealed system volume** | **EQUIVALENT.** Read-only `/nix/store` plus store verification covers this in spirit, and covers *every* package rather than a protected list. |
 
 ---
@@ -189,8 +189,9 @@ will never read: not review, but *accountability* — always knowing exactly wha
 and whether any of it is known-bad. A service, not a project.
 
 **D4 — Network logging. LIVE.** Three collectors, attribution to the owning process and
-confined app, archived nightly to the vault. Verified end to end 2026-08-30. Recorded here
-only so the register is complete; it lives in `../security/logging/`.
+confined app, archived nightly to `~/nixos-logs` on the root SSD (the vault until
+2026-09-03). Verified end to end 2026-08-30. Recorded here only so the register is
+complete; it lives in `../logging/`.
 
 ---
 
@@ -211,7 +212,10 @@ unreadable by programs, reachable only by deliberate browsing.
 - **The workable increment:** the drive is already `noauto` + automount. Adding an
   **idle-unmount timeout** (~10–15 min) means it is genuinely absent most of the day, and an
   unmounted filesystem is unreadable by everything. The nightly archiver and restic still
-  mount it for the seconds they need.
+  mount it for the seconds they need. _Amended 2026-09-04: this increment already holds in
+  stronger form. `my.services.mediaVault.automount = false` since 2026-09-02, so the vault
+  is opened by hand and absent otherwise; the archiver targets the SSD and restic is off,
+  so nothing mounts it on its own._
 - **Rejected alternatives:** a separate owning user (real isolation, but breaks browsing,
   media, and the archiver — the Kicksecure pattern whose friction guarantees abandonment);
   root-only + sudo (you cannot browse it either, and it trains password-reflex habits).

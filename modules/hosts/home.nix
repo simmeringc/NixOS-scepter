@@ -1,6 +1,6 @@
 # Standalone Home Manager configuration: the dotfiles layer on its own.
 #
-# Every flake.modules.homeManager.* feature (zsh, git, ghostty, zed, the
+# Every flake.modules.homeManager.* feature (zsh, git, ghostty, the
 # apps, claude-code, ...) is also exposed here as a self-contained flake output, so the
 # personal config can be applied on a machine that is NOT NixOS:
 #

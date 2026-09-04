@@ -33,7 +33,9 @@ Worth recording, because none of it was visible in the config:
   with nothing in this repo changing — and Breeze was the *only* cursor theme on the machine, so
   removing Plasma would have left none at all. **The repo had never declared a cursor.** It does
   now: `home.pointerCursor` = Adwaita at 24 in `desktop/gtk.nix`, which covers the compositor,
-  Wayland clients, XWayland and GTK in one place.
+  Wayland clients, XWayland and GTK in one place. _Amended 2026-09-04: the declaration is
+  owned by `desktop/warm-pointer.nix` now, Adwaita-Warm at size 20 (`config.kdl`'s
+  `cursor {}` block matches); gtk.nix only comments on it._
 
 ## What was NOT removed, deliberately
 
@@ -54,8 +56,8 @@ environment, no second display manager, no second session at the greeter.
 | enum | `gnome`/`plasma` dropped; `niri` is now the default and `headless` the only alternative |
 | greeter | back to `--cmd niri-session`; the session picker is gone |
 | profiles | a workstation defaults to `niri`, not `gnome` |
-| fallbacks | four `or "gnome"` defaults in gate expressions became `or "niri"` — they referenced a value the enum no longer accepts |
-| added | `home.pointerCursor` (Adwaita 24), which had never been declared |
+| fallbacks | four of the ~38 `or "gnome"` defaults in gate expressions became `or "niri"`; the rest still say gnome, which is harmless (that fallback only fires under standalone Home Manager, where the enum is absent) |
+| added | `home.pointerCursor` (Adwaita 24), which had never been declared. _Amended 2026-09-04: now Adwaita-Warm at 20, owned by `desktop/warm-pointer.nix`_ |
 
 ## Reversing it
 

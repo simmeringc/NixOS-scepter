@@ -13,10 +13,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Declarative KDE Plasma config (programs.plasma.*), used by the plasma desktop's
-    # session module (modules/features/desktop/kde/plasma-config.nix). Follows our nixpkgs
-    # and home-manager so it cannot drift onto a second copy of either.
-
     # Encrypted secrets inside this (public) repo: sops + age. The backbone for the
     # backup layer's credentials (see modules/features/security/sops.nix and
     # subsystems/storage/2026-08-08_backup-encryption-plan.md). Landed ahead of disko, deliberately:

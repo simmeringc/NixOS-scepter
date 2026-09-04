@@ -14,8 +14,11 @@ machine adds no architecture, only two files:
 1. **`modules/hosts/<name>.nix`** — the new host: pick a profile, point at its
    hardware scan, flip host facts, and enable the `my.*` options this machine wants.
    `modules/hosts/nixos.nix` is the template to copy from.
-2. **`hardware/<name>.nix`** — generated on the new machine by the bootstrap script
-   (the README's everyday-commands section), never hand-edited.
+2. **`hardware/<name>.nix`** — its scan half generated on the new machine by the bootstrap
+   script (the README's everyday-commands section). Since 2026-09-03 `hardware/nixos.nix`
+   also carries an authored half, the root disk's disko layout, so a host that wants an
+   encrypted root writes that half by hand, and the file is never deleted to regenerate
+   the scan.
 
 Both machines then build from one repo:
 

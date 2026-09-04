@@ -5,7 +5,8 @@ _Snapshot: 2026-06-21._
 > A working backlog of apps, tooling, and hardening to consider for this machine
 > (graphical dev daily driver: AMD CPU, RTX 5080, GNOME on Wayland). This is advice,
 > not committed work. The staged build order in `2026-08-19_staged-rollout.md` (sops, disko, LUKS,
-> lanzaboote, impermanence) is the actual roadmap; this file is the menu we draw from.
+> lanzaboote, impermanence) was the actual roadmap, now landed (impermanence declined
+> 2026-09-04); this file is the menu we draw from.
 
 ## How this maps to the paradigm
 
@@ -116,17 +117,18 @@ are on Linux now, so it is actually available. Three options:
 ## 7. Security
 
 The staged roadmap (sops -> disko -> LUKS -> lanzaboote -> impermanence) is the security
-backbone. Finishing **LUKS** is the most important single action. The items below are the
-worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools gate on the
+backbone. ~~Finishing **LUKS** is the most important single action.~~ LUKS with TPM2 unlock
+and lanzaboote landed 2026-09-03; impermanence was declined 2026-09-04. The items below are
+the worthwhile additions to that roadmap. Most are `nixos`-class; the audit tools gate on the
 `cli` role. Home: a planned `security/` folder + `my.security.*` namespace.
 
 ### Highest real-world value
 
 | Item | Priority | What / why |
 |---|---|---|
-| LUKS full-disk encryption | ⭐⭐ | Staged (`2026-08-19_staged-rollout.md` step 5) but not done. Plaintext disk = a lost/stolen machine or pulled drive exposes all of `/home`, the `.kdbx`, SSH keys, tokens. If the machine ever travels, move this to the front. Pair with TPM unlock to avoid a passphrase every boot. |
+| ~~LUKS full-disk encryption~~ **DONE 2026-09-03** | ⭐⭐ | Landed with the root reinstall: LUKS2 root opened by the TPM at boot, lanzaboote Secure Boot on top (`boot/`, `subsystems/security/boot/2026-09-04_secure-boot-chain.md`). Was step 5 of `2026-08-19_staged-rollout.md`. |
 | SSH hardening + tailnet-only sshd | ⭐ | `PasswordAuthentication = false`, `PermitRootLogin = "no"`, key-only. Bind sshd to the Tailscale interface (or use Tailscale SSH) so it is unreachable on the public/LAN side. Removes us from internet SSH scanning, which makes fail2ban unnecessary. |
-| sops-nix | ⭐ | Staged step 4. Until then, no secrets in the world-readable Nix store. The declarative-secrets backbone. |
+| ~~sops-nix~~ **DONE 2026-08-08** | ⭐ | Landed: `security/sops.nix`, the declarative-secrets backbone; no secrets in the world-readable Nix store. Was step 4 of `2026-08-19_staged-rollout.md`. |
 | restic backups | ⭐ | Also a security control: ransomware/corruption/`rm -rf` recovery. Encrypted, versioned, offsite. (Same as section 1.) |
 
 ### Sandboxing untrusted code
@@ -232,7 +234,7 @@ shrinks the README sync burden that produced the drift in the first place.
 | CI on GitHub Actions | ⭐⭐ | The repo is public with no `.github/`. The README mandates `nix fmt`, `statix`, `deadnix`, and `nix flake check` before declaring done, but nothing enforces it, and agents commit and push automatically. A small workflow running the same checks on push catches skipped hygiene mechanically. |
 | ~~Secret-scan pre-commit hook~~ **DONE 2026-08-08** | ⭐ | Landed: `.githooks/pre-commit` runs gitleaks on every commit, armed per-repo by `dev/git.nix` (`core.hooksPath` via includeIf). |
 | Flake input update cadence | ⭐ | At audit time nixpkgs was about 7.5 weeks old (2026-06-16) on nixos-unstable, home-manager similar. Long gaps on unstable make the eventual jump riskier. Adopt a monthly `nix flake update` + rebuild, or a scheduled job that opens the update as a reviewable diff. |
-| ~~Land or annotate step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; `2026-08-19_staged-rollout.md` records step 2 as landed. |
+| ~~Land or annotate step 2 (`mcp-nixos`)~~ **DONE 2026-08-08** | ⭐ | Landed: declared in `ai/claude/claude-code.nix` beside the fastmail server; `2026-08-19_staged-rollout.md` records step 2 as landed. Both servers switched off 2026-09-02. |
 
 ### Consider (low priority)
 

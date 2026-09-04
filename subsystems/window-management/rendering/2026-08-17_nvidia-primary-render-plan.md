@@ -218,12 +218,18 @@ the motherboard HDMI stays free, and the iGPU can idle completely. That is what 
    revive script's filter was the sharp one: off/on-cycling the parking output would
    make niri evacuate the hidden workspaces onto DP-3 at every login.
 4. voxtype's patch deliberately unchanged: its max-height pick cannot choose a 768-tall
-   output over the 1440-logical panel. The colorpicker patch got an exact-name skip;
+   output over the 1440-logical panel. _Amended 2026-09-04: since changed. `voxtype.nix`
+   passes `VOXTYPE_OSD_SKIP_OUTPUTS=${parkingOutput}` and the patch
+   (`voxtype-osd-edge-anchor.patch`) takes a named skip list, so voxtype is an exact-name
+   consumer like the rest._ The colorpicker patch got an exact-name skip;
    first-non-Virtual would capture DP-1 if it enumerates first after a reboot.
 5. Sunshine to NVENC (§5 as planned): `UnsetEnvironment` removed from sunshine.nix,
    app-managed conf now `adapter_name = pci-0000:01:00.0-render`, `encoder = nvenc`,
-   prep-cmd flips DP-1's scale. cudaSupport override kept, now load-bearing. Runbook and
-   design doc §2a amended.
+   prep-cmd flips DP-1's scale (_today's seeded prep-cmd sets DP-2's position, not a
+   scale_). cudaSupport override kept, now load-bearing. Runbook and
+   design doc §2a amended. _Amended 2026-09-04: the conf is seeded, not only app-managed.
+   `sunshine.nix` installs a `sunshine.conf` (output_name DP-2, adapter, nvenc, prep-cmd)
+   whenever the file is absent or empty; Sunshine owns it from then on._
 
 **Still open:** cold-boot verify of the cmdline force (needs the reboot), the libinput
 warning-rate soak (§1 said 61-67/day on the iGPU; zero since the flip but only minutes

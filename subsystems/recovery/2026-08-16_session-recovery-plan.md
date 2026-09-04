@@ -15,6 +15,12 @@ which stays accurate about what was built and why._
 > contents). See [2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md).
 > Everything below still stands for the window layer, which remains off.
 
+> **Amended 2026-09-04: the scaffold restore is off too.**
+> `my.desktop.niri.freshSession.enable = true` since 2026-09-03: when niri starts with no
+> `desk:*` workspace, the plugin's lanes record is reset and the session opens one workspace
+> holding one lane; a shell restart inside a running session keeps its lanes. See the
+> 2026-09-03 amendment in [2026-08-18_desktop-scaffold-restore.md](2026-08-18_desktop-scaffold-restore.md).
+
 ## The reboot happened
 
 That doc closed with one unproven step: the login restore had never run after an actual
@@ -172,19 +178,18 @@ gate — see the amendment below*):
 The `Mod+Shift+T` bind is removed from `config.kdl` with them, because without the tracker
 it reopens whatever was closed before the last reboot, which is worse than doing nothing.
 
-> **Amended 2026-08-17: do not put `Mod+Shift+T` back as written.** That chord is now taken
-> upstream of the compositor. `input/mac-keys.nix` maps Super+Shift+T to Ctrl+Shift+T
-> (reopen the last closed browser tab), and xremap grabs the keyboards at evdev level, so
-> niri never sees the original chord and the bind would silently never fire. The one
-> exception is ghostty, which that file excludes from the remap by app-id, so the bind would
-> work in a terminal and nowhere else. If this subsystem comes back, give it a different
-> chord. See [2026-08-17_application-session-recovery.md](2026-08-17_application-session-recovery.md),
+> **Amended 2026-08-17, rewritten 2026-09-04: the chord collision recorded here is gone.**
+> At the time, `input/mac-keys.nix` job 5 mapped Super+Shift+T to Ctrl+Shift+T (reopen the
+> last closed browser tab) upstream of the compositor, so a `Mod+Shift+T` bind would never
+> have fired outside ghostty, and this note asked for a different chord. Job 5 is
+> deliberately absent now, precisely so that Super+Shift+T reaches niri (the `mac-keys.nix`
+> header says why). See [2026-08-17_application-session-recovery.md](2026-08-17_application-session-recovery.md),
 > which also explains why turning this subsystem off never affected browser tab recovery in
 > the first place.
 
-> **Amended 2026-08-18: R6 and half of R7 are done.** The reopen stack is back, on
-> **Hyper+T** (the different chord the note above asked for; xremap's `exact_match` lets it
-> through), fed by `wslayout-track` under its own gate
+> **Amended 2026-08-18, rewritten 2026-09-04: R6 and half of R7 are done.** The reopen
+> stack is back, on **`Mod+Shift+T`** (`config.kdl`: `spawn "wslayout" "undo"`; it sat on
+> Hyper+T while the mac-keys rewrite existed), fed by `wslayout-track` under its own gate
 > (`my.desktop.niri.reopenClosed.enable`) so it no longer rides `sessionRecovery`. R6 — the
 > undo-stack field shift for floating windows — turned out to be bash collapsing empty
 > tab-separated fields, and the tracker's records are unit-separator delimited now. The
@@ -194,9 +199,12 @@ it reopens whatever was closed before the last reboot, which is worse than doing
 > which answers the question this document posed with "the arrangement, declared by its own
 > bookkeeping — and only the arrangement."
 
-Everything else stays: the `wslayout` CLI, the window (`wslayout gui`), the workspace entry,
+Everything else stays: the `wslayout` CLI, the window (`wslayout gui`, which since
+2026-08-29 execs `system-settings gui workspaces`, its section of the one System Settings
+window), the workspace entry,
 and the preset directory. Nothing runs on its own; capture and restore by hand still work,
 which is what R1 needs anyway.
 
 Existing state at `~/.local/state/wslayout/` is left in place rather than deleted. It is
-the evidence this plan is written from.
+the evidence this plan is written from. _Amended 2026-09-04: wiped by the 2026-09-03 root
+reinstall; the directory holds only `undo-stack.json` and the presets link now._

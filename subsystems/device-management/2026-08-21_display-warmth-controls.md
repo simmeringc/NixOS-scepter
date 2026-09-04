@@ -24,6 +24,12 @@ controls:
 | Warm layer | where the white sits | wlr output gamma ramps, one client at a time | `warm-layer.nix` |
 | Calibration | whether colour is correct | DEGAMMA → CTM → GAMMA in the patched niri | `srgb-clamp/` |
 
+_Amended 2026-09-04: the split moved on 2026-08-28. The LG's warmth is now the calibration
+layer's CTM (`srgb-clamp-mode` = `warm`, seeded by `niri-srgb-clamp.nix`), and the warm
+layer's ramp rests at unity on every panel: `nixos.nix` declares DP-3, DP-2 and HDMI-A-2 all
+at `1.0 1.0 1.0`, and the live state file carries `DP-3 1.0 1.0 1.0`. The dial still moves
+any panel at runtime; the measured multipliers remain its 100._
+
 They compose bottom to top and they fail differently. The panel survives reboots because
 nothing on this machine holds it. The calibration is not a preference and has no taste to
 test — switching it off does not produce a neutral screen, it produces an uncorrected one.
@@ -40,7 +46,9 @@ mutually exclusive by protocol, not by policy:
 
 - **gamma-hold** — per-channel multipliers, two axes. Meter-exact at
   R 1.0000 / G 0.7013 / B 0.4337. Now a packaged binary and a user service rather than a
-  scratch build.
+  scratch build. _Amended 2026-09-04: re-solved on glass 2026-08-26 to R 0.9854 / G 0.6762 /
+  B 0.4046, the module defaults in `warm-layer.nix`; the live state file's first line
+  matches._
 - **wlsunset**, via Noctalia's night light — one temperature dial. Its closest approach
   to the measured white matched x exactly and missed y by +0.0072, a green cast visible
   in a side-by-side of whites and structural rather than a tuning miss. Kept as the
@@ -221,3 +229,6 @@ wins, so the per-output dial still works; clearing it returns the connector to i
 declared state, and the button says "declared default" instead of "follow the dial"
 when that is where it goes. The collector reports `defaults` beside `overrides`, and
 the per-monitor row labels a declared value `(declared)`.
+
+_Amended 2026-09-04: DP-3 is declared at unity too now (`1.0 1.0 1.0`, beside DP-2 and
+HDMI-A-2); its warmth is in the clamp's CTM, see the amendment under the layer table._

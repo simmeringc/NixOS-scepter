@@ -378,8 +378,8 @@ binds {
 
     // Web browser: brave by name, not xdg-open (which needs a URL and cannot open a blank
     // window). Brave is the daily browser and the default handler for the web MIME types,
-    // pinned in desktop/mime.nix. Chrome is still installed and still runs the --app windows
-    // (comms/fastmail.nix, input/web-configurators.nix); this key opens the daily one.
+    // pinned in desktop/mime.nix. Brave also runs the --app windows (comms/fastmail.nix,
+    // input/web-configurators.nix); Chrome was removed 2026-08-25.
     Mod+Shift+Return hotkey-overlay-title="Open Web Browser" { spawn "brave"; }
 
     // GUI file manager (workspace/dolphin.nix).
@@ -481,8 +481,8 @@ binds {
     Mod+Space hotkey-overlay-title="App Launcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
     // Clipboard history popup (Maccy equivalent). Alt+Super+C by preference (moved off
     // Maccy's Cmd+Shift+C default chord). Backed by cliphist + wl-clipboard from
-    // niri-clipboard.nix; enable it once in Noctalia Settings -> Launcher -> Clipboard,
-    // or the popup opens empty. Safe from the mac-keys xremap layer: its Super+<key>
+    // niri-clipboard.nix, which also switches on Noctalia's clipboard history (the popup
+    // opened empty on a fresh home until it did). Safe from the mac-keys xremap layer: its Super+<key>
     // rules are exact_match, so the Alt variant passes through to the compositor.
     Mod+Alt+C hotkey-overlay-title="Clipboard History" { spawn "noctalia-shell" "ipc" "call" "launcher" "clipboard"; }
 

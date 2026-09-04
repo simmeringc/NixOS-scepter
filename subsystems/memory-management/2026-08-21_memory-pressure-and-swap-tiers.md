@@ -1,11 +1,12 @@
 # 2026-08-21_memory-pressure-and-swap-tiers.md: what this box does when RAM runs out
 
-_Snapshot: 2026-08-21. Status: **PARTLY LANDED, TWO PIECES WAITING ON A RESTART.** Three
-commits: `cfb3bfb` added the disk swap tier and is live, `9b4d5ab` raised zram and dropped
-swap readahead, `41f93bc` turned on Firefox tab unloading. All three are committed and all
-three are applied to the running system's config, but the last two have **not taken effect
-yet**: zram cannot resize while loaded, so it waits on a reboot, and Firefox has been
-running since 2026-08-19 so it is still reading the old policy file. Subject:
+_Snapshot: 2026-08-21. Status: **LANDED** (as of 2026-09-04; was PARTLY LANDED, TWO PIECES
+WAITING ON A RESTART — one piece retired 2026-08-23, the other landed at a reboot; see the
+amendments below). Three commits: `cfb3bfb` added the disk swap tier and is live, `9b4d5ab`
+raised zram and dropped swap readahead, `41f93bc` turned on Firefox tab unloading. All three
+are committed and all three are applied to the running system's config, but the last two
+have **not taken effect yet**: zram cannot resize while loaded, so it waits on a reboot, and
+Firefox has been running since 2026-08-19 so it is still reading the old policy file. Subject:
 `modules/features/base/{zram,swapfile,earlyoom}.nix`, `modules/features/monitoring/ram-alert.nix`,
 `modules/features/browsers/firefox.nix`._
 
@@ -16,6 +17,21 @@ untouched and still waits on a reboot. Chrome's Memory Saver is a different mech
 NOT a measured substitute; the 4.64 GB the browser held in the census below is now Chrome's
 number to re-measure, not Firefox's._
 
+_Amended 2026-09-04: **the zram half landed.** The reboot came: zram is 45.6G live (150 % of
+RAM), `vm.swappiness` 180 and `vm.page-cluster` 0 are in effect together, so the "worse
+state" below is history. Three other things moved since the snapshot. **A rung was added to
+the ladder** (2026-08-25): `modules/features/base/low-memory-monitor/` publishes the D-Bus
+`LinuxLowMemoryMonitor` interface at 25 / 15 / 8 % MemAvailable and Brave subscribes to it,
+so the browser sheds memory before ram-alert warns the human at 10 % and earlyoom kills at
+4 % — measured 2026-08-25 as a 5 GiB shed with no tab lost. The ladder is now
+low-memory-monitor / ram-alert / zram / swapfile / earlyoom. **The browser is Brave** since
+2026-08-25, and its number was measured rather than left as Chrome's to re-measure:
+`subsystems/browsers/2026-08-25_brave-memory-measured.md`. **Root is LUKS2+btrfs**
+(`cryptroot` on nvme0n1p2) since the 2026-09-03 reinstall; the swapfile's `randomEncryption`
+stays on as redundant by decision (`base/swapfile.nix`), so the hibernation landmine stands.
+**restic is off** since 2026-09-02 (`my.services.restic.enable = false` in the host), which
+moots step 2 below while it stays off._
+
 ## The machine, because the numbers only mean something against it
 
 | | |
@@ -24,7 +40,7 @@ number to re-measure, not Firefox's._
 | GPU | RTX 5080, 16 GB VRAM |
 | RAM | 32 GB installed, **30.4 GiB usable** (`MemTotal` 31881424 kB) |
 | Board | MSI PRO B850-P WIFI (MS-7E56), AM5, four DDR5 slots |
-| Root | ext4 on `/dev/nvme1n1p2`, 915 GB, **not** encrypted |
+| Root | ext4 on `/dev/nvme1n1p2`, 915 GB, **not** encrypted (_2026-08-21; LUKS2+btrfs `cryptroot` on nvme0n1p2 since the 2026-09-03 reinstall_) |
 
 The CPU and GPU matter because they rule out the obvious reading. Nothing here was ever
 slow. Every symptom on this page is memory capacity, and capacity failures on Linux read
@@ -95,6 +111,8 @@ rediscovers it and treats it as the smoking gun.
 - **`randomEncryption.enable = true`.** Root is plain ext4, so without it every swapped
   page is process memory in cleartext on disk, readable from any later boot. zram never
   had that exposure because it never left RAM; adding a disk tier is what created it.
+  _Amended 2026-09-04: root is LUKS2 since 2026-09-03; this stays on as redundant by
+  decision (`base/swapfile.nix`)._
 - `vm.swappiness = 180`. The default of 60 is tuned to avoid slow disk swap. With zram as
   the first tier, holding back from swapping only evicts page cache instead.
 
@@ -130,7 +148,8 @@ because of a per-platform default, not because of the hardware — is the durabl
 
 Until the reboot the machine is in the **worse** of the two states, not the better one:
 `vm.swappiness=180` is live against a zram that is still 15.2 GB and still fills. See the
-second incident below.
+second incident below. _Amended 2026-09-04: the reboot came; zram reads 45.6G with
+swappiness 180 and page-cluster 0._
 
 **zram at 150%** is the largest lever on this page. Measured compression on this working
 set is 3.4-3.8x, so 150% of 30.4 GB is roughly 45.6 GB of pages held in about 12 GB of
@@ -203,7 +222,8 @@ to disk. Highest value per unit of risk on this list.
 **2. Make restic yield.** It currently runs with `Nice=0`, `IOSchedulingClass=2` and no
 memory limit, competing on equal terms with the desktop for the NVMe that now also holds
 swap. `IOSchedulingClass=idle` plus a `MemoryHigh=` cap. Also worth establishing whether
-the 2-day run is progressing or stuck.
+the 2-day run is progressing or stuck. _Amended 2026-09-04: restic is off since 2026-09-02
+(`my.services.restic.enable = false` in the host); this step waits on restic coming back._
 
 **3. `vm.watermark_scale_factor`, currently 10 (the default).** This sets how early
 background reclaim starts. Too low and the kernel waits until memory is nearly gone and
@@ -244,7 +264,9 @@ almost all the time. Independent of everything above.
 - **`randomEncryption` rules out hibernation**, permanently, for as long as it is on. The
   resume image would be written under a key that no longer exists when it is read back.
   If root ever gets LUKS (`backlog/2026-08-19_staged-rollout.md`), revisit which layer
-  should own this.
+  should own this. _Amended 2026-09-04: root got LUKS 2026-09-03 and the question is
+  decided: `randomEncryption` stays on as redundant (`base/swapfile.nix`), so hibernation
+  stays out._
 - **gitleaks blocks the full cipher string.** Spelling `aes-xts-plain64` in a comment
   scores as a high-entropy `generic-api-key` and fails the pre-commit hook. `zram.nix`
   and `swapfile.nix` say "AES-XTS" for this reason and say so inline.

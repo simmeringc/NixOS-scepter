@@ -25,7 +25,7 @@ is the download step, which must produce bytes matching a hash pinned in advance
 
 Update path: `airlock pull` — candidate branch, build, vulnxscan, triage, quarantine
 (7d trusted / 30d unknown), human review, apply. **Paused 2026-08-23**: the weekly
-timer is disarmed (`my.security.airlock.autoPull = false`) while the system is being
+timer is disarmed (`my.security.manager.updates.autoPull = false`) while the system is being
 set up; the pipeline stays hand-callable and nothing updates on its own.
 
 What the registry does and does not provide: integrity, provenance, CVE response, and
@@ -46,10 +46,15 @@ decision was made here, per package, and is recorded in each module's header.
 | bgutil-pot | GitHub source | source build | rev + hash in `bgutil-pot.nix` |
 | Noctalia cheatsheet asset | noctalia-dev GitHub | git fetch | rev + hash in `noctalia-keybind-cheatsheet.nix` |
 | ~~Bitwarden extension~~ | ~~addons.mozilla.org~~ | ~~.xpi via Firefox policy~~ | **gone 2026-08-23 with Firefox.** The Chrome extension replaces it and is a Ring 3 item only |
+| way-secure (added 2026-08-29) | git.sr.ht/~whynothugo | source build (`fetchgit`) | rev + hash in `confinement/_way-secure-package.nix` |
 
 Flake inputs beyond nixpkgs — GitHub source, locked to exact revisions in `flake.lock`,
 all `follows`-pinned to the one nixpkgs: `flake-parts`, `import-tree`, `home-manager`,
 `plasma-manager`, `sops-nix`. Nix-community ecosystem, effectively registry-adjacent.
+_Amended 2026-09-04: the root inputs are now `disko`, `flake-parts`, `home-manager`,
+`import-tree`, `lanzaboote`, `nixpak`, `sops-nix`. `plasma-manager` is gone; `disko`,
+`lanzaboote` and `nixpak` are new, and none of the three is in `trustedInputs`, so a bump
+to any of them takes the 30-day lane._
 
 Removed from this ring 2026-08-23, records kept as options in their subsystems:
 
@@ -71,7 +76,7 @@ in this repo. This is the highest-risk ring and the one Nix cannot see:
 |---|---|---|
 | Steam | Valve's runtime + every installed game, into `~/.local/share/Steam` | continuous, vendor-controlled |
 | ~~Firefox extensions~~ | ~~Bitwarden (the only user extension)~~ | **gone 2026-08-23**, browser removed |
-| Chrome extensions | Bitwarden, Google Docs Offline | Google's store, automatic |
+| Brave extensions (Chrome removed 2026-08-25; row updated 2026-09-04) | whatever Brave Sync restores into the profile; `brave.nix` declares none (`subsystems/browsers/2026-08-25_brave-settings.md`) | Chrome Web Store, automatic |
 | Obsidian community plugins | 67 plugins from GitHub | on prompt, effectively continuous |
 | Immich ML models | model weights at first use | on demand |
 

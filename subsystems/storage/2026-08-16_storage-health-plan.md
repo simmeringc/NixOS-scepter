@@ -18,12 +18,19 @@ overrides are recorded here rather than only in the code.** Read the original ar
 below as what they were: correct about the surface they had in mind, and outgrown by the one
 that got built. See "What was actually built" immediately after this._
 
+_Naming, 2026-09-04: "Airlock" throughout is the security suite, renamed `security-manager`
+on 2026-08-23; `airlock` survives as an exec alias (`update-pipeline.nix`), so the verbs
+quoted below still run._
+
 ## What was actually built (2026-08-17)
 
 **The Disk Manager**, `modules/features/storage/disk-manager/`. Its own CLI, its own
 Quickshell window, its own bar capsule, sitting under `storage/` beside `file-manager/`,
 which is the swappable slot the restore path hands its mount to.
-Six pages: Overview, Disks, Vault, Backups, Snapshots, Tools.
+Six pages: Overview, Disks, Vault, Backups, Snapshots, Tools. _Amended 2026-09-04: the
+window and the capsule merged into the one System Settings window on 2026-08-29;
+`disk-manager gui` execs `system-settings gui storage`, and one bar gear opens it. The CLI
+and the pages are unchanged._
 
 Three things this plan decided, and what happened to each:
 
@@ -92,9 +99,8 @@ Two deviations from the sketch further down, both deliberate:
    is the answer to the standard this subsystem holds — a rule enforced by remembering to
    run a script is a rule that eventually stops being enforced.
 3. **Airlock's duplicated backup rows**, per the cost accepted above.
-4. **The bar capsule's position.** It ensures its own presence but is not yet in
-   `noctalia-bar-order.nix`'s applications group, so it lands with the status widgets rather
-   than beside its siblings. Left alone because that file was mid-edit in another session.
+4. ~~The bar capsule's position.~~ **Gone 2026-08-29:** the capsule merged into the one
+   System Settings gear with the other applications', so it has no position of its own.
 
 ## The question
 
@@ -241,6 +247,12 @@ deliberate wipe of exactly that disk. The same is true of
 `/var/lib/nixos-manager/subjects.tsv`, which exists to outlive history rewrites and would not
 outlive a reinstall. Adding those paths to the `ssd1` job is the fix and is not yet done.
 
+_Amended 2026-09-04: still not done, and the 2026-09-03 root reinstall proved the point.
+`/var/lib/disk-manager` came back empty, so the scrub history and every restore-test
+artifact are gone and `outputs/2026-08-22/SUMMARY.md` is the only record of that run;
+`subjects.tsv` was carried back by hand. Restic is off by decision now, so the paths are in
+no job either way._
+
 ## What the page should show
 
 Per repository: last run, result, age, and the last verify outcome. Per disk: model, SMART
@@ -255,8 +267,8 @@ is scaffolded-disabled, and both states must render as absent rather than red.
 
 "Run a backup now" and "scrub now" are the two buttons worth having. Both start **system**
 units from an unprivileged session, which goes through polkit — a prompt at best, a silent
-denial at worst. `backup-status/plugin/Main.qml` already records this as the reason it has
-no click-to-run action.
+denial at worst. The old backup-status bar plugin recorded this as the reason it had no
+click-to-run action (that file is gone from the tree).
 
 Decide at S1 whether to add a narrow polkit rule for exactly these units, or to route them
 through the privileged path Airlock already uses for `apply`. Do not add buttons that

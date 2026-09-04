@@ -1,8 +1,8 @@
 # 2026-08-18_wd-blue-smart-baseline.md: the vault drive's first health reading
 
 _Snapshot: 2026-08-18. Status: **healthy, wear modest, no action taken.** First SMART
-reading of the vault disk (WD Blue 4 TB, `WD-WX22DB02ZKED`, `/dev/sda`, LUKS mapping
-`hdd-1` at `/mnt/hdd-1`), taken while chasing a voxtype dictation failure that turned out
+reading of the vault disk (WD Blue 4 TB, `WD-WX22DB02ZKED`, `/dev/sda`, LUKS mapper
+`hdd1`, filesystem label `hdd-1`, at `/mnt/hdd-1`), taken while chasing a voxtype dictation failure that turned out
 to be the audio codec's power saving (`modules/features/power/devices.nix`). The question
 that prompted it: does any power saving here sacrifice hardware? For a spinning disk the
 answer would be firmware head-parking or spin-down timers, so we read the counters. This

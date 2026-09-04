@@ -5,6 +5,10 @@ measured on this machine or queried live on the date in the heading; the mechani
 change, the measurements will. Subject: `base/nix.nix` (GC and dedup policy), `flake.nix`
 (which channel we follow), and the five hand-packaged modules listed near the end._
 
+_Amended 2026-09-04: the store and generation figures in section 4 (418 generations,
+80,874 paths, 87 GB) predate the 2026-09-03 root reinstall, which wiped the store and the
+history; 15 generations live. Of the five hand-packaged modules, `ai/buzz.nix` is deleted._
+
 This is the **how Nix works** document, written to self-educate as we go. It sits in
 `reference/`, which holds durable explanations of how something behaves — this one for Nix
 itself, `direnv-gc-roots` for what keeps a pinned toolchain alive. Beside it, `plans/` holds

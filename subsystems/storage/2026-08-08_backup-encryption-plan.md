@@ -15,8 +15,13 @@ verified by reboot; the record is `subsystems/security/boot/2026-09-04_secure-bo
 residual risk this plan carried, the age key in the clear on an unencrypted root, is
 closed. Impermanence is separated out of this plan into
 `backlog/2026-09-04_impermanence.md` and decided against for a traditional desktop; it was
-a hygiene property filed here by adjacency, not a storage goal. What this plan still lists
-as undone: Phase 2, the Dropbox drain, deferred by decision (the handoff notes)._
+a hygiene property filed here by adjacency, not a storage goal. Restic itself is OFF by
+decision since 2026-09-02 (`my.services.restic.enable = false`; the box is parked, not in
+daily use): no timers exist, `/run/secrets/restic` is not installed, and the last snapshots
+are `ssd1` `6f9ab5c5` and `hdd1` `ce288897` of 2026-09-02, with one final manual snapshot on
+the the handoff notes list. The hourly and daily cadences below describe the shape one host line
+turns back on. What this plan still lists as undone: Phase 2, the Dropbox drain, deferred by
+decision (the handoff notes)._
 
 _**Amended 2026-09-03: Phase 3 started.** disko and the LUKS2 root layout are committed and
 the reinstall is staged from the T7: `subsystems/portability/2026-09-03_root-reinstall.md`.
@@ -152,11 +157,15 @@ is just a move.
 
 Neither is enforced by anything but a comment, so both are stated here and at their code:
 
-1. **`~/media` is a symlink, never a bind mount.** The `ssd1` job takes everything under
-   `/home` with no `--exclude-caches` (decided 2026-08-16: completeness beat a smaller
-   repo, for about $0.25/month). Nothing excludes the library by path. What keeps 4 TB out
-   of the `ssd1` repo is that restic stores a symlink rather than following it. A bind
-   mount there would upload the library into the wrong repo, and bill it twice, silently.
+1. **No path into `/mnt` from `/home`: no symlink, and never a bind mount.** The `ssd1`
+   job takes everything under `/home` with no `--exclude-caches` (decided 2026-08-16:
+   completeness beat a smaller repo, for about $0.25/month). Nothing excludes the library
+   by path. What keeps 4 TB out of the `ssd1` repo is that the vault is reached at
+   `/mnt/hdd-1` directly and nothing under `/home` points at it. A symlink would be stored
+   as a symlink rather than followed, so it would be safe; a bind mount would upload the
+   library into the wrong repo, and bill it twice, silently. _Amended 2026-09-04: this
+   replaces "`~/media` is a symlink". There never was a home symlink; M2 answered the
+   naming question with none (the table above, `media-vault.nix`)._
 2. **The `hdd1` repo is never pruned.** Its `pruneOpts` is empty, which makes the nixpkgs
    module emit no `forget` command at all. Copying `ssd1`'s 90-day policy down for
    consistency, as a tidy-up, would start deleting the only remaining copy of files whose
@@ -192,9 +201,10 @@ S3-compatible endpoint, so moving providers is a change of one option.
   chunk dedup across versions, cryptographic self-verification. First-class NixOS module
   `services.restic.backups`. One repository per disk, in a bucket named after it: `ssd1`
   hourly with 90-day retention, `hdd1` daily with **no retention at all**. Each gets a
-  monthly `check --read-data-subset` timer so the backup proves it restores; `hdd1` uses a
-  rotating `1/12` rather than a percentage, so a year of runs covers a multi-terabyte repo
-  without one huge night of egress.
+  monthly `check --read-data-subset` timer so the backup proves it restores; `hdd1` reads a
+  fixed `50G` per run rather than a percentage (`verifySubset` in `services/restic.nix`), so
+  a multi-terabyte repo never costs one huge night of egress. The `1/12` first written here
+  re-read the same fixed twelfth every month; restore-test finding 3.
 - **rclone**: removed 2026-08-16. It is still the right tool for a one-off cloud-to-cloud
   drain (the Phase 2 Dropbox migration below), and `nix shell nixpkgs#rclone` covers that
   without it living in the config.
@@ -225,6 +235,8 @@ S3-compatible endpoint, so moving providers is a change of one option.
 - **Existing pieces**: Immich is enabled with `/srv/immich` empty; when photos land
   there it joins the restic paths. disko + LUKS + lanzaboote + impermanence remain the
   endgame in `backlog/2026-08-19_staged-rollout.md`, unchanged except for ordering (below).
+  _Amended 2026-09-04: the first three landed 2026-09-03; impermanence was separated out
+  and declined (`backlog/2026-09-04_impermanence.md`)._
 
 ## Encryption model
 
@@ -232,10 +244,15 @@ Uniform trust boundary: keys exist only on this machine and in Bitwarden. Backbl
 stores ciphertext in both tiers; a subpoena or breach on their side yields nothing.
 
 - NVMe at rest: LUKS2 since the 2026-09-03 reinstall
-  (`subsystems/portability/2026-09-03_root-reinstall.md`): one passphrase slot, typed at
-  boot, the header backed up to Bitwarden beside the vault's, both rolled by `rotate-keys`
-  (`subsystems/security/key-rotation/`). TPM2 auto-unlock and lanzaboote are the next
-  staged steps and each adds to what the header must be re-taken after.
+  (`subsystems/portability/2026-09-03_root-reinstall.md`): two keyslots, a passphrase
+  (the fallback, in Bitwarden) and a TPM2 slot bound to PCR 7 that opens the disk at boot
+  with no prompt, under a boot chain signed with this machine's own keys (lanzaboote;
+  `subsystems/security/boot/2026-09-04_secure-boot-chain.md`). `rotate-keys root` rolls
+  the passphrase and `rotate-keys root S6` re-takes the header after every keyslot change
+  (`subsystems/security/key-rotation/`). The root and vault headers, and the Secure Boot
+  signing keys as a tar, sit in `nixos-files/drive-boot-keys/` on the HDD and the T7:
+  Bitwarden is the rule, its uploads were broken on 2026-09-03, and the drive copies are
+  a recorded exception until the T7 is locked (the handoff notes).
 - Media vault at rest: LUKS2, keyfile from sops here and a Bitwarden passphrase for any
   other machine. This is also what keeps the dual-booted Windows out of the library.
 - **Both tiers in cloud: restic AES-256 + Poly1305-AES**, key from the repo password via
@@ -288,7 +305,9 @@ reason the consolidation was worth doing, ahead of the tidiness of one tool.
 **Accepted residual risk, restated for what is actually left:** the NVMe is unencrypted
 today, and it holds the age key that unlocks the B2 credentials. Physical possession of
 that disk is currently possession of the backups too. This is the largest remaining hole
-in the design and it closes at Phase 3.
+in the design and it closes at Phase 3. _Amended 2026-09-04: closed. The root has been
+LUKS2 since the 2026-09-03 reinstall, opened by the TPM under Secure Boot; the paragraph
+above is the state this plan was written against._
 
 ## Execution phases
 
@@ -331,7 +350,10 @@ carries live sync from here. Ordering: this needs the vault's M1 and M2 done fir
 **Phase 3 (the encryption endgame, `backlog/2026-08-19_staged-rollout.md` steps 3+5+6):** disko with LUKS declared
 in the layout, one `nixos-anywhere` reinstall (this is the disk wipe the earlier phases
 exist to survive); then TPM unlock, then lanzaboote, verifying boot between each;
-impermanence last, once real use has taught us what persists.
+impermanence last, once real use has taught us what persists. _Amended 2026-09-04:
+landed 2026-09-03 in that order, the reinstall by day and TPM2 unlock and lanzaboote the
+same night (`subsystems/portability/2026-09-03_root-reinstall.md`, Parts 6 and 7);
+impermanence declined (`backlog/2026-09-04_impermanence.md`)._
 
 **Sidecar, any time:** the recommendations do-now batch (earlyoom, nix-ld, fwupd,
 fstrim, nh, nom, binary caches, gitleaks hook, CI) and `mcp-nixos`, which rides with

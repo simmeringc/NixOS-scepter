@@ -219,18 +219,23 @@ Checked against the built closure on 2026-08-21, before any switch:
 
 ## Open
 
-**Switch.** Nothing here is live. The build is clean and GC-rooted through `~/nixos/result`.
+_Amended 2026-09-04: the first three items here were struck. "Switch" and "A server is
+already running" died with herdr's removal on 2026-08-23 (header). `dev/shell/ghostty.nix`
+is committed and holds `window-decoration = "client"`, not the `"none"` the item described.
+The herdr items below stay as the record of the option._
 
-**A server is already running** from the store path, started by hand before any switch. It
+~~**Switch.** Nothing here is live. The build is clean and GC-rooted through `~/nixos/result`.~~
+
+~~**A server is already running** from the store path, started by hand before any switch. It
 survives activation, and it reads `config.toml` once at start, so the linked config reaches
 it only after `herdr server reload-config` or a server restart. The agent hooks land per
 `SessionStart`, so panes already running an agent keep reporting nothing until that agent
-is restarted.
+is restarted.~~
 
-**`dev/shell/ghostty.nix` is uncommitted.** `window-decoration = "none"` is applied in the
+~~**`dev/shell/ghostty.nix` is uncommitted.** `window-decoration = "none"` is applied in the
 working tree and builds, but another session holds a staged edit to that same file which
 exists **only in the git index** — a pathspec commit would rewrite the index entry and
-drop it with no copy left. Commit it once that work has landed.
+drop it with no copy left. Commit it once that work has landed.~~
 
 **Notification routing.** `[ui.toast] delivery = "system"` puts "agent finished" and "agent
 needs input" into the OS notification service, which on this box is the Noctalia funnel

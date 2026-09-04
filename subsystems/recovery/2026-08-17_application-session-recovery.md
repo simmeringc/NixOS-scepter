@@ -1,6 +1,7 @@
 # 2026-08-17_application-session-recovery.md: the layer this subsystem does not cover
 
-_Snapshot: 2026-08-17. Status: one keybind landed (`01b81e6`), nothing else built. Subject:
+_Snapshot: 2026-08-17. Status: one keybind landed (`01b81e6`), nothing else built; that
+keybind was removed again later (see the keybind section). Subject:
 recovery that happens INSIDE an application rather than in the compositor. Companion to
 [2026-08-16_session-recovery-plan.md](2026-08-16_session-recovery-plan.md), which covers the
 desktop layer and stays the plan of record for it. Read that one for `wslayout`; read this
@@ -126,6 +127,11 @@ the worst of the available outcomes.
 If `sessionRecovery` comes back, give its reopen-window action a chord that is not T. That
 note is repeated in the workspace plan at the point where a reader would act on it.
 
+_Amended 2026-09-04: job 5 was removed ("deliberately absent" in the `mac-keys.nix`
+header), so the trap above no longer exists: Super+Shift+T reaches niri, and `Mod+Shift+T`
+is the live desktop reopen (`config.kdl`, `wslayout undo`). The table records what
+`01b81e6` did; the chord now reopens the last closed window, not the last closed tab._
+
 ## Candidate items
 
 Nothing here is committed. Ordered by cost.
@@ -153,7 +159,8 @@ worth doing if A1 turns up something.
 
 **A5. If `sessionRecovery` returns, pick a non-colliding chord.** See the trap above. This
 one is free and only has to be remembered at the right moment, which is why it is written in
-two places.
+two places. _2026-09-04: moot; the collision went with job 5, and `Mod+Shift+T` is the
+reopen chord._
 
 ## What this does not change
 

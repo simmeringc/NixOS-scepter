@@ -43,11 +43,15 @@ The cursor had to be declared **before** the removal, not after.
 
 ## What is declared, and why there
 
+_Amended 2026-09-04: the block is what `warm-pointer.nix` declares since 2026-08-28. As
+first written (2026-08-27, in `gtk.nix`) it was `name = "Adwaita"`,
+`package = pkgs.adwaita-icon-theme`, `size = 24`._
+
     home.pointerCursor = {
       enable = true;
-      name = "Adwaita";
-      package = pkgs.adwaita-icon-theme;
-      size = 24;
+      name = pointerTheme;      # "Adwaita-Warm"; plain "Adwaita" only with the bake off
+      package = if warm then warmCursors else pkgs.adwaita-icon-theme;
+      size = pointerSize;       # 20
       gtk.enable = true;
       x11.enable = true;
     };

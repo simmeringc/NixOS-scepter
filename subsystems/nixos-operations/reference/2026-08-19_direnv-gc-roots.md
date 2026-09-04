@@ -5,6 +5,10 @@ started. Moved out of the README, which keeps the convention (a project we own p
 own toolchain) and no longer carries the mechanics. Touches `services/restic.nix` for the
 backup interaction and `base/nix.nix` for the weekly GC._
 
+_Amended 2026-09-04: the backup half below is corrected in place. The job is the hourly
+`ssd1`, not a nightly `home`, and there is no `.direnv` exclude and never was; restic itself
+is off by decision since 2026-09-02._
+
 ## The trap: `flake.lock` is not a garbage collection root
 
 A rev-pinned `flake.nix` plus a committed `flake.lock` looks like a pin and is only half of
@@ -25,17 +29,20 @@ bootable generation. Pruning generations is always a deliberate manual act.
 Three locations, none of them hand-managed:
 
 - **`~/.local/share/direnv/allow/<hash>`** — the trust decision, one file per `.envrc`, keyed
-  by that file's absolute path. *In the backup:* **yes**, via the nightly `home` job. The
-  `**/.direnv` exclude does not match this path.
+  by that file's absolute path. *In the backup:* **yes**, via the hourly `ssd1` job (while
+  restic is on; off by decision since 2026-09-02).
 - **`<project>/.direnv/`** — the built profile and the cached environment. *In the backup:*
-  **no**. Excluded by `**/.direnv` in `services/restic.nix`, and gitignored.
+  **yes**, as it happens: the `ssd1` job excludes only `~/.cache/cliphist`
+  (`services/restic.nix`), so this rides along with everything else under `/home`. It is
+  gitignored and regenerable, and an exclude for it is not admissible (the backup plan
+  allows excludes for secrecy only, never size).
 - **`/nix/var/nix/gcroots/auto/`** — root-owned symlinks pointing back into `.direnv/`.
   *In the backup:* **no**. System state, re-registered on the next `cd`.
 
 That split is deliberate and it is what makes restores cheap. **A restic restore onto the
-same paths does not need a re-allow:** the trust record is in the backup even though
-`.direnv/` is not, so the first `cd` into the project rebuilds the profile and re-registers
-the root by itself.
+same paths does not need a re-allow:** the trust record is in the backup, and even without
+`.direnv/` the first `cd` into the project rebuilds the profile and re-registers the root by
+itself.
 
 ## Consequences worth knowing
 

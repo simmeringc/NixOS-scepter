@@ -1,9 +1,12 @@
 # 2026-08-25_brave-settings.md: which Brave settings Nix owns, and the ones you click
 
-_Snapshot: 2026-08-25. Status: **the Nix half is built and live, and most of the by-hand
-checklist has been applied — P3A off, daily stats ping off, startup on the New Tab page,
-Memory Saver on at Maximum, extensions restored by Brave Sync. Outstanding: the password
-breach check, the Shields level, and one manual Bitwarden install.** Subject: `browsers/brave.nix`,
+_Snapshot: 2026-08-25. Status: **the Nix half is built and live. The by-hand checklist was
+applied to the pre-wipe profile (P3A off, daily stats ping off, Memory Saver on at Maximum,
+extensions restored by Brave Sync); the 2026-09-03 root reinstall started a fresh profile and
+none of that has been reapplied. Only the recommended policies hold there (startup on the
+New Tab page, downloads to `~/inbox`, the autofill and metrics switches). Outstanding: the
+whole checklist, the sync chain, every extension, the password breach check, the Shields
+level (amendment at the end).** Subject: `browsers/brave.nix`,
 `/etc/brave/policies/recommended/`. Companion to `2026-08-23_chrome-only.md` (which browser
 is default) and `2026-08-25_brave-memory-measured.md` (the memory stack, measured)._
 
@@ -112,6 +115,7 @@ address bar reaches Google for one search from any engine.
 
 | Setting | Value |
 | --- | --- |
+| Theme | **Use GTK** (`extensions.theme.system_theme = 1`). On Classic the browser UI (tab strip, toolbar, bookmarks bar) ignores GTK, so `brave.nix`'s `GTK_THEME=Adwaita:light` wrapper moves the page and leaves the toolbar dark; both halves are needed. Set by hand 2026-08-27 |
 | Show background images | on |
 | **Show new tab page ads** | **off** — sponsored images; the only way to remove it declaratively is `BraveRewardsDisabled`, which kills Rewards entirely |
 | Clock, Top Sites, Cards, Brave News layout | taste; `brave.new_tab_page.show_*` |
@@ -307,3 +311,21 @@ why the privacy section leads it.
   second device, and where the 24-word code is kept. A single-device chain is a server-side
   backup, not redundancy — and given sync now owns the extension list, losing that code
   matters more than it did.
+
+## Amendment 2026-09-04
+
+The 2026-09-03 root reinstall started a fresh profile, so *Applied 2026-08-25* and *Open*
+above describe the pre-wipe one. Read live 2026-09-04:
+
+- **Telemetry:** `Local State` has no `brave.p3a.enabled`, so P3A is at its ON default
+  again, and the daily ping with it. The privacy rows of the checklist are owed.
+- **Memory Saver:** unset. The `brave://settings/system` click is owed.
+- **Sync:** no chain (`Preferences` has no `sync.has_setup_completed`). Joining the old
+  chain from its 24-word code, if that code was kept, is what restores the five synced
+  extensions; otherwise it is a new chain and Web Store installs.
+- **Extensions:** none (`Default/Extensions` does not exist). Bitwarden is no longer the
+  only gap; all six are owed, all from the Web Store.
+- **Startup and downloads hold without a click:** `restore_on_startup` is unset in
+  `Preferences`, which on a fresh profile means the recommended `RestoreOnStartup = 5`
+  supplies the New Tab page, and `DownloadDirectory` supplies `~/inbox` the same way.
+- The password breach check and the Shields level are open as before.

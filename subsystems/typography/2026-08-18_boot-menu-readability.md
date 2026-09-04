@@ -2,7 +2,10 @@
 
 **Status: the island is gone and confirmed by capture (§11) — one full-screen console in
 both boot phases, tuigreet centered. What is left is glyph size, now a font problem and
-not a resolution one: `console.font = "ter-u12n"` is built and committed, reboot pending.
+not a resolution one: `console.font = "ter-u12n"` is built, committed and booted, and NOT
+in effect after nvidia-drm takes fb0 — every capture since (20 boots, 2026-09-03 21:02 to
+2026-09-04 01:03) and the live VT read `tty1: 48 128`, the 8x16 grid; see the 2026-09-04
+note at the end of §11. Open, not fixed.
 The menu half held at the 2026-08-21 boot (right-sized generation list,
 operator-confirmed), but the `r` survey in §7 has still not run, so this board's mode
 list stays unknown.** Three earlier attempts at this problem were wrong in instructive
@@ -66,7 +69,7 @@ never a guess. Guessing at mode numbers is what §8 is a record of.
 | **EFI framebuffer at kernel handoff, both mode-2 boots** | **800x600** — `Console: switching to colour frame buffer device 100x37` (100 cols x 8 px = 800; 37 rows = 600/16 floored; strictly the grid pins 800-807 x 592-607, and 800x600 is the standard mode in that box) | journal `-k`, boots of 2026-08-18 20:10:56 and 2026-08-19 05:12:37 |
 | Kernel console after nvidia-drm binds (~7 s in) | **1024x768 island** on a 3840x2160 fb — `Console: switching to colour frame buffer device 128x48` (exactly 1024x768 at 8x16) | same journals |
 | Kernel built-in console fonts | 8x8, 8x16, TER16x32 | `CONFIG_FONT_*` in `/proc/config.gz` |
-| Console font configured | none — `/etc/vconsole.conf` is `KEYMAP=us` and nothing else | the running system |
+| Console font configured | none — `/etc/vconsole.conf` is `KEYMAP=us` and nothing else (as of 2026-08-18; `FONT=ter-u12n` since 2026-08-23, §11) | the running system |
 
 The framebuffer rows are quoted verbatim because nothing else durable holds them:
 `loglevel=4` gates what reaches the screen, not the journal, and journal retention on this
@@ -129,6 +132,9 @@ chase.
 **No console font parameter.** The kernel console is §10's arrangement: `video=` lines in
 `niri-desktops.nix` boot the primary at the 1024x768 console floor, the panel upscales
 it, and at that size the kernel's default 8x16 is the right font.
+
+_Superseded by §11 (2026-08-23): `base/boot.nix` sets `console.font = "ter-u12n"` with
+`earlySetup`. Built; per the 2026-09-04 note there, not in effect after the driver takeover._
 
 ## 5. What systemd-boot actually does
 
@@ -297,6 +303,12 @@ unencrypted root disk. When it lands it lands here, and it changes what the boot
 with lanzaboote, entries are signed and an unsigned generation is not bootable, which
 makes this subsystem's readability question a security question too.
 
+_Amended 2026-09-04: landed 2026-09-03. Root is LUKS2+btrfs (`cryptroot` on nvme0n1p2,
+`hardware/nixos.nix`), `my.boot.tpm2Unlock.enable` and `my.boot.secureBoot.enable` are true
+in the host, and the chain is recorded in
+`subsystems/security/boot/2026-09-04_secure-boot-chain.md`. The age-key hole above closed
+with it._
+
 ## 10. 2026-08-22: the island is designed away
 
 The 2026-08-21 boot delivered exactly what §6 and §7 designed — giant 50x18 text through
@@ -407,3 +419,11 @@ the old default.
 **Expected at the reboot:** both phases smaller and matched in density, tuigreet still
 centered full-screen, no island. Built and verified as far as a build can go; judge it at
 the boot.
+
+**Judged 2026-09-04, from the captures: not in effect.** Twenty boots in
+`/var/lib/boot-console/` (2026-09-03 21:02 to 2026-09-04 01:03) and the live VT all read
+`tty1: 48 128` — 8x16 cells on 1024x768, where ter-u12n would read `tty1: 64 170`.
+`/etc/vconsole.conf` carries `FONT=ter-u12n` and `systemd-vconsole-setup` exits 0 (01:03:02
+this boot); nvidia-drm took fb0 at 01:03:05, three seconds later, and the console it brings
+up is on the kernel's built-in 8x16. The setfont lands on the simpledrm console and does not
+survive the driver takeover. Open; not fixed here.

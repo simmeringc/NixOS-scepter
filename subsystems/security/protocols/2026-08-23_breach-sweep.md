@@ -11,6 +11,10 @@ an install list), and the escalations block (there is no outbound history to esc
 Each correction is a measurement that contradicted a guess, so treat every unverified row
 below the same way: re-derive on the run where it matters._
 
+_Corrected again 2026-09-04, after the root reinstall: stage 8 (Brave only, nothing
+policy-installed), stage 9's archive path (`~/nixos-logs`), and two limits (LAUREL's
+window, the B2 copy)._
+
 ## What it answers, and what it cannot
 
 The question "am I breached?" has no provable no. What this sweep delivers instead is the
@@ -142,13 +146,12 @@ without sudo; name them with the escalation below before calling them findings.
 
 ## Stage 8: browser extensions
 
-Two Chromium browsers as of 2026-08-24: Chrome, and Brave alongside it (the one-browser
-decision was reversed). The Firefox probe that stood here — an `extensions.json` walk under
+One Chromium browser since 2026-08-25: Brave (Chrome stood beside it on 2026-08-24 and
+was removed the next day). The Firefox probe that stood here — an `extensions.json` walk under
 `~/.config/mozilla/firefox/`, which was where the profile lived via a `MOZ_LEGACY_PROFILES`
 relocation rather than in `~/.mozilla` — is deleted along with the path it read.
 
 ```sh
-find ~/.config/google-chrome -maxdepth 5 -path '*Extensions*' -name manifest.json 2>/dev/null
 find ~/.config/BraveSoftware -maxdepth 7 -path '*Extensions*' -name manifest.json 2>/dev/null
 ```
 
@@ -162,10 +165,11 @@ sync bookkeeping from the signed-in account, which on 2026-08-24 included MetaMa
 others with no code anywhere on the machine. Read the manifest list for what is installed,
 and use `Preferences` only to check `location` and `from_webstore` on the ones that are.
 
-Clean: every entry is a deliberate install, from the Web Store or by policy. Bitwarden is
-force-installed by managed policy in both browsers (`/etc/opt/chrome/policies/managed/` and
-`/etc/brave/policies/managed/`), so it is expected and is NOT evidence of a user install.
-Read the permissions, not just the names — the entry that matters is whichever one holds
+Clean: every entry is one Brave Sync restored from the Web Store, and nothing is
+policy-installed: `brave.nix` declares no extensions and `/etc/brave/policies/` holds only
+`recommended/`. (Until 2026-08-25 Bitwarden was force-installed by managed policy in both
+browsers and read as expected-by-policy; a Bitwarden entry is now a Sync or user install
+like any other.) Read the permissions, not just the names — the entry that matters is whichever one holds
 `<all_urls>` with `cookies` or `scripting`.
 
 ## The benign baseline on this box
@@ -193,8 +197,10 @@ sudo journalctl -p warning -b      # kernel/system warnings this boot
 **There is no outbound history to escalate to.** This block used to offer
 `sudo journalctl -u opensnitchd` as "outbound history (log-only mode records everything)".
 Checked 2026-08-24: opensnitchd logs no connection events to the journal, writes no
-`/var/log/opensnitchd*`, and keeps only `/var/lib/opensnitch/rules`. laurel's audit logs
-rotate roughly every 30 minutes and reach back under a day. So "what did that binary send"
+`/var/log/opensnitchd*`, and keeps only `/var/lib/opensnitch/rules`. ~~laurel's audit logs
+rotate roughly every 30 minutes and reach back under a day.~~ (Struck 2026-09-04: LAUREL
+holds 256 generations, about two weeks, and Stage 9's archive every completed day; audit
+still records no socket payload.) So "what did that binary send"
 is answerable only while the program is running, by bounding it live — which is what the
 TMOG analysis did. Plan for that before running something untrusted, not after.
 
@@ -206,7 +212,8 @@ went looking for what TMOG did two days earlier and LAUREL had already deleted i
 journald's thinner copy as the only surviving record by luck.
 
 That gap is closed. Every completed day of audit and non-audit journal is now compressed to
-`/mnt/hdd-1/nixos-files/nixos-logs/` and kept indefinitely
+`~/nixos-logs` on the root SSD (since 2026-09-03; the days before the move stay on the vault
+at `/mnt/hdd-1/nixos-files/nixos-logs/`) and kept indefinitely
 (`subsystems/security/logging/2026-08-25_log-retention-plan.md`). Read either tier through one
 command, which resolves the seam itself:
 
@@ -241,5 +248,7 @@ wire inside TLS*.
 **And a limit was added.** The archive inherits the trust of the host that writes it.
 Nothing here defends against a root attacker rewriting a day and its backup together; no
 tamper-evidence was added, on the reasoning that a hash manifest the same root can rewrite
-is theatre. The B2 copy is the real mitigation, because it is append-only by configuration
-(`prune = [ ]` on the hdd1 repo) rather than by permission.
+is theatre. The B2 copy was the real mitigation, because it was append-only by configuration
+(`prune = [ ]` on the hdd1 repo) rather than by permission. _Amended 2026-09-04: restic is
+off since 2026-09-02 by decision, so no off-machine copy exists; the archive is exactly as
+trustworthy as the root that writes it._

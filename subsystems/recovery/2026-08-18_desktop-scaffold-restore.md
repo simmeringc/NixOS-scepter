@@ -6,6 +6,10 @@ the one step that cannot be exercised without logging out. Subject:
 wslayout session snapshot back on; `my.desktop.niri.sessionRecovery.enable` is still
 `false` and nothing here reads `session.json`._
 
+_Amended 2026-09-04: switched off by request on 2026-09-03; see "Amendment 2026-09-03" at
+the end (`my.desktop.niri.freshSession.enable`). The restore code stays and runs whenever
+that option is off._
+
 ## What it does
 
 Every niri start now rebuilds, from the plugin's own settings:
@@ -126,12 +130,12 @@ bookkeeping wrote it down; nobody declared it.
 ## Interplay with wslayout
 
 wslayout is under active development and stays untouched by this work; of its units only
-the tracker (`wslayout-track`, the Hyper+T reopen stack) runs, and the session
+the tracker (`wslayout-track`, the `Mod+Shift+T` reopen stack) runs, and the session
 snapshot/restore pair stays off. One synergy fell out for free: the reopen stack records
 each window's *lane name*, and reopen only places a window onto a lane that still
 exists. Before the scaffold, nothing after a restart had those names, so a post-reboot
 reopen landed "wherever it opened". Now the scaffold rebuilds the named lanes first, and
-Hyper+T puts the window back on the lane it was closed on.
+`Mod+Shift+T` puts the window back on the lane it was closed on.
 
 ## Verify
 

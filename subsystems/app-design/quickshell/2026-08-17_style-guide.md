@@ -305,12 +305,17 @@ before a terminal appears, which bare buttons did not tell you.
 These are windows, not bar popups. They take focus and must be drivable without a mouse.
 
 ```
-1-9        jump to page N
+1-9, 0     jump to page N of the current section (0 is the tenth)
 j / k      next / previous page (also Down / Up)
+[ / ]      previous / next section
+/          focus the search field
 Ctrl+R     refresh
 Esc        peel one modal, or quit when nothing is open
 q          quit
 ```
+
+_Amended 2026-09-04: `[` / `]`, `/` and `0` came with the one-window consolidation of
+2026-08-29 (`desktop/system-settings/app/shell.qml`), where pages sit under sections._
 
 Dynamic pages change nothing here: digits address the page list positionally whatever
 it currently contains. What digits must NOT do is mutate the system — in Workspace

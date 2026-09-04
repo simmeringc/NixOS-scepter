@@ -17,6 +17,14 @@ pass LAUREL went from a 37-hour window to 7 days and every completed day now arc
 permanently to the vault. See `logging/2026-08-25_log-retention-plan.md`; the sweep protocol
 grew a Stage 9 for reading it._
 
+_**Amended 2026-09-04:** two details below no longer hold. There is no Security Manager
+plugin: the bar entry is `sc-system-settings`, and `security-manager gui` execs
+`system-settings gui security`, the Security section of the one System Settings window
+the five Quickshell apps merged into on 2026-08-29. `/var/lib/airlock` did not survive the
+2026-09-03 root reinstall; only `/var/lib/security-manager/ingest` exists, created that
+day. "Next" items 1 and 2 are done: the application door and the surface page landed
+2026-08-29, recorded in `containment/2026-08-29_containment-status.md`._
+
 ## Live as of this snapshot
 
 - **The suite is `security-manager`.** Airlock renamed 2026-08-23: one directory

@@ -7,7 +7,7 @@
 # pages (input/web-configurators.nix), both moved off Chrome 2026-08-25. Those windows are
 # matched by an app-id that contains the browser's own name --
 # brave-app.fastmail.com__-Default -- so a browser change is a string change in three files;
-# fastmail.nix carries the note. Chrome is still installed and nothing here needs it to be.
+# fastmail.nix carries the note. Nothing here needs Chrome, which is gone.
 #
 # Why a second browser at all, having removed one that morning: Chrome's memory behaviour.
 # `subsystems/browsers/2026-08-23_chrome-memory-management.md` records that Chrome cannot

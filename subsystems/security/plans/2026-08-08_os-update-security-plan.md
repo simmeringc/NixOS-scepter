@@ -16,6 +16,22 @@ as package updates. Part 4 covers the case this door cannot: third-party code th
 arrives inside an application rather than as a package, which is how all 67 Obsidian
 community plugins got here._
 
+_Name map, 2026-09-04 (the rename of 2026-08-23, applied to every old name below):
+`security/airlock/` -> `security/security-manager/` (the module is `update-pipeline.nix`);
+`my.security.airlock.{enable,autoPull,quarantine.*,firmware.enable}` ->
+`my.security.manager.updates.{enable,autoPull,quarantine.*,firmware.enable}`;
+`/etc/airlock/config.json` -> `/etc/security-manager/config.json`; `~/.cache/airlock` ->
+`~/.cache/security-manager`; user unit `airlock-pull` -> `security-manager-pull`; the
+whitelist -> `security-manager/_outputs/whitelist.csv` (still absent)._
+
+_Amended 2026-08-29 (recorded 2026-09-04): the standalone Quickshell window (`app/` beside
+the module), the Noctalia review plugin and `app/Docs.qml` no longer exist as such. The
+five Quickshell apps merged into one System Settings window on 2026-08-29; the security
+window is its Security section (`modules/features/desktop/system-settings/app/security/`,
+copy in `SecurityDocs.qml`), `security-manager gui` and `airlock gui` exec
+`system-settings gui security`, and the bar plugin is `sc-system-settings`. U4 and the
+application notes below describe the 2026-08-09 build as it was._
+
 ## The fear, and the two facts that shrink it
 
 The stress is legitimate: everything on this machine is open source, anyone can
@@ -48,7 +64,7 @@ Enumerated honestly, with control status:
 | `flake.lock` bump | the OS, every app, every library (nixpkgs + home-manager + flake-parts + import-tree + ...) | manual, unreviewed beyond eyeballs. **This plan's subject.** |
 | Dev package managers | npm/pnpm/pip/cargo pulling into projects | Part 1 Layer 5 (ignore-scripts, release-age cooldown, lockfiles) |
 | Pinned third-party fetches | fetchFromGitHub/fetchurl with hash (Noctalia plugins, Buzz .deb) | frozen by hash; changes only when we bump the hash. Rides this plan's review lane |
-| Browser + extensions | Chrome auto-updates itself is off (it is nixpkgs-pinned here), but **extensions auto-update from the Chrome Web Store** | residual accepted channel; mitigation is a minimal extension list (today: Bitwarden only). Extension additions are config changes and get reviewed as such |
+| Browser + extensions | Chrome (Brave since 2026-08-25) auto-updating itself is off (it is nixpkgs-pinned here), but **extensions auto-update from the Chrome Web Store** | residual accepted channel; mitigation is a minimal extension list (today: Bitwarden only; _amended 2026-09-04: Chrome is gone, `brave.nix` declares no extensions, and the profile owns them through Brave Sync_). Extension additions are config changes and get reviewed as such |
 | Firmware | fwupd from LVFS | vendor-signed, deliberate `fwupdmgr update`; surfaced through Airlock (coupled 2026-08-08, see the tool section and U3) |
 | Binary caches | substituted builds | trust pinned to cache.nixos.org keys (Part 1 Layer 5); lock hashes verify content regardless |
 
@@ -286,7 +302,9 @@ deviated from or sharpened the plan text, on the record:
   `my.security.airlock.quarantine.*` and rendered to `/etc/airlock/config.json`,
   which `airlock apply` enforces: 7 days for the trusted heavily-watched inputs
   (nixpkgs, home-manager, flake-parts, import-tree, plasma-manager, sops-nix), 30
-  for anything unrecognized (a brand-new input is exactly the third-party case),
+  for anything unrecognized (a brand-new input is exactly the third-party case;
+  _amended 2026-09-04: the default list is now nixpkgs, home-manager, flake-parts,
+  import-tree, sops-nix, and nixpak, disko and lanzaboote sit outside it_),
   per-input overrides win. Expedite is `airlock apply --expedite`: report on
   screen, typed confirmation, merge-gate rescan still runs. The weekly systemd
   user timer runs `pull --notify` unattended (user-level on purpose: builds run as

@@ -24,11 +24,12 @@ machine's *reactions*. Three neighbours own those, and the split is deliberate:
 
 `ram-alert.nix` sits on the seam and stays here: it only reads `/proc/meminfo` and posts a
 notification. The kill decision belongs to earlyoom, one tier down, at 4% where this warns
-at 10%.
+at 10%; between them, since 2026-08-25, `base/low-memory-monitor/` tells the browser to shed
+at 15% over D-Bus — a reaction, so it belongs to `memory-management/`, not here.
 
 ## The roster
 
-All nine modules are Home Manager, all gated on a role, none carry a host option. Versions
+All eight modules are Home Manager, all gated on a role, none carry a host option. Versions
 are what is installed today.
 
 | Module | Tool | Role gate | The question it answers |
@@ -245,7 +246,8 @@ Named so they are not rediscovered as surprises.
    ran at 3am, on any past date" is answerable with `security-manager logs`. What is still
    missing is the continuous numeric series — CPU, memory, temperature over time — which is
    a different kind of data and the only thing netdata would add here.
-2. **No alerting except memory.** `ram-alert.nix` is the only thing that interrupts. Disk
+2. **No alerting except memory.** `ram-alert.nix` is the only thing that interrupts a human
+   (low-memory-monitor acts at 15%, but it tells the browser, not the person). Disk
    fill, thermal events, and a GPU pinned at 100% all pass unremarked. Disk health is the
    exception and it is covered next door by disk-manager's smartd.
 3. **Per-connection network needs a second tool.** bandwhich covers it, but only as a TUI

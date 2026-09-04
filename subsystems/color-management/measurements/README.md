@@ -13,8 +13,9 @@ them. `<display>` names the panel — `lg-dp3`, `macbook` — because the useful
 comparisons between two displays taken in one sitting, and one session covers both.
 
 **Committed, unlike `subsystems/security/outputs/`.** These files carry no paths and no PII, they
-are small, and they outlive the hardware: once the MacBook is sold its numbers exist
-nowhere else. That irreversibility is the reason this directory exists.
+are small, and they outlive the hardware: the MacBook's numbers exist nowhere else, and
+the MacBook itself was once expected to go (it did not). That irreversibility is the reason
+this directory exists.
 
 Record per session, in the session directory:
 

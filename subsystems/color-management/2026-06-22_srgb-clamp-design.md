@@ -3,11 +3,13 @@
 > Design + decision doc, written 2026-06-22. **This document is the theory, not the status.**
 > Track 2 was built through Phase 2 and verified at scanout: the Phase-0 probe (§6) confirmed
 > NVIDIA 595 honors a legacy-set CRTC CTM, and the patched niri shipped the real §8 gamut
-> matrix. The clamp is nonetheless **off since 2026-08-12** — it works, but one fixed CTM
-> flattens wide-gamut content along with the oversaturated UI. For what actually happened and
+> matrix. The clamp was turned **off on 2026-08-12** — it works, but one fixed CTM
+> flattens wide-gamut content along with the oversaturated UI. The patch has been live again
+> since 2026-08-17 (`my.desktop.niri.srgbClamp.enable = true`), in mode **`warm`** since
+> 2026-08-27: no gamut clamp, the warmth carried as a CTM. For what actually happened and
 > what is live now, read [`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md),
-> §13 (the turn-off) and §14 (the colorimeter restart). The math in §8 and the panel data in
-> §1 remain the reference and are unchanged.
+> §13 (the turn-off), §14 (the colorimeter restart) and §38 (the daily state). The math in §8
+> and the panel data in §1 remain the reference and are unchanged.
 > Host: `nixos` (RTX 5080 Blackwell, open modules, driver 595.80; niri 26.04 + Noctalia;
 > LG "HDR 4K" wide-gamut panel on DP-3).
 

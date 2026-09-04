@@ -135,7 +135,7 @@ outright. `ConnectedToHidDevice` covers the WebHID configurators that decided
 `2026-08-23_chrome-only.md`. Tunables: `num_protected_tabs` (default 5),
 `unfreeze_interval` (1 minute), `unfreeze_duration` (5 seconds).
 
-## What is committed
+## What was committed (historical, 2026-08-23)
 
 | Commit | What | Delivers |
 |---|---|---|
@@ -145,6 +145,12 @@ outright. `ConnectedToHidDevice` covers the WebHID configurators that decided
 | `f5ded87` | `RestartPreventExitStatus=1` | stops the daemon retrying a deliberate refusal |
 | `c580df9` | `writers.writePython3Bin` | build-time flake8 on the daemon |
 | `3a0d05f` | removed `RestoreOnStartup` | it never took effect; see *Open* |
+
+_Amended 2026-09-04: the three Chrome rows no longer describe `brave.nix`. The Memory Saver
+policies were dropped (mandatory-only, so the setting is a click), `InfiniteTabsFreezing`
+was measured inert and removed, and `RestoreOnStartup = 5` is declared again at the
+recommended level, where it works. The `low-memory-monitor` rows still hold. See
+`2026-08-25_brave-settings.md` and `2026-08-25_brave-memory-measured.md`._
 
 `6f3b75c` added that `RestoreOnStartup` policy and `3a0d05f` removed it. It never worked:
 Chrome started fresh well after the policy was live, read it, and still opened to the New
@@ -202,8 +208,9 @@ the HM options and is the clean route for writing snapshots to a path outside th
 - **No session restore, and no snapshot.** This is the sharpest open item. `RestoreOnStartup`
   did not work and was removed, so a Chrome restart or an earlyoom kill drops every tab.
   This bit once on 2026-08-23: ~148 tabs were lost to a restart and recovered only because
-  the session file had been copied out before Chrome deleted it. earlyoom is configured
-  `--prefer chrome`, which makes the browser the first thing killed under pressure. Until
+  the session file had been copied out before Chrome deleted it. earlyoom's `--prefer`
+  regex names `chrome`, `chromium`, `brave` and the build tools (`base/earlyoom.nix`),
+  which makes the browser the first thing killed under pressure. Until
   **tab-snapshot** exists, nothing protects the tab set.
 - **Chrome is four patch releases behind.** 151.0.7922.75 here against 151.0.7922.173
   upstream and in nixpkgs master; the flake's nixpkgs is pinned 2026-08-05. Same major, so

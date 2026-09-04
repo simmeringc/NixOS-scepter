@@ -18,6 +18,10 @@ connected.** §5's escape clause is therefore live, and §4's item 1 has been bu
 see [`2026-07-05_srgb-clamp-results.md`](./2026-07-05_srgb-clamp-results.md) §19. Until
 the meter actually ships, treat §5's "impossible forever" list as *not yet* in force.
 
+**Amended 2026-09-04: the meter has been returned** (`warm-pointer.nix` and
+`subsystems/cursors/2026-08-28_pointer-warmth-baked.md` both record it gone), so §5 is in
+force: nothing below can be re-measured on this hardware.
+
 ---
 
 ## 1. The state, and the constants that define it
@@ -32,6 +36,16 @@ Live as of 2026-08-21, all meter-verified:
 | Brightness, clean mode | OSD `0x10` = **18** → **69.9** cd/m² | panel-resident |
 | Warm-layer transmission | **0.539** of base luminance | derived, stable across OSD levels |
 | Noctalia night light | `enabled` follows the warm-layer state file | settings.json |
+
+**Amended 2026-09-04.** The table is the 2026-08-21 state and three things in it have moved.
+The multipliers were re-solved on glass 2026-08-26 to **R 0.9854 / G 0.6762 / B 0.4046**
+(`warm-layer.nix` defaults, what `warmth-reset` restores; the module's option text says their
+anchors are tabulated here — they are not, they are in results doc §30). The brightness
+presets are **21 warm-matched / 16 clean-matched** (`device-manager.nix` `brightnessPresets`,
+re-measured 2026-08-26), and the panel sits at **16**. And since 2026-08-28 the LG's warmth is
+not this ramp at all: the clamp's mode `warm` carries it as a CTM and `gamma-hold` holds
+DP-3 at unity (`warmLayer.outputDefaults."DP-3" = "1.0 1.0 1.0"` in the host). The
+`warmth-set 1.0000 0.7013 0.4337` below is the 2026-08-21 triple.
 
 **Superseded 2026-08-21 by the packaged module.** The transient `gamma-lived` unit and the
 two-command mode switch below are gone; §4's rebuild list is done. `gamma-hold` is a real

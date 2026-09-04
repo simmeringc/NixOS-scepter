@@ -1,6 +1,8 @@
 # Driving the LG from the Mac: the comparison this project has never made
 
-Written 2026-08-26. Not yet run — it needs a cable and a pair of hands.
+Written 2026-08-26. **Run the same day**: results doc §35 and
+`measurements/2026-08-26/lg-dp3-from-mac/NOTES.md` hold the result (Mac → LG ColorChecker
+mean ΔE00 2.76, this machine → LG 1.00). The procedure below stands for a re-run.
 
 ## Why this is the right test, and why every previous one was second best
 

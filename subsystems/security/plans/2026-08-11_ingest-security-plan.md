@@ -14,6 +14,15 @@ of this document's founding assumptions were wrong, and the corrections are load
 the corpus is not on a Mac, it is not reached over the network, and promotion cannot use
 `rename(2)`._
 
+_Name map, 2026-09-04 (the rename of 2026-08-23, applied to every old name below):
+`security/airlock/ingest-scan.nix` -> `security/security-manager/ingest-scan.nix`;
+`my.security.airlock.ingest.{skipPaths,skipTrees,canaryPaths}` ->
+`my.security.manager.ingest.{skipPaths,skipTrees,canaryPaths}`; `airlock-ingest-sandbox` /
+`-signatures` -> `security-manager-ingest-sandbox` / `-signatures` / `-watchdog`;
+`airlock-pull` -> `security-manager-pull`; `/var/lib/airlock/ingest` ->
+`/var/lib/security-manager/ingest`; `security/airlock/_outputs/ingest/` ->
+`security-manager/_outputs/ingest/`._
+
 ## What the first real run changed
 
 Written 2026-08-16, after building I0 and I2 and scanning a real corpus. Everything in
@@ -30,13 +39,17 @@ same directory tree. There is no network transfer stage, and Day 1's `rsync` ste
 **Promotion cannot use `rename(2)`.** The whole space budget rested on staging and
 destination sharing one filesystem. The corpus lives on exFAT and the destination is
 ext4, so promotion is a real copy no matter what. The `EXDEV` experiment that justified
-rejecting a `noexec` staging mount is still correct and now also irrelevant.
+rejecting a `noexec` staging mount is still correct and now also irrelevant. _Amended
+2026-09-04: since the 2026-09-03 reinstall the root is btrfs with `/home` on its own
+subvolume, so `/var/lib` -> `/home` is `EXDEV` regardless of the source: a copy either way._
 
 **Staging is not needed at all for this batch.** The staging directory existed to keep
 files somewhere nothing auto-indexes. A read-only mount of the source achieves that for
 free, with a stronger property: the source is immutable during review and costs zero
 bytes. Scan in place, copy only what is approved. `/var/lib/airlock/ingest` still exists
-and is still correct for the general case; it held 8 KB during this run.
+and is still correct for the general case; it held 8 KB during this run. _Amended
+2026-09-04: that directory did not survive the 2026-09-03 reinstall; the state directory is
+`/var/lib/security-manager/ingest` (`ingest-scan.nix`), created that day._
 
 **The corpus is 1.58 TB, not 400 GB**, against 645 GB free. It never fit. That alone
 kills stage 1 of the pipeline as written.
@@ -292,7 +305,8 @@ nicety, when a stage can run for an hour.
    removes most of the useless bytes and a large share of the risk before a single
    file exists on this machine, and it is the one control with a negative cost.
 1. **Land cold.** `rsync -a --no-xattrs --no-perms --chmod=D755,F644` over Tailscale
-   into `/var/lib/airlock/ingest/<batch>/`. Outside `$HOME`, so Dolphin's thumbnailers,
+   into `/var/lib/airlock/ingest/<batch>/` (now `/var/lib/security-manager/ingest/`).
+   Outside `$HOME`, so Dolphin's thumbnailers,
    Baloo, Immich, Syncthing, restic, and any agent's default working set never see it. Resumable and
    checksummable, so an interrupted transfer costs minutes. Wired ethernet, not wifi:
    at gigabit a 400 GB batch is roughly an hour, and wifi turns that into a day.
@@ -437,7 +451,9 @@ Design points that are not obvious from the verb list:
   established timer: batches with state and progress, clusters grouped by finding
   class with the agent verdict, and the actions, with promote confirmed in a ghostty
   tty like every other gated action. Face, not brain, unchanged. Every piece of jargon
-  gets an info dot in `Docs.qml`, per the Part 2 quality pass.
+  gets an info dot in `Docs.qml`, per the Part 2 quality pass. _Amended 2026-09-04: that
+  app no longer exists; the target is the Security section of System Settings
+  (`modules/features/desktop/system-settings/app/security/`, copy in `SecurityDocs.qml`)._
 
 ## Using it: a 400 GB migration, day by day
 
@@ -547,7 +563,8 @@ Independent of Parts 1 and 2. I1 alone is most of the value, and the migration c
 start on it.
 
 - **I0, the exclude list and the staging directory. DONE 2026-08-16.**
-  `/var/lib/airlock/ingest` exists via tmpfiles, 0700, operator-owned, outside `$HOME`.
+  `/var/lib/airlock/ingest` exists via tmpfiles, 0700, operator-owned, outside `$HOME`
+  (since the 2026-09-03 reinstall: `/var/lib/security-manager/ingest`; the old path is gone).
   The rsync exclude file was never needed: the source is a local drive, so the equivalent
   control is `my.security.airlock.ingest.skipPaths`, which scopes the scan and the
   gitleaks allowlist from one declaration.
@@ -565,7 +582,8 @@ start on it.
 - **I3, the agent pass.** Headless Claude over clusters, with the rule floor, the
   untrusted-data framing, and the `VERDICT:` first line. Degrades to `agent=skipped`
   without the CLI, exactly like `pull`.
-- **I4, the Airlock page and `quick`.** The Ingest surface in the sidebar, `Docs.qml`
+- **I4, the Airlock page and `quick`.** The Ingest surface in the sidebar (the System
+  Settings Security section, since 2026-08-29), `Docs.qml`
   copy for every term, and the one-off path that makes this a habit rather than a
   migration script.
 - **I5, unscheduled.** Content-addressed dedup across batches; a retention policy for

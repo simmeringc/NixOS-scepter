@@ -1,7 +1,9 @@
 # 2026-08-19_weather-surfaces.md: what this machine knows about the sky
 
-_Snapshot: 2026-08-19. Status: **the bar card is LIVE; Mousam and the shared location option
-are COMMITTED, NOT SWITCHED**. Subjects: `modules/features/desktop/location.nix`,
+_Snapshot: 2026-08-19. Status: **LIVE, all of it** (amended 2026-09-04: the bar card was live
+at the snapshot; Mousam and the shared location option were committed, not switched, and
+have since been switched: `mousam` is on PATH, `mousam.nix` applies the dconf settings, the
+host declares `my.desktop.location`). Subjects: `modules/features/desktop/location.nix`,
 `modules/features/desktop/niri/noctalia-location.nix`,
 `modules/features/weather/mousam.nix`, and the `noctalia-location-set` skill under
 `modules/features/ai/claude/skills/`. The coordinates themselves are host facts and live in
@@ -90,7 +92,8 @@ record carries one, and it is filled from that option rather than from a second 
 
 ## Open
 
-- **Not switched.** Committed but no rebuild has run, so the app is not on PATH and the dconf
-  settings are not applied.
+- ~~**Not switched.** Committed but no rebuild has run, so the app is not on PATH and the dconf
+  settings are not applied.~~ Switched since; read live 2026-09-04
+  (`/etc/profiles/per-user/simmeringc/bin/mousam`).
 - **No radar anywhere.** No native Linux application does precipitation radar well;
   `xygrib` is GRIB/marine forecasting and not this. Browser for now.

@@ -103,7 +103,9 @@ Upstream state, read 2026-08-17:
 
 So the feature is coming and its shape is not settled. **Do not carry #3302 as a patch.**
 This repo already carries three niri patches (`hide-spare-lane/`, `niri-desktops/`'s overview
-ring, `srgb-clamp/`), and each is small and surgical; a conflicted 28-file feature branch
+ring, `srgb-clamp/`; _amended 2026-09-04: eight now, niri-desktops x2, hide-spare-lane,
+srgb-clamp, niri-edge-park, niri-ipc-geometry, niri-monitor-slot-in and
+niri-mru-focus-command_), and each is small and surgical; a conflicted 28-file feature branch
 rebased on every nixpkgs bump is a different class of debt, for a feature whose upstream
 design may land differently anyway.
 
@@ -317,7 +319,9 @@ Mechanism, which is deliberately stateless — the session's own state is the st
 
 Options to expose: `enable`, `matches` (app-id + title pairs, defaulting to both players),
 `sizes` (the resize ladder), `followTiled`, and `parkOutputs` (defaulting to `Virtual-1`,
-mirroring `niri-desktops`).
+mirroring `niri-desktops`). _Amended 2026-09-04: the default is
+`[ my.desktop.niri.parkingOutput ]`, DP-1, since the parking output moved off Virtual-1;
+the window rule itself is unchanged and matches `config.kdl`._
 
 **The escape hatch is the floating state itself.** Only floating windows are followed, so
 `Mod+Shift+Space` tiles the player and parks it on the lane it is on; floating it again

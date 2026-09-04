@@ -124,8 +124,8 @@ that matches what the box does, and both are heavy.
 nixos-manager, boot-console-evidence), `power/*`, `audio/pipewire`, `mic-denoise`,
 `mic-gain`, `mic-remote`, `hdmi-tv-sink`, `dev/nix-ld`, `envfs`, `desktop/gtk`, `qt`,
 `mime`, `wallpaper`, `location`, `gaming/mangohud`, `hardware/nvidia`, `input/input-remapper`,
-`wev`, `security/udisks-mounts`, and the subsystems `memory-management/`, `boot/`,
-`color-management/`, `window-capture/`, `audio/`, `power/`. The Mac does memory, swap,
+`wev`, `security/udisks-mounts`, and the subsystems `memory-management/`, `security/boot/`
+and `typography/` (one `boot/` folder until 2026-09-04), `color-management/`, `window-capture/`, `audio/`, `power/`. The Mac does memory, swap,
 trim, power, audio routing (CoreAudio; BlackHole or Loopback where routing is needed),
 colour (ColorSync, which is the reference the colour saga was matching) and its own boot.
 There is no NVIDIA, and most of the Steam library does not run.

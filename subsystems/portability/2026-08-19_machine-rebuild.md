@@ -9,6 +9,15 @@ rehearsal; it will replace phase R2 below and this document is edited in place w
 lands. The `hdd1` restore test is still owed (vault M4 upload in flight since
 2026-08-18)._
 
+_Amended 2026-09-04: the `hdd1` restore test passed 2026-08-22
+(`subsystems/storage/2026-08-22_restore-test.md`). R2 is superseded by the 2026-09-03 root
+reinstall (`2026-09-03_root-reinstall.md`), which was a partial rehearsal of this runbook:
+wipe, encrypt, install and rebuild ran; the restore into an empty `/home` (R4) did not, and
+has still never been rehearsed. Restic is off by decision since 2026-09-02, so R3 and R4
+now start by turning it on (one host line) or running restic by hand with the sops values.
+R1's advice about `hardware/nixos.nix` is inverted below: the file now carries the root
+layout and must be kept._
+
 ## Scope
 
 Portability's other record costs the road away from NixOS; this one is portability in
@@ -112,10 +121,14 @@ age key, and (for the vault disk, if it needs reformatting) the LUKS passphrase.
 ### R1. Triage the hardware fork
 
 - **Same machine, new/wiped root disk:** keep the hostname `nixos` and the host file.
-  **Delete `hardware/nixos.nix` before the first rebuild**: `nix-init.sh` only
-  regenerates the scan when it is *missing*, and the committed one names the old disk's
-  UUIDs, which would produce a system that cannot mount its root. This is the single
-  easiest way to fail the runbook.
+  **Keep `hardware/nixos.nix`.** _Amended 2026-09-04, inverting the earlier advice here
+  ("delete it before the first rebuild", written when the file was a plain by-uuid scan
+  of the old disk). Since 2026-09-03 its bottom half is the authored disko layout of the
+  LUKS2 root, which names the disk by id and needs no UUIDs; `nix-init.sh` regenerates
+  only a plain scan when the file is missing, so deleting it loses the root layout. If the
+  board changed, refresh only the top half from `nixos-generate-config
+  --show-hardware-config`. Deleting the file is now the single easiest way to fail the
+  runbook._
 - **New machine:** copy `modules/hosts/_template.nix.example` to
   `modules/hosts/<hostname>.nix` and port the `my.*` toggles that still apply from
   `nixos.nix`. The ones that are hardware-bound and must be re-checked rather than
@@ -148,8 +161,7 @@ mkdir -p ~/.config/sops/age
 # sops.nix sets age.generateKey = false, so nothing will mint a substitute
 chmod 600 ~/.config/sops/age/keys.txt
 
-# same-machine reinstall only (see R1):
-rm ~/nixos/hardware/nixos.nix
+# same-machine reinstall: keep hardware/nixos.nix (see R1); it holds the root layout
 
 bash ~/nixos/nix-init.sh                  # scan + git add + nixos-rebuild switch
 passwd                                    # same password as before if the keyring matters
@@ -157,6 +169,10 @@ passwd                                    # same password as before if the keyri
 
 After the switch, confirm the secrets backbone before going further:
 `sudo ls /run/secrets/restic` should list `password`, `b2-env-ssd1`, `b2-env-hdd1`.
+
+_Amended 2026-09-04: with restic off by decision (`my.services.restic.enable = false`
+since 2026-09-02) that directory and the `restic-backups-*` timers in R4 do not exist.
+Flip the host line and switch first, or run restic by hand with the sops values._
 
 ### R4. Restore the NVMe's data
 
@@ -191,7 +207,9 @@ Ownership survives numerically (first user is uid 1000 on both installs); if `ls
 
 - **Disk survived (machine died around it):** nothing to do. The crypttab entry unlocks
   slot 1 with the sops keyfile on first access; UUIDs and host file are unchanged.
-  `ls /mnt/hdd-1` is the whole verification.
+  `ls /mnt/hdd-1` is the whole verification. _Amended 2026-09-04: by hand, since
+  `mediaVault.automount = false` (2026-09-02): `sudo systemctl restart
+  systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1`, then the `ls`._
 - **Disk died:** redo M1 of `subsystems/storage/2026-08-16_media-vault-plan.md` by hand
   on the replacement; `cryptsetup luksFormat` (the Bitwarden passphrase becomes slot 0),
   `cryptsetup luksAddKey` with `/run/secrets/vault/keyfile` (slot 1), `mkfs.btrfs -L
@@ -235,6 +253,11 @@ the `gh` token's keyring, live browser sessions, and the cliphist database; whic
 the plaintext of everything ever copied, including at least one paste of the old B2
 master key.
 
+_Amended 2026-09-04: Phase 3 landed 2026-09-03. The root is LUKS2, opened by the TPM under
+Secure Boot (`subsystems/security/boot/2026-09-04_secure-boot-chain.md`), so a machine
+stolen powered off holds ciphertext; one stolen running, or with the passphrase, is still
+the list above. The response order below is unchanged._
+
 In order:
 
 1. **Tailscale admin console: delete the stolen node.** It carries a *signed* tailnet
@@ -261,16 +284,20 @@ the exercise happens first, steps 3-5 become a re-run of something already pract
 
 1. **Never rehearsed.** Staged-rollout step 3 is the rehearsal; until a wipe-and-rebuild
    has been done once, this document is a derivation, not a record of something that
-   worked.
+   worked. _2026-09-04: partly rehearsed by the 2026-09-03 reinstall (wipe, encrypt,
+   install, rebuild to HEAD); the `/home` restore was not._
 2. **The printed sheet cannot recover alone** (no B2 credential on it): add the two
    application keys or the Backblaze login to it, and while at it verify the sheet
    actually exists and carries what the backup plan claims.
 3. **Unverified Bitwarden contents:** the age key entry has never been audited against
    the live file, and the restic password was still owed to Bitwarden as of the
    first-backup log. Verify both; a wrong copy discovered on rebuild day is the same as
-   no copy.
+   no copy. _2026-09-04: `rotate-keys` filed every value in Bitwarden on 2026-09-02 and
+   again 2026-09-03 (`subsystems/security/key-rotation/`); the age key on this box was
+   restored from that entry after the reinstall, which is the audit._
 4. **Tailnet-lock disablement secret:** never confirmed saved. If both signing nodes are
    lost together, the tailnet is unrecoverable without it.
 5. **Bitwarden 2FA recovery codes:** the whole chain hangs from Bitwarden; confirm its
    2FA recovery path exists outside any machine on this desk.
 6. **`hdd1` restore untested** until vault M4 lands and its test-restore passes.
+   _2026-09-04: passed 2026-08-22._

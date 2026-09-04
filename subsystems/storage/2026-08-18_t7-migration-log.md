@@ -102,7 +102,8 @@ That exactness is a moment, not a state: Obsidian rewrites these files on launch
 
 **`airlock ingest` does not exist.** M3 specifies that finished files "arrive through
 `airlock ingest`", and the ingest plan's I1 was never built — `airlock --help` has no such
-verb, and only I2 (`airlock-ingest-sandbox`, `airlock-ingest-signatures`) ships. The
+verb, and only I2 (`security-manager-ingest-sandbox`, `security-manager-ingest-signatures`;
+`airlock-ingest-*` until the suite's 2026-08-23 rename) ships. The
 migration went ahead on plain `rsync` plus count-and-byte verification, on the grounds that
 the security gate I1 exists to provide had already been satisfied for this corpus by the
 08-16 scan: 650,273 files scanned, 0 malware. Building a batch tool to re-scan an
@@ -115,7 +116,8 @@ with **no excludes at all**, which is also what makes a plain count-and-byte che
 verification. An exclude list built from a report rather than from the drive is a way for
 something to go missing quietly.
 
-**Setting `hdd1Path` early is wrong, and `nixos.nix:143-147` already says so.** It was
+**Setting `hdd1Path` early is wrong, and the host file's comment above `hdd1Path` already
+says so.** It was
 proposed during this session on the argument that verifying `prune = [ ]` against an empty
 repository is free and verifying it after 1.1 TB is not. The counter-argument in the code
 comment is better and was already written: the daily timer would snapshot rsync's in-flight

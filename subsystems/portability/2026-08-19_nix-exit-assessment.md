@@ -68,13 +68,13 @@ new machine by running one command that already exists in this repo.
 |---|---|---|
 | The `.nix` glue itself | 15,705 lines, 177 files | Deleted. Its job is done by the two lists above |
 | Generations, rollback, boot-menu identity | `base/generations.nix`, `base/nixos-manager/` (3,502 lines) | **Dies.** Closest replacement is btrfs snapshots plus snapper and grub-btrfs, which snapshots a filesystem rather than a built system definition. `subjects.tsv` and the ISO-labelled boot entries have no analogue |
-| Airlock | `security/airlock/` (5,891 lines, 33 files) | **Dies as designed.** The quarantine model depends on `nix flake update` producing a reviewable candidate closure that can be evaluated before it is switched to. Neither pacman nor dnf has a candidate closure. A weaker version over package-manager transactions is possible; it is not the same product |
+| Airlock (renamed `security-manager` 2026-08-23) | `security/security-manager/` (5,891 lines, 33 files) | **Dies as designed.** The quarantine model depends on `nix flake update` producing a reviewable candidate closure that can be evaluated before it is switched to. Neither pacman nor dnf has a candidate closure. A weaker version over package-manager transactions is possible; it is not the same product |
 | `security/store-verify.nix`, `security/persistence.nix` | — | Deleted. Both are Nix-store integrity, not system integrity |
 | Atomic switch | — | Gone. A broken update becomes a broken machine rather than a boot-menu entry |
 
 Note the split inside the Quickshell app investment. Four apps, 19,131 lines total:
 `device-manager` (4,123) and `disk-manager` (5,615) are about displays, sound, disks and
-backups and port intact. `nixos-manager` (3,502) and `airlock` (5,891) are about Nix and do
+backups and port intact. `nixos-manager` (3,502) and `security-manager` (5,891) are about Nix and do
 not. Roughly half the app work survives, and which half was decided by subject matter years
 before the question was asked.
 
@@ -98,9 +98,10 @@ cached, and a broken rebase fails at build time before anything switches. Elsewh
 becomes six locally maintained source packages that must be rebuilt and re-rebased on every
 upstream release, by hand, with no cache and no atomic failure mode.
 
-Five further files build packages from source outright
+Four further files build packages from source outright
 (`ai/claude/_claude-desktop-package.nix`, `ai/grok-build.nix`, `ai/grok-bot.nix`,
-`ai/buzz.nix`, `desktop/niri/niri-colorpicker/niri-colorpicker.nix`). Same story, smaller.
+`desktop/niri/niri-colorpicker/niri-colorpicker.nix`; a fifth, `ai/buzz.nix`, has since
+been deleted). Same story, smaller.
 
 **This is the honest reason not to leave.** Not the 15,705 lines — those are replaced by
 config files and unit files that any distribution accepts. It is that six packages currently

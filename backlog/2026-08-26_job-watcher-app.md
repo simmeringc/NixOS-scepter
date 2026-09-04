@@ -7,8 +7,9 @@ Subject: the periodic jobs this machine runs on its own._
 
 ## The gap
 
-This machine runs **18 periodic jobs** — 14 system timers and 4 user timers — and there is
-no place to see them. Backups, snapshots, scrubs, store verification, GC, fwupd refresh, the
+This machine runs **18 periodic jobs** — 14 system timers and 4 user timers (_2026-09-04:
+14, 10 system and 4 user, the restic timers gone with restic off_) — and there is no
+place to see them. Backups, snapshots, scrubs, store verification, GC, fwupd refresh, the
 log archive, dotfile drift, nix-index, the disk-manager collectors. They run at night, they
 report to the journal, and the journal vacuums within days.
 

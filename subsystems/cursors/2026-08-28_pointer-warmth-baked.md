@@ -30,7 +30,10 @@ misses `DEGAMMA` and the `CTM`. It does not miss `GAMMA_LUT`.
 
 Confirmed live rather than assumed: the boot journal shows niri applying
 `mode Warm, response Measured` and `CTM set` on all three outputs, with the matrix taken
-from the `srgb-clamp-matrix` override, while `gamma-hold` runs at `1.0 1.0 1.0` — the
+from the `srgb-clamp-matrix` override (_amended 2026-09-04: that file is gone since the
+reinstall and the patch falls back to its baked `WARM` constant, the same nine numbers — see
+the matrix note under *The three ways this goes wrong*_), while `gamma-hold` runs at
+`1.0 1.0 1.0` — the
 whole warm white is that CTM and nothing else, and the CTM is not gated to a connector.
 
 **The plane is real and it is the one plane with no colour properties.** Enumerated on
@@ -205,6 +208,26 @@ diff <(grep -v '^#' ~/.icons/Adwaita-Warm/warm-matrix) \
      <(grep -v '^#' ~/.config/niri/srgb-clamp-matrix)
 ```
 
+_Amended 2026-09-04: the runtime file is **optional, and currently absent**. The 2026-09-03
+reinstall wiped `~/.config/niri/srgb-clamp-matrix` and nothing restores it (the patch's
+`matrix_override()` finds no file and niri logs no `CTM taken from srgb-clamp-matrix
+override` line). The CTM then comes from the patch's baked `WARM` constant — a third input
+the paragraph above does not list. It decodes to exactly the module's matrix
+(`0.749842 0.238768 0.024631 / -0.007926 0.507171 0.004931 / -0.002146 -0.006161 0.151847`),
+so the glass is right, but the diff above fails on the missing file. Until the file is
+recreated, diff against the patch instead: decode `WARM` the way
+`subsystems/color-management/tools/clamp_constants.py` decodes `GAMUT`, and compare the nine
+numbers to `~/.icons/Adwaita-Warm/warm-matrix`:_
+
+```sh
+cd ~/nixos && python3 - <<'PY'
+import re, sys
+sys.path.insert(0, 'subsystems/color-management/tools'); import clamp_constants as c
+b = c.PATCH.read_text().split("const WARM: [u64; 9] = [", 1)[1].split("];", 1)[0].replace("_", "")
+print(*(f"{c._s31_32(int(w, 16)):.6f}" for w in re.findall(r"0x([0-9a-fA-F]+)", b)))
+PY
+```
+
 **The transform, which that diff CANNOT see.** Right matrix, wrong pipeline stages, diff
 clean — that is precisely how the encoded bake passed review. The built theme therefore
 also ships `warm-bake`, naming what was applied, so a theme on disk says what it is:
@@ -328,3 +351,7 @@ and the pointer, already warm from the bake, was warmed again by it: bright oran
 declared: the clamp module seeds the mode file to `warm` when absent, and the host lists
 DP-3 and DP-2 in `warmLayer.outputDefaults` at unity, the declared resting state the
 warm-layer module already had for guest panels.
+
+_Amended 2026-09-04: there is a third runtime input, `~/.config/niri/srgb-clamp-matrix`, and
+it is the one that stayed missing. Harmless today, because the patch's baked `WARM` equals
+the module matrix; see the matrix note under *The three ways this goes wrong*._

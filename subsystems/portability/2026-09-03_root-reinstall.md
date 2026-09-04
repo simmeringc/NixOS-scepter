@@ -15,12 +15,13 @@ This machine boots from a 1 TB NVMe SSD (a WD Blue SN550; not the 4 TB WD Blue h
 which is the vault and is never touched). That SSD is wiped, given an encrypted container,
 and NixOS is installed into it from this repo. Every program and setting comes back,
 because the repo describes all of it. Your home directory starts empty. Windows, on its
-own disk, never notices. Afterwards the machine asks for a passphrase at every boot.
+own disk, never notices. Afterwards the machine asks for a passphrase at every boot, until
+Part 6 hands that to the TPM.
 
 | before (2026-08-05 install) | after |
 |---|---|
 | plain, unencrypted root filesystem | LUKS2 container, btrfs inside, three subvolumes (`@` `/`, `@nix`, `@home`), declared in `hardware/nixos.nix` |
-| root readable by anyone with the disk | passphrase at boot; TPM unlock and lanzaboote are the next staged steps, not this one |
+| root readable by anyone with the disk | passphrase at boot from this part; TPM2 unlock and Secure Boot landed the same night, Parts 6 and 7 |
 | home full of app state, the age key, a signed-in shell | home empty; the age key comes back from Bitwarden by hand |
 | swapfile with a random key per boot | same, on btrfs (nixpkgs creates it with nocow) |
 
@@ -53,8 +54,9 @@ Everything below must be true. Check each one.
       key ids. The old 2026-08-17 header attachment is deleted.
 - [ ] **The header copies are where the record says.** The rule is Bitwarden only; on
       2026-09-03 its uploads were broken, so both headers sit in
-      `nixos-files/drive-boot-keys/` on the HDD and the T7 instead (the handoff notes, to-do
-      step 3). Once they are attached in Bitwarden, shred the drive copies.
+      `nixos-files/drive-boot-keys/` on the HDD and the T7 instead (the handoff notes, the
+      `drive-boot-keys/` row of "Where everything is"; the T7 lock-up step puts that copy
+      inside its encryption). Once they are attached in Bitwarden, shred the drive copies.
 - [ ] **The Secure Boot signing keys are backed up and current**: `sbctl-keys_*.tar.gz`
       in `drive-boot-keys/` on both drives (a tar of `/var/lib/sbctl`). Without it the
       reinstalled system cannot sign anything the firmware will accept, and the only way
@@ -85,9 +87,9 @@ Then shut down normally. Leave the T7 and the USB stick plugged in.
 2. Pick the USB stick, `nixos-graphical-26.05-x86_64`.
 3. If the firmware refuses it with a Secure Boot message: open the setup (Del), find
    Secure Boot under the Windows/boot settings, set it to Disabled, save, and try again.
-   **Leave it off.** The installed system boots an unsigned systemd-boot until lanzaboote
-   lands ("After this"); with Secure Boot enforced the firmware refuses it and the
-   machine does not boot. Lanzaboote's own step is what turns it back on.
+   **Leave it off.** The freshly installed system boots an unsigned systemd-boot until
+   Part 7 has run again; with Secure Boot enforced the firmware refuses it and the
+   machine does not boot. Part 7 step 4 is what turns it back on.
 4. You land on a normal desktop running from the stick. **Ignore the installer icon on
    it.** That wizard installs a generic NixOS with its own disk layout, which would not
    match the repo. Everything happens in a terminal instead.
@@ -172,7 +174,8 @@ ls /t7/unencrypted/nixos-files
 cp -r /t7/unencrypted/nixos-files/nixos /root/nixos
 ```
 
-The `ls` should show `nixos  nixos-claude  nixos-install-cache  nixos-logs`. If the mount
+The `ls` should show `drive-boot-keys  nixos  nixos-claude  nixos-install-cache  nixos-logs`.
+If the mount
 says busy or already mounted, the desktop mounted it for you: use
 `/run/media/nixos/T7 Shield` in place of `/t7` everywhere below. Doing this step twice:
 `rm -rf /root/nixos` first, or the second `cp -r` nests a copy inside the first.
@@ -258,7 +261,8 @@ worked.
    plugged in.
 2. **Passphrase.** A plain text line asks for `disk-root-luks`. Type the root passphrase
    from Bitwarden; nothing is echoed, a wrong one just asks again. A passphrase at every
-   boot is by design until TPM2 unlock lands (see "After this").
+   boot is what a fresh install does until Part 6 has run again; this line stays because
+   every reinstall's first boots use it.
 3. **Log in** as `simmeringc` with the password from Part 4 step 6.
 4. **Get a terminal.** The cached generation can be missing the store path its niri config
    symlinks to, so niri starts with no binds and Mod+T does nothing. Any of:
@@ -388,13 +392,13 @@ worked.
     machine, "Disable key expiry". Check on the box:
 
     ```sh
-    tailscale status --json | grep KeyExpiry   # the Self entry must read "0001-01-01T00:00:00Z"
+    tailscale status --json | grep KeyExpiry   # the Self entry must read null (older builds print the zero time)
     ```
 
     Skipped on 2026-09-03 and caught after the fact: the new node was minted expiring
-    2027-03-03. If this fires while away, the tailnet, Sunshine and Tailscale SSH all die at
-    once and the fix needs physical access, which is the one thing a reinstall runbook
-    exists to avoid.
+    2027-03-03; disabled 2026-09-04, `Self.KeyExpiry` reads null. If this fires while away,
+    the tailnet, Sunshine and Tailscale SSH all die at once and the fix needs physical
+    access, which is the one thing a reinstall runbook exists to avoid.
 
     Re-pair Moonlight if the remote desktop is wanted
     (`subsystems/remote-desktop/2026-08-17_pairing-runbook.md`).
@@ -416,10 +420,10 @@ worked.
     Never the whole folder. Home Manager owns `CLAUDE.md`, `commands`, `scripts` and `skills/*`
     in `~/.claude` as symlinks; copying the whole folder over them breaks the next rebuild.
 
-14. **Secure Boot stays off.** Turning it on now blocks the boot: systemd-boot is
-    unsigned until lanzaboote lands. That step (see "After this") enrols the signing
-    keys, switches to signed images, and is the one that turns Secure Boot on. An
-    earlier version of this line said the opposite and was a trap.
+14. **Secure Boot stays off.** Turning it on now blocks the boot: the loader is unsigned
+    until lanzaboote has signed it. Part 7 (on a reinstall, the shorter order at its end)
+    restores the signing keys, switches to signed images, and is the one that turns
+    Secure Boot on. An earlier version of this line said the opposite and was a trap.
 
 15. Update "Status" below, the key-rolling checklist, and the handoff notes.
 
@@ -489,8 +493,8 @@ the initrd TRY the chip; the keyslot is enrolled here, by hand, once.
    not take); type the passphrase, boot, and read
    `journalctl -b -u systemd-cryptsetup@cryptroot` for the reason. The passphrase always
    works; nothing here can lock you out.
-5. Strike the passphrase-at-every-boot lines from Part 4 step 2 and Part 5 step 2, and
-   update the handoff notes.
+5. Leave the passphrase lines in Part 4 step 2 and Part 5 step 2 as they are (a
+   reinstall's first boots use them until this Part is repeated) and update the handoff notes.
 
 After lanzaboote (Part 7) the measurements change: re-run step 2 with `--tpm2-pcrs=7`
 after `--wipe-slot=tpm2`, then step 3 again.
@@ -729,22 +733,27 @@ public cache. sops warnings are normal; the age key is not there yet.
 
 ## After this
 
-The staged rollout continues from step 5 (`backlog/2026-08-19_staged-rollout.md`): systemd
-initrd plus TPM2 unlock so the passphrase is not typed at every boot, then lanzaboote for a
-signed boot chain, each verified by a reboot. Impermanence last. `hardware/nixos.nix` is
-where the layout lives now; the old by-uuid scan is gone with the disk it described.
+Done. Staged-rollout step 5 (`backlog/2026-08-19_staged-rollout.md`) landed the same night
+as the reinstall: TPM2 unlock (Part 6, 22:46) and a boot chain signed with our own keys
+(Part 7, 23:46), each verified by a reboot; the dbx written back and the BIOS password set
+on 2026-09-04. The record of the chain as it now stands is
+`subsystems/security/boot/2026-09-04_secure-boot-chain.md`. Impermanence, the rollout's
+last item, was separated out and decided against (`backlog/2026-09-04_impermanence.md`).
+`hardware/nixos.nix` is where the layout lives; the old by-uuid scan is gone with the disk
+it described.
 
-The working order, with everything else that follows the reinstall, is the dated to-do
-in the handoff notes ("2026-09-03: the reinstall ran, and the order of work after it"). Two
-rules that span those steps and belong here so a reinstall does not undo them:
+What follows the reinstall now is the list in the handoff notes ("What is left, in order"). Two
+rules that span it and belong here so a reinstall does not undo them:
 
-- **Secure Boot stays off until lanzaboote is the bootloader.** Each of the three boot
-  steps (systemd initrd, TPM2 unlock, lanzaboote) is one reboot with the rescue stick to
-  hand, and each adds its own Part to this runbook when it lands.
-- **Every keyslot change on the root re-takes its header** (`rotate-keys S6`, attachment
-  in Bitwarden replaced): the passphrase roll, TPM2 enrolment, and the re-enrolment after
-  lanzaboote changes the boot measurements. A header from before any of them restores a
-  disk the current keys cannot open.
+- **Secure Boot goes off for the stick (Part 2 step 3) and on again only after Part 7.**
+  The firmware keeps the enrolled keys across a disk wipe, so a reinstall runs the shorter
+  order at the end of Part 7: restore the signing keys, Part 7 step 4, then Part 6 against
+  PCR 7. Each boot step is one reboot with the rescue stick to hand.
+- **Every keyslot change on the root re-takes its header** (`rotate-keys root S6`): the
+  passphrase roll, TPM2 enrolment, and the re-enrolment after any change to PK, KEK, db or
+  dbx. The header goes where the record says: Bitwarden by rule, `nixos-files/drive-boot-keys/`
+  on both drives while its uploads are broken (the standing exception until the T7 is
+  locked). A header from before any of them restores a disk the current keys cannot open.
 
 ## Key-rolling protocol: additions from this reinstall
 
@@ -753,24 +762,27 @@ Rule, from today: **any new encrypted volume or credential a change introduces j
 did not, and the gap is closed here. Each line stays a checkbox until it is in both places.
 
 - [x] **In `rotate-keys` since 2026-09-03** (`rotate-keys root`: S4 rolls the root
-      passphrase, S6 takes its header; `subsystems/security/key-rotation/`). The
-      Bitwarden half of the two lines below happens at the first run, step 3 of the
-      plan in the handoff notes, before any reboot: the record lives inside the disk.
-- [ ] **Root LUKS passphrase** ("nixos root LUKS passphrase" in Bitwarden, invented at
-      Part 4 step 3). Add it to `rotate-keys` as a rolled secret, same cadence as the vault
-      passphrase: `cryptsetup luksChangeKey /dev/disk/by-partlabel/disk-root-luks`, new
-      passphrase into Bitwarden, then the header re-take below.
-- [ ] **Root LUKS header backup**, the treatment the vault header already gets. After first
-      boot: `sudo cryptsetup luksHeaderBackup /dev/disk/by-partlabel/disk-root-luks
-      --header-backup-file luks-header-root-ssd_$(date +%Y%m%d).img`, attach it to the
-      Bitwarden entry, shred the local file, delete the previous attachment. Re-take it after
+      passphrase, S6 takes its header; `subsystems/security/key-rotation/`). First run
+      2026-09-03 22:19, before any reboot: the record lives inside the disk. The Bitwarden
+      half of the two lines below: the passphrase is there; the header sits in
+      `drive-boot-keys/` on both drives until Bitwarden's uploads work again (the handoff notes,
+      the `drive-boot-keys/` row).
+- [x] **Root LUKS passphrase** ("nixos root LUKS passphrase" in Bitwarden, invented at
+      Part 4 step 3). Rolled by `rotate-keys root` (S4) on 2026-09-03, same cadence as the
+      vault passphrase: `cryptsetup luksChangeKey /dev/disk/by-partlabel/disk-root-luks`,
+      new passphrase into Bitwarden, then the header re-take below.
+- [x] **Root LUKS header backup**, the treatment the vault header already gets: `rotate-keys
+      root S6` (`cryptsetup luksHeaderBackup` on `disk-root-luks`, stamped), the file to
+      where the record says, the previous copy shredded. Taken 2026-09-03 after the roll,
+      after the TPM enrolment and after the PCR 7 re-bind; on both drives. Re-take it after
       every passphrase or keyslot change; a header backup carries the keyslots of the moment
       it was taken, so an old one restores an old passphrase.
 - [ ] **Login password** for `simmeringc` (Part 4 step 6) into Bitwarden; the repo does not
       carry it.
-- [ ] **TPM2 unlock**, when staged-rollout step 5 lands: it adds a keyslot. Enrolling it,
-      re-enrolling after firmware or Secure Boot changes, and the header re-take all belong
-      in `rotate-keys` too.
+- [x] **TPM2 unlock**, landed 2026-09-03 (Part 6): it adds a keyslot. Enrolling it and
+      re-enrolling after firmware or Secure Boot changes stay by-hand steps in Parts 6 and 7
+      (one `systemd-cryptenroll` line each); the header re-take that follows is `rotate-keys
+      root S6`.
 - [x] **Encryption model doc** (`subsystems/storage/2026-08-08_backup-encryption-plan.md`,
       "Encryption model"): add the root SSD as a second LUKS2 volume beside `hdd-1`, with its
       passphrase, header, and unlock path.
@@ -781,8 +793,8 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
       secrets** are in Bitwarden.
 - [ ] **Refresh the install cache** after the rebuild settles, on both the T7 and the HDD.
       Part 4 is only as fast as the cache is current.
-- [ ] **Key expiry off for the post-reinstall `nixos` node** (step 12). Read live
-      2026-09-03: it expires 2027-03-03, so this is not yet done.
+- [x] **Key expiry off for the post-reinstall `nixos` node** (step 12). Read live
+      2026-09-03 it expired 2027-03-03; disabled 2026-09-04, `Self.KeyExpiry` reads null.
 - [ ] **Throwaways from this run**, delete rather than roll: the `nixos-live` and
       `nixos-live2` tailnet nodes and the old `nixos` entry; the Mac's `~/.ssh/nixos-live`
       keypair (`rm ~/.ssh/nixos-live*`).
@@ -862,13 +874,15 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   runs in the initrd, before `/home` is mounted, so sops could not read the age key and
   installed nothing; only a later switch re-ran activation with `/home` present. Every
   boot since the reinstall had been like that. `security/sops.nix` now marks `/home` as
-  needed for boot. Proof is the next reboot: `ls /run/secrets` without a switch first.
+  needed for boot. Proven at the next reboot, 2026-09-04: `/run/secrets` populated with
+  no switch first, the vault keyfile in place (commit `046a022` struck the checkpoint).
 - **2026-09-03 23:46; Secure Boot live** (Part 7). Keys made and backed up to both
   drives, every generation signed, the MSI firmware put in Setup Mode by deleting all
   variables (the only way it offered; no Image Execution Policy option), our keys and
   Microsoft's enrolled, Secure Boot on. TPM re-bound to PCR 7, header re-taken. At the
   next boot the unsigned stick was refused at F11 and the root opened in 3.5 s with no
-  prompt. Staged-rollout step 5 is complete; the dbx is empty and stays an open item.
+  prompt. Staged-rollout step 5 is complete. The dbx was empty at this point; written back
+  2026-09-04 00:50 (Part 7 step 7).
 - **2026-09-03 21:20; orange pointer.** Two colour-pipeline state files were never in
   the repo (`srgb-clamp-mode`, `warm-layer`); without them the pointer was warmed twice.
   Seeded and declared (`niri-srgb-clamp.nix`, host `warmLayer.outputDefaults`). Automatic.

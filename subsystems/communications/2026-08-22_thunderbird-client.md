@@ -8,7 +8,7 @@ tiled width and at full screen on the LG. Subject: `comms/thunderbird.nix`,
 
 ## Why this is one subsystem, and why it is called `communications`
 
-Mail, calendars, and contacts for seven identities, consolidated into one FOSS client.
+Mail, calendars, and contacts for six identities, consolidated into one FOSS client.
 Thunderbird was chosen as the consolidation point over per-provider web apps and over
 Morgen (closed, subscription); agentic access to the same mailboxes rides Claude's
 connectors and Fastmail's MCP rather than anything in the client, so nothing here
@@ -16,9 +16,10 @@ depends on it. The code lives in `modules/features/comms/`; the record uses the 
 word, like `device-management` and `window-management` beside it.
 
 The subsystem is currently two modules. `thunderbird.nix` is the client: account
-structure, pane geometry, calendar surface. `fastmail.nix` is a Chrome `--app` window
-for the Fastmail web app, kept because alias-heavy send-from is the one thing the
-native surface does better than Thunderbird identities, and chosen over
+structure, pane geometry, calendar surface. `fastmail.nix` is a Brave `--app` window
+(Chrome's until Chrome was removed on 2026-08-25) for the Fastmail web app, kept because
+alias-heavy send-from is the one thing the native surface does better than Thunderbird
+identities, and chosen over
 `pkgs.fastmail-desktop` because Fastmail's CDN serves only the current release, which
 made every rebuild hostage to their release cadence. Thunderbird owns `mailto:`.
 
@@ -26,7 +27,7 @@ made every rebuild hostage to their release cadence. Thunderbird owns `mailto:`.
 
 | Piece | Owner | Consequence |
 |---|---|---|
-| Account structure: 7 mail accounts, the calendars, the address books, folder-pane order, inbox labels | Nix, via HM `accounts.*` | a reinstall reproduces all of it |
+| Account structure: 6 mail accounts, the calendars, the address books, folder-pane order, inbox labels | Nix, via HM `accounts.*` | a reinstall reproduces all of it |
 | Secrets: OAuth tokens, app passwords (iCloud, Fastmail DAV) | profile only, prompted in-app | a reinstall means re-authing every account once |
 | Pane geometry (the 3pane grid) | wrapper cfg stylesheet | splitter drags do nothing, deliberately; change the two dials |
 | Declared xulstore keys (calendar toolbar, Find Events pane, filter range) | wrapper cfg, asserted every start | in-app changes to these exact keys revert next start |
@@ -107,9 +108,14 @@ the next start; change them in Nix. Every other xulstore key persists normally.
 - **Change a dial or key:** edit `comms/thunderbird.nix`, `sudo nixos-rebuild switch
   --flake ~/nixos#nixos`, restart Thunderbird. The cfg is read once at startup.
 - **Verify:** `cat $(dirname $(mktemp -u))/thunderbird-pane-autoconfig.log`, normally
-  `/tmp`. Three line kinds: `cfg ran` (both sheets registered), `xulstore:` (wrote
-  which keys, or already declared), and `diag:` with `gridCols=` giving the five real
-  track widths (folder, splitter, list, splitter, reading). Script errors surface in
+  `/tmp`. _Amended 2026-09-04: Thunderbird runs through the application door since
+  2026-08-29 (`my.apps.thunderbird`), which gives it a private `/tmp` at
+  `$XDG_RUNTIME_DIR/confined-tmp-thunderbird`, so look there from outside the sandbox. On
+  2026-09-04 neither location held the log while Thunderbird was running; whether the
+  receipt still lands under the door is unverified._ Three line kinds: `cfg ran` (both
+  sheets registered), `xulstore:` (wrote which keys, or already declared), and `diag:`
+  with `gridCols=` giving the five real track widths (folder, splitter, list, splitter,
+  reading). Script errors surface in
   the Error Console (Ctrl+Shift+J).
 - **iCloud shard rot:** the calendar and contacts URLs carry per-shard hosts
   (`p42-caldav`, `p127-contacts`) tied to the numeric account id. Apple can move the
@@ -117,6 +123,9 @@ the next start; change them in Nix. Every other xulstore key persists normally.
 - **New-mail notifications are off** at the only two prefs Linux reads
   (`mail.biff.show_alert`, `mail.biff.play_sound`); the desktop notification path
   belongs to `subsystems/notifications/`.
+- **Calendar reminders are on**: `calendar.notifications.times = "-PT15M"` in
+  `thunderbird.nix`, one alert fifteen minutes before an event, delivered through the
+  same notification path.
 
 ## Verified
 
@@ -141,7 +150,7 @@ max-width on the message content, a different lever from the grid and not built.
 the folder dial applies everywhere, the list dial only where the list is a column.
 
 **Fastmail as an eighth account.** The module header sketches it: one more
-`accounts.email.accounts` entry with `flavor = "fastmail.com"`. The Chrome app window
+`accounts.email.accounts` entry with `flavor = "fastmail.com"`. The Brave app window
 covers alias-heavy sending today, so this waits until it earns its keep.
 
 **The startup log is unconditional.** Two appends per start into the temp dir. Harmless

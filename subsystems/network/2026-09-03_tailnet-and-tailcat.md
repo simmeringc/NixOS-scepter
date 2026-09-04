@@ -2,14 +2,15 @@
 
 _Written 2026-09-03, the day of the root reinstall, as the first record of the network
 subsystem. The code is `modules/features/network/`: `tailscale.nix` (the tailnet),
-`mosh.nix` and `syncthing.nix` (things that ride on it), and `sunshine.nix` (whose own
-record is `subsystems/remote-desktop/`). This file owns the tailnet itself: what is on it,
+`syncthing.nix` (which rides on it), `mosh.nix` (present, off by decision since 2026-09-04),
+and `sunshine.nix` (whose own record is `subsystems/remote-desktop/`). This file owns the tailnet itself: what is on it,
 what reaches this machine through it, how the machine gets back on after a reinstall, and
 where tailcat, Tailscale's account-free sibling, does and does not fit._
 
-**Status, 2026-09-03.** Live, two nodes, both online, direct WireGuard path on the LAN.
-Tailnet lock is enabled and this node is signed. Tailscale SSH is on and is the only remote
-door. Key expiry is **not** disabled on this node (it expires 2027-03-03; see "Open").
+**Status, 2026-09-03, amended 2026-09-04.** Live, two nodes, both online, direct WireGuard
+path on the LAN. Tailnet lock is enabled and this node is signed. Tailscale SSH is on and is
+the only remote door; mosh is off by decision (section 7). Key expiry is disabled on this
+node (`Self.KeyExpiry: null`, read 2026-09-04); the Mac's still expires 2027-02-13.
 Tailcat was evaluated and is not installed: its flake does not build on this machine today
 (section 6). Every number in this file was read live on 2026-09-03 with `tailscale status`,
 `tailscale debug prefs`, `tailscale dns status` and `tailscale lock status`; re-read them
@@ -60,7 +61,6 @@ rule applied consistently, and it is why none of these modules declares a port:
 | Immich | 2283 TCP | closed | open | `services/immich.nix` |
 | remote mic (RTP) | 46998 UDP | closed | open | `audio/mic-remote.nix`, `subsystems/remote-desktop/2026-08-25_client-microphone.md` |
 | Tailscale SSH | 22, handled inside tailscaled | n/a | ACL-gated | `network/tailscale.nix`, section 2 |
-| mosh | 60000-61000 UDP | **open** (`programs.mosh` opens it) | open | `network/mosh.nix` |
 | Syncthing | 22000 TCP/UDP, 21027 UDP | **open** (declared) | open | `network/syncthing.nix` |
 
 The one deliberate exception proves the rule: `media/bgutil-pot.nix` patches its server to
@@ -76,11 +76,12 @@ table as "sees only syncthing 22000 and the tailnet", which matches.
 
 `sshd` does not run on this machine. The only way in from another machine is Tailscale SSH,
 served by `tailscaled` itself and switched on by `services.tailscale.extraSetFlags =
-[ "--ssh" ]`, which the module reasserts at every daemon start so it survives a reinstall
-and a re-registration. Decided 2026-09-03 (three commits that day: on, off, on-decided);
-the reasoning is in the module header and in
-`subsystems/remote-desktop/2026-08-20_drm-master-prevention.md`, which is where the need
-came from: a compositor hang with no out-of-band path in.
+[ "--ssh" "--operator=simmeringc" ]`, which the module reasserts at every daemon start so it
+survives a reinstall and a re-registration. The operator flag is why the CLI (`tailscale
+status`, `tailscale lock status`, Taildrop receive) works for the desktop user without
+sudo. Decided 2026-09-03 (three commits that day: on, off, on-decided); the reasoning is in
+the module header and in `subsystems/remote-desktop/2026-08-20_drm-master-prevention.md`,
+which is where the need came from: a compositor hang with no out-of-band path in.
 
 What has to be true for it to work, in order:
 
@@ -98,9 +99,14 @@ tailnet lock (no unsigned node can join and use it, section 3) and the Mac's own
 Nothing on this box, not opensnitch, auditd, or the sandboxes, gates an incoming session.
 The security register carries this as E5.
 
-**Mosh** rides on top: `mosh nixos` runs `mosh-server` through the SSH login and then hands
-the session to UDP 60000-61000, which `programs.mosh` opens on every interface. Over
-Tailscale SSH this is unverified here (section 7).
+**Mosh** was meant to ride on top: `mosh nixos` runs `mosh-server` through the SSH login and
+then hands the session to UDP 60000-61000, which `programs.mosh` opens on every interface.
+Over Tailscale SSH this was unverified here (section 7).
+
+_Amended 2026-09-04: off by decision. `my.network.mosh.enable = false` in `hosts/nixos.nix`:
+mosh bootstraps through an OpenSSH login, no sshd runs here, and Tailscale SSH is not that
+login, so the module was dead weight. `programs.mosh` is not enabled and UDP 60000-61000 is
+closed. Flip it together with sshd if a roaming shell is ever wanted._
 
 ---
 
@@ -119,17 +125,17 @@ a device and walk in through Tailscale SSH. What it does not do: revoke a node t
 already signed. A stolen machine is removed in the admin console, and deletion is what
 revokes it.
 
-**Trusted signing keys, as recorded in the root-reinstall record (step 12).** The list
-itself needs root (`sudo tailscale lock status`) and was not re-read in the session that
-wrote this file:
+**Trusted signing keys**, confirmed 2026-09-03 (root-reinstall step 12) and re-read
+2026-09-04 with `tailscale lock status`, which the `--operator` flag lets the desktop user
+run without sudo:
 
 | holder | key |
 |---|---|
 | MacBook | `tlpub:a186ab17fd929736385edadeb59a48cca83b71af2c5cfba017b4fa27c0072d48` |
 | this box, post-reinstall | `tlpub:df40b8db16eb2a613dca6466e03a06f3b4b8e76099796ae41315d35effdb2942` |
-| this box, pre-wipe, dead | `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0` (remove, never re-trust) |
+| this box, pre-wipe, dead | `tlpub:4a73e299a7547f8f8b79579dbb2d3d82b04fcc521389db2b19587da8340a27c0` (removed; never re-trust) |
 
-Whether the dead key has actually been removed is unverified (section 7).
+The dead key is gone: the trusted set today is exactly the first two rows (section 7).
 
 **The reinstall dance**, which every root wipe repeats because the signing key lives in
 `tailscaled.state` on the root SSD:
@@ -157,6 +163,8 @@ has never been confirmed (section 7).
   runbook's step 1 says to turn expiry off for this node in the admin console because an
   expired key is a remote desktop that stops working with no local symptom. That was done
   for the pre-wipe node and has **not** been done for the new one (section 7).
+  _Amended 2026-09-04: done for this node; `tailscale status --json` reads
+  `Self.KeyExpiry: null`. The Mac's key still expires 2027-02-13._
 - **`tailscaled.state` is deliberately not backed up.** `services/restic.nix` excludes it: a
   replacement machine mints a fresh node key and the surviving signing node admits it.
   Restoring the old state would resurrect the very node the theft procedure deletes.
@@ -183,7 +191,7 @@ Each of these is owned elsewhere; this is the map, not a second copy.
 |---|---|---|---|
 | Remote desktop (Sunshine, Moonlight) | Mac | live, 120 Hz | `subsystems/remote-desktop/2026-08-17_sunshine-design.md`, pairing runbook |
 | Remote mic (RTP into PipeWire) | Mac | host half built; Mac sender deferred | `subsystems/remote-desktop/2026-08-25_client-microphone.md`, the client-rebuild notes |
-| Remote shell (Tailscale SSH, mosh) | Mac | SSH verified 2026-09-03; mosh unverified | section 2 |
+| Remote shell (Tailscale SSH) | Mac | verified 2026-09-03; mosh off by decision since 2026-09-04 | section 2 |
 | Immich from the phone | phone | designed; the phone is not a node | `services/immich.nix` |
 | Syncthing with the phone | phone | designed; pairing is app state, path unverified over the tailnet | `network/syncthing.nix` |
 | Remote builder for the Mac | Mac | planned | `subsystems/portability/2026-09-02_macos-parity.md` |
@@ -290,16 +298,17 @@ use is real.
 
 ## 7. Open, unverified, owed
 
-- [ ] **Disable key expiry for the post-reinstall node** in the admin console
-      (root-reinstall step 12, which now carries the check). Expires 2027-03-03 otherwise;
-      the Mac's 2027-02-13 too.
+- [x] **Disable key expiry for the post-reinstall node** in the admin console
+      (root-reinstall step 12, which now carries the check). Done: `Self.KeyExpiry: null`
+      read 2026-09-04. The Mac's key still expires 2027-02-13.
 - [x] **`sudo tailscale lock status`**: trusted set confirmed 2026-09-03 as the Mac's key and
       this box's new key, the dead pre-wipe key removed (root-reinstall step 12).
 - [ ] **Tailnet-lock disablement secret** in Bitwarden. Open since 2026-08-19.
 - [ ] **Delete the `nixos-live*` nodes and the old `nixos` entry** in the admin console, if
       not already done (root-reinstall throwaways).
-- [ ] **Mosh over Tailscale SSH**: run `mosh nixos` from the Mac once and record the result
-      here. If Tailscale SSH does not exec `mosh-server`, the module is dead weight.
+- [x] **Mosh over Tailscale SSH**: closed 2026-09-04 without the test. mosh needs the
+      OpenSSH login it bootstraps through and no sshd runs here, so the module was dead
+      weight; `my.network.mosh.enable = false` in `hosts/nixos.nix` by decision (section 2).
 - [ ] **The Mac's mic sender and Moonlight host** point at the new address (section 4).
 - [ ] **The phone** on the tailnet, if Immich or Syncthing over it are ever wanted for real;
       until then both modules describe a path nothing exercises.

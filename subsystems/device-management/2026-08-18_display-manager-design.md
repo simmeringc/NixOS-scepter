@@ -2,7 +2,11 @@
 
 _Snapshot: 2026-08-18. Status: **built**; the CLI and the app exist at
 `modules/features/desktop/display-manager/` and the bar capsule ships with them. What is
-proven and what is not is recorded per feature in the sections below._
+proven and what is not is recorded per feature in the sections below. Amended 2026-09-04:
+the module is `modules/features/desktop/device-manager/` (renamed 2026-08-19) and holds the
+CLI only; the pages are the Devices section of System Settings
+(`system-settings/app/devices/`) since 2026-08-29, and Airlock below is Security Manager
+now._
 
 The fifth Quickshell application, and the subsystem for the concern it owns: the outputs.
 What panels exist, where they sit in the layout, what they show (color, brightness), and
@@ -22,14 +26,14 @@ Color is a runtime mode file under `~/.config/niri/`. Streaming state is
 `systemctl --user` plus a log. Each is a fine CLI and none of them is a picture.
 
 macOS answers this category with BetterDisplay. This machine answers it the way it
-answers updates (Airlock), composition (NixOS Manager), disks (Disk Manager), and window
+answers updates (Airlock, since renamed Security Manager), composition (NixOS Manager), disks (Disk Manager), and window
 layout (Workspace Layout): a CLI that emits JSON, and a Quickshell face over it.
 
 ## 2. Boundary
 
 Each application's boundary is drawn against its siblings:
 
-- **Airlock** owns change that has not happened yet.
+- **Airlock** (now Security Manager) owns change that has not happened yet.
 - **NixOS Manager** owns what the system currently is.
 - **Disk Manager** owns the hardware the system is stored on.
 - **Workspace Layout** observes window layouts: which window, which lane.
@@ -83,7 +87,8 @@ Five, in sidebar order:
 
 - **D1 — plain name.** Display Manager, CLI `display-manager`, matching Disk Manager and
   NixOS Manager rather than Airlock. Module at
-  `modules/features/desktop/display-manager/`.
+  `modules/features/desktop/display-manager/`. _Amended 2026-09-04: Device Manager, CLI
+  `device-manager`, module `device-manager/`, since 2026-08-19._
 - **D2 — DDC writes are brightness and contrast only (VCP 0x10, 0x12), never color.**
   DDC color writes on the LG do not commit and corrupt the panel state until a modeset
   (found during calibration, 2026-08-18). The CLI refuses other VCPs by construction:
@@ -99,7 +104,8 @@ Five, in sidebar order:
 - **D5 — no new display modules pulled in.** No kanshi or output-profile daemon (niri
   IPC is the placement tool and config.kdl the persistence); no ddcci kernel driver
   (`ddcutil` in userspace suffices and the kernel driver is unreliable on NVIDIA).
-  `ddcutil` is already installed and the LG answers on i2c-8 unprivileged. The
+  `ddcutil` is already installed and the LG answers on i2c-8 unprivileged (_amended
+  2026-09-04: the bus number is discovered per session, not fixed; see D17_). The
   BetterDisplay equivalent is this application, not a package.
 - **D6 — an unadopted output is `warn`, not `ok` and not invisible.** The TV incident is
   the founding case: an output appearing outside the known set (DP-1, DP-2, DP-3) is
@@ -147,6 +153,10 @@ A monitor glyph in the applications cluster, `sc-display-manager`. Phase from
 `Store.worst()`: dimmed when everything is expected, accent when a stream session is
 live, error red on `bad`. Hover shows the one-line situation (output count, stream
 state); click opens the app. No intermediate panel, same reasoning as Airlock's.
+
+_Amended 2026-09-04: no such widget exists. The gear (`sc-system-settings`) is the only app
+icon in the live right cluster since the 2026-08-29 consolidation; the situation reads
+from the Devices section it opens._
 
 ## 8. Rollout
 

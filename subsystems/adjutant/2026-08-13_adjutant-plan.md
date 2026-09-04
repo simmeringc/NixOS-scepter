@@ -17,8 +17,9 @@ and look.
 So the honest framing is not "build an AI assistant". It is: **this system already knows a
 great deal about itself and has no mouth.** Nearly every organ the Adjutant needs is already
 in this repo. There is a headless Claude pass (Airlock), a live option-lookup MCP server, a
-local speech recognizer with a hold-to-talk trigger (voxtype), three Quickshell surfaces with
-an established data-plane convention, a compositor with a full IPC, and a security posture
+local speech recognizer with a hold-to-talk trigger (voxtype), three Quickshell surfaces (one
+System Settings window since 2026-08-29, `desktop/system-settings/`) with an established
+data-plane convention, a compositor with a full IPC, and a security posture
 that already writes structured JSON about itself. What is missing is a voice, a face, and one
 place for events to arrive.
 
@@ -139,9 +140,11 @@ This is the hard part, and the part where a bad decision is expensive later.
   `mask` set to an empty `Region` so every click passes through to the window underneath. She
   lives on the desktop rather than being a window you manage. Quickshell's `activate_linux`
   example is the working reference for exactly this shape.
-- **The window.** A `FloatingWindow` opened by `adjutant gui`, same skeleton as Airlock's: the large head, the transcript, the event feed, and the system state she is
-  watching. This is nearly free because the pattern already exists in the repo, down to the
-  `onClosed: Qt.quit()` landmine that Airlock's header documents.
+- **The window.** A `FloatingWindow` opened by `adjutant gui`, same skeleton as Airlock's
+  (since 2026-08-29 the System Settings window, `desktop/system-settings/app/shell.qml`,
+  which absorbed it): the large head, the transcript, the event feed, and the system state
+  she is watching. This is nearly free because the pattern already exists in the repo, down
+  to the `onClosed: Qt.quit()` landmine at the top of that shell.
 - **The bar capsule.** A Noctalia plugin, id `sc-adjutant` (the `sc-` prefix is mandatory,
   see `privacy-indicator.nix`), showing her state, click to open the window or start
   push-to-talk.
@@ -218,8 +221,9 @@ that talks all day, that means metered billing, a new API key, a new sops secret
 or Node dependency stack.
 
 Headless `claude -p` avoids all four. It rides the subscription already being paid for, needs
-no key, and **the precedent is already in this repo**: `airlock.sh:421` runs
-`timeout 900 claude -p ...` for its triage pass and degrades honestly to `agent=skipped` when
+no key, and **the precedent is already in this repo**:
+`security/security-manager/update-pipeline.sh:421` (Airlock's pipeline, under its later
+name) runs `timeout 900 claude -p ...` for its triage pass and degrades honestly to `agent=skipped` when
 the CLI is absent. Copy that.
 
 Verified against the installed CLI (2.1.222), the flags that matter:
@@ -474,7 +478,8 @@ Verified during this research pass on 2026-08-13.
 - [Qt Shader Tools overview](https://doc.qt.io/qt-6/qtshadertools-overview.html): why Qt 6
   needs precompiled `.qsb` and inline GLSL is gone.
 - In-repo prior art that this design copies rather than reinvents:
-  `security/airlock/airlock.nix` (CLI plus app plus plugin, the three-file shell
-  composition, the `sc-` plugin prefix), `ai/voxtype/voxtype.nix` (models as app-managed
+  `security/security-manager/` (`security-manager.nix`, `update-pipeline.nix`: the CLI plus
+  plugin composition and the `sc-` plugin prefix; the app half lives in
+  `desktop/system-settings/` since 2026-08-29), `ai/voxtype/voxtype.nix` (models as app-managed
   cache, state-file watchers, user services under `graphical-session.target`), and
   `ai/claude/claude-code.nix` (the managed-settings policy file).

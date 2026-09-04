@@ -1,15 +1,17 @@
 # 2026-08-21_audio-input-output.md: what this machine hears, and what it plays
 
-_Snapshot: 2026-08-21, amended 2026-08-23 and 2026-08-25. Status: **the capture chain is
+_Snapshot: 2026-08-21, amended 2026-08-23, 2026-08-25 and 2026-09-04. Status: **the capture chain is
 rebuilt, measured and live**; the playback path is still uncharacterised, but no longer
-unmanaged - it comes up at a declared 50% every session (D7). This machine now has a **second
+unmanaged - it comes up at a declared 50% every session (D7) and the 5080's HDMI sink is
+pinned to the TV's pin (D9). This machine now has a **second
 microphone that is not attached to it** (D8), unmeasured, deliberately never the default, and
 with nothing sending to it yet: the client half is deferred until the client
 machine is rebuilt.
 Two commits built the capture chain: `ebbf98e` made the filtered source the default
 microphone, `4027365` re-split its gain to keep converter headroom. Subject:
 `modules/features/audio/mic-gain.nix`, `modules/features/audio/mic-denoise.nix`,
-`modules/features/audio/mic-remote.nix`, `modules/features/audio/pipewire.nix`._
+`modules/features/audio/mic-remote.nix`, `modules/features/audio/pipewire.nix`,
+`modules/features/audio/hdmi-tv-sink.nix` (D9)._
 
 **Boundary with `device-management/`.** That subsystem owns the Device Manager application,
 the face over PipeWire and BlueZ that a person clicks. This one owns the signal path itself:
@@ -135,6 +137,16 @@ as an unmeasured input that happens to appear in the same list.
   that is silent whenever a process on *another machine* is not running is the wrong thing.
   Inherited by autoconnect, its failure mode reads as "my mic stopped working" on any day the
   sender was not started. It has to be chosen by hand, which is the point.
+- **D9 (2026-08-26, recorded here 2026-09-04) - the 5080's HDMI sink is the TV's pin, pinned
+  by profile.** `hdmi-tv-sink.nix` sets `device.profile = output:hdmi-stereo-extra1` on the
+  card at PCI 01:00.1. ALSA exposes one stereo sink on that card at a time and the profile is
+  the choice of screen: the first pin is the LG on DP-3, which has no speakers anyone uses,
+  the second is the TV. The LG arriving on the card had pushed the TV to `extra1` while the
+  sink kept its node name, so device-manager's "TV speakers (HDMI)" lane selected cleanly and
+  played to a silent monitor. `device.profile` rather than a priority rule because
+  `find-best-profile.lua` honours availability: unplug the TV and the sink falls back on its
+  own. A profile picked by hand still outranks it (`device.restore-profile` stays on). Like
+  D7 this declares where playback goes, not what it measures.
 
 ## Evidence
 
@@ -221,8 +233,8 @@ beside it. The captures themselves are not committed, for the reason given there
 
 ## Not covered
 
-- **The playback path is declared but not characterised.** D7 sets where it starts; nothing
-  below that was measured. As found on 2026-08-21: `Master` at 89% (-7.50 dB), `Line Out` at
+- **The playback path is declared but not characterised.** D7 sets where it starts and D9
+  which HDMI pin it reaches; nothing below that was measured. As found on 2026-08-21: `Master` at 89% (-7.50 dB), `Line Out` at
   100%, `Headphone` off, `Auto-Mute Mode` enabled, `Loopback Mixing` disabled, `PCM` at
   0 dB. Recorded so a later change has a baseline, not because it was assessed.
 - **Headroom against a genuine shout is untested.** The confirming take peaked at a normal

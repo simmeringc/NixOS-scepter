@@ -2,6 +2,12 @@
 
 _Snapshot: 2026-08-13._
 
+> _2026-09-04: the storage premises below are settled. The root is btrfs on LUKS2, opened
+> by the TPM, under Secure Boot since the 2026-09-03 reinstall, which closes "raise btrfs
+> at the disko reinstall" (2.2), "finishing LUKS at step 5" (20.1) and "`veracrypt` until
+> LUKS lands" (20.3). Impermanence, "the structural fix" in 19.4, was declined on
+> 2026-09-04 (`2026-09-04_impermanence.md`)._
+
 > The working map for finishing the macOS to NixOS migration. One section per application
 > or capability, each with a verdict, the Linux answer, the alternatives considered and
 > rejected, and the Nix wiring needed.

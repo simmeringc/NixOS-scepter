@@ -8,7 +8,8 @@ time. Produced by `disk-manager restore-test --deep 50G`.
 that were read back — client directories, mail trees, personal archives. It does not live in
 this repository at all: it is in `/var/lib/disk-manager/restore-test/`, with the tool that
 made it. This summary is the committed record. Counts, verdicts, timings and error totals
-are safe; paths are not.
+are safe; paths are not. _2026-09-04: that directory is empty since the root reinstall of
+2026-09-03, so this summary is now the only record of the run._
 
 ## Result
 
@@ -53,3 +54,4 @@ sudo disk-manager restore-tests      # every run, with its verdict
 
 Artifacts land in `/var/lib/disk-manager/restore-test/<stamp>/`, pruned to the last few runs.
 This directory holds the committed record of a landmark run, not the tool's working output.
+Reproducing needs restic on: it is off by decision since 2026-09-02 (the handoff notes).

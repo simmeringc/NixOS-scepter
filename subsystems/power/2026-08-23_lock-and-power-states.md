@@ -16,8 +16,9 @@ between them: idle, the lock screen, screen blanking, suspend, hibernation, logo
 and shutdown. It owns the dials that decide when those happen (`my.power.*`), what runs at
 the transitions, and what the machine refuses while it sits in one of them.
 
-It does not own **starting** — `boot/` covers how the machine comes up and how the menu that
-starts it is read. It does not own **coming back** — `recovery/` covers carrying a session
+It does not own **starting** — `security/boot/` covers how the machine comes up (the signed
+chain and the TPM2 unlock) and `typography/2026-08-18_boot-menu-readability.md` how the menu
+that starts it is read. It does not own **coming back** — `recovery/` covers carrying a session
 across a reboot, which is the other end of the same walk and a separate concern: this
 subsystem is about leaving cleanly, that one is about arriving with your windows.
 

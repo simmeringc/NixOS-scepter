@@ -12,7 +12,7 @@ perfect."*
 | warmth | a **CTM**, not a gamma ramp. Row sums 1.0132 / 0.5091 / 0.1690 |
 | matrix source | `~/.config/niri/srgb-clamp-matrix`, read on every apply |
 | gamma ramp | identity — `gamma-hold` at 1.0/1.0/1.0, so it cannot stack |
-| monitor | Custom, brightness **16**, contrast 70, sharpness 80 |
+| monitor | Custom, brightness **16**, contrast 70, sharpness 80 (100 since) |
 
 ## Measured
 

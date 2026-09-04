@@ -1,9 +1,11 @@
 # 2026-08-18_keybind-stack.md: every layer between a keypress and an action
 
-_Snapshot: 2026-08-18, amended 2026-08-19 and 2026-08-25. Status: **lock moved to `Mod+Shift+L`, LIVE and
-verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z dictation trigger and the
-Escape restore LIVE and verified after the switch (a3009c0, 676d200); Hyper+Z now SWALLOWED by
-a niri bind so no app sees the chord (1c127e8), after it backgrounded terminals for a day.
+_Snapshot: 2026-08-18, amended 2026-08-19, 2026-08-25 and 2026-09-04. Status: **lock moved to
+`Mod+Shift+L`, LIVE and verified in the sheet; cheatsheet regrouped, LIVE (fc8900c); Caps+Z
+dictation trigger and the Escape restore LIVE and verified after the switch (a3009c0, 676d200);
+Hyper+Z was SWALLOWED by a niri bind (1c127e8) after it backgrounded terminals for a day, then
+RETIRED 2026-08-19 with the dictation move to Alt+Grave, so `config.kdl` carries no Hyper+Z
+bind today (the swallow shape lives on under Alt+Grave and Alt+Shift+Grave).
 The sheet is COMPLETE as of 2026-08-19: the keys that are not niri binds are documented in
 `keybinds-below-niri.kdl`, verified in the panel, and the whole stack now has one window.**
 Subject:
@@ -65,9 +67,9 @@ each other (Super-c does not swallow Mod+Ctrl+C).
 | Mod+key | The core: open (Return/E/Space), window (Q/F/R/Minus/Equal), focus (arrows/Home/End), cycle the app's windows (Grave), lanes 1-9/Page, overview (D), recent windows (Tab, niri's own switcher — see layer 3 above) |
 | Mod+Shift+key | The variant of the bare chord: move not focus, cycle backwards (Grave), browser (Return), reopen (T), heights, cheatsheet (Slash) - plus both session-enders, quit (E) and lock (L), the clipboard walk back one entry (C), and the named-app openers M/B/O (mail, charts, notes - see below) |
 | Mod+Ctrl+key | Window micro-ops relocated off C/V collisions (center, expand), window menu of this workspace (Space) |
-| Mod+Alt+key | Workspaces 1-9, N/Q/R — plus clipboard history on C, the global window menu (Space), and the text LINE ops: start/end of line (arrows), delete to line start/end (BackSpace/Delete) |
-| Mod+Alt+Shift+key | Move window to workspace 1-9, the clipboard walk forward one entry (C), and select to start/end of line (arrows) |
-| Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tools E/P, and Z as a pure swallow (below) |
+| Mod+Alt+key | Workspaces 1-9 and 0 for the tenth, N/Q/R — plus clipboard history on C, the global window menu (Space), and the text LINE ops: start/end of line (arrows), delete to line start/end (BackSpace/Delete) |
+| Mod+Alt+Shift+key | Move window to workspace 1-9 (0 for the tenth), the clipboard walk forward one entry (C), and select to start/end of line (arrows) |
+| Hyper+key (Caps held = Mod+Ctrl+Alt+Shift) | Capture ladder 1-6, lane ops N/R/Q, tool E (P left 2026-08-23 with the PiP size keys; the Z swallow was retired 2026-08-19 with the Alt+Grave move, see below) |
 | Alt+key | The quick switcher (Tab, Shift+Tab — ours, the strip as pages; it held these chords in 2026-08-19's design too, lost them 2026-08-22, and took them back 2026-08-25), dictation (Grave holds, Shift+Grave latches until Escape - 2026-08-19, replacing Caps+Z), and the text WORD ops: word left/right (arrows), select word left/right (Shift+arrows) |
 | Super+letter (xremap keymap) | The mac clipboard set C/V/X/A/Z(+Shift), browser brackets. Ghostty exempt |
 
@@ -197,6 +199,9 @@ evdev *below* the compositor. niri needs an action and has no no-op, hence `spaw
 `repeat=false` forks once per hold and the key stays consumed for the whole hold anyway;
 `allow-inhibiting=false` stops a client with a shortcut grab taking it back. Plain Ctrl+Z has
 a different modifier set, misses the bind, and passes through untouched.
+
+_Amended 2026-09-04: the Hyper+Z bind itself is gone, retired 2026-08-19 with the Alt+Grave
+move; the same swallow shape now carries Alt+Grave and Alt+Shift+Grave._
 
 **Layer 2 cannot do this job** even though it is the grabber: `ptt-watcher.py` reads the
 chord off xremap's *own virtual device*, so an xremap rule that consumed it would take

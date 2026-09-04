@@ -458,6 +458,9 @@ but nothing walks it again, as was the case between revisions 1 and 4.
 - The `Mod+Tab` change is code-only and NOT live: the plugin deploys in-store
   (`~/.config/noctalia/plugins/sc-niri-desktops/Main.qml` -> the store), so it needs a
   rebuild and a shell restart. Same for the cheatsheet file. Hands-on pass pending.
+  _Amended 2026-09-04: the in-store claim was wrong. `niri-desktops.nix` has linked every
+  plugin file out-of-store since 2026-08-08 (aec60e6), so QML edits are live on a shell
+  restart with no rebuild._
 
 ## Revision 6: the two switchers swap chords, and the map stops travelling (2026-08-25)
 
@@ -527,6 +530,8 @@ is now always the one you started on.
   in-store. **Between saving this and rebuilding, Alt+Tab opens the old plugin build,
   whose grab still waits for a Super release that will never come** - the session hangs
   until Escape, an unmodified keypress, or the 45s cap. Rebuild and restart the shell.
+  _Amended 2026-09-04: the plugin is out-of-store too (since 2026-08-08); a shell restart
+  was the whole step, not a rebuild._
 - Hands-on still pending: the Alt release committing, the first press not moving, stepping
   without travel, Escape, and the sheet showing both switchers after a cheatsheet refresh.
 
@@ -633,7 +638,10 @@ want; the silent one would be a config node niri no longer reads.
 ## State as of 2026-08-25 evening, and what a fresh session needs
 
 Written as a handoff. Everything below is committed and pushed; **none of the niri half is
-running yet.**
+running yet.** _Amended 2026-09-04: handoff done. The patched niri is installed (`niri
+validate` accepts the `focus-command` node on the installed 26.04) and the running session
+postdates the 2026-09-03 reinstall, so the table's NO is a yes and the trap below no longer
+applies._
 
 ### Where things are
 
@@ -643,7 +651,7 @@ running yet.**
 | `Mod+Tab` = niri's recent-windows | `aac4d53` | yes |
 | Seal strips the top-level binds block only | `08a9a6b` | yes |
 | Seal writes `recent-windows { off }` | `0506ddd` | yes |
-| `focus-command` niri patch + config + plugin cleanup | `5b4994a` | **NO** |
+| `focus-command` niri patch + config + plugin cleanup | `5b4994a` | **NO** (yes since the 2026-09-03 reinstall) |
 
 ### The two steps that make it real
 

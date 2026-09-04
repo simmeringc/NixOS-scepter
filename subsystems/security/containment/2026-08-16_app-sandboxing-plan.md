@@ -1,9 +1,10 @@
 # 2026-08-16_app-sandboxing-plan.md: application confinement plan (part 4)
 
-_Snapshot: 2026-08-16, amended 2026-08-17, 2026-08-23 and 2026-08-29. Status: **S4's
+_Snapshot: 2026-08-16, amended 2026-08-17, 2026-08-23, 2026-08-29 and 2026-09-04. Status: **S4's
 core LANDED and LIVE 2026-08-29** — the application door
 (`modules/features/security/confinement/`, `my.apps.<name>`, nixpak engine + way-secure
-security-context launcher) with Obsidian first through it; probes and the two engine
+security-context launcher) with Obsidian first through it, and S5 (Discord, Thunderbird)
+DONE 2026-08-30 behind it; probes and the two engine
 bugs found on the way are in `outputs/2026-08-29/SUMMARY.md`, and the plain-language
 design with the engine trial criteria is `2026-08-28_sandboxing-posture-map.html`. The
 skip of S0's remainder, S1, S2 and S3 to reach S4 first was an explicit decision, not
@@ -121,11 +122,12 @@ developer supply chain is the threat and commodity malware is not.
    behavior once a project is running, and nothing about pip or cargo.
 4. **Electron applications.** Discord and Thunderbird are Chromium plus Node. Their
    internal sandbox protects *them* from web content; nothing protects `$HOME` from
-   *them*.
+   *them*. _Amended 2026-09-04: both boxed 2026-08-30 (S5)._
 5. **Browser extensions.** Same shape, better internal isolation, and the browser process
    still reads the whole home directory.
 6. **Editor and language-server plugins.** Zed extensions, LSP servers, formatters: all
-   run in-process or as child processes with full user authority.
+   run in-process or as child processes with full user authority. _Amended 2026-09-04:
+   Zed is removed; the LSP-server and formatter shape remains._
 7. **Unhardened system services.** 29 UNSAFE units. Lower likelihood than the above
    because most are not exposed to attacker input, but `cups` (9.2) and
    `NetworkManager-dispatcher` (9.6) both parse things they did not author.
@@ -177,7 +179,8 @@ service. `ProtectHome`, `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`,
 effort on the list and it should land first regardless of what else does.
 
 **bubblewrap wrappers for GUI applications.** The tooling already exists in this repo:
-`security/airlock/ingest-scan.nix` ships `airlock-ingest-sandbox`, and Part 3 proved it
+`security/security-manager/ingest-scan.nix` ships `security-manager-ingest-sandbox` (with
+`-signatures` and `-watchdog` beside it; the `airlock-*` names until 2026-08-23), and Part 3 proved it
 works, including the three traps (PATH does not survive, `/etc` symlinks do not resolve,
 memory caps must be cgroups not rlimits). The hard part for GUI apps is not the sandbox,
 it is Wayland, D-Bus, PipeWire and portals: an app in a bubble that cannot open a file
@@ -301,7 +304,10 @@ need nothing new.
   does nothing about who watches it go past.
 - **S1, systemd hardening sweep.** Take the 29 UNSAFE units, hardening the ones this
   repo owns first (immich, restic, backrest, opensnitch, the airlock timers), then the
-  upstream ones via `systemd.services.<name>.serviceConfig` overrides. Acceptance
+  upstream ones via `systemd.services.<name>.serviceConfig` overrides. _Amended
+  2026-09-04: of that list, backrest never had a module, restic is off by decision, and
+  the timer is `security-manager-pull`, unarmed; the measured unit list is F1 in
+  `../plans/2026-08-30_security-register.md`._ Acceptance
   criterion: no unit this repo declares scores above 5.0, and the count of UNSAFE units
   is recorded here before and after. Free, reversible, no runtime risk beyond a service
   failing loudly at restart.
@@ -320,8 +326,9 @@ need nothing new.
   Prerequisite already identified in Part 3: do not import
   `.obsidian/plugins/` from the corpus, reinstall from the community store instead, and
   reconsider whether 67 plugins are all load-bearing.
-- **S5, the remaining Electron apps.** Discord and Thunderbird, same pattern as S4, by
-  which point the portal work is done once and reusable.
+- **S5, the remaining Electron apps. DONE 2026-08-30.** Discord and Thunderbird, same
+  pattern as S4, by which point the portal work is done once and reusable; both boxed
+  2026-08-30 (`2026-08-29_containment-status.md`).
 - **S6, unscheduled.** AppArmor if the per-app policies turn out to want something
   Landlock cannot express. Browser profile isolation. Flatpak for anything where the
   wrapper cost stays prohibitive.

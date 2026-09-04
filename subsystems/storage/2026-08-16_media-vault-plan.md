@@ -17,6 +17,16 @@ alternatives). Backed up by **restic**, not rclone: this document specified `rcl
 its first draft and reversed the same day, once it was clear the vault had removed the only
 job rclone did that restic cannot. rclone is gone from the config entirely._
 
+_**Amended 2026-09-04: parked.** The vault no longer unlocks itself:
+`my.services.mediaVault.automount = false` since 2026-09-02, so the crypttab entry is
+`noauto` only, the udev rule that hid the locked container is off with it, and the disk is
+opened by hand (`sudo systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1`;
+the handoff notes). Restic is off by decision since the same day (`hdd1Path` stays set, so one
+host line turns the job back on); the last `hdd1` snapshot is `ce288897` of 2026-09-02, and
+one final manual snapshot is on the the handoff notes list. The scrub timer and smartd, listed
+under "Health" below as missing, are both live. The header copies moved: see the
+amendment under "Status 2026-09-02" in the header-backup section._
+
 _**Amended 2026-08-17, four times, and the disk now exists.** (1) M4's external dependency is
 gone: the 08-08 Phase 0 landed, so the `simmeringc-hdd1` bucket and its delete-less scoped
 key already exist in sops at `restic/b2-env-hdd1`. Nothing outside this document blocks the
@@ -202,6 +212,16 @@ same key chain a recovery would be trying to rebuild. Still owed for the full re
 kit: a plain copy on the T7, and a Linux live USB, because `luksHeaderRestore` exists only
 on Linux and without it the header and the passphrase together cannot save the drive.
 
+_Amended 2026-09-04: the location changed. Bitwarden's uploads were broken on 2026-09-03, so
+the current header (re-taken by that day's roll) sits in `nixos-files/drive-boot-keys/` on
+the HDD and on the T7, beside the root SSD's header and the Secure Boot key tar; a recorded
+exception until the T7 is locked (the handoff notes, the T7 lock-up step puts the copy inside its
+encryption). The T7 copy owed above therefore exists, and the reinstall stick is the Linux
+live USB. The host's `my.storage.diskManager.luksHeaderBackup` still names
+`~/luks-header-hdd-1_2026-08-17.img`, a file this paragraph says was destroyed and which
+the fresh home does not hold, so the Keys page watches nothing; fixed in the host file
+separately._
+
 ## Mount policy
 
 `fileSystems.<name>.encrypted` is the option that looks correct and is not. It maps
@@ -222,6 +242,11 @@ carrying `noauto,nofail,x-systemd.automount,noexec,nosuid,nodev,noatime`:
   udisks and would otherwise mount executable.
 - `noatime` because every read would otherwise cause a metadata write, which on SMR is a
   real cost for no benefit on an archive.
+
+_Amended 2026-09-04: `x-systemd.automount` and the udev rule that hides the locked container
+(M2 below) both hang off `my.services.mediaVault.automount` (`media-vault.nix`). With it off,
+as since 2026-09-02, the entry is `noauto` only, nothing mounts on access, and the locked
+container is visible to file managers._
 
 The disk stays out of `my.security.hiddenDisks`. Hiding is the control for a volume that
 must not reach the desktop; this one is meant to be used from it.
@@ -279,11 +304,17 @@ watches any disk at all.
   with a mechanical failure mode, and nothing currently watches it. It should be running
   self-tests and saying something before the disk dies rather than after.
 
+_Amended 2026-09-04: both live. `services.btrfs.autoScrub` runs monthly from
+`media-vault.nix`, and smartd runs under `my.storage.diskManager.smart.enable`, the Disk
+Manager's S0._
+
 ## What backs it up
 
 **restic, to its own repository named `hdd1`, daily.** Set `my.services.restic.hdd1Path`
 to this mount and the job appears; leave it null and it does not exist, because restic
-fails a job whose path is absent.
+fails a job whose path is absent. _Amended 2026-09-04: `hdd1Path` is set and restic is OFF
+by decision (`my.services.restic.enable = false` since 2026-09-02), so the job exists in
+shape only until that line flips._
 
 This reversed on 2026-08-16, after the first draft of this document specified `rclone sync`.
 The reasoning that changed: rclone earned the media tier by *mounting* the bucket, which
@@ -308,8 +339,9 @@ no delete capability. Nothing sits behind them. Add "sensible retention" here an
 will hide archive packs, and Backblaze will delete them for real a month later. Under the
 original design that mistake was survivable. It is not any more.
 
-Verification uses `--read-data-subset=1/12` monthly rather than a percentage, so a rotating
-twelfth covers the whole repo across a year without one night pulling hundreds of gigabytes.
+Verification uses `--read-data-subset=50G` monthly rather than a percentage, so no one night
+pulls hundreds of gigabytes. The `1/12` first specified here was implemented as a fixed
+twelfth that re-read the same packs every month; restore-test finding 3 replaced it.
 
 To be exact about the SMR rule, because it is easy to over-read: it forbids a restic
 *repository living on this disk*, where prune's random rewrites would crawl. It says nothing
@@ -346,8 +378,8 @@ unreadable. That is the design working, not a flaw, but it makes the password ex
 valuable as the library. It is shared with the `ssd1` repo, so there is one such
 password rather than two.
 
-Files arriving from outside go through `airlock ingest` before they land here. That door is
-already built.
+Files arriving from outside go through `airlock ingest` before they land here. That door
+(I1 of the ingest plan) was never built; see the corrections under M3 below.
 
 ## What protects what (and the accepted risk)
 
@@ -398,16 +430,21 @@ the only copy of 1.5 TB.
 
 **Two items from this phase are still open:** the header backup has no copy off this
 machine, and no Linux live USB has been made. That USB is the entire mitigation for the
-Linux-only limit above, and the moment to make one is before it is needed.
+Linux-only limit above, and the moment to make one is before it is needed. _Amended
+2026-09-04: both closed. The header copies sit in `nixos-files/drive-boot-keys/` on the HDD
+and the T7 (the amendment under "Status 2026-09-02" above), and the reinstall stick
+(`nixos-graphical-26.05`) is the live USB._
 
 **M2 (declare) — LANDED 2026-08-17** (`7a95046`, moved to `/mnt` in `69a0125`).
 `modules/features/services/media-vault.nix` exposing `my.services.mediaVault.*`: the sops
 keyfile secret in LUKS slot 1, the crypttab entry, the `fileSystems` entry, the scrub timer,
 and a udev rule hiding the locked container from file managers so the sidebar shows one
-entry rather than two identically-labelled ones.
+entry rather than two identically-labelled ones. _Amended 2026-09-04: the automount flag
+and the udev rule are both gated on `mediaVault.automount`, off since 2026-09-02._
 
 `smartd` did **not** ship with it. It watches every disk in the machine rather than this
-one, so it belongs to the storage-health plan's S0, and it is still not enabled.
+one, so it belongs to the storage-health plan's S0, and it is still not enabled. _Amended
+2026-09-04: enabled with S0 (`my.storage.diskManager.smart.enable`), live._
 
 **The disk-present half of the reboot verification landed 2026-08-18:** a clean boot
 (5.06s userspace, zero failed units), the automount armed at login, and the first access
@@ -415,7 +452,7 @@ two minutes later triggered `systemd-cryptsetup@hdd1` to unlock from the sops ke
 mount, exactly the deferred-until-touched behaviour the design wanted. The disk-absent
 half remains a structural argument, because the operator cannot unplug an internal SATA
 disk without opening the case:
-`vault.mount` has an empty `RequiredBy` and `WantedBy`, `systemd-cryptsetup@hdd1.service` is
+`mnt-hdd\x2d1.mount` has an empty `RequiredBy` and `WantedBy`, `systemd-cryptsetup@hdd1.service` is
 not pulled in by `cryptsetup.target`, and `local-fs.target` lists only the automount, under
 `Wants` rather than `Requires`. Nothing on the boot path touches the disk, so an absent one
 cannot hang or fail boot.

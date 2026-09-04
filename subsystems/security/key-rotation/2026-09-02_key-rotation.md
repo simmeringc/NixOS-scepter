@@ -8,22 +8,22 @@ what order, and what it must never do._
 
 ## The inventory
 
-Ten things since 2026-09-03 (eight until the root SSD was encrypted), and the difference
+Eleven things since 2026-09-03 (eight until the root SSD was encrypted), and the difference
 between them matters more than their names:
 
 | | What it is | What it opens | Where it lives |
 |---|---|---|---|
 | age key | the one key to `secrets/secrets.yaml` | items 3, 5, 6 | `~/.config/sops/age/keys.txt`, Bitwarden |
-| LUKS header backup | not a key; a copy of the vault's lock mechanism | nothing without item 4 | Bitwarden only (written to home, stamped, for attaching) |
+| LUKS header backup | not a key; a copy of the vault's lock mechanism | nothing without item 4 | Bitwarden by rule (written to home, stamped, for attaching); since 2026-09-03 `nixos-files/drive-boot-keys/` on the HDD and the T7 instead, the recorded exception under step 6 |
 | vault keyfile | the machine's own key to the vault, for unattended boot | the vault | encrypted in `secrets.yaml` |
 | vault passphrase | the human key to the vault | the vault | Bitwarden |
 | restic repository password | encrypts every backup snapshot | both B2 repositories | encrypted in `secrets.yaml` |
 | B2 bucket keys (two) | authorize restic to talk to each bucket; decrypt nothing | one bucket each | encrypted in `secrets.yaml`, Backblaze |
 | B2 master application key | the account's root key | everything in the account | Bitwarden, Backblaze |
 | Backblaze account login | email, password, second factor | the console | Bitwarden |
-| root SSD passphrase | the only key to the encrypted root; typed at every boot until TPM2 unlock | the root SSD | Bitwarden |
-| root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden only, attached beside the vault's |
-| Secure Boot signing keys (`/var/lib/sbctl`, once Part 7 of the reinstall runbook has run) | the keys the firmware trusts; every generation is signed with them | nothing directly; without them a reinstall cannot produce a bootable signed image until the firmware is put back in Setup Mode | this machine, root-only, plus a tar in Bitwarden (or the drives' `drive-boot-keys/` while uploads are broken). Not rolled by the tool yet: a roll means re-enrolling the firmware |
+| root SSD passphrase | the human key to the encrypted root; typed at every boot until TPM2 unlock went live on 2026-09-03, the fallback at the prompt since | the root SSD | Bitwarden |
+| root SSD header backup | not a key; a copy of the root's lock mechanism | nothing without the passphrase | Bitwarden by rule, attached beside the vault's; since 2026-09-03 `nixos-files/drive-boot-keys/` on the HDD and the T7 instead, the recorded exception under step 6 |
+| Secure Boot signing keys (`/var/lib/sbctl`, since Part 7 of the reinstall runbook ran on 2026-09-03) | the keys the firmware trusts; every generation is signed with them | nothing directly; without them a reinstall cannot produce a bootable signed image until the firmware is put back in Setup Mode | this machine, root-only, plus a tar in Bitwarden (or the drives' `drive-boot-keys/` while uploads are broken). Not rolled by the tool yet: a roll means re-enrolling the firmware |
 
 The Backblaze pair is rolled in the console; everything else is rolled by the tool.
 
@@ -31,8 +31,9 @@ The Backblaze pair is rolled in the console; everything else is rolled by the to
 
 **No value ever reaches a screen, a transcript, or an editor with a model attached.** The
 tool writes each value into `~/rotation-<date>.txt` (mode 600) the instant it exists,
-prints only labels, and takes the four values it needs typed (the current B2 master key,
-then the new one) with hidden input. The file is a staging area: it is pasted into the
+prints only labels, and takes the seven values it needs typed (the current B2 master key
+ID and key, the new pair after the console regenerates it, and for the root SSD the current
+passphrase and the new one twice) with hidden input. The file is a staging area: it is pasted into the
 Bitwarden note and shredded. Open it with `nano` or GNOME Text Editor, nothing else.
 
 The rule exists because both failure modes happened on the day it was written. An old
@@ -65,6 +66,12 @@ is now off in the config and Zed itself is gone; the rule is what stops the next
 6. **Header backup.** A fresh one, stamped, in the home directory for the Bitwarden
    attachment, and every other copy destroyed, because a header backup carries the
    keyslots: an old one restores old keys, and every copy is one more key.
+   _Amended 2026-09-04: the rule stays "Bitwarden only", with one recorded exception.
+   Bitwarden attachment uploads were broken on 2026-09-03, so both headers and the sbctl
+   key tar sit in `nixos-files/drive-boot-keys/` on the HDD and the T7 instead
+   (`../boot/2026-09-04_secure-boot-chain.md` has the inventory). The T7 copy is on an
+   unencrypted drive until the T7 is locked (the handoff notes, the T7 lock-up step); that
+   step is what closes the exception._
 7. **Verify, then commit.** Isolated decrypt tests (an empty `XDG_CONFIG_HOME`, so sops
    cannot quietly use the default key file), one restic key per repository, two slots in
    the header, the vault mounted. Only then is the old age key shredded and the
@@ -217,8 +224,9 @@ new value opens the disk and the old one no longer does. The new value is typed,
 never generated, and the reason is where the record lives: `~/rotation-*.txt` sits inside
 the volume this passphrase unlocks. A generated value the operator has never seen, in a
 file behind the prompt that now demands it, is a permanent lockout one power cut away.
-Typed, the operator knows it before the disk changes and the record is a copy. It is
-also typed at every boot until TPM2 lands, so it has to be enterable at a LUKS prompt.
+Typed, the operator knows it before the disk changes and the record is a copy. It was
+also typed at every boot until TPM2 unlock landed on 2026-09-03, and it stays the fallback
+at the prompt, so it has to be enterable at a LUKS prompt.
 
 **Where it sits in the order.** S4, after the vault passphrase; S6 takes its header
 backup after the vault's, `luks-header-root-ssd_<stamp>.img`, older copies destroyed
@@ -238,6 +246,9 @@ when S6 did.
 and the header attachment in Bitwarden replaced. A header from before the enrolment
 restores a disk the TPM cannot open.
 
-**Not yet run.** The first run is step 3 of the post-reinstall plan in the handoff notes:
-`rotate-keys root`, then the Bitwarden paste and attachment BEFORE any reboot, then one
-reboot to prove the passphrase at the prompt.
+**Run 2026-09-03.** Every credential rolled that day; the root passphrase at 22:19, with
+the TPM keyslot enrolled beside it (Part 6 of the reinstall runbook). `rotate-keys root S6`
+re-took the header after each TPM enrolment, at 23:35 and again at 00:56 on 2026-09-04
+after the PCR 7 re-bind, so the headers in `drive-boot-keys/` on both drives are current.
+The reboot that proved it opened the root with no prompt
+(`../boot/2026-09-04_secure-boot-chain.md`).

@@ -89,6 +89,14 @@ actually live. That is app-managed state, so it stays in
 `~/.config/sunshine`. The consequence is that the display pick is a manual first-run step
 rather than a declared one. See the landmine below.
 
+_Amended 2026-09-03: the first-run step is seeded now. `sunshine.nix` installs the verified
+`sunshine.conf` (`output_name`, `adapter_name`, `encoder`, `global_prep_cmd`, `capture`) at
+Home Manager activation when the file is absent or empty, and never overwrites it, so the
+web UI and `device-manager stream-output` keep owning the file afterwards.
+`services.sunshine.settings` stays unset: the seed is a plain file, not a rendered read-only
+config. The reinstall's 0-byte conf, which Sunshine reads as "auto" (the parking output, no
+adapter pin, the portal consent dialog), is what prompted it._
+
 ## 2a. The encoder has to be VAAPI on the iGPU, and that is forced
 
 This is the constraint the whole configuration bends around, so it is worth stating on its

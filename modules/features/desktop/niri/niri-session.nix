@@ -1,5 +1,5 @@
-# niri user session (HM): the per-user pieces of the niri desktop, counterpart to
-# kde/plasma-config.nix and gnome/gnome-dconf.nix. Inert under gnome/plasma.
+# niri user session (HM): the per-user pieces of the niri desktop. Inert when
+# my.desktop.environment is not "niri" (headless).
 #
 # Every long-lived piece runs as a systemd user service bound to graphical-session.target
 # with Restart=on-failure, NEVER as a niri spawn-at-startup. niri's empty backdrop is solid

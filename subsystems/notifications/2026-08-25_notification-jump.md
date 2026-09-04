@@ -175,7 +175,10 @@ resolves and reports without focusing anything.
 ## Role-gated, not host-flipped
 
 Options live at `my.desktop.niri.notificationJump` (`ignoreApps`, `appIdMap`), both inert
-empty, but there is no enable flip and the host sets nothing. This is a feature of the niri
+empty, but there is no enable flip and the host sets nothing. _Amended 2026-09-04: one
+host-set switch exists now, `clickToJump` (an enable option in `notification-jump.nix`
+gating the shell's click patch), set true in `nixos.nix`; the chord itself stays role-gated
+as described._ This is a feature of the niri
 desktop rather than a patch of somebody else's code — nothing upstream can move under it and
 there is no prior behavior to roll back to — so it follows `niri-focus-app.nix` and
 `niri-screencapture.nix` in gating on `my.roles.graphical` and niri, not on a host option.

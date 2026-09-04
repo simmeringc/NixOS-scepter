@@ -114,18 +114,21 @@ least unchanging. Curtains shut. No lamp behind you, and nothing reflecting in t
 
 **LG (DP-3), driven by this machine**
 
-- Night light **off**. It is `wlsunset -t 3100` respawned by Noctalia, so killing the
-  process is not enough — turn it off in Noctalia, then confirm with `pgrep -a wlsunset`.
 - **Warm layer released**, which since 2026-08-21 is the one that actually matters:
-  `gamma-hold`, not wlsunset, normally holds the ramps. `device-manager warmth-engine off`,
-  confirmed with `device-manager warmth`. `run-lg-session.py` does this itself now, but it
-  did not until results doc §21.6, and a warm layer left running is invisible in the output.
-- Clamp **off if you are measuring the panel**, on if you are measuring the pipeline.
-  The Nix option has been `true` since 2026-08-17, so the lever is the runtime mode file,
-  not a rebuild: `echo off > ~/.config/niri/srgb-clamp-mode` plus a DP-3 modeset, then
-  `echo clamp` and another modeset afterwards. Confirm each switch in the journal
-  (`applying mode Off`) before spending a reading, and remember to put it back — the
-  desktop stays uncorrected until you do.
+  `gamma-hold` normally holds the ramps. `device-manager warmth-engine off`, confirmed
+  with `device-manager warmth`. The night light is the same switch: wlsunset is the
+  fallback engine (`noctalia-nightlight.nix`, nominal 3144 K), disabled and following the
+  same state file, so it is not running unless it was chosen — `pgrep -a wlsunset` if in
+  doubt. `run-lg-session.py` does this itself now, but it did not until results doc §21.6,
+  and a warm layer left running is invisible in the output. Since 2026-08-28 the LG's
+  warmth is in the clamp's CTM (mode `warm`), not the ramp, so the next bullet releases it.
+- Clamp **off if you are measuring the panel**, `warm` if you are measuring the daily
+  pipeline, `clamp` for the gamut matrix. The Nix option has been `true` since
+  2026-08-17, so the lever is the runtime mode file, not a rebuild:
+  `echo off > ~/.config/niri/srgb-clamp-mode` plus a DP-3 modeset, then `echo warm` and
+  another modeset afterwards. Confirm each switch in the journal (`applying mode Off`)
+  before spending a reading, and remember to put it back — the desktop stays raw and
+  unwarmed until you do.
 - Record the OSD picture mode and brightness. Measure at the same brightness as the session
   you intend to compare against — everything through 2026-08-23 is at 32/100 — and re-read
   the ladder rather than trusting §18's, which had drifted 5% by 2026-08-23.
@@ -148,10 +151,9 @@ before starting rather than assuming.
 
 ## 2. Getting the page onto the display, and running the capture
 
-**This host ships no python interpreter and no `lsusb`.** Every script below therefore
-runs as `nix run nixpkgs#python3 -- <script>`. `pkgs.python3` is now in the argyllcms
-module's Home Manager half, so after the next rebuild plain `python3` works and the
-`nix run` prefix can be dropped.
+**`python3` is on PATH** (`hardware/argyllcms.nix` carries `pkgs.python3` in its Home
+Manager half; `/etc/profiles/per-user/simmeringc/bin/python3`), so every script below runs
+as plain `python3 <script>`. `lsusb` is still not installed.
 
 ### 2a. Paced capture — the default
 
@@ -159,7 +161,7 @@ One keypress per patch, on the display under test, and nothing between the machi
 
 ```
 cd ~/nixos/subsystems/color-management/tools
-nix run nixpkgs#python3 -- measure-paced.py \
+python3 measure-paced.py \
     --out ../measurements/<YYYY-MM-DD>/<display>/00-srgb-patches.txt --set srgb
 ```
 
@@ -180,11 +182,12 @@ trusts that you advanced when told. Advance on the prompt, not after it.
 
 `measure-server.py` serves the page and drives the meter together, so the run is fully
 automatic. It needs the display machine to reach an HTTP server on this host, and
-**this host's firewall opens only 22000**, with `tailscale0` trusted but Tailscale
-logged out. So it works over Tailscale, or after opening a port, and not otherwise.
+**this host's firewall opens only 22000**, with `tailscale0` trusted and Tailscale up
+(this host is 100.64.0.2). So it works over Tailscale, or after opening a port, and not
+otherwise.
 
 ```
-nix run nixpkgs#python3 -- measure-server.py --out <...>/00-srgb-patches.txt --set srgb
+python3 measure-server.py --out <...>/00-srgb-patches.txt --set srgb
 ```
 
 Open the URL it prints with `?drive=1` on the end and fullscreen it. Per patch it sets
@@ -200,11 +203,11 @@ of wrong data. The driver knows the index because it chose it.
 ### 2c. Serving the page
 
 ```
-cd ~/nixos/subsystems/color-management/tools && nix run nixpkgs#python3 -- -m http.server 8000
+cd ~/nixos/subsystems/color-management/tools && python3 -m http.server 8000
 ```
 
 Same firewall caveat as 2b. Copying the file to the Mac works too and needs nothing
-open, at the cost of leaving a file on a machine about to be wiped.
+open, at the cost of leaving a file on the Mac.
 
 Keys, when advancing by hand: space forward, backspace back, `g` swaps sRGB for P3,
 `f` fullscreen, `?` help. Nothing is drawn on screen but the patch itself.
@@ -232,12 +235,11 @@ Patch order is the page's own order, which follows §14.3: white → primaries �
 
 Then, **Mac only**, the P3 set logged separately as `01-p3-patches.txt`. Nine
 readings. This is the one capture that records what per-surface color management actually
-buys — the thing §13 says one fixed CTM cannot deliver — and it is unrecoverable once the
-machine ships.
+buys — the thing §13 says one fixed CTM cannot deliver.
 
 Measure **both displays in one sitting**, same evening, same meter, same room. Cross-session
-drift is large enough to muddy exactly the differences at issue, and after the sale the
-pairing can never be redone.
+drift is large enough to muddy exactly the differences at issue. (The Mac was never sold —
+`2026-08-26_mac-into-the-lg.md` — so a pairing can be redone; one sitting is still the rule.)
 
 ---
 
@@ -373,7 +375,7 @@ journalctl --user -b 0 -u niri --since -30s | grep -o 'applying mode [A-Za-z]*' 
 ./run-lg-session.py --sets crosstalk --ccss "$CCSS"
 ./analyze-crosstalk.py ../measurements/$(date +%F)/lg-dp3/50-crosstalk.txt \
                        ../measurements/2026-08-23/lg-dp3/00-srgb-patches.txt
-echo clamp > ~/.config/niri/srgb-clamp-mode   # and modeset again, or the desktop stays raw
+echo warm > ~/.config/niri/srgb-clamp-mode    # and modeset again, or the desktop stays raw
 ```
 
 **The number to watch is the ratio.** Each dim channel is read alone and again beside full

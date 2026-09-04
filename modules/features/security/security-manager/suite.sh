@@ -1020,7 +1020,8 @@ security-manager logs --since <YYYY-MM-DD> [options]
   --stream <what>   audit | journal | all   (default: all)
   --list            show which tier covers each day, read nothing
 
-  --list reports one of: archive (on the vault, permanent), live (still in the
+  --list reports one of: archive (the archive directory, ~/nixos-logs on the SSD
+  since 2026-09-03; the vault holds the days before that), live (still in the
   uncompressed window), or gone (neither -- that day predates both, and no
   answer about it is available). "gone" is the one worth noticing: a search that
   silently covered nothing would otherwise read as a quiet day.

@@ -1,20 +1,26 @@
 # 2026-08-08_endpoint-security-plan.md: endpoint security plan
 
-_Snapshot: 2026-08-08. Status: Phases 1-5 IMPLEMENTED and building green in safe
-starting states (not yet `switch`-activated; see Execution phases for the runbook).
-Phase 0 pending B2; privacy dot + soak steps outstanding. Part 1 of the security plan;
+_Snapshot: 2026-08-08. Status: **Phases 1-5 LIVE since 2026-08-23** (opensnitchd, auditd
+with LAUREL, usbguard, osqueryd, `nix-store-verify.timer`, `dotfile-drift-check.timer`
+and the privacy indicator all active); Phase 0 happened (delete-less B2 keys), and restic
+is off by decision since the 2026-09-02 parking. The one remainder is usbguard still in
+`observe`. Original status: Phases 1-5 IMPLEMENTED and building green in safe starting
+states (not yet `switch`-activated; see Execution phases for the runbook). Phase 0 pending
+B2; privacy dot + soak steps outstanding. Part 1 of the security plan;
 Part 2 (`2026-08-08_os-update-security-plan.md`) is the update lifecycle, Part 3
 (`2026-08-11_ingest-security-plan.md`) is the data lifecycle, and Part 4
 (`2026-08-16_app-sandboxing-plan.md`) is application confinement. **Part 4 revisits this
 document's `user ≈ root` acceptance:** that reasoning holds for privilege and not for
 applications, since SSH keys, the sops age key and the password database are all
 readable without root. Companion to
-`../../backups/2026-08-08_backup-encryption-plan.md` (which it amends in one place, see Layer 1).
+`../../storage/2026-08-08_backup-encryption-plan.md` (which it amends in one place, see Layer 1).
 Research current as of this date; sources at the bottom._
 
-_**Posture note, unresolved:** the age key that unlocks the backup credentials sits in
-plaintext on an unencrypted root disk. Encrypting the root is what closes it, and that is
-step 5 of `backlog/2026-08-19_staged-rollout.md`, which carries the finding in full._
+_**Posture note, resolved 2026-09-03:** the age key that unlocks the backup credentials sat
+in plaintext on an unencrypted root disk. Encrypting the root is what closed it: the root
+is LUKS2 since the 2026-09-03 reinstall (step 5 of `backlog/2026-08-19_staged-rollout.md`,
+which carries the finding in full). The key file itself is still mode 644; that is being
+fixed._
 
 ## Verdict first
 
@@ -139,7 +145,8 @@ keys (backup plan Phase 0) do not exist yet:
 - **Local snapshots, deferred:** root is ext4 today, so there is no local snapshot
   tier. When Phase 3 (disko reinstall) arrives, choosing btrfs would add free
   read-only snapshots as a same-second rollback convenience. Decide then; the B2
-  copy is the safety either way.
+  copy is the safety either way. _Amended 2026-09-04: decided at the reinstall: btrfs,
+  subvolumes `@`, `@nix`, `@home` (`hardware/nixos.nix`)._
 
 ## Layer 2: free kernel and host hardening
 
@@ -189,8 +196,9 @@ Manager unit for the UI). eBPF process attribution, netfilter queue interception
 Eyes-open caveats, so future-us is not surprised:
 
 - **Wayland jank is structural.** The Qt UI cannot self-raise under Wayland; prompt
-  popups can appear behind windows. The upstream workaround is forcing X11, which
-  does not exist on this niri session (no XWayland). So: rules are declared in Nix
+  popups can appear behind windows. The upstream workaround is forcing X11 through
+  xwayland-satellite (`niri-xwayland.nix`), which the Phase 3 `opensnitch-gui` wrapper
+  does. So: rules are declared in Nix
   for everything known, the UI is for the event log and occasional prompts, and the
   daemon default stays `allow` (fail-open, visibility mode) until the rule set has
   matured. A prompt firewall that can silently hide its prompt must not be
@@ -230,7 +238,8 @@ measured under three hours of history, which is shorter than the time it takes t
 notice a problem and ask a question about it. The budget was not the cause. `execve`
 dominates the stream, and one Noctalia widget polling PipeWire was sustaining ~45 execs
 a second: 90% of 187,618 records an hour, from a privacy dot. The widget is fixed and
-the budget is now 96 generations (~6 GB), but the durable part is the method, recorded
+the budget is now 96 generations (~6 GB; 256 since 2026-09-02, see
+`../logging/2026-08-29_logging-status.md`), but the durable part is the method, recorded
 in the option description: re-measure after any change to a polling component, with
 `journalctl --since -1h | grep -c 'audit: EXECVE'`. Any busy loop on this box can
 silently shorten the window, and a recorder whose window is shorter than the
@@ -388,6 +397,11 @@ between each) stands unchanged. Research adds confidence and one detail:
   physical access. Enroll with a PIN (`systemd-cryptenroll --tpm2-with-pin=yes`) or
   bind additional PCRs (7+11). Short PIN at boot beats typing a full passphrase and
   actually resists the attack.
+
+_Amended 2026-09-04: Phase 3 landed 2026-09-03 (LUKS2 root, TPM2 unlock, lanzaboote), with
+the TPM bound to PCR 7 alone and no PIN; the reasoning for that choice is in
+`../boot/2026-09-04_secure-boot-chain.md`._
+
 **USBGuard**, scheduled (Phase 5). An allowlist for USB devices: anything not on
 the list never enumerates, which defeats BadUSB (the charger, cable, or stick that
 silently claims to be a keyboard and types commands). The NixOS module is mature,
@@ -473,6 +487,10 @@ The runbook below is what remains.** Phase 0 is still blocked on the B2 account;
 outstanding work is activation plus the live-verify/soak steps (no code left to write in
 Phases 1-5).
 
+_Amended 2026-09-04: every Phase 1-5 unit has been active since 2026-08-23; Phase 0
+happened (delete-less keys), and restic is off by decision since 2026-09-02. The runbook
+below is history; usbguard's observe -> block ladder is the one open item._
+
 - **Phase 0, rides the backup plan (PENDING B2):** the Layer 1 amendments. The B2 keys
   get created delete-less, the lifecycle rule goes to 30 days, retention flips to
   `--keep-within`, prune leaves the machine. This is a handoff to the backup work
@@ -519,7 +537,8 @@ Phases 1-5).
   REMAINING (live-verify only, no code): the privacy dot rendering in the bar (restart the
   shell; there is no webcam on this box, so camera detection is unverified until the
   travel laptop); LAUREL populating `/var/log/laurel/audit.log`; a PANIX canary test; a
-  before/after `make -j` to size auditd overhead.
+  before/after `make -j` to size auditd overhead. _Amended 2026-09-04: the dot and LAUREL
+  are both verified live; the recorder's state is `../logging/2026-08-29_logging-status.md`._
 - **Phase 5, USBGuard (LANDED in observe):** `security/usbguard.nix`
   (`my.security.usbguard.mode`), generated hash allowlist embedded, mode = observe
   (blocks nothing). REMAINING the safe sequence: regenerate rules on the travel

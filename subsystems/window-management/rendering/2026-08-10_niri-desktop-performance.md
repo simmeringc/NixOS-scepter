@@ -59,7 +59,9 @@ and what it finds decides whether item 2 is worth building at all.
 Already ruled out: the niri-desktops plugin. Every timer in it is one-shot, nothing
 repeats, and the CPU is identical whether workspaces are visible or parked. So it is
 Noctalia itself or one of the other four plugins (airlock, backup-status,
-keybind-cheatsheet, privacy-indicator).
+keybind-cheatsheet, privacy-indicator). _Amended 2026-09-04: the plugin set is now
+keybind-cheatsheet, sc-niri-desktops, sc-privacy-dot and sc-system-settings; the airlock
+and backup-status pills were retired 2026-08-29 with the System Settings consolidation._
 
 Start narrow, before touching any plugin. A clean per-thread sample at true idle
 (`/proc/<pid>/task/*/stat`) halves the search space in about two minutes:
@@ -123,6 +125,9 @@ frame callbacks because the parking output is a real enabled output, so hidden w
 are not actually idle. Whether niri can be told to skip rendering an output with no
 viewer is an upstream question.
 
+_Amended 2026-09-04: the parking output is DP-1, a forced connector on the 5080, since
+2026-08-18 (`niri.nix`, `config.kdl`); Virtual-1 is gone. The question stands._
+
 ## Measurement notes (read before re-measuring)
 
 Instruments that worked, and traps that cost time:
@@ -136,8 +141,10 @@ Instruments that worked, and traps that cost time:
   `niri msg -j overview-state`. Toggle parity is impossible to track across commands and
   it caused several screenshots of a closed overview that were assumed to be open.
 - **`dotool` is installed and silently does nothing** on this setup despite the user
-  being in `input` and `uinput`. Pointer-driven states (hover) cannot be exercised;
-  verify them by temporarily forcing `visible` and restoring afterwards.
+  being in `input` and `uinput` (as of 2026-08-10). _Amended 2026-09-04: `niri-session.nix`
+  now ships dotool as the working uinput injector for the niri-control skill and voxtype's
+  fallback; not re-tested against this measurement._ Pointer-driven states (hover) cannot
+  be exercised; verify them by temporarily forcing `visible` and restoring afterwards.
 - **For pixel measurement**, `grim -g` then `ffmpeg -f rawvideo -pix_fmt rgb24` and a
   perl scan. Use *weighted centroids*, not bounding-box thresholds: antialiased shapes
   at scale 1.5 make bbox edges lie by a pixel, which is enough to invent a defect that

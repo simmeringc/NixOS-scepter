@@ -81,7 +81,7 @@ Make position and label the same thing, permanently: labels are always exactly
   is the one safe point), so any legacy or crash-induced gap heals at the next niri
   start instead of persisting forever.
 
-Positional addressing (`switchTo`, `moveWindowTo`, pill text, the 9-desktop ceiling)
+Positional addressing (`switchTo`, `moveWindowTo`, pill text, the 10-desktop ceiling)
 needs no change: with the invariant, position *is* the label.
 
 ## Steps to Reproduce
@@ -162,7 +162,7 @@ untouched):
 
 ### 4. `addDesktop` mint
 - Mint max+1 over the union of model labels (minus tombstoned ones) and
-  `dynamicDesktops`; refuse when that exceeds 9.
+  `dynamicDesktops`; refuse when that exceeds 10.
 
 ### 5. Tombstone filter
 - Filter `removalTombstones` in the adopt-from-`labels` loop in `reconcile`.

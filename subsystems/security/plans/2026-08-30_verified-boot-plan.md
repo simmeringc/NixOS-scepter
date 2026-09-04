@@ -1,7 +1,7 @@
 # 2026-08-30_verified-boot-plan.md: signed boot, and what has to be true first
 
-_Snapshot: 2026-08-30. Status: **LANDED 2026-09-03, in this document's order**, except
-step 0 (the BIOS password, still unverified) and the Windows boot check of step 6. The
+_Snapshot: 2026-08-30. Status: **LANDED IN FULL: 2026-09-03 in this document's order;
+step 0 (the BIOS password) and the Windows boot check of step 6 on 2026-09-04.** The
 record of what was built and measured is `subsystems/security/boot/2026-09-04_secure-boot-chain.md`;
 the procedure is Parts 6 and 7 of `subsystems/portability/2026-09-03_root-reinstall.md`.
 The open decision below closed on option A. Everything under this line is the 2026-08-30

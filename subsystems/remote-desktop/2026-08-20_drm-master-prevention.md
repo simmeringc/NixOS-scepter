@@ -3,7 +3,9 @@
 Written after the 2026-08-20 outage in which both physical displays went blank for
 roughly 80 minutes while the Moonlight stream stayed live. This is the plan for making
 that class of failure survivable and, where possible, impossible. Tests are listed at
-the end and have not been run yet; each fix below states its own pass condition.
+the end; each fix below states its own pass condition. Status 2026-09-04: Fix 1 is
+declarative and passed its test, Fix 2 is pinned and its fd scan passes, Fix 3 was never
+built (§6 results).
 
 ## 1. What happened
 
@@ -19,8 +21,9 @@ the evening), so DP-3 and the plug output were blank at the glass. Moonlight sta
 flawless throughout, because capture is the Wayland screencopy path — upstream of
 scanout — which made the failure look impossible from inside the stream.
 
-Compounding it: Moonlight was the only remote access. No sshd, no Tailscale SSH.
-Stopping Sunshine mid-diagnosis severed the last way in.
+Compounding it: Moonlight was the only remote access. No sshd, no Tailscale SSH (the
+state at the time; Tailscale SSH has been on since 2026-09-03, §2). Stopping Sunshine
+mid-diagnosis severed the last way in.
 
 Recovery, once derived: stop Sunshine (frees master), force a session
 deactivate/reactivate cycle so logind re-grants master to niri, restart Sunshine.
@@ -120,7 +123,7 @@ is a new way to lose a session.
   the in-flight DP-2/HDMI-A-2 rename work; rebuild timing is coordinated with that
   session, not driven by this plan.
 
-## 6. Test plan (not yet run)
+## 6. Test plan and results
 
 1. **SSH reachability:** after `tailscale set --ssh`, log in from the MacBook
    (`ssh simmeringc@nixos` over the tailnet). Pass: shell, no password prompt.
@@ -132,3 +135,17 @@ is a new way to lose a session.
    real master steal to test; the drill exercises the recovery path only.
 4. **Stream sanity:** after the drill, one Moonlight session from the Mac connects and
    the prep/undo positioning still behaves.
+
+**Results, 2026-09-04.**
+
+1. **Passed** 2026-09-03: a login from the Mac over the tailnet
+   (`subsystems/network/2026-09-03_tailnet-and-tailcat.md` §5). Fix 1 is declarative:
+   `services.tailscale.extraSetFlags = [ "--ssh" "--operator=simmeringc" ]` in
+   `network/tailscale.nix`.
+2. **Passed.** `capture = wlr` is pinned (runbook §3a) and since 2026-09-03 seeded by
+   `network/sunshine.nix` whenever the conf is absent or empty. The §3 scan on the running
+   process today: `2 dri/renderD129`, zero `card*`. Fix 2 is verified.
+3. **Not run.** `device-manager recover-master` was never written (no such verb in
+   `device-manager/main.sh`), so Fix 3 is still the manual §1 procedure and the
+   busctl-vs-chvt question is unanswered.
+4. **Not run**; it depends on 3.

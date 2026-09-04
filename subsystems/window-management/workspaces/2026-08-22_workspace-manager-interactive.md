@@ -10,7 +10,11 @@
   user-created workspace and user-saved layouts appeared between passes). The one
   review-verified-only branch is moveLane's plugin-named-empty scaffold marking
 - subject: `modules/features/desktop/niri/workspace-layout/` (app, CLI) and
-  `modules/features/desktop/niri/niri-desktops/plugin/Main.qml` (mutation verbs)
+  `modules/features/desktop/niri/niri-desktops/plugin/Main.qml` (mutation verbs).
+  _Amended 2026-09-04: the app moved. Since 2026-08-29 the window is the Workspaces
+  section of System Settings (`system-settings/app/workspaces/`, see
+  `subsystems/system-settings/`); `workspace-layout/` holds the CLI (`wslayout.sh`) and
+  presets only._
 
 ## Problem Statement
 
@@ -116,6 +120,9 @@ shows "working…" and the map lands the truth inside a second.
   chrome (`shell.qml`), Store rework, drag machinery (`DragController`,
   `DragHandle`, `DeskGap`, `DeskRow` gaps), rail (`Rail`, `PresetCard`,
   `MiniMap`), modals (`confirm`, plan preview), Docs topics.
+  _Amended 2026-09-04: this directory no longer exists; the window is the Workspaces
+  section of System Settings (`system-settings/app/workspaces/`), see
+  `subsystems/system-settings/`._
 - `subsystems/app-design/quickshell/2026-08-17_style-guide.md` — recorded
   divergence updated (the app now carries AButton/StatusDot/confirm alongside its
   map marks).

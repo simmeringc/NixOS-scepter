@@ -42,7 +42,7 @@
             Bytes per LAUREL log generation. With generations below, this is the LIVE
             window on the SSD -- the span you can grep without decompressing anything.
             It is no longer the whole retention budget: log-archive.nix compresses each
-            completed day out to the vault before it ages out of here.
+            completed day out to the archive directory before it ages out of here.
           '';
         };
         laurel.generations = lib.mkOption {
@@ -53,12 +53,14 @@
             the last three days live at the resting rate.
 
             The live window is a GREP CONVENIENCE, not the retention: log-archive.nix
-            compresses every completed day to the vault nightly (verified landing at
-            /mnt/hdd-1/nixos-files/nixos-logs, readable with `security-manager logs`), so shrinking
-            this loses nothing that has survived a night. What the window MUST cover is
-            the unarchived tail: today until the 03:01 run, times the slack for the two
-            ways that goes wrong at once - a process-spawning storm multiplying the rate,
-            and the vault (LUKS, noauto) being absent so a night's archive cannot land.
+            compresses every completed day nightly into its archive directory
+            (~/nixos-logs on the SSD since 2026-09-03; the vault at
+            /mnt/hdd-1/nixos-files/nixos-logs holds the days before that; both readable
+            with `security-manager logs`), so shrinking this loses nothing that has
+            survived a night. What the window MUST cover is the unarchived tail: today
+            until the 03:01 run, times the slack for the two ways that goes wrong at once
+            - a process-spawning storm multiplying the rate, and a night whose archive
+            run failed to land.
             56 rides out either for days; 28 (~7 GB) was tried first and covered only a
             quiet today. The previous 112 (~28 GB, ~7 days live) predates the archive
             being verified; once it was, the live week bought little over the compressed
@@ -79,7 +81,7 @@
             breach sweep went looking for what TMOG did on 2026-08-22 and the pre-archive
             window had already deleted it. A recorder whose window is shorter than the
             time it takes to notice a problem answers no question - today that window is
-            the vault's, not this one.
+            the archive's, not this one.
           '';
         };
       };

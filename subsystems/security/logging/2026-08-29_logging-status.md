@@ -9,7 +9,7 @@ points at it. Update in place; the update log at the end records each change._
 
 ## The streams, and why there is more than one
 
-Four recorders, watching different things at different depths. None is a superset of
+Five recorders, watching different things at different depths. None is a superset of
 another, which is why all of them are kept.
 
 | Stream | Answers | Depth | Voluntary? |
@@ -33,14 +33,17 @@ once, in whichever recorder holds the better version.
 ## Where each stream lives, and how long it survives
 
 - **Live window (SSD).** journald under its own cap (~4 GB); LAUREL at
-  `/var/log/laurel/`, 256 MB per file, 56 generations (~14 GB, about three days at the
-  resting rate — sized as headroom over the unarchived tail of today, not as retention;
-  the reasoning lives on the option in `auditd.nix`); both network streams at
+  `/var/log/laurel/`, 256 MB per file, 256 generations since 2026-09-02 (64 GB, about two
+  weeks at the measured busy rate — sized as retention again, because the archive is
+  local only; the reasoning lives on the option in `auditd.nix` and the host comment
+  beside the value); both network streams at
   `/var/log/network/` (0750, root-only: they carry every address this machine talks
   to), same rotation shape on purpose so the archiver treats all of them uniformly.
-- **Archive (vault, then B2).** `log-archive` compresses each *completed* day of all four
-  streams to one file per day on the vault, where the append-only hdd1 restic job carries
-  it off-machine. That is what turns a days-long window into a decades-long one.
+- **Archive (root SSD, local only).** `log-archive` compresses each *completed* day of all
+  five streams to one file per day at `~/nixos-logs` on the root SSD (since 2026-09-03; the
+  days before the move stay on the vault under `nixos-files/nixos-logs/`). Restic is off by
+  decision, so nothing leaves the machine: the record is as long as the SSD holds it, and
+  it has no off-machine copy.
 - **The rule that produced this design:** the live window only has to outlast the nightly
   archiver. Long retention is the archive's job, not the SSD's.
 
@@ -173,17 +176,19 @@ half; per-box capture is the second.
 Items 1-4 of the original list are **done and live** (measured, recording unfiltered,
 attributed host and box, archiving nightly). What remains:
 
-1. **Confirm the first archived day.** Recording began 2026-08-29, so the first complete
-   day archives on the next nightly run. Verify by effect that the four streams land on
-   the vault, rather than trusting that the parsers are right.
+1. **Confirm the first archived day on the SSD.** The archive moved to `~/nixos-logs` on
+   2026-09-03; the first post-reinstall day is due at the 2026-09-04 03:01 run. Verify by
+   effect that the five streams land there, rather than trusting that the parsers are
+   right. (The vault-era version of this check passed 2026-08-30.)
 2. **Decide OpenSnitch's role.** It stays the live *gate* (it can block and prompt, which
    neither recorder does), but its decisions still live in a GUI history that log-only
    mode never starts, so they are discarded. Getting those decisions into the durable
    stream is the remaining gap for unconfined traffic.
-3. **Short-lived connections.** Attribution samples every 2s, so a connection that opens
+3. ~~**Short-lived connections.** Attribution samples every 2s, so a connection that opens
    and closes between samples is recorded as a flow but never attributed. That is a floor
    on coverage and exactly the shape a beacon uses; an eBPF per-connect probe is the fix
-   when it is worth the dependency.
+   when it is worth the dependency.~~ Done the same day: the eBPF probe is the primary
+   recorder (above) and the sampler is the 60s backstop.
 4. **A both-halves-landed check** for the archive. The journal archive deliberately skips
    its duplicate copy of the audit stream, which is only safe while the audit half keeps
    working: if audit archiving failed silently while journal archiving continued, that
@@ -225,3 +230,7 @@ attributed host and box, archiving nightly). What remains:
   it must — a kill and dispatcher respawn after the switch, never a rebuild alone —
   with one correction earned on the way: laurel ignored SIGTERM this time, so the
   runbook line is now `pkill -x -e -KILL laurel` (the plan carries the details).
+- **2026-09-04** — Corrections: five recorders in the opening line (the table already had
+  five rows); LAUREL 256 generations since 2026-09-02; the archive is `~/nixos-logs` on the
+  root SSD since 2026-09-03, local only with restic off; Next 1 retargeted to the SSD and
+  Next 3 struck as done by the probe.

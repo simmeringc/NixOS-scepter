@@ -4,7 +4,9 @@ _Snapshot: 2026-08-26. Status: SHIPPED. Subject: `modules/features/desktop/devic
 (the `typography` collector, `TypographyPage.qml`, the Store section and its health case),
 with a field added to the `outputs` collector. The rendering settings it reports on are
 declared in `modules/features/desktop/fonts.nix` and reasoned about in
-`subsystems/typography/2026-08-15_font-improvements.md`._
+`subsystems/typography/2026-08-15_font-improvements.md`. Amended 2026-09-04: the QML is
+`system-settings/app/devices/TypographyPage.qml` and `DeviceStore.qml`, the Devices section
+of System Settings since 2026-08-29; `device-manager/` holds the CLI only._
 
 ## Why text belongs in a device manager at all
 
@@ -132,7 +134,7 @@ Qt Quick and GTK were each measured and none does)._
   non-zero at EOF and `set -e` takes the collector down.
 - `overview --json` does not carry the section; `--typography` and `--only typography` both
   do. `shellcheck` clean, which the `writeShellApplication` build enforces anyway.
-- `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable. `Store.qml` carries
+- `qmllint` clean on `TypographyPage.qml` with the `qs` module resolvable. `Store.qml` (now `DeviceStore.qml`) carries
   the same nine unqualified-access warnings before and after, so nothing was added to it.
 - **The app was rendered and looked at, which is the only check that found anything.** Run in
   a nested headless compositor so nothing touches the real session:
@@ -141,6 +143,9 @@ Qt Quick and GTK were each measured and none does)._
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 cage -- sh -c \
     'PATH=<built device-manager>/bin:$PATH qs -p <app dir> & sleep 12; grim out.png; kill %1'
   ```
+
+  _Amended 2026-09-04: `<app dir>` is the System Settings app directory
+  (`system-settings/app/`) now, which hosts the Devices pages._
 
   `qs -p` runs a config by path, so it registers under no config name and cannot collide with
   a running Device Manager. Copying the app dir first and editing `Nav.qml`'s default lets a

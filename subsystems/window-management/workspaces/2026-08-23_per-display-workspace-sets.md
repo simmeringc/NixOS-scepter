@@ -11,11 +11,13 @@
   minted, its occupied lane absorbed in place, invisible to the stream viewer), and
   the scratch verb matrix on DP-2 — createDesktopOn, qualified rename, moveDesktop
   rotation with full record migration, removeDesktop renumber — ran green over IPC
-  with the primary set byte-identical and zero runner pauses. Still owed: a
-  nixos-rebuild for the store-built CLI (deliberately NOT run — the worktree carries
-  another session's in-progress module edits), the retirement/restore round-trip
-  (needs a stream gap), the fresh-niri multi-set restore, and the user's hands-on
-  pass over the overview rows, recovery drags, per-display chords and manager.
+  with the primary set byte-identical and zero runner pauses. Still owed: the
+  retirement/restore round-trip (needs a stream gap) and the user's hands-on pass over
+  the overview rows, recovery drags, per-display chords and manager. Amended
+  2026-09-04: the CLI rebuild that was owed has happened (the installed `wslayout`
+  carries `cmd_recover`), and the fresh-niri multi-set restore is moot while
+  `my.desktop.niri.freshSession.enable` is on (`fresh-session.nix` empties the record
+  before the shell starts, so a fresh niri never restores a set).
 - subject: `modules/features/desktop/niri/niri-desktops/` (engine, bar widget,
   launcher provider), `workspace-layout/` (CLI, manager app, bar capsule)
 

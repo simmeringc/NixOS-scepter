@@ -4,7 +4,8 @@
 > thinking captured so a later pass (or a stronger model) does not start cold. This is
 > **not** committed work and **not** the apps menu.
 >
-> - Committed roadmap: `2026-08-19_staged-rollout.md` (sops, disko, LUKS, lanzaboote, impermanence).
+> - Roadmap, now landed: `2026-08-19_staged-rollout.md` (sops, disko, LUKS, lanzaboote;
+>   impermanence declined 2026-09-04).
 > - Apps/features/hardening to consider installing: `backlog/2026-06-21_recommendations.md`.
 > - This file: cross-cutting *structure/convention* questions (how the config is shaped),
 >   not "what to add."
@@ -88,7 +89,7 @@ bitwarden's pinned Electron bumps, `home.nix` goes stale silently, and the break
 surfaces when `nix flake check` evaluates the `homeConfigurations` output.
 
 **Current thinking.** Live with it while there is exactly one such pin; `nix flake check`
-(run before every commit per §6) does evaluate the standalone output, so the failure mode
-is loud at hygiene time, not at runtime. If a second pinned permit ever appears, hoist the
+(run before every commit per the README's Conventions) does evaluate the standalone
+output, so the failure mode is loud at hygiene time, not at runtime. If a second pinned permit ever appears, hoist the
 shared nixpkgs config into one place (e.g. a `flake/` module both paths read) instead of
 mirroring a third time.

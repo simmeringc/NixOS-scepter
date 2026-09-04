@@ -84,12 +84,13 @@ Chromium browsers is a string edit in three places, not one: the `StartupWMClass
 the X11 `WM_CLASS` and nothing else. The configurator pages need none of this, because
 nothing matches those windows by app-id.
 
-**Chrome stays installed**, now for nothing in this repo — no module names it. Two things
+~~**Chrome stays installed**, now for nothing in this repo — no module names it. Two things
 outside the config hold it: the browser-side extensions still live in Chrome's profile
 (Brave's has one, Bitwarden, force-installed by policy; Chrome's has nine, including the
 Claude Code browser extension whose native-messaging host is already registered for Brave),
 and the memory comparison Brave was added for has never been run. Uninstalling is a decision
-waiting on those two, not on a port.
+waiting on those two, not on a port.~~ Struck: both closed later the same day and Chrome was
+uninstalled (*Chrome is gone*, above).
 
 ## Why one browser
 
@@ -155,11 +156,11 @@ Chrome equivalent declared yet.
 
 | What it did | Status now |
 |---|---|
-| Bitwarden extension, `force_installed` from AMO | **covered.** `chrome.nix` force-installs the Chrome extension via `ExtensionInstallForcelist` in `/etc/opt/chrome/policies/managed/bitwarden.json` |
+| Bitwarden extension, `force_installed` from AMO | **gone.** `chrome.nix` force-installed it via `ExtensionInstallForcelist`; that file went with Chrome on 2026-08-25 and `brave.nix` declares no extensions, by decision (`2026-08-25_brave-settings.md`: a policy-owned extension is excluded from sync, so it is a manual Web Store install) |
 | Picture-in-picture opens itself on a tab switch | **gone.** A Firefox pref with no equivalent; Chrome's model is a per-site Auto Picture-in-Picture permission, not a global default |
 | `browser.tabs.unloadOnLowMemory`, the PSI-driven tab dropper | **gone.** Chrome's Memory Saver is a different mechanism, on by default, not the same thing and not measured here |
 | TradingView web alerts pre-granted `Notifications` | **gone.** See below |
-| Downloads to `~/inbox` rather than `~/Downloads` | **gone.** See below |
+| Downloads to `~/inbox` rather than `~/Downloads` | **covered** since 2026-08-25. See below |
 
 The last two are real regressions in daily behaviour rather than tuning, and both look
 one-policy-shaped:
@@ -171,7 +172,8 @@ one-policy-shaped:
   **Unverified — not written, not tested.**
 - **Download directory.** `media/yt-dlp.nix` writes to `~/inbox` and the browser was pointed
   at the same tray. Chrome's `DownloadDirectory` policy is the candidate.
-  **Unverified — not written, not tested.**
+  **Covered 2026-08-25:** `brave.nix` declares `DownloadDirectory = "/home/simmeringc/inbox"`
+  at the recommended level (`/etc/brave/policies/recommended/defaults.json`).
 
 These were left undone deliberately: removing Firefox is not the same request as porting its
 policy set to Chrome, and each is a behaviour change worth deciding on its own.
@@ -243,11 +245,15 @@ always needed. The measurement is kept in `sticky-windows.py` as provenance.
   the API that decided which browser gets installed — is still unproven end to end, and the
   hidraw `uaccess` rule for `19f5:1028` has never actually been exercised by a page. Replug
   the board after a rebuild if it enumerates nothing; udev applies rules on appearance.
-- **The extensions have never run in Brave.** Chrome's profile has nine, Brave's has one.
-  Until they are installed there, uninstalling Chrome takes the browser tooling with it.
-- **The memory comparison Brave was added for has not been run.** Same tab set in both,
-  which is the whole reason there are two.
-- **The two policies above**, if the behaviours are wanted back.
-- **Chrome's own hardening is undeclared.** Firefox's module set five policies; Chrome's sets
-  one. Whatever the equivalent list should be — search engine, safe browsing, sign-in,
-  metrics — has not been decided, and Chrome ships Google's defaults until it is.
+- ~~**The extensions have never run in Brave.**~~ Closed 2026-08-25: they live in Brave's
+  profile, carried by Brave Sync, and Nix declares none (`2026-08-25_brave-settings.md`).
+- ~~**The memory comparison Brave was added for has not been run.**~~ Run 2026-08-25
+  (`2026-08-25_brave-memory-measured.md`), and Chrome went with it.
+- **The TradingView notification policy above**, if the behaviour is wanted back. The
+  download directory is covered.
+- **Brave's hardening is partly declared.** Firefox's module set five policies; `brave.nix`
+  sets seven at the recommended level (password manager, address and card autofill,
+  download directory, startup page, search suggestions, metrics reporting) in
+  `/etc/brave/policies/recommended/`. Everything mandatory-only (P3A, the stats ping,
+  Memory Saver, Shields) is a by-hand click; `2026-08-25_brave-settings.md` carries the
+  list and the reason nothing goes in `managed/`.

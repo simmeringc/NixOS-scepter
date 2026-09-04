@@ -56,10 +56,10 @@ over a fullscreen game or video exactly as they do on the desktop, and a sticky 
 there until dismissed by hand.
 
 **Nothing on the fullscreen side takes them away.** `fullscreen-focus` (the window-management
-subsystem's seal) has three jobs — swap niri's bind set, mute unfocused audio, swap the
-dictation unit — and notifications are in none of them. There is no do-not-disturb keyed off
-the sealed state and no `layer-rule` in `config.kdl`. Suppressing cards in fullscreen would
-be a new dial, not a setting that exists.
+subsystem's seal) has three jobs — swap niri's bind set, mute unfocused audio, pause
+`voxtype-ptt-watcher.service` (no unit is swapped) — and notifications are in none of them.
+There is no do-not-disturb keyed off the sealed state and no `layer-rule` in `config.kdl`.
+Suppressing cards in fullscreen would be a new dial, not a setting that exists.
 
 Sound does not follow the card: `notifications.sounds.enabled` is false. Were it ever turned
 on, the seal's mute would not reach it either — the stream belongs to noctalia-shell and is

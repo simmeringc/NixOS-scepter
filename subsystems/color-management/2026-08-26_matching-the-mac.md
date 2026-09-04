@@ -1,5 +1,11 @@
 # Matching the Mac: where this actually stands
 
+> **Status 2026-09-04: the state below is superseded by results doc §38 (2026-08-27).** The
+> daily mode is `warm`: no gamut clamp, the warmth carried as a CTM, gamma-hold's ramp at
+> unity on DP-3. The monitor reads brightness **16**, sharpness **100**. Read §38 and
+> `measurements/2026-08-27/niri-warm-ctm/NOTES.md` for that state; the block below is the
+> 2026-08-26 position, and its tables are amended inline where they no longer hold.
+>
 > **Status: THE GOAL IS ALREADY MET — and the premise behind it was wrong (2026-08-26).**
 > The one-panel comparison ran: same LG, same picture mode, two computers. **Mac → LG
 > measures ColorChecker mean ΔE00 2.76 with 15 of 24 patches visibly off; this machine → LG
@@ -36,10 +42,10 @@ notice** (§23 lost three days to exactly that).
 | VCP | setting | value |
 |---|---|---|
 | `0x15` | **picture mode** | **`0x0b` = Custom** (NOT `0x0e` = Custom Game) |
-| `0x10` | brightness | **21** — lands the Mac's 41.80 cd/m² exactly with the warm layer on |
+| `0x10` | brightness | **16** (_amended 2026-09-04_; 21 when written, which landed the Mac's 41.80 cd/m² with the warm layer on the ramp) |
 | `0x12` | contrast | 70 |
 | `0x14` | colour preset | 6500 K (`sl=0x05`) |
-| `0x87` | sharpness | **80** — a preference, not a calibration input (see below) |
+| `0x87` | sharpness | **100** (_amended 2026-09-04_; 80 when written) — a preference, not a calibration input (see below) |
 
     ddcutil getvcp 0x10 0x12 0x14 0x15 0x87
 
@@ -57,14 +63,18 @@ are not in effect, which is how `0x87` read 50 while the panel was using 100.
 
 ### The pipeline
 
+_Amended 2026-09-04: rewritten to the live state (results doc §38, since 2026-08-27). As
+written on 2026-08-26 it read mode `clamp`, gamut matrix rows 0.881129 / 1.000000 /
+0.924822, and `gamma-hold` at R 0.9854 / G 0.6762 / B 0.4046 with `atReference: true`._
+
 | | value |
 |---|---|
-| niri | `7vyaa1k8bqpf4zg0r3z5blc532pxyv0w-niri-26.04`, running **and** in the unit |
-| clamp mode | `~/.config/niri/srgb-clamp-mode` = `clamp` |
+| niri | 26.04 with the `srgb-clamp` patch, running **and** in the unit |
+| clamp mode | `~/.config/niri/srgb-clamp-mode` = `warm`; `niri-srgb-clamp.nix` seeds it when the file is absent |
 | response curve | `srgb-clamp-response` **absent**, which the patch reads as Measured |
-| journal confirms | `srgb-clamp: applying mode Clamp, response Measured` |
-| matrix rows | 0.881129 / 1.000000 / 0.924822 |
-| warm layer | `gamma-hold`, R 0.9854 / G 0.6762 / B 0.4046, `atReference: true` |
+| journal confirms | `srgb-clamp: applying mode Warm, response Measured` |
+| CTM | the warm matrix, row sums 1.013 / 0.504 / 0.144 — no gamut clamp. Source: the patch's baked `WARM` constant; `~/.config/niri/srgb-clamp-matrix` overrides it when present and is absent since the 2026-09-03 reinstall |
+| warm layer | `gamma-hold` at unity on DP-3: the host's `warmLayer.outputDefaults."DP-3" = "1.0 1.0 1.0"` (state file line 2) overrides the global R 0.9854 / G 0.6762 / B 0.4046 there |
 
 The matrix and the warm multipliers are both in the config and evaluate from the flake, so a
 rebuild reproduces them. **The clamp constants only go live at a login** — the store path is
@@ -98,7 +108,7 @@ opens with its own and that block is the only copy, per the repo README.
 | `2026-08-16_capture-runbook.md` | The procedure for a patch session, including the manual flow for a display this machine does not drive. |
 | `2026-08-20_compositor-color-landscape.md` | What other compositors do about colour management, and when niri might. |
 | `2026-08-21_lived-white-match.md` | The warm layer: every white this work rests on, tabulated with which correction produced it. |
-| `2026-08-26_mac-into-the-lg.md` | Procedure for the one-panel comparison. Not yet run. |
+| `2026-08-26_mac-into-the-lg.md` | Procedure for the one-panel comparison. Run 2026-08-26: results doc §35, `measurements/2026-08-26/lg-dp3-from-mac/`. |
 | **`2026-08-26_matching-the-mac.md`** | **This file — the entry point.** Where the match stands and what is left. |
 
 **Read this file first, then the results doc only for the evidence behind a specific claim.**
@@ -203,8 +213,10 @@ Two different things have been called "matching the Mac" and they are not the sa
    difference is purely the software.
 
 The user's actual acceptance test is the second one: *"when we plug the Mac into the LG we see
-those colours perfectly on the LG."* **It has never been run.** Procedure in
-`2026-08-26_mac-into-the-lg.md`; it needs a cable and fifteen minutes.
+those colours perfectly on the LG."* **It has never been run.** _Amended 2026-09-04: it ran
+later that day — results doc §35, `measurements/2026-08-26/lg-dp3-from-mac/`; the header
+carries the result._ Procedure in `2026-08-26_mac-into-the-lg.md`; it needs a cable and
+fifteen minutes.
 
 This matters because the two tests have different ceilings. Test 1 can never pass on saturated
 content — the panels are different hardware. Test 2 can.
@@ -414,6 +426,12 @@ is settled, so deciding how much monitor sharpness is still wanted is now unbloc
 possibly none, which returns the panel to its one physically exact setting.
 
 ## What is left
+
+_Amended 2026-09-04: items 1–3 are closed. 1 ran 2026-08-26 (results doc §35). 2 is moot:
+the daily state since 2026-08-27 is clamp off with the warmth carried as a CTM (mode `warm`,
+results doc §38), so the toggle and its second warm fit were never needed. 3 settled
+2026-08-27: stem darkening on with an explicit curve (`fontRendering.stemDarkening.curve` in
+the host). Item 4 stands._
 
 1. **Run the Mac→LG comparison.** The only test that separates our software from the monitor's
    limits, and the user's actual acceptance criterion. Check first whether the monitor keeps

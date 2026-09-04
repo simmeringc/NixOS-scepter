@@ -25,7 +25,8 @@
 > unrun: the same panel driven by the Mac in its LIVED state (True Tone + Night Shift ON)** —
 > the only reference that assumes nothing about our own pipeline.
 >
-> **Monitor as it actually sits: CUSTOM, SHARPNESS 80.** The OSD moves sharpness in steps of
+> **Monitor as it actually sits: CUSTOM, SHARPNESS 100.** (_Amended 2026-09-04: VCP 0x87 reads
+> 100; 80 was where it sat when this block was written._) The OSD moves sharpness in steps of
 > 10, and 80 is where the user settled after finding 100 over-sharp. Every "this machine"
 > number below was measured at 100 (`measurements/2026-08-26/lg-dp3-sharp100/`); sharpness
 > costs 0.05 of ColorChecker mean across its whole 50→100 range, so 80 sits inside the
@@ -3698,6 +3699,10 @@ wrong.
 
 - **Do not clamp this panel for daily use.** Uncorrected is the closest it gets to the
   reference. `colorProfileSource sRGB` under KDE, or `srgb-clamp-mode off` under niri.
+  _Amended 2026-09-04: what shipped under niri is mode `warm`, not `off` — no gamut clamp,
+  the warmth carried as a CTM, gamma-hold's ramp at unity on DP-3 — and `niri-srgb-clamp.nix`
+  seeds that mode when the file is absent. Monitor at brightness 16. The run is
+  `measurements/2026-08-27/niri-warm-ctm/NOTES.md`._
 - **The residual gap — 1.107× against 1.346× — is the panel** and is not addressable in
   software. §29.2 said this; it was filed as a narrow "wide-gamut content" limitation when it
   was in fact the entire problem.
