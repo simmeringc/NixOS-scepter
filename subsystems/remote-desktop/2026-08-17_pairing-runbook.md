@@ -51,6 +51,13 @@ Set a username and password on first visit. These are Sunshine's own credentials
 
 ## 3. Pick the display — required, and the step that gets skipped
 
+> **Since 2026-09-03 the rebuild seeds this.** `network/sunshine.nix` writes the verified
+> block from §3a into `~/.config/sunshine/sunshine.conf` when the file is absent or empty,
+> which is the state a fresh home starts in (the reinstall came up streaming the parking
+> output for exactly that reason). On a fresh home §3 and §3a are a check, not data entry:
+> confirm `Selected monitor [... DP-2]` in the log and move on to §4. The web UI still owns
+> the file afterwards.
+
 **Configuration → Audio/Video → "Display Id" → set it to the string `DP-2`.**
 
 Not a number, despite what the field's help text says. The reasoning is in the design doc

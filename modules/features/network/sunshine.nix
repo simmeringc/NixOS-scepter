@@ -201,11 +201,29 @@
   flake.modules.homeManager.sunshine =
     {
       osConfig,
+      config,
       lib,
       pkgs,
       ...
     }:
     let
+      # The verified sunshine.conf, the same block the pairing runbook records
+      # (subsystems/remote-desktop/2026-08-17_pairing-runbook.md, which is the ledger).
+      # Sunshine's web UI writes this file, so it is app state and was never in
+      # the repo; the 2026-09-03 reinstall's empty home came up with a 0-byte file, which
+      # means "auto": the parking output, no adapter pin, the portal consent dialog at
+      # every start. Seeded when the file is absent or empty, never overwritten, so the
+      # web UI and `device-manager stream-output` keep owning it afterwards. The resting
+      # coordinates in global_prep_cmd repeat in config.kdl and device-manager.sh and the
+      # four copies move together.
+      confSeed = pkgs.writeText "sunshine.conf" ''
+        output_name = DP-2
+        adapter_name = /dev/dri/by-path/pci-0000:01:00.0-render
+        encoder = nvenc
+        global_prep_cmd = [{"do":"/run/current-system/sw/bin/device-manager stream-gate DP-2"},{"do":"/run/current-system/sw/bin/niri msg output DP-2 position set -- -1728 161","undo":"/run/current-system/sw/bin/niri msg output DP-2 position set 20000 22000"}]
+        capture = wlr
+      '';
+
       # 0.50 is what wpctl prints and takes; the 0.125 in pipewire.nix is the same level
       # expressed linearly (0.5^3). Comparing against the printed string keeps this
       # idempotent, which matters because pw-mon repeats the property on every change.
@@ -264,6 +282,16 @@
     in
     {
       config = lib.mkIf (osConfig.my.network.sunshine.enable or false) {
+        # Absolute path from config.home.homeDirectory rather than $HOME: activation runs
+        # under `set -u` and an unset HOME aborts the whole switch.
+        home.activation.sunshineConfSeed = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          conf="${config.home.homeDirectory}/.config/sunshine/sunshine.conf"
+          if [ ! -s "$conf" ]; then
+            ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$conf")"
+            ${pkgs.coreutils}/bin/install -m 0644 ${confSeed} "$conf"
+          fi
+        '';
+
         systemd.user.services.sunshine-sink-volume = {
           Unit = {
             Description = "Hold Sunshine's stream sinks at the default output volume";
