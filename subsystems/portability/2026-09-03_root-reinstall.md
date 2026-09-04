@@ -776,6 +776,12 @@ did not, and the gap is closed here. Each line stays a checkbox until it is in b
   reboot opened the root in two seconds with no prompt. Part 4 step 2 and Part 5 step 2
   still describe the prompt: it remains the fallback, and the first boot of a reinstall
   asks for it until Part 6 is repeated.
+- **2026-09-03 23:46; Secure Boot live** (Part 7). Keys made and backed up to both
+  drives, every generation signed, the MSI firmware put in Setup Mode by deleting all
+  variables (the only way it offered; no Image Execution Policy option), our keys and
+  Microsoft's enrolled, Secure Boot on. TPM re-bound to PCR 7, header re-taken. At the
+  next boot the unsigned stick was refused at F11 and the root opened in 3.5 s with no
+  prompt. Staged-rollout step 5 is complete; the dbx is empty and stays an open item.
 - **2026-09-03 21:20; orange pointer.** Two colour-pipeline state files were never in
   the repo (`srgb-clamp-mode`, `warm-layer`); without them the pointer was warmed twice.
   Seeded and declared (`niri-srgb-clamp.nix`, host `warmLayer.outputDefaults`). Automatic.
