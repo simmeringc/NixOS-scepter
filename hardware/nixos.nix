@@ -38,8 +38,11 @@
   # Root disk: the WD Blue SN550 1 TB NVMe (not the 4 TB WD Blue HDD, which is the vault).
   # GPT, a 1 GiB ESP, and one LUKS2 container holding a
   # btrfs filesystem with three subvolumes. The passphrase is asked for at format time
-  # (askPassword) and at every boot until the TPM step of the staged rollout
-  # (backlog/2026-08-19_staged-rollout.md); it lives in Bitwarden with the vault's.
+  # (askPassword) and is the fallback at boot behind the TPM2 keyslot
+  # (modules/features/boot/tpm2-unlock.nix); it lives in Bitwarden with the vault's.
+  # Labels name the disks the way the file manager shows them: the container is
+  # `ssd-1-luks`, the filesystem inside it `ssd-1`, beside the vault's `hdd-1-luks` and
+  # `hdd-1` (set by hand on 2026-09-05, both disks). Only the ESP keeps a generic name.
   # allowDiscards passes TRIM through the container, the usual choice for an SSD root.
   # Compression is zstd on every subvolume; the swapfile (base/swapfile.nix) is created
   # by nixpkgs with nocow, which exempts it.
@@ -68,13 +71,17 @@
             type = "luks";
             name = "cryptroot";
             askPassword = true;
+            extraFormatArgs = [
+              "--label"
+              "ssd-1-luks"
+            ];
             settings.allowDiscards = true;
             content = {
               type = "btrfs";
               extraArgs = [
                 "-f"
                 "-L"
-                "nixos"
+                "ssd-1"
               ];
               subvolumes = {
                 "/@" = {

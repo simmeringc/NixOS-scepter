@@ -188,7 +188,7 @@ Six steps. Each says what you should see.
 that opens Cryptomator. The vault passphrase is in Bitwarden.
 
 ```sh
-cryptsetup open /dev/disk/by-label/hdd-1 hdd1
+cryptsetup open /dev/disk/by-label/hdd-1-luks hdd1
 mkdir -p /vault && mount /dev/mapper/hdd1 /vault
 ls /vault/nixos-files
 cp -r /vault/nixos-files/nixos /root/nixos
@@ -328,7 +328,7 @@ worked.
    yet, so it asks for the passphrase):
 
    ```sh
-   sudo cryptsetup open /dev/disk/by-label/hdd-1 hdd1 && sudo mkdir -p /mnt/hdd-1 && sudo mount /dev/mapper/hdd1 /mnt/hdd-1
+   sudo cryptsetup open /dev/disk/by-label/hdd-1-luks hdd1 && sudo mkdir -p /mnt/hdd-1 && sudo mount /dev/mapper/hdd1 /mnt/hdd-1
    cp -r /mnt/hdd-1/nixos-files/nixos ~/nixos
 
    nohup setsid sudo nixos-rebuild switch --flake ~/nixos#nixos > ~/rebuild.log 2>&1 &

@@ -88,7 +88,11 @@ it until it is put back into Setup Mode.
 The T7 copy of the header and the keys sits on an unencrypted drive until that drive is
 locked (the handoff notes, the T7 lock-up step). Accepted on 2026-09-03 with that step in view.
 _Locked 2026-09-04: the T7 is a Cryptomator vault (`../../storage/2026-09-04_t7-lock.md`)
-and `drive-boot-keys/` sits inside it._
+and `drive-boot-keys/` sits inside it. 2026-09-05: the root container was labelled
+`ssd-1-luks` and the filesystem inside it `ssd-1` (the vault's `hdd-1-luks` and `hdd-1`),
+so the file manager names them; labels live in the LUKS header, so both header backups
+were re-taken (`rotate-keys S6 S6`, 02:02) and the older copies shredded. A reinstall
+formats with the same labels (`hardware/nixos.nix`)._
 
 ## What was measured, against the 2026-08-30 plan
 

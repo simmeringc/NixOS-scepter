@@ -256,5 +256,8 @@ restores a disk the TPM cannot open.
 the TPM keyslot enrolled beside it (Part 6 of the reinstall runbook). `rotate-keys root S6`
 re-took the header after each TPM enrolment, at 23:35 and again at 00:56 on 2026-09-04
 after the PCR 7 re-bind, so the headers in `drive-boot-keys/` on both drives are current.
+Re-taken once more on 2026-09-05 02:02 (`rotate-keys S6 S6`, both containers at once)
+after the containers were labelled `ssd-1-luks` and `hdd-1-luks`: a label is header
+content, so the old backups would have restored the old names. Older copies shredded.
 The reboot that proved it opened the root with no prompt
 (`../boot/2026-09-04_secure-boot-chain.md`).
