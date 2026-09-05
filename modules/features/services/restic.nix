@@ -40,8 +40,10 @@
 #      list that exists ONLY to keep secrets off the wire, never to save space. What keeps
 #      that from swallowing the 4 TB vault is that ~/media is a symlink, not a mount,
 #      because restic stores symlinks rather than following them.
-#   2. The hdd1 repo is NEVER pruned. Empty pruneOpts, so no forget command is emitted at
-#      all. That is what makes it an archive rather than a rolling backup.
+#   2. Both repos keep 30 days of history (the ssd1 one hour by hour for the last week),
+#      the same number as the buckets' lifecycle rule, so a deletion is final after 30
+#      days on restic's side and on Backblaze's alike. Decided 2026-09-05; until then the
+#      hdd1 repo was never pruned (an archive), which the storage plan records.
 {
   flake.modules.nixos.restic =
     {
@@ -127,7 +129,7 @@
             # plaintext of everything ever copied, which on any real desktop means
             # passwords out of Bitwarden, API tokens, recovery codes and 2FA seeds. It is
             # an accidental credential store, so it is the one category of file that must
-            # not be uploaded even encrypted: a restic snapshot is kept for 90 days and a
+            # not be uploaded even encrypted: a restic snapshot is kept for 30 days and a
             # secret pasted once would outlive its own rotation.
             #
             # Excluded as a DIRECTORY, not as `db`, so a future cliphist that splits out
@@ -148,7 +150,8 @@
           # (services/immich.nix), so a snapshot carries a fresh dump beside the photos.
           timer = "hourly";
 
-          # 90 days of history, with the last week kept hour by hour.
+          # 30 days of history, with the last week kept hour by hour (90 until
+          # 2026-09-05; 30 matches the buckets' lifecycle rule).
           #
           # TIME-BASED, not count-based, and that is a security property rather than a
           # preference: a compromised client can spam snapshots to rotate real history out
@@ -156,7 +159,7 @@
           # Required by subsystems/security/plans/2026-08-08_endpoint-security-plan.md.
           prune = [
             "--keep-within-hourly 7d"
-            "--keep-within-daily 90d"
+            "--keep-within-daily 30d"
           ];
 
           verifyOnCalendar = "*-*-01 04:00:00";
@@ -178,13 +181,15 @@
           # file exists in exactly one place.
           timer = "03:30";
 
-          # EMPTY, AND IT MUST STAY EMPTY. An empty pruneOpts makes the nixpkgs module
-          # emit no `forget` command at all (it guards on the list length), which is what
-          # makes this repo an append-only archive. Adding "sensible retention" here, or
-          # copying the ssd1 job's 90-day policy down for consistency, would start deleting
-          # the only versioned copy of files whose local original may be long gone, and the
-          # damage would not surface for years. The single most dangerous line here.
-          prune = [ ];
+          # 30 days of daily history, since 2026-09-05. Until then this list was empty by
+          # design (no `forget` at all: an append-only archive, so a file deleted from the
+          # vault stayed recoverable for years), and the storage plan argues that side at
+          # length. The decision that replaced it: one number everywhere. A deletion is
+          # final after 30 days here, in the ssd1 repo, and in Backblaze's recycle bin,
+          # and the operator holds that clock on both layers. Know what it costs: a file
+          # removed from the vault and not missed within 30 days is gone. Time-based, like
+          # ssd1's, for the same spam-resistance reason.
+          prune = [ "--keep-within-daily 30d" ];
 
           # A SIZE, not a fraction, and the difference is the whole point. This said "1/12"
           # with a comment claiming it was "a rotating twelfth each month". restic's own
@@ -238,10 +243,10 @@
             B2 bucket holding the NVMe's repository, scoped to the sops
             `restic/b2-env-ssd1` key.
 
-            Carries a 90-day `daysFromHidingToDeleting` lifecycle rule, because prune
+            Carries a 30-day `daysFromHidingToDeleting` lifecycle rule, because prune
             hides objects and something has to reap them.
 
-            That 90 days is also the ransomware reaction window, and it is the number to
+            That 30 days is also the ransomware reaction window, and it is the number to
             check if this design is ever audited: a compromised client can drive restic to
             forget real history, the delete-less key turns those deletions into hides, and
             this rule is what eventually makes them permanent. Shortening it shortens the
@@ -257,17 +262,11 @@
             `restic/b2-env-hdd1` key. Separate from `ssd1Bucket` so a leaked credential
             reaches one repository rather than both.
 
-            The plan documents describe this bucket as carrying no lifecycle deletion rule
-            at all, as a second lock on the archive. It does not: both
-            buckets carry the same 90-day `daysFromHidingToDeleting`, normalizing
-            the two drives on one rule. So what keeps the archive intact is entirely
-            `prune = [ ]` below plus this key having no delete capability. Both of those
-            are load-bearing now, with nothing behind them.
-
-            Worth being exact about what that rule can and cannot do here, because it
-            reads alarming: it only ever deletes objects that were HIDDEN first, and
-            nothing hides objects in this repository, because nothing prunes it and the key
-            cannot delete. The rule is inert on this bucket as long as those two hold.
+            Both buckets carry the same 30-day `daysFromHidingToDeleting` rule (read from
+            the API 2026-09-05), and since that day this repository is pruned to 30 days
+            of daily history like the ssd1 one, so the rule is what reaps what prune
+            hides here too. The key stays delete-less: prune turns deletions into hides,
+            and the 30 days are the window to notice a wrong one.
           '';
         };
 
@@ -282,8 +281,9 @@
             pointing at nothing. Setting it also starts requiring the
             `restic/b2-env-hdd1` secret.
 
-            That repository is never pruned. It is the archive, so every snapshot is kept
-            forever and a file deleted locally stays recoverable indefinitely.
+            That repository keeps 30 days of daily history (since 2026-09-05; never
+            pruned before that), so a file deleted from the vault is recoverable for 30
+            days and then gone, the same window Backblaze gives a deleted object.
           '';
         };
       };

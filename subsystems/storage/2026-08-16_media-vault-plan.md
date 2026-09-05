@@ -23,7 +23,9 @@ _**Amended 2026-09-04: parked.** The vault no longer unlocks itself:
 opened by hand (`sudo systemctl restart systemd-cryptsetup@hdd1 && sudo mount /mnt/hdd-1`;
 the handoff notes). Restic is off by decision since the same day (`hdd1Path` stays set, so one
 host line turns the job back on); the last `hdd1` snapshot is `f7eefdca` of 2026-09-05, the
-final manual one (693 MiB added in 3 minutes on top of `ef7beb8f` of the day before). Since 2026-09-05 the container's LUKS label
+final manual one (693 MiB added in 3 minutes on top of `ef7beb8f` of the day before); since
+that night the repository keeps 30 days of daily history instead of every snapshot
+(`2026-08-08_backup-encryption-plan.md`, the second 2026-09-05 amendment). Since 2026-09-05 the container's LUKS label
 is `hdd-1-luks` (the filesystem stays `hdd-1`, the partition label `hdd-1`), so the file
 manager shows the padlock and the opened disk under different names; the module opens it
 by UUID and is unaffected. The scrub timer and smartd, listed

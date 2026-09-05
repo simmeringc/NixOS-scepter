@@ -75,7 +75,7 @@ large finished thing was not video.
 | Primary copy | NVMe (SSD) | the media vault disk (LUKS + btrfs) |
 | Cloud role | backup, restic snapshots | backup, restic snapshots |
 | Local access | normal files | `/mnt/hdd-1` directly. **No home symlink** |
-| Version history | 90 days, last week hour by hour | **every snapshot, forever, never pruned** |
+| Version history | 90 days, last week hour by hour | **every snapshot, forever, never pruned** (both 30 days since 2026-09-05, see the amendment of that date) |
 | Repository | `s3:<endpoint>/simmeringc-ssd1` | `s3:<endpoint>/simmeringc-hdd1` |
 
 **The tiers now differ only in retention.** Same tool, same encryption, same verification.
@@ -101,8 +101,8 @@ stronger. It is retention, and the per-disk split happens to land on the same li
 | | `simmeringc-ssd1` | `simmeringc-hdd1` |
 |---|---|---|
 | Holds | everything on the NVMe | everything on the vault HDD |
-| Prune | yes: 90 days, last week hour by hour | **never** |
-| Lifecycle rule | `daysFromHidingToDeleting` = 90, to reap what prune hides | 90, same **(see below)** |
+| Prune | yes: 90 days, last week hour by hour (30 since 2026-09-05) | **never** (30 days daily since 2026-09-05) |
+| Lifecycle rule | `daysFromHidingToDeleting` = 90, to reap what prune hides (30 since 2026-09-05) | 90, same **(see below)** (30) |
 | Key capability | delete-less (see the endpoint plan) | delete-less |
 
 Tier 1 *requires* a bucket where deletion can eventually happen, because that is what makes
@@ -135,6 +135,16 @@ With restic off (since 2026-09-02) no job runs, nothing is hidden, and both fina
 ever switched on again more than 90 days later, the first `ssd1` run would prune today's
 snapshot: tag it (`restic tag --add final d6b30336`) and add `--keep-tag final` to the
 `ssd1` prune list first. `hdd1` needs nothing; it is never pruned.
+
+**Amended 2026-09-05, later the same night: one number everywhere, 30 days on both
+repositories.** The operator's decision, for congruence with the buckets' 30-day rule and
+so that a deletion is known to be final after 30 days on restic's side as well as
+Backblaze's: `ssd1` keeps `--keep-within-hourly 7d --keep-within-daily 30d`, `hdd1` keeps
+`--keep-within-daily 30d`. This ends the append-only archive argued for above and in the
+vault plan; the cost is stated in `restic.nix` at the `hdd1` prune list: a file removed
+from the vault and not missed within 30 days is gone from the backup. The tag advice in
+the previous paragraph now applies to both repositories. The policy runs only inside a
+job, so with restic off nothing changes until it is switched on again.
 
 Both remaining guards are real and are commented at their sites. This is a thinner defence
 than designed, not an absent one, and it was a deliberate trade of depth for one rule
