@@ -132,9 +132,46 @@
  <separator>
   <info>
    <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/dm_2d0</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>e97bbeab-cdd7-41d6-bebc-e627b0b698bb</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/dm_2d2</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>da33c43d-0dfe-427f-9a67-21be85f7a972</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
     <UDI>/org/freedesktop/UDisks2/block_devices/nvme0n1p2</UDI>
     <isSystemItem>true</isSystemItem>
     <uuid>180c5487-f2d4-4a7b-b9f3-c4065dd7060c</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/sda1</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>9ff8a400-a1ad-46c2-b363-5150138cb870
+da33c43d-0dfe-427f-9a67-21be85f7a972</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/sdb1</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>acb8-af12</uuid>
    </metadata>
   </info>
  </separator>
@@ -153,24 +190,6 @@
     <UDI>/org/freedesktop/UDisks2/block_devices/nvme1n1p3</UDI>
     <isSystemItem>true</isSystemItem>
     <uuid>805a0bce5a0bbfc0</uuid>
-   </metadata>
-  </info>
- </separator>
- <separator>
-  <info>
-   <metadata owner="http://www.kde.org">
-    <UDI>/org/freedesktop/UDisks2/block_devices/sdb1</UDI>
-    <isSystemItem>true</isSystemItem>
-    <uuid>acb8-af12</uuid>
-   </metadata>
-  </info>
- </separator>
- <separator>
-  <info>
-   <metadata owner="http://www.kde.org">
-    <UDI>/org/freedesktop/UDisks2/block_devices/dm_2d0</UDI>
-    <isSystemItem>true</isSystemItem>
-    <uuid>da33c43d-0dfe-427f-9a67-21be85f7a972</uuid>
    </metadata>
   </info>
  </separator>
@@ -244,4 +263,40 @@
    </metadata>
   </info>
  </bookmark>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/dm_2d2</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>da33c43d-0dfe-427f-9a67-21be85f7a972</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/nvme0n1p2</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>92a01237-40d5-43ec-9869-fa320ce84df5</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/sda1</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>9ff8a400-a1ad-46c2-b363-5150138cb870</uuid>
+   </metadata>
+  </info>
+ </separator>
+ <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>/org/freedesktop/UDisks2/block_devices/sdb1</UDI>
+    <isSystemItem>true</isSystemItem>
+    <uuid>fabb-8168</uuid>
+   </metadata>
+  </info>
+ </separator>
 </xbel>
